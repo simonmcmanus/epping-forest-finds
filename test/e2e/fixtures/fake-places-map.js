@@ -1,6 +1,7 @@
 // Draws nothing but its own canvas. A click on it is a tap on Loughton in the forest, and on its trees in the town.
-// With window.__fake3dHold nothing is ready until __fake3d.finish(). The screen named in window.__fake3dFails cannot be made.
+// With window.__fake3dRefuse the engine cannot be made at all. With window.__fake3dHold nothing is ready until __fake3d.finish(). The screen named in window.__fake3dFails cannot be made.
 module.exports = `window.PlacesMap3d = { create: async (host) => {
+  if (window.__fake3dRefuse) throw new Error("this device cannot make it");
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:#3d6b45";

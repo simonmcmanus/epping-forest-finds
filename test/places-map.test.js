@@ -2131,3 +2131,24 @@ test("the notice that 3D could not be had goes with the page, but not behind Set
   assert.equal(app.context.notice, null);
   assert.ok(open);
 });
+
+test("a next stop in a town that is not ready yet keeps the old view until it is", async () => {
+  const app = harness({ town: "later" });
+  const stop = (longitude) => ({ longitude, latitude: 2, point: { x: longitude, y: 2 } });
+  const walk = { id: "w", stops: [stop(1), stop(3)] };
+  app.context.loadedWalkById = () => walk;
+  app.context.townForPoint = (towns, lon) => TOWNS[lon === 3 ? 1 : 0];
+  app.context.goTo("/walks/w");
+  app.context.state.selected = { type: "walk", item: null, walkId: "w", stopIndex: 0, navTarget: walk.stops[0] };
+  await app.navigate();
+  app.arrive();
+  await app.settle();
+  await app.land();
+  const before = app.moved().length;
+  app.context.state.selected = { ...app.context.state.selected, stopIndex: 1, navTarget: walk.stops[1] };
+  await app.settle();
+  assert.deepEqual([app.stage.dataset.mode, app.moved().length], ["place", before]);
+  app.arrive();
+  await app.settle();
+  assert.equal(app.run("placesMap3d.mode"), "place:epping:walkstop:w:1");
+});

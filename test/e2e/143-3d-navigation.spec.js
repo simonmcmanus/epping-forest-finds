@@ -38,6 +38,10 @@ async function open(page, path, { engine = "fake", on = true, hold = false, comm
   // skipOnboarding's stored answer has Community on; someone outside the beta has it off from the start.
   if (!community) await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
   if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+  if (engine === "refused") {
+    await page.addInitScript(() => { window.__fake3dRefuse = true; });
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+  }
   if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
   // Software drawing takes nearly all of a 3D frame; only what looks at the picture draws it.
   if (engine === "real" && !drawn) await page.addInitScript(() => {
@@ -70,6 +74,29 @@ async function walkTo(page, context, where) {
 const navigating3d = (page) => expect(stage(page)).toHaveAttribute("data-mode", "place");
 const isFlat = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidden");
 const rested = (page) => page.waitForFunction(() => { const { map } = placesMap3d; return Boolean(map?.state) && map.state.fade === 1 && !map.state.moving && map.state.led; }, null, { timeout: 30_000, polling: 100 });
+// A finger or the mouse moves the 3D map.
+async function drag(page, isMobile) {
+  const [x, y] = [isMobile ? 180 : 640, 170];
+  if (isMobile) {
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await send("touchStart", [{ x, y, id: 0 }]);
+    for (let i = 1; i <= 8; i += 1) await send("touchMove", [{ x: x - 12 * i, y: y + 4 * i, id: 0 }]);
+    await send("touchEnd", []);
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 100, y + 30, { steps: 8 });
+    await page.mouse.up();
+  }
+}
+// The walker's mark has finished gliding to its fix.
+const glided = (page) => page.waitForFunction(() => !state.locationGlide);
+// All that the 3D picture is going to show is painted, and it is at rest.
+const painted = async (page) => {
+  await rested(page);
+  await page.waitForFunction(() => placesMap3d.map.state.detailed && !placesMap3d.map.state.moving, null, { timeout: 60_000, polling: 100 });
+};
 // The compass bearing at the top of the flat map.
 const bearingUp = (page) => page.evaluate(() => Math.round((360 - navigationMapRotationDegrees()) % 360 + 360) % 360);
 const camera = (page) => page.evaluate(() => ({ ...state.viewport }));
@@ -256,33 +283,103 @@ test.describe("3D navigation", () => {
   });
 });
 
+test.describe("3D navigation repairs", () => {
+  test("a tap on the waiting button cancels, and the map stays flat", async ({ page }) => {
+    await openPub(page, { hold: true });
+    await offer(page).click();
+    await page.getByRole("button", { name: "Loading 3D, tap to cancel" }).click();
+    await page.waitForFunction(() => Boolean(window.__fake3d));
+    await page.evaluate(() => window.__fake3d.finish());
+    await waitForFrames(page, 10);
+    await isFlat(page);
+    await expect(offer(page)).toBeVisible();
+  });
+
+  test("a screen reader is told when a started walk turns 3D on, and when the map is flat again", async ({ page, context }) => {
+    await context.setGeolocation(WALK_START);
+    await open(page, "/walks/save-the-forest");
+    await page.locator("[data-walk-start]").first().click();
+    await navigating3d(page);
+    await expect(page.locator("#aheadHintStatus")).toHaveText("3D map showing");
+    await flat(page).click();
+    await expect(page.locator("#aheadHintStatus")).toHaveText("Flat map");
+  });
+
+  test("Flat with the panel minimised frames for the panel as it is, so the flat map moves once", async ({ page }) => {
+    await openPub(page);
+    await offer(page).click();
+    await navigating3d(page);
+    await page.evaluate(() => setInspectorMinimized(true));
+    await waitForUiToSettle(page);
+    await flat(page).click();
+    await isFlat(page);
+    await waitForUiToSettle(page);
+    const framed = await camera(page);
+    // The app's own framing of the way for this panel, as the next fix would make it: there is nothing left to move.
+    await page.evaluate(() => ensureUserAndSelectionVisible({ force: true, animate: false }));
+    const again = await camera(page);
+    expect(again.scale / framed.scale).toBeCloseTo(1, 2);
+    expect(Math.hypot(again.tx - framed.tx, again.ty - framed.ty)).toBeLessThan(4);
+  });
+
+  test("the failure notice leaves the pointer and north buttons usable", async ({ page }) => {
+    await openPub(page, { engine: "broken" });
+    await offer(page).click();
+    const notice = page.locator("#nav3dNotice");
+    await expect(notice).toBeVisible();
+    // The reader moves a map that the compass has turned, which brings the north button.
+    await face(page, 90);
+    await page.evaluate(() => { beginFreePan(); requestDraw(); });
+    await expect(page.locator("#northButton")).toBeVisible();
+    for (const id of ["#recentreMapButton", "#northButton"]) {
+      const [under, over] = [await page.locator(id).boundingBox(), await notice.boundingBox()];
+      expect(under.y + under.height <= over.y || over.y + over.height <= under.y || under.x + under.width <= over.x || over.x + over.width <= under.x, id).toBe(true);
+    }
+    await page.locator("#northButton").click();
+  });
+
+  test("the notice says nothing of trying again where 3D cannot be made, and goes with the page", async ({ page }) => {
+    await openPub(page, { engine: "refused" });
+    await offer(page).click();
+    await expect(page.locator("#nav3dNotice")).toContainText("staying flat.");
+    await expect(page.locator("#nav3dNotice")).not.toContainText("try again");
+    await goTo(page, "/nearby");
+    await expect(page.locator("#nav3dNotice")).toHaveCount(0);
+  });
+
+  test("the pointer button does not look for its side again while the reader is turning the map in 3D", async ({ page }) => {
+    await openPub(page);
+    await offer(page).click();
+    await navigating3d(page);
+    const looks = await page.evaluate(() => new Promise((done) => {
+      const real = window.routeDrawnUnder;
+      let count = 0;
+      window.routeDrawnUnder = (box) => { count += 1; return real(box); };
+      let frame = 0;
+      const turn = () => {
+        state.compassHeading = (frame * 12) % 360;
+        syncLocationButton();
+        if ((frame += 1) < 90) requestAnimationFrame(turn);
+        else done(count);
+      };
+      turn();
+    }));
+    expect(looks).toBeLessThanOrEqual(4);
+  });
+});
+
 test.describe("3D navigation on the real 3D map", () => {
   const you = (page) => page.evaluate(() => placesMap3d.map.state.you.foot);
   const yaw = (page) => page.evaluate(() => placesMap3d.map.state.yaw);
   const around = (angle) => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
   const onRoute = (page) => page.evaluate(() => { const box = els.recentreMapButton.getBoundingClientRect(); const stageBox = els.mapStage.getBoundingClientRect(); return routeDrawnUnder({ left: box.left - stageBox.left, right: box.right - stageBox.left, top: box.top - stageBox.top, bottom: box.bottom - stageBox.top }); });
-  async function drag(page, isMobile) {
-    const [x, y] = [isMobile ? 180 : 640, 170];
-    if (isMobile) {
-      const touch = await page.context().newCDPSession(page);
-      const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
-      await send("touchStart", [{ x, y, id: 0 }]);
-      for (let i = 1; i <= 8; i += 1) await send("touchMove", [{ x: x - 12 * i, y: y + 4 * i, id: 0 }]);
-      await send("touchEnd", []);
-    } else {
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(x - 100, y + 30, { steps: 8 });
-      await page.mouse.up();
-    }
-  }
-
   test("follows the walker and the phone, comes back to the route after a drag, and leaves the flat map following with no jump @desktop", async ({ page, context, isMobile }) => {
     await openPub(page, { engine: "real" });
     await face(page, 90);
     await offer(page).click();
     await rested(page);
-    expect(await onRoute(page)).toBe(false);
+    // Its side is chosen once the reader has been facing one way for a moment.
+    await expect.poll(() => onRoute(page)).toBe(false);
     await expect.poll(async () => around(await yaw(page) + Math.PI / 2)).toBeLessThan(0.05);
     await face(page, 180);
     await expect.poll(async () => around(await yaw(page) + Math.PI)).toBeLessThan(0.05);
@@ -302,8 +399,8 @@ test.describe("3D navigation on the real 3D map", () => {
     await back.click();
     await expect(flat(page)).toBeVisible();
 
-    // The walker's mark glides to its fix, and the flat map follows it: wait for that before looking for a jump.
-    await page.waitForFunction(() => new Promise((done) => { const from = { ...state.userLocation }; setTimeout(() => done(Math.hypot(state.userLocation.latitude - from.latitude, state.userLocation.longitude - from.longitude) < 1e-7), 600); }));
+    // The flat map follows the walker's mark as it glides: wait for that before looking for a jump.
+    await glided(page);
     await flat(page).click();
     await isFlat(page);
     await expect.poll(() => bearingUp(page)).toBe(180);
@@ -314,6 +411,67 @@ test.describe("3D navigation on the real 3D map", () => {
     const later = await camera(page);
     expect(later.scale / framed.scale).toBeCloseTo(1, 1);
     expect(Math.hypot(later.tx - framed.tx, later.ty - framed.ty)).toBeLessThan(12);
+  });
+
+  test("with motion it comes in one move, and leaving and coming straight back shows no blank", async ({ page }) => {
+    await openPub(page, { engine: "real" });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Every frame's [fade, how far off the camera is, whether the stage shows the 3D map].
+    const watch = () => page.evaluate(() => {
+      window.__frames = [];
+      const step = () => {
+        const seen = placesMap3d.map?.state;
+        if (seen && placesMap3d.mode !== "hidden") window.__frames.push([seen.fade, seen.dist]);
+        if (window.__watch) requestAnimationFrame(step);
+      };
+      window.__watch = true;
+      step();
+    });
+    const watched = () => page.evaluate(() => { window.__watch = false; return window.__frames; });
+    const never = (values, worse) => values.every((value, i) => !i || !worse(value, values[i - 1]));
+    await watch();
+    await offer(page).click();
+    await rested(page);
+    const entry = await watched();
+    expect(entry.length).toBeGreaterThan(5);
+    expect(never(entry.map(([fade]) => fade), (now, was) => now < was - 0.01), "it only fades in").toBe(true);
+    expect(never(entry.map(([, dist]) => dist), (now, was) => now > was * 1.01), "the camera only comes nearer").toBe(true);
+
+    const there = await page.evaluate(() => placesMap3d.map.state.dist);
+    await watch();
+    await page.evaluate(() => new Promise((done) => {
+      els.recentreMapButton.click();
+      let n = 0;
+      const step = () => {
+        if ((n += 1) < 3) requestAnimationFrame(step);
+        else { els.recentreMapButton.click(); done(); }
+      };
+      requestAnimationFrame(step);
+    }));
+    await rested(page);
+    const again = await watched();
+    expect(Math.min(...again.map(([fade]) => fade))).toBe(1);
+    expect(Math.max(...again.map(([, dist]) => dist)), "no rise to dive again").toBeLessThan(there * 1.05);
+  });
+
+  test("after a check-in it goes on following the walker and the phone", async ({ page, context }) => {
+    await context.setGeolocation(WALK_START);
+    await open(page, "/walks/save-the-forest", { engine: "real" });
+    await page.locator("[data-walk-start]").first().click();
+    await rested(page);
+    await walkTo(page, context, LOPPING_HALL);
+    await page.locator("[data-walk-reach]").click();
+    await glided(page);
+    await rested(page);
+    const you = () => page.evaluate(() => placesMap3d.map.state.you.foot);
+    const yaw = () => page.evaluate(() => placesMap3d.map.state.yaw);
+    const ground = () => page.evaluate(() => placesMap3d.map.place(0.0534841, 51.645594));
+    await face(page, 90);
+    await expect.poll(async () => Math.abs(await yaw() + Math.PI / 2)).toBeLessThan(0.05);
+    const before = await ground();
+    await walkTo(page, context, at(51.6466, 0.0556));
+    await expect.poll(async () => { const now = await ground(); return Math.hypot(now[0] - before[0], now[1] - before[1]); }).toBeGreaterThan(10);
+    expect(await you()).toBeTruthy();
   });
 
   test("with reduced motion the camera is at the way at once", async ({ page }) => {
@@ -365,9 +523,29 @@ test.describe("3D navigation screens", () => {
   const drawnPlace = async (page) => {
     await openPub(page, { engine: "real", drawn: true });
     await offer(page).click();
-    await rested(page);
+    await painted(page);
     await waitForUiToSettle(page);
   };
+  test("snapshot: a place, 3D cannot be made", async ({ page }) => {
+    await openPub(page, { engine: "refused" });
+    await offer(page).click();
+    await expect(page.locator("#nav3dNotice")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("3d-nav-refused.png");
+  });
+  test("snapshot: a place, 3D offered in the dark", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openPub(page);
+    await expect(offer(page)).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("3d-nav-offer-dark.png");
+  });
+  test("snapshot: navigating in 3D to a place in the dark", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await drawnPlace(page);
+    await expect(flat(page)).toBeVisible();
+    await expect(page).toHaveScreenshot("3d-nav-place-dark.png");
+  });
   test("snapshot: navigating in 3D to a place", async ({ page }) => {
     await drawnPlace(page);
     await expect(flat(page)).toBeVisible();
@@ -375,18 +553,32 @@ test.describe("3D navigation screens", () => {
   });
   test("snapshot: navigating in 3D, moved away from the route", async ({ page, isMobile }) => {
     await drawnPlace(page);
-    await page.evaluate(() => { placesMap3d.away = "loughton"; syncLocationButton(); });
+    await drag(page, isMobile);
     await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
+    await painted(page);
     await expect(page).toHaveScreenshot("3d-nav-moved-away.png");
   });
   test("snapshot: navigating in 3D to a walk stop", async ({ page, context }) => {
     await context.setGeolocation(WALK_START);
     await open(page, "/walks/save-the-forest", { engine: "real", drawn: true });
     await page.locator("[data-walk-start]").first().click();
-    await rested(page);
+    await painted(page);
     await routed(page);
     await waitForUiToSettle(page);
     await expect(flat(page)).toBeVisible();
     await expect(page).toHaveScreenshot("3d-nav-walk-stop.png");
+  });
+  test("snapshot: navigating in 3D, a walk stop reached", async ({ page, context }) => {
+    await context.setGeolocation(WALK_START);
+    await open(page, "/walks/save-the-forest", { engine: "real", drawn: true });
+    await page.locator("[data-walk-start]").first().click();
+    await rested(page);
+    await walkTo(page, context, LOPPING_HALL);
+    await page.locator("[data-walk-reach]").click();
+    await glided(page);
+    await painted(page);
+    await waitForUiToSettle(page);
+    await expect(flat(page)).toBeVisible();
+    await expect(page).toHaveScreenshot("3d-nav-walk-reached.png");
   });
 });
