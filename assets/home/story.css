@@ -698,7 +698,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-way { --badge: 40px; }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-named { margin-top: var(--space-2); }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-list { margin-top: 0; }
-  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .trees-say { margin-top: var(--space-1); font-size: .84rem; }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out :is(.walk-from, .trees-say) { margin-top: 0; font-size: .84rem; line-height: 1.4; }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .coin-trees { margin-top: 0; font-size: .8rem; }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -707,7 +707,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-way { --badge: 40px; }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-named { margin-top: var(--space-2); }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-list { margin-top: 0; }
-  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .trees-say { margin-top: var(--space-1); font-size: .84rem; }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out :is(.walk-from, .trees-say) { margin-top: 0; font-size: .84rem; line-height: 1.4; }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .coin-trees { margin-top: 0; font-size: .8rem; }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
