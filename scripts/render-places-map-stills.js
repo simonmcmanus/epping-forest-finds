@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Draws the still pictures of the 3D Places map that stand in for it until it is there: data/places-map/still/*.webp, and the
- * numbers and small seeds of them in js/places-map.js (between "stills:start" and "stills:end"). For each screen there are two:
+ * numbers and small seeds of them in js/places-map.js (those of the towns in js/places-town-still.js, which has one up
+ * at the page's first paint), between "stills:start" and "stills:end". For each screen there are two:
  * `forest`, all of it standing, and `land`, flat and from straight above, which is the first frame of the opening. `town` is each
  * town raised by itself, as its own page has it, for a phone and for a wider screen.
  *
@@ -19,6 +20,7 @@ const { chromium } = require("@playwright/test");
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "data/places-map/still");
 const APP = path.join(ROOT, "js/places-map.js");
+const HEAD = path.join(ROOT, "js/places-town-still.js");
 const PORT = Number(process.env.PORT || 8127);
 const QUALITY = 0.7;
 // The most a still picture may weigh, as the image budget test has it: one over it is written at a lower quality.
@@ -262,7 +264,8 @@ async function main() {
   try {
     await new Promise((done) => setTimeout(done, 1500));
     const table = /(\/\/ stills:start.*\n)([\s\S]*?)(\/\/ stills:end)/;
-    const all = new Function(`${table.exec(fs.readFileSync(APP, "utf8"))[2]}; return PLACES_MAP_STILLS;`)();
+    const written = (file) => table.exec(fs.readFileSync(file, "utf8"))[2];
+    const all = new Function(`${written(HEAD)}${written(APP)}; return PLACES_MAP_STILLS;`)();
     for (const name of Object.keys(SHOTS)) {
       if (!wanted(name).length) continue;
       const [light, dark] = await Promise.all(["light", "dark"].map((theme) => shoot(browser, name, theme)));
@@ -285,8 +288,11 @@ async function main() {
       `      dark: ${JSON.stringify(dark)},`,
       "    },",
     ].join("\n"));
-    fs.writeFileSync(APP, fs.readFileSync(APP, "utf8").replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
-  town: {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `    ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}  },\n};\n${b}`));
+    const write = (file, rows) => fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(table, (_, a, was, b) => `${a}${rows}${b}`));
+    write(APP, `const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
+  town: PLACES_TOWN_STILLS,\n};\n`);
+    write(HEAD, `// width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
+const PLACES_TOWN_STILLS = {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `  ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}};\n`);
   } finally {
     await browser.close();
     server.kill();

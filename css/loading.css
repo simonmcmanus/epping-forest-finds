@@ -156,6 +156,20 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   visibility: hidden;
 }
 
+/* A visit that begins at a town's page in 3D: its card waits until the town has come up and stood for a moment (placesMapCards,
+   js/places-map.js), and on a phone it is below the town, over the panel, not over the town itself. */
+body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (max-width: 760px) {
+  body[data-raised-town] .consent-banner:not(#bootFailed) {
+    top: auto;
+    bottom: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5));
+  }
+}
+
 .consent-banner.fading-out {
   opacity: 0;
   pointer-events: none;
