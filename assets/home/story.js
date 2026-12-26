@@ -55,9 +55,8 @@
      sight. Where there is less room than that, its foot is behind the card or the cookie banner */
   const least = (h) => h * 0.33 + 16;
 
-  /* A walk's place in walks.json is on its panel. After those that have one comes the walk that only the camera takes, among the veteran trees */
+  /* A walk's place in walks.json is on its panel */
   const WALK_HERE = Number($('[data-stop="loughton"] [data-way]').dataset.n);
-  const TRAIL = $$("[data-way]").length;
 
   /* ---------- the stops: how long each plays (`ms`), and how much longer it stays (`more`) before the journey goes on. What the map does in its
      own time is waited for, and then there is `rest` to look at it. What the camera looks at, what is lit, and whose streets it needs ---------- */
@@ -80,9 +79,9 @@
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
     woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
     loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
-    /* the camera goes along a walk, or over the same woods until the forest has the walks */
-    trees: { ms: 9000, even: true, look: { trail: TRAIL, yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
-    tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
+    /* the camera goes from one veteran tree to the next and is at rest at each from here to there of the way through it, while the card tells of that one */
+    trees: { ms: 12000, even: true, look: { veterans: [[0, 0.25], [0.34, 0.59], [0.77, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 }, streets: ["high-beach", "loughton"] },
     /* the herd is searched for, the way to it is drawn, and the camera goes along that (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] }, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
@@ -91,7 +90,7 @@
     news: { look: { yaw: 0.25, pitch: 0.62 } },
   };
   const stopOf = (name) => steps.find((s) => s.dataset.stop === name);
-  const close = (look) => ["towns", "box", "path", "tagged", "herd", "rail", "walk", "trail", "mark"].some((key) => key in look);
+  const close = (look) => ["towns", "box", "path", "tagged", "herd", "rail", "walk", "veterans", "mark"].some((key) => key in look);
 
   /* ---------- the beats: what one swipe brings. Some stops share one and take turns (`turns`) at being on, each with a tab. The
      walks take turns on their card too, with a quiet mark for each in the place of a tab ---------- */
@@ -503,7 +502,8 @@
     if (i === step && sight()) return { mark: sight(), ...SIGHT };
     if (i === step && strolling()) return FROM_HERE;
     if (!s.look && !stacked && !i && calm.matches) return { share: WIDE.share };
-    return (s === STOPS.trees && sub ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
+    if (s === STOPS.trees && !sub) return { ...s.look, on: i === step ? telling() : 0 };
+    return (s === STOPS.trees ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
   function view(i, u) {
@@ -709,6 +709,30 @@
     if (key) say(`${total.textContent} ${totalWords.textContent}`);
     else say(button.getAttribute("aria-pressed") === "true" ? `Showing ${$("span", button).textContent} on the map` : "");
   });
+
+  /* ---------- the veteran trees: three of them, one after another. The card tells of the one that the map is at, whose kind and age are marked among all of them ---------- */
+  const treeCard = $(".stop-card", stopOf("trees"));
+  const veterans = $$(".veterans li", treeCard);
+  const VETERANS = veterans.map(({ dataset: { at, tag, kind } }) => ({ at: at.split(",").map(Number), tag, kind }));
+  /* which one that is: from half way there until half way to the next */
+  function telling() {
+    const { veterans: rests } = STOPS.trees.look;
+    return Math.max(0, rests.findLastIndex(([from], i) => !i || done > (rests[i - 1][1] + from) / 2));
+  }
+  let met = "";
+  function introduce() {
+    /* what has been told last stays for as long as any of it is to be seen */
+    const here = live && now() === STOPS.trees;
+    if (live && !here && onScreen(veterans[0])) return;
+    const n = here ? telling() : 0;
+    /* a kind that the reader has picked is all that is marked then */
+    const key = [live, n, here && sub].join();
+    if (met === key) return;
+    met = key;
+    veterans.forEach((el, i) => el.classList.toggle("here", i === n));
+    const { kind, age } = veterans[n].dataset;
+    $$("[data-sub]", treeCard).forEach((el) => el.classList.toggle("its", live && !(here && sub) && [kind, age].includes(el.dataset.sub)));
+  }
 
   /* ---------- the tagged tree: its number is typed in, then its record fills in, and the coin is paid ---------- */
   const tagCard = $(".stop-card", stopOf("tag"));
@@ -978,8 +1002,8 @@
     [left, leant] = [from, lean];
     spent = late = 0;
     handled = false;
-    /* where the camera would go along a walk (`even`) it stays where that sets out for a reader who has stopped it */
-    done = calm.matches || !s.ms || (!s.sights && !s.even && rests(beat)) ? 1 : 0;
+    /* among the veteran trees (`even`) a reader who has stopped the movement, or wants none, is at the first of them */
+    done = !s.ms || (!s.even && (calm.matches || (!s.sights && rests(beat)))) ? 1 : 0;
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
     flown = !grown || calm.matches || stays ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
@@ -1078,6 +1102,7 @@
     }
     if (only) return;
     caption();
+    introduce();
     steer();
   }
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
@@ -1913,6 +1938,7 @@
       you: () => you,
       busy: () => false,
       cows: () => cows,
+      veterans: VETERANS,
       onTown: (slug) => leave(`/places/${slug}/`),
       onOpen: () => {},
       onError: fail,

@@ -13,6 +13,7 @@
  *               page can end on the very picture that the app begins with
  *   cow-routes.json  the walk to each of the pastures that the forest shows, from the nearest public place that is easily named: { from, line }
  * The panel of each walk that the page puts forward is written into index.html too: three on the walks card, and the one that Loughton's card goes on to.
+ * So are the veteran trees that it introduces, from the register, and what is said of each has to be true there.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
  *
  * Usage:
@@ -58,9 +59,17 @@ const ASKS = {
 // The one that sets out from Loughton's card, and those of the walks card.
 const FROM_LOUGHTON = "save-the-forest";
 const FEATURED = Object.keys(ASKS).filter((id) => id !== FROM_LOUGHTON);
-// And the one that only the forest has: its camera goes along that over the veteran trees.
-const TRAIL = "pollard-trees-trail";
-const STORY_WALKS = [...FEATURED, FROM_LOUGHTON, TRAIL];
+const STORY_WALKS = [...FEATURED, FROM_LOUGHTON];
+/*
+ * The veteran trees that the page introduces on the way to the tagged one, by their tags, in the order that the camera comes to them. All else of them is the register's.
+ * `claim`: what is said of its girth among the living trees of its kind that have a tag and a girth, and `first` and `last` the places among them, the
+ * widest first, for which that is true. The build fails where it is not any more.
+ */
+const MEET = [
+  { tag: "4951", kind: "beech", claim: "The third widest tagged beech on our record", first: 3, last: 3 },
+  { tag: "20863", kind: "oak", claim: "The widest tagged oak on our record", first: 1, last: 1 },
+  { tag: "4694", kind: "hornbeam", claim: "One of the widest tagged hornbeams on our record", first: 1, last: 20 },
+];
 /*
  * The ways to the cows: from where, and to which pasture. `to` is on the open ground where the forest has its herd (places-map/src/meadows.js), and
  * the page's 3D goes the last piece from the path to the cow. A pasture that has none is named by test/home-story.test.js.
@@ -70,7 +79,7 @@ const COW_ROUTES = [
   { from: "Upshire", at: [0.0468, 51.6905], to: [0.0641, 51.6931] },
 ];
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
-const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail", "pollard-trees-trail"].map((id, cell) => [id, cell]));
+const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail"].map((id, cell) => [id, cell]));
 
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 
@@ -101,6 +110,24 @@ function ageEstimator(year, root = ROOT) {
 }
 
 /* ---------- the data ---------- */
+const bandOf = (years) => (years === null ? null : AGES.findLast(([, from]) => years >= from)[0]);
+/** a species as it is written in a sentence */
+const speciesOf = (tree) => tree.commonName[0] + tree.commonName.slice(1).toLowerCase();
+
+/** The trees that the page introduces, with what the register has of them. */
+function meet(trees, kindOf, age) {
+  const living = trees.filter((tree) => /^alive$/i.test(tree.status || "") && Number(tree.tagNumber) > 0 && Number(tree.girthMetres) > 0);
+  return MEET.map(({ tag, kind, claim, first, last }) => {
+    const [tree, ...more] = living.filter((one) => one.tagNumber === tag);
+    if (!tree || more.length) throw new Error(`The page introduces the veteran tree with tag ${tag}, and the register has ${tree ? "more than one" : "no living one with a girth"}`);
+    const place = living.filter((one) => kindOf(one) === kind && Number(one.girthMetres) > Number(tree.girthMetres)).length + 1;
+    if (kindOf(tree) !== kind || place < first || place > last) throw new Error(`Tag ${tag} is not "${claim}" any more: it is number ${place} of ${kindOf(tree)}`);
+    const { longitude, latitude } = tree.location.wgs84;
+    const years = age(tree);
+    return { tag, kind, band: bandOf(years), at: [longitude, latitude].map((n) => Number(n.toFixed(6))), name: speciesOf(tree), tells: `${claim}: ${Number(tree.girthMetres).toFixed(2)}\u00a0m round, about ${years}\u00a0years old.` };
+  });
+}
+
 function collect(root, year) {
   const rules = loadAppRules();
   const groups = {};
@@ -122,13 +149,16 @@ function collect(root, year) {
   }
   const trees = read(root, "data/trees/index.json").chunks.flatMap((chunk) => read(root, chunk.url).trees);
   const age = ageEstimator(year, root);
+  const kindOf = (tree) => {
+    const species = `${tree.latinName || ""} ${tree.commonName || ""}`.toLowerCase();
+    return KINDS.find(([, pattern]) => pattern.test(species))?.[0] || "other";
+  };
   const kinds = [];
   const counts = { beech: 0, oak: 0, hornbeam: 0, other: 0, under100: 0, from100: 0, from150: 0, over200: 0, measured: 0 };
   for (const tree of trees) {
-    const species = `${tree.latinName || ""} ${tree.commonName || ""}`.toLowerCase();
-    const kind = KINDS.find(([, pattern]) => pattern.test(species))?.[0] || "other";
+    const kind = kindOf(tree);
     const years = age(tree);
-    const band = years === null ? null : AGES.findLast(([, from]) => years >= from)[0];
+    const band = bandOf(years);
     counts[kind]++;
     if (band) { counts[band]++; counts.measured++; }
     const point = tree.location?.wgs84;
@@ -138,7 +168,7 @@ function collect(root, year) {
   }
   const tagged = trees.find((tree) => tree.tagNumber === TAG);
   if (!tagged) throw new Error(`The register has no tree with tag ${TAG}`);
-  return { rules, keys, groups, items, kinds, counts, tagged, taggedAge: age(tagged) };
+  return { rules, keys, groups, items, kinds, counts, tagged, taggedAge: age(tagged), veterans: meet(trees, kindOf, age) };
 }
 
 const placed = (i) => Number.isFinite(i.lat) && Number.isFinite(i.lon) && !(i.lat === 0 && i.lon === 0);
@@ -420,14 +450,22 @@ function walkHere(walks) {
 /** The walks card: a panel for each of the walks that take turns there. */
 const walkCard = (walks) => inCard(['<div class="walk-ways">', ...walks.slice(0, FEATURED.length).flatMap((w) => wayOf(walks, w)), "</div>"]);
 
+/** The trees that the page introduces, one under another. story.js shows them in turn as the map comes to each, and tells the map where they are. */
+const meetList = (veterans) => inCard([
+  '<ul class="veterans">',
+  ...veterans.map(({ tag, kind, band, at, name, tells }) => `  <li data-tag="${tag}" data-at="${at}" data-kind="${kind}" data-age="${band}"><strong>${escapeHtml(name)}</strong> <span class="its-tag">Tag ${tag}</span><p>${escapeHtml(tells)}</p></li>`),
+  "</ul>",
+]);
+
 /** Puts every figure into the page. A figure is marked in the markup: data-fig names what an element's text is. */
-function updatePage(html, { text, bars, walks, trees }) {
+function updatePage(html, { text, bars, walks, trees, veterans }) {
   let out = html.replace(/(<(\w+)[^<>]*\sdata-fig="([\w-]+)"[^<>]*>)[^<]*(<\/\2>)/g, (whole, open, tag, key, close) => {
     if (!(key in text)) throw new Error(`index.html asks for an unknown figure "${key}"`);
     return `${open}${escapeHtml(text[key])}${close}`;
   });
   out = out.replace(/(data-bar="([\w-]+)" style="--h:)\d+%/g, (whole, open, key) => `${open}${bars[key]}%`);
   out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks)}${end}`);
+  out = out.replace(/(<!-- story:veterans:start -->)[\s\S]*?(\n[ \t]*<!-- story:veterans:end -->)/, (whole, start, end) => `${start}${meetList(veterans)}${end}`);
   const here = walkHere(walks);
   out = out.replace(/(<p class="walk-here" data-walk-here)[^>]*>[\s\S]*?(<\/p>)/, (whole, start, end) => `${start}${here.line}${end}`);
   out = out.replace(/(<!-- story:walk-here:start -->)[\s\S]*?(\n[ \t]*<!-- story:walk-here:end -->)/, (whole, start, end) => `${start}${here.way}${end}`);
@@ -448,6 +486,7 @@ function build(root = ROOT, year = new Date().getFullYear()) {
     text: { ...figures(root, data, towns), ...tagRecord(data, year) },
     bars: Object.fromEntries(AGES.map(([k]) => [k, Math.max(6, Math.round((100 * data.counts[k]) / top))])),
     walks,
+    veterans: data.veterans,
     trees: { loughtonLine: loughtonShare >= 0.47 && loughtonShare <= 0.55 ? "Half the veteran trees on record are here." : "Many of the veteran trees on record are here." },
   };
   const files = {
@@ -500,7 +539,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { lineOf, sync, build, updatePage, simplify, ageEstimator, buildWalks, placesAlong, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS };
+module.exports = { lineOf, sync, build, updatePage, simplify, ageEstimator, buildWalks, placesAlong, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS, meet, MEET };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");

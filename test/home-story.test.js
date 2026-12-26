@@ -94,6 +94,53 @@ test("ages are the app's own estimate, and move on only with the year they are r
   assert.equal(story.ageEstimator(2026)({ latinName: "Quercus robur", girthMetres: 0 }), null);
 });
 
+// The register as the generator reads it, and the trees that the page introduces from it.
+const register = () => json("data/trees/index.json").chunks.flatMap((chunk) => json(chunk.url).trees);
+const introduced = () => [...stop("trees").matchAll(/<li data-tag="(\d+)" data-at="([\d.]+),([\d.]+)" data-kind="(\w+)" data-age="(\w+)"><strong>([^<]+)<\/strong> <span class="its-tag">([^<]+)<\/span><p>([^<]+)<\/p>/g)].map(([, tag, lon, lat, kind, band, name, label, tells]) => ({ tag, at: [Number(lon), Number(lat)], kind, band, name, label, tells }));
+
+test("the three veteran trees that the page introduces are living, tagged trees of the register, each with its own species, place, girth, age and age group", () => {
+  const trees = register();
+  const age = story.ageEstimator(json("assets/home/story/towns.json").agesIn);
+  assert.deepEqual(introduced().map(({ tag, kind, name }) => [tag, kind, name]), [["4951", "beech", "Common beech"], ["20863", "oak", "English oak"], ["4694", "hornbeam", "Hornbeam"]]);
+  for (const { tag, at, band, name, label, tells } of introduced()) {
+    const [tree, ...more] = trees.filter((one) => one.tagNumber === tag);
+    assert.equal(more.length, 0, tag);
+    assert.equal(tree.status, "Alive");
+    assert.equal(tree.commonName.toLowerCase(), name.toLowerCase());
+    assert.equal(label, `Tag ${tag}`);
+    const { longitude, latitude } = tree.location.wgs84;
+    assert.ok(Math.abs(at[0] - longitude) < 1e-6 && Math.abs(at[1] - latitude) < 1e-6, `${tag} stands where the register has it`);
+    assert.ok(tells.endsWith(`: ${tree.girthMetres.toFixed(2)}\u00a0m round, about ${age(tree)}\u00a0years old.`), tells);
+    assert.equal(band, age(tree) >= 200 ? "over200" : "from150");
+  }
+});
+
+test("what the page says of the girth of each of them is true of the living trees of its kind that have a tag", () => {
+  const living = register().filter((one) => one.status === "Alive" && Number(one.tagNumber) > 0 && one.girthMetres > 0);
+  const widest = (genus) => living.filter((one) => one.latinName?.startsWith(genus)).sort((a, b) => b.girthMetres - a.girthMetres).map((one) => one.tagNumber);
+  const [beech, oak, hornbeam] = introduced().map(({ tells }) => tells.split(":")[0]);
+  assert.deepEqual([beech, widest("Fagus")[2]], ["The third widest tagged beech on our record", "4951"]);
+  assert.deepEqual([oak, widest("Quercus")[0]], ["The widest tagged oak on our record", "20863"]);
+  assert.equal(hornbeam, "One of the widest tagged hornbeams on our record");
+  assert.ok(widest("Carpinus").indexOf("4694") < 20);
+});
+
+test("a veteran tree that has died, has gone from the register or is no longer what the page says of it stops the build, by its tag", () => {
+  const tree = (tagNumber, latinName, girthMetres, more = {}) => ({ tagNumber, latinName, commonName: "A Tree", girthMetres, status: "Alive", location: { wgs84: { longitude: 0.04, latitude: 51.66 } }, ...more });
+  const all = [tree("1", "Fagus sylvatica", 9), tree("2", "Fagus sylvatica", 8), tree("4951", "Fagus sylvatica", 7), tree("20863", "Quercus robur", 5), tree("4694", "Carpinus betulus", 4)];
+  const kindOf = ({ latinName }) => ({ F: "beech", Q: "oak", C: "hornbeam" })[latinName[0]];
+  const meet = (list) => story.meet(list, kindOf, () => 170);
+  const but = (tag, more) => all.map((one) => (one.tagNumber === tag ? { ...one, ...more } : one));
+  assert.deepEqual(meet(all).map(({ tag, band }) => [tag, band]), [["4951", "from150"], ["20863", "from150"], ["4694", "from150"]]);
+  assert.throws(() => meet(all.slice(0, 4)), /tag 4694/);
+  assert.throws(() => meet(but("20863", { status: "Dead" })), /tag 20863/);
+  assert.throws(() => meet(but("4951", { girthMetres: 0 })), /tag 4951/);
+  assert.throws(() => meet([...all, tree("3", "Quercus robur", 5.5)]), /Tag 20863 is not "The widest tagged oak/);
+  assert.throws(() => meet(but("1", { status: "Dead" })), /Tag 4951 is not "The third widest/);
+  /* neither a dead tree nor one with no tag on it counts */
+  assert.equal(meet([...all, tree("4", "Quercus robur", 9, { status: "Dead" }), tree("0", "Quercus robur", 9)]).length, 3);
+});
+
 const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 const storyWalks = () => json("assets/home/story/walks.json");
@@ -101,8 +148,8 @@ const storyWalks = () => json("assets/home/story/walks.json");
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
 const told = () => new Map([...panels(stop("walks")), ...panels(stop("loughton"))]);
 
-test("the page asks for the three walks that it puts forward, Loughton's and the one that only the camera takes, and for no other", () => {
-  assert.deepEqual(storyWalks().map((w) => w.id), [...FEATURED, "save-the-forest", "pollard-trees-trail"]);
+test("the page asks for the three walks that it puts forward and Loughton's, and for no other", () => {
+  assert.deepEqual(storyWalks().map((w) => w.id), [...FEATURED, "save-the-forest"]);
   assert.deepEqual([...panels(stop("walks")).keys()], FEATURED);
   assert.deepEqual([...panels(stop("loughton")).keys()], ["save-the-forest"]);
   for (const [id, panel] of told()) assert.equal(storyWalks()[Number(/data-n="(\d+)"/.exec(panel)[1])].id, id, "its place among the walks of the forest");
