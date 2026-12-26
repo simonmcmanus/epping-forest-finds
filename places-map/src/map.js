@@ -2114,7 +2114,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function graze(dt, living, k) {
     let done = false;
     for (const h of W.herds) {
-      h.there = toward(h.there, h.going ? 0 : 1, dt);
+      h.there = toward(h.there, h.going || tale.sought ? 0 : 1, dt);
       done ||= h.going && !h.there;
       const own = present(h.town);
       const e = own ? dive.settled : 0;
@@ -3899,6 +3899,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         guide: told ? leader.state : null,
         /* "You": its foot, its bubble's box and its cone on the screen */
         you: api.you(),
+        /* the signs of the herds that the homepage's search has found: { text, box } (story/story.js) */
+        signs: tale.signs,
         /* pixels of the finer painting of the ground in view to a map unit */
         near: near.at ? near.scale : 0,
         /* and of the one of what is looked at in it */

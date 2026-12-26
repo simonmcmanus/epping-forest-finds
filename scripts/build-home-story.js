@@ -11,7 +11,7 @@
  *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
- *   cow-routes.json  the walk to each of the pastures that the forest shows, from the nearest public place that is easily named: { from, line }
+ *   cow-routes.json  the walk to each of the pastures that the forest shows, all from the same station: { from, line, metres }
  * The panel of each walk that the page puts forward is written into index.html too: three on the walks card, and the one that Loughton's card goes on to.
  * So are the veteran trees that it introduces, from the register, and what is said of each has to be true there.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
@@ -71,13 +71,15 @@ const MEET = [
   { tag: "4694", kind: "hornbeam", claim: "One of the widest tagged hornbeams on our record", first: 1, last: 20 },
 ];
 /*
- * The ways to the cows: from where, and to which pasture. `to` is on the open ground where the forest has its herd (places-map/src/meadows.js), and
- * the page's 3D goes the last piece from the path to the cow. A pasture that has none is named by test/home-story.test.js.
+ * The ways to the cows, all from the same station so that they can be compared, and to which pasture. `to` is on the open ground where the forest has its herd
+ * (places-map/src/meadows.js), and the page's 3D goes the last piece from the path to the cow. Where that is another field than the herd's own, which is just off the
+ * 3D land, `own` is in the pasture itself, and `metres` is how long the way to that is. A pasture that has none is named by test/home-story.test.js.
  */
-const COW_ROUTES = [
-  { from: "Loughton station", at: [0.0555, 51.6413], to: [0.0757, 51.6398] },
-  { from: "Upshire", at: [0.0468, 51.6905], to: [0.0641, 51.6931] },
-];
+const LOUGHTON = { name: "Loughton station", at: [0.0555, 51.6413] };
+const COWS_FROM = LOUGHTON;
+const COW_ROUTES = [{ to: [0.0757, 51.6398] }, { to: [0.0641, 51.6931], own: [0.0755, 51.69] }];
+/* The station that each walk is walked to from, by the walk's id. One with none here sets out from a station itself (test/home-story.test.js) */
+const WALK_WAYS = { "turpins-trail": LOUGHTON, "save-the-forest": LOUGHTON };
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
 const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail"].map((id, cell) => [id, cell]));
 
@@ -258,6 +260,15 @@ function coinTrees(root) {
 
 const allWalks = (root) => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
 
+/** The app's own walking route from the station to where a walk sets out, and how many metres that is. */
+function wayToWalk(id, { lon, lat }, network) {
+  const { name: from, at } = WALK_WAYS[id];
+  const { route, routeGaps } = routeWalk({ stops: [{ lon: at[0], lat: at[1] }, { lon, lat }] }, network);
+  if (!route || routeGaps) throw new Error(`There is no walking route from ${from} to the walk "${id}"`);
+  const metres = route.slice(1).reduce((sum, [x, y], i) => sum + network.distanceMetresFn(route[i][1], route[i][0], y, x), 0);
+  return { from, metres: Math.round(metres), line: simplify(route) };
+}
+
 function buildWalks(root) {
   const { walkRoutePieces } = require("../js/walks.js");
   const all = allWalks(root);
@@ -266,6 +277,7 @@ function buildWalks(root) {
     if (!walk) throw new Error(`The homepage tells of the walk "${id}", which is not in the walks data`);
     return walk;
   });
+  const network = loadNetwork(root);
   const five = (n) => Number(n.toFixed(5));
   const isPub = pubFinder(root);
   const treesOf = coinTrees(root);
@@ -289,6 +301,7 @@ function buildWalks(root) {
       // One stop is only the start, which `at` has already.
       ...(walk.stops?.length > 1 ? { stops: walk.stops.map((s) => [five(s.lon), five(s.lat), s.name, ...more(walk, s)]) } : {}),
       ...(trees.length ? { trees } : {}),
+      ...(WALK_WAYS[walk.id] ? { way: wayToWalk(walk.id, walk.start, network) } : {}),
     };
   });
 }
@@ -296,11 +309,13 @@ function buildWalks(root) {
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
   const network = loadNetwork(root);
-  return COW_ROUTES.map(({ from, at, to }) => {
-    const { route, routeGaps } = routeWalk({ stops: [at, to].map(([lon, lat]) => ({ lon, lat })) }, network);
-    if (!route || routeGaps) throw new Error(`There is no walking route to the cows from ${from}`);
-    return { from, line: simplify(route) };
-  });
+  const { name: from, at } = COWS_FROM;
+  const way = (to) => {
+    const { route, routeGaps, km } = routeWalk({ stops: [at, to].map(([lon, lat]) => ({ lon, lat })) }, network);
+    if (!route || routeGaps) throw new Error(`There is no walking route from ${from} to the cows at ${to}`);
+    return { line: simplify(route), metres: Math.round(km * 1000) };
+  };
+  return COW_ROUTES.map(({ to, own }) => ({ from, line: way(to).line, ...(own ? { metres: way(own).metres } : {}) }));
 }
 
 /* ---------- the figures in the page ---------- */
@@ -359,6 +374,25 @@ function walkColours() {
   if (!found) throw new Error("places-map/src/story/walk-lines.js has no COLOURS");
   return found[1].match(/#\w{6}/g);
 }
+
+/** A distance and the time that it takes on foot, in the app's own words: formatDistance in js/normalize.js and walkTimeStr in js/inspector.js. */
+function onFoot(metres) {
+  const source = (file, name) => {
+    const js = fs.readFileSync(path.join(ROOT, "js", file), "utf8");
+    const start = js.indexOf(`function ${name}(`);
+    if (start < 0) throw new Error(`js/${file} has no ${name}`);
+    return js.slice(start, js.indexOf("\n}", start) + 2);
+  };
+  const [far, takes] = vm.runInNewContext(`${source("normalize.js", "formatDistance")}\n${source("inspector.js", "walkTimeStr")}\n;[formatDistance(${metres}), walkTimeStr(${metres})]`);
+  return { far, takes: takes.replace("~", "") };
+}
+
+/** How the walk's start is reached from the station. The page's box says it too, while the map draws that way. */
+const wayThere = ({ way }) => {
+  if (!way) return [];
+  const { far, takes } = onFoot(way.metres);
+  return [`      <p class="walk-from"><strong>${takes} walk from ${escapeHtml(way.from)}</strong>, <span>${far}</span></p>`];
+};
 
 /** A walk's badge, by its cell in the sheet of them. */
 const badge = (w) => `<i class="walk-badge" style="--col:${w.badge}"></i>`;
@@ -430,6 +464,7 @@ function wayOf(walks, w) {
     `    <p class="walk-ask"><strong>${escapeHtml(ask)}</strong> <span>${escapeHtml(answer)}</span></p>`,
     `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3><p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
     '    <div class="walk-list">',
+    ...wayThere(w),
     `      <ol aria-labelledby="way-${escapeHtml(w.id)}">${stops.map(stopItem).join(" ")}</ol>`,
     ...treeList(w),
     "    </div>",
