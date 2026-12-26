@@ -447,8 +447,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .ask i { width: 2px; height: 22px; background: var(--tree); visibility: hidden; }
 .is-driven .ask:is(.some, .pressed) i { visibility: visible; }
 /* pressed, with nothing in it yet: the cursor stands before the words, and takes no room from them */
-.ask.pressed:not(.some) i { margin-right: calc(1px - var(--space-2)); margin-left: -3px; }
-.ask.pressed:not(.some) .typed { order: 1; }
+.ask.pressed:not(.some) i { position: absolute; translate: calc(20px + var(--space-2) - 3px); }
 .is-driven.known .ask i { visibility: hidden; }
 .lookup dl { display: flex; flex-wrap: wrap; margin: var(--space-3) 0; border-block: 1px solid var(--line); }
 .lookup dl div { position: relative; flex: 1 0 auto; border-left: 1px solid var(--line); padding: var(--space-2) 0 var(--space-2) var(--space-3); }
