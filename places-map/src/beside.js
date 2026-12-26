@@ -3,7 +3,7 @@
    One that stands `along` its line (monuments.js) also has its foot along the rails, as a real front would, and turns with the
    land instead of facing the camera. */
 import { CAR } from './constants.js';
-import { clamp, smooth } from './util.js';
+import { smooth } from './util.js';
 
 /* A flat painting must not be seen from its edge: it is never turned further than this from facing the camera. Where the line runs
    straight away from us it comes round to face us again within so much of a turn, and goes over to its other side */
@@ -47,16 +47,26 @@ export function lines({ routes }, [x, y]) {
 }
 /* the piece of a line that is nearest to a point, and how far that is: less than nothing on the line's other side */
 function nearest(line, x, y) {
-  let [best, piece, past] = [1e9, null, false];
+  let best = 1e18;
+  let piece = null;
+  let along = 0;
+  /* asked thousands of times a frame, so without a list or a root for each piece */
   for (const p of line.pieces) {
     const at = (x - p.x) * p.u + (y - p.y) * p.v;
-    const on = clamp(at, 0, p.long);
-    const d = Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on);
-    if (d < best) [best, piece, past] = [d, p, (p.starts && at < 0) || (p.ends && at > p.long)];
+    const on = at < 0 ? 0 : at > p.long ? p.long : at;
+    const dx = x - p.x - p.u * on;
+    const dy = y - p.y - p.v * on;
+    const d = dx * dx + dy * dy;
+    if (d < best) {
+      best = d;
+      piece = p;
+      along = at;
+    }
   }
+  const past = (piece.starts && along < 0) || (piece.ends && along > piece.long);
   /* past the end of it there are no two sides */
   const across = past ? 0 : (y - piece.y) * piece.u - (x - piece.x) * piece.v;
-  return { away: best * Math.sign(across * line.side || 1), piece };
+  return { away: Math.sqrt(best) * Math.sign(across * line.side || 1), piece };
 }
 /* how far a building's foot is turned from facing the camera, whose own turn is `yaw`, to lie along a line with this heading */
 export function turned(heading, yaw) {

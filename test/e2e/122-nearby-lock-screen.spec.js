@@ -53,6 +53,7 @@ async function runInApp(page, { platform }) {
           },
           updateNearby: async (options) => log("updateNearby", options),
           stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { active: false, running: false }; }),
+          openSettings: async () => log("openSettings"),
           shareNearby: async (options) => log("shareNearby", options),
           setDestination: async (options) => {
             log("setDestination", options);
@@ -119,7 +120,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     expect(list.withinMetres).toBeGreaterThan(0);
     expect(list.trees).toHaveLength(300);
     // `adventure` marks the one tree that pays the first-adventure reward.
-    expect(Object.keys(list.trees[0]).filter((field) => field !== "adventure").sort()).toEqual(["coins", "key", "lat", "lon", "name", "story", "tag", "target"]);
+    expect(Object.keys(list.trees[0]).filter((field) => !["adventure", "unsure"].includes(field)).sort()).toEqual(["coins", "key", "lat", "lon", "name", "story", "tag", "target"]);
     const metres = await page.evaluate(([trees, here]) => trees.map((tree) => distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)), [list.trees, HERE]);
     expect(metres).toEqual([...metres].sort((a, b) => a - b));
     // Tree data only: nothing kept on the phone says where the person is.
@@ -307,6 +308,42 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(row(page)).toContainText("Location is turned off");
     await expect(toggle(page)).not.toBeChecked();
     await expect(toggle(page)).toBeFocused();
+  });
+
+  test("Stop on the card switches it off and shows Nearby", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await openSettings(page);
+    await page.evaluate(() => window.__lock.open("eppingforestfinds://end-nearby"));
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect.poll(async () => (await calls(page, "stopNearby")).length).toBe(1);
+    await openSettings(page);
+    await expect(toggle(page)).not.toBeChecked();
+    // Still off after a relaunch.
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded && routerBooting === false);
+    await openSettings(page);
+    await expect(toggle(page)).not.toBeChecked();
+    expect((await calls(page, "startNearby")).length).toBe(1);
+  });
+
+  test("a lock screen that could not start offers iPhone Settings, until it is turned on", async ({ page }) => {
+    await openNearby(page);
+    await sheet(page).getByRole("button", { name: "Not now" }).click();
+    await openSettings(page);
+    const settings = page.locator("[data-lock-settings]");
+    await expect(settings).toHaveCount(1);
+    await expect(settings).toBeHidden();
+    await page.evaluate(() => window.__lock.refuse("precise"));
+    await toggle(page).click();
+    await expect(row(page)).toContainText(PROBLEMS.precise);
+    await expect(settings).toHaveText("Open iPhone Settings");
+    await settings.click();
+    await expect.poll(async () => (await calls(page, "openSettings")).length).toBe(1);
+    await page.evaluate(() => sessionStorage.removeItem("fake-nearby-refuse"));
+    await toggle(page).click();
+    await expect(toggle(page)).toBeChecked();
+    await expect(settings).toBeHidden();
   });
 
   test("with Precise Location off the switch goes off and says what to turn on", async ({ page }) => {

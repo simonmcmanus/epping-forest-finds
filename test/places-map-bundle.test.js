@@ -38,7 +38,7 @@ test("every picture the 3D Places map loads is served, and none is left over", (
 
 test("the app has a still picture of the forest, standing and as flat land, for each kind of screen in each theme, with every town in its place", () => {
   const context = vm.createContext({ console });
-  vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
+  vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-town-still.js"), "utf8")}\n${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug).sort();
   const all = ["forest", "land"].flatMap((of) => ["phone", "wide", "tall"].map((kind) => [`${of}-${kind}`, context.stills[of][kind]]));
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/still")).filter((name) => !name.startsWith("town-")).sort(), all.flatMap(([name]) => [`${name}-dark.webp`, `${name}-light.webp`]).sort());
@@ -50,7 +50,7 @@ test("the app has a still picture of the forest, standing and as flat land, for 
 
 test("the app has a still picture of every town raised by itself, for a phone and a wider screen, by day and at night, with the town inside it", () => {
   const context = vm.createContext({ console });
-  vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
+  vm.runInContext(`${fs.readFileSync(path.join(ROOT, "js/places-town-still.js"), "utf8")}\n${fs.readFileSync(path.join(ROOT, "js/places-map.js"), "utf8")};globalThis.stills = PLACES_MAP_STILLS;`, context);
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug).sort();
   assert.deepEqual(Object.keys(context.stills.town).sort(), towns, "run npm run picture:places-map -- town");
   const names = towns.flatMap((slug) => ["phone", "wide"].flatMap((kind) => ["light", "dark"].map((theme) => `town-${slug}-${kind}-${theme}.webp`)));

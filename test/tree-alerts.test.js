@@ -83,3 +83,9 @@ test("trees and plaques together never pass the cap, and plaques take their plac
   assert.equal(targets.filter((t) => t.kind === "plaque").length, 50);
   assert.ok(targets.every((t, i) => !i || targets[i - 1].metres <= t.metres), "nearest first");
 });
+
+test("watched trees are named as the cards and widget name them, for the alert to say", () => {
+  const named = [["Common Beech", "9931"], ["English Oak", "1234"], [undefined, "7"]].map(([commonName, tag], i) => ({ ...tree(i + 1, tag, 30 * (i + 1)), commonName }));
+  const targets = treeAlertTargets(named, helpers);
+  assert.deepEqual(targets.map((t) => t.name), ["Beech, tag 9931", "English Oak, tag 1234", "Veteran tree, tag 7"]);
+});

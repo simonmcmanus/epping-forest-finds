@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const SOURCE = fs.readFileSync(path.join(__dirname, "..", "js", "places-map.js"), "utf8");
+const SOURCE = ["places-town-still.js", "places-map.js"].map((file) => fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8")).join("\n");
 // Bounds on a flat land where the 2D map is one pixel a unit.
 const TOWNS = [{ slug: "loughton", name: "Loughton", bounds: [100, 200, 140, 240] }, { slug: "epping", name: "Epping", bounds: [300, 60, 340, 100] }];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -49,7 +49,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     covering: false,
     // The 2D map shows this land.
     over: true,
-    has: (screen) => made.has("forest") || made.has(screen) || made.has(screen.replace("near:", "town:")),
+    has: (screen) => made.has("forest") || made.has(screen),
     prepare: async (screen) => {
       calls.push(["prepare", screen]);
       if (missing) throw new Error("a picture did not arrive");
@@ -81,7 +81,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     melted: 0,
     land: () => { calls.push(["land"]); },
   };
-  for (const name of ["resize", "destroy", "companion", "mapDrawn", "slim"]) map[name] = (...args) => { calls.push([name, ...args]); };
+  for (const name of ["resize", "destroy", "mapDrawn", "slim"]) map[name] = (...args) => { calls.push([name, ...args]); };
   for (const name of ["open", "enter", "visit", "leave", "drop"]) {
     map[name] = (arg) => {
       calls.push([name, arg]);
@@ -141,6 +141,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
       mapStage: stage,
     },
     document: {
+      body: { dataset: {} },
       currentScript: null,
       visibilityState: "visible",
       baseURI: "https://app.test/",
@@ -255,7 +256,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const uses = (what) => listeners.filter(([type]) => type === what).forEach(([, run]) => run({ target: context.els.canvas }));
   const comeBack = async () => { listeners.filter(([type]) => type === "visibilitychange").forEach(([, run]) => run()); await settle(); };
   // Copied out of the vm realm so deep equality compares values.
-  const moved = () => JSON.parse(JSON.stringify(calls.filter(([name]) => ["open", "enter", "visit", "leave", "drop", "companion", "hide"].includes(name))));
+  const moved = () => JSON.parse(JSON.stringify(calls.filter(([name]) => ["open", "enter", "visit", "leave", "drop", "hide"].includes(name))));
   const land = async () => {
     moves.forEach((move) => move.resolve());
     await tick();
@@ -911,13 +912,14 @@ test("a town chosen in the list moves in with no place clicked", async () => {
   assert.deepEqual(app.moved().at(-1), ["enter", { slug: "epping" }]);
 });
 
-test("the engine is told where the pins and clusters were last painted, in CSS pixels", async () => {
+test("a tap on the pins that a raised town keeps goes by where they were last painted, in CSS pixels", async () => {
   const app = harness();
   await app.show("/places/loughton/nearby/");
-  assert.deepEqual([...app.host().pins()], []);
+  const boxes = () => JSON.parse(JSON.stringify(app.run("placesMapPinBoxes()")));
+  assert.deepEqual(boxes(), []);
   app.context.markers = [{ items: [{}], screenPt: { x: 100, y: 200 }, worldPt: {} }, { items: [{}, {}], screenPt: { x: 300, y: 400 }, worldPt: {} }];
   app.run("placesMapPins(markers)");
-  assert.deepEqual(JSON.parse(JSON.stringify(app.host().pins())), [{ x: 40, y: 70, w: 20, h: 30 }, { x: 140, y: 170, w: 20, h: 30 }]);
+  assert.deepEqual(boxes(), [{ x: 40, y: 70, w: 20, h: 30 }, { x: 140, y: 170, w: 20, h: 30 }]);
 });
 
 test("from a town back to the forest plays the move backwards, keeping the town picture until it lands", async () => {

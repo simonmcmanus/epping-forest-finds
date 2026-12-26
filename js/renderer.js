@@ -1189,7 +1189,7 @@ function drawRaisedTownPins() {
     drawMapMarkers(ctx, markers, placesMapToScreen, true, changing ? { markerOpacity: (_, __, marker) => (changing.coming.has(marker) ? changing.share : 1) } : {});
   } else {
     placesMapAsOpen(() => {
-      if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute); placesMapBehindYou(ctx); }
+      if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true }); placesMapBehindYou(ctx); }
       if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapToScreen);
     });
   }
@@ -3692,13 +3692,56 @@ function selectedRouteMetres(target) {
   return metres;
 }
 
+// The pieces of a line of screen points that are on a canvas of this size, or no more than `margin` beside it: seen from near, nearly all of a
+// long way is off the screen, and every dash of it would be worked out in every frame. Each piece begins a whole number of `dash`es along the
+// line (a dash and its gap), so that every dash stays exactly where it is in the whole line.
+function routeInView(line, width, height, margin, dash) {
+  // A point behind the camera is not on the screen: the line goes on from the one before it.
+  const points = line.filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
+  if (points.length < 2) return points.length ? [points] : [];
+  const along = [0];
+  const pieces = [];
+  for (let i = 1; i < points.length; i += 1) {
+    const { x, y } = points[i - 1];
+    const dx = points[i].x - x, dy = points[i].y - y;
+    const long = Math.hypot(dx, dy);
+    along.push(along[i - 1] + long);
+    let from = 0, to = 1;
+    for (const [at, by, size] of [[x, dx, width], [y, dy, height]]) {
+      const ends = [(-margin - at) / by, (size + margin - at) / by];
+      if (by) { from = Math.max(from, Math.min(...ends)); to = Math.min(to, Math.max(...ends)); }
+      else if (at < -margin || at > size + margin) to = -1;
+    }
+    if (from > to) continue;
+    const start = Math.floor((along[i - 1] + from * long) / dash) * dash;
+    const end = along[i - 1] + to * long;
+    const last = pieces.at(-1);
+    if (last && start <= last.end) last.end = end;
+    else pieces.push({ start, end });
+  }
+  const pointAt = (far, i) => {
+    const long = along[i] - along[i - 1];
+    const t = long ? (far - along[i - 1]) / long : 0;
+    return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * t, y: points[i - 1].y + (points[i].y - points[i - 1].y) * t };
+  };
+  const reaches = (far) => {
+    const i = along.findIndex((d) => d >= far);
+    return i < 0 ? points.length - 1 : Math.max(1, i);
+  };
+  return pieces.map(({ start, end }) => {
+    const [first, last] = [reaches(start), reaches(end)];
+    return [pointAt(start, first), ...points.slice(first, last), pointAt(end, last)];
+  });
+}
+
 // The straight line is a fallback, not a placeholder. While the routing graph is still
 // building there is no way to tell yet whether a real walking route exists, so nothing is
 // drawn -- a crow-flies line that flicks over to a winding route a second later reads as the
 // app changing its mind, and points the walker the wrong way in the meantime. Once the graph
 // is ready the fallback is meaningful ("we looked, there is no route") and does get drawn.
-// `runs`: the parts of it to draw, where not all of it can be (the raised town of the 3D Places map, js/places-map.js).
-function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [points]) {
+// `runs`: the parts of it to draw, where not all of it can be (the raised town of the 3D Places map, js/places-map.js), and `inView`: only
+// what is on the canvas is stroked (routeInView), where nothing turns the canvas itself.
+function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [points], { inView = false } = {}) {
   const target = selectedCompassTarget();
   // No shared location means no route: the stand-in origin is not where the reader is.
   if (!canGuideToPlaces() || !target) return;
@@ -3707,9 +3750,11 @@ function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [po
   if (selectedRouteIsFallback(target)) return;
 
   const dpr = pixelRatio();
-  const lines = runs(selectedRoutePoints(target)).map((run) => run.map(toScreen));
   const routeLineWidth = MP.routeWidth * dpr;
   const haloLineWidth = routeLineWidth + MP.routeHaloExtra * dpr;
+  const dash = [10 * dpr, 8 * dpr];
+  let lines = runs(selectedRoutePoints(target)).map((run) => run.map(toScreen));
+  if (inView) lines = lines.flatMap((line) => routeInView(line, state.canvasLogicalWidth, state.canvasLogicalHeight, haloLineWidth, dash[0] + dash[1]));
 
   ctx.save();
   ctx.lineCap = "round";
@@ -3719,7 +3764,7 @@ function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [po
     ctx.moveTo(points[0].x, points[0].y);
     for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
   }
-  ctx.setLineDash([10 * dpr, 8 * dpr]);
+  ctx.setLineDash(dash);
   ctx.strokeStyle = MP.routeHalo;
   ctx.lineWidth = haloLineWidth;
   ctx.stroke();
@@ -4727,7 +4772,7 @@ function mapMarkersToPaint(toScreen, tilted) {
   // They are on the raised 3D town, not on the 2D map that it comes up out of.
   if (typeof placesMapPinned === "function" && (placesMapPinned() || placesMapBare()) && toScreen !== placesMapToScreen) return [];
   const markers = builtMarkersToPaint(toScreen, tilted);
-  // A place whose monument the 3D companion shows has no pin under it (js/places-map.js).
+  // A place whose monument stands on the raised 3D town has no pin under it (js/places-map.js).
   return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;
 }
 

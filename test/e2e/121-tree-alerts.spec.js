@@ -114,6 +114,8 @@ test.describe("tree alerts for a locked iPhone", () => {
     expect(session.targets.length).toBeGreaterThan(0);
     expect(session.targets.length).toBeLessThanOrEqual(3000);
     expect(session.targets.filter((t) => t.kind !== "plaque").every((t) => t.tag && t.tag !== "0" && !/no\s*tag/i.test(t.tag))).toBe(true);
+    // Each tree goes with the name its alerts use.
+    expect(session.targets.filter((t) => t.kind !== "plaque").every((t) => t.name.endsWith(`, tag ${t.tag}`))).toBe(true);
   });
 
   test("plaques are only mentioned while the filters show them", async ({ page }) => {
@@ -142,6 +144,40 @@ test.describe("tree alerts for a locked iPhone", () => {
 
     await page.locator("#communityNudgeToggle").check();
     await expect(offerButton(page)).toBeVisible();
+  });
+
+  test("locked-phone alerts can be turned off on their own, and turned on again", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page, "/settings");
+    await starts(page).toBeGreaterThan(0);
+    const off = page.getByRole("button", { name: "Turn off locked-phone alerts" });
+    const before = (await alerts(page)).stops;
+
+    await off.click();
+    await stops(page).toBeGreaterThan(before);
+    await expect(page.locator("#communityNudgeToggle")).toBeChecked();
+    await expect(description(page)).toHaveText(APP_TEXT);
+    await expect(off).toHaveCount(0);
+    await expect(offerButton(page)).toBeFocused();
+    expect(await page.evaluate(() => localStorage.getItem("ff-tree-alerts-v1"))).toBeNull();
+    const sent = (await alerts(page)).starts.length;
+    await page.evaluate(() => window.__emitFix({ latitude: 51.669 }));
+    await page.evaluate(() => treeAlertsSync());
+    expect((await alerts(page)).starts.length).toBe(sent);
+
+    await offerButton(page).click();
+    await card(page).getByRole("button", { name: "Turn on alerts" }).click();
+    await starts(page).toBeGreaterThan(sent);
+    await expect(off).toBeVisible();
+  });
+
+  test("locked-phone alerts that are blocked can still be turned off", async ({ page }) => {
+    await setup(page, { permissions: { ...GRANTED, notifications: "denied" }, optedIn: true });
+    await gotoAndWaitForMap(page, "/settings");
+    await page.getByRole("button", { name: "Turn off locked-phone alerts" }).click();
+    await expect(page.getByRole("button", { name: "Open iPhone Settings" })).toHaveCount(0);
+    await expect(offerButton(page)).toBeVisible();
+    await expect(page.locator("#communityNudgeToggle")).toBeChecked();
   });
 
   test("says when notifications are off, and again when they are turned on in iPhone Settings", async ({ page }) => {

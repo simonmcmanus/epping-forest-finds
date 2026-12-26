@@ -226,7 +226,9 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   const mapped = { value: 0 };
   /* `along`: which way its picture is repeated along the line */
   const L = ({ along, ...o }) => {
-    const m = new T.MeshLambertMaterial({ side: T.DoubleSide, ...o });
+    /* `forceSinglePass`: three.js would draw all that can be seen through twice, its back and then its front, and look its shader up again
+       for both, in every frame. No two sides of these are ever seen one through the other */
+    const m = new T.MeshLambertMaterial({ side: T.DoubleSide, forceSinglePass: true, ...o });
     const before = (s) => {
       Object.assign(s.uniforms, { slim, mapped });
       s.vertexShader = s.vertexShader

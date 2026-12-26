@@ -17,10 +17,17 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var here = false
         /// The picture's name in the widget's data (icons/<icon>.png); nil for a tree.
         var icon: String? = nil
+        /// What `coins` says is a guess: draw the coin with no number.
+        var unsure: Bool? = nil
+
+        /// The number to draw beside the coin, when it is known.
+        var shownCoins: Int? { unsure == true ? nil : coins }
+        /// The same for words, which say "a coin" for a guess.
+        var wordedCoins: Int? { unsure == true ? coins.map { _ in 1 } : coins }
     }
 
     struct ContentState: Codable, Hashable {
-        /// The walk's title; on the nearby card, the town the person is in, or "Near you".
+        /// The walk's title; on the nearby card, the town the person is in, or "Nearby".
         var title: String
         /// The large line: the next stop, or what just happened.
         var headline: String

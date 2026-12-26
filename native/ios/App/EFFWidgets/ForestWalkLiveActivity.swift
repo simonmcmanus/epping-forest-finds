@@ -147,7 +147,7 @@ private struct LockScreenCard: View {
                 WalkCard(context: context, words: words)
             }
         }
-        .activityBackgroundTint(state.others != nil ? Theme.panel : Palette.surface)
+        .activityBackgroundTint(Theme.panel)
         .activitySystemActionForegroundColor(Palette.ink)
         .widgetURL(state.url)
     }
@@ -560,6 +560,7 @@ private struct NearbyCard: View {
                 if let trailing = state.trailing { Text(trailing).lineLimit(1) }
                 // No height of its own: the card must stay within 160 pt.
                 FiltersLink(font: Fonts.small)
+                StopNearby()
             }
             .font(.caption)
             .foregroundStyle(Theme.muted)
@@ -628,7 +629,7 @@ private struct NearbyCard: View {
                 }
             }
             Spacer(minLength: 0)
-            if let coins = closest?.coins { CoinChip(coins: coins, asset: "Coin") }
+            if closest?.coins != nil { CoinChip(coins: closest?.shownCoins, asset: "Coin") }
         }
         .accessibilityElement(children: .combine)
     }
@@ -639,7 +640,7 @@ private struct NearbyCard: View {
             Text(name(item)).fontWeight(.semibold).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
             Spacer(minLength: 0)
             walk(Format.walkingTime(Double(item.metres))).foregroundStyle(Theme.muted)
-            if let coins = item.coins { CoinChip(coins: coins, asset: "Coin") }
+            if item.coins != nil { CoinChip(coins: item.shownCoins, asset: "Coin") }
         }
         .font(Fonts.detail)
         .accessibilityElement(children: .combine)
@@ -665,7 +666,7 @@ private struct NearbyCard: View {
     }
 
     private func verify(_ fallback: String, _ url: URL) -> some View {
-        VerifyCapsule(coins: closest?.coins, fallback: fallback, url: url, tree: state.verifyKey)
+        VerifyCapsule(coins: closest?.shownCoins, fallback: fallback, url: url, tree: state.verifyKey)
     }
 }
 
@@ -678,6 +679,7 @@ private struct VerifyCapsule: View {
     let tree: String?
 
     var body: some View {
+        // With no number to give it says "a coin", which is what the link's own words say.
         let title = coins.map { $0 == 1 ? "Verify the tree to earn a coin" : "Verify the tree to earn \($0) coins" } ?? fallback
         let capsule = Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.rewardInk)
             .lineLimit(1).minimumScaleFactor(0.7)
@@ -708,7 +710,7 @@ private struct AlsoNearRow: View {
             Text(prefix + (item.tag.map { "\(item.name), tag \($0)" } ?? item.name))
                 .fontWeight(.semibold).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
             Spacer(minLength: 0)
-            if let coins = item.coins { CoinChip(coins: coins, asset: "Coin") }
+            if item.coins != nil { CoinChip(coins: item.shownCoins, asset: "Coin") }
             Text(Format.distance(Double(item.metres))).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
         }
         .font(Fonts.detail)
@@ -759,7 +761,7 @@ private struct DestinationCard: View {
             .padding(.top, gap)
             .accessibilityElement(children: .combine)
             if let title = words.linkTitle, let url = state.linkURL {
-                VerifyCapsule(coins: place?.coins, fallback: title, url: url, tree: state.verifyKey)
+                VerifyCapsule(coins: place?.shownCoins, fallback: title, url: url, tree: state.verifyKey)
             }
             if let item = also {
                 Text("ALSO NEAR").font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -791,7 +793,7 @@ private struct DestinationCard: View {
             } else {
                 Text(words.detail).font(Fonts.strong).foregroundStyle(Theme.forestInk)
                     .lineLimit(1).minimumScaleFactor(0.7)
-                if let coins = place?.coins, place?.here == true { CoinChip(coins: coins, asset: "Coin") }
+                if place?.coins != nil, place?.here == true { CoinChip(coins: place?.shownCoins, asset: "Coin") }
             }
         }
     }
@@ -800,6 +802,15 @@ private struct DestinationCard: View {
         let grey = words.distance == nil && state.verified != true
         if let icon = place?.icon { return Picture(path: "icons/\(icon).png", points: 40, grey: grey) }
         return Picture(asset: "Tree", grey: grey)
+    }
+}
+
+/// "Stop" on the nearby card: opens the app, which switches the card off (as its Settings switch does).
+private struct StopNearby: View {
+    var body: some View {
+        if let url = URL(string: "eppingforestfinds://end-nearby") {
+            HeaderPill(title: "Stop", url: url)
+        }
     }
 }
 

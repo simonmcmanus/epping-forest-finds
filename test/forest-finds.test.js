@@ -1319,7 +1319,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-town-still.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -6200,13 +6200,13 @@ test("a town category row shows no street address", () => {
 });
 
 test("a town category tests each place against the borders once, however often its list and chip counts are asked for", () => {
-  // The border is a counting proxy: pointInRing reads vertex 0 exactly twice per test (first and closing edge).
-  let vertexZeroReads = 0;
-  const countedTowns = TOWN_FIXTURE_TOWNS().map((town) => ({ ...town, border: new Proxy(town.border, { get(target, key) { if (key === "0") vertexZeroReads += 1; return target[key]; } }) }));
+  // Each test of a point against a town (pointInTown) begins with one read of that town's bounds, whatever is kept of its border.
+  let tests = 0;
+  const countedTowns = TOWN_FIXTURE_TOWNS().map((town) => ({ ...town, get bounds() { tests += 1; return town.bounds; } }));
   const places = [townFixturePlace("pub", "Near Pub", 51.51, 0.5), townFixturePlace("pub", "Far Pub", 51.55, 0.5), townFixturePlace("cafe", "A Cafe", 51.52, 0.5), townFixturePlace("restaurant", "A Restaurant", 51.53, 0.5), townFixturePlace("pub", "Epping Pub", 51.7, 0.5)];
   withTownCategory(app, () => {
     app.setLoadedTowns({ towns: countedTowns });
-    vertexZeroReads = 0;
+    tests = 0;
     const scope = app.townCategoryScope();
     const askAll = () => {
       app.townScopePlaces(scope);
@@ -6215,11 +6215,11 @@ test("a town category tests each place against the borders once, however often i
       app.overviewItemsForActiveFilter();
     };
     askAll();
-    const firstPass = vertexZeroReads / 2;
-    assert.ok(firstPass > 0 && firstPass <= places.length, `one border test per place at most (${firstPass} for ${places.length} places)`);
+    const firstPass = tests;
+    assert.ok(firstPass > 0 && firstPass <= places.length * countedTowns.length, `one test per place and town at most (${firstPass} for ${places.length} places)`);
     askAll();
     askAll();
-    assert.equal(vertexZeroReads / 2, firstPass, "asking again, for the list or for every chip's count, tests nothing more");
+    assert.equal(tests, firstPass, "asking again, for the list or for every chip's count, tests nothing more");
     // The counts the chips carry are still right, and asking for them did not drop the active list.
     const counts = Object.fromEntries(Array.from(app.townCategoryChipEntries(scope)).map((entry) => [entry.def.key, entry.count]));
     assert.equal(counts.pubs, 2);
@@ -6229,7 +6229,7 @@ test("a town category tests each place against the borders once, however often i
     // New places invalidate: the next ask tests the new set.
     app.state.landmarks = [...places, townFixturePlace("pub", "New Pub", 51.56, 0.5)];
     assert.equal(app.townScopePlaces(scope).length, 3);
-    assert.ok(vertexZeroReads / 2 > firstPass, "a changed place list is tested again");
+    assert.ok(tests > firstPass, "a changed place list is tested again");
   }, { places });
 });
 
@@ -22325,6 +22325,46 @@ test("each tree on the lock screen carries the coins a verify of it pays", () =>
   setCommunityOverlay(0, {});
 });
 
+test("in dense forest the lock screen's trees are spread out, so the list reaches as far as a locked walk goes", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  // 30 trees to a 10 m step, for a kilometre north: far more than 300 within the first couple of hundred metres.
+  app.state.trees = Array.from({ length: 3000 }, (_, n) => ({ id: n + 1, tagNumber: 1000 + n, commonName: "Oak",
+    ...makePoint(app, 51.6612 + Math.floor(n / 30) * 0.00009, 0.0431 + (n % 30) * 0.000002) }));
+  const list = app.nearbyLockList({ here, treesOn: true, placeFilters: [], walksMember: false, coins: false, withinMetres: 500, verified: new Set() });
+  const furthest = Math.max(...Array.from(list.trees, (tree) => app.distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)));
+  assert.ok(list.trees.length <= 300);
+  assert.ok(furthest > 900, `reaches the far end of the forest, not ${Math.round(furthest)} m`);
+});
+
+test("in dense forest every tree you are standing beside is on the lock screen's list", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  // Eight trees within 10 m, all in the walker's own patch of ground, then far more than 300 beyond them.
+  const beside = Array.from({ length: 8 }, (_, n) => ({ id: n + 1, tagNumber: 100 + n, commonName: "Oak",
+    ...makePoint(app, 51.6612 + (n + 1) * 0.00001, 0.0431) }));
+  app.state.trees = beside.concat(Array.from({ length: 3000 }, (_, n) => ({ id: n + 101, tagNumber: 1000 + n, commonName: "Oak",
+    ...makePoint(app, 51.6614 + Math.floor(n / 30) * 0.00009, 0.0431 + (n % 30) * 0.000002) })));
+  const list = app.nearbyLockList({ here, treesOn: true, placeFilters: [], walksMember: false, coins: false, withinMetres: 500, verified: new Set() });
+  const tags = new Set(Array.from(list.trees, (tree) => tree.tag));
+  const within = app.state.trees.filter((tree) => app.distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) <= 10);
+  assert.equal(within.length, 8);
+  assert.deepEqual(within.map((tree) => String(tree.tagNumber)).filter((tag) => !tags.has(tag)), []);
+  assert.equal(list.trees.length <= 300, true);
+});
+
+test("until the community's checks have loaded, the lock screen marks what a verify pays as a guess", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  app.state.trees = [{ id: 1, tagNumber: 1001, commonName: "Oak", ...makePoint(app, 51.6613, 0.0431) }];
+  const inputs = { here, treesOn: true, placeFilters: [], walksMember: false, coins: true, withinMetres: 500, verified: new Set() };
+  setCommunityOverlay(0, {});
+  assert.equal(app.nearbyLockList(inputs).trees[0].unsure, true);
+  setCommunityOverlay(5, {});
+  assert.equal(app.nearbyLockList(inputs).trees[0].unsure, undefined);
+  setCommunityOverlay(0, {});
+});
+
 // The nearby card's inputs around one spot, with a place loaded so the app's place data counts as in.
 function nearbyCardInputs(filters, over = {}) {
   resetData(app);
@@ -28354,6 +28394,17 @@ test("a place's community report count shows a hostile count from the server as 
     assertNoLiveErrorHandler(detail, "the report detail");
   } finally {
     app.communityPlaceIssueCache.delete(target);
+  }
+});
+
+test("expanding your own place confirmation reads as a sentence", () => {
+  const target = "place:own-confirmation";
+  app.communityWriteLocal({ [target]: { id: "own-confirmation", status: "OPEN_CONFIRMED", ts: Date.now(), kind: "place" } });
+  try {
+    const text = visibleTextOf(app.communityPlaceStatusDetailHtml(target));
+    assert.equal(text.trim(), "You confirmed this is still right. Your report is saved on this device.");
+  } finally {
+    app.communityWriteLocal({});
   }
 });
 

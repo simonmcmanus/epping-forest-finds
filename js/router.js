@@ -1389,6 +1389,9 @@ function townTabFilterSet(tab, current) {
   return everything ? everythingFilterKeys() : points;
 }
 
+// The chip that a town's tile turns on in the tab it opens (openTownChip, js/nav.js): the tab's list is drawn once, with that chip.
+let townChipToOpen = null;
+
 function applyShowFilterFromQuery({ render = true } = {}) {
   // /places/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
   // Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own ?show=. Re-applying
@@ -1426,7 +1429,10 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     } else if (tabChanged && !state.townArrivalPending && loadedTowns()) {
       // Another tab of the town already on screen: the tab's own view (Walks lists walks alone, the others every place).
       setOverviewFilters(townTabFilterSet(walksRoute.tab, state.overviewFilters), { persist: false, render: false });
-      if (render) selectOverview();
+      const chip = townChipToOpen;
+      townChipToOpen = null;
+      if (chip) setOverviewFilters([chip], { persist: false, render });
+      else if (render) selectOverview();
       return;
     }
     if (state.townArrivalPending && loadedTowns()) {

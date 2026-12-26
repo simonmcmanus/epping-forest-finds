@@ -70,7 +70,7 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   // Where the 3D map will fill a phone's screen the sheet is at its peek, or as the reader last had it here (js/places-map.js). Everywhere else
   // the sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
   if (typeof placesMapOpenSheet === "function") placesMapOpenSheet();
-  // From a town in 3D, or its companion, the move back to the forest starts while the 2D map still shows the town, and ends clear of that sheet.
+  // From a town in 3D the move back to the forest starts while the 2D map still shows the town, and ends clear of that sheet.
   if (typeof placesMapLeave === "function") placesMapLeave();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Places");
   const overlay = document.createElement("div");

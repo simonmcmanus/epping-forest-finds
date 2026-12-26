@@ -7719,8 +7719,11 @@ function startCompassSmoothing() {
       paintedHeading = state.compassHeading;
       // (While the map eases out of heading-up, prepareCanvasForDraw drives the arrows once per frame.)
       if (!chromeFollowsDrawnHeading()) {
-        updateOverviewDirectionArrows();
-        updateCompassOverlay();
+        // On a raised 3D town they turn with its camera, which is what they go by there.
+        if (!(typeof placesMapTurnsArrows === "function" && placesMapTurnsArrows())) {
+          updateOverviewDirectionArrows();
+          updateCompassOverlay();
+        }
         syncAheadHint();
       }
       if (hasHeading) refreshNearbyListForHeading();
@@ -7749,7 +7752,11 @@ function startCompassSmoothing() {
     // pins/compass live on the overlay. In beta-only tilt mode the same overlay path applies
     // until the baked terrain projection has moved enough to need a repaint. Repainting the
     // entire terrain for every heading sample was the main source of the visible step/jitter.
-    if (covered) state.compassCovered = true;
+    if (covered) {
+      state.compassCovered = true;
+      // With reduced motion that map is at rest until the reader turns.
+      if (moved) placesMapFresh();
+    }
     // The 2D map is there again: it has not been painted at this heading.
     else if (state.compassCovered || viewportChanged || tiltNeedsFullRedraw) { state.compassCovered = false; requestDraw(); }
     // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
