@@ -5,7 +5,7 @@ import * as T from 'three';
 import { cutouts } from '../cutouts.js';
 import { CAR, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
-import { clamp, distLine, lerp, lonLat, smooth, xy } from '../util.js';
+import { clamp, distLine, lerp, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
@@ -222,8 +222,6 @@ const RUNS = 0.56;
 const WAITS = [92, 150];
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
-/* the camera is at its place when it is no further off than it is to be there by this, as a logarithm */
-const NEARLY = 0.05;
 /* The one that a walk sets out from is drawn after the walk's line, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
@@ -373,26 +371,15 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     [plant, strolls.near, london.load, others.plant].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
     comes = at;
   }
-  /* ---------- London, which has come with the train to where that comes onto the land: it bursts out of it there once the camera has come close to its place, and
-     goes back into it as it sets off for the forest. Wherever else the camera goes it sinks away ---------- */
+  /* ---------- London, which the train comes out from behind where its line comes onto the land. It comes up as the camera is on its way there, goes down once the
+     train is clear of it, and wherever else the camera goes ---------- */
   let visited = null;
-  let is = '';
-  let stood = null;
   let place = null;
-  const train = () => (stood = riding ? lonLat(...W.where(riding.r, riding.d)) : stood);
-  function visits(dist) {
-    const want = !visited ? '' : visited.on ? 'out' : 'in';
-    if (want === is) {
-      /* the card, or all of the screen, has another size */
-      if (is === 'out' && place !== visited.at) london.move((place = visited.at));
-      return;
-    }
-    if (want === 'out') {
-      if (!london.here || !riding || (!calm() && Math.abs(Math.log(dist / to.dist)) > NEARLY)) return;
-      london.burst({ from: train, at: (place = visited.at) });
-    } else if (want && is) london.burst({ from: train, at: place, back: true });
-    else if (is) london.show(false);
-    is = want;
+  function visits() {
+    const at = (london.here && visited?.on && visited.at) || null;
+    if (at === place) return;
+    place = at;
+    london.stand(at);
   }
 
   /* how tall most of the trees round it are drawn just now: larger than life from far off, and life-size from near */
@@ -542,7 +529,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     /* London is up on the names' own canvas, with none of the names */
     get alone() {
-      return is === 'out' || london.lively;
+      return !!place || london.lively;
     },
     get ahead() {
       return ahead;
@@ -716,7 +703,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!halted) now += dt;
       awake(dt);
       players.given(dist);
-      visits(dist);
+      visits();
       if ((comes[0] >= 0 || comes[3] >= 0) && view.oakTall() !== aimedAt) {
         reframe();
         changed();

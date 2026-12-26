@@ -134,10 +134,13 @@ const previousStop = (page) => pilot(page).getByRole("button", { name: "Previous
 async function staysHere(page) {
   if (await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
   await stopTurns(page).click();
-  /* A card that still slides in is scrolled to by a click on it, which takes the page on to the next stop: so it has come to rest first */
+  await cardRests(page);
+}
+/* A card that still slides in is scrolled to by a click on it, which takes the page on to the next stop: so it has come to rest first */
+async function cardRests(page) {
   let was = "";
   await expect.poll(async () => {
-    const at = await page.evaluate(() => [...document.querySelectorAll(".stop.here .stop-card")].map((el) => Math.round(el.getBoundingClientRect().top)).join());
+    const at = await page.evaluate(() => [...document.querySelectorAll(".stop.here .stop-card")].flatMap((el) => { const { left, top } = el.getBoundingClientRect(); return [Math.round(left), Math.round(top)]; }).join());
     const still = at === was;
     was = at;
     return still;
@@ -2559,7 +2562,11 @@ test.describe("the homepage story", () => {
   test("a kind of place that has been pressed holds the journey there, until it is put away or Play is pressed", async ({ page }) => {
     await withMotion(page);
     await scrollToBeat(page, "nature");
+    /* the journey does not go on while the card slides in, however busy the machine is */
+    await pause(page);
+    await page.clock.runFor(1500);
     const ponds = stop(page, "nature").getByRole("button", { name: /ponds and streams/ });
+    await cardRests(page);
     await ponds.click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(20000);
@@ -2570,8 +2577,9 @@ test.describe("the homepage story", () => {
     await page.mouse.move(1, 1);
     await page.clock.runFor(8000);
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
-    await scrollToBeat(page, "start");
-    await scrollToBeat(page, "nature");
+    await scrollToBeat(page, "start", 1500);
+    await scrollToBeat(page, "nature", 1500);
+    await cardRests(page);
     await ponds.click();
     await expect(startTurns(page)).toBeVisible();
     await ponds.click();
@@ -2623,10 +2631,12 @@ test.describe("the homepage story", () => {
     const far = () => page.evaluate(() => window.__forest.look.mix[0][1]);
     await scrollToBeat(page, "train", 2500);
     await page.clock.runFor(20000);
-    expect(await far(), "the train is where it came in").toBe(0);
+    const half = await page.evaluate(() => window.__forest.look.mix[0][0].london);
+    expect(half).toBeGreaterThan(0.1);
+    expect(await far(), "the train is half out from behind London").toBe(half);
     await startTurns(page).click();
     await page.clock.runFor(6000);
-    expect(await far(), "and goes on from there").toBeGreaterThan(0.3);
+    expect(await far(), "and goes on from there").toBeGreaterThan(half + 0.2);
   });
 
   test("the train passes its stations, and the tag is typed in, filled in and paid for, by themselves", async ({ page }) => {
@@ -2784,7 +2794,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "history")).toHaveCSS("opacity", "1");
     expect(await lastLit(page)).toBe("history");
     await scrollToStop(page, "train");
-    // the train has just come in, with London beside it
+    // the train is half out from behind London
     await expect(stop(page, "train").locator(".next-stop strong")).toHaveText("Leytonstone");
     await scrollToStop(page, "tag");
     expect(await lookedAt(page)).toMatchObject({ tagged: true });

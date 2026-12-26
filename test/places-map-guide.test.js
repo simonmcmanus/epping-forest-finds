@@ -363,16 +363,18 @@ test("London comes up picture by picture in the opening, and is there whole and 
 });
 
 /* London painted on a stand-in canvas, 100 wide with the middle of its foot at (200, 200): where the foot of each picture is put */
-async function painted(screenOf) {
+async function painted(without) {
   const { skyline } = await engine("london.js");
   const before = [globalThis.Image, globalThis.document];
   globalThis.Image = class { set src(_) { Object.assign(this, { width: 10, height: 10 }).onload(); } };
   globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, fillRect() {} }) }) };
-  const london = skyline("", () => {}, screenOf);
+  const london = skyline("", () => {}, without);
   london.load();
   const paint = (now) => {
     const at = [];
-    const g = new Proxy({}, { get: (_, name) => (name === "translate" ? (x, y) => at.push([x, y]) : () => {}), set: () => true });
+    /* where each is, and how much of its height there is */
+    const calls = { translate: (x, y) => at.push([x, y]), scale: (_, high) => at[at.length - 1].push(high) };
+    const g = new Proxy({}, { get: (_, name) => calls[name] || (() => {}), set: (_, name, value) => { if (name === "globalAlpha") assert.equal(value, 1, "London is never see-through"); return true; } });
     london.paint(g, 200, 200, 100, { dark: true, now });
     return at;
   };
@@ -421,46 +423,51 @@ test("with no movement wanted London does not burst", async () => {
   assert.deepEqual(paint(2200), rest);
 });
 
-test("London's landmarks come out of a point to their places, go back into it and stay there, and London can be left out", async () => {
-  const { london, paint } = await painted(() => [20, 30]);
-  const rest = paint(1000);
-  london.burst({ from: [0, 0], now: 2000 });
-  const start = paint(2050);
-  assert.ok(start.length > 0 && start.length < 11 && start.every(([x, y]) => Math.hypot(x - 20, y - 30) < 40), "out of the point, a few at first");
-  assert.ok(furthest(paint(4000), rest) < 0.01, "each in its place");
-  london.burst({ from: [0, 0], back: true, now: 5000 });
-  assert.ok(furthest(paint(5000), rest) < 0.01, "they go from where they stand");
-  const going = paint(6300);
-  assert.ok(going.length > 0 && going.length < 11, "one after another");
-  assert.deepEqual(paint(7000), [], "and are gone");
+test("London that is left out is only there where it is asked to stand: it comes up from its foot, the back pictures first, and goes down again, those last", async () => {
+  const { london, paint } = await painted(true);
+  const at = { base: [1, 2], width: 80, dist: 90 };
+  assert.deepEqual(paint(1000), [], "left out");
   assert.equal(london.box, null);
-  london.show(true, 8000);
-  assert.equal(paint(9000).length, 11);
-  london.show(false, 9000);
-  assert.ok(paint(9100)[0][1] > rest[0][1], "it sinks");
-  assert.deepEqual(paint(9500), [], "left out");
+  london.point(200, 160, 1100, false);
+  assert.equal(london.burst({ now: 1200 }), false);
+  assert.deepEqual(paint(1300), [], "nor does it burst");
+  assert.equal(london.lively(1300), false);
+  london.stand(at, 2000);
+  assert.equal(london.seat, at);
+  assert.deepEqual(paint(2000), []);
+  const coming = paint(2300);
+  assert.ok(coming.length > 1 && coming.length < 11, `one after another: ${coming.length}`);
+  const there = paint(2700);
+  assert.equal(there.length, 11);
+  assert.ok(there.every(([, , high]) => high === 1) && !london.lively(2700), "all of it, and at rest");
+  coming.forEach(([x, y, high], i) => { assert.deepEqual([x, y], there[i].slice(0, 2), "none of them moves from its foot"); assert.ok(!i || high <= coming[i - 1][2], "the back ones are ahead"); });
+  assert.equal(london.over(200, 160), false, "a tap there is not for London");
+  assert.equal(london.burst({ now: 3000 }), false, "nor does it leap away from what it hides");
+  london.stand(null, 4000);
+  assert.ok(london.lively(4100));
+  const going = paint(4350);
+  assert.ok(going.length > 1 && going.length < 11 && going.every(([x, y], i) => x === there[i][0] && y === there[i][1]), "the front ones go first");
+  assert.deepEqual(paint(4500), [], "in half a second");
   assert.equal(london.box, null);
+  assert.equal(london.seat, null);
+  assert.equal(london.lively(4600), false);
 });
 
-test("London has a place of its own where it is asked for, comes out of a point that moves, and what is on its way goes on while it sinks", async () => {
-  const { london, paint } = await painted((at) => at);
-  const rest = paint(1000);
-  assert.equal(london.seat, null);
+test("London that is asked for again while it goes down turns round where it is, and with no movement wanted it is there or gone at once", async () => {
+  const { london, paint } = await painted(true);
   const at = { base: [1, 2], width: 80, dist: 90 };
-  let point = [20, 30];
-  london.burst({ from: () => point, at, now: 2000 });
-  assert.equal(london.seat, at);
-  assert.ok(paint(2050).every(([x, y]) => Math.hypot(x - 20, y - 30) < 40));
-  point = [400, 30];
-  assert.ok(paint(2050).every(([x, y]) => Math.hypot(x - 400, y - 30) < 80), "from where the point is by now");
-  const going = paint(2400);
-  london.show(false, 2400);
-  const next = furthest(paint(2410), going);
-  assert.ok(next < 40, `no jump as it is sent away on its way out: ${next}`);
-  assert.deepEqual(paint(2800), []);
-  london.show(true, 3000);
-  assert.equal(london.seat, null, "beside the land again");
-  assert.ok(furthest(paint(4000), rest) < 0.01);
+  london.stand(at, 1000);
+  paint(2000);
+  london.stand(null, 2000);
+  const high = (now) => paint(now).reduce((sum, [, , v]) => sum + v, 0);
+  const [before, back] = [high(2200), london.stand(at, 2200) || high(2210)];
+  assert.ok(before > 1 && before < 10 && Math.abs(back - before) < 0.6, `no jump: ${before}, ${back}`);
+  assert.equal(high(3000), 11);
+  london.stand(null, 3000, true);
+  assert.deepEqual(paint(3000), []);
+  london.stand(at, 3100, true);
+  assert.equal(high(3100), 11);
+  assert.equal(london.lively(3100), false);
 });
 
 test("the reader is the same blue in the engine's own colours as in the app's token, by day and at night", async () => {

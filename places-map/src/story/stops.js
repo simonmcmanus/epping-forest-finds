@@ -1,7 +1,7 @@
 /* Where the camera goes for each stop of the page's story. A `look` says what one stop sees:
    { rail, between: [station, station], back }  along a line, behind the train that is followed, or with it coming the other way (`back`)
-   { rail, between, london: true }  the same, but it begins further back over the south end of the land, where the train has just come in from the painted London,
-     which stands beside the line there. The train comes in before the first of the two stations
+   { rail, between, london }  the same, but it begins further back over the south end of the land, where the painted London stands in front of the line and the train comes
+     out from behind it. `london`: how far through this the train is half out, where it is for a reader who wants no movement
    { ride: [look, look], rail, between, back, aboard }  the same from one look to another: out of the first, along the line and into the second.
      `aboard`: behind the train from the start
    { mark: id, scale }  that landmark, so many pixels to a map unit: its foot in the middle of the foot of what is clear, and grown to fill the height of that
@@ -94,24 +94,26 @@ const FILLS = 0.94;
 const LEAVES = [0, 0.32];
 const COMES = [0.56, 1];
 
-/* The train from London. It is just past its first station on the land as its stop begins and rolls on slowly, at `ROLLS` of the pace that it would need for all of the way,
-   while London stands beside the line (`LONDON`). From `SETS` of the way through the stop it goes on for the forest, and the camera with it, which is behind it by `CATCHES`. As the camera comes
-   to it the train comes in off the edge of the land, from `IN` further back. With no movement wanted it stands where London is there (`STANDS_BY`) */
+/* The train from London. As its stop begins it is still behind the buildings, which stand in front of where its line comes onto the land (`LONDON`), and it rolls out from
+   behind them and up the line, from the first to the second of these places along it (`ROLLS`), measured from its first station on the land: from so far back that the camera,
+   which comes to rest a second and a half after its stop has begun, is there before anything is seen of it. From `CLEAR` of the way through the stop all of it is out, and
+   they go down. By `SETS` they are gone, and it goes on for the forest with the camera, which is behind it by `CATCHES`. As the camera comes to it, it is `IN` further
+   back, past the edge of the land, where there is nothing of a train */
 const FROM = 'Leyton';
-const PAST = 1.2;
-const ROLLS = 0.09;
-const SETS = 0.42;
+const ROLLS = [12.6, -1.2];
+const CLEAR = 0.39;
+const SETS = 0.43;
 const CATCHES = 0.84;
-const IN = 9;
-const STANDS_BY = 0.2;
-/* London is as wide as this share of what is clear, or as goes with this share of its height, and no wider than so many pixels. The middle of its foot is so far from where the line leaves the
-   land, in its own widths: to the right and down */
-const LONDON = { wide: 0.5, high: 0.62, most: 360 };
-const BESIDE = [0.75, 0.35];
-/* that much is free under its foot, in pixels, and this is what the train takes there, with so much of the land beyond it in map units */
-const UNDER = 10;
-const TRAIN = 110;
-const LAND = 7;
+const IN = 20;
+/* London is this wide, in map units, and all of it is seen from no nearer than this. The middle of its foot is so far from where the line leaves the land, in its own widths: to the
+   right and down. St Paul's, which is solid all over, stands across the line */
+const LONDON = 5.6;
+const NEAREST = 30;
+const BEFORE = [-0.11, 0.23];
+/* this is what the train takes once it is out, in map units: across, and up the screen */
+const TRAIN = [3.4, 3.4];
+/* it comes up from this much of the way to it, so that it stands there before the camera does */
+const COMES_UP = 0.25;
 
 /* the page leans over to its next stop by less than this much of the way (LEAN, assets/home/story.js), and is on its way there from then on */
 export const LEANS = 0.12;
@@ -274,28 +276,23 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });
   }
 
-  /* The south end of the land, with the train just in and London beside the line, all of it clear. Gives London's place as well (`at`, london.js) */
+  /* The south end of the land, with London across the line there and room above it for the train that has come out, all of it clear. Gives London's place as well (`at`, london.js) */
   const arrivals = new Map();
   function arrival(o, insets) {
     const { w, h } = size();
     const key = JSON.stringify([insets, w, h, o.pitch]);
     if (arrivals.has(key)) return arrivals.get(key);
     if (arrivals.size > 20) arrivals.clear();
-    const { left = 0, right = 0, top = 0, bottom = 0 } = insets || {};
-    const width = Math.min((w - left - right) * LONDON.wide, ((h - top - bottom) * LONDON.high) / HIGH, LONDON.most);
     const { r, all } = line(o.rail);
     const [end] = toLondon(W);
-    const { d } = all.find((s) => s.n === FROM);
-    const [train, land] = [d - PAST, d - PAST - LAND].map((at) => W.where(r, at));
-    let v = { dist: 90 };
-    let base = end;
-    for (let i = 0; i < 6; i++) {
-      const mark = marker(YAW, o.pitch, v.dist * pixel());
-      const [a, b] = mark(end, 0, BESIDE.map((share) => share * width));
-      base = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2];
-      v = within(insets, () => fit([...mark(train, TRAIN), ...[land, end].map(([x, z]) => [x, 0, z]), ...mark(base, 2 * HALF * width, [0, (UNDER - HIGH * width) / 2], HIGH * width + UNDER)], YAW, o.pitch, [0.96, 0.94]));
-    }
-    const found = { ...v, rail: 1, london: { base, width, dist: v.dist } };
+    const out = W.where(r, all.find((s) => s.n === FROM).d + ROLLS[1]);
+    const place = marker(YAW, o.pitch, 1);
+    const [a, b] = place(end, 0, BEFORE.map((share) => share * LONDON));
+    const base = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2];
+    const wanted = [...place(out, ...[TRAIN[0], undefined, TRAIN[1]]), ...place(base, 2 * HALF * LONDON, [0, (-HIGH * LONDON) / 2], HIGH * LONDON)];
+    const v = within(insets, () => fit(wanted, YAW, o.pitch, [0.96, 0.94]));
+    const dist = Math.max(v.dist, NEAREST);
+    const found = { ...v, dist, rail: 1, london: { base, width: LONDON / pixel() / dist, dist } };
     arrivals.set(key, found);
     return found;
   }
@@ -305,6 +302,16 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     ...Object.fromEntries([...PARTS, 'rail', 'stand', 'near'].map((p) => [p, lerp(u[p] || 0, v[p] || 0, t)])),
     dist: u.dist * Math.pow(v.dist / u.dist, t),
   });
+
+  /* where the train from London is, `s` of the way through its stop: evenly out from behind it, and from there on without a jerk to its last station, `b` */
+  function rolls(a, b, s) {
+    const way = Math.sign(a - b);
+    const [from, out] = ROLLS.map((far) => a + way * far);
+    const pace = (out - from) / CLEAR;
+    if (s <= SETS) return from + pace * s;
+    const [u, long, begins] = [(s - SETS) / (1 - SETS), 1 - SETS, from + pace * SETS];
+    return lerp(begins, b, u * u * (3 - 2 * u)) + pace * long * u * (1 - u) ** 2;
+  }
 
   /* one stop's view, `k` of the way through it. `ride` is told of the train to follow */
   function view(o, k, insets, ride) {
@@ -319,15 +326,14 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     }
     if (o.mark) return show(o, insets, eye);
     if (o.london) {
-      const s = calm() ? STANDS_BY : k;
+      const s = calm() ? o.london : k;
       const { r, all } = line(o.rail);
       const [a, b] = [FROM, o.between[1]].map((n) => all.find((v) => v.n === n).d);
-      const way = Math.sign(b - a);
-      const d = lerp(a + way * PAST, b, ROLLS * s + (1 - ROLLS) * smooth(SETS - 0.04, 1, s));
+      const d = rolls(a, b, s);
       const { london: _, ...rail } = o;
-      const by = view({ ...rail, at: d }, k, insets, ride);
+      const by = view({ ...rail, at: d, past: FROM }, k, insets, ride);
       const { london, ...from } = arrival(o, insets);
-      return { ...between(from, by, smooth(SETS, CATCHES, s)), london: { at: london, on: s < SETS } };
+      return { ...between(from, by, smooth(SETS, CATCHES, s)), london: { at: london, on: s < CLEAR } };
     }
     if (o.rail) {
       const { r, all } = line(o.rail);
@@ -337,7 +343,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       const [p, q, s] = [W.where(r, d), W.where(r, d + way * 14), W.where(r, d - way * 6)];
       const l = Math.hypot(q[0] - s[0], q[1] - s[1]) || 1;
       const goes = o.back ? -way : way;
-      ride?.({ r, d, way: goes, next: (goes > 0 ? all : [...all].reverse()).find((v) => (v.d - d) * goes > -0.8)?.n });
+      ride?.({ r, d, way: goes, next: (goes > 0 ? all : [...all].reverse()).find((v) => v.n !== o.past && (v.d - d) * goes > -0.8)?.n });
       return eye(p[0], p[1], { rail: 1, yaw: Array.isArray(o.yaw) ? lerp(o.yaw[0], o.yaw[1], k) : Math.atan2(-(q[0] - s[0]) / l, -(q[1] - s[1]) / l) * 0.75 + (o.yaw || 0) });
     }
     /* with none of them on the page the woods round the tagged tree are there to be seen */
@@ -450,7 +456,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const v = t > 0 ? view(...b, (r) => (second = r)) : u;
     const { rail, stand, near, ...way } = between(u, v, t);
     Object.assign(to, way);
-    /* it comes in from London as the camera comes to it */
+    /* it is still past the edge of the land as the camera comes to it */
     if (b[0].london && t > 0 && second) second.d -= second.way * IN * (1 - t);
     /* a long way between two close views is made higher up. From one walk to another it is as long as it is on the narrow side of a phone */
     const { w, h } = size();
@@ -465,8 +471,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       trail: there.trail || (t < 0.6 && u.trail) || null,
       /* the train that is followed is in place before we reach it, and runs on once we leave it. One that rides is where the ride has it from the start */
       riding: (t && b[0].ride) || t > (b[0].london ? 0.5 : 0.25) ? second : first,
-      /* the place of London, and whether it is out, while the camera is where the train comes in from it */
-      london: (t < LEANS && u.london) || null,
+      /* the place of London, and whether it is there, from when the camera is well on its way to it until it leaves */
+      london: (t < LEANS ? u.london : t > COMES_UP && v.london) || null,
       star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
       part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? 0, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };

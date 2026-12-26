@@ -434,9 +434,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* What every 3D view has: the sky, the country beyond, the trains, the names. Null until it is there */
   let kit = null;
   /* London, where the line leaves for it (london.js) */
-  const london = skyline(host.assetBase, changed, (lonLat) => place(...lonLat));
-  if (host.london === false) london.show(false, 0, true);
-  /* shown, left out or burst as the page asks */
+  const london = skyline(host.assetBase, changed, host.london === false);
+  /* it bursts, or stands where the homepage's story has it, by the forest's own time, which is what it is painted by */
   const londons = {
     load: london.load,
     get here() {
@@ -445,18 +444,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     get lively() {
       return london.lively(now);
     },
-    move(at) {
-      london.move(at);
-      changed();
-    },
-    show(on) {
-      london.show(on, now, calm());
+    stand(at) {
+      london.stand(at, now, calm());
       kit?.label.forget();
       changed();
     },
-    burst(how = {}) {
-      /* by the forest's own time, which is what it is painted by */
-      london.burst({ ...how, now, calm: calm() });
+    burst() {
+      london.burst({ now, calm: calm() });
       kit?.label.forget();
       changed();
     },
