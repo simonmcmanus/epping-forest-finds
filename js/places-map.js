@@ -955,6 +955,14 @@ function placesMapToScreen(point) {
   const dpr = pixelRatio();
   return at ? { x: at[0] * dpr, y: at[1] * dpr } : { x: NaN, y: NaN };
 }
+// What the pins over the raised town were painted by: the camera, one of them (with its town's height), You's place among
+// them, and how much of a town has turned into the 2D map.
+function placesMapPinsSeen() {
+  const { map, painted, landing } = placesMap3d;
+  const one = painted[0] && placesMapToScreen(painted[0].worldPt);
+  const you = map.you && map.you();
+  return `${map.lens && map.lens.key}|${one ? `${one.x},${one.y}` : ""}|${you ? `${you.foot}|${you.bubble}` : ""}|${landing ? map.melted : ""}`;
+}
 // How long a drop takes. Reading it is a look at the page's styles, so that is done once a frame, not once a pin.
 let placesMapDropTakes = 0;
 function placesMapDropMs() {
@@ -1295,7 +1303,18 @@ function placesMapHost() {
       placesMapArrowsTurn();
       updateTownUserArrow();
       const { landing, pinned, held, old, dropAt, map } = placesMap3d;
-      if (placesMapPinsOver() && (!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) drawOverlay();
+      if (!placesMapPinsOver() || !(!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) return;
+      // Only what moves the pins, or You's place among them, has them painted again. What else changes them asks for its own frame.
+      if (placesMapPinsSeen() === placesMap3d.pinsSeen) return;
+      // draw() takes the place of one that was asked for, so that there is one paint in this frame.
+      if (state.animationFrame && placesMapCovering()) draw(); else drawOverlay();
+      // The engine asks for its next frame after this. One asked for by that paint is asked for again, to come after it.
+      queueMicrotask(() => {
+        if (!state.animationFrame || !placesMapCovering()) return;
+        cancelAnimationFrame(state.animationFrame);
+        state.animationFrame = null;
+        requestDraw();
+      });
     },
     viewport: () => {
       const dpr = pixelRatio();
