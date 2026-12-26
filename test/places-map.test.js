@@ -1654,3 +1654,17 @@ test("some painted buildings stand in bushes, always the same ones, low and clea
     }
   }
 });
+
+test("Loughton station is small beside the trains on its raised town, and at its full size among the others on the whole forest", async () => {
+  const [{ landmark }, { MARKS }, { footing }] = await Promise.all([engine("stature.js"), engine("monuments.js"), engine("beside.js")]);
+  const station = MARKS.find((mark) => mark.id === "station-loughton");
+  const [far, town] = [8, 30];
+  const tall = (ppu, mark) => landmark(ppu, far, town, 1, mark.small) / landmark(ppu, far, town);
+  assert.equal(tall(far, station), 1, "on the whole forest");
+  for (const ppu of [town, town * 2, town * 4]) assert.ok(Math.abs(tall(ppu, station) - 0.6) < 0.001, `at ${ppu}: ${tall(ppu, station)}`);
+  // No other building is made smaller.
+  for (const mark of MARKS) if (mark !== station) assert.equal(tall(town, mark), 1, mark.id);
+  // What stands behind it is told where its foot is, how large it is and which side is away from the line.
+  const rails = { near: [{ n: "main", off: [1, 0] }] };
+  assert.deepEqual(footing({ q: [2, 3], W: 4, H: 2, size: 0.5, pop: 1, along: "main", rails }), { at: [2, 3], half: 1, high: 1, away: [1, 0] });
+});

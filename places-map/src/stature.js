@@ -13,7 +13,8 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 }
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
 /* `life`: how much larger than the others one is from near that has less room than it needs with all of the forest or its town in view */
-export const landmark = (ppu, far, town, life = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town));
+/* `small`: how much of that size one keeps with its town in view (monuments.js) */
+export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* The railway, down to its real width. With the forest in view it has only so much of the width that it is made with (`rails`, PAINTED) that it
