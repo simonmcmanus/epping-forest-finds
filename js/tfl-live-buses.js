@@ -11,7 +11,7 @@
   // The answer for all of them is large, so it is asked for less often than the trains, and only on a fast connection.
   const EVERY_MS = 60000;
   const STALE_S = 120;
-  // A stop it was due at this long ago is behind it (OVERDUE in places-map/src/buses.js).
+  // A stop it was due at this long ago is behind it.
   const OVERDUE_S = 20;
   const good = (connection) => !(connection && connection.effectiveType && connection.effectiveType !== "4g");
 
