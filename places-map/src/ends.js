@@ -38,21 +38,21 @@ function scrap(r, i) {
     return v && v.t === s.t && v.b - v.a > SHORT && (way > 0 ? v.a - s.a : s.b - v.b) < BEYOND - SHORT / 2;
   });
 }
-/* A line that runs along the edge of the land for more than `LONG`, with a part of its width over it, leaves the land where that begins: the last
-   place before it, or null where this stretch of it has none. From there on all of it is gone. It is looked at a unit at a time, as this is in the
-   first frame of a town that rises */
+/* A line that runs along the edge of the land for more than `LONG`, with a part of its width over it, and is not wholly back on the land for a
+   stretch (`SHORT`) after that, leaves the land where that begins: the last place before it, or null where this stretch of it has none. From there on all of it is gone. It is
+   looked at a unit at a time, as this is in the first frame of a town that rises */
 const LONG = 6;
 function edged(W, on, r, s, half) {
   const over = (d) => !whole(W, on, r, d, half);
-  let n = 0;
+  let [n, back, from] = [0, 0, null];
   for (let d = s.a + SHORT; d < s.b - SHORT; d++) {
-    n = over(d) ? n + 1 : 0;
-    if (n <= LONG) continue;
-    d -= LONG;
-    while (over(d)) d -= 0.1;
-    return d;
+    [n, back] = over(d) ? [n + 1, 0] : [0, back + 1];
+    if (from === null && n > LONG) from = d - LONG;
+    else if (back > SHORT) from = null;
   }
-  return null;
+  if (from === null) return null;
+  while (over(from)) from -= 0.1;
+  return from;
 }
 /* Every end of these stretches of line, on the land that they lie `on`. A line that begins at its last station does not leave the land there */
 function endsOf(W, on, wanted, alone) {

@@ -163,6 +163,12 @@ export function shapes() {
         cur.b = r.cum[i];
       }
     }
+    /* A line along a border can dip over it and back. A sliver of a neighbour's, too short to have ends of its own (ends.js looks for one 2 units in),
+       stays with the town on both sides of it */
+    for (let i = r.runs.length - 2; i > 0; i--) {
+      const [a, s, b] = r.runs.slice(i - 1, i + 2);
+      if (s.t && a.t && a.t === b.t && s.b - s.a < 2) r.runs.splice(i - 1, 3, { t: a.t, a: a.a, b: b.b, p: [...a.p, ...s.p.slice(1), ...b.p.slice(1)] });
+    }
     for (const s of r.runs) if (s.t) (r.spans[s.t.slug] = r.spans[s.t.slug] || []).push([s.a, s.b]);
   }
   const marks = MARKS.map((m, i) => ({

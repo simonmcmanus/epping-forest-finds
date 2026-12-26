@@ -138,17 +138,26 @@ test("the routes that are asked about are the ones the map has lines for, and th
   assert.ok(Buffer.byteLength(text) < 150 * 1024, `${Buffer.byteLength(text)} bytes`);
 });
 
-test("every route line is on the land of the forest's towns, where a bus can be drawn", async () => {
+test("every route line is on the land of the town that carries it, where a bus can be drawn", async () => {
   const [{ ROUTES }, { towns }] = await Promise.all([map(), layout()]);
+  // A stretch rises with its town, so it must be on that town's own land, or no more than 55 m past its border.
+  const offBy = (poly, [x, y]) => {
+    let inside = false, least = Infinity;
+    for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+      const [a, b, c, d] = [poly[i], poly[i + 1], poly[j], poly[j + 1]];
+      if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) inside = !inside;
+      const u = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1)));
+      least = Math.min(least, Math.hypot(x - a - u * (c - a), y - b - u * (d - b)));
+    }
+    return inside ? 0 : least;
+  };
   const off = [];
   for (const route of ROUTES) {
     assert.ok(route.pieces.length, `${route.line} has no line`);
     assert.ok(route.stops.every((s, i) => !i || s.d >= route.stops[i - 1].d), `${route.line} has stops out of order`);
     for (const { town, points } of route.pieces) {
-      const poly = towns.find((t) => t.slug === town).poly;
-      const xs = poly.filter((_, i) => !(i % 2)), ys = poly.filter((_, i) => i % 2);
-      for (const [x, y] of points)
-        if (x < Math.min(...xs) - 0.5 || x > Math.max(...xs) + 0.5 || y < Math.min(...ys) - 0.5 || y > Math.max(...ys) + 0.5) off.push([route.line, town, x, y]);
+      const { poly } = towns.find((t) => t.slug === town);
+      for (const [x, y] of points) if (offBy(poly, [x, y]) > 0.5) off.push([route.line, town, x, y]);
     }
   }
   assert.deepEqual(off.slice(0, 5), []);

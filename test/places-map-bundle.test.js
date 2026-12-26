@@ -220,7 +220,7 @@ test("a line is whole right to the edge of the land and gone a very short piece 
 });
 
 test("a carriage is whole until its nose is at the edge of the land, and fades evenly as it crosses it, at every end of a line and every size", async () => {
-  const [{ shapes }, { fades, leaving, thereOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
+  const [{ shapes }, { fades, leaving, thereOf }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
   const W = shapes();
   let seen = 0;
   for (const up of [null, ...W.towns]) {
@@ -241,7 +241,9 @@ test("a carriage is whole until its nose is at the edge of the land, and fades e
           for (const long of [0.3, 1, 2]) {
             const at = (inside) => thereOf(W, r, d - way * inside * long, long);
             const where = `${up ? up.slug : "the map"} ${r.n} at ${d.toFixed(1)}, ${long} long`;
-            for (const inside of [3, 1, 0.5, 0.31]) assert.ok(at(inside) > 0.99, `${where}: ${inside} inside ${at(inside)}`);
+            // A town's stretch can be shorter than three carriages: near its far side one fades again, so only places well short of that are asked.
+            const short = (inside) => !up || inPoly(...W.where(r, d - way * (inside + 1) * long), up.poly);
+            for (const inside of [3, 1, 0.5, 0.31].filter(short)) assert.ok(at(inside) > 0.99, `${where}: ${inside} inside ${at(inside)}`);
             for (const inside of [-1.01, -1.5]) assert.ok(at(inside) < 0.01, `${where}: ${inside} inside ${at(inside)}`);
             for (const share of [0.25, 0.5, 0.75]) assert.ok(Math.abs(at(0.3 - share * 1.3) - (1 - share)) < 0.03, `${where}: ${share} of the way ${at(0.3 - share * 1.3)}`);
           }
@@ -251,6 +253,26 @@ test("a carriage is whole until its nose is at the edge of the land, and fades e
     }
   }
   assert.ok(seen > 30, `${seen} ends`);
+});
+
+test("a town that stands by itself shows the Overground along its land and at its stations", async () => {
+  const [{ shapes }, { fades, thereOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
+  const W = shapes();
+  // The Overground runs along the border of Leyton and Leytonstone, where a bad line end can take the whole of it away.
+  const line = W.routes.find((r) => r.n === "barking");
+  const places = [
+    ...line.runs.filter((s) => s.t && s.b - s.a > 4).map((s) => [s.t, (s.a + s.b) / 2, "its stretch"]),
+    ...W.stations.filter((s) => s.dist?.barking !== undefined).map((s) => [s.town, s.dist.barking, s.n]),
+  ];
+  for (const town of ["walthamstow", "leyton", "leytonstone"]) assert.ok(places.some(([up]) => up.slug === town), `the line is on ${town}`);
+  const gone = [];
+  for (const [up, at, what] of places) {
+    for (const close of [0, 1]) {
+      fades(W, up, 1, close);
+      if (thereOf(W, line, at, 1) < 0.99) gone.push(`${what} on ${up.slug}, ${close ? "near" : "far"}`);
+    }
+  }
+  assert.deepEqual(gone, []);
 });
 
 test("a place is in the town whose outline goes round it, also right at a corner of that, and in none beside the land", async () => {
