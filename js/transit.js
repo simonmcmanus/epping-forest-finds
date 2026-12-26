@@ -272,6 +272,8 @@
     const what = current();
     const row = shown.rows[Number(button.dataset.row)];
     if (!row) return;
+    // Noted before the map is asked for anything: a phone's sheet folds away for a stop.
+    Object.assign(what, { at: scroller().scrollTop, key: button.dataset.key });
     if (what.kind === "stop") {
       open({ kind: "bus", line: row.line, id: row.id }, { from: true });
       host.pick(current());
@@ -325,6 +327,7 @@
     if (!was) {
       const active = root.document.activeElement;
       opener = trigger || (active && active !== root.document.body ? active : null);
+      under = { at: scroller().scrollTop, href: root.location.href };
     }
     views = from ? [...views, what] : [what];
     show();
@@ -332,11 +335,18 @@
     host.changed();
     lead();
   }
+  const scroller = () => element().querySelector(".inspector-scroll");
+  // Where the screen under the panel was scrolled to, and at which address.
+  let under = null;
   function back() {
     if (views.length < 2) { close(); return; }
     views.pop();
     show();
-    lead();
+    // A view that is returned to is where it was left, with the keyboard on the row that was followed.
+    const { at, key } = current();
+    // A sheet that has folded to its line has only the heading to show.
+    const row = !element().classList.contains("minimized") && panel.querySelector(`[data-key="${key}"]`);
+    if (row) { scroller().scrollTop = at; row.focus({ preventScroll: true }); } else lead();
     if (current().kind === "bus") host.pick(current());
   }
   function close() {
@@ -349,6 +359,8 @@
     element().classList.remove("is-transit");
     say("");
     host.changed();
+    // The same screen is where it was. Not another one, nor a sheet that has folded to its line.
+    if (root.location.href === under.href && !element().classList.contains("minimized")) scroller().scrollTop = under.at;
     if (held) giveBack();
   }
 

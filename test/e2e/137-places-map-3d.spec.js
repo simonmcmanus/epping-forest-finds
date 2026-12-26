@@ -8421,7 +8421,7 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(page.locator("#inspectorStatus")).toContainText(unavailable);
   });
 
-  test("following a row, and going back, leaves the keyboard on the new heading and not on another row @desktop", async ({ page }) => {
+  test("following a row takes the keyboard to the new heading, and going back to the row that was followed @desktop", async ({ page, isMobile }) => {
     await openPanels(page, { answer: buses });
     await stopsOnLand(page);
     await tapped(page);
@@ -8429,8 +8429,9 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(panel(page).locator(".transit-title")).toHaveText("Colebrook Lane");
     await expect(panel(page).locator(".transit-title")).toBeFocused();
     await panel(page).getByRole("button", { name: "Back" }).press("Enter");
-    await expect(panel(page).locator(".transit-title")).toBeFocused();
     await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+    // A phone's sheet folded to show the stop, and has only its heading to go back to.
+    await expect(isMobile ? panel(page).locator(".transit-title") : panel(page).locator(".departure-go", { hasText: "Colebrook Lane" })).toBeFocused();
   });
 
   test("new times keep the keyboard on the same bus, though the rows above it have gone @desktop", async ({ page }) => {
@@ -8511,6 +8512,62 @@ test.describe("The panel for a bus or a stop", () => {
       expect(await whereNow(page)).toEqual(before);
     });
   }
+
+  const scrolled = (page) => page.locator("#inspector .inspector-scroll").evaluate((el) => el.scrollTop);
+  // A bus stop's page, with more departures than fit and each of them a way to its bus.
+  async function openBoard(page) {
+    const departures = Array.from({ length: 14 }, (_, i) => ({ line: "20", lineId: "20", vehicleId: `LX${i + 1}`, direction: "Debden", minutesAway: i + 2, due: false }));
+    await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { stopName: "Southend Road", stopDirection: "Debden", departures } }));
+    await openPanels(page, { answer: buses, path: "/nearby#place=id:node/281480053" });
+    await expect(page.locator("#inspector .departure-go")).toHaveCount(14);
+  }
+
+  test("closing a bus's panel leaves a place's page where it was scrolled to, with the keyboard on its departure @desktop", async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1100, height: 500 });
+    await openBoard(page);
+    const row = page.locator('#inspector .departure-go[data-bus="LX14"]');
+    await row.scrollIntoViewIfNeeded();
+    const before = await scrolled(page);
+    expect(before).toBeGreaterThan(100);
+    await row.press("Enter");
+    await expect(panel(page).locator(".transit-title")).toBeFocused();
+    await panel(page).getByRole("button", { name: "Close" }).press("Enter");
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    expect(await scrolled(page)).toBe(before);
+  });
+
+  test("Back from a bus to its stop is to the same place in the stop's list, on the bus that was followed @desktop", async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1100, height: 500 });
+    const many = () => Array.from({ length: 14 }, (_, i) => tflArrivals(`LX${i + 1}`, "20", [["150042005010", "Colebrook Lane", 60 * (i + 1)]], { destinationName: "Debden" })).flat();
+    await openPanels(page, { answer: many });
+    await openStop(page);
+    const row = panel(page).locator('.departure-go[data-key="20:LX14"]');
+    await row.scrollIntoViewIfNeeded();
+    const before = await scrolled(page);
+    expect(before).toBeGreaterThan(100);
+    await row.press("Enter");
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+    expect(await scrolled(page), "a new view is read from its heading").toBe(0);
+    await panel(page).getByRole("button", { name: "Back" }).press("Enter");
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    expect(await scrolled(page)).toBe(before);
+  });
+
+  test("closing a panel opened over the list of towns leaves the list where it was scrolled to @desktop", async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1100, height: 420 });
+    await openPanels(page, { answer: buses });
+    await expectForest(page);
+    await page.evaluate(() => setInspectorMinimized(false, { reframe: false }));
+    await page.locator("#inspector .inspector-scroll").evaluate((el) => { el.scrollTop = 300; });
+    const before = await scrolled(page);
+    expect(before).toBeGreaterThan(50);
+    await openStop(page);
+    await panel(page).getByRole("button", { name: "Close" }).press("Enter");
+    await expect(panel(page)).toHaveCount(0);
+    expect(await scrolled(page)).toBe(before);
+  });
   });
 
 test.describe("The 3D Places map's making ahead, asked again with nobody touching the map", () => {
