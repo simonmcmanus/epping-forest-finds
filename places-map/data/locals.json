@@ -71,7 +71,6 @@
  {"id":"pub-the-forest-gate-hotel","t":null,"n":"The Forest Gate Hotel","x":0.03384,"y":51.55373,"k":"pub","link":"/find/the-forest-gate-hotel/"},
  {"id":"pub-the-foresters-arms","t":"loughton","n":"The Foresters Arms","x":0.06263,"y":51.65922,"k":"pub","link":"/find/the-foresters-arms/","a":1.085},
  {"id":"pub-the-george","t":"woodford","n":"The George","x":0.02263,"y":51.59472,"k":"pub","link":"/find/the-george/","a":0.802},
- {"id":"pub-the-hobo-club","t":"loughton","n":"The Hobo Club","x":0.05345,"y":51.6456,"k":"pub","link":"/find/the-hobo-club/","a":0.807},
  {"id":"pub-the-loughton-club","t":"loughton","n":"The Loughton Club","x":0.05421,"y":51.64551,"k":"pub","link":"/find/the-loughton-club/","a":0.815},
  {"id":"pub-the-plough-e4","t":"high-beach","n":"The Plough","x":-0.00068,"y":51.6643,"k":"pub","link":"/find/the-plough-e4/","a":0.773},
  {"id":"pub-the-queen-s-head","t":"waltham-abbey","n":"The Queen’s Head","x":0.02026,"y":51.69081,"k":"pub","link":"/find/the-queen-s-head/","a":0.932},

@@ -1188,8 +1188,9 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
   position: absolute;
   inset: 0;
   overflow: hidden;
-  cursor: pointer;
 }
+/* A tap on the forest's opens the town under it; on a town's it does nothing. */
+.places-map-still.is-forest { cursor: pointer; }
 .places-map-still-picture {
   position: absolute;
   background-size: 100% 100%;
@@ -1295,13 +1296,6 @@ body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:n
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
   .map-wait-pill { --across: -50%; left: 50%; bottom: calc(var(--foot, 0px) + var(--space-4)); }
-}
-/* The picked bus's note (js/places-map.js placesMapBusNote). Beside the side panel it stands above the corner of the "Whole
-   forest" pill. */
-.map-wait-pill.bus-note { margin-bottom: calc(var(--tap-target) + var(--space-3)); }
-@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
-(max-width: 760px) {
-  .map-wait-pill.bus-note { margin-bottom: 0; }
 }
 .map-wait-bar[hidden] { display: none; }
 .map-wait-bar {

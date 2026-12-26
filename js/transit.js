@@ -63,6 +63,7 @@
         name: s.name || item?.stationName || s.stop,
         town: s.town || null,
         at: s.at || null,
+        geo: s.geo || null,
         passed: next > 0 && i < next,
         ...(item ? when(item.seconds) : { due: false, time: "" }),
       };
@@ -181,6 +182,10 @@
     stop: "Buses on the routes this map follows, live from Transport for London. Times can change.",
     train: "Live from Transport for London. Times can change.",
   };
+  // A bus on the map is drawn where TfL's arrival times put it, not where it is (places-map/src/buses.js). Said at the top
+  // of its panel, whatever the panel has of its times.
+  const ESTIMATE = "Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.";
+  const estimate = (kind) => (kind === "bus" ? `<p class="departures-note departures-note--lead">${ESTIMATE}</p>` : "");
 
   const time = (row) => `<span class="departure-time${row.due ? " due" : ""}">${escape(row.time)}</span>`;
   // A row that leads somewhere is a button across the whole of it. `key` is which one it is, whatever place it has in the list.
@@ -248,7 +253,7 @@
         <div class="inspector-title-copy"><h2 class="transit-title" tabindex="-1">${escape(shown.title)}</h2><p class="type">${escape(shown.sub)}</p></div>
         <span class="inspector-header-action"><button class="button button-ghost button-small transit-close" type="button">${views.length > 1 ? "Back" : "Close"}</button></span>
       </div>
-      <div class="inspector-body"><div class="departures-section transit-board">${bodyHtml(what.kind, shown)}</div></div>`;
+      <div class="inspector-body"><div class="departures-section transit-board">${estimate(what.kind)}${bodyHtml(what.kind, shown)}</div></div>`;
     // Only when it says something new: a button under a finger is left where it is.
     if (html === drawnHtml) return;
     drawnHtml = html;
@@ -285,7 +290,7 @@
       panel = root.document.createElement("div");
       panel.className = "transit-screen";
       panel.addEventListener("click", press);
-      root.document.addEventListener("keydown", (event) => { if (event.key === "Escape" && isOpen()) close(); });
+      root.document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented && isOpen()) close(); });
     }
     if (panel.parentNode !== scroller) scroller.append(panel);
     inspector.classList.add("is-transit");

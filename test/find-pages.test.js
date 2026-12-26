@@ -463,3 +463,13 @@ test("a category page counts things that can be counted", () => {
   assert.match(render("art", 1), /Find 1 art location near Epping Forest/);
   assert.match(render("literature", 4), /Find all 4 literary locations near Epping Forest/);
 });
+
+test("a test run that is stopped leaves no temporary folder behind", async () => {
+  const { spawn } = require("node:child_process");
+  const helper = JSON.stringify(require.resolve("./helpers/make-temp-dir"));
+  const child = spawn(process.execPath, ["-e", `console.log(require(${helper}).makeTempDir("stopped-run-")); setTimeout(() => {}, 30000);`]);
+  const dir = await new Promise((done) => child.stdout.once("data", (data) => done(String(data).trim())));
+  const signal = await new Promise((done) => { child.once("exit", (code, by) => done(by)); child.kill("SIGTERM"); });
+  assert.equal(signal, "SIGTERM");
+  assert.equal(fs.existsSync(dir), false);
+});

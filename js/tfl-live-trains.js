@@ -69,7 +69,9 @@
   const fetchCentralArrivals = (options) => fetchArrivals(URL_CENTRAL, options);
 
   // `start` while the map is on screen, `stop` when it is not. `onTrains` is given the trains, or [] when there is nothing
-  // live to go by. js/tfl-live-buses.js asks its own question with it (`url`, `read`, `every`, `good`). Nothing is asked while the page is hidden or offline, or for a reader who saves data.
+  // live to go by. js/tfl-live-buses.js asks its own question with it (`url`, `read`, `every`, `good`). Nothing is asked while
+  // the page is hidden or offline. Nor for a reader who saves data, or on a connection that is not `good`, unless `asked()`:
+  // a panel opened by hand wants the answer. `onTrains` is given nothing then, so that the map stays as it is.
   function poller({
     onTrains,
     url = URL_CENTRAL,
@@ -77,6 +79,7 @@
     every = EVERY_MS,
     flag = "__ffLiveTrainsOn",
     good = () => true,
+    asked = () => false,
     // What TfL answered, as it came, for js/town-trains.js: undefined as a first answer is awaited, null when there is none.
     onArrivals = () => {},
     fetch = (...args) => root.fetch(...args),
@@ -95,14 +98,17 @@
     // The last answer and when it was asked for: stopping and starting again does not ask any sooner than `every` after that.
     let last = null;
 
-    const tell = (list) => {
+    // Whether it may be asked for without anybody wanting it: what moves on the map goes by this.
+    const freely = () => !(navigator.connection && navigator.connection.saveData) && good(navigator.connection);
+    const tell = (given) => {
+      const list = freely() ? given : [];
       if (!list.length && !live) return;
       live = list.length > 0;
       onTrains(list);
     };
     // An automated browser asks only when a test sets __ffLiveTrainsOn, so that screenshots do not move with the timetable.
     const may = () => wanted && document.visibilityState === "visible" && navigator.onLine !== false
-      && !(navigator.connection && navigator.connection.saveData) && good(navigator.connection) && (!navigator.webdriver || window[flag] === true);
+      && (freely() || asked()) && (!navigator.webdriver || window[flag] === true);
 
     function quiet() {
       if (round) round.abort();
@@ -149,7 +155,11 @@
 
     return {
       start() {
-        if (wanted) return;
+        // Started again: whether it may ask can have changed, as when a panel is opened or closed.
+        if (wanted) {
+          if (Boolean(round) !== Boolean(may())) check();
+          return;
+        }
         wanted = true;
         listen("addEventListener");
         check();

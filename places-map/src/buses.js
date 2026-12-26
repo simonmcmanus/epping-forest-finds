@@ -2,7 +2,7 @@
    TfL predicts arrivals, it does not give positions. The routes and where their stops are along them come from
    scripts/build-places-buses.js, in tenths of a map unit. Nothing here draws (busfleet.js). */
 import BUSES from '../data/bus-routes.json';
-import { clamp, smooth } from './util.js';
+import { clamp, lonLat, smooth } from './util.js';
 
 /* how far a bus goes in a second, in map units: about 18 km an hour */
 export const SPEED = 0.045;
@@ -50,12 +50,12 @@ const routeFor = (line, stops, way) => {
   return has.find((r) => r.way === way) || has[0] || null;
 };
 
-/* Every stop of that way, in order, as the panel lists them (js/transit.js): [{ stop, name, town, at }], `town` and `at`
-   null where the stop is off the land */
+/* Every stop of that way, in order, as the panel lists them (js/transit.js): [{ stop, name, town, at, geo }], `town`, `at`
+   and `geo` (its [longitude, latitude], for the app's pin) null where the stop is off the land */
 export function stopsOf(line, stops, way) {
   return (routeFor(line, stops, way)?.stops || []).map(({ stop, d }) => {
     const spot = where(routeFor(line, stops, way), d);
-    return { stop, name: BUSES.names[stop] || '', town: spot ? spot[4] : null, at: spot ? [spot[0], spot[1]] : null };
+    return { stop, name: BUSES.names[stop] || '', town: spot ? spot[4] : null, at: spot ? [spot[0], spot[1]] : null, geo: spot ? lonLat(spot[0], spot[1]) : null };
   });
 }
 

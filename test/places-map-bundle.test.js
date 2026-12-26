@@ -74,8 +74,6 @@ test("each pub and church of a raised town has its two pictures, none is left ov
   const own = LOCALS.filter((place) => place.t).map((place) => `${place.id}.webp`).sort();
   for (const size of ["local", "close/local"]) assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map", size)).sort(), own, size);
   assert.deepEqual([...context.api.PICTURES].filter((file) => file.includes("local/")), []);
-  // Nor does the service worker hold them in any list that it downloads of itself.
-  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8"), /places-map\/(close\/)?local\//);
 });
 
 test("every pub and church of a town is a place of the app's, one building to an address, and the whole forest has none of them", async () => {

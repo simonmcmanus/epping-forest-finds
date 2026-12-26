@@ -3262,6 +3262,8 @@ dd {
 .inspector.is-transit .transit-screen { display: block; }
 .transit-board { margin-top: 0; padding-top: 0; border-top: 0; }
 .transit-board .departures-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: 0.88rem; }
+/* One that leads the board, above what it speaks of. */
+.transit-board .departures-note.departures-note--lead { margin: 0 0 var(--space-3); }
 
 .departures-loading,
 .departures-error,

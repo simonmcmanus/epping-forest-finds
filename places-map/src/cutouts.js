@@ -6,7 +6,7 @@
    windows (data/panes.json). `about` makes them bushes about a building: each is `off` from the building's foot, along the
    view and up it, in the building's own size, and `off.z` nearer to us or further without moving on the screen. `heading` is how far its foot is turned from facing us, as a cosine and a sine (beside.js). */
 import * as T from 'three';
-import { PLOTS, REAL } from './plots.js';
+import { PLOTS, REAL, cleared } from './plots.js';
 import { STANDS } from './opening.js';
 import { closeTree } from './stature.js';
 import { OPENING } from './settings.js';
@@ -115,7 +115,7 @@ export function high(mesh, i, whole = mesh) {
   const u = whole.material.uniforms;
   const [apart, bulk] = gap.getX(i) < 0 ? u.rowed.value.toArray() : closeTree(u.close.value, u.apart.value, u.bulk.value, gap.getZ(i));
   const is = mesh.geometry.attributes.gone?.getX(i);
-  if (is && whole.material.uniforms.stood.value[is - 1] > 0) return 0;
+  if (is && cleared(is, whole.material.uniforms.stood.value)) return 0;
   const own = bulk * (gap.getY(i) > 0 ? 1 : smooth(apart, apart * 1.18, Math.abs(gap.getX(i))));
   const size = u.grow.value * lerp(own, Math.max(own, gap.getY(i) * u.giant.value.x), u.giant.value.y);
   const since = u.kick.value - Math.hypot(at.getX(i) - u.from.value.x, at.getZ(i) - u.from.value.y) * u.rip.value.x;

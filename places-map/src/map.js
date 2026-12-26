@@ -32,7 +32,7 @@ import { story } from 'places-map:story';
 import * as stature from './stature.js';
 import { shore } from './shore.js';
 import { atMost, clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
-import { inView } from './cutouts.js';
+import { inView as drawnWithin } from './cutouts.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
 const FADE = 0.3;
@@ -460,6 +460,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let real = [];
   let realBuses = [];
   let brush = null;
+  let cliffAgain = null;
   async function basics() {
     const lamp = lights(scene, phone());
     lamp.set(night.value);
@@ -475,7 +476,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (error === GONE) throw error;
       cliff.image = cliffPaint();
       cliff.needsUpdate = true;
-      window.addEventListener('online', () => art.load(['edge/cliff']).then(changed, ignore), { once: true });
+      cliffAgain = () => art.load(['edge/cliff']).then(() => {
+        window.removeEventListener('online', cliffAgain);
+        changed();
+      }, ignore);
+      window.addEventListener('online', cliffAgain);
     });
     paints.push(grain);
     await turn();
@@ -2420,13 +2425,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       /* out of the view it is not drawn. How large it is only shows on the graphics card, so three.js is told */
-      inView(m.mesh, m.q[0], (m.H * m.size * m.pop) / 2, m.q[1], (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
+      drawnWithin(m.mesh, m.q[0], (m.H * m.size * m.pop) / 2, m.q[1], (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
       /* over the app's map they are placed by its camera */
       if (dive.on) m.mesh.frustumCulled = false;
       if (m.bushes) {
         const { at } = m.bushes.geometry.attributes;
         for (let i = 0; i < at.count; i++) at.setXYZ(i, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1]);
         at.needsUpdate = true;
+        /* about its foot, so in the same ball */
+        m.bushes.geometry.boundingSphere = m.mesh.geometry.boundingSphere;
         m.bushes.frustumCulled = m.mesh.frustumCulled;
         /* without their picture, which is not asked for again, it stands bare */
         m.bushes.visible = art.ready('bushes');
@@ -3628,7 +3635,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     /* the picked bus is let go, as the app's panel for it is closed */
     letBusGo() {
-      if (!kit?.buses.picked) return;
+      /* a stop keeps its ring even where its bus was never on the map */
+      kit?.buses.mark(null);
+      if (!kit?.buses.picked) return changed();
       kit.buses.pick(null);
       changed();
     },
@@ -3865,6 +3874,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       for (const [n, f] of hears) canvas.removeEventListener(n, f);
       finish(false);
       window.removeEventListener('online', close1.again);
+      window.removeEventListener('online', cliffAgain);
       dive.dispose();
       clearTimeout(asking);
       tale.dispose();
