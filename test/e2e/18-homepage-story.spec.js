@@ -100,9 +100,12 @@ const walkBadge = (page, n) => stop(page, "walks").locator(`[data-walk="${WALKS[
 const stopsOf = ({ stops }) => stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i);
 const walkStops = (page) => stop(page, "walks").locator(".walk-ways > .here li");
 const drawnWalk = (page) => page.evaluate(() => window.__forest.strolled.at(-1) ?? -1);
-/* the button that stops all that moves by itself, on the card that is on, or sets it going */
-const stopTurns = (page) => page.locator(".story-stops > .here").getByRole("button", { name: "Stop the movement", exact: true });
-const startTurns = (page) => page.locator(".story-stops > .here").getByRole("button", { name: "Start the movement", exact: true });
+/* the journey's buttons, one set for all the stops: the one in the middle stops all that moves by itself, or sets it going */
+const pilot = (page) => page.getByRole("group", { name: "The journey" });
+const stopTurns = (page) => pilot(page).getByRole("button", { name: "Pause", exact: true });
+const startTurns = (page) => pilot(page).getByRole("button", { name: "Play", exact: true });
+const nextStop = (page) => pilot(page).getByRole("button", { name: "Next stop", exact: true });
+const previousStop = (page) => pilot(page).getByRole("button", { name: "Previous stop", exact: true });
 /* tall enough for the row of the other walks */
 const TALL = { width: 390, height: 844 };
 

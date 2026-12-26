@@ -15,7 +15,7 @@
   /* an error while this starts leaves the plain page, with a card for every stop, as where it does not load (index.html) */
   const plain = () => {
     html.classList.remove("js", "story-3d", "story-js");
-    $$(".turn-tabs, .knob, .swap").forEach((el) => el.remove());
+    $$(".turn-tabs, .knob, .swap, .pilot, .play").forEach((el) => el.remove());
   };
   addEventListener("error", plain);
   const back = $(".story-back");
@@ -36,9 +36,12 @@
   const LEAVE_MS = 450;
   /* how long the page that a reader goes to may take to come before they have this one again */
   const STAY_MS = 6000;
+  /* how long the page takes from one stage to the next, and the words of a card from one of its tabs to another */
+  const GLIDE_MS = 1100;
+  const SLIDE_MS = 350;
   /* how long the camera is on its way to a stop, and how much of that way it leans over while the page is still being
      scrolled there */
-  const FLY_MS = 1200;
+  const FLY_MS = 1500;
   const LEAN = 0.12;
   const TAG = "6664";
   /* what the twelve towns' name signs need of the screen */
@@ -47,7 +50,12 @@
      sight. Where there is less room than that, its foot is behind the card or the cookie banner */
   const least = (h) => h * 0.33 + 16;
 
-  /* ---------- the stops: how long each plays, what the camera looks at, what is lit, and whose streets it needs ---------- */
+  /* a walk's place in walks.json, where they have the page's own order */
+  const walkAt = (id) => $$("[data-walk]").findIndex((el) => el.dataset.walk === id);
+  const WALK_HERE = walkAt("save-the-forest");
+
+  /* ---------- the stops: how long each plays (`ms`), and how much longer it stays (`more`) before the journey goes on. What the map does in its
+     own time is waited for, and then there is `rest` to look at it. What the camera looks at, what is lit, and whose streets it needs ---------- */
   const WIDE = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
   /* near enough to a town to see its streets: a share over 1 lets the edges of the town go past the clear part of the screen */
   const TOWN = [1.6, 1.45];
@@ -60,26 +68,27 @@
   };
   const STOPS = {
     start: { names: 1 },
-    nature: { ms: 5000, light: "nature", sub: "wild" },
-    food: { ms: 5000, light: "food" },
-    history: { ms: 5000, light: "history" },
+    nature: { ms: 6000, light: "nature", sub: "wild" },
+    food: { ms: 6000, light: "food" },
+    history: { ms: 6000, light: "history" },
     train: { ms: 8000, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, streets: ["wanstead", "leytonstone", "woodford"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
-    woodford: { ms: 20000, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[0.27, "churchill"], [0.635, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
-    loughton: { look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
-    trees: { ms: 14000, even: true, look: { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
-    tag: { ms: 4200, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
-    cows: { ms: 9000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
-    walks: { ms: 7000, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
-    filters: { free: true },
+    woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
+    loughton: { ms: 3000, more: 10400, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
+    /* the camera goes along a walk, or over the same woods until the forest has the walks */
+    trees: { ms: 9000, even: true, look: { trail: walkAt("pollard-trees-trail"), path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
+    cows: { ms: 8000, look: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
+    walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
+    filters: { free: true, more: 10000 },
     news: { look: { yaw: 0.25, pitch: 0.62 } },
   };
   const stopOf = (name) => steps.find((s) => s.dataset.stop === name);
-  const close = (look) => ["towns", "box", "path", "tagged", "herd", "rail", "walk", "mark"].some((key) => key in look);
+  const close = (look) => ["towns", "box", "path", "tagged", "herd", "rail", "walk", "trail", "mark"].some((key) => key in look);
 
   /* ---------- the beats: what one swipe brings. Some stops share one and take turns (`turns`) at being on, each with a tab. The
      walks take turns too, and their tiles and badges are the tabs ---------- */
-  const beats = [...$(".story-stops").children].map((el) => ({ el, card: el.firstElementChild, stops: el.matches(".stop") ? [el] : $$(".stop", el), tabs: [], turns: [], on: 0, picked: false }));
+  const beats = [...$(".story-stops").children].map((el) => ({ el, card: el.firstElementChild, stops: el.matches(".stop") ? [el] : $$(".stop", el), tabs: [], on: 0, picked: false }));
   /* the stop that is on */
   const now = (beat = beats[step]) => STOPS[(beat.stops[beat.on] || beat.el).dataset.stop];
   /* The journey: the train waits at Woodford and takes the reader on to Loughton, by the clock, or as soon as they scroll on or press the tab.
@@ -88,6 +97,9 @@
      stops it on its way too (`braked`) */
   const journey = beats.find(({ el }) => "each" in el.dataset);
   const RIDE = { ride: [STOPS.woodford.look, STOPS.loughton.look], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
+  /* from Loughton's station the walk that begins there is drawn, once the town has been seen */
+  const FROM_HERE = { walk: WALK_HERE, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8], train: STOPS.loughton.look.train };
+  const strolling = () => handed && beats[step] === journey && !!journey.on && !riding() && done === 1;
   const SIGHT = { yaw: -0.35, pitch: 0.6, scale: 70, train: STOPS.woodford.look.train };
   const [PACE, PULL] = [0.27, 0.27];
   let rode = 0;
@@ -133,7 +145,8 @@
   let under = 0;
   function showcase(c, id) {
     const h = back.clientHeight;
-    const [top, bottom] = stacked ? [c.top, c.bottom] : [h * 0.15, Math.max(c.bottom, h * 0.13)];
+    /* it stands in the middle, clear of the buttons in the corner */
+    const [top, bottom] = stacked ? [8, c.bottom] : [h * 0.15, Math.max(c.bottom, h * 0.13)];
     const key = JSON.stringify([id, h, c]);
     if (key !== laid) {
       laid = key;
@@ -177,6 +190,10 @@
   };
   const GROUPED = { wild: ["trees", "ponds_streams"] };
 
+  /* the stage that the page is on its way to, with the place that it has there */
+  let bound = null;
+  /* the journey's buttons */
+  let pilot = null;
   let api = null;
   let live = false;
   let grid = null;
@@ -192,6 +209,14 @@
   let leant = 0;
   let done = 1;
   let looked = "";
+  /* The journey goes on by itself: for how long the reader has had this stop, and how long the map has been waited for beyond its time. It begins
+     once they have set off, and only where the page stands with the card whole in view. `whole` is a walk of which the map has told all */
+  let spent = 0;
+  let late = 0;
+  let off = false;
+  let placed = false;
+  let whole = false;
+  let fingers = 0;
   /* the beat whose card the pointer is moving over, and how long after that it still counts */
   let held = null;
   const HELD_MS = 4000;
@@ -212,8 +237,10 @@
 
   /* ---------- a small round button: what it does, and its sign ---------- */
   const KNOBS = {
-    stop: ["Stop the movement", "M9.5 8v8M14.5 8v8"],
-    go: ["Start the movement", "M9.5 7.5v9l7-4.5z"],
+    stop: ["Pause", "M9.5 8v8M14.5 8v8"],
+    go: ["Play", "M9.5 7.5v9l7-4.5z"],
+    back: ["Previous stop", "M13.5 7.5 9 12l4.5 4.5"],
+    on: ["Next stop", "M10.5 7.5 15 12l-4.5 4.5"],
     before: ["Previous walk", "M13.5 7.5 9 12l4.5 4.5"],
     after: ["Next walk", "M10.5 7.5 15 12l-4.5 4.5"],
   };
@@ -221,13 +248,13 @@
     const [name, sign] = KNOBS[does];
     button.title = name;
     button.setAttribute("aria-label", name);
-    $("path", button).setAttribute("d", sign);
+    $(".sign", button).setAttribute("d", sign);
   }
-  function knob(does, press) {
+  function knob(does, press, ring = "") {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "knob";
-    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>';
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="sign"/></svg>' + ring;
     mark(button, does);
     button.addEventListener("click", press);
     return button;
@@ -248,7 +275,7 @@
     button.addEventListener("click", () => pick(i));
     return button;
   });
-  Object.assign(walkBeat, { tabs: badges, turns: [...lists.keys()] });
+  walkBeat.tabs = badges;
 
   /* the stops of a walk that has no tile are in walks.json, which comes with the forest or when it is first asked for */
   let listed = null;
@@ -391,10 +418,12 @@
   /* the forest draws the walk that is on while the reader is at the walks, and none anywhere else */
   let drawn = -1;
   function stroll() {
-    const n = beats[step] === walkBeat ? walkBeat.on : -1;
+    const n = beats[step] === walkBeat ? walkBeat.on : strolling() ? WALK_HERE : -1;
     if (n >= 0 && idled && !walks) routes().catch(() => {});
     if (!handed || !api || n === drawn) return;
     drawn = n;
+    whole = false;
+    $("[data-walk-here]")?.classList.toggle("on", strolling());
     api.stroll(n);
   }
 
@@ -415,6 +444,8 @@
      it is asked, and how tall each card is ---------- */
   const hero = steps[0].firstElementChild;
   const cue = $(".cue");
+  /* the row at the opening's foot: the cue, and a button beside it that sets the journey going (`deal`) */
+  let foot = cue;
   const ledger = $(".site-head .head-link", document);
   let stacked = false;
   let asked = 0;
@@ -429,13 +460,14 @@
       el.classList.toggle("is-tall", high + 16 > h);
     }
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
-    story.classList.toggle("no-cue", cue.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
+    story.classList.toggle("no-cue", foot.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
   }
   const wordsEnd = () => Math.ceil(hero.getBoundingClientRect().bottom - story.getBoundingClientRect().top);
   /* what the cue and the banner take of the opening's foot */
-  const footed = () => (story.classList.contains("no-cue") ? 16 : steps[0].offsetHeight - cue.offsetTop + 2) + asked;
+  const footed = () => (story.classList.contains("no-cue") ? 16 : steps[0].offsetHeight - foot.offsetTop + 2) + asked;
   const resettle = () => {
     settle();
+    stand();
     if (live) wake();
   };
   settle();
@@ -451,17 +483,19 @@
   }
   function clear(i) {
     const h = back.clientHeight;
+    /* no name or sign is behind the journey's buttons (.pilot) */
+    const pilots = i ? 52 : 0;
     const { card } = beats[i];
     if (!stacked) {
       const left = card.offsetLeft + card.offsetWidth + 24;
-      return { left, right: 10, top: i ? 16 : underLink(left), bottom: 10 + asked };
+      return { left, right: 10, top: i ? 16 : underLink(left), bottom: 10 + pilots + asked };
     }
     if (i === 0) {
       const top = Math.min(wordsEnd(), h - 48);
       return { left: 0, right: 0, top, bottom: Math.max(0, Math.min(footed(), h - top - least(h))) };
     }
-    if (i === beats.length - 1) return { left: 0, right: 0, top: 20, bottom: Math.max(h * 0.35, asked) };
-    const top = now(beats[i]).light ? 46 : 8;
+    if (i === beats.length - 1) return { left: 0, right: 0, top: 8 + pilots, bottom: Math.max(h * 0.35, asked) };
+    const top = pilots + (now(beats[i]).light ? 34 : 8);
     return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
   }
   /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
@@ -476,20 +510,19 @@
 
   /* ---------- the camera ---------- */
   const ease = (u) => u * u * (3 - 2 * u);
-  /* at one pace, and to a stop over the last quarter */
-  const glide = (u) => (u - 2 * Math.max(0, u - 0.75) ** 2) / 0.875;
   /* stacked, the opening's overview leaves room for the "To London" sign above the "Scroll to explore" cue */
   function seen(i) {
     const s = now(beats[i]);
     if (beats[i] === journey && riding()) return { ...RIDE, back: !journey.on, aboard };
     if (i === step && sight()) return { mark: sight(), ...SIGHT };
+    if (i === step && strolling()) return FROM_HERE;
     if (!s.look && !stacked && !i && calm.matches) return { share: WIDE.share };
     return (s === STOPS.trees && sub ? null : s.look) || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
   function view(i, u) {
     if (!i && stacked && made && !mouse.matches) return asStill();
-    const along = beats[i] === journey && riding() ? rode : beats[i].tabs.length ? 0 : (now(beats[i]).even ? glide : ease)(u);
+    const along = beats[i] === journey && riding() ? rode : beats[i].tabs.length ? 0 : now(beats[i]).even ? u : ease(u);
     return { mix: [seen(i), along, i === step && sight() ? showcase(clear(i), sight()) : clear(i)], names: named(i) };
   }
   /* The forest just as the still picture has it. The 3D begins there, so nobody sees it take over, and in a stacked opening with nothing to
@@ -610,6 +643,8 @@
       });
     }
     over = slug || null;
+    if (over || lit) rest(beats[step]);
+    else letOn(beats[step]);
     if (over) pictureAhead(over);
     api?.point(over);
     words();
@@ -674,12 +709,13 @@
     const beat = beats.find(({ card }) => card.contains(button));
     if (beat !== beats[step]) return goFirst(beat, () => button.click());
     /* the reader has something to look at here, so the turns stop */
-    if (beat.tabs.length) rest(beat);
     const { key, sub: kind } = button.dataset;
     if (key) {
       lit = key === lit ? null : key;
       sub = null;
     } else sub = sub === kind ? now().sub || null : kind;
+    if (key ? lit || over : sub !== (now().sub || null)) rest(beat);
+    else letOn(beat);
     words();
     signs();
     wake();
@@ -800,51 +836,76 @@
   function rests(beat) {
     return calm.matches || stopped || beat.picked;
   }
-  /* the button on each card says what it would do now, on every card the same */
+  /* What the reader picks holds the journey. The button says what it would do now */
   function signal() {
-    for (const beat of beats) if (beat.knob) mark(beat.knob, stopped ? "go" : "stop");
+    if (!pilot) return;
+    mark(pilot.halt, stopped || beats[step]?.picked ? "go" : "stop");
+    pilot.on.setAttribute("aria-disabled", String(step === beats.length - 1));
+  }
+  function letOn(beat) {
+    beat.picked = false;
+    spent = 0;
+    signal();
+    wake();
   }
   function rest(beat) {
     beat.picked = true;
-    if (beat === beats[step]) done = 1;
+    signal();
     wake();
   }
-  /* stops all that moves by itself, here and in the forest, or sets it going again, with the turns that rest on this card */
+  /* stops all that moves by itself, here and in the forest, or sets it going again */
   function halt() {
     const beat = beats[step];
+    off = true;
+    if (beat.picked && !stopped) return letOn(beat);
     stopped = !stopped;
     beat.picked = false;
     if (now() === STOPS.tag) blank = true;
     signal();
-    /* what is shown at Woodford stays, and goes on from there, and so does the camera where it goes along by itself. The record of the tagged tree is
-       filled in and paid at once, so that nobody is left with half of it. What has come to its end plays again */
+    /* What is shown at Woodford stays, and goes on from there, and so does all else. The record of the tagged tree is filled in and paid at once, so
+       that nobody is left with half of it. What was come to while all was stopped is at its end, and plays from its beginning */
     if (beat === journey) braked = stopped;
-    else if (stopped) {
-      if (beat.tabs.length || now() === STOPS.tag) done = 1;
+    if (stopped) {
+      if (now() === STOPS.tag) done = 1;
       hush();
-    } else if (beat.tabs.length) done = 0;
-    else if (now().ms && done === 1 && !sub) arrive(view(step, done));
+    } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === (now().sub || null)) arrive(view(step, done));
     wake();
     if (beat !== journey || !stopped) return;
     /* Woodford's card has both rows now. On a low screen it is then taller than the screen, and not held in view any more: the page goes along, so
-       that what has been pressed stays under the finger */
-    const { top } = beat.knob.getBoundingClientRect();
+       that its head stays where it is */
+    const { top } = beat.card.getBoundingClientRect();
     caption();
     settle();
-    if (tall()) scrollBy({ top: beat.knob.getBoundingClientRect().top - top, behavior: "instant" });
+    if (tall()) scrollBy({ top: beat.card.getBoundingClientRect().top - top, behavior: "instant" });
   }
-  /* gives stop or walk `n` of a beat its turn. One that the reader has picked keeps it until they go to another beat, but the train leaves all the same */
+  /* what a beat's tabs change: the words of a stop, or of a walk */
+  function face(beat) {
+    return beat === walkBeat ? $(".walk-way.here", walkStep) : beat.stops[beat.on];
+  }
+  /* the words go out sideways and the next come in after them, the way that the reader is going, and the card stands still */
+  function slide(from, to, by) {
+    if (!from || from === to || calm.matches) return;
+    for (const el of [from, to]) el.getAnimations().forEach((a) => { if (a.id === "slide") a.cancel(); });
+    const at = (k) => ({ transform: `translateX(${k * 104}%)`, opacity: 1 });
+    const how = { id: "slide", duration: SLIDE_MS, easing: "cubic-bezier(.45, 0, .2, 1)" };
+    from.animate([at(0), at(-by)], how);
+    to.animate([at(by), at(0)], how);
+  }
+  /* gives stop or walk `n` of a beat its turn. A walk that the reader has picked keeps it until they go to another beat */
   function turnTo(beat, n, picked = false, from = beat === beats[step] && view(step, done)) {
+    const [was, last] = [face(beat), beat.on];
     beat.on = n;
-    beat.picked = picked && beat !== journey;
+    beat.picked = picked;
     braked = false;
     aboard = !!(n && from && from.mix[0].mark);
     beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
     if (beat === walkBeat) follow(n);
     else {
       beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
-      if (beat === beats[step]) carry(beat.stops[n], beat.el);
+      if (beat === beats[step] && !bound?.auto) carry(beat.stops[n], beat.el);
     }
+    if (beat === beats[step]) slide(was, face(beat), Math.sign(n - last));
+    signal();
     if (from) arrive(from);
   }
   /* another stop is on: the camera leaves the view `from` for it, and it plays from its beginning. With reduced motion both are at
@@ -856,9 +917,10 @@
     lit = s.light || null;
     sub = s.sub || null;
     [left, leant] = [from, lean];
+    spent = late = 0;
+    done = calm.matches || !s.ms || (!s.sights && rests(beat)) ? 1 : 0;
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
     flown = !grown || calm.matches || stays ? 1 : 0;
-    done = calm.matches || !s.ms || (!s.sights && rests(beat)) ? 1 : 0;
     /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
     if (!stays) {
       over = null;
@@ -895,8 +957,17 @@
       beat.el.classList.toggle("past", i < at);
       if (i !== at) beat.picked = false;
     });
+    const down = at > step;
     step = at;
+    off ||= grown && !first;
     hush();
+    story.classList.toggle("is-away", at > 0);
+    /* in the opening the buttons are gone, and the keyboard is on the way down again */
+    if (!at && pilot?.contains(document.activeElement)) focusOn(cue);
+    /* a card that is scrolled down to begins with its first, and one that is scrolled up to with its last */
+    const beat = beats[at];
+    if (!first && !bound && (shares(beat) || (down && beat === walkBeat)) && !beat.card.contains(document.activeElement)) turnTo(beat, down ? 0 : beat.stops.length - 1, false, null);
+    signal();
     /* The train is at Woodford for whoever comes from above, and at Loughton for whoever comes from below. Who comes to the other of its screens is
        taken there by it. A tall card stays as it is: turning it would take away the button that the keyboard has just scrolled to */
     const here = beats[at] === journey;
@@ -917,7 +988,7 @@
     again();
   }
   /* the camera stands and only the time of a turn runs. The page is not measured then, nor the camera asked where it is to be */
-  const stands = () => flown === 1 && beats[step].tabs.length > 0 && !riding();
+  const stands = () => flown === 1 && (done === 1 || beats[step].tabs.length > 0) && !riding();
   function tick(time) {
     const ms = last && Math.min(time - last, 250);
     frame = last = 0;
@@ -936,24 +1007,66 @@
     caption();
     steer();
   }
+  /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
+  const lengths = new Map();
+  function time(s, el) {
+    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
+    return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
+  }
+  /* what the map does in its own time has been done, or has been waited for long enough */
+  const seenAll = (s) => done === 1 && (late > 4000 || (s === STOPS.tag ? $(".check", tagCard).matches(".won") : beats[step] === walkBeat || strolling() ? whole || walks?.[drawn]?.shown === false : s !== STOPS.loughton || !handed));
+  /* the reader is at this card, or at something that lies over the page */
+  const attends = (beat) => beat === held || !!$(":focus-visible", beat.card) || !!document.querySelector("dialog[open], #cookieConsentBanner :focus-visible") || (mouse.matches && !!document.querySelector("#cookieConsentBanner:hover"));
+  const holds = (beat) => !off || !step || step === beats.length - 1 || !!bound || !placed || fingers > 0 || document.hidden || visualViewport?.scale > 1.01 || !!(over && now().free) || rests(beat) || attends(beat);
+  /* The page stands: whether that is where the card is whole in view, or as far down as a taller one is to be read from. It is asked once
+     the page has stood for a moment */
+  let standing = 0;
+  function stand() {
+    placed = false;
+    clearTimeout(standing);
+    standing = setTimeout(() => {
+      if (step < 0) return;
+      const { top, bottom, height } = beats[step].card.getBoundingClientRect();
+      const end = innerHeight - asked;
+      placed = height + 16 > end ? Math.abs(scrollY - placeOf(stages[stageOn()])) <= 2 : top >= -1 && bottom <= end + 1;
+      wake();
+    }, 400);
+  }
+  function onward() {
+    if (beats[step] === walkBeat && walkBeat.on < lists.length - 1) turnTo(walkBeat, walkBeat.on + 1);
+    else goTo(stageOn() + 1, null, true);
+  }
+
   /* another `ms` have gone by. True while there is more to come */
   function play(ms) {
     const beat = beats[step];
+    const s = now();
     flown = Math.min(1, flown + ms / FLY_MS);
     if (riding()) ride(ms / 1000);
-    /* a stop starts once the camera is nearly there, and the turns wait for a reader who is on their card, except on the button
-       that has just set them going */
+    /* a stop starts once the camera is nearly there, and those that share a card wait for a reader who is on it */
     const shown = sight();
-    const waits = (flown < 0.8 && !shown) || (beat === journey && riding()) || rests(beat) || (beat.tabs.length > 0 && (beat === held || !!$(":focus-visible:not(.knob, [data-each] h2)", beat.card)));
+    const comes = (flown < 0.8 && !shown && !strolling()) || (beat === journey && riding());
+    const waits = comes || rests(beat) || (beat.tabs.length > 0 && attends(beat));
     if (done < 1 && !waits) {
       const from = beat === journey && view(step, done);
-      done = Math.min(1, done + ms / now().ms);
-      if (done === 1 && beat.tabs.length) turnTo(beat, beat.turns[(beat.turns.indexOf(beat.on) + 1) % beat.turns.length]);
+      done = Math.min(1, done + ms / s.ms);
       /* from one thing to see to the next the camera goes as it does from stop to stop */
-      else if (sight() !== shown) [left, flown, leant] = [from, 0, 0];
+      if (sight() !== shown || strolling()) [left, flown, leant] = [from, 0, 0];
+      stroll();
     }
-    fill(beat, done);
-    return flown < 1 || (done < 1 && !waits) || (beat === journey && riding() && (!braked || pace !== 0));
+    const all = time(s, beat.stops[beat.on] || beat.el);
+    const going = !comes && !holds(beat);
+    if (going) {
+      const most = all - (s.rest || 0);
+      const ready = seenAll(s);
+      if (!ready && spent >= most) late += ms;
+      spent = Math.min(all, Math.max(spent + ms, ready && s.rest ? most : 0));
+      if (!ready) spent = Math.min(spent, most);
+      else if (spent === all) onward();
+    }
+    if (beat === beats[step]) fill(beat, rests(beat) && !stopped ? 1 : spent / all);
+    pilot.style.setProperty("--gone", spent / all);
+    return flown < 1 || (done < 1 && !waits) || going || (beat === journey && riding() && (!braked || pace !== 0));
   }
 
   /* with the forest's room made, stops that share a beat are on one card, with a tab for each */
@@ -965,12 +1078,12 @@
         tab.type = "button";
         tab.textContent = dataset.stop[0].toUpperCase() + dataset.stop.slice(1);
         tab.addEventListener("click", () => {
+          off = true;
           if (live && beat !== beats[step]) goTo(stages.findIndex((stage) => stage.beat === beat && stage.n === i));
-          else turnTo(beat, i, true);
+          else turnTo(beat, i);
         });
         return tab;
       });
-      beat.turns = [...beat.tabs.keys()];
       const row = document.createElement("div");
       row.className = "turn-tabs";
       row.setAttribute("role", "group");
@@ -978,17 +1091,31 @@
       row.append(...beat.tabs);
       beat.card.prepend(row);
     }
-    /* the button that stops the movement is in the same corner of every card, and in the foot corner of the opening, which has no card */
+    /* one set of buttons for the whole journey, always in the same place. The line round the one in the middle fills with the time until the next stop */
+    pilot = document.createElement("div");
+    pilot.className = "pilot";
+    pilot.setAttribute("role", "group");
+    pilot.setAttribute("aria-label", "The journey");
+    pilot.halt = knob("stop", halt, '<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"/><circle cx="18" cy="18" r="16" pathLength="100"/></svg>');
+    pilot.halt.classList.add("halt");
+    pilot.on = knob("on", () => byStage(1));
+    pilot.append(knob("back", () => byStage(-1)), pilot.halt, pilot.on);
+    story.prepend(pilot);
+    /* and the opening has one that sets it going */
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "play";
+    go.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>Play';
+    go.addEventListener("click", () => {
+      stopped = false;
+      goTo(1);
+    });
+    foot = document.createElement("div");
+    foot.className = "set-off";
+    cue.replaceWith(foot);
+    foot.append(cue, go);
     for (const beat of beats) {
-      beat.knob = knob("stop", halt);
-      beat.knob.classList.add("halt");
-      if (!beats.indexOf(beat)) beat.el.append(beat.knob);
-      else if (beat.stops.length > 1) $(".turn-tabs", beat.card).append(beat.knob);
-      else if (beat.card.matches(".stop-card")) $("h2", beat.card).after(beat.knob);
-      else beat.card.prepend(beat.knob);
-    }
-    for (const beat of beats.filter(({ tabs }) => tabs.length)) {
-      turnTo(beat, beat.turns[0]);
+      if (beat.tabs.length) turnTo(beat, 0);
       /* a page that is scrolled under a mouse lying still does not count, and one left lying there only for so long */
       let lying = 0;
       const letGo = () => {
@@ -997,18 +1124,28 @@
         wake();
       };
       beat.card.addEventListener("pointermove", (event) => {
-        if (!event.movementX && !event.movementY) return;
+        if (event.pointerType !== "mouse" || (!event.movementX && !event.movementY)) return;
         letGo();
-        if (event.target.closest(".knob") === beat.knob) return;
         held = beat;
         lying = setTimeout(letGo, HELD_MS);
       });
       beat.card.addEventListener("pointerleave", letGo);
       beat.card.addEventListener("focusin", (event) => {
         const n = beat === walkBeat ? -1 : beat.stops.findIndex((s) => s.contains(event.target));
-        if (n >= 0 && n !== beat.on) turnTo(beat, n, beat.picked);
+        if (beat.tabs.length && n >= 0 && n !== beat.on) turnTo(beat, n, beat.picked);
       });
-      beat.card.addEventListener("focusout", wake);
+    }
+    /* whatever has held the journey, it goes on from here */
+    document.addEventListener("focusout", wake);
+    document.addEventListener("close", wake, true);
+    document.addEventListener("visibilitychange", wake);
+    document.addEventListener("pointerout", ({ target }) => { if (target.closest?.("#cookieConsentBanner")) wake(); });
+    visualViewport?.addEventListener("resize", wake);
+    for (const name of ["touchstart", "touchend", "touchcancel"]) {
+      addEventListener(name, (event) => {
+        fingers = event.touches.length;
+        wake();
+      }, { passive: true });
     }
   }
 
@@ -1016,18 +1153,34 @@
      well go there. It is put in the browser's cache, at the address the app will ask for, and nothing of it runs here. One that
      does not come is left to the app ---------- */
   let sent = false;
-  const pictured = new Set();
+  const pictured = new Map();
   const spares = () => {
     const { saveData, effectiveType = "4g" } = navigator.connection || {};
     return !saveData && effectiveType === "4g";
   };
   const get = (address, as, priority = "low") => fetch(address, { priority }).then((answer) => answer[as]());
   /* the still picture that the app has of a town, for this screen, until its 3D one is made */
+  const pictureOf = (slug) => `${PAINTINGS}still/town-${slug}-${back.clientWidth < 800 ? "phone" : "wide"}-${dark.matches ? "dark" : "light"}.webp`;
   function pictureAhead(slug, priority) {
-    const name = `town-${slug}-${back.clientWidth < 800 ? "phone" : "wide"}-${dark.matches ? "dark" : "light"}`;
-    if (pictured.has(name) || !spares()) return;
-    pictured.add(name);
-    get(`${PAINTINGS}still/${name}.webp`, "blob", priority).catch(() => {});
+    const src = pictureOf(slug);
+    if (pictured.has(src) || !spares()) return;
+    pictured.set(src, null);
+    /* it is kept as the text that the next page can be handed (`tellPicture`) */
+    fetch(src, { priority }).then((answer) => (answer.ok ? answer.blob() : null)).then((blob) => {
+      if (!blob) return;
+      const reader = new FileReader();
+      reader.onload = () => pictured.set(src, reader.result);
+      reader.readAsDataURL(blob);
+    }).catch(() => {});
+  }
+  /* The app has the town's picture with it as it opens, where it is here by then and there is room to keep it: it need not even ask the browser's cache */
+  function tellPicture(href) {
+    const src = pictureOf(townOf(href));
+    const data = pictured.get(src);
+    try {
+      sessionStorage.removeItem("ff-from-forest-still");
+      if (data) sessionStorage.setItem("ff-from-forest-still", JSON.stringify({ src: src.slice(1), data }));
+    } catch { /* the app asks for it itself */ }
   }
   function headStart() {
     if (!spares()) return;
@@ -1069,7 +1222,10 @@
   const hurry = () => 1.9 + (24 * Math.min(performance.now() - went, LEAVE_MS)) / LEAVE_MS;
   function leave(href) {
     if (live) tellApp(href);
-    if (!live || calm.matches) return location.assign(href);
+    if (!live || calm.matches) {
+      tellPicture(href);
+      return location.assign(href);
+    }
     story.classList.add("is-leaving");
     hush();
     try {
@@ -1087,6 +1243,7 @@
        browser's own stop, they have the cards again */
     clearTimeout(going);
     going = setTimeout(() => {
+      tellPicture(href);
       location.assign(href);
       going = setTimeout(stay, STAY_MS);
     }, LEAVE_MS);
@@ -1119,10 +1276,7 @@
   const ARROWED = "[role='toolbar'], [role='listbox'], [role='menu'], [role='radiogroup'], [role='slider'], [role='tablist'], audio, video";
   /* a key that is held down goes on a stage each time this many ms have gone by, and the one before has been come to */
   const HELD_PACE = 700;
-  /* the stage that the page is on its way to, with the place that it has there */
-  let bound = null;
   let setOut = 0;
-  let watching = 0;
   /* where the page is when the card of a stage waits in view. One with little room waits higher up than its beat begins, and one that is
      taller than the screen has its head in view first. Stops with a screen each (data-each) are one below the other */
   function placeOf({ beat: { el, card, stops }, n }) {
@@ -1134,14 +1288,46 @@
   }
   const scrollOn = (to) => scrollTo({ top: to, behavior: calm.matches ? "instant" : "smooth" });
   const shares = ({ el, stops }) => stops.length > 1 && !("each" in el.dataset);
-  function goTo(i, then) {
+  /* which of them the page is at */
+  const stageOn = () => stages.findIndex(({ beat, n }) => beat === beats[step] && (n === beat.on || beat.stops.length === 1));
+  /* `auto`: the journey goes on by itself, which moves no focus and is not announced */
+  function goTo(i, then, auto = false) {
     const { beat, n } = stages[i];
-    bound = { i, then, top: placeOf(stages[i]), from: bound?.from || beats[step].el };
+    off = true;
+    bound = { i, then, auto, top: placeOf(stages[i]), from: bound?.from || beats[step].el, pace: bound?.pace || 0 };
     setOut = performance.now();
-    if (shares(beat)) turnTo(beat, n, true);
-    scrollOn(bound.top);
-    come();
-    watch(scrollY);
+    if (shares(beat) && beat.on !== n) turnTo(beat, n);
+    glide(bound, scrollY, setOut);
+  }
+  /* The page's own way there, gentle at both ends, where a browser's is over in a moment. One that sets out in the middle of another goes on at the pace
+     that it had. It ends as soon as the reader does anything */
+  function glide(to, from, since) {
+    /* a page that has become shorter meanwhile ends as near as it can */
+    const end = () => {
+      come();
+      if (bound === to) bound = null;
+    };
+    if (calm.matches || Math.abs(from - to.top) < 1) {
+      scrollOn(to.top);
+      return end();
+    }
+    const [far, pull] = [to.top - from, to.pace * GLIDE_MS];
+    const go = () => {
+      if (bound !== to) return;
+      const u = Math.min(1, (performance.now() - since) / GLIDE_MS);
+      to.pace = (6 * u * (1 - u) * far + (1 - u) * (1 - 3 * u) * pull) / GLIDE_MS;
+      scrollTo({ top: from + ease(u) * far + u * (1 - u) ** 2 * pull, behavior: "instant" });
+      if (u < 1) return requestAnimationFrame(go);
+      end();
+    };
+    requestAnimationFrame(go);
+  }
+  /* The buttons go by stage, as the arrow keys do. One that is pressed as the page has just set out by itself means where it is going */
+  const towards = () => (bound ? bound.i - Number(bound.auto && performance.now() - setOut < GLIDE_MS / 2) : stageOn());
+  function byStage(by) {
+    if (!bound) reach();
+    const to = towards() + by;
+    if (stages[to]) goTo(to);
   }
   /* What is pressed on a card that is still coming up is for its own stop, and not for the map of the one before: the page goes there, and `then` it counts */
   const goFirst = (beat, then) => goTo(stages.findIndex((stage) => stage.beat === beat && stage.n === beat.on), then);
@@ -1163,30 +1349,29 @@
     if (!bound || Math.abs(scrollY - bound.top) > 1) return;
     const { el, beat, n } = stages[bound.i];
     reach();
-    if (beat.stops.length > 1 && (beat.on !== n || (shares(beat) && !beat.picked))) turnTo(beat, n, true);
-    carry(el, bound.from);
-    if (bound.told !== el) say(titleOf(el).innerText.replace(/\s+/g, " "));
+    if (beat.stops.length > 1 && beat.on !== n) turnTo(beat, n);
+    if (!bound.auto) {
+      carry(el, bound.from);
+      if (bound.told !== el) say(titleOf(el).innerText.replace(/\s+/g, " "));
+    }
     const { then } = bound;
     bound = null;
     then?.();
   }
-  /* a page that stands still short of it has been stopped by the reader */
-  function watch(at) {
-    clearTimeout(watching);
-    watching = setTimeout(() => requestAnimationFrame(() => {
-      if (!bound) return;
-      if (scrollY === at) bound = null;
-      else watch(scrollY);
-    }), 400);
+  /* the reader takes over, but one more press on the journey's buttons is one more stage */
+  for (const name of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+    addEventListener(name, ({ target, key }) => {
+      if (!pilot?.contains(target) && !KEYS[key]) bound = null;
+      if (name !== "keydown" || KEYS[key]) off = true;
+    }, { passive: true });
   }
-  for (const name of ["wheel", "touchstart", "pointerdown"]) addEventListener(name, () => { bound = null; }, { passive: true });
   /* What a key that goes `by` does: the number of the stage to go to, how far to go down the card that is being read, or nothing where that is
      left to the browser */
   function onFrom(by, arrow) {
     const last = stages.length - 1;
-    if (bound) return { to: Math.min(last, Math.max(0, bound.i + by)) };
+    if (bound) return { to: Math.min(last, Math.max(0, towards() + by)) };
     reach();
-    const i = stages.findIndex(({ beat, n }) => beat === beats[step] && (n === beat.on || beat.stops.length === 1));
+    const i = stageOn();
     const past = scrollY - placeOf(stages[i]);
     const { top, bottom, height } = stages[i].beat.card.getBoundingClientRect();
     const [foot, more] = [innerHeight - asked, by > 0 ? bottom - innerHeight + asked : -top];
@@ -1232,10 +1417,10 @@
     clearTimeout(soon);
     press(false);
     win(false);
-    for (const beat of beats) {
-      for (const tab of beat.tabs) tab.style.removeProperty("--done");
-      beat.knob?.remove();
-    }
+    for (const beat of beats) for (const tab of beat.tabs) tab.style.removeProperty("--done");
+    const piloting = pilot.contains(at);
+    pilot.remove();
+    $(".play")?.remove();
     try { api?.destroy(); } catch (e) { console.error(e); }
     api = null;
     stage?.remove();
@@ -1248,7 +1433,8 @@
     whose.remove();
     words();
     /* the keyboard's focus is not lost with what goes: the link that takes a button's place has it then, or else the heading of its stop */
-    if (its && !at.isConnected) focusOn(link?.matches("a") ? link : titleOf(its.stops[its.on] || its.el));
+    if (piloting) focusOn(titleOf(beats[step].stops[beats[step].on] || beats[step].el));
+    else if (its && !at.isConnected) focusOn(link?.matches("a") ? link : titleOf(its.stops[its.on] || its.el));
   }
   const script = (src) => new Promise((resolve, reject) => {
     const el = document.createElement("script");
@@ -1335,7 +1521,11 @@
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
          close to the train, and has come to rest by the time there is something to read */
       follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : beats[step] === journey ? 3.4 : 1.9),
-      onStop: reached,
+      onStop: (n, at, been) => {
+        whole = n === drawn && at === null && been.length > 0;
+        reached(n, at, been);
+        wake();
+      },
       onPoint: (slug) => {
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
@@ -1372,6 +1562,7 @@
     const from = asStill();
     grown = true;
     arrive(from);
+    stand();
     await new Promise((resolve) => idle(resolve));
     if (api !== forest) return;
     idled = true;
@@ -1385,7 +1576,9 @@
     reach();
     addEventListener("scroll", () => {
       scrolled = performance.now();
-      come();
+      /* after a scroll by hand the stop has all of its time again */
+      if (!bound) spent = 0;
+      stand();
       wake();
     }, { passive: true });
     new IntersectionObserver(([entry]) => {
