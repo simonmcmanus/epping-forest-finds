@@ -113,6 +113,24 @@ test("a tree file that cannot be fetched is said so, and Retry brings the trees"
   await expect(note).toHaveCount(0);
 });
 
+test("after the Trees tile and Back, one Back leaves the town's Walks tab for the town, also after the list draws itself again @desktop", async ({ page }) => {
+  await serveTownTrees(page);
+  await openTreesList(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/places\/chingford\/$/);
+  await page.locator('#inspectorBody .town-tab[data-town-tab="walks"]').click();
+  await expect(page).toHaveURL(/\/places\/chingford\/walks\/$/);
+  await waitForUiToSettle(page);
+  // As late data does: the list is drawn again while the reader does nothing.
+  await page.evaluate(() => {
+    _overviewListKey = "";
+    selectOverview();
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/\/places\/chingford\/$/);
+  await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+});
+
 test("snapshot: town About with its notable trees count", async ({ page }) => {
   await serveTownTrees(page);
   await open(page, "/places/chingford/");
