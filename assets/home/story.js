@@ -79,9 +79,10 @@
     train: { ms: 13000, even: true, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: 0.25 }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
     woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "buckhurst-hill", "chingford"] },
-    /* the train stops at Buckhurst Hill, and waits there while the camera is over at the tagged tree (`visit`), for `over` of the way through this */
-    tag: { ms: 5000, more: 6500, rest: 3000, over: 0.16, halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
-      look: { tagged: true, yaw: -0.75, pitch: 0.36, dist: 8, tall: 0.6, train: ["main", "Buckhurst Hill"] }, streets: ["buckhurst-hill"] },
+    /* The train stops at Buckhurst Hill, and waits there. From `over` of the way through this the camera goes from it to the tagged tree, in one move that takes `fly` ms, with
+       the time held until it is nearly there (`NEARLY`). It is at rest from `finds` on, and only then is the tree looked up (`visit`) */
+    tag: { ms: 5400, more: 6500, rest: 3000, over: 800 / 5400, finds: 1200 / 5400, fly: 2000, halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
+      look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Buckhurst Hill"] }, streets: ["buckhurst-hill"] },
     loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* the camera goes from one veteran tree to the next and is at rest at each from here to there of the way through it, while the card tells of that one */
     trees: { ms: 12000, even: true, look: { veterans: [[0, 0.25], [0.34, 0.59], [0.77, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
@@ -148,9 +149,10 @@
     const { top, height } = journey.el.getBoundingClientRect();
     return tall() ? journey.on : Math.min(LAST, Math.max(0, Math.floor(((line() - top) * (LAST + 1)) / height)));
   }
-  /* the train has come to Buckhurst Hill, and the camera is still there. And how much of the tagged tree's own time has gone by after that */
+  /* the train has come to Buckhurst Hill, and the camera is still there. Then that is on its way over to the tagged tree. And how much of the tree's own time has gone by after that */
   const alights = () => beats[step] === journey && now() === STOPS.tag && !riding() && done < STOPS.tag.over;
-  const visit = () => (calm.matches || stopped ? 1 : riding() ? 0 : Math.max(0, (done - STOPS.tag.over) / (1 - STOPS.tag.over)));
+  const crosses = () => flown < 1 && beats[step] === journey && now() === STOPS.tag && !riding() && !alights();
+  const visit = () => (calm.matches || stopped ? 1 : riding() ? 0 : Math.max(0, (done - STOPS.tag.finds) / (1 - STOPS.tag.finds)));
   /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
      under the forest there is no room over it for a caption */
   const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && !(kept && stacked) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
@@ -165,6 +167,21 @@
     exhibits.append(caption);
     return [item.dataset.sight, caption];
   }));
+  /* The wood that the tagged tree stands in has a plate of the same kind, with its town under it. It comes up in the middle of the camera's way there, where the foot of the tree
+     is going to be, and is gone again before the tree's tag is up (`tag`, places-map/src/story/stops.js). `FOOT`: how far down what is clear that is */
+  const FOOT = 0.8;
+  const PLATE = { comes: 0.4, goes: 0.3 };
+  const plate = Object.assign(document.createElement("p"), { className: "exhibit", innerHTML: "<strong></strong> <span></span>" });
+  [plate.firstChild.textContent, plate.lastChild.textContent] = [stopOf("tag").dataset.wood, stopOf("tag").dataset.tab];
+  exhibits.append(plate);
+  const plated = () => live && beats[step] === journey && now() === STOPS.tag && !riding() && !alights() && !calm.matches && !stopped && flown > PLATE.comes && visit() < PLATE.goes;
+  function signpost() {
+    const h = back.clientHeight;
+    const { left, right, top, bottom } = clear(step);
+    exhibits.classList.remove("is-brief");
+    laid = "";
+    Object.assign(exhibits.style, { left: `${left}px`, right: `${right}px`, bottom: `${Math.max(bottom, h - top - (h - top - bottom) * FOOT - plate.offsetHeight)}px` });
+  }
   /* where the caption goes, and what that leaves clear for the landmark over it: all there is above the card on a phone, and on a wide screen
      there is some of the map round both */
   let laid = "";
@@ -189,6 +206,9 @@
     const id = sight();
     story.classList.toggle("is-showing", !!id);
     for (const [name, el] of captions) el.classList.toggle("here", name === id && flown === 1);
+    const up = plated();
+    if (up && !plate.matches(".here")) signpost();
+    plate.classList.toggle("here", up);
     /* Where the map shows neither landmark the card has both rows to be seen: as the reader comes to it before the forest does, and where they
        have stopped the movement. It changes only while the reader is above its foot: a card that grows over them would move the page under their eyes.
        On a screen lower than 600px the card with both is taller than the screen, so the page would get shorter, and Back from a town would miss its stop */
@@ -876,10 +896,13 @@
   function lookup(u) {
     const text = TAG.slice(0, Math.min(TAG.length, Math.max(0, Math.ceil((u - 0.2) / 0.045))));
     const at = filled(u);
+    /* the field is pressed half a second after the camera has come to rest */
+    const pressed = u >= 0.12;
     win(at > 3);
-    if (filledAt === at + text) return;
-    filledAt = at + text;
+    if (filledAt === at + text + pressed) return;
+    filledAt = at + text + pressed;
     tagCard.classList.add("is-driven");
+    $(".ask", tagCard).classList.toggle("pressed", pressed);
     $(".typed", tagCard).textContent = text || "Tag number";
     $(".ask", tagCard).classList.toggle("some", !!text);
     ["known", "reigned", "checked"].forEach((c, i) => tagCard.classList.toggle(c, at > i));
@@ -1412,7 +1435,7 @@
   function play(ms) {
     const beat = beats[step];
     const s = now();
-    flown = Math.min(1, flown + ms / FLY_MS);
+    flown = Math.min(1, flown + ms / (crosses() ? STOPS.tag.fly : FLY_MS));
     if (riding()) ride(ms / 1000);
     /* a stop starts once the camera is nearly there, and those that share a card wait for a reader who is on it */
     const [shown, there] = [sight(), alights()];
@@ -2227,8 +2250,8 @@
       unseen: () => !inView,
       stopped: () => stopped,
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
-         close to the train, and has come to rest by the time there is something to read */
-      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : beats[step] === journey ? 3.4 : 1.9),
+         close to the train, and has come to rest by the time there is something to read. It is closer still on its way over to the tagged tree, which is a move of its own */
+      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : crosses() ? 8 : beats[step] === journey ? 3.4 : 1.9),
       onStop: (n, at, been, trees = [], tree = null) => {
         whole = n === drawn && at === null && tree === null && been.length + trees.length > 0;
         reached(n, at, been, tree, trees);
