@@ -2269,7 +2269,8 @@ const PLACES_MAP_STILLS = {
     },
   },
   // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
-  town: PLACES_TOWN_STILLS,
+  // Without that file the app starts all the same, with no picture of a town to show while it loads.
+  town: typeof PLACES_TOWN_STILLS === "undefined" ? {} : PLACES_TOWN_STILLS,
 };
 // stills:end
 

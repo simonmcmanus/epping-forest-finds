@@ -29,8 +29,8 @@
     },
     {
       id: "landmarks", title: "Map pins and landmarks",
-      purpose: "Pictures for the practical things on the map: benches, car parks, toilets, viewpoints, transport and the you-are-here marker.",
-      whereUsed: "Landmark and transport pins on the map (js/renderer.js), Nearby tiles and the panel header of a landmark, the Landmarks filter group, rail and bus stop pages, and the town page's you-are-here arrow (app.html townUserArrow). Chosen from OSM tags by js/app.js placeIconSlug and js/categories.js.",
+      purpose: "Pictures for the practical things on the map: benches, car parks, toilets, viewpoints and transport.",
+      whereUsed: "Landmark and transport pins on the map (js/renderer.js), Nearby tiles and the panel header of a landmark, the Landmarks filter group, rail and bus stop pages. Chosen from OSM tags by js/app.js placeIconSlug and js/categories.js.",
     },
     {
       id: "trees", title: "Trees and species",
@@ -97,7 +97,7 @@
     { group: "towns", test: "^data/icons/(town-|epping-forest-sign\\.png$)" },
     { group: "brand", test: "^data/icons/(favicon|apple-touch-icon|icon-\\d+|icon-maskable|admin-)|^assets/home/" },
     { group: "navigation", test: "^data/icons/(nearby|settings|feedback|home|filter|ui-search|ui-community|ui-settings-heritage)\\.png$" },
-    { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|map-you-are-here\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|national-rail\\.png$|bus\\.png$)" },
+    { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|national-rail\\.png$|bus\\.png$)" },
     { group: "ui-glyphs", test: "^data/icons/external-link\\.png$" },
     // Explicit, not a catch-all: a new PNG that matches no rule fails test/icon-inventory.test.js until it is given a group here.
     { group: "categories", test: "^data/icons/(art|beer|blue-plaques|cafe|campsite|celebreties|church|cow|crown|education|event|film|food|ghost|historic|history|legends|literature|medicine|nature|plaques|politics|ponds|restaurant|science|shop|social-history|stories|theatre|waymarked|wwII)\\.png$" },
@@ -158,6 +158,9 @@
     { id: "use-my-location", name: "Use my location", group: glyph, size: "24 x 24", source: "app.html", marker: '<circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/>',
       where: "The crosshair on the Use my location chip (reset-nearby-anchor) that returns Nearby from a searched place to where you are.",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>' },
+    { id: "town-user-arrow", name: "Towards you (town page)", group: glyph, size: "28 x 28", source: "app.html", marker: 'id="townUserArrow"',
+      where: "The arrow at the edge of a town page's map that points towards you when you are outside the town (.town-user-arrow, #townUserArrow).",
+      svg: '<svg viewBox="0 0 28 28" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M14 2.5 24.5 24.5 14 19.5 3.5 24.5Z"/></svg>' },
     { id: "search-field", name: "Search field", group: glyph, size: "24 x 24", source: "js/map-search.js", marker: 'class="search-field-icon"',
       where: "The magnifier inside the Search screen's text field (map-search.js).",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>` },
