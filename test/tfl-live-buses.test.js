@@ -46,12 +46,17 @@ function setup({ onLine = true, connection = { saveData: false, effectiveType: "
     window: { addEventListener: listen, removeEventListener: unlisten },
     navigator: { onLine, connection },
   };
+  Object.assign(world, { at: NOW, down: false, next: null });
   const poller = bus().poller({
     ...world,
     onBuses: (list) => heard.push(list.length),
-    fetch: async (url, options) => { asked.push({ url, options }); return { ok: true, json: async () => [arrival("LX1", "A", 30)] }; },
-    now: () => NOW,
-    setTimeout: () => 1,
+    fetch: async (url, options) => {
+      asked.push({ url, options });
+      if (world.down) throw new Error("no answer");
+      return { ok: true, json: async () => [arrival("LX1", "A", 300)] };
+    },
+    now: () => world.at,
+    setTimeout: (run, ms) => { if (ms === 60000) world.next = run; return 1; },
     clearTimeout: () => {},
   });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -71,6 +76,51 @@ test("TfL is asked once for all the routes while the map is on screen, sending n
   t.world.document.visibilityState = "hidden";
   await t.emit("visibilitychange");
   assert.deepEqual(t.heard, [1, 0]);
+});
+
+// The next time TfL is asked, a minute on.
+async function minute(t) {
+  t.world.at += 60000;
+  const run = t.world.next;
+  t.world.next = null;
+  run();
+  await t.settle();
+}
+
+test("a request that fails leaves the buses on the map, and TfL is asked again", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  t.world.down = true;
+  await minute(t);
+  assert.deepEqual(t.heard, [1], "the failed answer took the buses away");
+  t.world.down = false;
+  await minute(t);
+  assert.equal(t.asked.length, 3);
+  assert.deepEqual(t.heard, [1, 1]);
+});
+
+test("buses are taken off the map once TfL has not answered for two minutes", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  t.world.down = true;
+  await minute(t);
+  await minute(t);
+  assert.deepEqual(t.heard, [1, 0]);
+});
+
+test("back on the map just after a request has failed, the buses are still there", async () => {
+  const t = setup();
+  t.poller.start();
+  await t.settle();
+  t.world.down = true;
+  await minute(t);
+  t.poller.stop();
+  t.world.at += 1000;
+  t.poller.start();
+  await t.settle();
+  assert.equal(t.heard.at(-1), 1);
 });
 
 test("nothing is asked offline, when saving data, on a slow connection or in a hidden page", async () => {
