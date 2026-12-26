@@ -2478,8 +2478,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* seen from this near a tap is on what it is on, not on the whole town */
   const close = () => view.dist < room * CLOSE;
+  /* the live bus under a point, with a finger's room round it */
+  const busUnder = (x, y) => kit.buses.at(x, y, always() ? 22 : 14, pr);
   /* What a tap here does, and whether at once: it may be the first of two, which come nearer. Null for nothing */
   function tapped(x, y) {
+    /* a tap on a bus shows the way it has still to go; on it again, or anywhere else, takes that away. The app's pins and
+       the towns' names stand over it */
+    const covered = up || visit ? !!host.pin?.(x, y) : !!kit.label.townAt(x, y);
+    const bus = covered ? null : busUnder(x, y);
+    if (bus) return { now: true, act: () => kit.buses.pick(bus) };
+    kit.buses.pick(null);
     if (up) {
       /* the app's own pins stand over everything on the land */
       const pin = host.pin?.(x, y);
@@ -2560,6 +2568,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         if (up) one = null;
         return;
       }
+      /* what is under a bus is left alone */
+      if (busUnder(x, y)) {
+        press = one = null;
+        return;
+      }
       /* it answers at once, whatever the tap turns out to be: a finger grows what it is on, as a mouse does by pointing */
       if (up || ((touch || visit) && close())) one = up && host.pin?.(x, y) ? null : markAt(x, y) || cowAt(x, y);
       if (up || visit) return;
@@ -2588,7 +2601,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const pin = up && settledIn() && !!host.pin?.(x, y);
       one = pin || !settledIn() || (visit && !up && !close()) || (!up && !visit && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
-      const on = (pin && !visit) || t || one || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
+      const on = (pin && !visit) || t || one || busUnder(x, y) || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
     },
     pointerup(e) {
@@ -2645,6 +2658,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     canvas.style.pointerEvents = on ? 'none' : 'auto';
     if (on) cursor('');
     hover = listed = press = one = caught = null;
+    kit?.buses.pick(null);
     forget();
     grip.clear();
   };
@@ -2989,9 +3003,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       glass(true);
       return fade ? landing() : Promise.resolve(true);
     },
-    /* what is under a point of a raised town, as a tap finds it */
+    /* what is under a point, as a tap finds it: a live bus anywhere, else what is on a raised town */
     hit(x, y) {
-      return up && live() && settledIn() ? under(x, y) : null;
+      if (!live() || !settledIn()) return null;
+      const key = busUnder(x, y);
+      if (key) return { kind: 'bus', key };
+      return up ? under(x, y) : null;
     },
     /* a row of the app's list of towns is pointed at, or null: none is any more */
     point(slug) {
@@ -3110,6 +3127,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* the key of the bus whose way ahead is shown, or null */
+        picked: kit?.buses.picked ?? null,
         names: kit ? kit.label.placed : [],
         signs: kit ? kit.label.signs : [],
         /* how many borders between two towns have their line now (seams.js) */

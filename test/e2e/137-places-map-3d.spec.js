@@ -3164,6 +3164,34 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-forest-close${suffix}.png`);
     });
 
+    // A live bus, put on the map as TfL's answer would put it, and tapped. With reduced motion it stands where it was put.
+    test(`snapshot: a tapped bus and the route it will take, on the 3D forest, ${theme}`, async ({ page, isMobile }) => {
+      await openStill(page, "/places/");
+      await page.evaluate(() => placesMap3d.map.buses(["150042005002", "150042005006", "150042005010", "150042006003"].map((stop, i) => ({ id: `LX${i}`, line: "20", stop, seconds: 60, way: 0 }))));
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.buses.length)).toBeGreaterThan(0);
+      // One that is in sight, with no panel or town's name over it.
+      const spot = await page.evaluate(() => {
+        const { buses, names } = placesMap3d.map.state;
+        const named = ([x, y]) => names.some(({ box }) => box && x > box[0] - 8 && x < box[0] + box[2] + 8 && y > box[1] - 8 && y < box[1] + box[3] + 8);
+        return buses.map(([x, y]) => [x, y - 2]).find((at) => !named(at) && document.elementFromPoint(...at)?.matches(".places-map-3d-scene") && placesMap3d.map.hit(...at)?.kind === "bus") || null;
+      });
+      expect(spot).not.toBeNull();
+      const picked = () => page.evaluate(() => placesMap3d.map.state.picked);
+      const press = () => (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
+      await press();
+      await expect.poll(picked).toMatch(/^20:LX/);
+      // Off the map, so that the pointer points at nothing.
+      const title = await page.locator("#inspectorTitle").boundingBox();
+      await page.mouse.move(title.x + 20, title.y + 10);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-bus-route${suffix}.png`);
+      // The same bus again lets it go, and the town under it was not opened.
+      await page.waitForTimeout(400);
+      await press();
+      await expect.poll(picked).toBeNull();
+      await expect(page).toHaveURL(/\/places\/$/);
+    });
+
     test(`snapshot: a town raised by itself in 3D, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/loughton/");
       await expect(page).toHaveScreenshot(`places-3d-town${suffix}.png`);

@@ -63,6 +63,42 @@ export function where({ pieces }, d) {
   return null;
 }
 
+/* What is left of a bus's way from `d` along it to its last stop, as the stretches of it that are on the land:
+   [{ town, points }], with points as in ROUTES */
+export function ahead({ stops, pieces }, d) {
+  const end = stops[stops.length - 1].d;
+  const out = [];
+  for (const { town, points } of pieces) {
+    const from = Math.max(d, points[0][2]);
+    const to = Math.min(end, points[points.length - 1][2]);
+    if (to <= from) continue;
+    const cut = (at) => {
+      let i = 1;
+      while (i < points.length - 1 && points[i][2] < at) i++;
+      const [ax, ay, a] = points[i - 1];
+      const [bx, by, b] = points[i];
+      const u = (at - a) / (b - a || 1);
+      return [ax + (bx - ax) * u, ay + (by - ay) * u, at];
+    };
+    out.push({ town, points: [cut(from), ...points.filter((p) => p[2] > from && p[2] < to), cut(to)] });
+  }
+  return out;
+}
+
+/* the key of the bus nearest a point of the screen, no further off than `reach`, or null: [{ key, at: [x, y] }] */
+export function busAt(buses, x, y, reach) {
+  let best = null;
+  let near = reach;
+  for (const { key, at } of buses) {
+    const d = Math.hypot(x - at[0], y - at[1]);
+    if (d <= near) [best, near] = [key, d];
+  }
+  return best;
+}
+
+/* which bus is picked after a tap on the bus `key`, or on none (null): a second tap on the same one lets it go */
+export const picking = (picked, key) => (key && key !== picked ? key : null);
+
 /* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest go */
 export function steer(fleet, targets) {
   const listed = new Set();

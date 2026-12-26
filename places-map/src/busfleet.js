@@ -1,7 +1,8 @@
 /* The real buses and the lines of their routes along the streets, drawn: nothing of either unless there are live buses to
-   show. Each town has its own stretches of line, which rise and sink with its land. */
+   show. Each town has its own stretches of line, which rise and sink with its land. A bus that is picked (map.js) is larger,
+   with a ring round it, and the way it has still to go is drawn bold over its route. */
 import * as T from 'three';
-import { ROUTES, busTargets, drive, steer, where } from './buses.js';
+import { ROUTES, ahead, busAt, busTargets, drive, picking, steer, where } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
 import { clamp, cnv, lerp, texture } from './util.js';
 
@@ -12,6 +13,8 @@ const L = 1.9,
 /* more than the ten routes ever have out at once */
 const MOST = 400;
 const DAY = 0.42;
+/* how much larger the picked bus is */
+const PICKED = 1.4;
 const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
 
 /* a side, an end or the roof: red, with its windows */
@@ -55,52 +58,92 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
 
   /* one ribbon a town, widened in the shader so that it keeps a few pixels from far off and a lane's width from near */
   const half = { value: 0.1 };
-  const line = new T.MeshLambertMaterial({ color: new T.Color(RED).lerp(new T.Color('#fff'), 0.4), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  line.side = T.DoubleSide;
-  line.onBeforeCompile = (s) => {
-    s.uniforms.halfWidth = half;
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float halfWidth;attribute vec2 side;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz+=side*halfWidth;');
+  const widened = (material, times) => {
+    const halfWidth = { value: 0.1 };
+    Object.assign(material, { side: T.DoubleSide, polygonOffset: true });
+    material.onBeforeCompile = (s) => {
+      s.uniforms.halfWidth = halfWidth;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float halfWidth;attribute vec2 side;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz+=side*halfWidth;');
+    };
+    material.userData.widen = () => (halfWidth.value = half.value * times);
+    return material;
   };
-  const ribbons = W.towns.map((t) => {
+  const offset = (material, by) => Object.assign(material, { polygonOffsetFactor: by, polygonOffsetUnits: by });
+  const line = offset(widened(new T.MeshLambertMaterial({ color: new T.Color(RED).lerp(new T.Color('#fff'), 0.4) }), 1), -2);
+  /* the picked bus's way: red over a soft white, unlit, so that it reads on the land at night too */
+  const soft = new T.Color(RED).lerp(new T.Color('#fff'), 0.85);
+  const under = offset(widened(new T.MeshBasicMaterial({ color: soft }), 2.6), -6);
+  const bold = offset(widened(new T.MeshBasicMaterial({ color: RED }), 1.5), -10);
+  /* the triangles along these lines, each a list of [x, y] */
+  function strip(lines) {
     const position = [];
     const side = [];
     const normal = [];
-    for (const { pieces } of ROUTES)
-      for (const { town, points } of pieces) {
-        if (town !== t.slug) continue;
-        for (let i = 1; i < points.length; i++) {
-          const [ax, ay] = points[i - 1];
-          const [bx, by] = points[i];
-          const l = Math.hypot(bx - ax, by - ay);
-          if (!l) continue;
-          const [nx, ny] = [(by - ay) / l, (ax - bx) / l];
-          /* a little past each end, so that the corners close */
-          const [ex, ey] = [(bx - ax) / l, (by - ay) / l];
-          const corner = (x, y, k, on) => {
-            position.push(x, 0.035, y);
-            side.push(nx * k + ex * on * 0.6, ny * k + ey * on * 0.6);
-            normal.push(0, 1, 0);
-          };
-          corner(ax, ay, 1, -1);
-          corner(bx, by, 1, 1);
-          corner(ax, ay, -1, -1);
-          corner(bx, by, 1, 1);
-          corner(bx, by, -1, 1);
-          corner(ax, ay, -1, -1);
-        }
+    for (const points of lines)
+      for (let i = 1; i < points.length; i++) {
+        const [ax, ay] = points[i - 1];
+        const [bx, by] = points[i];
+        const l = Math.hypot(bx - ax, by - ay);
+        if (!l) continue;
+        const [nx, ny] = [(by - ay) / l, (ax - bx) / l];
+        /* a little past each end, so that the corners close */
+        const [ex, ey] = [(bx - ax) / l, (by - ay) / l];
+        const corner = (x, y, k, on) => {
+          position.push(x, 0, y);
+          side.push(nx * k + ex * on * 0.6, ny * k + ey * on * 0.6);
+          normal.push(0, 1, 0);
+        };
+        corner(ax, ay, 1, -1);
+        corner(bx, by, 1, 1);
+        corner(ax, ay, -1, -1);
+        corner(bx, by, 1, 1);
+        corner(bx, by, -1, 1);
+        corner(ax, ay, -1, -1);
       }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3));
     g.setAttribute('side', new T.Float32BufferAttribute(side, 2));
-    const mesh = new T.Mesh(g, line);
+    return g;
+  }
+  const laid = (town, geometry, material, height) => {
+    const mesh = new T.Mesh(geometry, material);
     mesh.frustumCulled = mesh.visible = false;
-    mesh.userData.laid = position.length > 0;
-    groups[t.i].add(mesh);
+    mesh.position.y = height;
+    groups[town.i].add(mesh);
+    return mesh;
+  };
+  const stretches = (ways, slug) => ways.filter((piece) => piece.town === slug).map((piece) => piece.points);
+  const ribbons = W.towns.map((t) => {
+    const g = strip(stretches(ROUTES.flatMap((r) => r.pieces), t.slug));
+    const mesh = laid(t, g, line, 0.035);
+    mesh.userData.laid = g.attributes.position.count > 0;
     return mesh;
   });
+  const ways = W.towns.map((t) => {
+    const g = new T.BufferGeometry();
+    return [laid(t, g, under, 0.045), laid(t, g, bold, 0.055)];
+  });
+  const ring = new T.Mesh(new T.RingGeometry(1.5, 2.3, 48).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: soft, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 }));
+  ring.visible = false;
+  scene.add(ring);
+  let picked = null;
+  /* what the way is drawn for now: it is made again as the bus goes on */
+  let drawn = '';
+  function chosen(bus) {
+    const key = bus ? `${ROUTES.indexOf(bus.route)}:${Math.round(bus.d * 5)}` : '';
+    if (key === drawn) return;
+    drawn = key;
+    const rest = bus ? ahead(bus.route, bus.d) : [];
+    ways.forEach((pair, i) => {
+      const g = strip(stretches(rest, W.towns[i].slug));
+      pair[0].geometry.dispose();
+      for (const mesh of pair) mesh.geometry = g;
+      pair[0].userData.laid = g.attributes.position.count > 0;
+    });
+  }
 
   const fleet = new Map();
   const towns = new Map(W.towns.map((t) => [t.slug, t]));
@@ -116,10 +159,16 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes */
   function place(grown, stands, big, wide, ppu) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
-    ribbons.forEach((mesh, i) => (mesh.visible = fleet.size > 0 && mesh.userData.laid && grown > 0.99 && stands(W.towns[i]) > 0.99));
+    for (const m of [line, under, bold]) m.userData.widen();
+    const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
+    ribbons.forEach((mesh, i) => (mesh.visible = fleet.size > 0 && mesh.userData.laid && whole(i)));
+    if (!fleet.has(picked)) picked = null;
+    chosen(fleet.get(picked));
+    ways.forEach((pair, i) => pair.forEach((mesh) => (mesh.visible = !!pair[0].userData.laid && whole(i))));
+    ring.visible = false;
     let n = 0;
     shown.length = 0;
-    for (const bus of fleet.values()) {
+    for (const [key, bus] of fleet) {
       const p = where(bus.route, bus.d);
       const town = p && towns.get(p[4]);
       const z = town ? grown * stands(town) : 0;
@@ -129,12 +178,18 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       const out = 0.5 * WIDE * big * wide;
       spot.set(x + dy * out, heightOf(town) + BED * 0.5, y - dx * out);
       spin.setFromAxisAngle(up, Math.atan2(dx, dy));
-      at.compose(spot, spin, size.setScalar(z * big));
+      const large = z * big * (key === picked ? PICKED : 1);
+      at.compose(spot, spin, size.setScalar(large));
+      if (key === picked) {
+        ring.visible = true;
+        ring.position.copy(spot);
+        ring.scale.setScalar(large);
+      }
       cars.setMatrixAt(n, at);
       at.setPosition(0, 0, 0);
       lay.multiplyMatrices(FLAT, at).setPosition(spot.x, spot.y - 0.02, spot.z);
       shade.setMatrixAt(n, lay);
-      shown.push({ x: spot.x, y: spot.y, z: spot.z });
+      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * large) / 2 });
       n++;
     }
     for (const m of [cars, shade]) {
@@ -148,6 +203,15 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     steer: (list) => steer(fleet, busTargets(list)),
     drive: (dt) => drive(fleet, dt),
     place,
+    /* the bus within `reach` pixels of a point of the screen, or null; `screen(x, y, z)` is where a point of the scene is */
+    at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
+    /* a tap on the bus `key`, or on none (null) */
+    pick(key) {
+      picked = picking(picked, key);
+    },
+    get picked() {
+      return picked;
+    },
     /* the windows shine at night, as the trains' do (trains.js) */
     light() {
       const n = night.value;

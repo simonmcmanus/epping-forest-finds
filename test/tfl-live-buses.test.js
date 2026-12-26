@@ -149,3 +149,35 @@ test("between answers a bus creeps on smoothly, waits when it is ahead of itself
   m.steer(fleet, []);
   assert.equal(fleet.size, 0);
 });
+
+test("a picked bus shows the rest of its route, from where it is now to its last stop", async () => {
+  const { m, route, a } = await ride();
+  const end = route.stops.at(-1).d;
+  const stretch = m.ahead(route, a.d + 0.5);
+  const points = stretch.flatMap((piece) => piece.points);
+  assert.ok(stretch.length > 0);
+  assert.deepEqual(points[0].slice(0, 2), m.where(route, a.d + 0.5).slice(0, 2));
+  assert.ok(points.every(([, , at]) => at >= a.d + 0.5 - 1e-9 && at <= end + 1e-9), "nothing behind the bus, nothing past the last stop");
+  // Every drawn part of the way between the bus and the last stop is in it.
+  const drawn = route.pieces.filter(({ points: p }) => p.at(-1)[2] > a.d + 0.5 && p[0][2] < end);
+  assert.equal(stretch.length, drawn.length);
+  assert.ok(Math.abs(points.at(-1)[2] - Math.min(end, drawn.at(-1).points.at(-1)[2])) < 1e-9);
+  assert.deepEqual(m.ahead(route, end), []);
+});
+
+test("a tap on a bus picks that bus, the nearest of two, and a tap on open ground picks none", async () => {
+  const m = await map();
+  const buses = [{ key: "20:LX1", at: [100, 100] }, { key: "20:LX2", at: [112, 100] }];
+  assert.equal(m.busAt(buses, 99, 103, 20), "20:LX1");
+  assert.equal(m.busAt(buses, 110, 100, 20), "20:LX2");
+  assert.equal(m.busAt(buses, 300, 300, 20), null);
+  assert.equal(m.busAt([], 100, 100, 20), null);
+});
+
+test("a second tap on the picked bus, or a tap elsewhere, clears its route", async () => {
+  const m = await map();
+  assert.equal(m.picking(null, "20:LX1"), "20:LX1");
+  assert.equal(m.picking("20:LX1", "20:LX2"), "20:LX2");
+  assert.equal(m.picking("20:LX1", "20:LX1"), null);
+  assert.equal(m.picking("20:LX1", null), null);
+});
