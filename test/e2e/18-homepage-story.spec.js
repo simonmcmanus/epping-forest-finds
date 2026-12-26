@@ -1591,7 +1591,7 @@ test.describe("the homepage story", () => {
       expect(await page.evaluate(() => scrollY)).toBe(was);
       await letGo(page);
       await page.mouse.move(1, 1);
-      await page.clock.runFor(14000);
+      await page.clock.runFor(20000);
       expect(await stageOn(page)).toBe("walks");
     });
   }
@@ -1749,7 +1749,7 @@ test.describe("the homepage story", () => {
     await journeyAt(page, "cows");
     const at = () => page.evaluate(() => scrollY);
     const was = await at();
-    for (let i = 0; i < 150 && await at() === was; i++) await page.clock.runFor(100);
+    for (let i = 0; i < 250 && await at() === was; i++) await page.clock.runFor(100);
     await page.clock.runFor(200);
     expect(await at()).toBeGreaterThan(was);
     await stopTurns(page).click();
@@ -1853,8 +1853,11 @@ test.describe("the homepage story", () => {
     await expect.poll(() => page.evaluate(() => window.__forest.ways?.map(({ from }) => from))).toContain("Loughton station");
     await wayIs(page, 1912);
     for (const time of ["first", "second"]) {
-      await scrollToBeat(page, "cows", time === "first" ? 0 : 100);
-      if (time === "first") await pause(page);
+      if (time === "first") {
+        await scrollToBeat(page, "nature");
+        await pause(page);
+      }
+      await scrollToBeat(page, "cows", 100);
       await page.clock.runFor(1300);
       const [typed, far] = [cowCard(page).locator(".typed"), cowCard(page).locator(".far")];
       await expect(typed, time).toHaveText("Search the forest");

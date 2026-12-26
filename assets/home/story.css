@@ -672,6 +672,8 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .longhorns figcaption { display: none; }
 }
 
+/* on a laptop there is room for both with less of the sky */
+@media (min-width: 900px) and (max-height: 849px) { .story-3d .story:not(.is-plain) .longhorns img { aspect-ratio: 2 / 1; } }
 /* where there is no room for both, the photograph gives way to the search as that begins, and the card stays as high */
 @media screen and (max-width: 899px), screen and (max-height: 719px) {
   .story-3d .story:not(.is-plain) .herd { display: grid; align-items: center; }

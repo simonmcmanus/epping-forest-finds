@@ -806,7 +806,7 @@
   /* ---------- the cows: they are searched for, as in the app, the way there comes up as the result, and they are found as the camera comes to them ---------- */
   const cowCard = $(".stop-card", stopOf("cows"));
   const HUNT = { types: 0.05, letter: 0.028, known: 0.19, found: 0.92 };
-  /* a distance and the time that it takes on foot, in the app's own words for them (formatDistance and walkTimeStr, js/) */
+  /* a distance and the time that it takes on foot, in the app's own words for them (its formatDistance and walkTimeStr) */
   function onFoot(metres) {
     const km = metres / 1000;
     const far = Math.round(metres) < 1000 ? `${Math.round(metres)}m` : `${km.toFixed(km < 10 ? 1 : 0).replace(/\.0$/, "")}km`;
