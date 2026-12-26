@@ -145,6 +145,11 @@
   display: none;
 }
 
+/* The 3D view offer while a route needs its room (syncNoticeCardRoom, js/app.js). */
+#consentBanner.is-waiting[aria-label="Turn on 3D view"] {
+  display: none;
+}
+
 /* The half-loaded app's way out (js/theme.js) sits over the loading screen. */
 #bootFailed {
   z-index: 120;

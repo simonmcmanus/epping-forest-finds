@@ -1,7 +1,7 @@
 /* Everything that stands still: the light, the country beyond, and each town with its trees, houses, buildings and cows. */
 import * as T from 'three';
 import { DEPTH, GW, GH, LIT, PAD, SUN, EDGE } from './constants.js';
-import { bushesOf, FOOT, SHAPES } from './bushes.js';
+import { bushesOf, FOOT, SHAPES, stirring } from './bushes.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
@@ -356,6 +356,27 @@ function bushed(m, { art, night, wind }) {
   m.bushes.renderOrder = 4;
   m.bushes.geometry.boundingSphere = m.mesh.geometry.boundingSphere = new T.Sphere();
   m.mesh.add(m.bushes);
+  m.bushes.userData = { stir: stirring(list), sizes: items.map((i) => i.h) };
+}
+
+/* Each bush's own part of the building's bounce (bushes.js), in what is sent of it anyway: its width and its height. Their
+   feet stay on the ground while the building hops. How much they still move, in map units. `still`: reduced motion */
+export function rustle(m, dt, still) {
+  const u = m.mesh.material.uniforms;
+  m.bushes.position.y = -m.mesh.position.y;
+  const since = u.kick.value - Math.hypot(m.q[0] - u.from.value.x, m.q[1] - u.from.value.y) * u.rip.value.x;
+  const kick = since > 0 ? u.amp.value * Math.exp(-since * u.rip.value.y) * Math.sin(since * u.rip.value.z) : 0;
+  const lead = u.pop.value * (1 + u.give.value + kick);
+  const { stir, sizes } = m.bushes.userData;
+  const now = still ? null : stir.step(lead, dt);
+  const { at, more } = m.bushes.geometry.attributes;
+  sizes.forEach((h, i) => {
+    const [wide, tall] = now ? now.sizes[i] : [1, 1];
+    at.setW(i, h * tall);
+    more.setX(i, h * wide);
+  });
+  at.needsUpdate = more.needsUpdate = true;
+  return now ? now.moving * m.H : 0;
 }
 
 const blob = new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
