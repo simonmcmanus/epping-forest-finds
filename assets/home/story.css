@@ -537,6 +537,15 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
    landmarks at Woodford keep their room over the card, and the tabs' pictures are smaller */
 @media (max-width: 359px) {
   .walk-here .walk-badge { display: none; }
+  .story .walk-way { --badge: 44px; --mark: 20px; }
+  .stop-card .walk-way .walk-ask { font-size: .84rem; line-height: 1.2; }
+  .walk-ask strong { font-size: 1.06rem; }
+  .stop-card .walk-named h3 { font-size: 1.06rem; }
+  .stop-card .walk-named p { margin: 0; font-size: .84rem; }
+  .walk-now { gap: var(--space-1) !important; }
+  .walk-stop { padding: var(--space-1) var(--space-3) var(--space-2); }
+  .walk-stop strong { margin: 0; font-size: 1.06rem; }
+  .stop-card .walk-stop p { margin: 0; font-size: .84rem; }
   .six .fact { padding-block: var(--space-1); }
   .turn-tabs [data-to]::before { --kind-high: 20px; }
   .turn-tabs [data-to] { font-size: .88rem; }

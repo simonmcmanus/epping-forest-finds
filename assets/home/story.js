@@ -277,29 +277,29 @@
   const walkStep = stopOf("walks");
   const walkBeat = beats.find(({ el }) => el === walkStep);
   const town = stopOf("loughton");
-  const put = (name, className, ...inside) => {
+  const put = (name, ...inside) => {
     const el = document.createElement(name);
-    el.className = className;
     el.append(...inside);
     return el;
   };
+  const piece = (name, className, ...inside) => Object.assign(put(name, ...inside), { className });
   function panel(way) {
     const names = $$("ol li", way);
     const trees = $$(".coin-trees li", way);
     /* a round comes back to its first stop */
     const stops = "round" in way.dataset ? [...names, names[0]] : names;
     const marks = stops.flatMap((li, i) => [{ li, at: i % names.length, back: i === names.length }, ...trees.flatMap((tree, k) => (Number(tree.dataset.after) === i + 1 ? [{ li: tree, tree: k }] : []))]);
-    const dots = marks.map(({ at, tree, back }) => put("i", tree === undefined ? "" : "tree", ...(tree === undefined ? [String(at + 1)] : [])));
+    const dots = marks.map(({ at, tree, back }) => piece("i", tree === undefined ? "" : "tree", ...(tree === undefined ? [String(at + 1)] : [])));
     const cards = marks.map(({ li, at, tree, back }) => {
-      if (tree !== undefined) return put("div", "walk-stop tree", put("p", "nth", "By the way"), put("strong", "", li.textContent), put("p", "", "Check it and win a coin."));
+      if (tree !== undefined) return piece("div", "walk-stop tree", piece("p", "nth", "By the way"), piece("strong", "", li.textContent), piece("p", "", "Check it and win a coin."));
       const pub = li.matches(".pub");
       const tells = $(".tells", li)?.textContent.slice(2) || (back ? "Back where you set out." : pub ? "Time for a pint." : at ? "" : "The walk sets out here.");
-      const nth = back ? put("p", "nth", "And round again") : put("p", "nth", put("b", "", String(at + 1)), `Stop ${at + 1} of ${names.length}`);
-      return put("div", pub ? "walk-stop pub" : "walk-stop", nth, put("strong", "", $(".stop-name", li).textContent), put("p", "", tells));
+      const nth = back ? piece("p", "nth", "And round again") : piece("p", "nth", piece("b", "", String(at + 1)), `Stop ${at + 1} of ${names.length}`);
+      return piece("div", pub ? "walk-stop pub" : "walk-stop", nth, piece("strong", "", $(".stop-name", li).textContent), piece("p", "", tells));
     });
-    const line = put("div", "walk-line", ...dots);
+    const line = piece("div", "walk-line", ...dots);
     line.style.setProperty("--marks", marks.length);
-    const now = put("div", "walk-now", line, put("div", "walk-box", ...cards));
+    const now = piece("div", "walk-now", line, piece("div", "walk-box", ...cards));
     now.setAttribute("aria-hidden", "true");
     $(".walk-list", way).before(now);
     const to = (far) => line.style.setProperty("--far", far / (marks.length - 1));
@@ -320,8 +320,8 @@
   }
   const panels = new Map($$(".walk-way").map((way) => [Number(way.dataset.n), panel(way)]));
   const lists = $$(".walk-way", walkStep);
-  walkBeat.tabs = lists.map(() => put("i", ""));
-  const turnMarks = put("div", "walk-turns", ...walkBeat.tabs);
+  walkBeat.tabs = lists.map(() => piece("i", ""));
+  const turnMarks = piece("div", "walk-turns", ...walkBeat.tabs);
   turnMarks.setAttribute("aria-hidden", "true");
   $(".walk-ways", walkStep).before(turnMarks);
 

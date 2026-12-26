@@ -142,7 +142,7 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".stop h2, .stop h1")).toHaveText([
         "Your guide to Epping Forest.No Signal Necessary.", "Looking for a bit of nature?", "Looking for something to eat?",
         "Looking for a bit of history?", "20 minutes from London", "Woodford", "Loughton", "Meet the veteran trees", "Find a tree by its tag",
-        "Want to find the cows?", /^Go for a walk\s+Beta$/, "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
+        "Want to find the cows?", "Go for a walk", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
       ]);
       await expect(stop(page, "nature").getByRole("link", { name: /veteran trees/ })).toHaveAttribute("href", "/nearby/trees/");
       await expect(stop(page, "filters").getByRole("link", { name: /Food/ })).toHaveAttribute("href", "/nearby/food/");
@@ -854,9 +854,9 @@ test.describe("the homepage story", () => {
         const { color, fontWeight, backgroundColor, webkitTextStrokeWidth } = getComputedStyle(el, part);
         return [color, fontWeight, backgroundColor, webkitTextStrokeWidth];
       })))).size;
-      return [ways(".rail-line li", [null]), ways(".rail-line i", [null]), ways("[data-stop=\"walks\"] .walk-ways > .here ol li", [null, "::before"]), new DOMMatrix(getComputedStyle(document.querySelector('[data-each] .turn-tabs [aria-pressed="true"]'), "::after").transform).a];
+      return [ways(".rail-line li", [null]), ways(".rail-line i", [null]), ways("[data-stop=\"walks\"] .walk-list ol li", [null]), new DOMMatrix(getComputedStyle(document.querySelector('[data-each] .turn-tabs [aria-pressed="true"]'), "::after").transform).a];
     });
-    await expect.poll(looks).toEqual([2, 2, 3, 0]);
+    await expect.poll(looks).toEqual([2, 2, 1, 0]);
     await page.emulateMedia({ media: "print" });
     await expect.poll(async () => (await looks()).slice(0, 3), "on paper").toEqual([1, 1, 1]);
     await page.emulateMedia({ media: "screen" });
@@ -1181,7 +1181,8 @@ test.describe("the homepage story", () => {
         await comesTo(page, n, null, []);
         const panel = walkPanel(page, n);
         const place = () => card(page, "walks").evaluate((el) => [el, ...el.querySelectorAll(".walk-way.here .walk-box, .walk-way.here .walk-line, .go")].map((part) => { const { top, height } = part.getBoundingClientRect(); return [Math.round(top), Math.round(height)]; }));
-        await expect.poll(async () => { const was = await place(); await page.waitForTimeout(100); return JSON.stringify(was) === JSON.stringify(await place()); }, "it has come to rest").toBe(true);
+        /* the page goes the last two pixels to its stage */
+        await page.clock.runFor(1500);
         const still = await place();
         heights.add(still[0][1]);
         const walk = WALKS[n];
@@ -2032,7 +2033,8 @@ test.describe("the homepage story", () => {
       /* nothing of the stop, no name or pin, is behind them */
       const room = await forestRoom(page);
       if (name !== "news") expect(room.top >= whole.bottom || room.bottom <= whole.top, `${name}: clear of the map's part`).toBe(true);
-      await expect(page.locator("#storyStatus"), "it is said where the reader is").toHaveText(name === "nature" ? "" : await heading(page, name));
+      await expect(page.locator("#storyStatus"), "it is said where the reader is").toHaveText(name === "nature" ? "" : `${await heading(page, name)}${name === "walks" ? ": Turpin's trail" : ""}`);
+      if (name === "walks") for (const n of [1, 2]) await pickWalk(page, n);
       if (name !== "news") await nextStop(page).click();
     }
     expect([...places]).toHaveLength(1);
@@ -2040,6 +2042,7 @@ test.describe("the homepage story", () => {
     for (const name of [...STOPS].reverse().slice(1)) {
       await previousStop(page).click();
       await expect.poll(() => stageOn(page), name).toBe(name);
+      if (name === "walks") await pickWalk(page, 0);
     }
     await expect(pilot(page)).toBeHidden();
     await expect(page.locator(".cue"), "and is not lost in the opening").toBeFocused();
@@ -2492,7 +2495,7 @@ test.describe("the homepage story", () => {
     expect(await colours()).toEqual(light);
     await expectOwnCards(page);
     const lists = await page.locator(".walk-ways ol").evaluateAll((all) => all.map((list) => list.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
-    expect(lists).toHaveLength(3);
+    expect(lists).toHaveLength(4);
     for (let i = 1; i < lists.length; i++) expect(lists[i].top).toBeGreaterThan(lists[i - 1].bottom);
     /* no words are faint, in the story or below it */
     const faint = await page.locator("main :is(h1, h2, h3, p, dd, li)").evaluateAll((all) => all.filter((el) => el.getClientRects().length).filter((el) => {
