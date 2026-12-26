@@ -6494,6 +6494,19 @@ test.describe("The 3D map's files and the offline worker", () => {
     await page.locator("#settingsMap3dToggle").uncheck({ force: true });
     await expect.poll(async () => (await kept(page)).includes("/js/places-map-3d.js")).toBe(false);
   });
+
+  test("a picture still on its way when the worker takes over is kept once it is there @desktop", async ({ page }) => {
+    await page.addInitScript(() => { window.__ENABLE_LOCAL_SERVICE_WORKER__ = true; });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/data\/places-map\/trees\.webp/, async (route) => { await held; await route.continue(); });
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await expect.poll(async () => (await kept(page)).includes("/data/places-map/cows.webp"), { timeout: 30_000 }).toBe(true);
+    expect(await kept(page)).not.toContain("/data/places-map/trees.webp");
+    release();
+    await expect.poll(() => kept(page), { timeout: 30_000 }).toContain("/data/places-map/trees.webp");
+  });
 });
 
 test.describe("The heading of a town's Nearby page", () => {
