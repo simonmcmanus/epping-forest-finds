@@ -63,6 +63,7 @@
         name: s.name || item?.stationName || s.stop,
         town: s.town || null,
         at: s.at || null,
+        geo: s.geo || null,
         passed: next > 0 && i < next,
         ...(item ? when(item.seconds) : { due: false, time: "" }),
       };

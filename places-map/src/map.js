@@ -3628,7 +3628,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     /* the picked bus is let go, as the app's panel for it is closed */
     letBusGo() {
-      if (!kit?.buses.picked) return;
+      /* a stop keeps its ring even where its bus was never on the map */
+      kit?.buses.mark(null);
+      if (!kit?.buses.picked) return changed();
       kit.buses.pick(null);
       changed();
     },
