@@ -1305,6 +1305,13 @@ function placesMapAheadAllowed() {
     && state.dataLoaded && placesMapScreen() === "none" && map3dPreferenceOn() && placesMapSupported();
 }
 async function placesMapFetchAhead() {
+// Where the browser does not say how good the connection is (Safari), this visit's downloads do: the largest one over 50 KB that came over the
+// network, at 400 KB a second or more.
+function placesMapSignalGood() {
+  let largest = null;
+  for (const entry of performance.getEntriesByType("resource")) if (entry.transferSize > 50000 && entry.responseStart && !(largest && largest.transferSize >= entry.transferSize)) largest = entry;
+  return Boolean(largest) && largest.transferSize / Math.max(1, largest.responseEnd - largest.responseStart) >= 400;
+}
   const s = placesMap3d;
   if (!placesMapAheadAllowed()) return;
   s.ahead = true;
@@ -1317,11 +1324,14 @@ async function placesMapFetchAhead() {
   const wide = placesMapStage().clientWidth >= 800;
   const still = placesMapStillLook(prefersReducedMotion() ? "forest" : "land", wide ? "wide" : "phone").src;
   // The script and the still picture are found again in the browser's own cache or the service worker's.
+  const sure = Boolean(navigator.connection) || placesMapSignalGood();
   const plain = (url) => fetch(url, low).then((answer) => answer.blob()).then(() => {}, () => {});
   try {
     if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine()))) await (s.coming = plain(placesMapEngine()));
     if (!stop.signal.aborted && !(await kept(still))) await plain(still);
     for (const slug of placesMapTownsInView().slice(0, PLACES_MAP_AHEAD_TOWNS)) if (!stop.signal.aborted) await placesMapStillAhead(slug, "low");
+    // The rest waits for the tap where the signal is not known to be good.
+    if (!sure) return;
     for (const { url, share } of placesMapFirst()) {
       if (stop.signal.aborted || s.asked.has(url) || await kept(url)) continue;
       const file = placesMapFetch(url, low);
