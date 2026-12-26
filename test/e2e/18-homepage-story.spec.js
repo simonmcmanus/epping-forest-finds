@@ -1786,6 +1786,52 @@ test.describe("the homepage story", () => {
     expect((await page.evaluate(() => window.__forest.strolled)).filter((n) => n >= 0).slice(-1)).toEqual([0]);
   });
 
+  test("Pause just after the walks goes back to the walk that was on, and so does Previous to the one before that", async ({ page }) => {
+    await journeyAt(page, "walks");
+    const tellAll = async (n) => {
+      await page.evaluate((n) => { window.__forest.host.onStop(n, 0, [0]); window.__forest.host.onStop(n, 1, [0, 1]); window.__forest.host.onStop(n, null, [0, 1, 2]); }, n);
+    };
+    for (const n of [0, 1, 2]) {
+      await onWalk(page, n);
+      await tellAll(n);
+      if (n < 2) for (let i = 0; i < 40 && !(await walkPanel(page, n + 1).getAttribute("class")).split(" ").includes("here"); i++) await page.clock.runFor(500);
+    }
+    /* back to the first, which has been told, and the journey goes on past the others from there */
+    await previousStop(page).click();
+    await page.clock.runFor(100);
+    await previousStop(page).click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(1500);
+    await onWalk(page, 0);
+    await page.evaluate(() => document.activeElement.blur());
+    await tellAll(0);
+    const at = await page.evaluate(() => scrollY);
+    for (let i = 0; i < 400 && await page.evaluate(() => scrollY) === at; i++) await page.clock.runFor(100);
+    expect(await page.evaluate(() => scrollY), "it has set out by itself").toBeGreaterThan(at);
+    await stopTurns(page).click();
+    await page.clock.runFor(2000);
+    expect(await page.evaluate(() => scrollY)).toBe(at);
+    await onWalk(page, 0, "the one that was being read");
+  });
+
+  test("the keyboard's focus is to be seen at Loughton as the walk takes the place of the town's figures", async ({ page }) => {
+    await withMotion(page);
+    await scrollToBeat(page, "train");
+    await page.keyboard.press("ArrowDown");
+    await expect(stop(page, "woodford")).toHaveClass(/\bhere\b/);
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("#woodford");
+    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(stop(page, "loughton").locator("h2")).toBeFocused();
+    const ring = (part) => stop(page, "loughton").locator(part).evaluate((el) => { const { outlineStyle, outlineWidth } = getComputedStyle(el); return `${outlineStyle} ${outlineWidth}`; });
+    expect(await ring("h2")).toBe("solid 3px");
+    expect(await ring(".walk-ask strong"), "one ring at a time").not.toContain("solid");
+    await expect(stop(page, "loughton")).toHaveClass(/\bis-out\b/, { timeout: 20000 });
+    await expect.poll(() => seenOf(stop(page, "loughton").locator("h2"))).toBe(0);
+    await expect.poll(() => seenOf(stop(page, "loughton").locator(".walk-ask strong"))).toBe(1);
+    expect(await ring(".walk-ask strong")).toBe("solid 3px");
+  });
+
   test("from Loughton's station the walk that begins there is drawn once the town has been seen, and the journey goes on when it is told", async ({ page }) => {
     await journeyAt(page, "woodford");
     await tab(page, "loughton").click();

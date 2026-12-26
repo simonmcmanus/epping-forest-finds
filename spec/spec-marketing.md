@@ -367,7 +367,7 @@ card whole in view, or, where the card is taller than the screen, before its foo
 has been seen, with the words of the tab that is on. After a scroll by hand the stop has all of its time again.
 A page that is come back to, loaded anew or as the browser has kept it, waits until
 the reader does something, at the stop that the address names (below). Pause in the first half of a glide that goes by itself
-takes the page back to the card that was being read, and no further back however often
+takes the page back to the card that was being read, among the walks to the one that was on, and no further back however often
 it is pressed on the way, and after that it comes to the next and stays there. A phone turned or a window resized in the middle of a glide
 turns it to where the stage is now. These steps move no focus and are not announced,
 but the first time that one is taken the status line says: “This page moves on by

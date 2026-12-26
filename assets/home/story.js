@@ -960,7 +960,7 @@
     /* The page was going on by itself: before half of the way it goes back to the card that was being read, and after that it comes to the next and
        stays there. On the way back already it goes no further back */
     if (stopped && bound?.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2) {
-      goTo(bound.i - 1, null, true);
+      goTo(bound.was, null, true);
       if (bound) bound.back = true;
     }
     beat.picked = false;
@@ -1562,13 +1562,13 @@
   const shares = ({ el, stops }) => stops.length > 1 && !("each" in el.dataset);
   /* which of them the page is at */
   const stageOn = () => stages.findIndex(({ beat, n }) => beat === beats[step] && (n === beat.on || many(beat) === 1));
-  /* `auto`: the journey goes on by itself, which moves no focus and is not announced */
+  /* `auto`: the journey goes on by itself, which moves no focus and is not announced. `was`: the stage that it set out from, which among the walks may be any of them */
   function goTo(i, then, auto = false) {
     /* on the way down to the walks they go on with the first that has not been told yet */
     if (stages[i].beat === walkBeat && beats[step] !== walkBeat && i > stageOn() && !then && heard.has(stages[i].n) && fresh() >= 0) i += fresh() - stages[i].n;
     const { beat, n } = stages[i];
     off = true;
-    bound = { i, then, auto, top: placeOf(stages[i]), from: bound?.from || beats[step].el, pace: bound?.pace || 0 };
+    bound = { i, then, auto, was: bound?.was ?? stageOn(), top: placeOf(stages[i]), from: bound?.from || beats[step].el, pace: bound?.pace || 0 };
     setOut = performance.now();
     if ((shares(beat) || beat === walkBeat) && beat.on !== n) turnTo(beat, n);
     glide(bound, scrollY, setOut);
@@ -1605,10 +1605,14 @@
     glide(bound, scrollY, performance.now());
   }
   /* The buttons go by stage, as the arrow keys do. One that is pressed as the page has just set out by itself means where it is going */
-  const towards = () => (bound ? bound.i - Number(bound.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2) : stageOn());
+  function towards(by) {
+    if (!bound) return stageOn() + by;
+    const early = bound.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2;
+    return early ? (by > 0 ? bound.i : bound.was - 1) : bound.i + by;
+  }
   function byStage(by) {
     if (!bound) reach();
-    const to = towards() + by;
+    const to = towards(by);
     if (stages[to]) goTo(to);
   }
   /* What is pressed on a card that is still coming up is for its own stop, and not for the map of the one before: the page goes there, and `then` it counts */
@@ -1654,7 +1658,7 @@
      left to the browser */
   function onFrom(by, arrow) {
     const last = stages.length - 1;
-    if (bound) return { to: Math.min(last, Math.max(0, towards() + by)) };
+    if (bound) return { to: Math.min(last, Math.max(0, towards(by))) };
     reach();
     const i = stageOn();
     const past = scrollY - placeOf(stages[i]);
