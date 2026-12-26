@@ -5613,7 +5613,14 @@ function syncWalkBackButton() {
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
-  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
+  if (!hadFocus || !els.canvas) return;
+  // Under the 3D picture the map cannot be seen: the focus goes to the panel, by its handle on a phone and by its title beside the map.
+  let to = els.canvas;
+  if (typeof placesMapCovering === "function" && placesMapCovering()) {
+    to = document.getElementById(isBottomSheetLayout() ? "inspectorDragHandle" : "inspectorTitle");
+    if (!to.matches("button, [tabindex]")) to.tabIndex = -1;
+  }
+  to.focus({ preventScroll: true });
 }
 
 // The map the reader has moved goes back to the whole town, as it was framed on arrival.
