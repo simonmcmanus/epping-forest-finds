@@ -457,18 +457,20 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .walk-list { position: absolute; inset: 0; grid-area: 3 / 1; overflow-y: auto; opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
   .story-3d.story-js .story:not(.is-plain) .is-whole .walk-now { opacity: 0; }
   .story-3d.story-js .story:not(.is-plain) .is-whole .walk-list { opacity: 1; pointer-events: auto; }
-  .story-3d.story-js .story:not(.is-plain, .is-told) .town-faces { display: grid; }
-  .story-3d.story-js .story:not(.is-plain, .is-told) .town-faces > * { grid-area: 1 / 1; min-width: 0; margin: 0; transition: opacity var(--motion-slow) var(--ease-in-out); }
-  .story-3d.story-js .story:not(.is-plain, .is-told) :is(.is-out .town-faces > :first-child, .stop:not(.is-out) .walk-out) { opacity: 0; }
-  .story-3d.story-js .story:not(.is-plain, .is-told) .walk-here { display: flex; }
-  .story-3d.story-js .story:not(.is-plain, .is-told) .walk-out .walk-ways { height: 100%; }
+  /* the map has the coins */
+  .story-3d.story-js .story:not(.is-plain) .walk-list :is(.trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .town-faces { display: grid; }
+  .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .town-faces > * { grid-area: 1 / 1; min-width: 0; margin: 0; transition: opacity var(--motion-slow) var(--ease-in-out); }
+  .story-3d.story-js .story:not(.is-plain) :is(.is-out:not(.is-both) .town-faces > :first-child, .stop:not(.is-out, .is-both) .walk-out) { opacity: 0; }
+  .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .walk-here { display: flex; }
+  .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .walk-out .walk-ways { height: 100%; }
 }
 .walk-line { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-1); }
 .walk-line::before, .walk-line::after { position: absolute; top: calc(50% - 2px); right: calc(var(--mark) / 2); left: calc(var(--mark) / 2); height: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--walk) 30%, var(--story-cell)); content: ""; }
 .walk-line::after { background: var(--walk); filter: var(--walk-glow); transform: scaleX(var(--far, 0)); transform-origin: 0 50%; }
 /* a mark is small until its stop is on, and then it has its number */
 .walk-line i { position: relative; z-index: 1; display: grid; place-items: center; width: var(--mark); height: var(--mark); margin: 0 calc(-1 * var(--space-1)); border-radius: 50%; background: var(--walk); box-shadow: inset 0 0 0 0 var(--story-pin); color: transparent; font: 800 .92rem/1 "Public Sans", system-ui, sans-serif; transform: scale(.46); transition: transform var(--motion-slow) var(--ease-out), box-shadow var(--motion-base), opacity var(--motion-base), color var(--motion-fast); }
-.walk-line i:not(.been) { box-shadow: inset 0 0 0 14px var(--story-pin), 0 0 0 4px color-mix(in srgb, var(--walk) 55%, var(--story-cell)); }
+.walk-line i:not(.been) { box-shadow: inset 0 0 0 14px var(--story-pin), 0 0 0 4px color-mix(in srgb, color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)) 60%, var(--story-cell)); }
 .walk-line .here { color: var(--join-ink); transform: none; animation: stop-reached var(--motion-entrance) var(--ease-out); }
 .walk-line i.tree { background: url("story/coin-front.webp") 50% / contain no-repeat; box-shadow: none; transform: scale(.68); }
 .walk-line i.tree:not(.been) { opacity: .55; }
@@ -493,7 +495,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .walk-list ol li:has(.tells)::before { position: absolute; left: 0; }
 }
 @media screen and (prefers-reduced-motion: reduce) { .story-3d.story-js .story:not(.is-plain) .walk-out ol { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-@media screen { .story-3d.story-js .story.is-told:not(.is-plain) .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media screen { .story-3d.story-js .story:not(.is-plain) .is-both .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* On a low screen all of it is a little smaller, so that the map keeps its room, and Loughton's two ways on are beside each other */
 @media (max-height: 699px) {
   .walk-way { --badge: 64px; --mark: 24px; }
@@ -513,10 +515,21 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .stop-card :is(.trees-say, .coin-trees) { margin-top: var(--space-1); font-size: .84rem; }
   [data-stop="walks"] .stop-card > .go { margin-top: var(--space-3); }
 }
-@media (max-width: 639px) and (max-height: 699px) {
-  .story-3d [data-stop="loughton"] .two { flex-wrap: nowrap; justify-content: space-between; margin-top: var(--space-3); font-size: .92rem; }
-  .story-3d [data-stop="loughton"] .two .go { flex: none; width: auto; padding-inline: var(--space-3); font-size: inherit; }
-  .story-3d [data-stop="loughton"] .two .more { margin: 0; }
+@media (max-width: 639px) and (max-height: 699px), (max-height: 430px) {
+  .story-3d .turns-card [data-stop="loughton"] .stop-card { padding-block: var(--space-2) var(--space-3); }
+  .walk-out .walk-way { --badge: 56px; }
+  .story .walk-out .walk-named { margin-top: var(--space-1); }
+  .story-3d [data-stop="loughton"] .two { flex-wrap: nowrap; justify-content: space-between; margin-top: var(--space-2); font-size: .92rem; }
+  .story-3d [data-stop="loughton"] .two .go { flex: none; width: auto; min-height: var(--press); padding-inline: var(--space-3); font-size: inherit; }
+  .story-3d [data-stop="loughton"] .two .more { margin: 0; white-space: nowrap; }
+}
+@media (max-width: 379px) and (max-height: 699px), (max-height: 430px) {
+  .story-3d [data-stop="loughton"] .two { gap: var(--space-2); font-size: .88rem; }
+  .story-3d [data-stop="loughton"] .two .go::after { content: none; }
+  .story .walk-way { --badge: 52px; }
+  .story .walk-way :is(.walk-now, .walk-named) { margin-top: var(--space-1); }
+  .walk-stop strong { font-size: 1.15rem; }
+  .stop-card .walk-stop p { font-size: .92rem; }
 }
 /* on the narrowest and low phones the line about the walk from Loughton has only its words, and the figures over it are closer together, so that the
    landmarks at Woodford keep their room over the card, and the tabs' pictures are smaller */

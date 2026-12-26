@@ -173,10 +173,13 @@
        have stopped the movement. It changes only while the reader is above its foot: a card that grows over them would move the page under their eyes.
        On a screen lower than 600px the card with both is taller than the screen, so the page would get shorter, and Back from a town would miss its stop */
     const at = beats.indexOf(journey);
-    if (step > at || kept) return;
-    if (!live) story.classList.toggle("is-told", step >= at - 1 && back.clientHeight >= 600);
-    else if (!stopped || id) story.classList.remove("is-told");
-    else if (!journey.on) story.classList.add("is-told");
+    if (step <= at && !kept) {
+      if (!live) story.classList.toggle("is-told", step >= at - 1 && !journey.on && back.clientHeight >= 600);
+      else if (!stopped || id) story.classList.remove("is-told");
+      else if (!journey.on) story.classList.add("is-told");
+    }
+    /* Loughton's card is as high then, and with the movement stopped it has the town and its walk at once too */
+    town.classList.toggle("is-both", stopped && story.matches(".is-told"));
   }
 
   /* what one lit thing is called, one and several */
@@ -285,8 +288,8 @@
     const trees = $$(".coin-trees li", way);
     /* a round comes back to its first stop */
     const stops = "round" in way.dataset ? [...names, names[0]] : names;
-    const marks = stops.flatMap((li, i) => [{ li, at: i, back: i === names.length }, ...trees.flatMap((tree, k) => (Number(tree.dataset.after) === i + 1 ? [{ li: tree, tree: k }] : []))]);
-    const dots = marks.map(({ at, tree, back }) => put("i", tree === undefined ? "" : "tree", ...(tree === undefined ? [String(back ? 1 : at + 1)] : [])));
+    const marks = stops.flatMap((li, i) => [{ li, at: i % names.length, back: i === names.length }, ...trees.flatMap((tree, k) => (Number(tree.dataset.after) === i + 1 ? [{ li: tree, tree: k }] : []))]);
+    const dots = marks.map(({ at, tree, back }) => put("i", tree === undefined ? "" : "tree", ...(tree === undefined ? [String(at + 1)] : [])));
     const cards = marks.map(({ li, at, tree, back }) => {
       if (tree !== undefined) return put("div", "walk-stop tree", put("p", "nth", "By the way"), put("strong", "", li.textContent), put("p", "", "Check it and win a coin."));
       const pub = li.matches(".pub");

@@ -51,7 +51,7 @@ const ROUTE_TOLERANCE = 0.000025;
 // The walks the story puts forward, in the order the owner named them, each with the question that its panel asks and what is said to that.
 const ASKS = {
   "turpins-trail": ["More history?", "Why not try Turpin's trail?"],
-  "royal-hunting-forest": ["Feeling royal?", "Come and see the hunting lodge built for Henry VIII."],
+  "royal-hunting-forest": ["Feeling royal?", "Let's see the lodge built for Henry VIII."],
   "loughton-pub-trail": ["Fancy a pint?", "Let's go for a scenic pub crawl."],
   "save-the-forest": ["How about a walk?", "Let's explore the history of the forest."],
 };
