@@ -20,14 +20,14 @@ const HALF = 1.6,
   TRAIN = 0.87,
   THICK = 0.1,
   /* how far out a bank reaches for its height */
-  SPREAD = 0.55;
+  SPREAD = 0.4;
 const BRICK = '#9d6248',
   SHADED = '#7d4d3a',
   STONE = '#d9ccae',
   IRON = '#4d6355',
   DARK = '#2a241f';
 
-export const CROSSINGS = ROWS.map(([town, how, kind, x, y, dx, dy, slant, name, way, grass]) => ({ town, how, kind, x, y, dx, dy, slant, name, way, grass }));
+export const CROSSINGS = ROWS.map(([town, how, kind, x, y, dx, dy, slant, name, way, grass, built]) => ({ town, how, kind, x, y, dx, dy, slant, name, way, grass, built }));
 
 /* how much of its height a bridge has: from the view of a town out to all of the forest it sinks into the painted road
    (`mapped`, 0 to 1, stature.js). Footbridges and those of service lanes are there from close to only */
@@ -84,7 +84,9 @@ export function along(c) {
    no corner in it anywhere. `h(a)` is the road on it and `low(a)` its underside over the line */
 export function hump(c, slim, big, up = 1) {
   const span = HALF * c.slant * slim;
-  const ends = along(c).ends.map((far) => clamp(far, span + 0.6 * RAMP * slim, span + RAMP * slim));
+  /* a small street's ramps are shorter, and so are those where it is built up: the road does not allow more there */
+  const ramp = (c.kind >= 4 ? RAMP * 0.5 : c.built ? RAMP * 0.6 : RAMP) * slim;
+  const ends = along(c).ends.map((far) => clamp(far, span + 0.6 * ramp, span + ramp));
   const short = Math.cos((Math.PI * TRAIN * span) / (2 * Math.min(...ends))) ** 2;
   const high = ((BED + (ROOF + THICK + 0.02) * big) / short) * up;
   const h = (a) => {
@@ -107,9 +109,11 @@ export function decksOn(poly) {
       at: (x, y) => {
         const { a, d } = near(x, y);
         if (a <= -ends[0] || a >= ends[1]) return false;
-        /* the road, its bank, and half a house; more on the south side, from where it is looked at */
-        const south = y > along(c).at(a)[1] ? 0.4 * h(a) : 0;
-        return d < 0.3 + SPREAD * h(a) + south;
+        /* the road, its bank, and half a house; a little more on the south side, from where it is looked at. Beside the low
+           foot of a ramp a house stays */
+        const high = h(a);
+        const south = y > along(c).at(a)[1] ? 0.2 * high : 0;
+        return d < 0.18 + (high > 0.2 ? 0.08 + SPREAD * high + south : 0);
       },
     };
   });

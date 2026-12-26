@@ -823,7 +823,7 @@ test("no house or tree of a town stands on a road's bridge", async () => {
   const bridges = await overRail();
   const { without } = await require("../scripts/build-places-map.js").engine("plan.js");
   const c = bridges.roads.find((r) => r.town === "theydon-bois" && r.name === "Abridge Road");
-  const [on, beside] = [bridges.along(c).at(2, 0.3), bridges.along(c).at(2, 3)];
+  const [on, beside] = [bridges.along(c).at(1, 0.3), bridges.along(c).at(2, 3)];
   const list = { x: Float32Array.of(on[0], beside[0]), y: Float32Array.of(on[1], beside[1]), n: 2 };
   const plan = { homes: list, trees: { ...list }, shapes: [] };
   const left = without(plan, bridges.decksOn([[c.x - 9, c.y - 9], [c.x + 9, c.y - 9], [c.x + 9, c.y + 9], [c.x - 9, c.y + 9]]));
