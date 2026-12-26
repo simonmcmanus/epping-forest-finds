@@ -95,6 +95,19 @@ test("ages are the app's own estimate, and move on only with the year they are r
   assert.equal(story.ageEstimator(2026)({ latinName: "Quercus robur", girthMetres: 0 }), null);
 });
 
+test("the tagged oak at Buckhurst Hill is the same tree on the card, on the map and in the register, a living one in Knighton Wood", async () => {
+  const { TAGGED } = await import("../places-map/src/constants.js");
+  const card = stop("tag");
+  assert.match(card, new RegExp(`data-fig="tag-number">${TAGGED.number}<`));
+  for (const name of [`tag-${TAGGED.number}.webp`, `oak-${TAGGED.number}.webp`]) assert.ok(fs.existsSync(path.join(ROOT, "assets/home/story", name)), `${name}, with its number painted on it`);
+  const found = json("data/trees/index.json").chunks.flatMap(({ url }) => json(url.replace(/^\//, "")).trees).filter((tree) => tree.tagNumber === TAGGED.number);
+  assert.equal(found.length, 1);
+  const [{ status, commonName, treeForm, compartmentNumber, location: { wgs84: { longitude, latitude } } }] = found;
+  assert.deepEqual([status, commonName, treeForm, compartmentNumber], ["Alive", "English Oak", "Veteran Pollard", "32"]);
+  assert.ok(Math.abs(TAGGED.lon - longitude) < 1e-6 && Math.abs(TAGGED.lat - latitude) < 1e-6, "it stands where the register has it");
+  assert.match(card, /<p class="lead">In Knighton Wood, Buckhurst Hill\.<\/p>/);
+});
+
 test("a page that is built in a later year agrees with itself about how old the trees are", () => {
   const { agesIn } = json("assets/home/story/towns.json");
   const number = (text) => Number(text.replace(/,/g, ""));

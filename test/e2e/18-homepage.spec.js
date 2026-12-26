@@ -251,7 +251,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".hero-stop").locator("a, button")).toHaveText(["Scroll to explore"]);
     await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toHaveAttribute("href", "/reports/");
     for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/transport/"],
-      ["woodford", "/places/woodford/"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["tag", "/nearby/search"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
+      ["woodford", "/places/woodford/"], ["tag", "/nearby/search"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
       await expect(page.locator(`.stop[data-stop="${stop}"] a[href="${href}"]`).first(), stop).toBeVisible();
     }
   });
@@ -456,8 +456,8 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     await page.locator('.stop[data-stop="tag"]').getByRole("link", { name: "Look up a tag number" }).click();
     await expect(page).toHaveURL(/\/nearby\/search$/);
-    await page.locator("#mapSearchInput").fill("6664");
-    await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*6664/);
+    await page.locator("#mapSearchInput").fill("1056");
+    await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*1056/);
   });
 
   test("the towns' names in Find your way have room between them on every phone", async ({ page }) => {
