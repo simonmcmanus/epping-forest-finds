@@ -143,6 +143,8 @@ export function skyline(base, ready = () => {}, screenOf = null) {
     get seat() {
       return seat;
     },
+    /* the screen has changed under it: from now on its own place is this one */
+    move: (at) => (seat = at),
     show,
     burst,
     over,

@@ -277,7 +277,7 @@ test("the camera has all of a walk in the clear part of the screen with its pins
 });
 
 // The painted London as the map hands it over, which writes down what it is told: `here` once its picture is.
-const noLondon = (here = false) => ({ here, lively: false, told: [], load() {}, show(on) { this.told.push(on ? "shown" : "away"); }, burst({ back }) { this.told.push(back ? "into the train" : "out of the train"); } });
+const noLondon = (here = false) => ({ here, lively: false, told: [], load() {}, move() { this.told.push("moved"); }, show(on) { this.told.push(on ? "shown" : "away"); }, burst({ back }) { this.told.push(back ? "into the train" : "out of the train"); } });
 
 // Trees that stand at these places on the land, as the map has them.
 function wood(spots) {
@@ -874,6 +874,11 @@ test("London bursts out of the train once the camera is there, goes back into it
   assert.equal(go(train(0.2), news, 0.05), "", "leaning over to the next");
   assert.equal(go(train(0.2), news, 0.3), "away", "the reader has gone on");
   assert.equal(go(news, news, 0), "");
+  const banner = [LOOKS.train, 0, { ...screen[2], bottom: screen[2].bottom + 60 }];
+  assert.equal(go(train(0), train(0), 0), "out of the train");
+  assert.equal(go(banner, banner, 0), "moved", "with less room it stands where that has it");
+  assert.equal(go(banner, banner, 0), "");
+  assert.equal(go(news, news, 0), "away");
   london.here = false;
   assert.equal(go(train(0), train(0), 0), "", "its picture is not there yet");
   london.here = true;

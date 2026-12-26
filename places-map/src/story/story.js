@@ -373,14 +373,19 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let visited = null;
   let is = '';
   let stood = null;
+  let place = null;
   const train = () => (stood = riding ? lonLat(...W.where(riding.r, riding.d)) : stood);
   function visits(dist) {
     const want = !visited ? '' : visited.on ? 'out' : 'in';
-    if (want === is) return;
+    if (want === is) {
+      /* the card, or all of the screen, has another size */
+      if (is === 'out' && place !== visited.at) london.move((place = visited.at));
+      return;
+    }
     if (want === 'out') {
       if (!london.here || !riding || (!calm() && Math.abs(Math.log(dist / to.dist)) > NEARLY)) return;
-      london.burst({ from: train, at: visited.at });
-    } else if (want && is) london.burst({ from: train, at: visited.at, back: true });
+      london.burst({ from: train, at: (place = visited.at) });
+    } else if (want && is) london.burst({ from: train, at: place, back: true });
     else if (is) london.show(false);
     is = want;
   }

@@ -439,6 +439,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     get lively() {
       return london.lively(now);
     },
+    move(at) {
+      london.move(at);
+      changed();
+    },
     show(on) {
       london.show(on, now, calm());
       kit?.label.forget();
