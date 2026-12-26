@@ -1,6 +1,6 @@
 /* Painting the ground: one large picture laid over all the towns, and the cut edge of the land. */
 import WATER from '../data/water.json';
-import { PAD, GW, GH } from './constants.js';
+import { PAD, GW, GH, EDGE } from './constants.js';
 import { rnd, box, chaikin, cnv, trace, soft, noise } from './util.js';
 import { town as streets } from './streets.js';
 /* what every painting of it uses, made once */
@@ -247,54 +247,19 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
   g.globalAlpha = 1;
   await turn();
 }
-/* the cut edge of the land: turf, topsoil, clay with pebbles */
+/* The cut edge of the land where its painting did not come: plain bands of turf, topsoil and clay, laid out as that is */
 export function cliffPaint() {
-  const c = cnv(1024, 256),
+  const c = cnv(1024, 512),
     g = c.getContext('2d');
-  const q = g.createLinearGradient(0, 0, 0, 256);
-  [
-    [0, '#8fae58'],
-    [0.07, '#6d8f42'],
-    [0.1, '#5a4227'],
-    [0.24, '#6f4f2f'],
-    [0.27, '#94703f'],
-    [0.55, '#a98250'],
-    [0.8, '#8d6a41'],
-    [1, '#5f4730'],
-  ].forEach((s) => q.addColorStop(...s));
-  g.fillStyle = q;
-  g.fillRect(0, 0, 1024, 256);
-  for (let k = 0; k < 5; k++) {
-    const y = 70 + k * 40;
-    g.strokeStyle = k % 2 ? 'rgba(255,232,185,.28)' : 'rgba(60,35,15,.28)';
-    g.lineWidth = 5 + k * 2;
-    g.beginPath();
-    for (let x = 0; x <= 1024; x += 8)
-      g.lineTo(x, y + Math.sin((x / 1024) * Math.PI * 2 * (2 + k)) * 6 + Math.sin((x / 1024) * Math.PI * 2 * (7 + k)) * 3);
-    g.stroke();
-  }
-  for (let i = 0; i < 420; i++) {
-    const x = rnd(i, 7) * 1024,
-      y = 70 + rnd(i, 8) * 180,
-      s = 2 + rnd(i, 9) * 7;
-    g.fillStyle = 'rgba(50,30,14,.35)';
-    g.beginPath();
-    g.ellipse(x + 1, y + 2, s, s * 0.7, 0, 0, 7);
-    g.fill();
-    g.fillStyle = ['#c7a878', '#8a6a45', '#d6bd92', '#7a6a58'][i % 4];
-    g.beginPath();
-    g.ellipse(x, y, s * 0.9, s * 0.6, 0, 0, 7);
-    g.fill();
-  }
-  for (let i = 0; i < 260; i++) {
-    const x = rnd(i, 1) * 1024,
-      l = 10 + rnd(i, 2) * 26;
-    g.strokeStyle = ['#7fa04c', '#5f8238', '#94b45c'][i % 3];
-    g.lineWidth = 2.4;
-    g.beginPath();
-    g.moveTo(x, 8);
-    g.quadraticCurveTo(x + rnd(i, 3) * 8 - 4, 12 + l * 0.5, x + rnd(i, 5) * 12 - 6, 14 + l);
-    g.stroke();
-  }
+  for (const top of [EDGE.pad, 256 + EDGE.pad])
+    [
+      [EDGE.grass, '#6d8f42'],
+      [0.24, '#4f3420'],
+      [0.44, '#a8692f'],
+      [0.72, '#6b6a66'],
+    ].forEach(([from, colour]) => {
+      g.fillStyle = colour;
+      g.fillRect(0, top + from * EDGE.row, 1024, (0.95 - from) * EDGE.row);
+    });
   return c;
 }
