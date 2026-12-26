@@ -4793,7 +4793,7 @@ test.describe("The 3D Places map shows the way to a place that is far away", () 
     expect(errors).toEqual([]);
   });
 
-  test("a reader at the border of the town does not send the map back and forth: it changes once they are well past it", async ({ page }) => {
+  test("a reader at the border of the town does not send the map back and forth: it changes once they are well past it", async ({ page, context }) => {
     const { errors } = await openLibrary(page);
     // Points on one line over the border between Leyton and Leytonstone, so many metres past it: more is further into Leytonstone.
     const at = await page.evaluate(() => {
@@ -4807,11 +4807,13 @@ test.describe("The 3D Places map shows the way to a place that is far away", () 
     expect(at.crossing, "the border is there").toBeTruthy();
     const walk = async (metres) => {
       const longitude = at.crossing + metres / (111320 * Math.cos((at.latitude * Math.PI) / 180));
+      // The browser says so too, or it would have them back in Loughton with its next fix.
+      await context.setGeolocation({ latitude: at.latitude, longitude, accuracy: 5 });
       await page.evaluate((coords) => {
         applyLocationFix({ coords: { accuracy: 5, speed: null, ...coords } }, { preserveSelection: true });
         requestDraw();
       }, { latitude: at.latitude, longitude });
-      await go(page, 2000);
+      await go(page, 1300);
       return (await far(page)).there;
     };
     const { all } = await far(page);
