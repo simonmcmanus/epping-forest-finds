@@ -1187,6 +1187,8 @@ function drawRaisedTownPins() {
       drawMapMarkers(ctx, changing.going.markers, placesMapToScreen, true, { allowSelectionExit: true, markerOpacity: () => 1 - changing.share });
     }
     drawMapMarkers(ctx, markers, placesMapToScreen, true, changing ? { markerOpacity: (_, __, marker) => (changing.coming.has(marker) ? changing.share : 1) } : {});
+    // A reader among the pins is seen in front of them.
+    placesMapBehindYou(ctx);
   } else {
     placesMapAsOpen(() => {
       if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true }); placesMapBehindYou(ctx); }

@@ -632,7 +632,7 @@ function placesMapPinsOver() {
 // beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back. A reader who is outside that town
 // has the whole forest round it, and all of the way there.
 function placesMapGuides() { return placesMap3d.mode.startsWith("place:") && canGuideToPlaces(); }
-// "You" stands on the 3D map, which is under this canvas: the route begins at the edge of its dot and goes behind its bubble.
+// "You" stands on the 3D map, which is under this canvas: the route begins at the edge of its dot and goes behind its bubble, and so do the pins.
 function placesMapBehindYou(ctx) {
   const { map } = placesMap3d;
   const you = map.you && map.you();

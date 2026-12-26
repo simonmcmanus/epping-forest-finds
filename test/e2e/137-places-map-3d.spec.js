@@ -5520,3 +5520,23 @@ test.describe("The land under a phone's sheet that is pulled up", () => {
     await expect.poll(wide).toBeGreaterThan(was * 1.05);
   });
 });
+
+test.describe("A reader among the pins of a raised town", () => {
+  // On the High Road, where most of Loughton's pubs share one pin.
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.6462, longitude: 0.0531, accuracy: 5 } });
+
+  test("is seen in front of a pin that is in the same place", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a wider town has its pubs apart");
+    await openReal(page, "/places/loughton/pubs/");
+    await expect.poll(() => page.evaluate(() => placesMap3d.painted.length > 0 && Boolean(placesMap3d.map.you()?.bubble) && !placesMapPinsMoving())).toBe(true);
+    // How much of the pins there is over the middle of the word "You", and over all of the bubble's own height above and beside it.
+    const seen = () => page.evaluate(() => {
+      const { bubble: [x, y, w, h] } = placesMap3d.map.you();
+      const canvas = els.overlayCanvas;
+      const scale = canvas.width / canvas.getBoundingClientRect().width;
+      const most = (left, top, wide, high) => Math.max(...canvas.getContext("2d").getImageData(left * scale, top * scale, wide * scale, high * scale).data.filter((_, i) => i % 4 === 3));
+      return { word: most(x + w * 0.25, y + h * 0.2, w * 0.5, h * 0.4), round: most(x - w / 2, y - h, w * 2, h * 2) };
+    });
+    await expect.poll(seen).toEqual({ word: 0, round: 255 });
+  });
+});
