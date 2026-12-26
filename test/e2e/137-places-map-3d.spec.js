@@ -862,6 +862,31 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a pub with pictures of its front, side and back stands as a shape turned to its road, and as its painting where those do not come", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const bull = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-bull-cm16"));
+    const there = () => expect.poll(async () => { const spot = await bull(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
+    await openReal(page, "/places/theydon-bois/");
+    await there();
+    const { shape } = await bull();
+    expect(shape, "drawn as a shape").not.toBeNull();
+    // Turned by the owner's line, it stands that much further round, and a tap on it still opens its page.
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees: 90 }] } }));
+    await openReal(page, "/places/theydon-bois/");
+    await there();
+    const turned = await bull();
+    expect((shape.heading - turned.shape.heading + 360) % 360).toBe(90);
+    await page.mouse.click((turned.at[0] + turned.top[0]) / 2, (turned.at[1] + turned.top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(turned.link));
+    // Without its sheet it is the painting, as every other pub is.
+    await page.route("**/places-map/shaped/*.webp*", (route) => route.abort());
+    await openReal(page, "/places/theydon-bois/");
+    await there();
+    expect((await bull()).shape).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test("a church with no page of its own stays on the town's page when it is tapped", async ({ page }) => {
     await openReal(page, "/places/woodford/");
     const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "st-marys-woodford" || spot.link === "/places/woodford/"));

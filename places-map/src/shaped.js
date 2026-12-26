@@ -12,7 +12,7 @@ import { FOOT } from './bushes.js';
 const SIZE = 0.82;
 
 /* the picture's name (pictures.js) of this one's sheet, if it has one */
-export const sheet = (m) => (SHAPES[m.id] ? `shaped/${m.id}` : null);
+export const shapeSheet = (m) => (SHAPES[m.id] ? `shaped/${m.id}` : null);
 
 export function solid(m, { art, night }) {
   const shape = SHAPES[m.id];
@@ -34,7 +34,7 @@ export function solid(m, { art, night }) {
   geo.computeBoundingSphere();
   const u = m.mesh.material.uniforms;
   const mat = new T.ShaderMaterial({
-    uniforms: { map: { value: art.texture(sheet(m)) }, dim: u.dim, night },
+    uniforms: { map: { value: art.texture(shapeSheet(m)) }, dim: u.dim, night },
     side: T.DoubleSide,
     alphaToCoverage: true,
     blending: T.CustomBlending,
@@ -96,7 +96,7 @@ export function pose(m, on) {
 }
 
 /* the corners of the box it takes, [x, y, z] on its town's land, for taps */
-export function corners(m) {
+export function shapeBox(m) {
   const { mesh, shape, heading } = m.solid;
   const [wide, high] = [mesh.scale.x, mesh.scale.y];
   return [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((k) => {
