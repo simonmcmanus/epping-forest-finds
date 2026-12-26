@@ -45,7 +45,7 @@ const REST = 33;
 /* how long after everything has come to rest it still paints while the movement is stopped, in ms */
 const SETTLED = 1500;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
-   seconds, and nothing is drawn */
+   seconds, and nothing is drawn. Not while a bus is picked and the page is in view: that one is being watched */
 const AWAKE = 120000;
 const DOZE = 0.5;
 /* with no more than this many pixels of it showing, it stands still */
@@ -211,7 +211,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let lastSeen = performance.now();
   let life = 1;
   const rouse = () => (lastSeen = performance.now());
-  const asleep = () => performance.now() - lastSeen > AWAKE;
+  const watching = () => !!kit?.buses.picked && document.visibilityState === 'visible';
+  const asleep = () => !watching() && performance.now() - lastSeen > AWAKE;
   /* the clock of the waves, which stands still while the scenery sleeps */
   let beat = 0;
   const changed = () => {

@@ -2104,6 +2104,39 @@ test.describe("The 3D Places map, moving", () => {
     expect((await look(page)).fine).toBe(0);
   });
 
+  test("a picked bus keeps going however long nothing is touched, while its tab is in view, and otherwise the map still sleeps", async ({ page, isMobile }) => {
+    await openMoving(page, "/places/");
+    const frames = async (n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(100); };
+    const places = () => page.evaluate(() => placesMap3d.map.state.buses);
+    // Longer than the two minutes after which the map sleeps, with no word from TfL: are the buses still going after it?
+    const movesAfterAWhile = async () => {
+      await page.clock.fastForward(130000);
+      await frames(10);
+      const was = await places();
+      await frames(30);
+      return JSON.stringify(await places()) !== JSON.stringify(was);
+    };
+    // Live arrivals, due far enough off that they are still on their way at the end.
+    await page.evaluate(() => placesMap3d.map.buses(["150042005002", "150042005006", "150042005010", "150042006003"].map((stop, i) => ({ id: `LX${i}`, line: "20", stop, seconds: 300, way: 0 }))));
+    await frames(10);
+    expect(await movesAfterAWhile(), "with no bus picked").toBe(false);
+    // A touch wakes it.
+    await page.keyboard.press("Shift");
+    await frames(10);
+    const spot = await page.evaluate(() => {
+      const { buses, names } = placesMap3d.map.state;
+      const named = ([x, y]) => names.some(({ box }) => box && x > box[0] - 8 && x < box[0] + box[2] + 8 && y > box[1] - 8 && y < box[1] + box[3] + 8);
+      return buses.map(([x, y]) => [x, y - 2]).find((at) => !named(at) && document.elementFromPoint(...at)?.matches(".places-map-3d-scene") && placesMap3d.map.hit(...at)?.kind === "bus") || null;
+    });
+    expect(spot).not.toBeNull();
+    await (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
+    await frames(10);
+    expect(await page.evaluate(() => placesMap3d.map.state.picked)).toMatch(/^20:LX/);
+    expect(await movesAfterAWhile(), "with a bus picked").toBe(true);
+    await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }));
+    expect(await movesAfterAWhile(), "with its tab out of view").toBe(false);
+  });
+
   test("a forest that is let go of glides to a stop in every frame the display has", async ({ page }) => {
     await openMoving(page, "/places/");
     await comeIn(page, [180, 300]);
