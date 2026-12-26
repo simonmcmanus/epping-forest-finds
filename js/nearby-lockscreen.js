@@ -78,9 +78,18 @@ function nearbyLockWalkFollowed() {
   return Boolean(following && Date.now() - following.since < WALK_LOCK_MAX_MS);
 }
 
-// Plain forest Nearby: not a town, a category page, the Places or Walks lists.
+// Plain forest Nearby: not a town, a category page, the Places or Walks lists, and not the list standing in while a link's
+// own screen (a walk, a tree, a place) waits for its data.
 function nearbyLockScreenShowing() {
-  return isOverviewScreenActive() && !state.townChoosing && !state.walksPage && !state.overviewFiltersEphemeral && overviewScreenKey() === "nearby";
+  return isOverviewScreenActive() && !state.townChoosing && !state.walksPage && !state.overviewFiltersEphemeral && overviewScreenKey() === "nearby"
+    && !nearbyLockLinkStillToOpen();
+}
+
+// The address still names another screen: nothing is selected yet, so the one it names has not opened.
+function nearbyLockLinkStillToOpen() {
+  if (walkIdFromPath(window.location.pathname) || (findLandingSlug() && findLandingSelectionPending)) return true;
+  const route = routeValueFromLocation();
+  return Boolean(route) && !new URLSearchParams(route).has(NEARBY_ANCHOR_PARAM);
 }
 
 // Under a lock screen problem, which is put right in the phone's Settings. Also used by the walk's row.
