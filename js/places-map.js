@@ -2123,46 +2123,46 @@ function placesMapStillTownAt(event) {
 const PLACES_MAP_STILLS = {
   forest: {
     phone: {
-      size: [780,1040], boxes: [[0.2737,0.1661,0.7636,0.7539],[0.2737,0.1326,0.7636,0.7539]],
-      towns: {"loughton":[0.5884,0.3472],"epping":[0.6709,0.2056],"buckhurst-hill":[0.5641,0.4366],"theydon-bois":[0.6643,0.286],"chingford":[0.4532,0.4799],"woodford":[0.5545,0.5101],"wanstead":[0.6473,0.6181],"leytonstone":[0.5497,0.6515],"walthamstow":[0.4243,0.5974],"leyton":[0.4733,0.6679],"waltham-abbey":[0.3979,0.2456],"high-beach":[0.477,0.3104]},
-      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRsYAAABXRUJQVlA4ILoAAAAQBgCdASokADAAPtFWpEyoJKOiNVK4AQAaCWMAxcg1EKSeBTfmYhoZNA/ATZSczyz3eoYqVY69yAAA/vTSkwreqQywlS8RDsKE7Dp5CRW1YnahBwXqOznRPSuwTDcEcj6RRsfC5QBdlE7pUcyMYltVgcPD8R5NRgPLDQhgNoAODNoJQaoiUr2M8tyYiR+UzaqgYQj/BbY8TgmptRJ6BqF67fyutryX4+Tb5Pf3uyvx0TJ5ibko2XTCpAA="},
-      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAABwBACdASokADAAPtFSpUyoLKOiLjv5mZAaCWVsiltTDHq4DZ2Sm1zX0U0g4AD+7h+ESnqmNAMLe12h+BH0kcpMb1BM/WzUR61qOfqB3VZYcecXYzVu8ThbzK2OR/+21HkeM+2BCPETMdU2yhHEwqufP+hs6EbLsz8CHHpX0LEjpeVAAAA="},
+      size: [780,1040], boxes: [[0.2729,0.1833,0.7627,0.7367],[0.2729,0.1507,0.7627,0.7367]],
+      towns: {"loughton":[0.5875,0.3654],"epping":[0.67,0.2231],"buckhurst-hill":[0.5632,0.4552],"theydon-bois":[0.6634,0.3039],"chingford":[0.4522,0.4988],"woodford":[0.5536,0.5292],"wanstead":[0.6463,0.6377],"leytonstone":[0.5488,0.6713],"walthamstow":[0.4233,0.6168],"leyton":[0.4723,0.6877],"waltham-abbey":[0.397,0.2632],"high-beach":[0.4761,0.3284]},
+      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRsYAAABXRUJQVlA4ILoAAACQBgCdASokADAAPslYokunpaMhtVVYAPAZCWMAyUw9iAUvBN+SQWGUxItbnO65Of/91W840lIqnq9hCgYAAP7zaTIP7/EymxpJHF1f1zwaRHANEMgv95BrbsdZMCLQ4biMijx3eiQ7uQqXiJo26IRcEvEcfDfbYeDlsqdv3n26gOh5advmzgQ3e5WNXeRaOxwRJ+Hs0C9renamGRyuIdcffaPDkKcS5R9zAvWJL7hIjnNy8zEK3EggAAA="},
+      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAADQBACdASokADAAPtFYqE+1pKOiJzgLarAaCWUAzUgJ0s23kP1R+KwWaIEzCi6zAAD+7leKbHpaRqo7dVBZpPQHsYcdtOQIgMZ8lGAr41OdoPdjHDBHkxOepCe0BW6DjagjLoLp0GQYtiGKYZq59UqDUYoBeJdiFk4QAAAA"},
     },
     wide: {
-      size: [1240,860], boxes: [[0.3136,0.0984,0.6864,0.9606],[0.3136,0.0394,0.6864,0.9606]],
-      towns: {"loughton":[0.5519,0.3502],"epping":[0.6134,0.1597],"buckhurst-hill":[0.5331,0.4759],"theydon-bois":[0.6097,0.2665],"chingford":[0.4448,0.5384],"woodford":[0.5256,0.5827],"wanstead":[0.6016,0.7454],"leytonstone":[0.5216,0.7971],"walthamstow":[0.4194,0.7135],"leyton":[0.4583,0.8227],"waltham-abbey":[0.4063,0.2124],"high-beach":[0.4658,0.2997]},
-      light: {"tone":"#dde6d2","seed":"data:image/webp;base64,UklGRpgAAABXRUJQVlA4IIwAAAAwBQCdASokABkAPtFapkuoJaOhsBVaqQAaCWMAv+wubYiTL9uC0GnzpEPBeREA8GxQAAD+83JApDBuXfSNaD7YsgEiLFUJp7TZO0IpB6eQwUOmVeQ6mXP3ZFScGkDYMgttoIzsplFvB56qwzF/njkkKyGahXfSODBgwXNSsDTHZm+k7gS4L7RUHGXAAA=="},
-      dark: {"tone":"#2d3942","seed":"data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAADwAwCdASokABkAPtFcp0yoJSOiKrgMAQAaCWUAzuwN96XT/vSlvZ/wAP7tZ76LqqXmo50BdwYfXhhauI8M0aDPTKZSpYc47BIBab3n4cd/myD6NxpCWvN0oKW6w7/QAAA="},
+      size: [1240,860], boxes: [[0.3033,0.1017,0.6967,0.9606],[0.3033,0.0394,0.6967,0.9606]],
+      towns: {"loughton":[0.5546,0.3684],"epping":[0.6193,0.1662],"buckhurst-hill":[0.5349,0.5026],"theydon-bois":[0.6157,0.2794],"chingford":[0.4411,0.5696],"woodford":[0.5269,0.6172],"wanstead":[0.608,0.7927],"leytonstone":[0.5228,0.8487],"walthamstow":[0.4137,0.7582],"leyton":[0.4551,0.8766],"waltham-abbey":[0.4008,0.222],"high-beach":[0.4636,0.3146]},
+      light: {"tone":"#dde6d1","seed":"data:image/webp;base64,UklGRpwAAABXRUJQVlA4IJAAAAAwBQCdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAxNg5X4kC96yCoai+04MqRRKR3IpvAAD+9NMQsleERZyea0q/8/O3VB8eckmmA5UnYQv/JhDVqndYJkY8ypm7vc16rb/ezCbdqQVz53hxVJk1inUNaehDdPdNycwXVOWVHqOrDl5XHquRdbyZ4jT+cVNAAAA="},
+      dark: {"tone":"#2e3a45","seed":"data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAACwBACdASokABkAPtFapk0oJSOiKrgMAQAaCWUAzcALNr5x3THP86Y3uVtcSqAAAP7r6iN2dm7bJ2TSlTLFhMtJ06WHxdNwSO+mBqHmeZ0h0kE+9Dzi/mQJbaunPXcjce08WdR7QAA="},
     },
     tall: {
-      size: [768,897], boxes: [[0.3006,0.2322,0.7164,0.7678],[0.3006,0.197,0.7164,0.7678]],
-      towns: {"loughton":[0.5678,0.4011],"epping":[0.6387,0.2703],"buckhurst-hill":[0.5468,0.4827],"theydon-bois":[0.6324,0.3448],"chingford":[0.4535,0.5219],"woodford":[0.5384,0.5493],"wanstead":[0.6153,0.6461],"leytonstone":[0.5339,0.6758],"walthamstow":[0.4295,0.6275],"leyton":[0.4703,0.6903],"waltham-abbey":[0.4065,0.3074],"high-beach":[0.4736,0.3673]},
-      light: {"tone":"#dee7d7","seed":"data:image/webp;base64,UklGRqIAAABXRUJQVlA4IJYAAADwBQCdASokACoAPtFcq08oJKQiKrVZWQAaCWUAxcgexAD+QSNbCdjRonCnm0AvqumdOuhmY/hvwAD+82rY5OaBvWJN+rAHqh9/fKGvdCz2xkUp8hU5+E/KEjZPuxo9M8KT3s+WL5bkZQ5SP6ak9fr1PBExJ7OXJ2NoF9wog2xsJqCsJwWmdS/9G8PY9XtLBW72VwECQAA="},
-      dark: {"tone":"#252f37","seed":"data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAACwBACdASokACoAPtFco02oJS8iKrqsAeAaCWcA0qwSszciy0NZb4Y68O0dam+AAP7u5CG1YQumvtqI3SGm5fJDhfjIZ5PAVXnZb6VZnka6EATagw35IgN/NML2ipuoE9okL15Fn0kBpUYEVwyQKzAA"},
+      size: [768,897], boxes: [[0.4066,0.3815,0.607,0.6185],[0.4066,0.3665,0.607,0.6185]],
+      towns: {"loughton":[0.5357,0.4646],"epping":[0.5706,0.4001],"buckhurst-hill":[0.5255,0.5036],"theydon-bois":[0.5669,0.4371],"chingford":[0.4817,0.5221],"woodford":[0.5214,0.5349],"wanstead":[0.5566,0.5793],"leytonstone":[0.5191,0.5927],"walthamstow":[0.4709,0.5709],"leyton":[0.4899,0.5993],"waltham-abbey":[0.4582,0.4187],"high-beach":[0.4908,0.4481]},
+      light: {"tone":"#dfe9e2","seed":"data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAABQBACdASokACoAPtFkqlAoJaOipzgJIQAaCWcAznQaBlMWdcn91H7xvoQAAP7wj3NlYFb19szJpIGXNoj27hk4GfZpa46IoqheiQJiHzZUgSsXiP+7eGHgAAA="},
+      dark: {"tone":"#12181a","seed":"data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQBQCdASokACoAPs1SokunpKMhrjv8yPAZiWkAzjgWbWXZR1VlRHzmGnpOdy7wQM6YAP70GHOQdDmRI0uI/ay9CTczL+EYG7fGEaQPkpNnrl6SYBqYAA=="},
     },
   },
   land: {
     phone: {
-      size: [780,1040], boxes: [[0.2479,0.178,0.7895,0.742],[0.2479,0.178,0.7895,0.742]],
-      towns: {"loughton":[0.5848,0.4051],"epping":[0.7242,0.2685],"buckhurst-hill":[0.5254,0.4909],"theydon-bois":[0.6782,0.3554],"chingford":[0.4171,0.5123],"woodford":[0.4871,0.5604],"wanstead":[0.5173,0.6768],"leytonstone":[0.4283,0.6887],"walthamstow":[0.3501,0.6175],"leyton":[0.3631,0.6893],"waltham-abbey":[0.4665,0.2578],"high-beach":[0.5066,0.3443]},
-      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAADwBQCdASokADAAPtFYpEwoJSOiNVK4AQAaCWMAwoA1ESG1+w6Vt72g5AAbq17yMis8jLE2d7NxeAD+82md/fd06Y8TrFii0EkhfvTRgtRqR4oiUy39HGm3dMdqirW4uLyLTpHCqgOEJTVNr9RTJXY5zaBRKCA8xNjp/7EawpSa7Ol3Ruqj4OAVZPtY/6OLIcLgDok5YjFUfu+0MtT0IdUAAAA="},
-      dark: {"tone":"#2b3640","seed":"data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAAAwBQCdASokADAAPtFep00oM6OiKrqqqnAaCWcAADQh/rMljjP+IqVhc0tcOWBS0kCFAAD+7h+ESiMGmAvEdrzSDsIDGk7zL/XyEg1a7BjWtBSfS4cqnYugkZdgM6iJz9n31xzNA91SxKYLV14ApAUwIQAAAA=="},
+      size: [780,1040], boxes: [[0.2599,0.1914,0.7757,0.7286],[0.2599,0.1914,0.7757,0.7286]],
+      towns: {"loughton":[0.5808,0.4077],"epping":[0.7135,0.2776],"buckhurst-hill":[0.5242,0.4895],"theydon-bois":[0.6697,0.3604],"chingford":[0.421,0.5098],"woodford":[0.4877,0.5556],"wanstead":[0.5164,0.6665],"leytonstone":[0.4317,0.6779],"walthamstow":[0.3573,0.61],"leyton":[0.3696,0.6784],"waltham-abbey":[0.468,0.2674],"high-beach":[0.5062,0.3498]},
+      light: {"tone":"#dfe8d6","seed":"data:image/webp;base64,UklGRqYAAABXRUJQVlA4IJoAAADQBQCdASokADAAPtFWo0woJKMiNVK4AQAaCWMAyng1ESYE7k+Ru7ZXnoU67mpR5q6oe/6OXygAAP70yNrVOYBVJuANyyGO/6ZgacBOkZPrpH+YMcGz0YzfGkkfP4hJxlDJeHpQRDkVINvhoilasR7KiPIIolT3h7UX4nVeNR/Ar/TFc6THpJRU3LfedU3zhMPnyZrYuPIF4AAA"},
+      dark: {"tone":"#29333c","seed":"data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAACwBACdASokADAAPtFQpky1tSOiLjv5mrAaCWcA0Mwcs7Z1A0s/p19MLo9PVcAAAP7uV4psy3RkgKf29kMeyRZAUnCGw2X5QmeJH2BfctNY9MD4ZlEHWFQp/u1fl8LB7UEavAs8kTB2ZsruMw8Agl8YXgA="},
     },
     wide: {
       size: [1240,860], boxes: [[0.2699,0.0394,0.7301,0.9606],[0.2699,0.0394,0.7301,0.9606]],
-      towns: {"loughton":[0.5562,0.4103],"epping":[0.6746,0.1871],"buckhurst-hill":[0.5057,0.5505],"theydon-bois":[0.6355,0.3291],"chingford":[0.4137,0.5855],"woodford":[0.4732,0.664],"wanstead":[0.4988,0.8542],"leytonstone":[0.4232,0.8736],"walthamstow":[0.3568,0.7573],"leyton":[0.3678,0.8746],"waltham-abbey":[0.4556,0.1697],"high-beach":[0.4897,0.3111]},
-      light: {"tone":"#dee7d2","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAADwBACdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAxkA5O0z9AbdpKIts26tIH2pY/GAA/vTRVpS/Ve0EF1X/DdCCh+gO6OmsV/gA9CwcEP2fKzdRCo9tWBRWMepRoerGv1TTF9I32A6VIjL7TUU4wG+Ld1eTYk8pmQn/RYirIM3LIAJiAAA="},
-      dark: {"tone":"#303c46","seed":"data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAACQAwCdASokABkAPtFco0yoJSMiKqwBABoJZQDMWBtyfoIOdLyAAP7tIbwBMFLcDeeB4d3558pHkoMEBJ918Xb12BhNl/P+ASOL79qW9KEkhoseMDqf2gAA"},
+      towns: {"loughton":[0.5562,0.4103],"epping":[0.6746,0.1871],"buckhurst-hill":[0.5057,0.5505],"theydon-bois":[0.6355,0.3291],"chingford":[0.4137,0.5855],"woodford":[0.4732,0.664],"wanstead":[0.4988,0.8541],"leytonstone":[0.4232,0.8736],"walthamstow":[0.3568,0.7572],"leyton":[0.3679,0.8746],"waltham-abbey":[0.4556,0.1697],"high-beach":[0.4897,0.3111]},
+      light: {"tone":"#dee7d2","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAADwBACdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAxkA5O0z1B3g5g1QSJdX5nATMn4gA/vTRVpS/Vgg12mKT87g7wLoFzNH0v/VEKn45fBqIszZ4rWrkKw5TN35WE/e6cTEks0xeoqLEnFRuqjnwTFjkSC+GtFx4jppYC/+BF+WvdDgAAAA="},
+      dark: {"tone":"#303c46","seed":"data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAACQAwCdASokABkAPtFgo02oJiMiKrgMAQAaCWUAzNAN2qufpZMAAP7tIbwBMFLcM6+Ded3559GZfcDBASfdfNVZ9oB6kLLMI6nKWjXoHKSB6p5bUCb0AoNOrwSAAAAA"},
     },
     tall: {
-      size: [768,897], boxes: [[0.2832,0.2322,0.7338,0.7678],[0.2832,0.2322,0.7338,0.7678]],
-      towns: {"loughton":[0.5635,0.4478],"epping":[0.6795,0.3181],"buckhurst-hill":[0.5141,0.5294],"theydon-bois":[0.6412,0.4006],"chingford":[0.424,0.5497],"woodford":[0.4822,0.5954],"wanstead":[0.5073,0.7059],"leytonstone":[0.4333,0.7173],"walthamstow":[0.3683,0.6496],"leyton":[0.3791,0.7179],"waltham-abbey":[0.4651,0.3079],"high-beach":[0.4984,0.3901]},
-      light: {"tone":"#dfe7d7","seed":"data:image/webp;base64,UklGRpIAAABXRUJQVlA4IIYAAACwBQCdASokACoAPtFYpkwoJSOiMdM6AQAaCWMAxYwuSAImyNisqNXC6wOtRHm1mhy7PSSr1AAA/vNpnfta4po8UUq1KkNsVseEUy3MpARSrtzzLkAULvw9AdamKkoDpkK5bmNmNSF9SEcttpXK9oqePmtuWZfST4BRODiw0k/gb07qAEWqAA=="},
-      dark: {"tone":"#263038","seed":"data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAAAwBQCdASokACoAPtFgpUyoLyeiKrqsAeAaCWcA0UQPBAMWFPJ0d4ytKaFoWVijSFFHgAD+7oQARNuWXbq8++eigx/TEPtPJx1W+UumeKfGNqKK/1gnCyhSG6TbgCqxk8CgkjN7gMkgAA=="},
+      size: [768,897], boxes: [[0.4066,0.3809,0.607,0.6191],[0.4066,0.3809,0.607,0.6191]],
+      towns: {"loughton":[0.5313,0.4768],"epping":[0.5828,0.4191],"buckhurst-hill":[0.5093,0.5131],"theydon-bois":[0.5658,0.4558],"chingford":[0.4692,0.5221],"woodford":[0.4951,0.5424],"wanstead":[0.5063,0.5916],"leytonstone":[0.4734,0.5966],"walthamstow":[0.4445,0.5665],"leyton":[0.4493,0.5969],"waltham-abbey":[0.4875,0.4146],"high-beach":[0.5023,0.4512]},
+      light: {"tone":"#dfe9e2","seed":"data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAwBACdASokACoAPtFmplAoJaMipzgJIQAaCWcAz6AaBlKAFp8OQcloLgAA/vCPi5MG8AYsltDSkwVLtWXhjWMfEhB++pCa0RJQITvQMHvWTAAA"},
+      dark: {"tone":"#12181a","seed":"data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwBQCdASokACoAPs1WoUunpKMhrisw8BmJaQDQVB4IBalfp+mrg7i0Exj2E7XcioSXFcYiuZQA/vQY03QLIVrdL+89nhnjekYtg4AAAAA="},
     },
   },
   // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
-  town: typeof PLACES_TOWN_STILLS === "object" ? PLACES_TOWN_STILLS : {},
+  town: PLACES_TOWN_STILLS,
 };
 // stills:end
 
