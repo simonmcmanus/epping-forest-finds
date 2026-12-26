@@ -311,14 +311,14 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
 
   return {
     /* `stops`: something else was moving it until now. 'stopped' when it was still moving, and this touch only stopped it; 'again' when it is the second tap of two */
-    down(id, x, y, { touch = true, turns = false, stops = false } = {}) {
+    down(id, x, y, { touch = true, turns = false, stops = false, once = false } = {}) {
       if (!fingers.size) {
         stopped = stops || (gliding && Math.hypot(speed.x, speed.z) / px() > 60) || (!!zooming && touch);
         take();
       }
       free();
       pinch = null;
-      const again = touch && !fingers.size && !!last && now() - last.t < AGAIN && Math.hypot(x - last.x, y - last.y) < BESIDE;
+      const again = touch && !once && !fingers.size && !!last && now() - last.t < AGAIN && Math.hypot(x - last.x, y - last.y) < BESIDE;
       last = null;
       for (const f of fingers.values()) Object.assign(f, { moved: true, taps: false });
       fingers.set(id, { x, y, px: x, py: y, sx: x, sy: y, t: now(), touch, turns, again, moved: fingers.size > 0, taps: !fingers.size });

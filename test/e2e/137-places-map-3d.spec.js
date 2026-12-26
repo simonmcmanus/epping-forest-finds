@@ -7344,3 +7344,68 @@ test.describe("3D Places map, the pitches' markings", () => {
     expect(await warmth([middle[0] + 0.00017, middle[1]])).toBeLessThan(0);
   });
 });
+
+test.describe("London is solid and bursts when it is touched", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const box = (page) => page.evaluate(() => placesMap3d.map.state.london);
+  // What is painted over London's box and as far round it as it bursts, as one string.
+  const painted = (page, [x, y, w, h], round = true) => page.evaluate(([x, y, w, h, round]) => {
+    const over = [...placesMapStage().querySelectorAll("canvas")].find((c) => !c.classList.contains("places-map-3d-scene") && c.getContext("2d"));
+    const k = over.width / over.getBoundingClientRect().width;
+    const data = over.getContext("2d").getImageData((x - (round ? w / 4 : 0)) * k, (y - (round ? h / 2 : 0)) * k, w * (round ? 1.5 : 1) * k, h * (round ? 1.5 : 1) * k).data;
+    return data.join(",");
+  }, [x, y, w, h, round]);
+  const view = (page) => page.evaluate(() => { const { at, dist } = placesMap3d.map.state; return JSON.stringify([at, dist, location.href]); });
+  const run = async (page, ms) => { for (let t = 0; t < ms; t += 50) await page.clock.fastForward(50); };
+  const ready = async (page) => {
+    await openMoving(page, "/places/");
+    await expect.poll(async () => { await run(page, 500); return box(page); }).not.toBeNull();
+    await run(page, 3000);
+    return box(page);
+  };
+
+  for (const scheme of ["light", "dark"]) {
+    test(`it is painted as solid as it was drawn by ${scheme === "dark" ? "night" : "day"}, with no air in front of it`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const [x, y, w, h] = await ready(page);
+      const values = (await painted(page, [x, y, w, h], false)).split(",").map(Number);
+      const light = [];
+      let warm = 0;
+      for (let i = 0; i < values.length; i += 4) {
+        const [r, g, b, a] = values.slice(i, i + 4);
+        if (a < 250) continue;
+        light.push(0.21 * r + 0.72 * g + 0.07 * b);
+        if (r - b > 55) warm += 1;
+      }
+      light.sort((a, b) => a - b);
+      // A wash of the sky's colour lifts its darkest paint and turns its stone and clock tower grey (by night, not one warm dot).
+      expect(warm / light.length).toBeGreaterThan(scheme === "dark" ? 0.04 : 0.25);
+      if (scheme === "light") expect(light[Math.floor(light.length * 0.02)]).toBeLessThan(100);
+    });
+  }
+
+  test("a mouse on it, or a finger's tap, makes its landmarks leap and come back, and nothing else changes @desktop", async ({ page, isMobile }) => {
+    const [x, y, w, h] = await ready(page);
+    const rest = await painted(page, [x, y, w, h]);
+    const before = await view(page);
+    if (isMobile) await page.touchscreen.tap(x + w / 2, y + h / 2);
+    else await page.mouse.move(x + w / 2, y + h / 2);
+    await run(page, 300);
+    expect((await painted(page, [x, y, w, h])) === rest, "moving").toBe(false);
+    await run(page, 2500);
+    expect((await painted(page, [x, y, w, h])) === rest, "back where it was").toBe(true);
+    expect(await view(page)).toBe(before);
+    await expect(page).toHaveURL(/\/places\/$/);
+  });
+
+  test("with reduced motion a tap leaves it still", async ({ page, isMobile }) => {
+    const [x, y, w, h] = await ready(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await run(page, 500);
+    const rest = await painted(page, [x, y, w, h]);
+    if (isMobile) await page.touchscreen.tap(x + w / 2, y + h / 2);
+    else await page.mouse.move(x + w / 2, y + h / 2);
+    await run(page, 300);
+    expect((await painted(page, [x, y, w, h])) === rest).toBe(true);
+  });
+});
