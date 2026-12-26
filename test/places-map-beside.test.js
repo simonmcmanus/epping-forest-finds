@@ -152,3 +152,59 @@ test("with Walthamstow at rest its town hall is seen whole, from its clock tower
     }
   }
 });
+
+test("a building that grows under the pointer moves evenly from where it stands, and never goes over to the other side of a line", async () => {
+  const all = await map();
+  const MOST = 2.1875;
+  const wrong = [];
+  for (const [screen, view] of Object.entries(SCREENS)) {
+    const [far, town, rails] = view;
+    for (const near of [far, far * 1.3, town]) {
+      for (const mark of all.W.marks) {
+        for (let turn = 0; turn < 12; turn += 1) {
+          const { at, foot, half: full, slim, big, q: was } = await stood(mark, view, 0, REST + (turn * Math.PI) / 6);
+          const half = (full * all.stature.landmark(near, far, town, mark.life)) / all.stature.landmark(far, far, town, mark.life);
+          const lines = mark.rails.over(at) ? mark.rails.far : mark.rails.near;
+          const go = (by) => all.beside.grown(lines, at, foot, half, by, MOST, slim, big).q;
+          const rest = go(1);
+          const sides = lines.map((line) => all.beside.away(line, ...rest) >= 0);
+          let last = rest;
+          let jump = 0;
+          let over = false;
+          for (let i = 1; i <= 60; i += 1) {
+            const q = go(1 + ((MOST - 1) * i) / 60);
+            jump = Math.max(jump, Math.hypot(q[0] - last[0], q[1] - last[1]));
+            over ||= lines.some((line, n) => all.beside.away(line, ...q) >= 0 !== sides[n]);
+            last = q;
+          }
+          const moved = Math.hypot(last[0] - rest[0], last[1] - rest[1]);
+          if (over || jump > moved / 60 + 1e-6 || moved > 1.6 * half * (MOST - 1) + 1e-6) wrong.push(`${mark.id} ${screen} ${near} turn ${turn}: ${[over, jump, moved]}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} wrong`);
+});
+
+test("close to, a building comes down evenly with the zoom to its size among the houses, and is as large as ever from a town or further", async () => {
+  const { W, stature } = await map();
+  for (const [screen, [far, town]] of Object.entries(SCREENS)) {
+    for (const mark of W.marks) {
+      const at = (ppu) => stature.among(ppu, far, town, mark.W, mark.k, mark.life, mark.small);
+      for (const ppu of [far, (far + town) / 2, town]) assert.equal(at(ppu), stature.landmark(ppu, far, town, mark.life, mark.small), `${mark.id} ${screen}`);
+      let was = at(town);
+      for (let ppu = town * 1.02; ppu < town * 30; ppu *= 1.02) {
+        const now = at(ppu);
+        assert.ok(now <= was + 1e-12 && now > was * 0.94, `${mark.id} ${screen} at ${ppu}: ${was} then ${now}`);
+        was = now;
+      }
+      // Its picture at the nearest views: about as wide as the real building, and never under 44 pixels.
+      for (const times of [10, 20]) {
+        const wide = mark.W * at(town * times);
+        const real = mark.k === "church" ? 0.32 : null;
+        assert.ok(wide * town * times >= Math.min(43.9, mark.W * stature.landmark(town * times, far, town, mark.life, mark.small) * town * times - 0.1), `${mark.id} ${screen}: ${wide * town * times}px`);
+        if (real) assert.ok(wide < Math.max(1.3 * real, 45 / (town * times)), `${mark.id} ${screen}: ${wide} units`);
+      }
+    }
+  }
+});

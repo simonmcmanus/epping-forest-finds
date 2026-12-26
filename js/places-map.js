@@ -62,6 +62,8 @@ const placesMap3d = {
   tap: null,
   // The screen the last sync saw.
   screen: "", retry: 0,
+  // The addresses of the places that have been looked at in 3D, each with its town: Back from the forest is to that town.
+  visited: new Map(),
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   // `covered`: that was kept because Settings or the like only went over Places.
   before: null, sheet: null, covered: false,
@@ -218,9 +220,10 @@ const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree",
 const PLACES_MAP_PIECE_MS = 120;
 function placesMapPlace(picked = state.selected) {
   const { mode } = placesMap3d;
-  if (!placesMapTown(mode) || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
+  const slug = placesMapTown(mode) ? placesMapSlug(mode) : mode === "forest" ? placesMap3d.visited.get(window.location.href) : null;
+  if (!slug || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
   const { type, item } = picked;
-  const town = loadedTownBySlug(placesMapSlug(mode));
+  const town = loadedTownBySlug(slug);
   if (!town || !item || !item.point) return null;
   if (!(type === "cow" && placesMap3d.map?.cow?.(placesMapCow(picked))) && !pointInTown(town, item.longitude, item.latitude)) return null;
   const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
@@ -376,6 +379,9 @@ function placesMapSync({ rising = false } = {}) {
   }
   if (s.mode === screen) {
     s.map.fresh();
+    // The first real fix: a map at rest (reduced motion) draws nothing until it is asked, so "You" would not come.
+    const fixed = Boolean(hasRealLocation());
+    if (fixed !== s.fixed) Object.assign(s, { fixed, size: "", measuredAt: 0 });
     if (placesMapMeasure()) s.map.resize();
     if (!placesMapUnder()) placesMapPinTown(true);
     placesMapWhole();
@@ -413,6 +419,9 @@ function placesMapSync({ rising = false } = {}) {
   // A place in the town that is raised already: the camera goes down to it, or along the ground from the last one.
   if (screen.startsWith("place:")) {
     const { item } = state.selected;
+    s.visited.set(window.location.href, slug);
+    // From the forest its town rises first.
+    if (!placesMapTown(s.mode)) s.map.enter({ slug });
     placesMapShow(screen);
     const cow = placesMapCow();
     placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(cow ? { cow, links: [] } : { links: placesMapLinks(item) }) }));
@@ -469,16 +478,24 @@ function placesMapPrepare(screen, part = screen) {
   });
 }
 
-// The app's cards (a question about location, say; css/loading.css) while a town is raised. Those of a visit that begins at a town's page come
-// once the town has come up and has stood for a moment, or after this long if it takes longer. On a phone they are below it, over the panel.
+// The app's cards (a question about location, say; css/loading.css) while the forest or a town is raised. Those of a visit that begins at
+// either come once it has come up (the forest once its opening is over) and has stood for a moment, or after this long if it takes longer.
+// On a phone they are below it, over the panel. A card that is standing stays through the moves between the two.
 const PLACES_MAP_CARDS_MS = { stood: 1500, most: 8000 };
 function placesMapCardsWait() {
   document.body.dataset.raisedTown = "coming";
   placesMap3d.cards = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.most);
 }
+// A card that comes or goes changes the room the forest has.
+if (typeof MutationObserver === "function" && typeof els !== "undefined" && els.consentBanner) {
+  new MutationObserver(() => { placesMap3d.measuredAt = 0; placesMapCards(); requestDraw(); })
+    .observe(els.consentBanner, { attributes: true, attributeFilter: ["hidden", "data-question"] });
+}
 function placesMapCardsCome() {
   clearTimeout(placesMap3d.cards);
+  clearTimeout(placesMap3d.stood);
   placesMap3d.cards = null;
+  placesMap3d.stood = 0;
   placesMapCards();
 }
 function placesMapCards() {
@@ -486,13 +503,18 @@ function placesMapCards() {
   const mode = placesMapStage().dataset.mode;
   const live = mode === "town" || mode === "place";
   const town = live || (mode === "still" && Boolean(s.still && s.still.slug));
-  if (s.cards && town) {
-    if (live && !s.still && !s.stood) s.stood = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.stood);
+  const forest = mode === "forest" || (mode === "still" && !town);
+  if (forest && !document.body.dataset.raisedTown && els.consentBanner?.dataset.question && !els.consentBanner.hidden) { placesMapCardsWait(); return; }
+  if (s.cards && (town || forest)) {
+    const stands = (live || (mode === "forest" && !s.opening)) && !s.still;
+    if (stands && !s.stood) s.stood = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.stood);
     return;
   }
   clearTimeout(s.cards);
+  clearTimeout(s.stood);
   s.cards = null;
-  if (town) document.body.dataset.raisedTown = "there";
+  s.stood = 0;
+  if (town || forest) document.body.dataset.raisedTown = "there";
   else delete document.body.dataset.raisedTown;
 }
 
@@ -1041,6 +1063,7 @@ function placesMapRemove() {
   placesMapKeep(false);
   s.move += 1;
   map.destroy();
+  placesMapBusNote(false);
   forgetCrowd();
   Object.assign(s, { whole: null, painted: [] });
   placesMapMark("hidden");
@@ -1050,8 +1073,12 @@ function placesMapRemove() {
 function placesMapMove(promise) {
   const s = placesMap3d;
   const move = ++s.move;
+  // The forest is still on its way up: the card waits for that to be over.
+  s.opening = s.mode === "forest";
   const done = (landed) => {
     if (move !== s.move) return;
+    s.opening = false;
+    placesMapCards();
     const couldNotLeave = s.leaving && landed === false;
     s.leaving = false;
     // The engine had no move back from here: show the forest as it is.
@@ -1170,6 +1197,13 @@ function placesMapMeasure() {
     right: Math.max(0, stage.width - (free.x + free.width) / dpr),
     bottom: Math.max(0, stage.height - (free.y + free.height) / dpr),
   };
+  // The forest stands clear of the question about location, from before it shows: it does not move when the card comes.
+  const card = s.mode === "forest" && els.consentBanner && !els.consentBanner.hidden && els.consentBanner.dataset.question ? els.consentBanner : null;
+  if (card) {
+    const { offsetTop, offsetHeight } = card;
+    if (offsetTop + offsetHeight / 2 < stage.height / 2) insets.top = Math.max(insets.top, offsetTop + offsetHeight - stage.top);
+    else insets.bottom = Math.max(insets.bottom, stage.bottom - offsetTop);
+  }
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
   // up it moves nothing at all: the land is there as it was when the sheet comes down.
@@ -1225,7 +1259,25 @@ function placesMapMeasurePill() {
   s.pill = box ? { x: box.left - stage.left, y: box.top - stage.top, w: box.width, h: box.height } : null;
 }
 
+// A tapped bus is drawn where TfL's arrival times put it, not where it is (places-map/src/buses.js): said while one is
+// picked. The engine tells of it (`places-bus-pick`, busfleet.js).
+const PLACES_MAP_BUS_NOTE = "Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.";
+let placesMapBusLine = null;
+function placesMapBusNote(picked) {
+  if (!placesMapBusLine) {
+    if (!picked) return;
+    placesMapBusLine = Object.assign(document.createElement("div"), { className: "map-wait-pill bus-note" });
+    placesMapBusLine.setAttribute("role", "status");
+    placesMapStage().append(placesMapBusLine);
+  }
+  placesMapBusLine.style.setProperty("--foot", `${placesMap3d.foot}px`);
+  placesMapBusLine.textContent = picked ? PLACES_MAP_BUS_NOTE : "";
+  placesMapBusLine.classList.toggle("is-there", picked);
+}
+function placesMapBusHeard(event) { placesMapBusNote(event.detail); }
+
 function placesMapHost() {
+  document.addEventListener("places-bus-pick", placesMapBusHeard);
   return {
     stage: placesMapStage(),
     mapCanvas: els.canvas,
@@ -2167,42 +2219,42 @@ function placesMapStillTownAt(event) {
 const PLACES_MAP_STILLS = {
   forest: {
     phone: {
-      size: [780,1040], boxes: [[0.2728,0.1833,0.7628,0.7367],[0.2728,0.1506,0.7628,0.7367]], end: [0.5349,0.7321],
+      size: [780,1040], boxes: [[0.2728,0.1833,0.7628,0.7367],[0.2728,0.1506,0.7628,0.7367]], end: [0.5374,0.7355],
       towns: {"loughton":[0.5876,0.3654],"epping":[0.6701,0.223],"buckhurst-hill":[0.5632,0.4552],"theydon-bois":[0.6634,0.3038],"chingford":[0.4522,0.4988],"woodford":[0.5536,0.5292],"wanstead":[0.6464,0.6378],"leytonstone":[0.5488,0.6714],"walthamstow":[0.4233,0.6169],"leyton":[0.4722,0.6878],"waltham-abbey":[0.397,0.2632],"high-beach":[0.4761,0.3284]},
-      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRsoAAABXRUJQVlA4IL4AAACQBgCdASokADAAPtFWpEyoJKOiNVK4AQAaCWMAwc8ugrB9cVOFc0mghzT3Gri509keKxsxsUKXbhBtm0OAAP70ypR3oCsSHmxJ85vcvtf1b2QyMoV2jgKljgAuLoqIo3lc2S6m5yuZyJOagvXYz7IK1LWB2CJCzteX0mBRtLKtqbZhlC4OxF5AcBkQ87uiGlIVzxElfiOWJf0MUcOYqDyJJb8RP2CIk0zfhjnm1WgqYmnO+1gbVnaPxkH+wAAA"},
-      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRowAAABXRUJQVlA4IIAAAACQBACdASokADAAPtFaqE86pKOiJzgLa1AaCWUAzJQJ0s23kozyt1yzOjzNwQAA/u4fhTPxc5RlxRg69cFVwK9jDjtpwxEBjHiPXQQOFLEGg4IDyP7n/NIQ7RuQ8UUmkF1MVUA5b1GLGErUjKOHF2XSlGR6MQVwdRgL+ySJAAAAAA=="},
+      light: {"tone":"#dfe8d5","seed":"data:image/webp;base64,UklGRs4AAABXRUJQVlA4IMIAAAAwBgCdASokADAAPtFWo0woJKMiNVK4AQAaCWMAvkg1EOskdS5fVkoWco3S4NpgUw8yFU7Vsh6c62CAAP70ypR3oCsatTbcrZDgGAkVd4ZQMtReR4kg7mG8O53VxPOTyinCreG0QdUFB2MelPoqNlAWUlbLkuVRgMkrJIs+TR6H2Wgl299x+4IHWeUyOfAV5wMb6oUeUz+Xq2Bq5Fo6f40pDgK+8i1aEstnCnON9e/nuQcgqHuEN51QfrWnEQ+ALwUAAA=="},
+      dark: {"tone":"#2c3741","seed":"data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAACQBACdASokADAAPtFcqE8oJKOiJzgLaQAaCWUAzJQJ0s23kPywZVU2hHdvzAAA/u4fhTPxbNDuWrUYOvXBTPM+HaZFu86Est+zgOR8xokZ7WyQ7cjG2twwQpMTnqMXADaA2oIy6DHLxLny2UZ6JcPKOaIchqIQ9CuDqMBf2SRIAAAA"},
     },
     wide: {
-      size: [1240,860], boxes: [[0.3278,0.0946,0.6722,0.8207],[0.3278,0.0401,0.6722,0.8207]], end: [0.5096,0.8166],
-      towns: {"loughton":[0.5481,0.3263],"epping":[0.6053,0.1514],"buckhurst-hill":[0.5307,0.4406],"theydon-bois":[0.6016,0.2497],"chingford":[0.4498,0.4972],"woodford":[0.5237,0.5372],"wanstead":[0.5929,0.6832],"leytonstone":[0.5201,0.7293],"walthamstow":[0.4269,0.6547],"leyton":[0.4625,0.7521],"waltham-abbey":[0.4137,0.2],"high-beach":[0.4688,0.2801]},
-      light: {"tone":"#dee7d4","seed":"data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAADwBACdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAuKg5X8Idy5jNOcxaze9KWiVN/8AA/vTRUBPsaecXh+OKHRGhBj9pBCpl4c3rDZuzYmCwWo/0hyw5Hsrf2FEhrtWN/yHXFXfvOxy3svwio2H3uJdrqy7PoSdbaXco9L1yIxkcPoAA"},
-      dark: {"tone":"#2b363f","seed":"data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAABwBACdASokABkAPsFWoEunpSMhtVv4APAYCWUAzjgpN2/u/cUjMmkRlYmoAAD+7h/kW86dqaUd/W4pnZoTBkLFoP1zBbl5tyJGc/0r8V/DiWnpb8AAAAAA"},
+      size: [1240,860], boxes: [[0.3286,0.0943,0.6714,0.8158],[0.3286,0.0401,0.6714,0.8158]], end: [0.5113,0.8141],
+      towns: {"loughton":[0.5479,0.3247],"epping":[0.6048,0.1508],"buckhurst-hill":[0.5306,0.4384],"theydon-bois":[0.6011,0.2486],"chingford":[0.4501,0.4946],"woodford":[0.5236,0.5343],"wanstead":[0.5923,0.6793],"leytonstone":[0.52,0.7251],"walthamstow":[0.4273,0.651],"leyton":[0.4628,0.7477],"waltham-abbey":[0.4142,0.1992],"high-beach":[0.469,0.2788]},
+      light: {"tone":"#dee7d4","seed":"data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAADwBACdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAv7A5X8IeT/i7gnjORU2dSxxetkAA/vTRUBPsaecXh+OF1Ppm1ltNk7NVZhmXNIDdTJV4I2jRrYYqTJN8Fs4q+ToawI1Z6MX9bJVnjTouYvxT2y2w0/WZAxHpBQRH1h8rAAA="},
+      dark: {"tone":"#2a363f","seed":"data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAACwAwCdASokABkAPsFWn0unpSKhtVv4APAYCWUAxNgqk/fsVydHgAD+7lfmZA6qa80I7tOAF7kxBeKECtgOLrPcWTk/ppP6NvayTpnu/VTt6jXuBsqs6r19PdwAAA=="},
     },
     tall: {
-      size: [768,897], boxes: [[0.3299,0.2774,0.6857,0.7038],[0.3299,0.2478,0.6857,0.7038]], end: [0.5198,0.6997],
-      towns: {"loughton":[0.5587,0.4224],"epping":[0.6198,0.3096],"buckhurst-hill":[0.5407,0.4921],"theydon-bois":[0.614,0.374],"chingford":[0.4614,0.5255],"woodford":[0.5335,0.5487],"wanstead":[0.5983,0.6305],"leytonstone":[0.5295,0.6555],"walthamstow":[0.4413,0.6149],"leyton":[0.4758,0.6677],"waltham-abbey":[0.4208,0.3417],"high-beach":[0.4783,0.3933]},
-      light: {"tone":"#dfe8dc","seed":"data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAACQBQCdASokACoAPtFcqE8oJKOiLjQIAQAaCWUAwVQmbWQdQ6ZO+Rte9h/xHrfbxVQ+YYK+AAD+82pGR3z7emA+3J2lQReZuGnpFuZkUoLBYW8n+n69L8xeXM8s7ksp6JrCUvBhM8uwjBw/zwcUZSgnnbRBGr4ec8plQWGBLaYFZjvBRAYosAAA"},
-      dark: {"tone":"#1d262b","seed":"data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAABwBQCdASokACoAPtFYpk6oJKMiJzgMkQAaCWdqoFeZBARaToHUzGS2vHF1to/M9SbMjgAAAP7vp7TgS9uvEucVVboL6zQTizYD/rEQ3iC7GXf0G29TdW7x9HXV9WRGcolTNR2vrmXZSQqbuPpOXIA8avEQFF2rcRZAAAAA"},
+      size: [768,897], boxes: [[0.3299,0.2761,0.6857,0.7024],[0.3299,0.2466,0.6857,0.7024]], end: [0.5214,0.7015],
+      towns: {"loughton":[0.5587,0.4212],"epping":[0.6198,0.3084],"buckhurst-hill":[0.5407,0.4909],"theydon-bois":[0.614,0.3727],"chingford":[0.4614,0.5242],"woodford":[0.5335,0.5474],"wanstead":[0.5983,0.6292],"leytonstone":[0.5295,0.6542],"walthamstow":[0.4413,0.6136],"leyton":[0.4758,0.6664],"waltham-abbey":[0.4208,0.3405],"high-beach":[0.4783,0.3921]},
+      light: {"tone":"#dfe8dc","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAACQBQCdASokACoAPtFcp06oJKOiLjQIAQAaCWUAwkQmbWQdQ6ZO+Rte9h/xHrffDXHLsg/JAAD+82pGR3z7emA+3MdMmQ+ZV0opFuZkUoLBZma0Cn0JYip34WyFuzuaueePGwqCLETbTWhK3xPyTUu/lps15u4YyxODuCAfyHeW3JwInAA="},
+      dark: {"tone":"#1d262b","seed":"data:image/webp;base64,UklGRoIAAABXRUJQVlA4IHYAAACwBACdASokACoAPtFWpU6oJCMiKrVcAQAaCWcAyRAJRpdYgoazDgu54Ah9ptUAAP7vp9/1TnVPvLA1gg6hJOa0KDXug//h1kBykPr20dLYFw+55OYHR3klQ5jtjAOoZNzKJFTmQGIX6xBVsTGA877JDebNwAAA"},
     },
   },
   land: {
     phone: {
       size: [780,1040], boxes: [[0.2598,0.1914,0.7758,0.7286],[0.2598,0.1914,0.7758,0.7286]],
       towns: {"loughton":[0.5808,0.4077],"epping":[0.7136,0.2775],"buckhurst-hill":[0.5242,0.4895],"theydon-bois":[0.6697,0.3603],"chingford":[0.421,0.5098],"woodford":[0.4877,0.5557],"wanstead":[0.5164,0.6666],"leytonstone":[0.4317,0.6779],"walthamstow":[0.3572,0.61],"leyton":[0.3696,0.6785],"waltham-abbey":[0.468,0.2673],"high-beach":[0.5062,0.3498]},
-      light: {"tone":"#dfe8d6","seed":"data:image/webp;base64,UklGRqQAAABXRUJQVlA4IJgAAADwBQCdASokADAAPtFWo0woJKMiNVK4AQAaCWMAx+Q1ESgdaEQLmy96bjgwqKzP2f5vCd0niIrkAAD+9MjXDPjQv92Xd14OE5fHVYzOFRZqdPBLWVwemGLszqKQsKdwfILm2f0Bwhm9mX3IDdBLMcIN/DeNJu/4EWvio/bKtDiz/yWQhw104xLgiX+iCw42p2IWbLyUOqIAAA=="},
-      dark: {"tone":"#29333c","seed":"data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAADwBACdASokADAAPtFQpky1tSOiLjv5mrAaCWcA0Mwcs7Z1A0s/p19K+bcOCQ10RygA/u5XimzLdGSAp/b2Qx7JFkBScIbDZflCZ4s+ho8p7XMT6uOeZrGWaWIjwoCKHZTXqY7BQ6IUI8l/jMPAAGIQAAA="},
+      light: {"tone":"#dfe8d6","seed":"data:image/webp;base64,UklGRqAAAABXRUJQVlA4IJQAAADwBQCdASokADAAPtFWo0woJKMiNVK4AQAaCWMAyYg1ESgdaEQLnVAdrKDZogflo/6pZVcrHnKWEAD+9MjXC1C3idWnGfinhgyp4TmHAPBLWVwiVOqTNmfgF7jLCnZA5c0qyVV/jhXcFm5hhUtQZDQC6sEBDREHEFHq/PKudJi/CM9cQEkqJtoM0ierkPGh5WhAAAAA"},
+      dark: {"tone":"#29333c","seed":"data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAAAQBQCdASokADAAPtFQpky1tSOiLjv5mrAaCWcA0jQcs7Z1A0s/p19K+b3XGiwXc/QAAP7uV4psy3RkmblTdXkn5niFBuhxaJJqBZHTWm0KSEq5ByMwtlgnKpaN5fZqmCJnfomDs44l+4FrwSPaAAAA"},
     },
     wide: {
-      size: [1240,860], boxes: [[0.2702,0.0401,0.7298,0.9599],[0.2702,0.0401,0.7298,0.9599]],
-      towns: {"loughton":[0.5561,0.4104],"epping":[0.6744,0.1876],"buckhurst-hill":[0.5057,0.5505],"theydon-bois":[0.6353,0.3294],"chingford":[0.4138,0.5853],"woodford":[0.4732,0.6638],"wanstead":[0.4988,0.8536],"leytonstone":[0.4233,0.8731],"walthamstow":[0.357,0.7569],"leyton":[0.368,0.8741],"waltham-abbey":[0.4557,0.1702],"high-beach":[0.4897,0.3114]},
-      light: {"tone":"#dee7d2","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAAAQBQCdASokABkAPtFUo0woJKMiNVQIAQAaCWMAxgQ5OteE7NEgpKdFC07BDDP9HQ3gAP7016Hl09j2Yxlex+alDKNS09BnPX/vmYMuToEa4gmt4H8jNfWAmIs/aNK639Xi1O4E2bLnm1rbJuqP7Notz1VUY2GycqlEo8yam4YOWQBYAAA="},
-      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAADQAwCdASokABkAPtFco0yoJSMiKqwBABoJZQDKABtyfoISdGvHeAAA/u0hvAEwUttYRE5IXOM0SD24TqYqr/TCIZFXL7+q5Hd+HzHhpLnj3kb9pw6iVyUAAAA="},
+      size: [1240,860], boxes: [[0.2713,0.0421,0.7287,0.9579],[0.2713,0.0421,0.7287,0.9579]],
+      towns: {"loughton":[0.5559,0.4108],"epping":[0.6736,0.1889],"buckhurst-hill":[0.5057,0.5503],"theydon-bois":[0.6347,0.3301],"chingford":[0.4142,0.585],"woodford":[0.4733,0.6631],"wanstead":[0.4988,0.8521],"leytonstone":[0.4237,0.8714],"walthamstow":[0.3576,0.7557],"leyton":[0.3686,0.8724],"waltham-abbey":[0.4559,0.1716],"high-beach":[0.4898,0.3122]},
+      light: {"tone":"#dee7d2","seed":"data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAAAwBQCdASokABkAPtFWo0uoJKMhtVQIAQAaCWMAxzA5O0z1B3lzMhrCzbUWGtXGvZkHwAD+9NFWlL9WCDXaYpPzuDvAugrnDz5IOfoMuToEa4gnAwg/1UXArF8CezTm/QpCSzTGGssTZWiBfYL1+nYH7c5Cdkis1Zez9HPOhF+WvdzAAAA="},
+      dark: {"tone":"#2f3b46","seed":"data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAADQAwCdASokABkAPtFco0yoJaMiKqwBABoJZQDKABtyfhtJTTJobAAA/u0hvAEwUttYRE5IXOM0SD24TqYqr/S//CtEI4sf+T0fGHeWyI2H1SOIcLdNZBGkwAA="},
     },
     tall: {
       size: [768,897], boxes: [[0.3299,0.2885,0.6857,0.7115],[0.3299,0.2885,0.6857,0.7115]],
       towns: {"loughton":[0.5513,0.4588],"epping":[0.6428,0.3563],"buckhurst-hill":[0.5122,0.5232],"theydon-bois":[0.6126,0.4215],"chingford":[0.4411,0.5392],"woodford":[0.4871,0.5753],"wanstead":[0.5069,0.6626],"leytonstone":[0.4484,0.6716],"walthamstow":[0.3971,0.6181],"leyton":[0.4056,0.672],"waltham-abbey":[0.4735,0.3483],"high-beach":[0.4998,0.4133]},
-      light: {"tone":"#dee8de","seed":"data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAABwBQCdASokACoAPtFcqE6oJKOiLjQIAQAaCWUAx6gmbWQ+tCx+2BdaE/DdhGcRQ2Kx7GgAAP7zajfatf3MmxFKzmpClewOs6UsdPXKuigaJSyN13CMKcOhEeSpFSNLk/1dVbqUTa0bm+eexKvGeEUr+8AAAA=="},
-      dark: {"tone":"#192024","seed":"data:image/webp;base64,UklGRnwAAABXRUJQVlA4IHAAAACQBgCdASokACoAPtFWokwoJKMiLjQOYQAaCWcAxzAHkgSbLTTGMDBi4+pcwUqBFX7wfCefUcfqQ6sq9L9wAP7ynpm3fYCoM8ocjNfxP7Z7+AWvywbQaJCpuE+KrmAEDr3XbqN2B+k8vKIcw7tgAAAA"},
+      light: {"tone":"#dee8de","seed":"data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAABQBQCdASokACoAPtFcqE6oJKOiLjQIAQAaCWUAx6gmbWQ+tCx+2BdaE/DdEsyuDkM2uIAA/vNqN9q1/cybEUrOakKV7A6zpSx09cq6KBolLI3XcIwpN4VbVE15J6JGIUp79eoFjy0fejhncjukuq/vAAA="},
+      dark: {"tone":"#192024","seed":"data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAACwBQCdASokACoAPtFWpEyoJKeiKrVeqQAaCWcAw3AHkgSbLTNf/ux0cZGEBl/2plEuDFOjnQAA/vKembd7n47Fvm72SUkmE6JymXlzVl8K4hBY5KLdBKU1rCvAFZ+T6CbTMc/8pPiM3IU/bH34UZQAAAA="},
     },
   },
   // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
@@ -2223,7 +2275,7 @@ if (typeof document !== "undefined" && typeof onTownsPage === "function" && docu
   const slug = placesMapStillAddress();
   const wanted = slug && map3dPreferenceOn() && placesMapSupported();
   const up = typeof placesTownStillTake === "function" ? placesTownStillTake() : null;
-  if (wanted) placesMapCardsWait();
+  if (wanted || (onTownsPage() && map3dPreferenceOn() && placesMapSupported())) placesMapCardsWait();
   if (up && wanted) placesMapStillTake(up);
   else if (up) { up.el.remove(); placesMapStage().dataset.mode = "hidden"; }
   else if (wanted) placesMapStillAhead(slug);

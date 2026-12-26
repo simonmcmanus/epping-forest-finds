@@ -1,9 +1,10 @@
-/* The real buses and the lines of their routes along the streets, drawn: nothing of either unless there are live buses to
-   show. Each town has its own stretches of line, which rise and sink with its land. A bus that is picked (map.js) is larger,
-   with a ring round it, and the way it has still to go is drawn bold over its route. */
+/* The real buses, drawn: nothing unless there are live buses to show, and no line of any route until one is picked
+   (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
+   Each town has its own stretches of that line, which rise and sink with its land. */
 import * as T from 'three';
-import { ROUTES, ahead, behind, busAt, busTargets, drive, picking, steer, where } from './buses.js';
+import { FADE, ROUTES, ahead, behind, busAt, busTargets, crossing, drive, picking, steer } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
+import { fading } from './ends.js';
 import { clamp, cnv, lerp, texture } from './util.js';
 
 /* length, width and height of a bus, in map units, before `big` (stature.js) */
@@ -50,13 +51,15 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   const cars = new T.InstancedMesh(body, [faces.side, faces.side, faces.roof, faces.roof, faces.end, faces.end], MOST);
   const shade = new T.InstancedMesh(body, new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MOST);
   shade.renderOrder = 2;
+  /* each fades as it crosses the edge of the land (buses.js) */
+  const there = fading(MOST, [body], [...Object.values(faces), shade.material]);
   for (const m of [cars, shade]) {
     m.frustumCulled = m.visible = false;
     m.count = 0;
     scene.add(m);
   }
 
-  /* one ribbon a town, widened in the shader so that it keeps a few pixels from far off and a lane's width from near */
+  /* the lines are ribbons, widened in the shader so that it keeps a few pixels from far off and a lane's width from near */
   const half = { value: 0.1 };
   const widened = (material, times) => {
     const halfWidth = { value: 0.1 };
@@ -71,7 +74,6 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     return material;
   };
   const offset = (material, by) => Object.assign(material, { polygonOffsetFactor: by, polygonOffsetUnits: by });
-  const line = offset(widened(new T.MeshLambertMaterial({ color: new T.Color(RED).lerp(new T.Color('#fff'), 0.4) }), 1), -2);
   /* the picked bus's way: red over a soft white, unlit, so that it reads on the land at night too */
   const soft = new T.Color(RED).lerp(new T.Color('#fff'), 0.85);
   const under = offset(widened(new T.MeshBasicMaterial({ color: soft }), 2.6), -6);
@@ -116,12 +118,6 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     return mesh;
   };
   const stretches = (ways, slug) => ways.filter((piece) => piece.town === slug).map((piece) => piece.points);
-  const ribbons = W.towns.map((t) => {
-    const g = strip(stretches(ROUTES.flatMap((r) => r.pieces), t.slug));
-    const mesh = laid(t, g, line, 0.035);
-    mesh.userData.laid = g.attributes.position.count > 0;
-    return mesh;
-  });
   const ways = W.towns.map((t) => {
     const g = new T.BufferGeometry();
     return [laid(t, g, under, 0.045), laid(t, g, bold, 0.055)];
@@ -155,22 +151,31 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   const size = new T.Vector3();
   const up = new T.Vector3(0, 1, 0);
 
+  /* the app says where a picked bus's place comes from while there is one to see (js/places-map.js) */
+  let told = false;
+  function tell() {
+    const there = fleet.has(picked);
+    if (there === told) return;
+    told = there;
+    document.dispatchEvent(new CustomEvent('places-bus-pick', { detail: there }));
+  }
+
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
      (`behind`, buses.js) */
   function place(grown, stands, big, wide, ppu, stations) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
-    for (const m of [line, under, bold]) m.userData.widen();
+    for (const m of [under, bold]) m.userData.widen();
     const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
-    ribbons.forEach((mesh, i) => (mesh.visible = fleet.size > 0 && mesh.userData.laid && whole(i)));
-    if (!fleet.has(picked)) picked = null;
+    tell();
     chosen(fleet.get(picked));
     ways.forEach((pair, i) => pair.forEach((mesh) => (mesh.visible = !!pair[0].userData.laid && whole(i))));
     ring.visible = false;
     let n = 0;
     shown.length = 0;
     for (const [key, bus] of fleet) {
-      const p = where(bus.route, bus.d);
+      const found = crossing(bus.route, bus.d, L * big, (slug) => stands(towns.get(slug)));
+      const p = found?.at;
       const town = p && towns.get(p[4]);
       const z = town ? grown * stands(town) : 0;
       if (!z || n === MOST) continue;
@@ -178,25 +183,29 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       /* on the left of the road, as buses here drive */
       const out = 0.5 * WIDE * big * wide;
       const large = z * big * (key === picked ? PICKED : 1);
+      /* one that is fading shrinks away where it is going */
+      const shrunk = large * (bus.fading === undefined ? 1 : bus.fading / FADE);
       let road = [x + dy * out, y - dx * out];
       /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
       const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
       for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
       spot.set(road[0], heightOf(town) + BED * 0.5, road[1]);
       spin.setFromAxisAngle(up, Math.atan2(dx, dy));
-      at.compose(spot, spin, size.setScalar(large));
+      at.compose(spot, spin, size.setScalar(shrunk));
       if (key === picked) {
         ring.visible = true;
         ring.position.copy(spot);
-        ring.scale.setScalar(large);
+        ring.scale.setScalar(shrunk);
       }
+      there.setX(n, found.there);
       cars.setMatrixAt(n, at);
       at.setPosition(0, 0, 0);
       lay.multiplyMatrices(FLAT, at).setPosition(spot.x, spot.y - 0.02, spot.z);
       shade.setMatrixAt(n, lay);
-      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * large) / 2 });
+      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * shrunk) / 2 });
       n++;
     }
+    there.needsUpdate = true;
     for (const m of [cars, shade]) {
       m.count = n;
       m.visible = n > 0;
@@ -205,14 +214,26 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   }
 
   return {
-    steer: (list) => steer(fleet, busTargets(list)),
-    drive: (dt) => drive(fleet, dt),
+    /* a picked bus that TfL drops is picked until it has faded. With reduced motion nothing drives the buses (map.js), and
+       a dropped one goes at once */
+    steer(list) {
+      steer(fleet, busTargets(list));
+      if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) for (const [key, bus] of fleet) if (bus.fading) fleet.delete(key);
+      if (!fleet.has(picked)) picked = null;
+      tell();
+    },
+    drive(dt) {
+      drive(fleet, dt);
+      if (!fleet.has(picked)) picked = null;
+      tell();
+    },
     place,
     /* the bus within `reach` pixels of a point of the screen, or null; `screen(x, y, z)` is where a point of the scene is */
     at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
     /* a tap on the bus `key`, or on none (null) */
     pick(key) {
       picked = picking(picked, key);
+      tell();
     },
     get picked() {
       return picked;

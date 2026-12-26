@@ -4040,11 +4040,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 /* Tree record: compact cards and clear text hierarchy. */
 .inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { background: transparent; }
-.tree-detail, .tree-embedded { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
+.tree-detail, .tree-embedded, .place-era { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
-.tree-facts dt { color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.015em; }
+.tree-facts dt, .place-era dt { color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.015em; }
 .tree-facts dd { color: var(--ink); font-size: 0.95rem; line-height: 1.45; }
+.place-era dd { color: var(--ink); }
 .tree-facts dl.tree-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 var(--space-2); }
 .tree-facts .tree-tag, .tree-facts .tree-status { display: block; padding: 0; }
 .tree-facts .tree-tag dt, .tree-facts .tree-status dt {
@@ -4326,7 +4327,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .community-check .community-range svg { width: 15px; height: 15px; }
 .tree-detail > .technical-details, .tree-embedded > .technical-details { margin-top: var(--space-3); padding-top: 4px; border-top: 1px solid var(--tree-rule); }
 /* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait at the
-   right of the same card, centred against it. Without a history line it is just the two columns. */
+   right of the sentence. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
 .tree-measurement-story .tree-measurements { margin: 0; }
 .tree-age-info-button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--space-5); height: var(--space-5); margin-left: var(--space-1); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--tree); vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -4350,12 +4351,16 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
 .tree-measurement-story .tree-history {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
-  margin: 14px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent;
+  margin: var(--space-3) 0 0; padding: 0; border: 0; border-radius: 0; background: transparent;
 }
 .tree-measurement-story .tree-history-icon { width: var(--monarch-pic); height: var(--monarch-pic); margin: -2px 0; }
-/* There is no rule between the age/girth row and the sentence, only a gap. With a portrait the badge is lifted so its head rises into that gap;
-   the row's height follows the text (or the badge's lower part), so a one-line sentence leaves no dead space. */
-.tree-measurement-story .tree-history:has(.tree-history-badge) { margin-top: calc(var(--monarch-pic) * 0.31); }
+/* There is no rule between the figures and the sentence, only a small gap. The sentence starts right under the figures,
+   however short, while the picture stays centred in the row (a lifted badge may rise into the empty space beside them). */
+.tree-measurement-story .tree-history p { align-self: start; }
+/* A place's era card (.place-era) is the same card with one "From" row. With only that row, its picture (badge or ancient-site scroll) is
+   lifted further, beside the year and the sentence, so it does not leave a tall empty strip under them. */
+.place-era .tree-history-badge, .place-era .tree-history > .tree-history-icon { margin: calc(var(--monarch-pic) * -0.6) 0 0; }
+.place-era .tree-measurements dd { padding-right: var(--monarch-pic); } /* the lifted picture's column: a large-text year wraps before it */
 :root { --monarch-pic: 80px; } /* the one size of a monarch's portrait: tree history card, town royal box and the design system */
 /* A monarch's portrait sits on a round badge: a disc and a ring drawn behind the head, with the artwork masked to the disc's inner edge plus a
    column above it, so the head and crown rise above the disc while the shoulders follow the circle. Light: a moonlit blue-grey disc; dark: a
@@ -4408,7 +4413,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 }
 @media (max-width: 340px) {
-  .tree-detail, .tree-embedded { --tree-inset: 10px; }
+  .tree-detail, .tree-embedded, .place-era { --tree-inset: 10px; }
   :root { --monarch-pic: 64px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
@@ -5168,15 +5173,6 @@ body.nearby-missing-open { overflow: hidden; }
 @media (hover: hover) {
   :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
 }
-/* A place's era badge: the tree history card's sentence and portrait, as its own row in a place card (no age/girth card above it). */
-.place-era {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); box-sizing: border-box;
-  margin: var(--space-3) 0;
-}
-.place-era > .tree-history-icon { width: var(--monarch-pic); height: var(--monarch-pic); }
-/* The badge's portrait rises above its disc (the tree card's own head-room). */
-.place-era:has(.tree-history-badge) { margin-top: calc(var(--monarch-pic) * 0.31 + var(--space-2)); }
-
 /* ---- Coin motion (js/points-hud.js; ported from the coin art pack's motion styles) ----
    The shimmer is a cross-fade to the coin's baked shimmer frame (js/points-currency.js), never a gradient or a moving
    streak. Motion is only ever a second cue: the number, the count-up and the live-region announcement carry the news.
@@ -5923,8 +5919,9 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-confirm-text { margin: 0; color: var(--muted); }
 .walk-share-url { width: 100%; box-sizing: border-box; min-height: 44px; padding: 4px 12px; border: 1px solid var(--tile-border); border-radius: 12px; font: inherit; }
 
-/* Choosing a town: the cards that float over the map's bottom edge step aside until it is done. */
-body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { display: none !important; }
+/* Choosing a town: the cards over the map step aside until it is done, all but the question about location and what answers
+   it: whoever starts at /places/ is asked there (css/loading.css says where it stands). */
+body.town-choosing #consentBanner:not([data-question="location"]), body.town-choosing #locationInviteBanner { display: none !important; }
 .town-notice { margin: 0 0 var(--space-2); padding: var(--space-3) var(--space-3); border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface-soft); }
 .town-notice p { margin: 0 0 var(--space-2); font-weight: 700; }
 .town-notice p:last-child { margin: 0; }

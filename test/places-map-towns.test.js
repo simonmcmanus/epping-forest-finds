@@ -613,3 +613,132 @@ test("no recorded tree stands in a street or inside a house as they are drawn fr
     assert.ok(house < all * 0.02, `${slug}: ${house} of ${all} stand inside a house`);
   }
 });
+
+// ---- the trees that the district protects (scripts/fetch-protected-trees.js) ----
+const ESSEX = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "waltham-abbey", "high-beach"];
+// a little under what each town has of the trees that only an order knows of
+const CROWNED = { loughton: 115, epping: 145, "buckhurst-hill": 28, "theydon-bois": 75, "waltham-abbey": 85, "high-beach": 350 };
+const ADDED = { loughton: 75, epping: 45, "buckhurst-hill": 6, "theydon-bois": 18, "waltham-abbey": 28, "high-beach": 125 };
+
+test("a preservation order says what a tree is only when it names one kind, and nothing else of it is kept", () => {
+  const { readSpecies, snapshot } = require("../scripts/fetch-protected-trees.js");
+  assert.deepEqual(readSpecies("1 OAK"), { count: 1, latin: "Quercus" });
+  assert.deepEqual(readSpecies(" 8 PINE "), { count: 8, latin: "Pinus" });
+  assert.equal(readSpecies("1 HORSE").latin, "Aesculus hippocastanum");
+  assert.equal(readSpecies("1 FIELDM").latin, "Acer campestre");
+  for (const v of ["", null, "2 OAK , 1 HORNBEAM", "0 MIX", "1 WEEPING", "- 179 LONDON ROAD", "CM16 7BE", "OAK", "1 CONSTRUCTOR"]) assert.equal(readSpecies(v), null, `${v}`);
+
+  const square = (x, y, d) => [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]];
+  const feature = (FIELD2, rings) => ({ attributes: { FIELD2, FIELD4: "1 High Road", ID: "TPO/1" }, geometry: rings && { rings } });
+  const inside = [{ border: [[0, 0], [1, 0], [1, 1], [0, 1]] }];
+  const made = snapshot([
+    feature("1 OAK", square(0.5, 0.5, 0.0002)),
+    feature("1 ASH", square(0.2, 0.2, 0.0002)),
+    feature("4 LIME", square(0.3, 0.3, 0.001)),
+    feature("1 OAK", square(5, 5, 0.0002)),
+    feature("1 OAK", null),
+    feature("1 MIX", square(0.6, 0.6, 0.0002)),
+  ], inside);
+  assert.deepEqual(made.trees, [[20010, 20010, "Fraxinus excelsior"], [50010, 50010, "Quercus"]]);
+  assert.deepEqual(made.groups, [["Tilia", [30000, 30000, 100, 0, 0, 100, -100, 0]]]);
+  assert.doesNotMatch(JSON.stringify(made), /High Road|TPO/);
+});
+
+test("a group of protected trees is kept only as a rough outline, to about 10 m and without its corners and kinks", () => {
+  const { snapshot } = require("../scripts/fetch-protected-trees.js");
+  // a plot about 70 by 110 m, one side of it stepping 3 m in and out as a fence does
+  const fence = Array.from({ length: 9 }, (_, k) => [0.301013 + (k % 2) * 0.00004, 0.300013 + (k + 1) * 0.0001]);
+  const ring = [[0.300013, 0.300013], [0.301013, 0.300013], ...fence, [0.301013, 0.301013], [0.300013, 0.301013], [0.300013, 0.300013]].reverse();
+  const made = snapshot([{ attributes: { FIELD2: "4 LIME" }, geometry: { rings: [ring] } }], [{ border: [[0, 0], [1, 0], [1, 1], [0, 1]] }]);
+  const [[, flat]] = made.groups;
+  assert.equal(flat.length, 8, `${flat.length / 2} corners`);
+  assert.ok(flat.every((v) => v % 10 === 0), `${flat} is finer than 4 decimal places`);
+
+  // one no more than a few metres across is still there, as a box of that grid
+  const small = [[0.500013, 0.500013], [0.500013, 0.500053], [0.500053, 0.500053], [0.500053, 0.500033], [0.500033, 0.500013], [0.500013, 0.500013]];
+  const kept = snapshot([{ attributes: { FIELD2: "4 LIME" }, geometry: { rings: [small] } }], [{ border: [[0, 0], [1, 0], [1, 1], [0, 1]] }]);
+  assert.deepEqual(kept.groups, [["Tilia", [50000, 50000, 10, 0, 0, 10, -10, 0]]]);
+});
+
+test("a protected tree names the tree already there, or stands by itself, and is never drawn twice", () => {
+  const { protect } = require("../scripts/build-places-towns.js");
+  const METRE = 1 / 111.2;
+  const at = ([x, y]) => [Math.round((0.05 + x / 69000) * 1e5), Math.round((51.65 - y / 111200) * 1e5)];
+  const spot = (x, y) => xy(at([x, y])[0] / 1e5, at([x, y])[1] / 1e5);
+  const loose = (x, y) => ({ p: spot(x, y), latin: "" });
+  const near = loose(5, 0), far = loose(200, 0), grouped = loose(410, 10), outside = loose(600, 0);
+  const box = [at([400, 0]), at([420, 0]), at([420, 20]), at([400, 20])];
+  const flat = box.flatMap((q, i) => (i ? [q[0] - box[i - 1][0], q[1] - box[i - 1][1]] : q));
+  const added = protect([near, far, grouped, outside], [spot(100, 0)], {
+    trees: [[...at([0, 0]), "Quercus"], [...at([100, 0]), "Pinus"], [...at([300, 0]), "Tilia"], [...at([300, 0]), "Tilia"]],
+    groups: [["Carpinus betulus", flat]],
+  });
+  assert.deepEqual([near.by, grouped.by, added[0].by], ["single", "group", "single"]);
+  assert.equal(near.latin, "Quercus", "the one 5 m off is that tree");
+  assert.equal(far.latin, "");
+  assert.equal(grouped.latin, "Carpinus betulus", "inside a group of one kind");
+  assert.equal(outside.latin, "");
+  assert.deepEqual(added.map((t) => t.latin), ["Tilia"], "one lime, and no second pine where one is recorded");
+  assert.ok(Math.hypot(added[0].p[0] - spot(300, 0)[0], added[0].p[1] - spot(300, 0)[1]) < METRE);
+
+  /* a crown of the map of trees is a tree of which only the position is known too */
+  const crown = (x, y) => ({ p: spot(x, y), tall: 9, wide: 6 });
+  const under = crown(3, 0), within = crown(415, 5), another = crown(30, 0);
+  assert.deepEqual(protect([under, within, another], [], { trees: [[...at([0, 0]), "Quercus"]], groups: [["Carpinus betulus", flat]] }), [], "the crown 3 m off is the oak: no second tree");
+  assert.deepEqual([under.latin, within.latin, another.latin], ["Quercus", "Carpinus betulus", undefined]);
+});
+
+test("the trees that the district protects stand in the Essex towns as what they are", async () => {
+  const from = await sources();
+  const { protected: orders } = from;
+  const { TREES, kindOf } = require("../scripts/build-places-towns.js");
+  assert.ok(orders.trees.length > 500, `${orders.trees.length} single trees`);
+  const at = ([lon, lat]) => xy(lon / 1e5, lat / 1e5);
+  const spots = new Map(orders.trees.map(([lon, lat, latin]) => [`${at([lon, lat])}`, latin]));
+  // the trees of which only the position is known, OpenStreetMap's and the map's crowns, and have a kind in the towns all the same
+  const unnamed = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/osm-trees.json"), "utf8")).filter((t) => !t[2]).map((t) => `${at(t)}`));
+  const named = new Map(from.trees.filter((t) => t.latin && unnamed.has(`${t.p}`)).map((t) => [`${t.p}`, t.latin]));
+  const crowns = new Map(from.lidar.filter((c) => c.latin).map((c) => [`${c.p}`, c.latin]));
+  let taken = 0;
+  for (const slug of ESSEX) {
+    const made = await town(slug, from);
+    let added = 0, crowned = 0;
+    for (const q of [...made.trees, ...made.close]) {
+      if (!q.at) continue;
+      const own = spots.get(`${q.at}`), crown = crowns.get(`${q.at}`), latin = own || crown || named.get(`${q.at}`);
+      if (!latin) continue;
+      if (own) added++;
+      else if (crown) crowned++;
+      else taken++;
+      if (kindOf(latin) !== null) assert.equal(q.kind, kindOf(latin), `${slug}: ${latin} at ${q.at} is drawn as ${TREES[q.kind]}`);
+    }
+    assert.ok(added >= ADDED[slug], `${slug}: ${added} trees stand where only an order has one, at least ${ADDED[slug]} expected`);
+    assert.ok(crowned >= CROWNED[slug], `${slug}: ${crowned} crowns are drawn as what an order says, at least ${CROWNED[slug]} expected`);
+  }
+  assert.ok(taken >= 2, `${taken} trees of OpenStreetMap that had no kind are drawn as what an order says, at least 2 expected`);
+});
+
+test("Loughton's cricket ground is there as cricket, and every pitch's markings lie on it", async () => {
+  const { marks, sportOf } = await import("../places-map/src/pitches.js");
+  const { inPoly } = await import("../places-map/src/util.js");
+  const loughton = await read(served("loughton"));
+  /* Loughton Cricket Club, by the High Road */
+  const at = [(0.05894 - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - 51.65008) * 1000];
+  const ground = loughton.areas.find((a) => sportOf(a.kind) === "cricket" && inPoly(...at, a.p));
+  assert.ok(ground, "it is a cricket ground");
+  const { strip, lines } = marks(ground.kind, ground.p);
+  assert.ok(strip && lines.some((l) => l.as === "stump"), "with a strip and its stumps");
+  /* the strip runs north and south */
+  const [w, h] = [0, 1].map((k) => Math.max(...strip.map((q) => q[k])) - Math.min(...strip.map((q) => q[k])));
+  assert.ok(h > 5 * w, `${h} long and ${w} wide`);
+  const sports = new Set();
+  for (const slug of ["loughton", "chingford", "wanstead", "leyton", "walthamstow"])
+    for (const a of (await read(served(slug))).areas) {
+      if (!sportOf(a.kind)) continue;
+      const found = marks(a.kind, a.p);
+      if (!found) continue;
+      sports.add(found.sport);
+      for (const { p } of [...found.lines, ...found.fills]) for (const q of p) assert.ok(inPoly(...q, a.p), `${slug} ${found.sport} at ${q}`);
+    }
+  for (const sport of ["cricket", "football", "rugby", "tennis", "basketball", "netball", "multi", "bowls", "hockey", "athletics"]) assert.ok(sports.has(sport), `there is ${sport}`);
+});

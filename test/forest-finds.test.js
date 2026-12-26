@@ -10914,6 +10914,13 @@ test("Settings > About and the terms credit the Environment Agency for the rows 
   assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit.replace("Contains", "contain"), "the terms should credit it too");
 });
 
+test("Settings > About and the terms credit Epping Forest District Council for the protected trees' species", () => {
+  const credit = "Species of protected trees on the 3D map are from Epping Forest District Council.";
+  const html = app.settingsFormHtml();
+  assertShowsText(html.slice(html.indexOf(">About</h3>")), credit, "About should credit the council");
+  assertShowsText(fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8"), credit, "the terms should credit it too");
+});
+
 test("Settings > About credits the Forestry Commission for the map of trees outside woods", () => {
   const html = app.settingsFormHtml();
   const about = html.slice(html.indexOf(">About</h3>"));
@@ -27269,22 +27276,22 @@ test("badges are earned from the score and the local log, and the rest stay lock
   assert.ok(app.communityBadges({ verified: 1, confirmed: 0 }, {}, day(3)).locked.length > 0);
 });
 
-test("place era: a sourced year names the reign it began in, with that reign's portrait", () => {
+test("place era: a sourced year shows the year and names the reign it began in, with that reign's portrait", () => {
   const src = (extra) => ({ basis: "b", source: "https://example.org/s", verifiedOn: "2026-01-01", ...extra });
   const plain = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
   const line = (era) => app.placeEraHistory({ era });
-  assert.deepEqual(plain(line(src({ year: 1933 }))), { line: "From 1933, in George V's reign.", icon: "monarch-george-v" });
-  assert.deepEqual(plain(line(src({ year: 1066 }))), { line: "From 1066, in William I's reign.", icon: "monarch-william-i" });
-  assert.equal(line(src({ year: 1649 })).line, "From 1649, during the Commonwealth, when England had no monarch.");
+  assert.deepEqual(plain(line(src({ year: 1933 }))), { year: "1933", line: "In George V's reign.", icon: "monarch-george-v" });
+  assert.deepEqual(plain(line(src({ year: 1066 }))), { year: "1066", line: "In William I's reign.", icon: "monarch-william-i" });
+  assert.equal(line(src({ year: 1649 })).line, "During the Commonwealth, when England had no monarch.");
   assert.equal(line(src({ year: 1649 })).icon, "monarch-oliver-cromwell");
-  assert.equal(line(src({ year: 1689 })).line, "From 1689, in the reign of William III and Mary II.");
-  assert.deepEqual(plain(line(src({ year: 2022 }))), { line: "From 2022, in Charles III's reign.", icon: "monarch-charles-iii" });
+  assert.equal(line(src({ year: 1689 })).line, "In the reign of William III and Mary II.");
+  assert.deepEqual(plain(line(src({ year: 2022 }))), { year: "2022", line: "In Charles III's reign.", icon: "monarch-charles-iii" });
   assert.equal(line(src({ year: 2021 })).icon, "monarch-elizabeth-ii");
 });
 
 test("place era: before 1066 or ancient shows the history scroll, and no reliable year shows nothing", () => {
-  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "From 1065.", icon: "history" });
-  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "Ancient site, from before 1066.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { year: "1065", line: "Before the Norman Conquest.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { year: "Before 1066", line: "Ancient site.", icon: "history" });
   assert.equal(app.placeEraHistory({ era: { year: null, reason: "r", verifiedOn: "2026-01-01" } }), null);
   assert.equal(app.placeEraHistory({}), null);
   assert.equal(app.placeEraHistory(null), null);

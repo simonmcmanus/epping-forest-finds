@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { carModel } from './carriages.js';
 import { follow, pair } from './live.js';
-import { lineOf, thin } from './ends.js';
+import { fading, thereOf } from './ends.js';
 import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE } from './constants.js';
 import { rise } from './rails.js';
@@ -36,15 +36,11 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     }
   }
   const kinds = {};
-  /* they fade out with the line, where it leaves the land */
-  const PLACE = '(modelMatrix*instanceMatrix*vec4(transformed,1.)).xz';
   const dark = new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  thin(dark, W, PLACE);
   for (const kind of Object.keys(cars)) {
     const model = carModel(...kind.split('-').map((v) => v === 'true'), aniso);
-    for (const m of model.children) for (const q of [].concat(m.material)) thin(q, W, PLACE);
-    const line = fleet.flatMap((f) => f.cars.filter((c) => c.kind === kind).map(() => lineOf(W, f.r)));
-    for (const m of model.children) m.geometry.setAttribute('line', new T.InstancedBufferAttribute(new Float32Array(line), 1));
+    /* each carriage fades as it crosses the edge of the land (ends.js). Its shadow has the same shape, and fades with it */
+    const there = fading(cars[kind], model.children.map((m) => m.geometry), [dark, ...model.children.flatMap((m) => m.material)]);
     const parts = model.children.map((m) => new T.InstancedMesh(m.geometry, m.material, cars[kind]));
     const shade = new T.InstancedMesh(model.children[0].geometry, dark, cars[kind]);
     shade.renderOrder = 2;
@@ -52,7 +48,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       m.frustumCulled = m.visible = false;
       scene.add(m);
     }
-    kinds[kind] = { parts, shade };
+    kinds[kind] = { parts, shade, there };
     await turn();
   }
   const each = Object.values(kinds);
@@ -185,8 +181,10 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         const c = f.cars[k];
         const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
         let z = grown(k) * stands(over(f.r, d));
-        /* past the edge of a town by itself, where it has faded out with its line, it is away */
-        if (f.span && (d < f.span[0] - (CAR.S * big) / 2 || d > f.span[1] + (CAR.S * big) / 2)) z = 0;
+        /* past the edge of the land it has faded away */
+        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big);
+        kinds[c.kind].there.setX(c.slot, there);
+        if (!there) z = 0;
         c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
         any ||= c.visible;
         const q = CAR.L * CAR.K * 0.34 * big;
@@ -211,7 +209,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         shade.setMatrixAt(c.slot, lay);
       }
     }
-    for (const { parts, shade } of each) {
+    for (const { parts, shade, there } of each) {
+      there.needsUpdate = true;
       for (const m of parts) {
         m.visible = any;
         m.instanceMatrix.needsUpdate = true;

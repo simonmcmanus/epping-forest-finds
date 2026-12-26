@@ -3,9 +3,11 @@ name: Weekly Epping Forest Ledger
 # Runs entirely on GitHub's servers -- no laptop or local device needed.
 #
 # NOTE on the cron time: GitHub Actions cron is UTC only, no DST awareness.
-# The first attempt is Saturday 04:23 UTC (04:23 GMT / 05:23 BST), during
-# the UK overnight lull and off the busy top of the hour. GitHub may delay
-# scheduled runs; no clock time guarantees unused Claude capacity.
+# GitHub has been starting these runs about six hours late, so the slots begin
+# on Friday at 18:23 and 21:23 UTC to have the edition out early on Saturday.
+# A scheduled run that starts before Saturday 00:00 UTC (GitHub on time) skips,
+# so the edition is never dated Friday. Minute 23 is off the busy top of the
+# hour. No clock time guarantees unused Claude capacity.
 #
 # NOTE on github_token: passed explicitly below to work around a currently
 # open bug in anthropics/claude-code-action where its default GitHub App
@@ -57,12 +59,14 @@ name: Weekly Epping Forest Ledger
 # "resume once notified", and the job just ended there with nothing committed
 # -- there is no "later" in a single unattended Actions run.
 #
-# Six opportunities, spaced six hours apart to outlast a five-hour usage
-# window without holding a runner open. Later slots only research if this
-# weekend has no successful Ledger job; manual dispatch always forces a run.
+# Ten slots from Friday evening to Sunday morning; the later ones are spaced six
+# hours apart to outlast a five-hour usage window without holding a runner open.
+# A slot only researches if this weekend has no successful Ledger job; manual
+# dispatch always forces a run.
 on:
   schedule:
-    - cron: "23 4,10,16,22 * * 6"
+    - cron: "23 18,21 * * 5"
+    - cron: "23 0,2,4,10,16,22 * * 6"
     - cron: "23 4,10 * * 0"
   workflow_dispatch: {}
 
@@ -1009,7 +1013,8 @@ jobs:
           cat >> "$GITHUB_STEP_SUMMARY" <<'NOTE'
           ## Ledger attempt failed
           This attempt did not finish successfully. Remaining retry windows are
-          Saturday 04:23, 10:23, 16:23, 22:23 and Sunday 04:23, 10:23 UTC.
+          Saturday 00:23, 02:23, 04:23, 10:23, 16:23, 22:23 and Sunday 04:23,
+          10:23 UTC (GitHub often starts them hours later).
           Each window checks for a successful Ledger job before starting Claude.
           Check the failed step above: usage limits need available allowance;
           expired credentials or other persistent errors need repair.

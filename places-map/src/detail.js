@@ -718,7 +718,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
       if (fine) for (const part of f.trees.children) part.visible = u.close.value > 0;
       u.bulk.value = treeSize(apart);
       /* those that are only there from close to are the last of them */
-      if (fine) f.trees.geometry.instanceCount = apart < 0.25 ? t.plan.trees.n : t.plan.trees.first;
+      if (fine) f.trees.geometry.instanceCount = apart < 0.25 ? t.plan.trees.near : t.plan.trees.first;
       const lined = from(rowGap(like.roads), rowGap(ppu));
       u.rowed.value.set(lined, rowSize(lined));
       u.giant.value.set(giant * like.crowns, huge);

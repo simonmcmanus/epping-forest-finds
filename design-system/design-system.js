@@ -405,9 +405,9 @@
   function mapWait() {
     demo("map-wait", {
       title: "Part of the way there",
-      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div></div>`,
-      classes: [".map-wait-pill", ".map-wait-bar"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
-      note: "The line is --tree on --surface-tint.",
+      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div><div class="map-wait-pill bus-note is-there">Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.</div></div>`,
+      classes: [".map-wait-pill", ".map-wait-bar", ".map-wait-pill.bus-note"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
+      note: "The line is --tree on --surface-tint. .bus-note is the same pill, without the line, while a bus on the 3D map is picked.",
     });
   }
 
@@ -910,9 +910,9 @@
     });
     demo("monarch", {
       title: "Place era badge",
-      html: frame(`<div class="tree-history place-era"><p>From 1933, in George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div>`),
-      classes: [".tree-history", ".place-era", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
-      note: "On a place card whose connection to a year is sourced, in the tree history card's badge. Before 1066 the badge gives way to the history scroll at the same size.",
+      html: frame(`<div class="tree-measurement-story place-era"><div class="tree-measurements"><dl><div class="row"><dt>From</dt><dd>1933</dd></div></dl></div><div class="tree-history"><p>In George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div></div>`),
+      classes: [".tree-measurement-story", ".place-era", ".tree-history", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
+      note: "On a place card whose connection to a year is sourced: the tree story card with one From row. Before 1066 the badge gives way to the history scroll at the same size.",
     });
   }
 

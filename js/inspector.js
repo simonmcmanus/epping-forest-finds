@@ -578,21 +578,30 @@ function treeHistoryPictureHtml(icon) {
   return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
 }
 
-// What a place's sourced era says: { line, icon } or null. Only a sourced year (or ancient: true) shows anything;
+// The story card a tree and a place share: rows of term over value on top, then the history sentence and its picture. `rowsHtml`
+// is the <dl>'s content, `history` { line, icon } or null.
+function storyCardHtml(rowsHtml, history, extraClass = "") {
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return `<div class="tree-measurement-story${extraClass}"><div class="tree-measurements"><dl>${rowsHtml}</dl></div>${historyHtml}</div>`;
+}
+
+// What a place's sourced era says: { year, line, icon } or null. Only a sourced year (or ancient: true) shows anything;
 // an era with no reliable year, or none at all, shows nothing (never a guess). The year is when the connection began.
 function placeEraHistory(place) {
   const era = place && place.era;
   if (!era || typeof era !== "object") return null;
-  if (era.ancient === true) return { line: "Ancient site, from before 1066.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  if (era.ancient === true) return { year: "Before 1066", line: "Ancient site.", icon: TREE_HISTORY_EVENT_ONLY_ICON };
   const year = Number(era.year);
   if (era.year == null || !Number.isInteger(year) || year < 1) return null;
   const reign = year < 1066 ? null : reignForYear(year); // before 1066 a place shows the history scroll
-  return reign ? { line: `From ${year}, ${reign.phrase}.`, icon: reign.icon } : { line: `From ${year}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON };
+  const line = reign ? `${reign.phrase.charAt(0).toUpperCase()}${reign.phrase.slice(1)}.` : "Before the Norman Conquest.";
+  return { year: String(year), line, icon: reign ? reign.icon : TREE_HISTORY_EVENT_ONLY_ICON };
 }
 
 function placeEraHtml(place) {
   const history = placeEraHistory(place);
-  return history ? `<div class="tree-history place-era"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return history ? storyCardHtml(`<div class="row"><dt>From</dt><dd>${escapeHtml(history.year)}</dd></div>`, history, " place-era") : "";
 }
 
 // The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
@@ -636,19 +645,17 @@ function treeMeasurementStoryHtml(rows) {
   const measurementRows = rows.filter(([, value]) => value != null && value !== "");
   if (!measurementRows.length) return "";
   const girthInfo = measurementRows.some(([name]) => name === "Girth (estimate)") ? TOWN_TREE_GIRTH_INFO : VETERAN_TREE_GIRTH_INFO;
-  const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
+  const rowsHtml = measurementRows.map(([name, value]) => {
     const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
     const shown = age
       ? `<span class="tree-age-value"><span class="tree-age-number">${escapeHtml(age[1].replace(/ years$/, ""))}</span><span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
       : escapeHtml(displayValue(value));
     const trigger = name === "Estimated age" ? treeAgeInfoButtonHtml(girthInfo) : "";
     return `<div class="row"><dt>${escapeHtml(name)}${trigger}</dt><dd>${shown}</dd></div>`;
-  }).join("")}</dl></div>`;
+  }).join("");
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
   const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
-  const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
-  return `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`;
+  return storyCardHtml(rowsHtml, history);
 }
 
 // The recorded facts under that card (who maintains the tree, sizes, preservation order), in the comments' row style.
