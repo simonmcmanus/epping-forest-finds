@@ -5471,8 +5471,8 @@ test.describe("The 3D Places map answers a tap at once", () => {
 });
 
 test.describe("A town's page when the app takes it over", () => {
-  // Looks at the panel and the bar in every frame from the first that has them whole, and writes down whatever is not as it was in that one:
-  // another word or number, a place more than a pixel away, something faded.
+  // Looks at the panel and the bar in every frame from the first that has them whole, and writes down the first time that something is not as it
+  // was in that one: another word or number, a place more than a pixel away, something faded.
   const watchThePage = () => {
     window.__placesMap3dForce = true;
     const first = {};
@@ -5509,7 +5509,7 @@ test.describe("A town's page when the app takes it over", () => {
         const el = find();
         const now = el ? look(name, el) : null;
         if (page.frames === 1) first[name] = now;
-        else if (Boolean(now) !== Boolean(first[name]) || (now && !same(first[name], now))) page.changed.push({ frame: page.frames, name, was: first[name], now });
+        else if (!page.changed.some((at) => at.name === name) && (Boolean(now) !== Boolean(first[name]) || (now && !same(first[name], now)))) page.changed.push({ name, was: first[name], now });
       }
     };
     requestAnimationFrame(each);
@@ -5517,6 +5517,8 @@ test.describe("A town's page when the app takes it over", () => {
 
   // The page as served stands for a few frames before the first of the app's own scripts comes, as on a phone.
   async function takeOver(page, path, { member = false } = {}) {
+    // With all of the motion that a reader may have: an entrance that begins again is a change too.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     // The answer that the server gave last time, which is what it gives now.
     await page.addInitScript((community) => {
       localStorage.setItem("ff-features-v1", JSON.stringify({ community, at: Date.now(), v: 2 }));
@@ -5543,11 +5545,11 @@ test.describe("A town's page when the app takes it over", () => {
     await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
     await waitForFrames(page, 20);
     const { first, changed } = await seen();
+    expect(changed).toEqual([]);
     expect(first.tabs.says).toBe("AboutNearby");
     expect(first["open tab"].says).toBe("About");
     expect(first.numbers.says).toMatch(/^[1-9][\d,]* notable trees[1-9]\d* pubs/);
     expect(first.bar.says).toBe("Explore Search Settings Feedback");
-    expect(changed).toEqual([]);
   });
 
   test("a member of the beta has Community in the bar and the Walks tab from the first frame, too @desktop", async ({ page }) => {
@@ -5567,20 +5569,20 @@ test.describe("A town's page when the app takes it over", () => {
     await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
     await waitForFrames(page, 20);
     const { first, changed } = await seen();
+    expect(changed).toEqual([]);
     expect(first.tabs.says).toBe("AboutNearby");
     expect(first["open tab"].says).toBe("Nearby");
     expect(first.title.says).toBe("Loughton");
     expect(first.rail.says).toBe("Everything");
     expect(first["first row"].says).not.toBe("");
-    expect(changed).toEqual([]);
   });
 
   test("a town's pubs are as they were served in every frame @desktop", async ({ page }) => {
     const seen = await takeOver(page, "/places/loughton/pubs/");
     await waitForFrames(page, 20);
     const { first, changed } = await seen();
+    expect(changed).toEqual([]);
     expect(first.title.says).toBe("Pubs in Loughton");
     expect(first.tabs.says).toBe("AboutNearby");
-    expect(changed).toEqual([]);
   });
 });
