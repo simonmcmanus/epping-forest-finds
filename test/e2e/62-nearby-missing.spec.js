@@ -602,7 +602,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
     await expect.poll(() => sent.length).toBe(1);
 
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await toggle(page).click();
     await page.getByRole("radio", { name: "Something else" }).check();
     await page.locator(".nearby-missing .report-textarea").fill("A second thing, an old gate post");
