@@ -335,3 +335,29 @@ test("a marker for You that is not to be seen asks for no more frames", async ()
   assert.equal(you.due, false, "where the reader is");
   assert.equal(you.stale, false, "which way the phone faces");
 });
+
+test("London comes up picture by picture in the opening, and is there whole and at once with no movement wanted", async () => {
+  const { skyline } = await engine("london.js");
+  const before = [globalThis.Image, globalThis.document];
+  let arrive;
+  globalThis.Image = class { set src(_) { arrive = () => Object.assign(this, { width: 10, height: 10 }).onload(); } };
+  globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, fillRect() {} }) }) };
+  try {
+    const london = skyline("");
+    let drawn = 0;
+    const g = new Proxy({}, { get: (_, name) => (name === "drawImage" ? () => (drawn += 1) : () => {}), set: () => true });
+    const paint = (grown) => {
+      drawn = 0;
+      london.paint(g, 200, 200, 100, { dark: false, grown });
+      return drawn;
+    };
+    assert.equal(paint(null), 0, "nothing before its picture is here");
+    arrive();
+    assert.equal(paint(0.5), 0, "nothing while the forest is still flat");
+    const half = paint(1);
+    assert.ok(half > 0 && half < paint(2.3), "the back pictures come first");
+    assert.equal(paint(null), 11);
+  } finally {
+    [globalThis.Image, globalThis.document] = before;
+  }
+});
