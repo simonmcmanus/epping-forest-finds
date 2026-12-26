@@ -427,6 +427,14 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".rest-steps li")).toHaveText(["Open it once with a decent signal or wi\u2011fi.", "Let the map download before you set off.", "Walk out of range. The map, your position and your heading keep working."]);
   });
 
+  test("the button under the tagged tree opens the app's search, which finds that tree by its number", async ({ page }) => {
+    await page.goto("/");
+    await page.locator('.stop[data-stop="tag"]').getByRole("link", { name: "Look up a tag number" }).click();
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    await page.locator("#mapSearchInput").fill("6664");
+    await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*6664/);
+  });
+
   test("Find your way links to every town and every kind of place, each tall enough for a finger on a phone", async ({ page }) => {
     await page.goto("/");
     const index = page.locator(".rest-index");

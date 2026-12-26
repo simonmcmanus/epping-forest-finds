@@ -30,7 +30,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { readCounts, formatCount, FEATURE_FILES, TREE_INDEX } = require("./count-datasets.js");
+const { readCounts, formatCount, FEATURE_FILES, TOWN_TREE_INDEX } = require("./count-datasets.js");
 const { buildInventory } = require("./report/map-inventory.js");
 const story = require("./build-home-story.js");
 
@@ -46,7 +46,7 @@ const MARKETING_SPEC = path.join(ROOT, "spec", "spec-marketing.md");
  * - `source`: the dataset path, which anchors the §4 source table row.
  */
 const FIGURES = {
-  trees: { prose: "notable trees", source: TREE_INDEX },
+  trees: { prose: "notable trees", source: TOWN_TREE_INDEX },
   paths: { prose: "paths and bridleways", source: FEATURE_FILES.paths },
   facilities: {
     prose: "car parks,\n> benches, toilets and gates",
@@ -68,15 +68,14 @@ function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
       out = out.replace(new RegExp(`(<li data-nearby="${subfilter.key}")(?: hidden)?(?=>)`), `$1${subfilter.count === 0 ? " hidden" : ""}`);
     }
   }
-  out = out.replace(/[\d,]+(?=(?:<\/strong>)? notable trees)/g, formatCount(counts.trees));
   out = out.replace(/\d[\d,]*(?=(?:<\/strong>)? veteran trees)/g, formatCount(counts.veteranTrees));
   return out;
 }
 
 function updateMarketingSpec(markdown, counts) {
   let out = markdown;
-  // Tag numbers, ages and the register belong to the veteran trees alone, so their count is quoted beside the headline.
-  out = out.replace(/\d[\d,]*(?=\s+(?:>\s+)?veteran trees(?:, forest paths| by| make up))/g, formatCount(counts.veteranTrees));
+  // Every number of veteran trees there is the size of the register, which alone has the tag numbers and ages.
+  out = out.replace(/\d[\d,]*(?=\s+(?:>\s+)?veteran trees)/g, formatCount(counts.veteranTrees));
   for (const [name, figure] of Object.entries(FIGURES)) {
     const wanted = formatCount(counts[name]);
     out = out.replace(

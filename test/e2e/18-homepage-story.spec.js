@@ -17,7 +17,7 @@ const stop = (page, name) => page.locator(`.stop[data-stop="${name}"]`);
 const TABS = { nature: "Nature", food: "Food", history: "History", woodford: "Woodford", loughton: "Loughton" };
 const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { name: TABS[name], exact: true });
 
-// A forest that records what it is asked, and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
+// A forest that records what it is asked (`lit`: which kinds, and how many places their signs count), and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
   const log = (window.__forest = { host, looks: 0, lit: [], names: [], pointed: null, walked: 0, strolled: [], streets: [], resized: 0, destroyed: false, look: null });
@@ -31,7 +31,7 @@ window.HomeForest3d = { create: async (host) => {
       const [[a, k]] = look.mix;
       return a.rail ? ["Leytonstone", "Snaresbrook", "South Woodford", "Woodford"][Math.floor(k * 3)] : null;
     },
-    light: (key, points) => log.lit.push([key, points.length]),
+    light: (key, points) => log.lit.push([key, points.reduce((all, [, , n]) => all + n, 0)]),
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i) => log.strolled.push(i),
     tag: () => null, streets: (slugs) => log.streets.push(...slugs), point: (slug) => { log.pointed = slug; },
@@ -223,7 +223,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     await expect.poll(() => tries).toBe(1);
     await scrollToStop(page, "food");
-    await expect.poll(() => lastLit(page)).toBe("eat");
+    await expect.poll(() => lastLit(page)).toBe("food");
     await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
   });
 
@@ -1072,10 +1072,13 @@ test.describe("the homepage story", () => {
   test("nature, food and history take turns on one card, and light their own on the map", async ({ page }) => {
     await withMotion(page);
     await scrollToBeat(page, "nature");
-    for (const [name, lit] of [["nature", "wild"], ["food", "eat"], ["history", "history"], ["nature", "wild"]]) {
+    for (const [name, lit] of [["nature", "wild"], ["food", "food"], ["history", "history"], ["nature", "wild"]]) {
       await expect(tab(page, name)).toHaveAttribute("aria-pressed", "true");
       await expect(stop(page, name)).toHaveCSS("opacity", "1");
       expect(await lastLit(page)).toBe(lit);
+      // The signs on the map count the same places as the card, but for the few trees on the register that have no place.
+      const said = await stop(page, name).locator(".lead strong").textContent();
+      if (name !== "nature") expect(await page.evaluate(() => window.__forest.lit.at(-1)[1]), name).toBe(Number(said.replace(/,/g, "")));
       await expect(page.locator('.stop-turns.here .turn-tabs [aria-pressed="true"]')).toHaveCount(1);
       await page.clock.runFor(name === "nature" ? 6000 : 5000);
     }
@@ -1090,7 +1093,7 @@ test.describe("the homepage story", () => {
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     await expect(stop(page, "food")).toHaveCSS("opacity", "1");
     await expect(stop(page, "nature")).toHaveCSS("opacity", "0");
-    expect(await lastLit(page)).toBe("eat");
+    expect(await lastLit(page)).toBe("food");
     await scrollToStop(page, "train");
     await scrollToBeat(page, "food");
     await page.clock.runFor(7000);

@@ -97,13 +97,16 @@ test("every quoted count already matches -- sync is a no-op on a clean tree", ()
   assert.deepStrictEqual(stale, [], `these files quote a stale count: ${stale.join(", ")}`);
 });
 
-test("the search description ties tag numbers to the veteran trees, and the count sync keeps both figures", () => {
+test("what a search or a shared link says of the page leads with the size of the veteran register, and the count sync keeps it there", () => {
   const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
   const counts = readCounts(ROOT);
-  const description = (html) => html.match(/<meta name="description" content="([^"]*)"/)[1];
-  const text = description(readHomepage());
-  assert.ok(text.includes(`${formatCount(counts.trees)} notable trees`));
-  assert.ok(text.includes(`${formatCount(counts.veteranTrees)} veteran trees by tag number`));
-  const stale = readHomepage().replaceAll(`${formatCount(counts.veteranTrees)} veteran trees`, "1 veteran trees");
-  assert.equal(description(updateHomepage(stale, counts)), text);
+  const figure = formatCount(counts.veteranTrees);
+  const head = (html) => html.slice(0, html.indexOf("</head>"));
+  const descriptions = (html) => ['name="description"', 'property="og:description"'].map((which) => new RegExp(`<meta ${which} content="([^"]*)"`).exec(head(html))[1]);
+  const html = readHomepage();
+  const texts = descriptions(html);
+  for (const text of texts) assert.ok(text.startsWith(`Explore ${figure} veteran trees`), text);
+  // and no other number of trees is anywhere in the head, structured data included
+  assert.deepEqual(new Set(head(html).match(/\d[\d,]*(?= (?:\w+ )?trees)/g)), new Set([figure]));
+  assert.deepEqual(descriptions(updateHomepage(html.replaceAll(`${figure} veteran trees`, "1 veteran trees"), counts)), texts);
 });

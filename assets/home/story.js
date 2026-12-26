@@ -49,7 +49,7 @@
   const STOPS = {
     start: { names: 1 },
     nature: { ms: 5000, light: "nature", sub: "wild" },
-    food: { ms: 5000, light: "food", sub: "eat" },
+    food: { ms: 5000, light: "food" },
     history: { ms: 5000, light: "history" },
     train: { ms: 8000, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, streets: ["wanstead", "leytonstone", "woodford"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
@@ -160,7 +160,7 @@
     campsites: "campsite", courts: "court", gyms: "gym", legends: "ghost", film_tv: "film",
     beech: "tree", hornbeam: "tree", other: "tree", under100: "tree", from100: "tree", from150: "tree", over200: "tree",
   };
-  const GROUPED = { eat: ["pubs", "restaurants", "cafes"], wild: ["trees", "ponds_streams"] };
+  const GROUPED = { wild: ["trees", "ponds_streams"] };
 
   let api = null;
   let live = false;

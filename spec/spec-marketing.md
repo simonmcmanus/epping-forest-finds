@@ -87,8 +87,10 @@ not seen there, and a screen reader still reads it.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by
-> tag number, navigate to them and see estimated ages, on an offline map.
+> Explore 24,906 veteran trees in Epping Forest on a free offline map. Find one by its
+> tag number, navigate to it and see its estimated age.
+
+It says “one”, because some of the trees on the register have no tag number.
 
 ### 3.4 Longhorn and coverage wording
 
@@ -104,7 +106,7 @@ not seen there, and a screen reader still reads it.
 
 ### 3.5 Short forms
 
-- Social/sharing line: **Find Epping Forest’s veteran trees by tag number, navigate to them and discover their estimated ages on an offline map.**
+- Social/sharing line (`og:description`): **Explore 24,906 veteran trees in Epping Forest. Find one by its tag number, navigate to it and see its estimated age, on a free map that works with no signal.**
 - Free/access line: **Free. No account needed. No signal needed.**
 
 ### 3.6 Banned phrases
@@ -131,11 +133,12 @@ sound odd said out loud on a footpath, rewrite it.
 
 ## 4. Feature counts are generated, never written
 
-The figures on the homepage and in §3.4 are real values from the current checkout:
+The figures on the homepage, in its `<head>`, and in §2 to §3.5 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 72,115 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
+| 24,906 veteran trees | `recordCount`, `data/trees/index.json`: the opening, the trees stop and both descriptions in `<head>` |
+| 72,115 notable trees | the veteran trees plus the public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js`. Only §2 quotes it: the homepage does not |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,316 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
@@ -147,7 +150,7 @@ are now stale by a wide margin, which is precisely the drift a public page
 cannot afford. (Those `spec.md` figures should be corrected separately.)
 
 Implementation: the counts are written into the committed `index.html`.
-`test/home-counts.test.js` holds the headline tree claims to
+`test/home-counts.test.js` holds the opening and both descriptions in `<head>` to
 `scripts/count-datasets.js`, and `test/home-story.test.js` holds the story's
 figures (below) to `scripts/report/map-inventory.js`, the same classifier that
 supplies the Ledger. A dataset or classification change fails the suite, and
@@ -156,7 +159,7 @@ the copy is corrected in the same change. In the browser,
 against the app's own `placeLabelFilterKey` over the loaded places.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the headline figures in `index.html`, in §3.4 and in §4 of this document,
+rewrites the veteran trees' figure in `index.html`, the figures in §2 to §4 of this document,
 hides a category without a place in “Find your way” (§5), and runs the story's
 script, all from the current data. `--check` reports drift without changing
 anything and exits non-zero.
@@ -216,12 +219,12 @@ the story, and the map does the rest by itself.
 | --- | --- | --- |
 | Hero | Headline (§3.1), sub-line (§3.2) and a “Scroll to explore” cue, over the whole forest with its towns' names. No button (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
 | Nature | Trees, ponds and streams, with a tile for each | `/nearby/nature/` |
-| Food | Places to eat and drink: restaurants, cafés, pubs and bars | `/nearby/food/` |
+| Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, Tube, rail and bus counts | `/nearby/transport/` |
-| Woodford, Loughton | Each town's pubs, cafés, restaurants, veteran trees, shops and historic places. Woodford also has two landmarks, each with its painting and a fact (below) | `/places/` and `/places/<town>/` |
-| Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks were measured | `/nearby/trees/` |
-| Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when it took root, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/trees/` |
+| Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below) | `/places/` and `/places/<town>/` |
+| Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older | `/nearby/trees/` |
+| Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
 | Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
 | Walks (Beta) | How many walks, three of them on tiles (badge, name, length), the name and length of the one that is on as a heading in its colour over its stops, and a badge for each of the others | `#signup` (join the beta) |
 | What are you here for? | A total and a tile for each filter group | `/nearby`, or the chosen group's `/nearby/<group>/` |
@@ -1344,7 +1347,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
 
 ## 6.8 Town pages (`/places/<slug>/`)
 
-**Walk pages (`/walks/<id>/`): none.** Walks are a beta feature (owner decision: all walks behind the beta flag, none in search). The build writes no walk page (`removeStaleWalkPages` in `scripts/generate-find-pages.js` deletes any an earlier build left), no walk is in the sitemap, no generated public page links to `/walks`, and the walk content is not readable without the beta. `netlify.toml` rewrites `/walks/:id` to the app shell, where the beta guard sends a non-beta visitor to Nearby; robots.txt Disallows `/walks/` and `X-Robots-Tag: noindex` covers `/walks/*`. Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js`.
+**Walk pages (`/walks/<id>/`): none.** Walks are a beta feature (owner decision: all walks behind the beta flag, none in search). One exception, which the owner asked for on 25 December 2026: the walks stop of the homepage's story (§5) shows every walk, marked “Beta”, with its name, length and stops and its way on the 3D map, and asks the reader to join the beta to walk it. It links to no walk, and what follows still holds everywhere else. The build writes no walk page (`removeStaleWalkPages` in `scripts/generate-find-pages.js` deletes any an earlier build left), no walk is in the sitemap, no generated public page links to `/walks`, and nothing more of a walk (its facts, sources and check-ins) is readable without the beta. `netlify.toml` rewrites `/walks/:id` to the app shell, where the beta guard sends a non-beta visitor to Nearby; robots.txt Disallows `/walks/` and `X-Robots-Tag: noindex` covers `/walks/*`. Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js`.
 
 **Town Nearby page (`/places/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", the tab strip with Nearby current, up to 60 places nearest the centre first (no addresses), a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks list (`/walks`) and the town walks tab (`/places/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`); a walk's own URL (`/walks/<id>`) is the same: app shell, Disallowed and noindex.
 

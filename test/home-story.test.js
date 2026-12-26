@@ -31,7 +31,12 @@ test("a hand-typed or stale figure in a stop is put back", () => {
 test("the stops quote the map's own counts", () => {
   const inventory = buildInventory(ROOT);
   const sub = Object.fromEntries(inventory.groups.flatMap((g) => g.subfilters.map((s) => [s.key, formatCount(s.count)])));
-  assert.match(text(stop("food")), new RegExp(`${sub.restaurants} restaurants ${sub.cafes} cafés ${sub.pubs} pubs and bars`));
+  // Food counts all that the page its button opens has, and so do the signs on the map.
+  const food = inventory.groups.find((g) => g.key === "food").count;
+  assert.match(text(stop("food")), new RegExp(`${formatCount(food)} places for food and drink ${sub.restaurants} restaurants ${sub.cafes} cafés ${sub.pubs} pubs and bars ${sub.shops} shops`));
+  const { cells, groups } = json("assets/home/story/grid.json");
+  const signed = Object.keys(cells).filter((key) => groups[key] === "food").flatMap((key) => cells[key].filter((_, i) => i % 2));
+  assert.equal(signed.reduce((a, b) => a + b, 0), food);
   assert.match(text(stop("history")), new RegExp(`${sub.historic} historic sites ${sub.plaques} plaques`));
   assert.match(text(stop("trees")), new RegExp(`${formatCount(readCounts(ROOT).veteranTrees)} on record`));
   assert.match(text(stop("filters")), new RegExp(`${formatCount(inventory.total)} places and features`));
@@ -44,7 +49,26 @@ test("the trees by type add up to the register, and by age to the measured trunk
   const ages = ["under 100", "100 to 149", "150 to 199", "200 or more"].map((label) => number(new RegExp(`([\\d,]+) ${label}`)));
   const sum = (list) => list.reduce((a, b) => a + b, 0);
   assert.equal(sum(kinds), readCounts(ROOT).veteranTrees);
-  assert.equal(sum(ages), number(/the ([\d,]+) trunks/));
+  assert.equal(sum(ages), number(/the girth of ([\d,]+) trunks/));
+});
+
+test("a town's card has the same six figures as the town's own page", (t) => {
+  const { generateTownHubPages } = require("../scripts/generate-find-pages.js");
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "story-"));
+  t.after(() => {
+    fs.unlinkSync(path.join(root, "data"));
+    fs.rmSync(root, { recursive: true });
+  });
+  fs.copyFileSync(path.join(ROOT, "app.html"), path.join(root, "app.html"));
+  fs.symlinkSync(path.join(ROOT, "data"), path.join(root, "data"));
+  generateTownHubPages(root);
+  for (const town of ["woodford", "loughton"]) {
+    const own = fs.readFileSync(path.join(root, "places", town, "index.html"), "utf8");
+    const figures = [...own.matchAll(/class="town-stat-count">([^<]+)<\/strong> <span class="town-stat-label">([^<]+)</g)].map(([, n, label]) => `${n} ${label}`);
+    const card = [...stop(town).matchAll(/<strong data-fig="[\w-]+">([^<]+)<\/strong><span>([^<]+)</g)].map(([, n, label]) => `${n} ${label}`);
+    assert.equal(card.length, 6, town);
+    assert.deepEqual(card.map((line) => line.replace("pubs and bars", "pubs")).sort(), figures.sort(), town);
+  }
 });
 
 test("ages are the app's own estimate, and move on only with the year they are reckoned in", () => {
