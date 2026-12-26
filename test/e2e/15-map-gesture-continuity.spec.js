@@ -84,8 +84,8 @@ test.describe("Map gesture continuity", () => {
       await fireCanvasPointers(page, [["pointerdown", 3301, -60, 0], ["pointerdown", 3302, 60, 0]]);
       if (endEarly) await page.evaluate(() => endAllZoomGestures());
       await fireCanvasPointers(page, [["pointerup", 3302, 60, 0], ["pointermove", 3301, -55, 5], ["pointermove", 3301, -45, 10]]);
-      const drift = await page.evaluate(() => ({ freePan: state.freePan, dragging: state.dragging, ring: walkingRingOpacity() }));
-      expect(drift).toEqual({ freePan: false, dragging: false, ring: 1 });
+      const drift = await page.evaluate(() => ({ freePan: state.freePan, dragging: state.dragging }));
+      expect(drift).toEqual({ freePan: false, dragging: false });
       await fireCanvasPointers(page, [["pointerup", 3301, -45, 10]]);
       const end = await page.evaluate(() => ({ selected: state.selected, pointers: state.activePointers.size }));
       expect(end).toEqual({ selected: null, pointers: 0 });

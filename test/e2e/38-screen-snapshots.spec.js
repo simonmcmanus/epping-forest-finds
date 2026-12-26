@@ -519,7 +519,7 @@ test.describe("Free-panned map snapshot", () => {
     await page.mouse.up();
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     // Pins are drawn for the area the map settled on, past the walking radius.
-    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan.png", { fullPage: false });
   });
@@ -545,7 +545,7 @@ test.describe("Free-panned map snapshot", () => {
       await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.25, { steps: 6 });
       await page.mouse.up();
       await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
-      await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+      await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
       await settle(page);
       await expect(page).toHaveScreenshot(`map-free-pan-${panel.name}.png`, { fullPage: false });
     });
@@ -633,7 +633,7 @@ test.describe("Free-panned map snapshot", () => {
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3);
     for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, 300);
     await page.waitForFunction(() => state.freePan && tiltActive() && !state.zoomChase && state.viewportAnimationTo == null);
-    await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+    await page.waitForFunction(() => state.freePan && tiltActive() && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
     // Still drawn heading-up at the driven heading, so the view is the one this test means.
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
     // The list's arrows were turned for the tilted heading-up view (updateOverviewDirectionArrows), not left north-up.

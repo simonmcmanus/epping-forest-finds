@@ -2686,7 +2686,7 @@ function updateNearbyAnchorBar() {
   const text = bar.querySelector(".nearby-anchor-bar-text");
   if (text) {
     const label = state.nearbyAnchor && state.nearbyAnchor.label;
-    text.textContent = label ? `Showing places near ${label}` : "Showing places near where you tapped";
+    text.textContent = label ? `Showing places near ${label}` : "Showing places near your chosen spot";
   }
 }
 

@@ -19,7 +19,7 @@ function setBrowseSpotFromPress(screen) {
   if (findClusterHit(screen) || userLocationHit(screen)) return false;
   if (typeof walkStartAtScreenPoint === "function" && walkStartAtScreenPoint(screen)) return false;
   const world = screenToWorld(screen.x, screen.y);
-  const pinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark"];
+  const pinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark", "water"];
   if (pinTypes.includes(findHit(screen, world).type) || pinTypes.includes(findMapLabelHit(screen)?.type)) return false;
   return focusNearbyOnMapPoint(unprojectPoint(world), world);
 }
@@ -121,13 +121,14 @@ function handleMapClick(event) {
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
 
-  // Only a location pin (or its label) opens anything. A tap on anything else (ground, a road, water, a wood) does
-  // nothing at all, as on other maps: the browse spot is set by a long press (setBrowseSpotFromPress).
+  // Only something with a place of its own opens: a pin, a waymarked trail, or a label. A tap on anything else (ground, a
+  // road, a railway) does nothing at all, as on other maps: the browse spot is set by a long press (setBrowseSpotFromPress).
   const isPinHit = ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
   // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
   const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
   if (walkOnLine) { openWalk(walkOnLine.id); return; }
-  if (!isPinHit) return "ground";
+  const fromLabel = geometryHit.type === "none" && hit.type !== "none";
+  if (!isPinHit && !["water", "environment", "path"].includes(hit.type) && !fromLabel) return "ground";
 
   state.clusterZoomed = false;
   appHaptic("select");

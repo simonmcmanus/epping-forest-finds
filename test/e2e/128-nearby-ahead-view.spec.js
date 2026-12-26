@@ -3,7 +3,7 @@
 // points, with the blue dot low on the visible map, and holds still until the reader really turns or walks.
 // js/nearby-ahead.js, alignHeadingUpNavigationViewport (js/app.js), buildNearbyIconLookup (js/renderer.js).
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, longPressCanvasPoint } = require("./helpers");
 
 // A dense part of the forest: hundreds of finds inside the default five minute walk.
 const FOREST = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -71,7 +71,6 @@ const look = (page) => page.evaluate(() => {
     }))),
     groups: markers.map((m) => m.items.length),
     names: markers.flatMap((m) => m.items.map((item) => String(item.recordNumber || item.id || item.serialNo || item.name))).sort(),
-    ring: walkingRingOpacity() * walkingRingRadiusOpacity() * walkingRingAheadOpacity(),
     scale: state.viewport.scale,
     metresAhead: (rect.height / 2) / state.viewport.scale * metresPerWorldUnit(state.userLocation.latitude),
   };
@@ -165,7 +164,6 @@ for (const beta of [30, 40, 60]) {
     expectAheadView(view);
     expect(view.pins.length).toBe(5);
     expect(view.scale / ring.scale, "the map has closed in").toBeGreaterThan(2);
-    expect(view.ring, "the walking ring is not drawn").toBe(0);
   });
 }
 
@@ -512,7 +510,7 @@ async function expectMapTurnsTo(page, heading) {
 for (const safari of [false, true]) {
   test(`two fingers resting on the map${safari ? ", with Safari's gesture events," : ""} do not stop it turning with the phone`, async ({ page }) => {
     await openAhead(page, 90, 40);
-    await page.evaluate((gestures) => {
+    await page.evaluate(async (gestures) => {
       const canvas = document.getElementById("mapCanvas");
       const box = canvas.getBoundingClientRect();
       const send = (type, id, x) => canvas.dispatchEvent(new PointerEvent(type, {
@@ -529,6 +527,8 @@ for (const safari of [false, true]) {
       send("pointermove", 42, 257);
       gesture("gesturechange", 0.975);
       gesture("gestureend", 0.975);
+      // Resting, not a two-finger tap: the hand stays on the glass a while.
+      await new Promise((resolve) => setTimeout(resolve, 600));
       send("pointerup", 41, 62);
       send("pointermove", 42, 254);
       send("pointerup", 42, 254);
@@ -566,7 +566,7 @@ test("the map still turns with the phone while the sheet is pulled right up over
   expect(errors, "every frame was drawn").toEqual([]);
 });
 
-test("tapping open ground browses that spot with its ring, and Use my location returns to the finds ahead", async ({ page }) => {
+test("a long press on open ground browses that spot, and Use my location returns to the finds ahead", async ({ page }) => {
   await openAhead(page, 90, 40);
   const ground = await page.evaluate(() => {
     const rect = bestVisibleCanvasRect();
@@ -578,11 +578,10 @@ test("tapping open ground browses that spot with its ring, and Use my location r
   });
   expect(ground, "there is open ground between the pins").not.toBeNull();
   await record(page);
-  await tapCanvasPoint(page, ground);
+  await longPressCanvasPoint(page, ground);
   await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
   await settled(page);
   expectEased(await recorded(page), "browsing away");
-  expect((await look(page)).ring, "the ring is drawn around the browsed spot").toBe(1);
   await page.getByRole("button", { name: "Use my location" }).click();
   await settled(page);
   expectAheadView(await look(page));
@@ -648,7 +647,6 @@ test("losing the compass for good eases the map out to the ring", async ({ page 
   const fit = await page.evaluate(() => { alignHeadingUpNavigationViewport({ force: true, animate: false }); return state.viewport.scale; });
   expect(Math.abs(frames.at(-1).scale / fit - 1), "the zoom rests on the ring's own fit").toBeLessThan(1e-6);
   const view = await look(page);
-  expect(view.ring, "the walking ring is drawn again").toBe(1);
   expect(Math.abs(view.scale / ring.scale - 1), "the framing Nearby has without a compass").toBeLessThan(0.03);
   expect(view.pins.length).toBeGreaterThan(5);
   expect(await page.evaluate(() => state.aheadTransition), "no change of view is left running").toBeNull();
@@ -690,7 +688,6 @@ test("with nothing ahead inside the walk, the map zooms out to the nearest find 
 test("without a compass Nearby keeps its ring view", async ({ page }) => {
   await open(page);
   const view = await look(page);
-  expect(view.ring).toBe(1);
   expect(view.pins.length).toBeGreaterThan(5);
   const box = await page.locator("#mapCanvas").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 120);
@@ -1092,7 +1089,6 @@ test.describe("at the edge of the forest", () => {
 async function expectRingView(page) {
   const view = await look(page);
   expect(await page.evaluate(() => aheadViewActive())).toBe(false);
-  expect(view.ring, "the walking ring is drawn").toBeGreaterThan(0.9);
   const middle = (view.map.top + view.map.bottom) / 2;
   expect(Math.abs(view.dot.y - middle), "the dot is back in the middle").toBeLessThan((view.map.bottom - view.map.top) * 0.12);
   await expect(page.locator("#aheadHint")).toBeHidden();

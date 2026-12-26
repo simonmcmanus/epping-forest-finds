@@ -94,12 +94,11 @@ test.describe("Free pan, staying put and the way back", () => {
     expect(after.rotation, "the map keeps the heading it was explored at").toBeCloseTo(rotationBefore, 3);
   });
 
-  test("a drag fades the ring and shows the recentre button, and using it eases back and hides it", async ({ page }) => {
+  test("a drag shows the recentre button, and using it eases back and hides it", async ({ page }) => {
     const box = await openNearby(page);
     const anchor = await userOnScreen(page);
     const button = page.getByRole("button", { name: "Recentre map" });
     await expect(button).toBeHidden();
-    expect(await page.evaluate(() => walkingRingOpacity()), "the ring is drawn on Nearby").toBe(1);
 
     await dragMap(page, box, 150, 100);
     await expect(button).toBeVisible();
@@ -112,7 +111,6 @@ test.describe("Free pan, staying put and the way back", () => {
       || size.x + size.width <= panel.x || size.x >= panel.x + panel.width;
     expect(clear, "the button does not sit under the sheet").toBe(true);
     // Only the ring's drawing fades while the map is panned away.
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
 
     await button.click();
     await expect(button).toBeHidden();
@@ -123,7 +121,6 @@ test.describe("Free pan, staying put and the way back", () => {
     expect(await page.evaluate(() => state.freePan)).toBe(false);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     expect(await page.evaluate(() => state.panReach), "the ring's own pins are back").toBeNull();
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(1);
   });
 });
 
@@ -149,7 +146,6 @@ test.describe("Free pan, heading-up snapshot", () => {
     await dragMap(page, box, -Math.round(box.width * 0.25), Math.round(box.height * 0.05));
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     await waitForPanSettled(page);
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
     // Panned away, and still drawn heading-up at the driven heading.
     expect(await page.evaluate(() => state.freePan)).toBe(true);
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
@@ -723,7 +719,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     expect(Math.hypot(at.x - want.x, at.y - want.y) / dpr, "the ground under the cursor stays under it").toBeLessThan(4);
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
     expect(await listText(page)).toEqual(list);
-    expect(await page.evaluate(() => ({ free: state.freePan, ring: walkingRingOpacity() }))).toEqual({ free: true, ring: 0 });
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     await waitForPanSettled(page, before.key);
     expect(await page.evaluate(() => panReachKey()), "the reach covers the new visible area").not.toBe(before.key);
@@ -1355,7 +1351,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await expect.poll(() => page.evaluate(() => state.clusterExpanded != null)).toBe(true);
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
-    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && state.viewportAnimationTo == null && walkingRingOpacity() === 1)).toBe(true);
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && state.viewportAnimationTo == null)).toBe(true);
   });
 });
 
@@ -1555,11 +1551,9 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
       await page.locator(panel.toggle).click();
       await expect.poll(() => page.evaluate(`(${panel.open})()`)).toBeTruthy();
       await waitForUiToSettle(page);
-      expect(await page.evaluate(() => walkingRingOpacity()), "the ring is drawn before the drag").toBe(1);
       const anchor = await userOnScreen(page);
       await dragMap(page, box, -Math.round(box.width * 0.25), 40);
       await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
-      await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
       const button = page.getByRole("button", { name: "Recentre map" });
       await expect(button).toBeVisible();
       await waitForPanSettled(page);
@@ -1595,7 +1589,6 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
       }).toBeGreaterThan(40);
       expect(await page.evaluate(() => state.freePan)).toBe(false);
       await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !markerGroupingPaused())).toBe(true);
-      await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(1);
       expect(await page.evaluate(`(${panel.open})()`), "the panel stays open").toBeTruthy();
     });
   }
@@ -2214,24 +2207,6 @@ test.describe("Free pan on a selected place", () => {
     await expect(page.getByRole("button", { name: "Back to route" })).toHaveCount(0);
   });
 
-  test("the walking ring is left alone by a pan on a selected place and by Back to Nearby after it", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    const box = await openSelectedPlace(page);
-    const ringOpacities = [];
-    await page.evaluate(() => {
-      window.__ring = [];
-      const sample = () => { window.__ring.push(walkingRingOpacity()); window.__ringFrame = requestAnimationFrame(sample); };
-      sample();
-    });
-    await dragMap(page, box, -140, -90);
-    await expect(recentre(page)).toBeVisible();
-    await page.evaluate(() => goToInitialView());
-    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
-    await waitForFrames(page, 30);
-    ringOpacities.push(...await page.evaluate(() => { cancelAnimationFrame(window.__ringFrame); return window.__ring; }));
-    expect(Math.min(...ringOpacities), "the ring never faded").toBe(1);
-  });
-
   test("a pan survives losing the compass heading: the map stays, Back to route stays and then frames the place", async ({ page, context }) => {
     const box = await openSelectedPlace(page);
     await dragMap(page, box, -140, -90);
@@ -2385,10 +2360,9 @@ test.describe("Free pan on a selected place", () => {
     // The pan began while the recentre's return was still pending: it settles that at once (the ring's fade back in
     // starts now and takes its short fade to finish, so it is read as arriving, not as already complete).
     expect(await page.evaluate(() => _markerPauseSources.has("pan")), "the pan's pin pause is already settled").toBe(false);
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity()), { message: "the ring fades back in" }).toBe(1);
     await page.evaluate(() => goToInitialView());
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity() === 1 && !markerGroupingPaused() && !_markerPauseSources.has("pan")), { message: "the ring and the pins are back on Nearby" }).toBe(true);
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && !_markerPauseSources.has("pan")), { message: "the ring and the pins are back on Nearby" }).toBe(true);
   });
 
   test.describe("on a 320px phone with large text", () => {

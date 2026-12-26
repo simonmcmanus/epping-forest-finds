@@ -707,7 +707,6 @@ globalThis.__forestFindsTest = {
   bottomEdgeRadiusFrame,
   bestVisibleCanvasRect,
   walkingRadiusCirclePoints,
-  drawWalkingRadius,
   drawWalkRoute,
   openNearestTownWhenFar,
   showFarFromForestNotice,
@@ -715,8 +714,6 @@ globalThis.__forestFindsTest = {
   walkScreenRuns,
   isUsableWalk,
   walkColourFor,
-  walkingRadiusScreenGeometry,
-  nearbyUserCone,
   selectOverview,
   showEverythingFromNearbyList,
   ensureOverviewTargetsVisible,
@@ -813,7 +810,6 @@ globalThis.__forestFindsTest = {
   isNearCanvas,
   findHit,
   focusNearbyOnMapPoint,
-  isOutsideNearestArea,
   updateNearbyAnchorBar,
   nearbyRenderOriginPoint,
   nearbyOriginTransitionActive,
@@ -836,6 +832,7 @@ globalThis.__forestFindsTest = {
   worldToScreenFlat,
   projectCanvasPoint,
   handleMapClick,
+  setBrowseSpotFromPress,
   startCameraOriginTransition,
   toggleWalkPageFilter,
   distanceFromUserToRoad,
@@ -7658,114 +7655,6 @@ test("Show everything clears the filters, saves them as Everything and returns t
   assertLacksText(app.overviewNearestHtml(), "Excluded");
 });
 
-test("a frame drawn for a visitor on the map paints the walking-radius ring on the harness canvas", () => {
-  resetData(app);
-  useMapBounds(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.userInMapArea = true;
-  // The harness requestAnimationFrame runs draw() from a timer, outside any test, so a canvas
-  // stub missing a method the ring uses crashes the whole run rather than failing one test.
-  assert.doesNotThrow(() => app.draw(), "the ring paints without needing a method the stub lacks");
-});
-
-test("walking radius marker still draws when nearest results use fallback", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.overviewFilters = ["trees"];
-  addFixtureData(app);
-  app.overviewItemsForActiveFilter();
-  assert.equal(app.state.overviewOutsideRadiusFallback, true);
-
-  let arcCount = 0;
-  const ctx = {
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc() { arcCount += 1; },
-    fill() {},
-    fillRect() {},
-    stroke() {},
-    setLineDash() {},
-    createRadialGradient() { return { addColorStop() {} }; },
-    createLinearGradient() { return { addColorStop() {} }; },
-  };
-
-  app.drawWalkingRadius(ctx);
-
-  // One arc for the dimming cutout, one for the rim highlight stroke traced inside it.
-  assert.equal(arcCount, 2);
-});
-
-test("walking radius stays at the camera focus during the cinematic location handoff", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.viewport = { scale: 1000, tx: 0, ty: 0 };
-  app.state.locationRevealAnimationActive = true;
-  app.state.viewportAnimationTo = { scale: 1200, tx: 500, ty: 400 };
-  app.state.locationRevealFocusPoint = { x: 500, y: 400 };
-
-  const arcs = [];
-  app.drawWalkingRadius({
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc(x, y, radius) { arcs.push({ x, y, radius }); },
-    fill() {},
-    stroke() {},
-    createLinearGradient() { return { addColorStop() {} }; },
-  });
-
-  assert.equal(arcs.length, 2);
-  assert.equal(arcs[0].x, 500, "the dimming cutout stays centred on the camera focus");
-  assert.equal(arcs[0].y, 400, "the dimming cutout stays centred on the camera focus");
-  assert.ok(arcs[0].radius < 100, "the handoff should not inflate the radius while moving its centre");
-});
-
-test("walking radius dimming keeps a crisp edge without a canvas blur filter", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  const drawn = { arcs: 0, fills: 0 };
-
-  const ctx = {
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc() { drawn.arcs += 1; },
-    fill() { drawn.fills += 1; },
-    stroke() {},
-    createLinearGradient() { return { addColorStop() {} }; },
-    set filter(value) { throw new Error(`walking-radius blur is not allowed: ${value}`); },
-  };
-
-  app.drawWalkingRadius(ctx);
-  assert.ok(drawn.arcs > 0 && drawn.fills > 0, "the ring and its dimming are actually drawn (so the no-blur check above covered real drawing)");
-});
-
-test("walking radius marker hides in selected-detail mode", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.selected = { type: "tree", item: { ...makePoint(app, 0.001, 0) } };
-
-  let arcCount = 0;
-  app.drawWalkingRadius({
-    save() {},
-    restore() {},
-    beginPath() {},
-    arc() { arcCount += 1; },
-    fill() {},
-    stroke() {},
-    setLineDash() {},
-  });
-
-  assert.equal(arcCount, 0);
-});
-
 test("landmark emoji falls back to useful type icons before location pointer", () => {
   assertShowsImage(app.landmarkEmoji({ category: "parking", categoryTags: ["parking"] }), "landmark-parking.png");
   assertShowsImage(app.landmarkEmoji({ category: "bench", categoryTags: ["bench"] }), "landmark-bench.png");
@@ -8238,31 +8127,6 @@ test("GPS updates leave the map where it was on the settings and report screens"
     assert.deepEqual({ ...app.state.viewport }, { scale: 1000, tx: 500, ty: 400 },
       `${type}: the map stays where it was`);
   }
-});
-
-test("walking radius marker draws on the report (feedback) screen", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.selected = { type: "report", item: null };
-
-  let arcCount = 0;
-  app.drawWalkingRadius({
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc() { arcCount += 1; },
-    fill() {},
-    fillRect() {},
-    stroke() {},
-    setLineDash() {},
-    createRadialGradient() { return { addColorStop() {} }; },
-    createLinearGradient() { return { addColorStop() {} }; },
-  });
-
-  // One arc for the dimming cutout, one for the rim highlight stroke traced inside it.
-  assert.equal(arcCount, 2);
 });
 
 test("nothing draws a route line until a destination is actually selected", () => {
@@ -19305,52 +19169,6 @@ test("the radar cone stays on the user dot while browsing another spot in 3D", (
   assert.ok(Math.abs(apex.y - drawnDot.y) < 0.001, "the cone's apex sits on the user dot");
 });
 
-// Geometry drawWalkingRadius works out before handing off to the cone, recreated here so the
-// cone can be exercised without a full canvas-filter-capable context stub.
-function nearbyRingScreenGeometry(app) {
-  app.prepareCanvasForDraw();
-  const origin = app.nearbyRenderOriginPoint();
-  const center = app.worldToScreenFlat(origin);
-  const edge = app.worldToScreenFlat({ x: origin.x + app.walkingRadiusWorldUnits(), y: origin.y });
-  return { center, radiusPx: Math.max(8, Math.hypot(edge.x - center.x, edge.y - center.y)) };
-}
-
-function coneShape(app) {
-  const { center, radiusPx } = nearbyRingScreenGeometry(app);
-  return app.nearbyUserCone(center, radiusPx, false);
-}
-
-test("the cone to the nearby circle is drawn only while browsing a spot the user stands outside of", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
-  app.state.userInMapArea = true;
-  app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6653, 0.045) });
-
-  assert.equal(coneShape(app), null, "no anchor: the You dot is the circle's own centre");
-
-  // Inside the ring the dot is already in the circle, so there is nothing for a cone to bridge.
-  const near = makePoint(app, 51.6652, 0.0452);
-  app.setNearbyAnchor(near.latitude, near.longitude, near.point);
-  app.state.nearbyOriginTransition = null;
-  assert.equal(coneShape(app), null, "no cone while the user is inside the ring");
-
-  const far = makePoint(app, 51.64, 0.02);
-  app.setNearbyAnchor(far.latitude, far.longitude, far.point);
-  app.state.nearbyOriginTransition = null;
-  const { center, radiusPx } = nearbyRingScreenGeometry(app);
-  const cone = coneShape(app);
-  assert.ok(cone && cone.length > 2, "browsing a distant spot builds the cone back to the user");
-
-  // Apex on the user, far edge on the circle: the wedge bridges exactly the gap between them.
-  const apex = cone[0];
-  const user = app.worldToScreenFlat(app.state.userLocation.point);
-  assert.ok(Math.hypot(apex.x - user.x, apex.y - user.y) < 0.001, "the wedge starts at the You dot");
-  for (const point of cone.slice(1)) {
-    const offRing = Math.abs(Math.hypot(point.x - center.x, point.y - center.y) - radiusPx);
-    assert.ok(offRing < 0.001, "and every other corner sits on the ring itself");
-  }
-});
-
 test("the way back from a browsed spot stays on screen across Nearby, Filters, Settings and Report", () => {
   // The "Use my location" control used to be part of the Nearby list's HTML, so opening any of
   // the three secondary screens -- all of which keep drawing the walking-radius circle around
@@ -19744,7 +19562,7 @@ function addTestStreet(app, longitude) {
   return road;
 }
 
-test("in the nearby view, tapping a street inside the nearest area moves the browse point instead of opening it", () => {
+test("in the nearby view, a tap on a street does nothing and a long press there moves the browse point", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
@@ -19754,13 +19572,16 @@ test("in the nearby view, tapping a street inside the nearest area moves the bro
   app.state.viewport.tx = 500 - app.state.userLocation.point.x * 2000000;
   app.state.viewport.ty = 400 - app.state.userLocation.point.y * 2000000;
 
-  tapMap(app, app.worldToScreen(app.projectLonLat(0.051, 51.65)));
+  const spot = app.worldToScreen(app.projectLonLat(0.051, 51.65));
+  tapMap(app, spot);
+  assert.equal(app.state.nearbyAnchor, null, "a tap on a street leaves the browse point alone");
+  assert.equal(app.setBrowseSpotFromPress(spot), true);
 
   assert.equal(app.state.selected, null, "a street is not a highlighted location, so it is not selected");
-  assert.ok(app.state.nearbyAnchor, "the tap moves the Nearby browse point");
+  assert.ok(app.state.nearbyAnchor, "the long press moves the Nearby browse point");
 });
 
-test("in the nearby view, tapping a street beyond the nearest area moves the nearest area there", () => {
+test("in the nearby view, a long press on a street far away browses that spot, and a tap does not", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
@@ -19772,12 +19593,13 @@ test("in the nearby view, tapping a street beyond the nearest area moves the nea
   app.state.viewport.ty = 400 - app.state.userLocation.point.y * 100000;
 
   const tapLonLat = { latitude: 51.65, longitude: 0.07 };
-  assert.equal(app.isOutsideNearestArea(tapLonLat), true, "sanity: this tap is outside the ring");
-
-  tapMap(app, app.worldToScreen(app.projectLonLat(tapLonLat.longitude, tapLonLat.latitude)));
+  const farSpot = app.worldToScreen(app.projectLonLat(tapLonLat.longitude, tapLonLat.latitude));
+  tapMap(app, farSpot);
+  assert.equal(app.state.nearbyAnchor, null, "a tap moves nothing");
+  app.setBrowseSpotFromPress(farSpot);
 
   assert.equal(app.state.selected, null, "a street out there is somewhere to browse, not navigate to");
-  assert.ok(app.state.nearbyAnchor, "the nearest area moves to the tapped spot");
+  assert.ok(app.state.nearbyAnchor, "the browse point moves to the pressed spot");
   assert.ok(Math.abs(app.state.nearbyAnchor.longitude - 0.07) < 1e-4);
 });
 
@@ -19805,7 +19627,6 @@ test("in the nearby view, tapping a location pin beyond the nearest area selects
   app.state.viewport.ty = 400 - tree.point.y * 100000;
 
   const tapLonLat = { latitude: 51.65, longitude: 0.07 };
-  assert.equal(app.isOutsideNearestArea(tapLonLat), true, "sanity: this tap is outside the ring");
   assert.equal(app.activeIconLookup().tree.has(tree), true, "the all-distances view draws the outside-radius tree");
   const treeTap = pinTapPoint(app, tree.point);
   assert.equal(app.findHit(treeTap, app.screenToWorld(treeTap.x, treeTap.y)).type, "tree", "the outside-radius location is actually drawn and tappable");
@@ -19816,7 +19637,7 @@ test("in the nearby view, tapping a location pin beyond the nearest area selects
   app.stopViewportAnimation();
 });
 
-test("far from the forest, a location beyond the nearest area opens rather than moving the browse point", () => {
+test("far from the forest, a location far away opens rather than moving the browse point", () => {
   resetData(app);
   useSmallForest(app);
   withRealFix(app, 51.508, -0.1281);
@@ -19840,7 +19661,6 @@ test("far from the forest, a location beyond the nearest area opens rather than 
   app.state.viewport.tx = 500 - tree.point.x * 100000;
   app.state.viewport.ty = 400 - tree.point.y * 100000;
 
-  assert.equal(app.isOutsideNearestArea({ latitude: 51.65, longitude: 0.07 }), true, "sanity: the tree is outside the High Beach ring");
   const treeTap = pinTapPoint(app, tree.point);
   assert.equal(app.findHit(treeTap, app.screenToWorld(treeTap.x, treeTap.y)).type, "tree", "the location is drawn and tappable");
   tapMap(app, treeTap);
@@ -19892,19 +19712,6 @@ test("tapping a location from a browsed Nearby anchor keeps the outgoing map dur
   assert.equal(app.state.nearbyOriginTransition, null,
     "selection should cancel the obsolete Nearby-origin transition");
   app.stopViewportAnimation();
-});
-
-test("the nearest area is measured from the browse anchor once one is set, not the GPS fix", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 51.65, 0.05);
-  app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
-  const far = { latitude: 51.65, longitude: 0.07 };
-  assert.equal(app.isOutsideNearestArea(far), true);
-
-  app.setNearbyAnchor(far.latitude, far.longitude, app.projectLonLat(far.longitude, far.latitude));
-
-  assert.equal(app.isOutsideNearestArea(far), false, "the ring moved, so that spot is now inside it");
-  assert.equal(app.isOutsideNearestArea({ latitude: 51.65, longitude: 0.05 }), true, "and the GPS fix is now outside");
 });
 
 test("selecting a street navigates to the point on it nearest the user", () => {
@@ -27339,7 +27146,7 @@ test("the other members of a picked group are not tappable, and the selected pla
   assert.notEqual(app.state.selected && app.state.selected.item, trees[2], "tapping where a member was does not select it");
 });
 
-test("a pin outside the group is not tappable while a group place is selected, and a tap on open ground leaves the group", () => {
+test("a pin outside the group is not tappable while a group place is selected, and a tap on open ground leaves the place open", () => {
   const { trees, outsider, key } = siblingGroupFixture();
   app.focusNearbyOnClusterGroup({ itemType: "tree", items: trees });
   app.focusOverviewItem("tree", key(trees[0]));
@@ -27347,9 +27154,9 @@ test("a pin outside the group is not tappable while a group place is selected, a
   const far = pinTapPoint(app, outsider.point);
   assert.notEqual(app.findHit(far, app.screenToWorld(far.x, far.y)).item, outsider);
   const open = { x: 40, y: 40 };
+  const selected = app.state.selected;
   tapMap(app, open);
-  assert.equal(app.state.selected, null);
-  assert.equal(app.activeIconLookup(), app.buildNearbyIconLookup(), "the map is the ordinary Nearby view again");
+  assert.equal(app.state.selected, selected);
 });
 
 // Cross-file invariant: the cow proxy refuses any centre but the app's own (netlify/functions/cows.js).

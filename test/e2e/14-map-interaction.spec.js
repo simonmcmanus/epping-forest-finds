@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, waitForViewportToSettle, waitForFrames, waitForUiToSettle, sampleEvery } = require("./helpers");
+const { setup, tapCanvasPoint, longPressCanvasPoint, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, waitForViewportToSettle, waitForFrames, waitForUiToSettle, sampleEvery } = require("./helpers");
 
 // Lands on a linked Nearby URL and waits until the app has booted AND applied the link's own
 // browse anchor, rather than trusting setup()'s overlay check: on a direct #near= load the
@@ -155,7 +155,17 @@ test.describe("Map interaction", () => {
   });
 
   test.describe("The nearest area", () => {
-    test("a tap on a street beyond the walking radius moves the nearest area instead of selecting it", async ({ page }) => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        window.beyondRadius = (lonLat) => {
+          const origin = nearbyOrigin();
+          return distanceMetres(origin.latitude, origin.longitude, lonLat.latitude, lonLat.longitude)
+            > walkingDistanceToMetres(state.walkingDistanceMinutes);
+        };
+      });
+    });
+
+    test("a tap on a street does nothing, and a long press there moves the nearest area", async ({ page }) => {
       await setup(page);
       await page.waitForFunction(() => Boolean(state.userLocation) && state.roads.length > 0);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
@@ -177,7 +187,7 @@ test.describe("Map interaction", () => {
               const clientX = rect.left + (screen.x - state.canvasInsetX) / dpr;
               const clientY = rect.top + (screen.y - state.canvasInsetY) / dpr;
               if (clientX < 20 || clientX > rect.width * 0.55 || clientY < 40 || clientY > rect.height - 30) continue;
-              if (!isOutsideNearestArea(unprojectPoint(point))) continue;
+              if (!beyondRadius(unprojectPoint(point))) continue;
               return { clientX, clientY };
             }
           }
@@ -187,6 +197,8 @@ test.describe("Map interaction", () => {
       expect(target, "an out-of-radius road vertex is on screen at this camera").not.toBeNull();
 
       await tapCanvasPoint(page, target, { alreadyClient: true });
+      expect(await page.evaluate(() => [state.selected, state.nearbyAnchor])).toEqual([null, null]);
+      await longPressCanvasPoint(page, target, { alreadyClient: true });
 
       const after = await page.evaluate(() => ({
         selected: state.selected,
@@ -213,7 +225,7 @@ test.describe("Map interaction", () => {
         const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
         const scale = Math.max(state.fitScale * 8, 200000);
         const lookup = buildNearbyIconLookup();
-        const candidates = state.trees.filter((t) => t.point && isOutsideNearestArea(unprojectPoint(t.point)));
+        const candidates = state.trees.filter((t) => t.point && beyondRadius(unprojectPoint(t.point)));
         for (const tree of candidates.slice(0, 40)) {
           state.viewport = { scale, tx: els.canvas.width / 2 - tree.point.x * scale, ty: els.canvas.height / 2 - tree.point.y * scale };
           lookup.tree.add(tree);
@@ -222,7 +234,7 @@ test.describe("Map interaction", () => {
           if (single && single.items.length === 1) {
             const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
             const hit = findHit(point, screenToWorld(point.x, point.y));
-            if (!findClusterHit(point) && hit?.type === "tree" && hit.item === tree && !isPanReachPin(hit)) {
+            if (!findClusterHit(point) && hit?.type === "tree" && hit.item === tree ) {
               requestDraw();
               return { point, name: tree.name ?? null, key: tree.id ?? tree.key ?? null };
             }
@@ -250,7 +262,7 @@ test.describe("Map interaction", () => {
       await expect(page.locator("#inspectorType")).toHaveText(/tree/i);
     });
 
-    test("repeated taps outside the nearest area keep moving it, at a steady zoom", async ({ page }) => {
+    test("repeated long presses outside the nearest area keep moving it, at a steady zoom", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await waitForViewportToSettle(page);
@@ -280,7 +292,7 @@ test.describe("Map interaction", () => {
 
       let previousAnchor = before.anchor;
       for (const spot of spots) {
-        await page.mouse.click(spot.x, spot.y);
+        await page.mouse.click(spot.x, spot.y, { delay: 600 });
         await waitForUiToSettle(page);
         const after = await framing();
         expect(after.selected, "the Nearby view is never left").toBeNull();
@@ -599,64 +611,6 @@ test.describe("Map interaction", () => {
     test("a /nearby?filters=false link shows every category, ignoring the reader's saved filters", async ({ page }) => {
       await setup(page, "/nearby?filters=false");
       await expect.poll(() => page.evaluate(() => state.overviewFilters.includes("pubs") && state.overviewFilters.includes("national_rail"))).toBe(true);
-    });
-  });
-
-  test.describe("The cone from you to the nearby circle", () => {
-    // Browsing a spot puts the walking-radius circle somewhere the user is not standing. The
-    // cone is what ties the two together on screen, so the relationship between "where I am"
-    // and "what this circle is around" is readable at a glance instead of being two unrelated
-    // markers -- and it has to bridge exactly the gap, apex on the dot, far edge on the ring.
-    test("it bridges the You dot and the ring while browsing a distant spot", async ({ page }) => {
-      await setup(page);
-      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-
-      const shape = await page.evaluate(() => {
-        const latitude = state.userLocation.latitude - 0.005;
-        const longitude = state.userLocation.longitude - 0.012;
-        setNearbyAnchor(latitude, longitude, projectLonLat(longitude, latitude));
-        state.nearbyOriginTransition = null;
-        stopViewportAnimation();
-        prepareCanvasForDraw();
-
-        const origin = nearbyRenderOriginPoint();
-        const center = worldToScreenFlat(origin);
-        const edge = worldToScreenFlat({ x: origin.x + walkingRadiusWorldUnits(), y: origin.y });
-        const radiusPx = Math.hypot(edge.x - center.x, edge.y - center.y);
-        const cone = nearbyUserCone(center, radiusPx, false);
-        if (!cone) return null;
-        const user = worldToScreenFlat(state.userLocation.point);
-        return {
-          apexOffUser: Math.hypot(cone[0].x - user.x, cone[0].y - user.y),
-          maxRingError: Math.max(...cone.slice(1).map((p) => Math.abs(Math.hypot(p.x - center.x, p.y - center.y) - radiusPx))),
-          corners: cone.length,
-        };
-      });
-
-      expect(shape, "a cone should be drawn while the user stands outside the ring").not.toBeNull();
-      expect(shape.corners).toBeGreaterThan(2);
-      expect(shape.apexOffUser, "the cone starts at the You dot").toBeLessThan(0.5);
-      expect(shape.maxRingError, "and opens out onto the ring itself").toBeLessThan(0.5);
-    });
-
-    test("it is not drawn once the user is standing inside the ring", async ({ page }) => {
-      await setup(page);
-      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-
-      const cone = await page.evaluate(() => {
-        const latitude = state.userLocation.latitude + 0.0002;
-        const longitude = state.userLocation.longitude + 0.0002;
-        setNearbyAnchor(latitude, longitude, projectLonLat(longitude, latitude));
-        state.nearbyOriginTransition = null;
-        stopViewportAnimation();
-        prepareCanvasForDraw();
-        const origin = nearbyRenderOriginPoint();
-        const center = worldToScreenFlat(origin);
-        const edge = worldToScreenFlat({ x: origin.x + walkingRadiusWorldUnits(), y: origin.y });
-        return nearbyUserCone(center, Math.hypot(edge.x - center.x, edge.y - center.y), false);
-      });
-
-      expect(cone, "the You dot is already inside the circle, saying it more directly").toBeNull();
     });
   });
 

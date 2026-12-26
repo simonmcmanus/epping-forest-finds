@@ -41,7 +41,7 @@ test.describe("Settled map render", () => {
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3, { steps: 6 });
     await page.mouse.up();
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
-    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
+    await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null);
   });
 
   test("the resting map is identical whichever side the hidden You label last sat on", async ({ page }) => {

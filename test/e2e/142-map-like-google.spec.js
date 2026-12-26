@@ -205,7 +205,7 @@ const tapSteps = (x, y, id = 1) => [["pointerdown", id, x, y], ["pointerup", id,
 const emptySpot = (page) => page.evaluate(() => {
   const box = els.canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio;
-  const pins = ["tree", "town-tree", "addedtree", "cow", "landmark"];
+  const pins = ["tree", "town-tree", "addedtree", "cow", "landmark", "water", "environment", "path"];
   for (let y = 80; y < box.height * 0.45; y += 17) {
     for (let x = 60; x < box.width - 60; x += 17) {
       const at = { x: x * ratio, y: y * ratio };
