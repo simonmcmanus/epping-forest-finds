@@ -16,7 +16,7 @@
   const plain = () => {
     html.classList.remove("js", "story-3d", "story-js");
     history.scrollRestoration = "auto";
-    $$(".turn-tabs, .knob, .pilot, .play").forEach((el) => el.remove());
+    $$(".turn-tabs, .knob, .pilot, .play, .next-tree").forEach((el) => el.remove());
   };
   addEventListener("error", plain);
   const back = $(".story-back");
@@ -716,20 +716,49 @@
   const treeCard = $(".stop-card", stopOf("trees"));
   const veterans = $$(".veterans li", treeCard);
   const VETERANS = veterans.map(({ dataset: { at, tag, kind } }) => ({ at: at.split(",").map(Number), tag, kind }));
+  /* Where nothing moves by itself the reader goes from one to the next with a button on the panel, and from the last to the first */
+  const nextTree = Object.assign(document.createElement("button"), { type: "button", className: "next-tree", title: "Next tree" });
+  nextTree.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 7.5 15 12l-4.5 4.5"/></svg>';
+  nextTree.addEventListener("click", () => {
+    const beat = beats.find(({ card }) => card === treeCard);
+    if (beat !== beats[step]) return goFirst(beat, () => nextTree.click());
+    const n = (telling() + 1) % veterans.length;
+    const from = view(step, done);
+    /* a kind that is shown over the whole forest is put away */
+    if (sub) {
+      sub = null;
+      beat.picked = false;
+      words();
+      signs();
+      signal();
+    }
+    /* the movement goes on from this one, if it is started again */
+    done = STOPS.trees.look.veterans[n][0];
+    [spent, late] = [done * time(STOPS.trees, beat.el), 0];
+    [left, leant, flown] = [from, 0, !grown || calm.matches ? 1 : 0];
+    wake();
+    say([...veterans[n].children].map((el) => el.textContent).join(". "));
+  });
   /* which one that is: from half way there until half way to the next */
   function telling() {
     const { veterans: rests } = STOPS.trees.look;
     return Math.max(0, rests.findLastIndex(([from], i) => !i || done > (rests[i - 1][1] + from) / 2));
   }
   let met = "";
-  function introduce() {
+  /* `moved`: the page may have. Nothing else takes the card out of sight, so only then is it looked for */
+  function introduce(moved) {
     const here = live && now() === STOPS.trees;
     const n = here ? telling() : 0;
+    const still = live && (calm.matches || stopped);
     /* a kind that the reader has picked is all that is marked then */
-    const key = [live, n, here && sub].join();
+    const key = [live, n, here && sub, still].join();
     /* what has been told last stays for as long as any of it is to be seen */
-    if (met === key || (met && live && !here && onScreen(veterans[0]))) return;
+    if (met === key || (met && live && !here && (!moved || onScreen(veterans[0])))) return;
     met = key;
+    treeCard.classList.toggle("is-still", still);
+    const which = `${n + 1} of ${veterans.length}`;
+    $("span", nextTree).textContent = which;
+    nextTree.setAttribute("aria-label", `Next tree, ${which}`);
     veterans.forEach((el, i) => el.classList.toggle("here", i === n));
     const { kind, age } = veterans[n].dataset;
     $$("[data-sub]", treeCard).forEach((el) => el.classList.toggle("its", live && !(here && sub) && [kind, age].includes(el.dataset.sub)));
@@ -777,22 +806,34 @@
     const [h, m] = [Math.floor(mins / 60), Math.round(mins % 60)];
     return `${far} · ${mins < 1 ? "< 1 min" : mins < 60 ? `${Math.round(mins)} min` : m ? `${h}h ${m}min` : `${h}h`}`;
   }
-  let huntedAt = "";
-  function hunt(u) {
-    const word = "cows".slice(0, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
-    const known = u >= HUNT.known;
+  /* what the search finds, which stays the same until the herds or the ways to them change. A screen reader has it at the end of the card's own sentence */
+  const herdSaid = put("span");
+  $(".visually-hidden", cowCard).append(herdSaid);
+  let result = null;
+  function finds() {
+    const way = api?.way?.() || null;
+    if (result && result.way === way && result.cows === cows) return result;
     /* a herd that is shown on another field than its own is as far as the map says only on the map, and with no answer of the collars it is their pasture that is found */
-    const way = known ? api?.way?.() : null;
     const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : cows.length ? "Last reported near here" : "Grazing in the forest";
     const name = way?.own && !way.seen ? "The longhorns’ pasture" : "English longhorns";
-    const key = [word, known && far + name, u >= HUNT.found].join();
-    if (huntedAt === key) return;
-    huntedAt = key;
+    const [off, takes] = way?.own ? onFoot(way.metres).split(" · ") : [];
+    herdSaid.textContent = way?.own ? ` ${way.seen ? "They are" : "Their pasture is"} ${off} from ${way.from}, ${takes} on foot.` : "";
+    return (result = { way, cows, far, name });
+  }
+  let hunted = {};
+  function hunt(u) {
+    const typed = Math.min(4, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
+    const [known, there] = [u >= HUNT.known, u >= HUNT.found];
+    const found = finds();
+    if (hunted.typed === typed && hunted.known === known && hunted.there === there && (!known || hunted.found === found)) return;
+    hunted = { typed, known, there, found };
+    const word = "cows".slice(0, typed);
+    const { far, name } = found;
     $(".typed", cowCard).textContent = word || "Search the forest";
     $(".ask", cowCard).classList.toggle("some", !!word);
     if (known) [$(".find strong", cowCard).textContent, $(".far", cowCard).textContent] = [name, far];
     cowCard.classList.add("is-driven");
-    for (const [name, on] of [["asked", !!word], ["known", known], ["found", u >= HUNT.found]]) cowCard.classList.toggle(name, on);
+    for (const [name, on] of [["asked", !!word], ["known", known], ["found", there]]) cowCard.classList.toggle(name, on);
   }
   const wantWays = () => want("cow-routes.json", (list) => {
     api?.ways?.(list);
@@ -919,7 +960,7 @@
     /* The page was going on by itself: before half of the way it goes back to the card that was being read, and after that it comes to the next and
        stays there. On the way back already it goes no further back */
     if (stopped && bound?.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2) {
-      goTo(bound.i - 1, null, true);
+      goTo(bound.was, null, true);
       if (bound) bound.back = true;
     }
     beat.picked = false;
@@ -1088,11 +1129,12 @@
     const ms = last && Math.min(time - last, 250);
     frame = last = 0;
     if (!inView || story.classList.contains("is-leaving")) return;
-    if (stirred) {
+    const moved = stirred;
+    if (moved) {
       reach();
       clean();
     }
-    const stood = !stirred && stands();
+    const stood = !moved && stands();
     stirred = false;
     const on = live && grown && play(ms);
     const only = stood && stands() && !stirred;
@@ -1103,7 +1145,7 @@
     }
     if (only) return;
     caption();
-    introduce();
+    introduce(moved);
     steer();
   }
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
@@ -1195,6 +1237,10 @@
   /* with the forest's room made, stops that share a beat are on one card, with a tab for each */
   function deal() {
     back.append(exhibits);
+    const list = $(".veterans", treeCard);
+    const panel = piece("div", "veterans-on");
+    list.replaceWith(panel);
+    panel.append(list, nextTree);
     for (const beat of beats.filter(({ stops }) => stops.length > 1)) {
       beat.tabs = beat.stops.map(({ dataset }, i) => {
         const tab = document.createElement("button");
@@ -1503,25 +1549,26 @@
   const HELD_PACE = 700;
   let setOut = 0;
   /* where the page is when the card of a stage waits in view. One with little room waits higher up than its beat begins, and one that is
-     taller than the screen has its head in view first. Stops with a screen each (data-each) are one below the other */
+     taller than the screen has its head in view first. Stops with a screen each (data-each) are one below the other, but a card taller than the screen has
+     no second one: both of its towns begin at its head */
   function placeOf({ beat: { el, card, stops }, n }) {
     if (el === steps[0]) return 0;
     const air = stacked || beats.at(-1).el === el ? 0 : parseFloat(getComputedStyle(el).paddingTop);
     const room = back.clientHeight - card.offsetHeight - asked - 16;
-    const on = "each" in el.dataset ? (n * el.offsetHeight) / stops.length : 0;
+    const on = "each" in el.dataset && !el.matches(".is-tall") ? (n * el.offsetHeight) / stops.length : 0;
     return Math.min(Math.ceil(el.getBoundingClientRect().top + scrollY + on + Math.max(0, air - Math.max(room, 8))), html.scrollHeight - innerHeight);
   }
   const scrollOn = (to) => scrollTo({ top: to, behavior: calm.matches ? "instant" : "smooth" });
   const shares = ({ el, stops }) => stops.length > 1 && !("each" in el.dataset);
   /* which of them the page is at */
   const stageOn = () => stages.findIndex(({ beat, n }) => beat === beats[step] && (n === beat.on || many(beat) === 1));
-  /* `auto`: the journey goes on by itself, which moves no focus and is not announced */
+  /* `auto`: the journey goes on by itself, which moves no focus and is not announced. `was`: the stage that it set out from, which among the walks may be any of them */
   function goTo(i, then, auto = false) {
     /* on the way down to the walks they go on with the first that has not been told yet */
     if (stages[i].beat === walkBeat && beats[step] !== walkBeat && i > stageOn() && !then && heard.has(stages[i].n) && fresh() >= 0) i += fresh() - stages[i].n;
     const { beat, n } = stages[i];
     off = true;
-    bound = { i, then, auto, top: placeOf(stages[i]), from: bound?.from || beats[step].el, pace: bound?.pace || 0 };
+    bound = { i, then, auto, was: bound?.was ?? stageOn(), top: placeOf(stages[i]), from: bound?.from || beats[step].el, pace: bound?.pace || 0 };
     setOut = performance.now();
     if ((shares(beat) || beat === walkBeat) && beat.on !== n) turnTo(beat, n);
     glide(bound, scrollY, setOut);
@@ -1558,10 +1605,14 @@
     glide(bound, scrollY, performance.now());
   }
   /* The buttons go by stage, as the arrow keys do. One that is pressed as the page has just set out by itself means where it is going */
-  const towards = () => (bound ? bound.i - Number(bound.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2) : stageOn());
+  function towards(by) {
+    if (!bound) return stageOn() + by;
+    const early = bound.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2;
+    return early ? (by > 0 ? bound.i : bound.was - 1) : bound.i + by;
+  }
   function byStage(by) {
     if (!bound) reach();
-    const to = towards() + by;
+    const to = towards(by);
     if (stages[to]) goTo(to);
   }
   /* What is pressed on a card that is still coming up is for its own stop, and not for the map of the one before: the page goes there, and `then` it counts */
@@ -1607,7 +1658,7 @@
      left to the browser */
   function onFrom(by, arrow) {
     const last = stages.length - 1;
-    if (bound) return { to: Math.min(last, Math.max(0, towards() + by)) };
+    if (bound) return { to: Math.min(last, Math.max(0, towards(by))) };
     reach();
     const i = stageOn();
     const past = scrollY - placeOf(stages[i]);
@@ -1668,12 +1719,10 @@
     const name = id ? `#${id}` : "";
     if (name !== location.hash) history.replaceState(history.state, "", name || location.pathname + location.search);
   }
-  /* a card taller than the screen has no second screen: both of its towns begin at its head */
-  const headOf = (stage) => placeOf(stage.beat === journey && tall() ? { ...stage, n: 0 } : stage);
   function land(el) {
     const i = stageOf(el);
     if (i < 0) el.scrollIntoView({ behavior: "instant" });
-    else scrollTo({ top: headOf(stages[i]), behavior: "instant" });
+    else scrollTo({ top: placeOf(stages[i]), behavior: "instant" });
     landed = { el, i, top: scrollY };
   }
   /* cards that are still finding their height do not move the page off it */
@@ -1731,6 +1780,10 @@
   let strip = null;
   const answered = (is) => { try { localStorage.setItem(WHERE_KEY, is); } catch { /* it is asked again next time */ } };
   const opening = () => live && grown && !step && !bound && !document.getElementById("cookieConsentBanner");
+  /* the size of the screen that had no room for it: it is not put up there again, but on another it may be, as once a phone has been turned */
+  let cramped = "";
+  let questioned = false;
+  const screenIs = () => `${back.clientWidth}x${back.clientHeight}`;
   /* It has its room as the banner has. `spare` is what is free under the cue as it is. Where that would leave no room for the cue and Play it goes */
   function makeRoom() {
     if (!strip) return;
@@ -1742,7 +1795,9 @@
       else html.style.removeProperty("--consent-space");
       settle();
     }
-    if (story.classList.contains("no-cue")) clearAway();
+    if (!story.classList.contains("no-cue")) return;
+    cramped = screenIs();
+    clearAway();
   }
   function putUp(el, spare = 0) {
     clearAway();
@@ -1767,7 +1822,7 @@
     clearAway();
   }
   function ask() {
-    if (!asks || strip || !opening()) return;
+    if (!asks || strip || cramped === screenIs() || !opening()) return;
     const el = document.createElement("div");
     el.className = "where";
     el.setAttribute("role", "group");
@@ -1777,13 +1832,17 @@
     const answer = (is) => {
       answered(is);
       setsOff();
+      say("");
     };
     no.addEventListener("click", () => answer("declined"));
     yes.addEventListener("click", () => {
       answer("granted");
-      locate(true);
+      locate();
     });
     putUp(el);
+    /* where it has its room it is said, once */
+    if (strip && !questioned) say($("p", el).textContent);
+    questioned ||= !!strip;
   }
   const milesOff = (metres) => {
     const miles = metres / 1609.344;
@@ -1803,7 +1862,7 @@
     setTimeout(() => { if (strip?.el === el) clearAway(); }, FAR_MS);
   }
   /* one place is enough. Refused, failed or slow, nothing is said */
-  function locate(pressed = false) {
+  function locate() {
     navigator.geolocation.getCurrentPosition(({ coords: { longitude: lon, latitude: lat, accuracy } }) => {
       if (!live || accuracy > ROUGH) return;
       const metres = api.far({ lon, lat });
@@ -1811,7 +1870,7 @@
       you = { lon, lat };
       api.resize();
       wake();
-      if (pressed) say("You are on the map.");
+      say("You are on the map.");
     }, ({ code }) => { if (code === 1) answered("declined"); }, { timeout: SLOW_MS, maximumAge: 60000 });
   }
   async function whereabouts() {
@@ -1855,7 +1914,9 @@
     story.classList.remove("is-live", "is-covered", "is-showing");
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
+    treeCard.classList.remove("is-still");
     cowCard.classList.remove("is-driven", "asked", "known", "found");
+    herdSaid.textContent = "";
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");
     over = lit = sub = null;
@@ -2040,7 +2101,13 @@
       const cards = new ResizeObserver(resettle);
       beats.forEach(({ card }) => cards.observe(card));
       cards.observe(foot);
-      new ResizeObserver(() => { settle(); reaim(); refit(); }).observe(back);
+      new ResizeObserver(() => {
+        settle();
+        reaim();
+        refit();
+        makeRoom();
+        ask();
+      }).observe(back);
     }
     dark.addEventListener?.("change", refit);
     /* with an own list: Chrome does not tell one that has been read since of the change */

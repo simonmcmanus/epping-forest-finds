@@ -339,7 +339,24 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .veterans strong { font: 700 1.25rem/1.15 var(--heading-font); }
 .stop-card .veterans p { grid-column: 1 / -1; margin: 0; color: inherit; font-size: .95rem; line-height: 1.35; }
 .its-tag { border: 1px solid currentColor; border-radius: var(--space-1); padding: 0 var(--space-2); font-size: .84rem; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+/* Where nothing moves by itself (is-still) a button at the head of the panel goes on to the next of them. It has its room beside the tag, so the card stays as high */
+.veterans-on { position: relative; }
+.next-tree { position: absolute; top: 0; right: var(--space-1); display: none; align-items: center; justify-content: end; gap: 0; min-width: var(--press); height: var(--press); border: 0; padding: 0 var(--space-2) 0 var(--space-4); background: none; color: var(--tree-deep); font: 700 .84rem/1 "Public Sans", system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.next-tree::before { position: absolute; inset: calc((var(--press) - var(--knob)) / 2) var(--space-1); border-radius: var(--radius-pill); background: var(--story-cell); content: ""; transition: background-color var(--motion-base); }
+.next-tree:hover::before { background: var(--story-cell-hover); }
+/* the ring of the keyboard's focus is inside the pill, clear of the words under it */
+.story .next-tree:focus-visible { outline: none; }
+.next-tree:focus-visible::before { outline: 3px solid var(--ink); outline-offset: -3px; }
+.next-tree > * { position: relative; }
+.next-tree svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 @media screen {
+  .is-still .next-tree { display: inline-flex; }
+  .is-still .veterans li { grid-template-columns: minmax(0, 1fr) auto 68px; }
+  @media (max-width: 379px) {
+    .next-tree span { display: none; }
+    .next-tree { justify-content: center; padding: 0; }
+    .is-still .veterans li { grid-template-columns: minmax(0, 1fr) auto 28px; }
+  }
   .story-3d .story:not(.is-plain) .veterans li { grid-area: 1 / 1; opacity: 0; transform: translateX(var(--space-5)); transition: opacity var(--motion-fast), transform 0s var(--motion-fast); }
   .story-3d .story:not(.is-plain) .veterans :is(.here, li:first-child:not(:has(~ .here))) { opacity: 1; transform: none; transition: opacity var(--motion-slow) var(--motion-fast), transform var(--motion-entrance) var(--ease-out) var(--motion-fast); }
   /* its kind and its age, with a frame and heavier words and not by colour alone */
@@ -357,6 +374,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 @media screen and (max-width: 639px) and (max-height: 699px), screen and (max-height: 430px) {
   .veterans { margin-top: var(--space-2); }
   .veterans li { padding: var(--space-2) var(--space-3); }
+  .next-tree { top: calc(-2 * var(--hairline)); }
   .veterans strong { font-size: 1.15rem; }
   .stop-card .veterans p { font-size: .88rem; line-height: 1.3; }
   [data-stop="trees"] .stop-card h3 { margin-block: var(--space-2) var(--space-1); }
@@ -367,6 +385,8 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .story-3d .story:not(.is-plain) [data-stop="trees"] .fine .whole { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-stop="trees"] .stop-card > .go { margin-top: var(--space-2); }
 }
+/* so that a tree's name, its tag and the button beside them are on one line */
+@media screen and (max-width: 359px) { .veterans strong { font-size: 1.06rem; } }
 
 /* ---------- the tagged tree. The record keeps its full height while it is filled in, so the card never jumps, and has a quiet bar in the
    place of each value until it comes ---------- */
@@ -511,6 +531,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .town-faces { display: grid; }
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .town-faces > * { grid-area: 1 / 1; min-width: 0; margin: 0; transition: opacity var(--motion-slow) var(--ease-in-out); }
   .story-3d.story-js .story:not(.is-plain) :is(.is-out:not(.is-both) .town-faces > :first-child, .stop:not(.is-out, .is-both) .walk-out) { opacity: 0; }
+  /* the town's heading has gone out with its figures: what the walk asks has its place, and the ring of the keyboard's focus */
+  .story-3d.story-js .story:not(.is-plain) .is-out:not(.is-both) .town-faces > :has(h2:focus-visible) + .walk-out .walk-ask strong { border-radius: var(--space-1); outline: 3px solid var(--ink); outline-offset: 2px; }
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .walk-here { display: flex; }
   .story-3d.story-js .story:not(.is-plain) .stop:not(.is-both) .walk-out .walk-ways { height: 100%; }
 }
@@ -897,7 +919,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media print {
   :root { --panel: transparent; --join-bg: none; --join-ink: var(--ink); --join-soft: var(--ink); --join-fine: var(--muted); --join-gold: var(--tree-deep); }
   body, .story { background: none; }
-  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-now, .walk-turns, .hunt, .turn-tabs, .pilot, .play, .where, .walk-here, .whose, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
+  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-now, .walk-turns, .hunt, .turn-tabs, .pilot, .play, .next-tree, .where, .walk-here, .whose, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
   /* the whole number, as the whole record is there */
   .is-driven .printed { display: inline; color: var(--ink); }
   .home-rest::before { content: none; }

@@ -189,6 +189,9 @@ function turnGlade({ geometry, userData: { story: s } }, yaw, met) {
   s.yaw = yaw;
   s.turned = met.yaw;
 }
+/* No tree of a town whose `box` is further than this from the tagged tree and from the veteran trees is in a glade of theirs (`room`), whichever side they are seen from */
+const GLADE = 8 * TAGGED.over * Math.max(TREE, 0.66);
+const hasGlade = ([l, t, r, b], places) => [[ox, oy], ...places].some(([x, y]) => x > l - GLADE && x < r + GLADE && y > t - GLADE && y < b + GLADE);
 /* Those trees that are in the way of the walk that `by` belongs to. A town's own trees are smaller than those that stand for a wood */
 export function makeWay(mesh, by) {
   const { story: s } = mesh.userData;
@@ -273,7 +276,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const way = wayTo(ways, h);
       if (way) strolls.lay(COWS, { line: way.line, colour: ROUTE[0], dusky: ROUTE[1] });
       const [lon, lat] = way?.line[0] || [];
-      sought = { h, way, start: way && { lon, lat } };
+      sought = { h, way, start: way && { lon, lat }, told: way && { from: way.from, metres: way.metres, own: way.own, seen: way.seen } };
     }
     const route = sought.way && strolls.route(COWS);
     return route ? { id: COWS, route, ...sought.way } : null;
@@ -286,6 +289,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* and the veteran trees before it, with the side that those are seen from, and which of them is told of */
   const others = veterans({ W, groups, list: host.veterans, art, night, cam, size, phone, calm, changed });
   const met = { places: others.places, yaw: 0 };
+  const glades = [];
   /* on the ground those that made way for it have no shadow, and the tagged tree has a larger one */
   const inGlade = [[ox, oy], ...others.places];
   for (const t of W.towns) t.shade = (x, y) => (!glade.value || inGlade.every(([a, b]) => Math.abs(x - a) > 3 || Math.abs(y - b) > 3) ? 1 : [1.7, 0, 1][room(x, y, true, facing, met) * 2]);
@@ -498,7 +502,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         if (!mesh) continue;
         if (!mesh.userData.story) dress(mesh, near, trod, glade, facing, met);
         const { story: s } = mesh.userData;
-        if (s.yaw !== facing || s.turned !== met.yaw) turnGlade(mesh, facing, met);
+        /* there are thousands of trees, and only those of the towns with a glade in them know its side */
+        if ((s.yaw !== facing || s.turned !== met.yaw) && (glades[t.i] ??= hasGlade(t.box, others.places))) turnGlade(mesh, facing, met);
         if (!by || s.by === by) continue;
         if (!s.open && !by.meets(t.box)) s.by = by;
         else {
@@ -665,10 +670,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       sought = null;
       if (looking) reframe();
     },
+    /* the same one for as long as neither the herds nor the ways change */
     way() {
       const herd = ways && view.herd();
-      const found = herd && hunt(herd);
-      return found && { from: found.from, metres: found.metres, own: found.own, seen: found.seen };
+      return (herd && hunt(herd) && sought.told) || null;
     },
     /* how far { lon, lat } is from this land, in metres, and 0 on it or so near that "You" stands there (`standHere`, map.js) */
     far({ lon, lat }) {

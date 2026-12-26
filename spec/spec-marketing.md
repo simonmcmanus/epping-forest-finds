@@ -339,7 +339,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Train | The camera comes to the south end of the land as the train comes in over its edge from London. Once it is there, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) burst out of the train and stand beside the line, clear of the card and the buttons, for about 3 seconds, while the train rolls on slowly. Then they fly back into it, and the camera rides with it to Woodford in one move, naming the next stop, and stands there. All of it takes 13 seconds. It is so by the clock, by scrolling and from either side. London is nowhere else on the homepage: a reader who goes on or back while it is out sees it sink away in 0.35 s, and nothing brings it up at another stop, in the opening or for a tap. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train just in with London beside it |
 | Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and on the card the figures give way to it. Its line waits at each stop and tree as on the walks card, and the town stays until the map has told it and 2.5 seconds more |
-| Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them |
+| Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
 | Longhorns | “cows” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
 | Walks | The three walks, one after another, each until the map has told it and 2.5 seconds more, and then the journey goes on. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop and tree for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3 (`paced` in `walk-lines.js`), and 1.8 at a stop with nothing told, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
@@ -367,7 +367,7 @@ card whole in view, or, where the card is taller than the screen, before its foo
 has been seen, with the words of the tab that is on. After a scroll by hand the stop has all of its time again.
 A page that is come back to, loaded anew or as the browser has kept it, waits until
 the reader does something, at the stop that the address names (below). Pause in the first half of a glide that goes by itself
-takes the page back to the card that was being read, and no further back however often
+takes the page back to the card that was being read, among the walks to the one that was on, and no further back however often
 it is pressed on the way, and after that it comes to the next and stays there. A phone turned or a window resized in the middle of a glide
 turns it to where the stage is now. These steps move no focus and are not announced,
 but the first time that one is taken the status line says: “This page moves on by
@@ -411,6 +411,13 @@ goes on and in. The place of each tree is on its panel in the page (`data-at`), 
 A reader who comes back meets them from the first. To a screen reader all three are a list, and nothing
 is announced as they take turns.
 
+Where nothing moves by itself, with reduced motion or while the movement is stopped, a small button at the
+head of the panel says which of the three is on, “1 of 3” (on a screen narrower than 380px it has only its arrow), and
+goes to the next, from the last to the first: the panel, the marks among the tiles, and the camera with the
+tag. It is called “Next tree, 1 of 3”, is 44px to press, takes no room of its own, so that the card stays as high, and the status line then
+says that tree's panel. A kind that was picked is put away by it. With Play the journey goes on
+from the tree that is on.
+
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
 sets out. It ends where the land does, but the narrow gap between two towns, where
 Connaught Water lies, counts as land. The line slows down at each stop: the numbered pin comes up, the stop's
@@ -446,7 +453,9 @@ near here”. With no answer from the collars it is “The longhorns’ pasture�
 found. With no collar in any pasture on this land the forest has cows of its own.
 
 On small and low screens the photograph gives way to the search as that begins, and
-the card stays as high. The search is `aria-hidden`, and is not there without the 3D or on paper.
+the card stays as high. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+finds is once in the card's visually hidden sentence too, as soon as it is known: “They are 1.9km from Loughton
+station, 23 min on foot.”, or “Their pasture is …” where no collar has said that they are there. It is not announced.
 
 **The journey from Woodford to Loughton.** The view of Woodford has the station
 with the waiting train, the statue and the church in it. After 2.5 seconds the
@@ -463,7 +472,12 @@ comes from below at Loughton. The line under Woodford's tab fills over the whole
 wait, and the one under Loughton's as the train rides. Pause holds the train:
 with the landmark that is on, or on its way. While it is paused a tab goes to its town
 at once. Another train that is ahead of it on its track turns back. A card
-taller than the screen has no second screen, and goes by the clock and the tabs.
+taller than the screen has no second screen, and goes by the clock, the tabs, the
+buttons and the keys. Each of its towns begins at the head of the card (`placeOf()`), however the
+reader comes to it: with a button or a key, by itself, from below or by the address.
+
+Once the walk has taken the place of Loughton's figures, the ring of a keyboard's focus that is
+at the town's heading is on what the walk asks, as on the walks card.
 
 The names and facts are in the card's own markup as a list, so that they are
 there without JavaScript, without the 3D and with reduced motion, as two rows
@@ -665,8 +679,9 @@ every 45 seconds, without cookies or the page's address. The code is the app's o
 it, and while the story is on the screen, the page is not hidden and what moves is not
 stopped; never with reduced motion, data saving or a connection that the browser calls
 slower than 4g; and in an automated browser only where a test sets `__ffLiveTrainsOn`.
-Where no answer comes the made-up trains run on, and nothing is said. While the reader is
-on the journey with the train the story has the trains to itself (`cast.js`): the one that
+Where no answer comes the made-up trains run on, and nothing is said. From the stop before the
+train's, whose look is already in the mix as the page leans that way, until the journey has gone on
+from Loughton, the story has the trains to itself (`cast.js`): the one that
 is followed is always a made-up one, which reaches Woodford and Loughton, and the real
 ones are back once the camera has left them. The privacy page says that the request is made.
 
@@ -687,8 +702,9 @@ others.
 ### Accessibility and motion in the story
 
 Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
-line speaks only after the reader presses something, and once to say that the page
-moves on by itself; what goes by itself is not announced. A walk that the reader goes to is announced by its name. The
+line speaks only after the reader presses something, and once each to say that the page
+moves on by itself, to put the question where the reader is, and to say “You are on the map.” as their
+mark comes, with a press or without; nothing else that goes by itself is announced. A walk that the reader goes to is announced by its name. The
 tabs of a shared card are buttons with `aria-pressed` in a named group. The stops that are not on, and the lists of the walks
 that are not, are only out of sight: a screen reader reads all of them, as
 on the plain page, and keyboard focus that moves into one of them turns the card
@@ -721,7 +737,8 @@ nobody is asked twice; no script of the app's is loaded for it.
 | `declined`, or blocked in the browser | Nothing |
 
 The card makes room as the cookie banner does (`--consent-space`), so it covers neither
-the cue nor Play, and where a low screen has not the room for all of them it is not shown. It is
+the cue nor Play, and where a low screen has not the room for all of them it is not shown. It is then
+put up again only once the screen has another size, as when a phone is turned, or on the next visit. It is
 only in the opening, and never with no 3D (so not with data saving) or no location in the browser.
 On the land “You” stands wherever the camera goes. On the cows' stop the story has its own
 “You” at Loughton station, and the reader's makes way for it: there is only ever one. Further
