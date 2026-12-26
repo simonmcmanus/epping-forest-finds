@@ -3,11 +3,12 @@ import Foundation
 /// Builds the widget's content. `AroundYou.model(...)` is the whole public entry point.
 public enum AroundYou {
     // Matching the app.
-    /// A visit is within 10 m (js/visit-log.js VISIT_RADIUS_METRES); also how near a tree must be to verify it.
+    /// The widget checks in within 10 m, for places and trees alike; also how near a tree must be to verify it. This is the
+    /// app's tree visit rule (js/visit-log.js VISIT_RADIUS_METRES). The app's history is looser for places; the widget is not.
     static let visitRadius = 10.0
-    /// A check-in still holds until this far away (VISIT_LEAVE_METRES).
+    /// A check-in still holds until this far away (the app's tree value, VISIT_LEAVE_METRES).
     static let leaveRadius = 30.0
-    /// A fix less accurate than this checks nothing in (VISIT_MAX_ACCURACY_METRES).
+    /// A fix less accurate than this checks nothing in (the app's tree value, VISIT_MAX_ACCURACY_METRES).
     static let maxAccuracy = 25.0
 
     // The widget's own.

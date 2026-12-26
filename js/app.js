@@ -7872,8 +7872,8 @@ function discardCompassHeadingFromWorseSource() {
   requestDraw();
 }
 
-// Visit history (js/visit-log.js, spec/spec.md "Visit history"): a passive, local-only count of the places this phone has been
-// within about 10 metres of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
+// Visit history (js/visit-log.js, spec/spec.md "Visit history"): a passive, local-only count of the places and veteran trees
+// this phone has been at or close to. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
 // permission, sends nothing, and touches no points, coins, badges, walks or community state. Events are not places to revisit.
 const visitTracker = createVisitTracker();
 // The visit-log key of what is open: a place or a veteran tree; "" for anything else.
@@ -7886,7 +7886,7 @@ function visitKeyForSelected(selected) {
 function recordVisitsForFix(coords) {
   if (!hasRealLocation() || !coords || nativeAppHidden()) return;
   const recorded = [];
-  if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)) }));
+  if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)), kind: "place" }));
   if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
   if (recorded.length) refreshVisitLogLine();
 }
