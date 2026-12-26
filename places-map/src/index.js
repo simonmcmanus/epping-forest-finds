@@ -184,8 +184,21 @@ export async function create(host) {
     run();
   };
 
+  /* the reader is here: a touch or a key anywhere on the page, or the page is back from the background */
+  const back = () => {
+    if (dead || !map || document.visibilityState === 'hidden') return;
+    touched();
+  };
+  const signs = [
+    [window, 'pointerdown'],
+    [window, 'keydown'],
+    [document, 'visibilitychange'],
+  ];
+  for (const [on, type] of signs) on.addEventListener(type, back, { capture: true, passive: true });
+
   function destroy() {
     dead = true;
+    for (const [on, type] of signs) on.removeEventListener(type, back, { capture: true });
     clearTimeout(slimming);
     rest();
     canvas.removeEventListener('webglcontextlost', lost);
@@ -211,6 +224,7 @@ export async function create(host) {
   /* a move, or a picture, that begins in the frame it is asked for */
   const at = (what) => (options) => {
     measure();
+    map.touch();
     const done = map[what](options);
     now();
     return done;
@@ -310,6 +324,7 @@ export async function create(host) {
     resize() {
       const { w, h } = box;
       measure();
+      map.touch();
       map.resized(w !== box.w || h !== box.h);
       now();
     },

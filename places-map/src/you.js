@@ -113,6 +113,8 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
   let at = null,
     on = [0, 0],
     went = false,
+    /* where the last move that counted took it */
+    counted = [0, 0],
     near = [],
     near0 = null,
     made = null,
@@ -213,6 +215,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     /* stand here, on this piece of land (or on the open ground, `depth` lower); null takes the marker away */
     place(spot, group, depth) {
       if (!spot) {
+        went ||= !!at;
         at = null;
         return;
       }
@@ -220,7 +223,11 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       /* the app itself glides from one fix to the next, and the map goes with it: so does this, in the same frame. Far off, it comes there anew */
       fresh ||= !at || !root.visible || Math.hypot(spot[0] - on[0], spot[1] - on[1]) > STEPS;
       at = on = spot;
-      went = true;
+      /* a fix that wobbles by less than a pixel on the screen is no move, until those add up to one */
+      if (fresh || ground !== group || Math.hypot(spot[0] - counted[0], spot[1] - counted[1]) * shape.px >= 1) {
+        went = true;
+        counted = spot;
+      }
       ground = group;
       floor = -depth;
       group.add(root);
@@ -228,6 +235,10 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     /* it is still on its way somewhere, or turning */
     get lively() {
       return busy;
+    },
+    /* it has moved since it was last drawn */
+    get due() {
+      return went;
     },
     /* the app knows something that is not to be seen yet: another way that the phone faces */
     get stale() {

@@ -5700,3 +5700,45 @@ test.describe("A reader among the pins of a raised town", () => {
     await expect.poll(seen).toEqual({ word: 0, round: 255 });
   });
 });
+
+test.describe("The 3D Places map left alone", () => {
+  const AT = { latitude: 51.6462, longitude: 0.0531, accuracy: 5 };
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: AT });
+  const frames = (page) => page.evaluate(() => placesMap3d.map.state.frames);
+  const trains = (page) => page.evaluate(() => placesMap3d.map.state.carriages);
+  // Three seconds with a position a second, each a metre from the one before it: how many pictures were drawn.
+  async function wobble(page, context) {
+    const before = await frames(page);
+    for (let i = 0; i < 3; i += 1) {
+      await context.setGeolocation({ ...AT, latitude: AT.latitude + (i % 2 ? 0 : 0.000009) });
+      for (let k = 0; k < 20; k += 1) await page.clock.fastForward(50);
+    }
+    return (await frames(page)) - before;
+  }
+
+  test("is drawn no more after two minutes, with its trains where they stopped, until it is touched", async ({ page, context }) => {
+    await openMoving(page, "/places/loughton/");
+    await second(page);
+    expect(await wobble(page, context), "while it is awake").toBeGreaterThan(40);
+    await page.clock.fastForward(121000);
+    await second(page);
+    const stopped = await trains(page);
+    expect(await wobble(page, context), "left alone").toBeLessThan(6);
+    expect(await trains(page)).toEqual(stopped);
+    // Thirty metres on is a move that can be seen: "You" goes there, and nothing else stirs.
+    const you = () => page.evaluate(() => placesMap3d.map.you().foot);
+    const [was, drawn] = [await you(), await frames(page)];
+    await context.setGeolocation({ ...AT, latitude: AT.latitude + 0.0003 });
+    for (let i = 0; i < 60; i += 1) await page.clock.fastForward(50);
+    expect(await you()).not.toEqual(was);
+    expect(await frames(page)).toBeGreaterThan(drawn);
+    expect(await trains(page)).toEqual(stopped);
+    await page.keyboard.press("Shift");
+    await page.clock.fastForward(17);
+    const woken = await trains(page);
+    const moved = () => Math.max(...woken.map((at, i) => Math.hypot(at[0] - stopped[i][0], at[1] - stopped[i][1])));
+    expect(moved(), "no train jumps as it wakes").toBeLessThan(2);
+    expect(await wobble(page, context), "woken").toBeGreaterThan(40);
+    expect(await trains(page)).not.toEqual(stopped);
+  });
+});

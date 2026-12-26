@@ -37,6 +37,10 @@ const TREE = [11, 15, 40];
 const COW_TALL = 2.35;
 /* ms between frames: 0 is every one the display has. At rest half are enough */
 const REST = 33;
+/* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
+   seconds, and nothing is drawn */
+const AWAKE = 120000;
+const DOZE = 0.5;
 /* with no more than this many pixels of it showing, it stands still */
 const STRIP = 40;
 /* how long the app's map is up before the memory that only the 3D view needs goes back */
@@ -174,6 +178,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* how long nothing has moved but the cows, the trains and the wind, in ms */
   let rested = 0;
+  /* when the reader was last here, and how much life the scenery has: 1, or 0 once it is asleep */
+  let lastSeen = performance.now();
+  let life = 1;
+  const rouse = () => (lastSeen = performance.now());
+  const asleep = () => performance.now() - lastSeen > AWAKE;
+  /* the clock of the waves, which stands still while the scenery sleeps */
+  let beat = 0;
   const changed = () => {
     rested = 0;
     wake();
@@ -1220,6 +1231,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* The reader has gone out of the town whose place is open, or has come back into it: the others come up round it, or go, and it settles, while
      the camera draws out to all of the way, or in */
   function widen(wide) {
+    rouse();
     const [was1, high] = [visit, high0()];
     if (wide && alone === 1) hush = 1;
     stage(wide ? null : was1.town);
@@ -1710,7 +1722,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* how narrow the railway was as its shadow was last drawn */
   let cast = 0;
   /* the railway and the trains */
-  function running(dt) {
+  function running(dt, living) {
     const { rails, fleet } = kit;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
@@ -1720,7 +1732,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (links.position.y !== down) land.stale = true;
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
-    if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
+    if (!calm() && !(growth && growth.t < OPENING.trains[0])) fleet.drive(living);
     const slim = slimOf(ppu);
     fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, stature.train(ppu, far, framed));
     rails.narrow(slim, stature.mapped(ppu, far, framed));
@@ -1743,7 +1755,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* how much of a town's own things is there over the app's map, or on the way to it: going as another town's come */
   const present = (t) => (dive.on ? (t.here || 0) * dive.remains : 0);
   const toward = (v, goal, dt) => (calm() || !fade ? goal : clamp(v + Math.sign(goal - v) * (dt / FADE), Math.min(v, goal), Math.max(v, goal)));
-  function graze(dt, k) {
+  function graze(dt, living, k) {
     let done = false;
     for (const h of W.herds) {
       h.there = toward(h.there, h.going ? 0 : 1, dt);
@@ -1757,7 +1769,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(h.shade, on);
       if (!on) continue;
       if (calm()) h.life.draw(real);
-      else h.life.step(dt, view.yaw, real);
+      else h.life.step(living, view.yaw, real);
       h.dx = (h.c[0] - h.q[0]) * e;
       h.dy = (h.c[1] - h.q[1]) * e;
       h.scale = scale;
@@ -2156,7 +2168,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function step(real) {
     const dt = real * S.speed;
     now += dt * 1000;
-    wind += dt;
+    life = clamp(life + (asleep() ? -real : real) / DOZE, 0, 1);
+    const living = dt * smooth(0, 1, life);
+    wind += living;
+    beat += living * 1000;
     stir = 0;
     if (after && !dive.on) onward();
     if (growth) grow(real);
@@ -2196,9 +2211,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     regrow(dt);
     for (const u of windy) u.value = calm() ? 0 : wind;
     if (whole) {
-      running(dt);
+      running(dt, living);
     } else opacity(over, 0);
-    graze(dt, k);
+    graze(dt, living, k);
     aim(cam, view, off);
     const { share } = land.sharp;
     const finer = (q) => {
@@ -2238,7 +2253,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
       walking();
       const here = youOn ? stands(youOn) : 1 - alone;
-      kit.you.step(dt, now, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn });
+      kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn });
     }
     render(whole);
     if (host.onMoved) {
@@ -2279,11 +2294,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      asked now and then for what it does not know of, such as a compass that has gone quiet */
   const turnedAway = () => !!visit && shown === 1 && !dive.on && otherWay(told, host.guide?.() || null);
   let asking = 0;
+  /* At rest nothing is drawn, so what the app would be asked in a frame is asked here: where "You" is by now, which way the phone
+     faces, the way there, and the theme */
+  const news = () => {
+    if (kit) walking();
+    return !!kit?.you.due || !!kit?.you.stale || turnedAway() || night.value !== (host.dark() ? 1 : 0) || W.herds.some((h) => h.there !== (h.going ? 0 : 1));
+  };
   function attendWay() {
     clearTimeout(asking);
     asking = setTimeout(() => {
-      if (turnedAway()) wake();
-      else if (told && shown && calm()) attendWay();
+      if (news()) changed();
+      else if (shown && (!life || (told && calm()))) attendWay();
     }, 250);
   }
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
@@ -2294,10 +2315,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || (!!near.at && near.come.value < 1)));
-    /* with no movement wanted, only until everything is in its place */
-    if (calm()) {
-      if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway()) return REST;
-      if (told) attendWay();
+    /* with no movement wanted, or with the scenery asleep, only until everything is in its place */
+    if (calm() || (!life && asleep())) {
+      if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway() || night.value !== (host.dark() ? 1 : 0)) return REST;
+      if (told || !life) attendWay();
       return null;
     }
     return REST;
@@ -2651,6 +2672,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const hears = Object.entries(listeners).map(([n, f]) => [
     n,
     (e) => {
+      rouse();
       f(e);
       changed();
     },
@@ -2748,7 +2770,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     get covering() {
       return shown === 1 && fade === 1 && !dive.clear;
     },
+    /* the reader is here, or something was asked of the map */
     touch() {
+      rouse();
       rested = 0;
     },
     /* something the app knows may have changed: the cows are looked at again */
