@@ -25,6 +25,12 @@ export function buildWorld() {
     let sketch;
     return { slug: t.slug, name: t.name, i, get sketch() { return (sketch ||= plans[i]()); }, poly, box: box(poly), c: t.c, reach: Math.max(...poly.map((p) => Math.hypot(p[0] - t.c[0], p[1] - t.c[1]))) };
   });
+  /* The town on the other side of each stretch of an outline, from one point to the next (`beside`), or -1 where the land ends. Two that share a
+     border have the same points along it (borders.js) */
+  const sides = new Map();
+  const side = (t, k) => [t.poly[k], t.poly[(k + 1) % t.poly.length]].map(String).sort().join();
+  for (const t of towns) t.poly.forEach((_, k) => sides.set(side(t, k), [...(sides.get(side(t, k)) || []), t.i]));
+  for (const t of towns) t.beside = t.poly.map((_, k) => sides.get(side(t, k)).find((i) => i !== t.i) ?? -1);
   const stations = LAYOUT.stations.map(([n, x, y, central, t, dist]) => ({ n, p: [x, y], central: !!central, town: towns[t] || null, dist }));
   LAYOUT.towns.forEach((t, i) => (towns[i].station = stations[t.station]));
   const townOf = (p) =>

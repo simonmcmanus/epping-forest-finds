@@ -185,6 +185,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     activeIconLookup: () => ({ landmark: new Set(context.chosen) }),
     filterPinTransitionActive: () => false,
     forgetFilterPins: () => { calls.push(["forgetFilterPins"]); },
+    settleRingFades: () => { calls.push(["settleRingFades"]); },
     // As js/renderer.js: none on the 2D map while they are kept back.
     markers: [],
     mapMarkersToPaint: () => (vm.runInContext("placesMapBare()", context) ? [] : vm.runInContext("placesMapPins", context)(context.markers)),
@@ -847,6 +848,8 @@ test("the 2D map is painted without its pins for the way down into it: they come
   const paints = app.calls.filter(([name]) => name === "paint");
   assert.deepEqual(paints, [["paint", "bare"]], "one picture of it, and none of its pins in that");
   assert.equal(app.calls.findIndex(([name]) => name === "forgetFilterPins") < app.calls.findIndex(([name]) => name === "paint"), true, "filters that changed out of sight have no fade left to show");
+  const settled = app.calls.findIndex(([name]) => name === "settleRingFades");
+  assert.equal(settled >= 0 && settled < app.calls.findIndex(([name]) => name === "paint"), true, "and what shades the map round a town is as it stays");
   const pins = () => JSON.parse(JSON.stringify(app.run("placesMapLandingPins()")));
   assert.equal(pins(), null, "nothing of them while the land is still painted");
   app.map.melted = 0.6;

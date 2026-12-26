@@ -1,7 +1,7 @@
 /* The ground of one town as it is: gardens, parks, pitches, woods, car parks and every street. `ppu` is how many pixels of
    the page a map unit takes in the view it is for: from far off streets are drawn wider than they are, so that their pattern
    can be read. The same hand paints it from its own file and from the little that the whole forest has of it (sketch.js). */
-import { box, cnv, rnd, trace } from './util.js';
+import { box, cnv, grown, rnd, trace } from './util.js';
 import { PICTURE, drawn, houseGap, rowGap, rows, treeGap, treeSize, wide } from './stature.js';
 import { SLOPE } from './constants.js';
 import { rivers } from './rivers.js';
@@ -118,7 +118,8 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   };
   g.save();
   g.beginPath();
-  trace(g, t.poly);
+  /* a little over its border, which the town beside it then paints up to: no line is left between them */
+  trace(g, grown(t.poly, 0.2));
   g.clip();
   g.lineJoin = g.lineCap = 'round';
   g.fillStyle = '#c3d089';

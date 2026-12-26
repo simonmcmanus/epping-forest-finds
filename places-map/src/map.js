@@ -13,6 +13,7 @@ import { brushes, cliffPaint, ground } from './ground.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
 import { fades, leaving, mapEnds } from './ends.js';
 import { railway } from './rails.js';
+import { seams } from './seams.js';
 import { trains } from './trains.js';
 import { targetsFor } from './live.js';
 import { busfleet } from './busfleet.js';
@@ -92,6 +93,8 @@ const WHOLE = 0.5;
 const YOU_TALL = 50;
 const CLEAR = [0.06, 4];
 const REACH = [2.6, 2];
+/* the way over the whole forest is seen from no more than so many times further off than the forest by itself */
+const WIDEST = 1.6;
 /* directions, or a compass, that come once it is there, or a finger that only held the map: the view goes to where it should be in this long */
 const TURN_IN = 0.7;
 /* while the map turns with the reader, how often the ground is looked at again, in ms */
@@ -389,7 +392,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       things: (p, t) => [...things().filter((q) => Math.hypot(q.x - p[0], q.z - p[1]) < 48), ...(t ? close1.round(t, p, 4) : [])],
       facing: () => host.facing?.() ?? null,
       /* the pin of the place that is open, on the screen: a painted building has none */
-      opened: () => (visit && !visit.m && up ? pr(visit.p[0], heightOf(up), visit.p[1]) : null),
+      opened: () => (visit && !visit.m ? pr(visit.p[0], heightOf(visit.town), visit.p[1]) : null),
     });
     scene.add(you.root);
     const label = names({
@@ -423,7 +426,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       await turn(true);
       R.initTexture(t);
     }
-    kit = { lamp, beyond, blocks, rails, fleet, buses, you, label };
+    const between = seams(W, size);
+    scene.add(between.mesh);
+    kit = { lamp, beyond, between, blocks, rails, fleet, buses, you, label };
     fleet.steer(targetsFor(W, real));
     buses.steer(realBuses);
     nightWas = -1;
@@ -987,12 +992,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     return [((V.x + 1) / 2) * w, ((1 - V.y) / 2) * h];
   };
   /* where a place is on the screen, on the land as high as the town that is raised, or on its way down, stands now: the app
-     puts its pins there. Null for one behind the camera */
-  const pinned = () => up || (dive.on && !dive.clear ? townBy(dive.slug) : null);
-  function place(lon, lat) {
+     puts its pins there. `low`: beside the land, on the country round it. Null for one behind the camera */
+  const pinned = () => up || visit?.town || (dive.on && !dive.clear ? townBy(dive.slug) : null);
+  function place(lon, lat, low = false) {
     const [x, z] = xy(lon, lat);
     const t = pinned();
-    const q = pr(x, t ? heightOf(t) : 0, z);
+    const q = pr(x, (t ? heightOf(t) : 0) - (low ? DEPTH : 0), z);
     return V.z > 1 ? null : q;
   }
   /* The same for thousands of places at once, as a town's trees are. `flat`: where each [lon, lat] is on the land, [x, z, x, z ...], which
@@ -1020,13 +1025,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     };
   }
   /* How a raised town is seen, for how the app groups its pins: `key` says which view it is, `scale` how many pixels a map unit has, `lean`
-     how much of its depth the land keeps as it leans away, `nearer` how many times nearer a reader can still come, `yaw` how it is turned, `at` the land in the middle */
+     how much of its depth the land keeps as it leans away, `round` how much of the forest is there round it, `nearer` how many times nearer a reader can still come, `yaw` how it is turned, `at` the land in the middle */
   function lensOf(v, m, c, y) {
-    const { x, z, far: off0 } = under0(v);
+    const { x, z, far: off0 } = under0(v, S.lift);
     return {
       key: [v.x, v.z, v.dist, v.yaw, v.pitch, m.x, m.y].map((n) => Math.round(n * 500)).join(),
       scale: up ? ppuAt(Math.max(4, off0)) : ppuOf(v),
       lean: Math.sin(v.pitch),
+      round: 1 - alone,
       nearer: v.dist / nearest0,
       yaw: v.yaw,
       at: [x, z],
@@ -1073,6 +1079,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* the ground, or the top of the land that is raised, under a point of the screen as `v` sees it */
   const ground0 = () => (up ? S.lift : hover ? heightOf(townBy(hover)) : 0);
+  /* and how high the land rests under a view of it */
+  const high0 = () => (up ? S.lift : 0);
   function floor(x, y, v, out, m = off, high = ground0()) {
     const { w, h } = size();
     const across = ((x + m.x * v.free - w / 2) * 2 * TAN) / h;
@@ -1161,45 +1169,60 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }
     Object.assign(to, visit ? visit.view : rests);
   }
-  /* One place of the raised town that the camera has gone down to: { p, m, yaw, view, before, due }. `m` is its landmark, if it has one,
+  /* One place of the raised town that the camera has gone down to: { p, m, town, yaw, view, before, due }. `m` is its landmark, if it has one,
      `view` how it is seen, `before` where the reader was when they opened it (null for all of the town), and `due` that the landmark
-     has yet to hop */
+     has yet to hop. While the way there comes from outside the town the whole forest stands round it, and no town is `up` (`widen`) */
   let visit = null;
   /* the land in the middle of a view of the raised town, and how far off that is */
-  const under0 = (v) => {
-    const by = S.lift / Math.tan(v.pitch);
-    return { x: v.x + Math.sin(v.yaw) * by, z: v.z + Math.cos(v.yaw) * by, far: v.dist - S.lift / Math.sin(v.pitch) };
+  const under0 = (v, high = high0()) => {
+    const by = high / Math.tan(v.pitch);
+    return { x: v.x + Math.sin(v.yaw) * by, z: v.z + Math.cos(v.yaw) * by, far: v.dist - high / Math.sin(v.pitch) };
   };
-  const over0 = ({ x, z, far }, yaw, pitch) => {
-    const by = S.lift / Math.tan(pitch);
-    return { x: x - Math.sin(yaw) * by, z: z - Math.cos(yaw) * by, dist: far + S.lift / Math.sin(pitch), yaw, pitch, free: 1 };
+  const over0 = ({ x, z, far }, yaw, pitch, high = high0()) => {
+    const by = high / Math.tan(pitch);
+    return { x: x - Math.sin(yaw) * by, z: z - Math.cos(yaw) * by, dist: far + high / Math.sin(pitch), yaw, pitch, free: 1 };
   };
   /* how it is seen: with its pin, or all of its landmark, in the middle of the clear part, as near as shows its street and the houses along it */
   function spotted() {
     const { p, m, yaw } = visit;
     const [a, mid] = [area(), middle()];
     const at = (ppu) => {
-      const dist = Math.max(nearest0, S.lift / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
+      const dist = Math.max(nearest0, high0() / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
       const v = over0({ x: p[0], z: p[1], far: 0 }, yaw, leans(dist, 0));
       v.dist = dist;
       aim(probe, v, mid);
-      const foot = pr(p[0], S.lift, p[1], probe);
-      const tall = m ? foot[1] - crown(p, S.lift, m.H * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life) * TOWN_POP, probe)[1] : PIN;
+      const foot = pr(p[0], high0(), p[1], probe);
+      const tall = m ? foot[1] - crown(p, high0(), m.H * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life) * TOWN_POP, probe)[1] : PIN;
       return { v, tall };
     };
     let ppu = a.w / SPOT[phone() ? 0 : 1];
     for (let i = 0; m && i < 8 && at(ppu).tall > a.h * WHOLE; i++) ppu *= 0.85;
     const { v, tall } = at(ppu);
     /* its foot goes half of its height below the middle */
-    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + tall / 2, v, [0, 0], mid, S.lift);
+    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + tall / 2, v, [0, 0], mid, high0());
     v.x += p[0] - q[0];
     v.z += p[1] - q[1];
     return v;
   }
   /* ---------- the way there (guide.js) ---------- */
   const leader = guide();
-  /* what the app says of it for this frame (`host.guide`): { you, way, heading }, or null with no directions to give */
+  /* what the app says of it for this frame (`host.guide`): { you, way, heading, wide }, or null with no directions to give */
   let told = null;
+  /* the names of the towns are not there while the way crosses them: 1 is none of them */
+  let hush = 0;
+  /* The reader has gone out of the town whose place is open, or has come back into it: the others come up round it, or go, and it settles, while
+     the camera draws out to all of the way, or in */
+  function widen(wide) {
+    const [was1, high] = [visit, high0()];
+    if (wide && alone === 1) hush = 1;
+    stage(wide ? null : was1.town);
+    visit = Object.assign(was1, { from: null, held: false, tall: 0 });
+    leader.forget();
+    frame();
+    fly(VISIT);
+    if (flight) Object.assign(flight, { low: true, high: [high, high0()] });
+    if (!wide) land.wanted ||= all;
+  }
   /* where it turns round: the reader, or the place while they are not on this land */
   const turnsRound = () => (told?.you ? xy(...told.you) : visit.p);
   /* how high the place stands over its point on the screen, from this far: its pin, or all of its painted building */
@@ -1212,18 +1235,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* Where the camera is to be while there are directions to the place that is open: `visit.view`, and `to` until a hand has taken it */
   function lead(dt) {
     const before = told;
-    told = (visit && up && shown && !dive.on && host.guide?.()) || null;
+    told = (visit && shown && !dive.on && host.guide?.()) || null;
+    if (told && dt && !!told.wide === !!up) {
+      /* what the app says is of the other view: a move, or a hand on the map, is over first */
+      if (flight || grip.busy || staging) told = before;
+      else return widen(told.wide);
+    }
     if (!told) {
       if (before) leader.forget();
       return;
     }
+    const wide = !up;
     const here = told.you ? xy(...told.you) : null;
     const at = here || visit.p;
     const other = !!before && visit.here !== !!here;
     if (visit.from !== told.way || visit.here !== !!here) {
       /* it turns round something else from now on */
       if (visit.here !== !!here) leader.forget();
-      const way = told.way.map((q) => xy(...q));
+      /* what lies beside the land is on the country round it, lower down */
+      const way = told.way.map((q) => xy(...q)).map((q) => [...q, wide && !W.townOf(q)]);
       Object.assign(visit, { from: told.way, here: !!here, way: rounds(here ? way : ending(way)) });
     }
     const live = told.heading !== null;
@@ -1235,7 +1265,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const f = size().h / (2 * TAN);
     /* lifted, the phone leans it back as far as a hand could from this far, and laid flat it looks as nearly straight down */
     const { lean } = told;
-    const bent = (d, k) => (k === null ? leans(d + S.lift / Math.sin(LEAN), 0) : lerp(HIGH, lerp(...LOW, nearness(d + S.lift / Math.sin(LEAN))), k));
+    const bent = (d, k) => (k === null ? leans(d + high0() / Math.sin(LEAN), 0) : lerp(HIGH, lerp(...LOW, nearness(d + high0() / Math.sin(LEAN))), k));
     /* a phone that has only now said how it is held takes the view there softly */
     if (before && visit.tall && (before.lean === null) !== (lean === null)) visit.bend += bent(visit.tall, before.lean) - bent(visit.tall, lean);
     visit.bend = Math.abs(visit.bend) < 1e-4 || calm() ? 0 : visit.bend * Math.exp(-5 * dt);
@@ -1244,14 +1274,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       f,
       pitch,
       near: visit.near,
-      far: here ? Math.max(visit.near, under0(rests).far) : visit.near * REACH[1],
+      far: wide ? rests.dist * WIDEST : here ? Math.max(visit.near, under0(rests).far) : visit.near * REACH[1],
       room: { w: a.w / 2 - edge, t: a.h / 2 - edge, b: a.h / 2 - edge },
       key: `${a.x},${a.y},${a.w},${a.h}`,
     };
-    const points = visit.way.map(([x, z]) => [x - at[0], z - at[1], 4]);
+    /* seen from above that is as if it were so much nearer */
+    const by = wide ? DEPTH / Math.tan(pitch(visit.tall || visit.near)) : 0;
+    const nearer = [Math.sin(visit.yaw) * by, Math.cos(visit.yaw) * by];
+    const points = visit.way.map(([x, z, low]) => (low ? [x - at[0] + nearer[0], z - at[1] + nearer[1], 4] : [x - at[0], z - at[1], 4]));
     points.push([visit.p[0] - at[0], visit.p[1] - at[1], tallOf(visit.tall || visit.near)]);
-    if (here) points.push([0, 0, YOU_TALL]);
-    const now = leader.step(dt, { points, at, yaw: visit.yaw, live, lens, calm: calm() });
+    if (here) points.push(wide && !youOn ? [...nearer, YOU_TALL] : [0, 0, YOU_TALL]);
+    const now = leader.step(dt, { points, at, yaw: visit.yaw, live, wide, lens, calm: calm() });
     visit.tall = now.far;
     const p = pitch(now.far);
     const [right, back] = middleOf(now, f, p);
@@ -1466,10 +1499,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* Down to one place, or back up from it. That place goes straight over the screen to its middle, or from there, and never off
      to a side on the way, as it would if the land and the distance went evenly each by itself */
   function lower(from, e) {
-    const [a, b] = [under0(from), under0(to)];
+    const [h0, h1] = flight?.high || [high0(), high0()];
+    const [a, b] = [under0(from, h0), under0(to, h1)];
     const far = a.far * Math.pow(b.far / a.far, e);
     const w = b.far < a.far ? 1 - ((1 - e) * far) / a.far : (e * far) / b.far;
-    Object.assign(view, over0({ x: lerp(a.x, b.x, w), z: lerp(a.z, b.z, w), far }, view.yaw, view.pitch));
+    Object.assign(view, over0({ x: lerp(a.x, b.x, w), z: lerp(a.z, b.z, w), far }, view.yaw, view.pitch, lerp(h0, h1, e)));
   }
 
   /* ---------- the pieces that follow the camera ---------- */
@@ -1530,6 +1564,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const hub = t || up;
     up = t;
     visit = null;
+    stoodAt = null;
     upAt = now;
     going = null;
     /* it is seen from far off still, however ready its streets are */
@@ -1570,9 +1605,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       kit.lamp.focus(up.box, S.lift + 16);
       land.stale = true;
       detail(up).catch(ignore);
-      if (visit?.due && !calm()) visit.m.speed += S.markKick;
-      if (visit) visit.due = false;
     } else refine();
+    if (visit?.due && !calm()) visit.m.speed += S.markKick;
+    if (visit) visit.due = false;
     finish(true);
   }
   /* where the reader is, on whichever piece of land that is */
@@ -1590,8 +1625,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!fix) return you.place(null);
     const p = xy(fix.lon, fix.lat);
     const t = W.townOf(p);
-    /* only on or beside the land: further off it would stand in open country a long way from anything */
-    if (!t && !W.towns.some((o) => distLine(...p, o.poly, true) < 6)) return you.place(null);
+    /* only on or beside the land: further off it would stand in open country a long way from anything, unless the way from there is shown */
+    if (!t && !(visit && !up) && !W.towns.some((o) => distLine(...p, o.poly, true) < 6)) return you.place(null);
     you.place(p, t ? groups[t.i] : scene, t ? 0 : DEPTH);
     youOn = t || null;
   }
@@ -1858,6 +1893,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       turf.color.setScalar(c);
       side.color.setScalar(c);
     });
+    /* a border is shut while the land on both its sides is level (scenery.js, seams.js) */
+    const heights = groups.map((o) => o.position.y);
+    W.towns.forEach((t, i) => t.apart && heights.forEach((y, k) => (t.apart.value[k] = smooth(0.02, 0.6, Math.abs(y - heights[i])))));
+    kit?.between.lie(heights, lip.value.y);
+    hush = visit && !up ? Math.max(hush, calm() ? 1 : Math.min(1, hush + dt / CHANGE)) : up && alone < 1 ? hush : up ? 0 : Math.max(0, hush - dt / CHANGE);
     alone = calm() ? (up ? 1 : 0) : clamp(alone + ((up ? 1 : -1) * dt) / CHANGE, 0, 1);
     staging ||= alone > 0 && alone < 1;
     /* the trains elsewhere are out of sight now */
@@ -2253,7 +2293,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     scene.fog.far = view.dist + Math.max(view.dist, room) * 0.75;
     stray();
     if (grip.busy || gliding) for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
-    if (listed && listed !== hover && !up && !opening && !grip.busy && live() && settledIn()) point(townBy(listed));
+    if (listed && listed !== hover && !up && !visit && !opening && !grip.busy && live() && settledIn()) point(townBy(listed));
     if (hover && dwelt !== hover && !up && live() && now - hoverAt > DWELL) hasten(townBy((dwelt = hover)));
     attend(moving());
     if (whole) {
@@ -2269,7 +2309,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     return true;
   }
@@ -2527,6 +2567,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* a building or a cow opens as a pin does, with no wait for a second tap */
       return { now: what.kind !== 'trees', act: () => host.onOpen({ kind: what.kind, link: what.link, serial: what.serial, slug }) };
     }
+    /* a place that is open with the whole forest round it: as on the raised town, but for the buildings, which a tap is for only from near */
+    if (visit) {
+      const pin = host.pin?.(x, y);
+      if (pin) return { now: true, act: pin };
+      const m = markAt(x, y);
+      if (m && m === visit.m) return { now: true, act: () => void (!calm() && (m.speed += S.markKick)) };
+      if (close() && m && m.link !== `/places/${m.t}/`) return { now: true, act: () => host.onOpen({ kind: 'place', link: m.link, slug: m.t }) };
+      const c = close() ? cowAt(x, y) : null;
+      if (c) return { now: true, act: () => host.onOpen({ kind: 'cow', serial: c.cow.serial, slug: c.herd.town.slug }) };
+      const p = floor(x, y, view, [0, 0]);
+      const t = W.townOf(p);
+      return t ? { act: () => host.onOpen({ kind: 'ground', at: lonLat(...p), slug: t.slug }) } : null;
+    }
     const name = kit.label.townAt(x, y);
     if (name) return { now: true, act: () => choose(name, x, y) };
     if (close()) {
@@ -2571,8 +2624,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         return;
       }
       /* it answers at once, whatever the tap turns out to be: a finger grows what it is on, as a mouse does by pointing */
-      if (up || (touch && close())) one = up && host.pin?.(x, y) ? null : markAt(x, y) || cowAt(x, y);
-      if (up) return;
+      if (up || ((touch || visit) && close())) one = up && host.pin?.(x, y) ? null : markAt(x, y) || cowAt(x, y);
+      if (up || visit) return;
       const t = one ? null : townAt(x, y);
       press = t?.slug || null;
       if (t) hasten(t);
@@ -2593,10 +2646,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
-      const t = up ? null : townAt(x, y);
+      const t = up || visit ? null : townAt(x, y);
       if (!up) point(t, x, y);
       const pin = up && settledIn() && !!host.pin?.(x, y);
-      one = pin || !settledIn() || (!up && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
+      one = pin || !settledIn() || (visit && !up && !close()) || (!up && !visit && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
       const on = (pin && !visit) || t || one || (up && !visit && settledIn() && under(x, y)?.kind === 'trees');
       cursor(on ? 'pointer' : 'grab');
@@ -2795,10 +2848,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       land.wanted ||= all;
       if (shown && !dive.on) {
         const hit = x === undefined ? null : onLand(t, x, y);
+        /* back from one of its places, seen with the whole forest round it, to where the reader was in the town */
+        const from = visit?.town === t ? visit : null;
         stage(t);
         shove(t, hit ? x : undefined, y, S.trees, S.kick, true);
         frame();
-        fly(INTO);
+        if (from?.before) Object.assign(to, from.before, { dist: clamp(from.before.dist, nearest0, room) });
+        fly(from ? VISIT : INTO);
+        if (from && flight) Object.assign(flight, { low: true, high: [0, S.lift] });
         shown = fade = 1;
         hasten(t);
         return landing();
@@ -2830,13 +2887,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* Into the app's map: the raised town falls, or from the forest `slug` does. `stay`: its trees, buildings and cows
        stay on over it, small. `link` is a page being opened: its building shrinks towards its pin and goes */
     drop({ slug, link, stay = false } = {}) {
-      const t = (dive.on && townBy(dive.slug)) || up || townBy(slug);
+      const t = (dive.on && townBy(dive.slug)) || up || visit?.town || townBy(slug);
       if (!t || !shown || (slug && t.slug !== slug) || (dive.clear && dive.stay === stay)) return Promise.resolve(false);
       reset();
       glass(true);
       const mark = (link && W.marks.find((m) => m.town === t && m.link === link)) || null;
+      if (!up && !dive.on) resume = strayed && !visit ? { ...view } : null;
       visit = null;
-      if (!up && !dive.on) resume = strayed ? { ...view } : null;
       if (stay && t.base) underPins(t, true);
       if (!dive.on) dive.go({ slug: t.slug, stay, mark });
       else {
@@ -2864,7 +2921,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         Object.assign(view, v);
         eye = '';
       }
-      if (!up && !after && (!dive.on || dive.back)) return finished ? landing() : Promise.resolve(true);
+      if (!up && !visit && !after && (!dive.on || dive.back)) return finished ? landing() : Promise.resolve(true);
       if (dive.back || (dive.on && !dive.clear)) {
         glass(false);
         dive.home();
@@ -2881,7 +2938,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         stage(null, true);
         buried([x, z]);
         dive.home();
-      } else if (up) {
+      } else if (up || visit) {
         stage(null);
         frame();
         fly(BACK);
@@ -2926,16 +2983,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return landing();
     },
     /* Down to one place in the raised town, in one move from wherever the reader has got to, or along the ground from the last one. `links`:
-       its addresses, by which a landmark of the town is known. `enter` goes back to where the reader was before the first of them */
+       its addresses, by which a landmark of the town is known. `enter` goes back to where the reader was before the first of them. When the way
+       there comes from outside the town (`host.guide().wide`) the other towns come up round it on the way */
     visit({ lon, lat, links = [] }) {
-      if (!up || !shown) return Promise.resolve(false);
+      if ((!up && !visit) || !shown) return Promise.resolve(false);
       if (dive.on) return next(() => api.visit({ lon, lat, links }));
-      const m = up.marks.find((o) => links.includes(o.link)) || null;
+      const town = up || visit.town;
+      const m = town.marks.find((o) => links.includes(o.link)) || null;
       const wanders = to.dist !== rests.dist || PARTS.some((k) => to[k] !== rests[k]);
       const from = visit;
       reset();
       grip.clear();
-      visit = { p: m ? m.p : xy(lon, lat), m, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      visit = { p: m ? m.p : xy(lon, lat), m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      /* one whose way there is not as the last one's was: out of the town or into it */
+      const way = host.guide?.();
+      if (way && !!way.wide === !!up) {
+        widen(way.wide);
+        readied(m);
+        return landing();
+      }
       leader.forget();
       frame();
       const [a, b] = [under0(view), under0(to)];
@@ -3061,9 +3127,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!screen) {
         /* a move that was on its way to the old framing sets off again for this one from where it has got to */
         if (flight && Math.abs(to.dist - dist) + Math.abs(to.x - x) > 0.5) {
-          const { low } = flight;
-          fly(Math.max(INTO / 2, flight.secs - flight.t));
-          if (flight) flight.low = low;
+          const { low, high, secs, t } = flight;
+          fly(Math.max(INTO / 2, secs - t));
+          if (flight) Object.assign(flight, { low, high: high && [lerp(...high, ease(t / secs)), high[1]] });
         }
         return;
       }
@@ -3139,6 +3205,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         clear: dive.clear,
         stay: dive.stay,
         up: up?.slug || null,
+        /* a place is open with the whole forest round it */
+        wide: !!visit && !up,
         /* how much of each town is there, how high it stands, and how far apart its houses are at least: as they are painted on it from far off
            (`painted`), or as so many live ones */
         towns: W.towns.map((t) => ({ slug: t.slug, there: stands(t), y: heightOf(t), ...t.drawn })),
