@@ -40,27 +40,6 @@ async function prepare(page, theme) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
 }
 
-/** The screens reached inside the one /nearby app start, in the order they are visited. */
-const NEARBY_VIEWS = {
-  "Nearby": async (page) => { await waitForUiToSettle(page); },
-  "Filters (map setup)": async (page) => {
-    await openMapSetup(page);
-    await expect(page.locator("#onboardingOverlay")).toBeVisible();
-    await waitForUiToSettle(page);
-  },
-  "Nearby, browsing a spot (Use my location banner)": async (page) => {
-    await page.getByRole("button", { name: "Close map setup" }).click();
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await page.evaluate(() => {
-      const latitude = state.userLocation ? state.userLocation.latitude + 0.02 : 51.68;
-      const longitude = state.userLocation ? state.userLocation.longitude : 0.045;
-      setNearbyAnchor(latitude, longitude, projectLonLat(longitude, latitude));
-    });
-    await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
-    await waitForUiToSettle(page);
-  },
-};
-
 async function auditScreen(page, theme, screen) {
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
   const { failures, judged, skipped } = await auditPageContrast(page, { theme });
@@ -73,6 +52,17 @@ async function auditScreen(page, theme, screen) {
 
 /** @type {Record<string, (page: import("@playwright/test").Page) => Promise<void>>} */
 const SCREENS = {
+  "Nearby": async (page) => { await setup(page); await waitForUiToSettle(page); },
+  "Nearby, browsing a spot (Use my location banner)": async (page) => {
+    await setup(page);
+    await page.evaluate(() => {
+      const latitude = state.userLocation ? state.userLocation.latitude + 0.02 : 51.68;
+      const longitude = state.userLocation ? state.userLocation.longitude : 0.045;
+      setNearbyAnchor(latitude, longitude, projectLonLat(longitude, latitude));
+    });
+    await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
+    await waitForUiToSettle(page);
+  },
   "Place (tree) inspector": async (page) => {
     await setup(page, "/nearby#tree=" + FIXTURE_TREE.hashKey);
     await waitForUiToSettle(page);
@@ -96,20 +86,6 @@ const SCREENS = {
 test.describe("Contrast audit: every visible text on the key screens", () => {
   test.describe.configure({ mode: "parallel" });
   for (const theme of THEMES) {
-    test(`${theme}: Nearby, its Filters and a browsed spot`, async ({ page }) => {
-      await prepare(page, theme);
-      await setup(page);
-      for (const [screen, show] of Object.entries(NEARBY_VIEWS)) {
-        await test.step(`${theme}: ${screen}`, async () => {
-          await show(page);
-          await auditScreen(page, theme, screen);
-        });
-      }
-      if (theme === "light") {
-        await test.step("light: an unselected Nearby category chip's outline reads at 3:1 against the rail's band", () => expectUnselectedChipOutline(page));
-      }
-    });
-
     for (const [screen, open] of Object.entries(SCREENS)) {
       test(`${theme}: ${screen}`, async ({ page }) => {
         await prepare(page, theme);
@@ -183,6 +159,12 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
     });
   }
 
+  test("light: an unselected Nearby category chip's outline reads at 3:1 against the rail's band", async ({ page }) => {
+    await prepare(page, "light");
+    await setup(page, "/nearby");
+    await expectUnselectedChipOutline(page);
+  });
+
   test("dark: the nav bar, the category chips and the selected tab stay legible on Nearby", async ({ page }) => {
     await prepare(page, "dark");
     await setup(page);
@@ -255,6 +237,9 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       expect(worst, `selected tab ink vs fill on its worst frame (${JSON.stringify(frames.find((f) => contrastOver(f.ink, f.fill) === worst))})`).toBeGreaterThanOrEqual(4.5);
     });
     await test.step("the audit flags a nav highlight that is not under the selected tab (so it cannot vouch for text on the bar)", async () => {
+      await page.locator("#nearbyToggle").click();
+      await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
+      await waitForUiToSettle(page);
       const before = await auditPageContrast(page, { theme: "dark" });
       expect(before.failures.filter((l) => l.startsWith("nav highlight")), "aligned highlight").toEqual([]);
       await page.evaluate(() => {

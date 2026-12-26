@@ -268,23 +268,13 @@ test.describe("High-value trees on the map", () => {
     });
   });
 
-  test("never-checked and verified-once pins glow, and a never-checked one out of reach goes plain", async ({ page }) => {
-    const { keys, plain } = await openScene(page, { entries: roles });
-    await test.step("a never-checked tree and a verified-once tree glow, a confirmed tree does not", async () => {
-      await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-      const gain = await goldGain(page, keys, plain);
-      expect(gain[0], "never checked").toBeGreaterThan(GLOW_GAIN);
-      expect(gain[1], "verified once, so it needs a second check").toBeGreaterThan(GLOW_GAIN);
-      expect(gain[2], "confirmed by two people").toBeLessThan(NO_GAIN);
-    });
-    await test.step("a never-checked pin outside the walking radius is plain while a verified-once pin keeps its glow", async () => {
-      await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-      await moveWalker(page, "far");
-      await settleMapIconsAndDraw(page);
-      await expect.poll(async () => (await goldGain(page, keys, plain))[0], "never checked, now out of reach").toBeLessThan(NO_GAIN);
-      expect((await goldGain(page, keys, plain))[1], "verified once keeps its cue wherever it is").toBeGreaterThan(GLOW_GAIN);
-      expect((await goldGain(page, keys, plain))[2], "confirmed never glows").toBeLessThan(NO_GAIN);
-    });
+  test("a never-checked tree and a verified-once tree glow, a confirmed tree does not", async ({ page }) => {
+    const { picks, keys, plain } = await openScene(page, { entries: roles });
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    const gain = await goldGain(page, keys, plain);
+    expect(gain[0], "never checked").toBeGreaterThan(GLOW_GAIN);
+    expect(gain[1], "verified once, so it needs a second check").toBeGreaterThan(GLOW_GAIN);
+    expect(gain[2], "confirmed by two people").toBeLessThan(NO_GAIN);
   });
 
   test("a map group with a high-value tree in it glows too, and only once the overlay has arrived", async ({ page }) => {
@@ -1568,6 +1558,16 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card).toHaveAttribute("data-tier", "near");
     return { card, overlay };
   };
+
+  test("a never-checked pin outside the walking radius is plain while a verified-once pin keeps its glow", async ({ page }) => {
+    const { keys, plain } = await openScene(page, { entries: roles });
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+    await moveWalker(page, "far");
+    await settleMapIconsAndDraw(page);
+    await expect.poll(async () => (await goldGain(page, keys, plain))[0], "never checked, now out of reach").toBeLessThan(NO_GAIN);
+    expect((await goldGain(page, keys, plain))[1], "verified once keeps its cue wherever it is").toBeGreaterThan(GLOW_GAIN);
+    expect((await goldGain(page, keys, plain))[2], "confirmed never glows").toBeLessThan(NO_GAIN);
+  });
 
   test("with no real location a never-checked pin is plain and a verified-once pin keeps its glow", async ({ page }) => {
     const { keys, plain } = await openScene(page, { entries: roles });

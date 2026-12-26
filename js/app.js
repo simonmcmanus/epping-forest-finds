@@ -1238,6 +1238,8 @@ async function boot() {
             animate: !unseen,
             cinematic: !unseen,
             force: true,
+            // A new origin takes its own fit: a stand-in drawn a moment ago is within the zoom's settle band.
+            exact: true,
             durationMs: FIRST_LOCATION_FLY_TO_ANIMATION_MS,
           });
         }
@@ -8962,8 +8964,8 @@ function headingUpCompassSensorActive(now = performance.now()) {
 // fit (an app-driven framing, whose caller moves the camera itself), the target of a camera tween (animate) and a one-off framing
 // with the compass quiet take the fit outright. With reduced motion so do the ahead view and a changed frame (reframed: the map
 // area, or 3D on or off), but not a walk within the same frame, which would step the zoom past the hold band at once. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
-// exactly on the fit, so a forced fit afterwards finds nothing left to correct.
-function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false, reframed = false } = {}) {
+// exactly on the fit, so a forced fit afterwards finds nothing left to correct. exact: a forced fit that also leaves the settle band.
+function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false, reframed = false, exact = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
@@ -8997,7 +8999,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
     if (!force && held) return previousScale;
-    if (!glide && Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
+    if (!glide && !exact && Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
     return nextScale;
   }
 
@@ -10021,7 +10023,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   let targetScale = ahead
     ? resolveAheadTargetScale(maxScale, previousScale, { force: outright, animate: Boolean(options.animate) })
     // Easing out to the ring heads for its exact fit: no scale to hold (0), or the target becomes the drawn zoom once near it.
-    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow), reframed });
+    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow), reframed, exact: Boolean(options.exact) });
   // A browse-origin slide that started from a different zoom carries the zoom change with it, on the
   // slide's own curve, so the map zooms and pans as one move instead of snapping to the final scale and
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
@@ -11183,6 +11185,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       force: Boolean(options.force),
+      exact: Boolean(options.exact),
       stagePanThenZoom: Boolean(options.stagePanThenZoom),
       assumeInspectorOpen: true,
     });

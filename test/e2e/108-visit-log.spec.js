@@ -43,43 +43,43 @@ async function seed(page, entries, enabled) {
 test.describe("standing at a place", () => {
   test.use({ geolocation: AT_PLACE, permissions: ["geolocation"] });
 
-  test("standing at a place stamps it once per stay, and a poor fix logs nothing", async ({ page, context }) => {
+  test("standing within 10 m of a place stamps its screen, and the count rises only for a new stay", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
-    await test.step("standing within 10 m of a place stamps its screen, and the count rises only for a new stay", async () => {
-      await expect(page.locator(LINE)).toContainText("First visit here");
-      await expect(page.locator(LINE)).toContainText(NOTE);
-      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
-      expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
+    await expect(page.locator(LINE)).toContainText("First visit here");
+    await expect(page.locator(LINE)).toContainText(NOTE);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
 
-      // Leaving and straight back is the same outing.
-      await moveTo(page, context, 100);
-      await moveTo(page, context, 3);
-      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
+    // Leaving and straight back is the same outing.
+    await moveTo(page, context, 100);
+    await moveTo(page, context, 3);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
 
-      // The same leave-and-return after the 30 minute gap is a second visit (time passing is stood in for by ageing the last visit).
-      await moveTo(page, context, 100);
-      await page.evaluate(([k, p]) => {
-        const log = JSON.parse(localStorage.getItem(k));
-        log[p].lastAt -= 2 * 60 * 60 * 1000;
-        localStorage.setItem(k, JSON.stringify(log));
-      }, [LOG_KEY, PLACE_KEY]);
-      await moveTo(page, context, 3);
-      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("2");
-      await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 2.");
-      await expect(page.locator(LINE)).toContainText("Visited 2 times");
-      expect((await storedLog(page))[PLACE_KEY].count).toBe(2);
-    });
-    await test.step("a fix less accurate than 25 m logs nothing until a good one arrives", async () => {
-      await expect(page.locator(LINE)).toBeVisible();
-      await page.evaluate((k) => localStorage.removeItem(k), LOG_KEY);
-      await moveTo(page, context, 100);
-      await page.evaluate(() => { document.querySelector("[data-live-field='visit-log']").hidden = true; });
-      await moveTo(page, context, 3, 60);
-      await expect(page.locator(LINE)).toBeHidden();
-      expect(await storedLog(page)).toEqual({});
-      await moveTo(page, context, 3, 12);
-      await expect(page.locator(LINE)).toContainText("First visit here");
-    });
+    // The same leave-and-return after the 30 minute gap is a second visit (time passing is stood in for by ageing the last visit).
+    await moveTo(page, context, 100);
+    await page.evaluate(([k, p]) => {
+      const log = JSON.parse(localStorage.getItem(k));
+      log[p].lastAt -= 2 * 60 * 60 * 1000;
+      localStorage.setItem(k, JSON.stringify(log));
+    }, [LOG_KEY, PLACE_KEY]);
+    await moveTo(page, context, 3);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("2");
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 2.");
+    await expect(page.locator(LINE)).toContainText("Visited 2 times");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(2);
+  });
+
+  test("a fix less accurate than 25 m logs nothing until a good one arrives", async ({ page, context }) => {
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(LINE)).toBeVisible();
+    await page.evaluate((k) => localStorage.removeItem(k), LOG_KEY);
+    await moveTo(page, context, 100);
+    await page.evaluate(() => { document.querySelector("[data-live-field='visit-log']").hidden = true; });
+    await moveTo(page, context, 3, 60);
+    await expect(page.locator(LINE)).toBeHidden();
+    expect(await storedLog(page)).toEqual({});
+    await moveTo(page, context, 3, 12);
+    await expect(page.locator(LINE)).toContainText("First visit here");
   });
 
   // The select tick is navigator.vibrate(6); it is recorded from before the visit so a call at any time is seen.
