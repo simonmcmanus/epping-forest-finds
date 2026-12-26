@@ -4,16 +4,18 @@
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
 import * as T from 'three';
 import SIZES from 'places-map:pictures';
-import { DEPTH, GW, GH, PAD, YAW, CAR } from './constants.js';
+import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
+import { adjust } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { country, HAZE, lands, lights, nowhere, pasture, standing, building } from './scenery.js';
+import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle } from './scenery.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
+import { decksOn } from './bridges.js';
 import { seams } from './seams.js';
 import { GONE } from './pace.js';
 import { trains } from './trains.js';
@@ -190,8 +192,12 @@ const ignore = () => {};
 /* what was being painted is no longer what is in view */
 const STALE = new Error('Seen from somewhere else now');
 
-export function start({ host, R, canvas, over, art, size, turn, wake }) {
+export function start({ host, R, canvas, over, art, size, turn, wake, adjusted = new Map() }) {
   const W = buildWorld();
+  /* nor does a house or a tree of a town stand on a road's bridge over the line, or just before it (bridges.js) */
+  for (const t of W.towns) (t.under ||= []).push(...decksOn(t.poly));
+  /* the owner's own sizes and places for the buildings (buildings.js) */
+  adjust(W, adjusted);
   const g = over.getContext('2d');
   /* asked many times a frame, so the reader's setting is only looked up a few times a second */
   let quiet = false;
@@ -1436,7 +1442,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* with a mouse there is room for a building to rise and grow when it is pointed at */
   const edges = (still = always()) => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
-    ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
+    ...W.marks.map((m) => [m.stand[0], still ? m.H * m.scale * S.hoverPop : S.hoverLift + m.H * m.scale * S.hoverOne, m.stand[1]]),
   ];
   /* the painted buildings of a town where they stand raised: the corners of each, at their full size */
   const buildings = (t, yaw) => {
@@ -1447,7 +1453,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* not the pubs and churches that come up once it stands: the view of a town is the same with them or without (locals.js) */
     return t.marks.filter((m) => !m.local).flatMap((m) => {
       const by = big * (m.small ?? 1);
-      return [-0.4, 0.4].map((k) => [m.p[0] + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, m.p[1] + z * m.H * by]);
+      /* as they are without the owner's adjustments (buildings.js), or its still picture would no longer lie under the town */
+      const [px, py] = m.unmoved || m.p;
+      return [-0.4, 0.4].map((k) => [px + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, py + z * m.H * by]);
     });
   };
   /* one town where it stands raised, down to the foot of its land, with its buildings */
@@ -1537,7 +1545,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       v.dist = dist;
       aim(probe, v, mid);
       const foot = pr(p[0], high0(), p[1], probe);
-      const tall = m ? foot[1] - crown(p, high0(), m.H * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
+      const tall = m ? foot[1] - crown(p, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
       return { v, tall };
     };
     let ppu = a.w / SPOT[phone() ? 0 : 1];
@@ -1574,7 +1582,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* where it turns round: the reader, or the place while they are not on this land */
   const turnsRound = () => (told?.you ? xy(...told.you) : visit.p);
   /* how high the place stands over its point on the screen, from this far: its pin, or all of its painted building */
-  const tallOf = (far0) => (visit.m ? (visit.m.H * stature.landmark(size().h / (2 * TAN * far0), far, area().w / TOWN_WIDE, visit.m.life, visit.m.small) * TOWN_POP * size().h) / (2 * TAN * far0) : PIN);
+  const tallOf = (far0) => (visit.m ? (visit.m.H * visit.m.scale * stature.landmark(size().h / (2 * TAN * far0), far, area().w / TOWN_WIDE, visit.m.life, visit.m.small) * TOWN_POP * size().h) / (2 * TAN * far0) : PIN);
   /* The end of a way that begins off this land: as much of it as lies near the place */
   const ending = (way) => {
     const i = way.findLastIndex((q) => Math.hypot(q[0] - visit.p[0], q[1] - visit.p[1]) > REACH[0]);
@@ -2090,8 +2098,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    buses.place(out, stands, big, slim, ppu, stationed(), sees);
-    rails.narrow(slim, stature.mapped(ppu, far, framed));
+    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu);
+    buses.place(out, stands, big, slim, ppu, stationed(), sees, rails.bus);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
     opacity(over, (tale.alone ? 1 : tale.names) * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
@@ -2109,7 +2117,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function graze(dt, living, k) {
     let done = false;
     for (const h of W.herds) {
-      h.there = toward(h.there, h.going ? 0 : 1, dt);
+      h.there = toward(h.there, h.going || tale.sought ? 0 : 1, dt);
       done ||= h.going && !h.there;
       const own = present(h.town);
       const e = own ? dive.settled : 0;
@@ -2451,7 +2459,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const much = dive.clear ? (m.H * k) / 50 : m.H;
       stir = Math.max(stir, Math.abs(m.speed) * much * (dive.clear ? 0.2 : 1), Math.abs(goal - m.pop) * much);
       /* from near it is at its real size, or not far off that, in its real place */
-      m.size = lerp(normal, 1, e);
+      m.size = lerp(normal, 1, e) * m.scale;
       /* a pub or church of a raised town makes way for the others with its town in view, and goes to its real place from nearer */
       const home = m.local ? Math.max(e, smooth(1.25, 3, ppu / Math.max(framed, ppuOf(rests)))) : Math.max(e, settledFar(), up === m.town ? smooth(0, 1, alone) : 0);
       /* over the app's map all of them face us on their real places */
@@ -2485,6 +2493,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;
+      if (m.bushes) stir = Math.max(stir, rustle(m, dt, calm()));
       show(m.mesh, m.pop > 0.003);
       /* the houses and trees of its plot make way while it stands there */
       if (m.local) {
@@ -3428,6 +3437,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         return next(() => api.enter({ slug, x, y }));
       }
       reset();
+      /* a town that is come to is seen whole, wherever the reader had gone in it before */
+      grip.clear();
+      if (strayed) host.onAway?.((strayed = false) || null);
       close1.load(t).catch(ignore);
       glass(false);
       standHere();
@@ -3867,6 +3879,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
+        bridges:
+          kit && up
+            ? kit.rails.bridges(up).map(([name, how, x, y, high]) => ({ name, how, deck: pr(x, heightOf(up) + BED + high, y), track: pr(x, heightOf(up) + BED, y) }))
+            : [],
         /* the key of the bus whose way ahead is shown, or null */
         picked: kit?.buses.picked ?? null,
         names: kit ? kit.label.placed : [],
@@ -3894,6 +3911,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         guide: told ? leader.state : null,
         /* "You": its foot, its bubble's box and its cone on the screen */
         you: api.you(),
+        /* the signs of the herds that the homepage's search has found: { text, box } (story/story.js) */
+        signs: tale.signs,
         /* pixels of the finer painting of the ground in view to a map unit */
         near: near.at ? near.scale : 0,
         /* and of the one of what is looked at in it */

@@ -82,8 +82,8 @@ export const treeGap = (px, ppu) => clamp(8.2 / px, between(ppu), clamp(4.1 / pp
 export const rowGap = (ppu) => clamp(9 / ppu, 0.158, 0.318);
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
-const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
-const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
+export const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
+export const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
 export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;

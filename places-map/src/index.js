@@ -4,6 +4,7 @@
 import * as T from 'three';
 import LAYOUT from 'places-map:layout';
 import { stopsOf } from './buses.js';
+import { adjustments } from './buildings.js';
 import { MARKS } from './monuments.js';
 import { start } from './map.js';
 import { hosted, storyApi } from 'places-map:story';
@@ -272,9 +273,9 @@ export async function create(given) {
   }
 
   try {
-    await document.fonts?.load(font(20)).catch(() => {});
+    const [adjusted] = await Promise.all([adjustments(host.assetBase), document.fonts?.load(font(20)).catch(() => {})]);
     await turn();
-    map = start({ host, R, canvas, over, art, size: () => box, turn, wake: (soon) => map && (soon ? now() : run()) });
+    map = start({ host, R, canvas, over, art, adjusted, size: () => box, turn, wake: (soon) => map && (soon ? now() : run()) });
   } catch (error) {
     destroy();
     throw error;

@@ -786,11 +786,10 @@ function showLandmarkDetails(place, distance) {
   // The walking pill starts in its loading form and resolves into the ready chip once its figure is
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
-  // Without a shared location there is no walking distance to work out, so the slot stays empty.
   // Off the map (a real fix far away) there is no route to wait for: the straight-line walking time shows at once.
-  // With no location at all the slot stays empty.
+  // With no location at all the slot offers to share it (walkAskHtml).
   const offMapChip = !canGuideToPlaces() && hasRealLocation() && Number.isFinite(distance) ? walkInfoExpandableHtml(distance) : "";
-  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : offMapChip}</span>`;
+  const distancePill = `<span data-live-field="distance">${!hasRealLocation() ? walkAskHtml() : canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : offMapChip}</span>`;
   if (canGuideToPlaces()) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
@@ -3373,6 +3372,12 @@ function nearestWalkInfoHtml(distance) {
 const WALK_CHIP_MIN_LOADING_MS = 450;
 function walkChipPendingHtml() {
   return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+}
+
+// No shared location yet: the figure's slot asks for it, one tap from the place to its directions.
+function walkAskHtml() {
+  if (typeof locationRequestPending !== "undefined" && locationRequestPending) return walkChipPendingHtml();
+  return `<button class="walk-chip walk-chip-btn" type="button" data-action="walk-from-my-location">${appIconHtml("walking-large", "app-icon walk-icon")} <span>Use my location</span></button>`;
 }
 
 // The route is asked for before the paths and roads (or the graph built from them) are in: any figure would be the

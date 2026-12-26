@@ -657,6 +657,9 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .pub > strong + p { display: flex; align-items: center; gap: var(--space-2); }
 .pub > strong + p::after { width: 48px; height: 48px; background: url("map-icons/beer.png") 50% / contain no-repeat; content: ""; }
 .walk-stop.tree::after { grid-area: 1 / 2 / span 3; align-self: center; width: 64px; height: 64px; content: ""; }
+/* the dashes that the map has for the way from the station */
+.walk-stop.there .nth::after { width: 54px; border-top: 4px dashed; opacity: .8; content: ""; }
+.walk-from strong { color: var(--ink); }
 .walk-stop.tree::after { background-image: url("story/coin-front.webp"); }
 /* The app's own visit stamp ("Visit stamp" in its design system) in the ink of the box: a ring that is a little out of round, pressed on by hand, with a mask that thins its ink. It is
    larger here, for its word to be read, and lies over the top of the box a little, so that no box is taller for it */
@@ -695,7 +698,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-way { --badge: 40px; }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-named { margin-top: var(--space-2); }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .walk-list { margin-top: 0; }
-  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .trees-say { margin-top: var(--space-1); font-size: .84rem; }
+  .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out :is(.walk-from, .trees-say) { margin-top: 0; font-size: .84rem; line-height: 1.4; }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out .coin-trees { margin-top: 0; font-size: .8rem; }
   .story-3d.story-js .story:not(.is-plain) .stop-card .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -704,7 +707,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-way { --badge: 40px; }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-named { margin-top: var(--space-2); }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .walk-list { margin-top: 0; }
-  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .trees-say { margin-top: var(--space-1); font-size: .84rem; }
+  .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out :is(.walk-from, .trees-say) { margin-top: 0; font-size: .84rem; line-height: 1.4; }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out .coin-trees { margin-top: 0; font-size: .8rem; }
   .story-3d.story-js .story:not(.is-plain) .is-both .stop-card .walk-out :is(ol, .walk-now) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

@@ -1,0 +1,79 @@
+/* The owner's own adjustments to the painted buildings, data/places-map/buildings.json, fetched as the map is made: an edit of
+   that file shows with no rebuild. For each building: `scale`, how large it is drawn (1 as it is), and `eastMetres` and
+   `northMetres`, how far it is moved. Anything missing or wrong is the default, so the file can never stop the map. */
+import { METRE } from './plan.js';
+import { YAW } from './constants.js';
+import { clamp, xy } from './util.js';
+
+export const FILE = 'buildings.json';
+/* how long it is waited for, in ms: the map is made without it rather than late */
+const WAIT = 3000;
+/* what is cleared at a landmark's foot, in map units (about 111 m): to each side, behind and in front of it */
+const FOOT = { wide: 0.2, back: 0.2, front: 0.25 };
+/* and of the far-off trees, which are as tall as hills: from this far behind its foot to this far in front */
+const FAR = { back: 0.5, front: 2.5 };
+
+export async function adjustments(base, wait = WAIT) {
+  const stop = new AbortController();
+  const late = setTimeout(() => stop.abort(), wait);
+  try {
+    const answer = await fetch(`${base}${FILE}`, { signal: stop.signal });
+    return answer.ok ? parse(await answer.json()) : new Map();
+  } catch {
+    return new Map();
+  } finally {
+    clearTimeout(late);
+  }
+}
+
+const number = (v, or) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
+export function parse(file) {
+  const list = Array.isArray(file?.buildings) ? file.buildings : [];
+  return new Map(list.filter((b) => typeof b?.id === 'string').map((b) => [b.id, {
+    scale: number(b.scale, 1) > 0 ? clamp(number(b.scale, 1), 0.2, 5) : 1,
+    east: clamp(number(b.eastMetres, 0), -2000, 2000),
+    north: clamp(number(b.northMetres, 0), -2000, 2000),
+  }]));
+}
+
+/* Moves and sizes the buildings of a map that has just been made (world.js): their real places and where they stand with all of
+   the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
+   which map.js takes its size times. A landmark that is moved or enlarged here also clears the houses and trees at its foot, and the far-off
+   trees before it */
+export function adjust(W, by) {
+  const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
+  const view = ([x, y]) => [x * co - y * si, x * si + y * co];
+  for (const m of [...W.marks, ...W.locals]) {
+    const { scale = 1, east = 0, north = 0 } = by.get(m.id) || {};
+    m.scale = scale;
+    if (scale === 1 && !east && !north) continue;
+    const move = ([x, y]) => [x + east * METRE, y - north * METRE];
+    m.unmoved = m.p;
+    m.p = move(m.p);
+    m.stand = move(m.stand);
+    m.q = [...m.stand];
+    if (m.local) {
+      m.v = { Y: view(m.stand)[1] };
+      continue;
+    }
+    /* what stands behind a landmark, for the woods and the herds */
+    const [X, Y] = view(move(xy(m.x, m.y)));
+    m.v = { X, Y, w: m.v.w * scale, up: m.v.up * scale };
+    if (!m.town) continue;
+    const before = ([U, V]) => Math.abs(U - X) < m.v.w && V > Y - m.v.up && V < Y + 0.4;
+    m.town.wood = m.town.wood.filter((q) => q.flat || !before(view([q.x, q.y])));
+    /* the far-off trees that would stand before it (world.js) */
+    const hides = (x, y) => {
+      const [U, V] = view([x, y]);
+      return Math.abs(U - X) < m.v.w && V > Y - FAR.back && V < Y + FAR.front;
+    };
+    (m.town.before ||= []).push({ at: hides });
+    /* and the town's own, when it is come near to (detail.js) */
+    const [fx, fy] = view(m.p);
+    const at = (x, y) => {
+      const [U, V] = view([x, y]);
+      return Math.abs(U - fx) < FOOT.wide * scale && V > fy - FOOT.back * scale && V < fy + FOOT.front * scale;
+    };
+    (m.town.under ||= []).push({ at, foot: m.p });
+  }
+}

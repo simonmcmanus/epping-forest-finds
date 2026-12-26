@@ -1893,6 +1893,24 @@ test("every painted building stands in bushes, no two alike, always the same, lo
   }
 });
 
+test("when a building bounces each of its bushes moves for itself, never much smaller than it was, and all come to rest", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ bushesOf, stirring }, { MARKS }] = await Promise.all([engine("bushes.js"), engine("monuments.js")]);
+  const list = bushesOf(MARKS.find((m) => m.id === "church-buckhurst-hill") || MARKS.find((m) => m.k === "church"));
+  const bushes = stirring(list);
+  bushes.step(1, 0);
+  let early, last;
+  for (let i = 1; i <= 120; i++) {
+    last = bushes.step(1.25, 1 / 60);
+    for (const [wide, tall] of last.sizes) assert.ok(tall >= 0.86 && wide >= 0.95 && tall <= 1.28 && wide <= 1.1, `${wide} by ${tall}`);
+    if (i === 9) early = last.sizes;
+  }
+  const talls = early.map(([, tall]) => tall);
+  assert.ok(Math.max(...talls) - Math.min(...talls) > 0.02, `at 150 ms they move as one: ${talls}`);
+  assert.deepEqual(last.sizes, list.map(() => [1, 1]), "not at rest");
+  assert.equal(last.moving, 0);
+});
+
 test("Loughton station is small beside the trains on its raised town, and at its full size among the others on the whole forest", async () => {
   const [{ landmark }, { MARKS }, { footing }] = await Promise.all([engine("stature.js"), engine("monuments.js"), engine("beside.js")]);
   const station = MARKS.find((mark) => mark.id === "station-loughton");

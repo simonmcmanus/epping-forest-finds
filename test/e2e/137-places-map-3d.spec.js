@@ -731,6 +731,36 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
+  test("a building is drawn moved and resized as data/places-map/buildings.json says, and as usual without that file", async ({ page }) => {
+    const spots = async (own) => {
+      await page.unroute("**/places-map/buildings.json");
+      await page.route("**/places-map/buildings.json", (route) => (own ? route.fulfill({ json: { buildings: [{ id: "lopping-hall", ...own }] } }) : route.abort()));
+      await openReal(page, "/places/loughton/");
+      return page.evaluate(() => {
+        const all = placesMap3d.map.spots();
+        const [hall, church] = ["lopping-hall", "church-loughton"].map((id) => all.find((spot) => spot.id === id));
+        const tall = (spot) => spot.at[1] - spot.top[1];
+        return { place: hall.true, size: tall(hall) / tall(church), right: hall.at[0] - church.at[0] };
+      });
+    };
+    const usual = await spots(null);
+    const own = await spots({ scale: 2, eastMetres: 333.6, northMetres: 0 });
+    expect(own.place[0] - usual.place[0], "three map units east").toBeCloseTo(3, 2);
+    expect(own.right, "and so further to the right on the screen").toBeGreaterThan(usual.right + 5);
+    expect(own.size / usual.size, "twice as large").toBeGreaterThan(1.7);
+  });
+
+  test("the live town still lies under its still picture when the owner has moved and enlarged its buildings", async ({ page }) => {
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: ["lopping-hall", "church-loughton", "station-loughton"].map((id) => ({ id, scale: 3, eastMetres: 1500, northMetres: 1500 })) } }));
+    await openReal(page, "/places/loughton/");
+    const off = await page.evaluate(() => {
+      const [left, , right, bottom, land] = placesMap3d.map.lies([]).town;
+      const still = placesMapStillTownBox("loughton");
+      return Math.max(...[[left, still.x + still.land[0]], [land, still.y + still.land[1]], [right, still.x + still.land[2]], [bottom, still.y + still.land[3]]].map(([a, b]) => Math.abs(a - b)));
+    });
+    expect(off).toBeLessThan(1);
+  });
+
   test("a town whose streets cannot be fetched opens as it is seen from far off, and its buildings still open their pages", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -8865,6 +8895,52 @@ test.describe("An engine of another release than the app's script", () => {
   });
 });
 
+test.describe("The 3D Places map's bridges over the railway", () => {
+  const bridge = (page, name) => page.evaluate((wanted) => placesMap3d.map.state.bridges.find((b) => b.name === wanted && b.how === "over") || null, name);
+
+  test("Theydon Bois's main road goes over the railway on a deck above the track @desktop", async ({ page }) => {
+    await open(page, "/places/theydon-bois/", { engine: "real" });
+    await expect.poll(async () => {
+      const road = await bridge(page, "Abridge Road");
+      return road ? Math.round(road.track[1] - road.deck[1]) : 0;
+    }).toBeGreaterThan(3);
+  });
+
+  test("a bus crossing the line stands on the bridge, not on the track @desktop", async ({ page }) => {
+    await open(page, "/places/woodford/", { engine: "real" });
+    await expect.poll(async () => Boolean(await bridge(page, "The Viaduct"))).toBe(true);
+    // Due at the stop just past the bridge in as long as it takes to get there from the bridge.
+    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "179", stop: "490015122C", seconds: 77, way: 1 }]));
+    await expect.poll(async () => {
+      const [road, buses] = [await bridge(page, "The Viaduct"), await page.evaluate(() => placesMap3d.map.state.buses)];
+      if (!road || !buses.length) return false;
+      const off = ([x, y]) => Math.hypot(buses[0][0] - x, buses[0][1] - y);
+      return road.track[1] - road.deck[1] > 3 && off(road.deck) < off(road.track);
+    }).toBe(true);
+  });
+
+  test("a bus on its way is seen: its red is on the screen where it is @desktop", async ({ page }) => {
+    await open(page, "/places/woodford/", { engine: "real" });
+    await expect.poll(async () => Boolean(await bridge(page, "The Viaduct")), { timeout: 15000 }).toBe(true);
+    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "179", stop: "490015122C", seconds: 77, way: 1 }]));
+    await startDrawing(page);
+    await expect.poll(async () => {
+      const [at] = await page.evaluate(() => placesMap3d.map.state.buses);
+      if (!at) return 0;
+      const shot = await page.screenshot({ clip: { x: at[0] - 12, y: at[1] - 16, width: 24, height: 24 } });
+      return page.evaluate(async (data) => {
+        const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+        g.drawImage(picture, 0, 0);
+        const px = g.getImageData(0, 0, picture.width, picture.height).data;
+        let red = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i] > 150 && px[i + 1] < 60 && px[i + 2] < 60) red++;
+        return red;
+      }, shot.toString("base64"));
+    }, { timeout: 20000 }).toBeGreaterThan(6);
+  });
+});
+
 test.describe("A place's own page is the 2D map, however the reader came to it", () => {
   const mode = (page, is) => expect(stage(page)).toHaveAttribute("data-mode", is);
   const KINDS = {
@@ -8929,14 +9005,28 @@ test.describe("A place's own page is the 2D map, however the reader came to it",
   }
 
   // The camera in every frame of the way down, and of the way back.
-  test("one move takes the raised town into the flat map at the place, and Back the same way to the view that was left @desktop", async ({ page, context, isMobile }) => {
+  test("one move takes the raised town into the flat map at the place, and Back the same way to the whole town, however it was left @desktop", async ({ page, context, isMobile }) => {
     await smallWindow(page);
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6465, longitude: 0.0555 });
     const errors = await openMoving(page, "/places/loughton/pubs/");
     await settle(page);
+    await second(page);
     const town = await look(page);
-    const pub = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.link === "/find/gunmakers-arms/" && spot.seen));
+    // The reader comes nearer and moves over before the pub is tapped.
+    const gunmakers = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.link === "/find/gunmakers-arms/" && spot.seen));
+    const before = await gunmakers();
+    await page.mouse.move(...middle(before.at, before.top));
+    await page.mouse.wheel(0, -200);
+    await film(page, raised("loughton"));
+    await page.mouse.down();
+    await page.mouse.move(before.at[0] + 40, before.at[1] + 20, { steps: 4 });
+    await page.mouse.up();
+    await page.mouse.move(2, 2);
+    await second(page);
+    await film(page, raised("loughton"));
+    expect((await look(page)).dist, "nearer than the whole town").toBeLessThan(town.dist * 0.95);
+    const pub = await gunmakers();
     const [x, y] = middle(pub.at, pub.top);
     if (isMobile) await page.touchscreen.tap(x, y);
     else await page.mouse.click(x, y);
@@ -8961,5 +9051,113 @@ test.describe("A place's own page is the 2D map, however the reader came to it",
     for (const at of up) expect(at.mode).toBe("town:loughton");
     expect([up.at(-1).at, up.at(-1).dist, up.at(-1).yaw, up.at(-1).pitch].flat().map((n) => Math.round(n * 100))).toEqual([town.at, town.dist, town.yaw, town.pitch].flat().map((n) => Math.round(n * 100)));
     expect(errors).toEqual([]);
+  });
+});
+
+// Coming (back) to a raised town from another screen shows the whole of it, however near and wherever the reader had gone in it.
+test.describe("A town come back to is shown whole @desktop", () => {
+  const view = (at) => [at.at, at.dist, at.yaw, at.pitch].flat().map((n) => Math.round(n * 10));
+  const open = async (page, context, path = "/places/loughton/pubs/") => {
+    await smallWindow(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6465, longitude: 0.0555 });
+    const errors = await openMoving(page, path);
+    await settle(page);
+    await second(page);
+    return { errors, whole: await look(page), boxes: JSON.stringify(await page.evaluate(() => placesMapPinBoxes().map(({ x, y }) => [x, y].map(Math.round)))) };
+  };
+  // Nearer, and off to one side.
+  const wander = async (page, whole) => {
+    const [x, y] = await page.evaluate(`(() => { const [left, top, right, bottom] = (${clearPart})(); return [(left + right) / 2, (top + bottom) / 2]; })()`);
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, -500);
+    await film(page, raised("loughton"));
+    await page.mouse.down();
+    await page.mouse.move(x + 90, y + 60, { steps: 6 });
+    await page.mouse.up();
+    await page.mouse.move(2, 2);
+    await second(page);
+    await film(page, raised("loughton"));
+    const gone = await look(page);
+    expect(gone.dist, "nearer than the whole town").toBeLessThan(whole.dist * 0.9);
+  };
+  // Up into the town, in one move: it rests where the whole town is, and stays there.
+  const isWhole = async (page, whole, what) => {
+    const up = await film(page, raised("loughton"), 200);
+    const way = Math.sign(up.at(-1).dist - up[0].dist);
+    up.slice(1).forEach((now, i) => expect(way * (now.dist - up[i].dist), `${what}: one move`).toBeGreaterThanOrEqual(-0.01));
+    await second(page);
+    await second(page);
+    expect(view(await look(page)), what).toEqual(view(whole));
+    return up;
+  };
+  const away = {
+    "a flat place": async (page) => {
+      await page.locator('#inspectorBody [data-overview-type="landmark"]').first().evaluate((button) => button.click());
+      await film(page, gone);
+      // The flat map as ever, with "You" on the way there, and no second move of its camera once the 3D has gone.
+      await second(page);
+      const camera = () => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round).join());
+      const landed = await camera();
+      await second(page);
+      await second(page);
+      expect(await camera()).toBe(landed);
+    },
+    "a flat tree": async (page) => { await goTo(page, await page.evaluate(() => `/nearby#tree=${treeHashKey(townVeterans(loadedTownBySlug("loughton"))[0])}`)); await film(page, gone); },
+    "a walk": async (page) => { await goTo(page, "/places/loughton/walks/"); await film(page, gone); },
+    Search: async (page) => {
+      await page.locator("#searchToggle").click();
+      await page.locator("#mapSearchInput").fill("Gunmakers");
+      for (let i = 0; i < 20; i += 1) await page.clock.fastForward(FRAME);
+      await page.locator('#mapSearchResults [data-search-type="landmark"]').first().click();
+      await film(page, gone);
+      await back(page);
+    },
+    "the forest": async (page) => { await goTo(page, "/places/"); await film(page, (at) => onForest(at), 200); },
+    "another town": async (page) => { await goTo(page, "/places/theydon-bois/"); await film(page, (at) => at.mode === "town:theydon-bois" && at.up === "theydon-bois" && at.stage === "town", 200); await second(page); },
+  };
+  for (const [from, leave] of Object.entries(away)) {
+    test(`after ${from}, the town that was zoomed and panned in is shown whole again`, async ({ page, context }) => {
+      const { errors, whole } = await open(page, context);
+      await wander(page, whole);
+      await leave(page);
+      if (from === "the forest" || from === "another town") await goTo(page, "/places/loughton/pubs/");
+      else await back(page);
+      await isWhole(page, whole, from);
+      expect(errors).toEqual([]);
+    });
+  }
+  test("Back before the flat map has landed ends with the town shown whole", async ({ page, context }) => {
+    const { errors, whole } = await open(page, context);
+    await wander(page, whole);
+    await page.locator('#inspectorBody [data-overview-type="landmark"]').first().evaluate((button) => button.click());
+    for (let i = 0; i < 4; i += 1) await page.clock.fastForward(FRAME);
+    await back(page);
+    await film(page, raised("loughton"), 200);
+    await second(page);
+    await second(page);
+    expect(view(await look(page))).toEqual(view(whole));
+    expect(errors).toEqual([]);
+  });
+  test("with reduced motion the town come back to is there whole at once", async ({ page, context }) => {
+    const { errors, whole } = await open(page, context);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await wander(page, whole);
+    await away["a flat place"](page);
+    await back(page);
+    for (let i = 0; i < 4; i += 1) await page.clock.fastForward(FRAME);
+    expect(view(await look(page))).toEqual(view(whole));
+    expect(errors).toEqual([]);
+  });
+  test("after a refresh on a flat place's page, Back rises into the whole town", async ({ page, context }) => {
+    const { whole } = await open(page, context);
+    await away["a flat place"](page);
+    await page.reload();
+    const ticked = (what) => expect.poll(async () => { await page.clock.fastForward(FRAME); return page.evaluate(what); }, { timeout: 30000 }).toBeTruthy();
+    await ticked(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false && Boolean(state.selected));
+    await back(page);
+    await ticked(() => placesMap3d.map?.state.up === "loughton");
+    await isWhole(page, whole, "after a refresh");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
   });
 });

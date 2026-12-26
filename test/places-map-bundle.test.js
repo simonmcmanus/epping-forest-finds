@@ -26,13 +26,13 @@ test("only the homepage's copy of the map can tell the story, so the app carries
     return [...context.api.STORY];
   };
   assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
-  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "way", "far", "tag", "coin", "met", "point", "streets", "asks"]);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "herds", "far", "tag", "coin", "met", "point", "streets", "asks"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)/.test(file)).sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^buildings\.json$/.test(file)).sort());
   // The painted pubs and churches of a raised town are not among them: nothing fetches or keeps them ahead of the town that has them.
   // The trees over the still picture while it is on its way, which the app itself shows.
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
@@ -266,4 +266,47 @@ test("a place is in the town whose outline goes round it, also right at a corner
   }
   assert.ok(inside > 5000 && inside < places.length - 3000, `${inside} of ${places.length} places are on the land`);
   assert.equal(other, 0, `${other} of ${places.length} places are in another town`);
+});
+
+test("every painted building has its own line in data/places-map/buildings.json, and that file names no other", async () => {
+  const { LANDMARKS, LOCALS } = await engine("monuments.js");
+  const painted = [...LANDMARKS, ...LOCALS.filter((place) => place.t)];
+  const { buildings } = JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"));
+  assert.deepEqual(buildings.map(({ id }) => id).sort(), painted.map(({ id }) => id).sort());
+  for (const own of buildings) {
+    for (const key of ["scale", "eastMetres", "northMetres"]) assert.ok(Number.isFinite(own[key]), `${own.id}: ${key}`);
+    assert.ok(own.scale > 0, `${own.id}: scale`);
+  }
+});
+
+test("a building is moved and resized as its line says, and a broken file or line leaves it as it was", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const hall = (file) => {
+    const W = buildWorld();
+    adjust(W, parse(file));
+    return W.marks.find(({ id }) => id === "lopping-hall");
+  };
+  const usual = hall(null);
+  const moved = hall({ buildings: [{ id: "lopping-hall", scale: 2, eastMetres: 111.2, northMetres: -222.4 }] });
+  assert.equal(moved.scale, 2);
+  for (const at of ["p", "stand"]) {
+    assert.ok(Math.abs(moved[at][0] - usual[at][0] - 1) < 1e-9 && Math.abs(moved[at][1] - usual[at][1] - 2) < 1e-9, at);
+  }
+  for (const file of [{}, { buildings: "no" }, { buildings: [null, { id: "lopping-hall", scale: -1, eastMetres: "5", northMetres: null }] }]) {
+    const same = hall(file);
+    assert.deepEqual([same.scale, same.p, same.stand], [1, usual.p, usual.stand]);
+  }
+});
+
+test("the far-off trees before a moved landmark go, and no other town's", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const trees = (file) => {
+    const W = buildWorld();
+    adjust(W, parse(file));
+    return Object.fromEntries(W.towns.map((town) => [town.slug, town.sketch.trees.n]));
+  };
+  const usual = trees(null);
+  const moved = trees({ buildings: [{ id: "lopping-hall", scale: 3 }] });
+  assert.ok(moved.loughton < usual.loughton);
+  assert.deepEqual({ ...moved, loughton: usual.loughton }, usual);
 });
