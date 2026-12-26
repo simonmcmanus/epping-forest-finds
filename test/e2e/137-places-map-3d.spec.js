@@ -8173,7 +8173,8 @@ test.describe("The 3D Places map's shadow under the land", () => {
   test.use({ deviceScaleFactor: 1 });
 
   // From close to the edge is a thin lip, and the country under the land shows below it: the land's shadow there is whole, not only its rim.
-  test("from close to the country under the edge of the land is in its shadow all over @desktop", async ({ page }) => {
+  test("from close to the country under the edge of the land is in its shadow all over @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "there is no wheel on a phone");
     await openReal(page, "/places/", { drawn: true });
     const south = () => page.evaluate(() => placesMap3d.map.state.foot.flat().reduce((a, b) => (b[1] > a[1] ? b : a)));
     const [x, y] = await south();
