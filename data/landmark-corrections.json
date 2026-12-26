@@ -1126,6 +1126,18 @@
       "source": "https://www.openstreetmap.org/way/198709756",
       "verifiedOn": "2026-12-26",
       "reason": "The Ancient House, already listed from the hand-added record."
+    },
+    "node/4350058067": {
+      "mergedInto": "folklore-209",
+      "source": "https://www.openstreetmap.org/node/4350058067",
+      "verifiedOn": "2026-12-26",
+      "reason": "A. V. Roe blue plaque, already listed from the curated record."
+    },
+    "node/7508322035": {
+      "mergedInto": "node/7508322036",
+      "source": "https://www.openstreetmap.org/node/7508322035",
+      "verifiedOn": "2026-12-26",
+      "reason": "Information point for The High Stone mapped beside the stone itself; one pin, kept on the memorial."
     }
   },
   "excluded": {
@@ -1188,6 +1200,11 @@
       "source": "https://www.openstreetmap.org/way/889503473",
       "verifiedOn": "2026-12-26",
       "reason": "Listed structure with no name in OSM; it would show only as \"Building\"."
+    },
+    "node/7515808598": {
+      "source": "https://www.openstreetmap.org/node/7515808598",
+      "verifiedOn": "2026-12-26",
+      "reason": "Informal wooden marker placed by family and friends for a private person; private memorial."
     }
   }
 }

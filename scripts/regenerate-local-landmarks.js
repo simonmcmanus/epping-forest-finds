@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { loadCorrections, loadLeftOut, loadEras, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
+const { loadCorrections, loadLeftOut, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
 const { landmarkCategory, isHistoric, loadTowns, inATown } = require("./historic-places");
 
 const ROOT = process.cwd();
@@ -91,6 +91,19 @@ function categoryLabel(key) {
     memorial: "Memorial",
     ruins: "Ruins",
     castle: "Castle",
+    restaurant: "Restaurant",
+    convenience: "Convenience Store",
+    supermarket: "Supermarket",
+    grocery: "Grocery Store",
+    general: "General Store",
+    greengrocer: "Greengrocer",
+    butcher: "Butcher",
+    bakery: "Bakery",
+    deli: "Deli",
+    farm: "Farm Shop",
+    pastry: "Pastry Shop",
+    confectionery: "Confectionery",
+    kiosk: "Kiosk",
   };
   return labels[key] || String(key || "place").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
 }
@@ -172,7 +185,8 @@ function toFeature(element, boundarySegments, refLatRad, towns) {
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
 
   const boundaryDistanceMetres = nearestBoundaryDistanceMetres(longitude, latitude, boundarySegments, refLatRad);
-  const tagCategory = tags.amenity
+  const tagCategory = tags.shop
+    || tags.amenity
     || tags.barrier
     || (tags.entrance ? "entrance" : null)
     || tags.railway
@@ -209,6 +223,7 @@ function toFeature(element, boundarySegments, refLatRad, towns) {
       category,
       categoryLabel: label || categoryLabel(category),
       amenity: tags.amenity || null,
+      shop: tags.shop || null,
       tourism: tags.tourism || null,
       historic: tags.historic || null,
       railway: tags.railway || null,
@@ -259,6 +274,15 @@ async function main() {
     }
     return feature;
   }).filter(Boolean);
+
+  // A "manual/..." place was added by hand and is never in Overpass, so carry it over from the split files.
+  const known = new Set(features.map((feature) => feature.properties.id));
+  for (const feature of loadManualFeatures(DATA_DIR)) {
+    if (!known.has(feature.properties.id)) {
+      known.add(feature.properties.id);
+      features.push(feature);
+    }
+  }
 
   const geojson = {
     type: "FeatureCollection",

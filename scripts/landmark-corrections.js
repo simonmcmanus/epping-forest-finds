@@ -21,13 +21,15 @@ function loadLeftOut(dataDir) {
   const excluded = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).excluded || {} : {};
   return new Set([...Object.keys(loadMergedDuplicates(dataDir)), ...Object.keys(excluded)]);
 }
+const splitFeatures = (dataDir) => fs.readdirSync(dataDir).filter((n) => /^local-landmarks-.*\.geojson$/.test(n)).sort()
+  .flatMap((name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8')).features || []);
+// Places added by hand to the split files.
+const loadManualFeatures = (dataDir) => splitFeatures(dataDir).filter((feature) => feature.properties?.osmType === 'manual');
 // The researched `era` of each place already on the map, by id. OSM has none, so a refresh carries it over.
 function loadEras(dataDir) {
   const eras = new Map();
-  for (const name of fs.readdirSync(dataDir).filter((n) => /^local-landmarks-.*\.geojson$/.test(n)).sort()) {
-    for (const { properties } of JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8')).features || []) {
-      if (properties?.era) eras.set(properties.id, properties.era);
-    }
+  for (const { properties } of splitFeatures(dataDir)) {
+    if (properties?.era) eras.set(properties.id, properties.era);
   }
   return eras;
 }
@@ -49,4 +51,4 @@ function correctedCoordinates(id, coordinates, corrections) {
   const dy = (lat - coordinates[1]) * 110574;
   return Math.hypot(dx, dy) <= MAX_OVERRIDE_METRES ? [lon, lat] : coordinates;
 }
-module.exports = { loadCorrections, loadMergedDuplicates, loadLeftOut, loadEras, correctedProperties, correctedCoordinates };
+module.exports = { loadCorrections, loadMergedDuplicates, loadLeftOut, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates };

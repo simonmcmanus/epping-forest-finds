@@ -9,7 +9,10 @@ boundary_path = ROOT / "data" / "epping-forest-land.geojson"
 
 WALKING_SPEED_M_PER_MIN = 3500 / 60
 MAX_MINUTES = 8
+MAX_TRANSPORT_MINUTES = 20
 THRESHOLD_M = WALKING_SPEED_M_PER_MIN * MAX_MINUTES
+TRANSPORT_THRESHOLD_M = WALKING_SPEED_M_PER_MIN * MAX_TRANSPORT_MINUTES
+TRANSPORT_CATEGORIES = {"bus_station", "bus_stop", "taxi", "train_station", "station", "halt", "tram_stop"}
 
 landmarks = json.loads(landmarks_path.read_text(encoding="utf-8"))
 boundary = json.loads(boundary_path.read_text(encoding="utf-8"))
@@ -99,7 +102,7 @@ def nearest_distance_m(lon, lat):
     px, py = to_xy(float(lon), float(lat))
     gx = int(math.floor(px / CELL_SIZE_M))
     gy = int(math.floor(py / CELL_SIZE_M))
-    radius_cells = int(math.ceil(THRESHOLD_M / CELL_SIZE_M)) + 1
+    radius_cells = int(math.ceil(TRANSPORT_THRESHOLD_M / CELL_SIZE_M)) + 1
 
     candidate_indices = set()
     for dx in range(-radius_cells, radius_cells + 1):
@@ -126,7 +129,8 @@ for feature in original_features:
     if not isinstance(lon, (int, float)) or not isinstance(lat, (int, float)):
         continue
     distance_m = nearest_distance_m(lon, lat)
-    if distance_m > THRESHOLD_M:
+    limit_m = TRANSPORT_THRESHOLD_M if (feature.get("properties") or {}).get("category") in TRANSPORT_CATEGORIES else THRESHOLD_M
+    if distance_m > limit_m:
         # Historic places in a town stay; the grid cannot measure that far, so their recorded distance stands.
         if is_historic(feature.get("properties") or {}) and in_a_town(towns, lon, lat):
             filtered_features.append(feature)
@@ -143,6 +147,8 @@ source["distanceFilter"] = {
     "maxMinutesFromForestBoundary": MAX_MINUTES,
     "walkingSpeedMPerMin": WALKING_SPEED_M_PER_MIN,
     "maxDistanceMetres": round(THRESHOLD_M, 1),
+    "maxMinutesFromForestBoundaryTransport": MAX_TRANSPORT_MINUTES,
+    "maxDistanceMetresTransport": round(TRANSPORT_THRESHOLD_M, 1),
     "boundaryFile": "data/epping-forest-land.geojson",
 }
 landmarks["source"] = source

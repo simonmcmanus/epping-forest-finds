@@ -7,14 +7,15 @@ const HISTORIC_CATEGORIES = new Set([
   'historic', 'memorial', 'monument', 'archaeological_site', 'ruins', 'castle',
   'boundary_stone', 'roman_road', 'plaque', 'milestone', 'tomb',
 ]);
+const SIGHT_CATEGORIES = new Set(['attraction', 'museum', 'viewpoint']);
 
 // { category, label } for the tags the plain tag order gets wrong, or null to leave the place out.
 function landmarkCategory(category, tags) {
   const historic = tags.historic;
-  if (tags.amenity === 'fountain') {
+  if (tags.amenity === 'fountain' || category === 'fountain') {
     if (tags.fountain === 'splash_pad') return null;
-    if (historic) return { category: historic };
-    if (tags.drinking_water === 'yes') return { category: 'drinking_water' };
+    if (HISTORIC_CATEGORIES.has(historic)) return { category: historic };
+    if (tags.drinking_water === 'yes' && !historic) return { category: 'drinking_water' };
     return { category: 'historic', label: 'Fountain' };
   }
   if (category === 'artwork' && HISTORIC_CATEGORIES.has(historic)) return { category: historic };
@@ -22,7 +23,9 @@ function landmarkCategory(category, tags) {
 }
 
 function isHistoric({ category, historic, heritage }) {
-  return HISTORIC_CATEGORIES.has(category) || Boolean(heritage && category === historic);
+  return HISTORIC_CATEGORIES.has(category)
+    || (SIGHT_CATEGORIES.has(category) && HISTORIC_CATEGORIES.has(historic))
+    || Boolean(heritage && category === historic);
 }
 
 function loadTowns(dataDir) {

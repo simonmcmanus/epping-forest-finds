@@ -4389,7 +4389,7 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
-          "reason": "Sources checked give no date for it.",
+          "reason": "Described as an 18th-century obelisk (https://en.wikipedia.org/wiki/Leytonstone); the present stone dates from the 1930s, after a vehicle hit the original (https://wansteadarchitecture.com/portfolio/the-high-stone/). No single year is given.",
           "verifiedOn": "2026-12-26"
         }
       }
@@ -4624,7 +4624,7 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
-          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "reason": "Not matched to an individual list entry; Historic England's entry 1492699 for a sibling post says around 1861, and its description says 1864 (https://britishlistedbuildings.co.uk/101492699-waltham-abbey-coal-duty-boundary-post-south-of-bumbles-green-lane-nazeing).",
           "verifiedOn": "2026-12-26"
         }
       }
@@ -4662,7 +4662,7 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
-          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "reason": "Not matched to an individual list entry; Historic England's entry 1492699 for a sibling post says around 1861, and its description says 1864 (https://britishlistedbuildings.co.uk/101492699-waltham-abbey-coal-duty-boundary-post-south-of-bumbles-green-lane-nazeing).",
           "verifiedOn": "2026-12-26"
         }
       }

@@ -112,6 +112,12 @@ class LandmarkRegenerationTests(unittest.TestCase):
             'sculpture': {'historic': 'monument', 'tourism': 'artwork'},
             'fountain': {'amenity': 'fountain'},
             'memorial fountain': {'amenity': 'fountain', 'historic': 'memorial'},
+            'old fountain': {'amenity': 'fountain', 'historic': 'yes'},
+            'historic fountain': {'amenity': 'fountain', 'historic': 'fountain'},
+            'dry historic fountain': {'historic': 'fountain'},
+            'ruin attraction': {'tourism': 'attraction', 'historic': 'ruins'},
+            'memorial museum': {'tourism': 'museum', 'historic': 'memorial'},
+            'monument viewpoint': {'tourism': 'viewpoint', 'historic': 'monument'},
         }
         dropped = {
             'ordinary building': {'historic': 'yes'},
@@ -119,6 +125,9 @@ class LandmarkRegenerationTests(unittest.TestCase):
             'bench': {'amenity': 'bench'},
             'tap': {'amenity': 'fountain', 'drinking_water': 'yes'},
             'splash pad': {'amenity': 'fountain', 'fountain': 'splash_pad'},
+            'listed shop': {'shop': 'bakery', 'historic': 'building', 'heritage': '2'},
+            'historic shop': {'shop': 'butcher', 'historic': 'memorial'},
+            'plain attraction': {'tourism': 'attraction'},
         }
         for executable, script in IMPORTERS:
             with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
@@ -130,6 +139,9 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 self.assertEqual(sorted(places), sorted([*kept, 'forest tap']))
                 self.assertEqual((places['fountain']['category'], places['fountain']['categoryLabel']), ('historic', 'Fountain'))
                 self.assertEqual(places['memorial fountain']['category'], 'memorial')
+                for name in ('old fountain', 'historic fountain', 'dry historic fountain'):
+                    self.assertEqual((places[name]['category'], places[name]['categoryLabel']), ('historic', 'Fountain'), name)
+                self.assertEqual([places[n]['category'] for n in ('ruin attraction', 'memorial museum', 'monument viewpoint')], ['attraction', 'museum', 'viewpoint'])
                 self.assertEqual(places['sculpture']['category'], 'monument')
                 self.assertEqual(places['forest tap']['category'], 'drinking_water')
 
@@ -197,6 +209,38 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 places = regenerate(Path(directory), executable, script, elements)
                 self.assertEqual(list(places), ['stop'])
                 self.assertEqual(places['stop']['distanceLimitFromForestBoundaryMetres'], 1166.7)
+
+    def test_the_query_looks_for_historic_places_across_every_town(self):
+        query = (ROOT / 'data' / 'local-landmarks.overpassql').read_text()
+        towns = json.loads((ROOT / 'data' / 'towns.json').read_text())['towns']
+        for selector in ('nwr["historic"]', 'nwr["heritage"]', 'nwr["amenity"="fountain"]'):
+            line = next(line for line in query.splitlines() if line.strip().startswith(selector + '('))
+            south, west, north, east = map(float, line.strip()[len(selector) + 1:-2].split(','))
+            for town in towns:
+                town_west, town_south, town_east, town_north = town['bounds']
+                with self.subTest(selector=selector, town=town['slug']):
+                    self.assertTrue(west <= town_west and south <= town_south and east >= town_east and north >= town_north)
+
+    def test_hand_added_places_survive_regeneration(self):
+        manual = {'type': 'Feature', 'id': 'manual/obelisk', 'geometry': {'type': 'Point', 'coordinates': [0.2, 51.7]},
+                  'properties': {'id': 'manual/obelisk', 'osmType': 'manual', 'name': 'by hand', 'category': 'monument'}}
+        elements = [{'type': 'node', 'id': 1, 'lon': 0.2, 'lat': 51.7, 'tags': {'historic': 'memorial', 'name': 'from OSM'}}]
+        for executable, script in IMPORTERS:
+            with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
+                places = regenerate(Path(directory), executable, script, elements, {'local-landmarks-historic.geojson': {'features': [manual]}})
+                self.assertEqual(sorted(places), ['by hand', 'from OSM'])
+
+    def test_the_forest_distance_filter_allows_transport_twenty_minutes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_area(root / 'data')
+            features = [{'geometry': {'type': 'Point', 'coordinates': [0.0508, 51.6582]}, 'properties': {'name': name, 'category': name}}
+                        for name in ('bus_stop', 'bench')]
+            master = root / 'data' / 'local-landmarks.geojson'
+            master.write_text(json.dumps({'features': features}))
+            run = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'filter_landmarks_by_forest_boundary.py')], cwd=root, capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual([f['properties']['name'] for f in json.loads(master.read_text())['features']], ['bus_stop'])
 
     def test_malformed_or_implausible_coordinate_overrides_keep_the_osm_point(self):
         osm = [0.057, 51.65]
