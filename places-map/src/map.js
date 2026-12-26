@@ -1076,7 +1076,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      says whether that may be spent on this device and this connection */
   let readying = 0;
   let making = false;
-  const spare = () => !!host.spare && looking() && !up && !visit && !opening && !growth && !tale.on && !flight && !grip.busy && !size().plain;
+  /* this has still to be done: it was never begun, or something broke it off */
+  let owed = false;
+  let down = false;
+  const spare = () => !down && !!host.spare && looking() && !up && !visit && !opening && !growth && !tale.on && !flight && !grip.busy && !size().plain;
   function likeliest() {
     const fix = host.you();
     const theirs = fix && W.townOf(xy(fix.lon, fix.lat));
@@ -1088,25 +1091,32 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     readying = 0;
     if (making || !spare()) return;
     making = true;
+    owed = false;
+    let broken = false;
     try {
       const order = likeliest();
       /* the first few as they will stand, then of all the others their houses and trees, which is the longest part of the making */
       for (const [i, t] of order.entries()) {
-        if (!spare() || !(await host.spare(`towns/${t.slug}.bin`))) break;
+        if ((broken = !spare()) || !(await host.spare(`towns/${t.slug}.bin`))) break;
         if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
         else await close1.load(t, paced(t, true));
       }
     } finally {
       making = false;
+      owed ||= broken;
     }
   }
+  /* by a timer of its own, so that it needs no more frames than the one that asks for it */
+  const arm = () => {
+    if (owed && !readying && !making && spare()) readying = setTimeout(() => getReady().catch(ignore), SOON);
+  };
   /* on the way into a town that has its streets: what one looks at there is painted as the camera goes */
   const inbound = () => !!flight && !!up && !visit && !dive.on && !!up.fine && !!up.own?.full;
   function attend(busy) {
     if (busy) {
       clearTimeout(readying);
       readying = 0;
-    }
+    } else arm();
     const early = busy && (!!oncoming() || inbound());
     if ((busy && !turning() && !early) || !looking()) {
       clearTimeout(due);
@@ -1121,7 +1131,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         finishing++;
         Promise.allSettled([closer(), enlarge(), arrivals()]).then(() => {
           finishing--;
-          if (!readying && spare()) readying = setTimeout(() => getReady().catch(ignore), SOON);
+          owed = true;
+          arm();
         });
       }, busy && !early ? LOOK : PAUSE);
   }
@@ -3478,7 +3489,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       return fade ? landing() : Promise.resolve(true);
     },
     /* a finger or the mouse has gone down on what leads to this town: it is made ready now */
+    /* null: nothing is wished for after all, and what was begun for it stops */
     named(slug) {
+      if (!slug) named = null;
       const t = townBy(slug);
       if (!t || up || !live()) return;
       named = slug;
@@ -3657,6 +3670,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       };
     },
     destroy() {
+      down = true;
+      clearTimeout(readying);
       clearTimeout(releasing);
       clearTimeout(due);
       forget();
