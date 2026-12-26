@@ -14,6 +14,8 @@ import { keeper } from './quality.js';
 import { PAINTED } from './stature.js';
 
 /* the pictures, all in data/places-map/ */
+/* Raised, with PLACES_MAP_SPEAKS in js/places-map.js, when that script and this engine can no longer run one another */
+export const SPEAKS = 1;
 export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', 'edge/cliff.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`])];
 
 /* the towns that have land, without starting anything */

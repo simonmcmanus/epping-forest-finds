@@ -8712,3 +8712,11 @@ test.describe("A first picture of the 3D map that never comes", () => {
     }, { timeout: 30_000 }).toBe("mapCanvas");
   });
 });
+
+test.describe("An engine of another release than the app's script", () => {
+  test("leaves the 2D map @desktop", async ({ page }) => {
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: `${FAKE_ENGINE};window.PlacesMap3d.SPEAKS = 2;` }));
+    await open(page, "/places/", { engine: "newer" });
+    await expect.poll(() => elementAt(page, onTheMap(page))).toBe("mapCanvas");
+  });
+});
