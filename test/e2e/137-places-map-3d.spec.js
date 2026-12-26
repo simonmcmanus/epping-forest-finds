@@ -6813,3 +6813,18 @@ test.describe("The 3D Places map's bushes", () => {
     await expect(page).toHaveURL(/lopping-hall/);
   });
 });
+
+test.describe("London on the 3D Places map", () => {
+  const london = (page) => page.evaluate(() => placesMap3d.map.state.london);
+
+  test("it is beside the forest, clear of the land, and not on a town's own page; with reduced motion it is there at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openReal(page, "/places/");
+    await expect.poll(() => london(page)).not.toBeNull();
+    const [x, y, w, h] = await london(page);
+    const { width, height } = page.viewportSize();
+    expect(x >= 0 && y >= 0 && x + w <= width && y + h <= height).toBe(true);
+    await page.evaluate(() => chooseTown("loughton"));
+    await expect.poll(() => london(page)).toBeNull();
+  });
+});

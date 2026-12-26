@@ -165,6 +165,8 @@ const TOUCH = [
   [1440, 900, 404, 0, -7.62, 21.99, 371.8, 0.908],
   [1920, 1080, 404, 0, -7.62, 22.03, 370.7, 0.908],
 ];
+// A laptop, where a name comes when its town is pointed at.
+const LAPTOP_SCREEN = [1440, 900, 404, 0, -7.62, 21.99, 371.8, 0.908];
 // How wide each word is for its size, in the bold Roboto Slab that the app has.
 const WIDE = { Loughton: 4.53, Epping: 3.37, "Buckhurst Hill": 6.97, Buckhurst: 4.98, Hill: 1.74, "Theydon Bois": 6.53, Theydon: 4.23, Bois: 2.05, Chingford: 4.79, Woodford: 4.76, Wanstead: 4.79, Leytonstone: 5.85, Walthamstow: 6.73, Leyton: 3.28, "Waltham Abbey": 7.72, Waltham: 4.44, Abbey: 3.04, "High Beach": 5.48, High: 2.32, Beach: 2.91 };
 
@@ -270,6 +272,26 @@ for (const screen of TOUCH) {
   });
 }
 
+test("London stands beside the line that goes there, whole, clear of the land, the names and their pointers, or not at all", async () => {
+  const some = [];
+  for (const screen of [...TOUCH, LAPTOP_SCREEN]) {
+    const at = screen.slice(0, 2).join(" by ");
+    const { label, names, area, land } = await named(screen, screen === LAPTOP_SCREEN ? { always: () => false, pointed: () => null } : {});
+    const box = label.london;
+    if (screen === LAPTOP_SCREEN) assert.ok(box, "London is there on a laptop with a mouse");
+    if (!box) continue;
+    some.push(at);
+    if (process.env.SHOW) console.error("LONDON", at, box.map(Math.round).join(" "));
+    assert.ok(box[0] >= area.x - 0.5 && box[1] >= area.y - 0.5 && box[0] + box[2] <= area.x + area.w + 0.5 && box[1] + box[3] <= area.y + area.h + 0.5, `${at}: London is in the clear part: ${box}`);
+    for (let u = 0; u <= 1; u += 0.05) for (let v = 0; v <= 1; v += 0.05) assert.ok(!land.some((ring) => inLand([box[0] + box[2] * u, box[1] + box[3] * v], ring)), `${at}: London is over the land`);
+    for (const { slug, box: its, line } of names) {
+      assert.ok(!over(box, its), `${at}: the name of ${slug} is over London`);
+      assert.ok(!along(line).some((p) => over([...p, 0, 0], box)), `${at}: the pointer of ${slug} runs over London`);
+    }
+  }
+  assert.ok(["390 by 844", "430 by 932", "768 by 1024", "1440 by 900"].every((s) => some.includes(s)), `London is there on ${some}`);
+});
+
 // A laptop with a town pointed at. Frames are drawn a 60th of a second apart, as the map draws them while it is asked to.
 const LAPTOP = [1440, 900, 0, 0, ...TOUCH[0].slice(4)];
 const frames = (label, n, from = 1) => { for (let i = from; i < from + n; i += 1) label.draw(i * 16.7, { dpr: 1, labels: 1, moving: false, framed: true, loose: false }); };
@@ -312,4 +334,30 @@ test("a marker for You that is not to be seen asks for no more frames", async ()
   you.step(1 / 60, 0, { px: 10, raised: 1, shown: 0, still: true, town: null });
   assert.equal(you.due, false, "where the reader is");
   assert.equal(you.stale, false, "which way the phone faces");
+});
+
+test("London comes up picture by picture in the opening, and is there whole and at once with no movement wanted", async () => {
+  const { skyline } = await engine("london.js");
+  const before = [globalThis.Image, globalThis.document];
+  let arrive;
+  globalThis.Image = class { set src(_) { arrive = () => Object.assign(this, { width: 10, height: 10 }).onload(); } };
+  globalThis.document = { createElement: () => ({ getContext: () => ({ drawImage() {}, fillRect() {} }) }) };
+  try {
+    const london = skyline("");
+    let drawn = 0;
+    const g = new Proxy({}, { get: (_, name) => (name === "drawImage" ? () => (drawn += 1) : () => {}), set: () => true });
+    const paint = (grown) => {
+      drawn = 0;
+      london.paint(g, 200, 200, 100, { dark: false, grown });
+      return drawn;
+    };
+    assert.equal(paint(null), 0, "nothing before its picture is here");
+    arrive();
+    assert.equal(paint(0.5), 0, "nothing while the forest is still flat");
+    const half = paint(1);
+    assert.ok(half > 0 && half < paint(2.3), "the back pictures come first");
+    assert.equal(paint(null), 11);
+  } finally {
+    [globalThis.Image, globalThis.document] = before;
+  }
 });

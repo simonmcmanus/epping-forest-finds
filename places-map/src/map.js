@@ -12,6 +12,7 @@ import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
 import { fades, leaving } from './ends.js';
+import { skyline } from './london.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
 import { trains } from './trains.js';
@@ -396,6 +397,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* What every 3D view has: the sky, the country beyond, the trains, the names. Null until it is there */
   let kit = null;
+  /* London, where the line leaves for it (london.js) */
+  const london = skyline(host.assetBase, changed);
   let kitting = null;
   let brush = null;
   async function basics() {
@@ -441,6 +444,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const label = names({
       g,
       W,
+      london,
       cam,
       /* one of its own: it is kept pointed at the resting view between pieces of work */
       probe: cam.clone(),
@@ -588,6 +592,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let beginning = null;
   const begins = () => (beginning ||= (async () => {
     land.wanted = true;
+    london.load();
     const pictures = Promise.all([under3d().then(sharpen), art.load(['trees']), cattle()]);
     pictures.catch(ignore);
     const rising = fromSouth(W);
@@ -2313,7 +2318,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home) });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening, loose: !!up || !!opening || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     return true;
   }
@@ -2674,6 +2679,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (e.pointerType !== 'mouse' || grip.size || opening) return;
       listed = null;
+      if (london.point(x, y, performance.now(), calm())) changed();
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
@@ -3213,6 +3219,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
+        /* London's box on the screen, or null where it is not drawn (london.js) */
+        london: london.box,
         /* how many borders between two towns have their line now (seams.js) */
         seams: kit ? kit.between.there : 0,
         /* where the lines leave the land, of the map or of a raised town: where each is gone, and where it is still whole */

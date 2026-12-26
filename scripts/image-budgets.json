@@ -47,8 +47,8 @@
     "root": "data/places-map",
     "maxHeight": 512,
     "maxFileBytes": 140000,
-    "maxTotalBytes": 1570000,
-    "why": "the 3D Places map's cut-out pictures: a building pointed at on a big, sharp screen is about 460 pixels tall"
+    "maxTotalBytes": 1590000,
+    "why": "the 3D Places map's cut-out pictures: a building pointed at on a big, sharp screen is about 460 pixels tall, and one sheet of London beside them"
   },
   "places3dClose": {
     "root": "data/places-map/close",
