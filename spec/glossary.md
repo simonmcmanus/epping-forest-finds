@@ -117,6 +117,9 @@ When no items of a given type exist within the walking radius, the nearest item 
 **Free pan / pan reach**
 The state of the Nearby map, a selected place's map, or the map behind the Search, Settings and Community panels, after the user has dragged it (`state.freePan`): it stays where it was left, passive camera follow stands down and the "Recentre map" button is shown ("Back to route" on a selected place). Once it settles, its pins are scanned around what is on screen (`state.panReach`, up to `PAN_REACH_MAX_METRES`) rather than only inside the walking radius; the ring and the list are unchanged (a selected place keeps its own marks and route, which travel with the map, and nothing is scanned). On a tilted view the scan covers the farthest drawn ground on screen (towards the horizon) with no cap; the zoom-out floor does not depend on the tilt, so a tilted map zooms out as far as a flat one. Changing the tilt after a pan has settled rescans the reach once the tilt has stopped moving, and a corner with no ground (looking at the sky) is skipped rather than dropping the scan to the fallback.
 
+**3D navigation**
+The beta switch (Settings, off by default) and the state it offers: the way to a place or walk stop shown on the 3D town, turned on and off from the pointer button. Held in memory only. Code: `nav3d`, `js/nav-3d.js`. Not the tilted 3D view of the flat map, which is "3D view".
+
 **Browse anchor / nearby anchor**
 A map point (`state.nearbyAnchor`) the user has long-pressed on open ground on Nearby (or Map setup), previewing that spot's nearby items without moving the real GPS "You" dot. A single tap on open ground does nothing. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and stays reachable from the screens behind it. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 
