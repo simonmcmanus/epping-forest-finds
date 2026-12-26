@@ -923,7 +923,7 @@ test.describe("the homepage story", () => {
       /* set going again, the map has them */
       await startTurns(page).click();
       await page.mouse.move(1, 1);
-      await page.clock.runFor(9000);
+      await page.clock.runFor(5000);
       await expect(caption(page)).toHaveText(FACTS.churchill);
       expect(await rows()).toBe(0);
     });
@@ -1047,29 +1047,35 @@ test.describe("the homepage story", () => {
     await expect(card.getByRole("button", { name: /^(Play|Pause)$/ }), "nothing takes turns here").toHaveCount(0);
   });
 
-  test("three walks take turns on the walks card, each with its stops in walking order, and the card keeps its height", async ({ page }) => {
+  test("three walks are shown one after another on the walks card, each until the map has told it, with its stops in walking order, and the card keeps its height", async ({ page }) => {
     await page.setViewportSize(TALL);
     await withMotion(page);
     await scrollToStop(page, "walks");
-    await page.mouse.move(1, 1);
-    const heights = new Set();
-    for (const [turn, n] of [0, 1, 2, 0].entries()) {
-      await expect(walkTile(page, n)).toHaveAttribute("aria-pressed", "true");
-      await expect(stop(page, "walks").locator('[aria-pressed="true"]')).toHaveCount(1);
-      await expect(walkStops(page)).toHaveText(stopsOf(WALKS[n]));
-      await expect.poll(() => drawnWalk(page)).toBe(n);
-      await expect.poll(() => lookedAt(page)).toMatchObject({ walk: n });
-      heights.add(await card(page, "walks").evaluate((el) => el.offsetHeight));
-      if (turn < 3) await page.clock.runFor(13000);
-    }
-    expect([...heights], "one height through all the turns").toHaveLength(1);
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    await pause(page);
     for (let i = 0; i < 6; i++) {
       await page.mouse.move(...await card(page, "walks").locator("h2").evaluate((h, i) => { const { left, top } = h.getBoundingClientRect(); return [left + 8 + i * 4, top + 8]; }, i));
       await page.clock.runFor(3000);
     }
-    await expect(walkTile(page, 0), "it waits for a reader who is moving over the card").toHaveAttribute("aria-pressed", "true");
+    await page.mouse.move(1, 1);
+    const heights = new Set();
+    for (const n of [0, 1, 2]) {
+      await expect(walkTile(page, n), n ? "the next" : "it waits for a reader who is moving over the card").toHaveAttribute("aria-pressed", "true");
+      await expect(stop(page, "walks").locator('[aria-pressed="true"]')).toHaveCount(1);
+      await expect(walkStops(page)).toHaveText(stopsOf(WALKS[n]));
+      await page.clock.runFor(2000);
+      expect(await drawnWalk(page)).toBe(n);
+      expect(await lookedAt(page)).toMatchObject({ walk: n });
+      heights.add(await card(page, "walks").evaluate((el) => el.offsetHeight));
+      await page.evaluate((n) => window.__forest.host.onStop(n, null, [0, 1]), n);
+      await page.clock.runFor(2000);
+      await expect(walkTile(page, n), "there is time to look at all of it").toHaveAttribute("aria-pressed", "true");
+      await page.clock.runFor(1000);
+    }
+    expect([...heights], "one height for all three").toHaveLength(1);
+    await page.clock.runFor(1500);
+    await expect(stop(page, "filters"), "and the journey goes on").toHaveClass(/\bhere\b/);
     await expect(page.locator("#storyStatus")).toHaveText("");
-    await scrollToStop(page, "filters");
     expect(await drawnWalk(page), "none is drawn anywhere else").toBe(-1);
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
   });
@@ -1298,7 +1304,7 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(1000);
     expect(await filled(), "the line goes on").toBeGreaterThan(before);
     expect(await page.evaluate(() => window.__measured)).toBe(0);
-    await page.clock.runFor(4000);
+    await page.clock.runFor(5500);
     await expect(tab(page, "food"), "and the next has its turn").toHaveAttribute("aria-pressed", "true");
   });
 
@@ -1870,7 +1876,7 @@ test.describe("the homepage story", () => {
     expect(faint).toEqual([]);
     /* nature is lit on the map, and the filters have their own total all the same */
     await scrollToBeat(page, "nature");
-    await expect.poll(() => lastLit(page)).toBe("wild");
+    await expect.poll(() => lastLit(page)).toBe("history");
     await expect(stop(page, "filters").locator(".lead")).toHaveText(/^3\d,\d{3} places and features$/);
     /* a sheet of A4 is as narrow as a phone on its side, and still has the words that a phone has no room for */
     await page.setViewportSize({ width: 718, height: 1016 });

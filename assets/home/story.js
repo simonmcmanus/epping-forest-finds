@@ -1080,7 +1080,10 @@
         tab.addEventListener("click", () => {
           off = true;
           if (live && beat !== beats[step]) goTo(stages.findIndex((stage) => stage.beat === beat && stage.n === i));
-          else turnTo(beat, i);
+          else {
+            if (!live) reach();
+            turnTo(beat, i);
+          }
         });
         return tab;
       });
