@@ -4,7 +4,7 @@
 // Chromium draws in software, which gets the 2D map, so these set window.__placesMap3dForce. The journeys use a stand-in
 // engine (what the app shows and asks of it); the snapshots use the real one.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
 
@@ -5841,3 +5841,59 @@ test.describe("The progress line of the waiting pill", () => {
     });
   }
 });
+
+for (const theme of ["light", "dark"]) {
+  test.describe(`The 3D Places map, screens on the way and over it, ${theme}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+    });
+    const suffix = theme === "dark" ? "-dark" : "";
+    const noStrip = (page) => page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+    async function openStill(page, path) {
+      await openReal(page, path, { drawn: true });
+      await noStrip(page);
+      let before = -1;
+      await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
+    }
+
+    test(`snapshot: a town's still picture while its 3D town is on the way, ${theme}`, async ({ page }) => {
+      await page.route(ENGINE, () => {});
+      await open(page, "/places/loughton/", { engine: "real", until: "domcontentloaded" });
+      await noStrip(page);
+      await expect.poll(() => page.locator(".places-map-still img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton", { timeout: 15000 });
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-town-waiting${suffix}.png`);
+    });
+
+    test(`snapshot: Places when the 3D map does not come, ${theme}`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "only a phone's Places has its own sheet; a desktop's is the usual towns map and panel");
+      await open(page, "/places/", { engine: "broken" });
+      await noStrip(page);
+      await page.waitForFunction(() => placesMap3d.failed && !document.querySelector(".places-map-still"));
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`places-3d-none${suffix}.png`);
+    });
+
+    test(`snapshot: a town pointed at on the 3D forest, ${theme}`, async ({ page, isMobile }) => {
+      test.skip(isMobile, "nothing can be pointed at with a finger");
+      await openStill(page, "/places/");
+      const at = (await spotsOf(page))["lopping-hall"].at;
+      await page.mouse.move(at[0], at[1] - 8);
+      await page.waitForFunction(() => placesMap3d.map.state.names.some(({ slug, shown }) => slug === "loughton" && shown > 0.99) && !placesMap3d.map.state.moving);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-forest-pointed${suffix}.png`);
+    });
+
+    test.describe("with the reader in the town", () => {
+      test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
+      test(`snapshot: "You" among a town's pins, ${theme}`, async ({ page }) => {
+        await openStill(page, "/places/loughton/pubs/");
+        await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.state.you) && placesMap3d.painted.length > 0), { timeout: 15000 }).toBe(true);
+        await waitForUiToSettle(page);
+        await expect(page).toHaveScreenshot(`places-3d-town-you${suffix}.png`);
+      });
+    });
+  });
+}
