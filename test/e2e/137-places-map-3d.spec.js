@@ -5823,3 +5823,21 @@ test.describe("The heading of a town's Nearby page", () => {
     await expect(heading).toHaveAccessibleName("Loughton");
   });
 });
+
+test.describe("The progress line of the waiting pill", () => {
+  for (const theme of ["light", "dark"]) {
+    test(`stands out from its track, ${theme} @desktop`, async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await page.route(ENGINE, () => {});
+      await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+      const bar = page.locator(".map-wait-pill.is-there .map-wait-bar");
+      await expect(bar).toBeVisible();
+      const ratio = await bar.evaluate((el) => {
+        const light = (colour) => colour.match(/[\d.]+/g).slice(0, 3).map((part) => part / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
+        const [a, b] = [light(getComputedStyle(el, "::before").backgroundColor), light(getComputedStyle(el).backgroundColor)].sort((x, y) => y - x);
+        return (a + 0.05) / (b + 0.05);
+      });
+      expect(ratio).toBeGreaterThanOrEqual(3);
+    });
+  }
+});
