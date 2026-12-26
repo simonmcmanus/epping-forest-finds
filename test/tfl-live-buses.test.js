@@ -428,3 +428,9 @@ test("a picked bus stays picked while overdue and while fading, and its route go
   assert.deepEqual(heard, [true, false]);
   assert.equal(drawn().length, 0, "its route is left on the map");
 });
+
+test("every stop on every route has a name to be listed by", () => {
+  const { routes, names = {} } = JSON.parse(fs.readFileSync(DATA, "utf8"));
+  const nameless = Object.values(routes).flatMap((ways) => ways.flatMap((way) => way.stops.map(([id]) => id))).filter((id) => !names[id]);
+  assert.deepEqual(nameless.slice(0, 5), []);
+});
