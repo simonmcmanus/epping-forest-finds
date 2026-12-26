@@ -89,12 +89,35 @@ function townCategoryHeading(def, town) {
   return `${def.label} in ${town.name}`;
 }
 
-/** Ray casting. `ring` is a closed ring of [lon, lat]; a point exactly on an edge may fall either side. */
-function pointInRing(ring, lon, lat) {
-  let inside = false;
+// Each ring's edges by the strip of latitude they cross, made the first time a ring is asked about: a border has hundreds of
+// edges and a town page asks about thousands of trees, and only a few of the edges cross the latitude of any one of them.
+const RING_STRIPS = 128;
+const _ringStrips = new WeakMap();
+function ringStrips(ring) {
+  let known = _ringStrips.get(ring);
+  if (known) return known;
+  let south = Infinity, north = -Infinity;
+  for (const [, lat] of ring) { south = Math.min(south, lat); north = Math.max(north, lat); }
+  const per = RING_STRIPS / (north - south || 1);
+  const stripOf = (lat) => Math.min(RING_STRIPS - 1, Math.floor((lat - south) * per));
+  const strips = Array.from({ length: RING_STRIPS }, () => []);
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i];
     const [xj, yj] = ring[j];
+    for (let k = stripOf(Math.min(yi, yj)); k <= stripOf(Math.max(yi, yj)); k += 1) strips[k].push(xi, yi, xj, yj);
+  }
+  _ringStrips.set(ring, (known = { south, north, stripOf, strips }));
+  return known;
+}
+
+/** Ray casting. `ring` is a closed ring of [lon, lat], which is not changed after; a point exactly on an edge may fall either side. */
+function pointInRing(ring, lon, lat) {
+  const { south, north, stripOf, strips } = ringStrips(ring);
+  if (!(lat >= south && lat <= north)) return false;
+  const edges = strips[stripOf(lat)];
+  let inside = false;
+  for (let i = 0; i < edges.length; i += 4) {
+    const xi = edges[i], yi = edges[i + 1], xj = edges[i + 2], yj = edges[i + 3];
     if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
