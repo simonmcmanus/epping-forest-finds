@@ -42,9 +42,9 @@
   /* Where the land is in each still picture, as shares of it: left, top, right and foot, with nothing to point with and then with a mouse,
      for which the engine keeps more room over the buildings (the app has the same figures, `boxes` in PLACES_MAP_STILLS) */
   const LIES = {
-    phone: [[0.2735, 0.1707, 0.7634, 0.7493], [0.2735, 0.1371, 0.7634, 0.7493]],
-    tall: [[0.2989, 0.2348, 0.7179, 0.7652], [0.2989, 0.1992, 0.7179, 0.7652]],
-    wide: [[0.3108, 0.0996, 0.6892, 0.9606], [0.3108, 0.0394, 0.6892, 0.9606]],
+    phone: [[0.2737, 0.1674, 0.7636, 0.7526], [0.2737, 0.1336, 0.7636, 0.7526]],
+    tall: [[0.3002, 0.2326, 0.7168, 0.7674], [0.3002, 0.1971, 0.7168, 0.7674]],
+    wide: [[0.3128, 0.099, 0.6872, 0.9606], [0.3128, 0.0394, 0.6872, 0.9606]],
   };
   const STOPS = {
     start: { names: 1 },
