@@ -329,7 +329,7 @@ const badge = (w) => `<i class="walk-badge" style="--col:${w.badge % 11};--row:$
 const stopItem = ([, , name, { pub, tells } = {}]) => `<li${pub ? ' class="pub"' : ""}><span class="stop-name">${escapeHtml(name)}</span>${tells ? `<span class="tells">. ${escapeHtml(tells)}</span>` : ""}</li>`;
 
 /** What a walk earns: a coin for each of its trees that is checked, in signs and, for a screen reader, in words. */
-const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="in-words">${trees.length === 1 ? "1 coin" : `${trees.length} coins`} to win</span></span>` : "");
+const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="visually-hidden">${trees.length === 1 ? "1 coin" : `${trees.length} coins`} to win</span></span>` : "");
 
 /** The trees that pay, under a walk's stops. story.js tells of each as the walk comes to it, and makes the lists of the other walks in the same way. */
 function treeList({ trees = [] }) {
@@ -338,7 +338,7 @@ function treeList({ trees = [] }) {
   const many = trees.length > TREES_SEEN;
   return [
     `    <p class="coin-say">${many ? `${trees.length} trees by the way have a coin for you.` : `Check ${these} by the way and win a coin for ${each}:`}</p>`,
-    `    <ul class="coin-trees${many ? " in-words" : ""}">${trees.map(([, , kind, tag]) => `<li>${escapeHtml(kind)}, tag ${tag}</li>`).join(" ")}</ul>`,
+    `    <ul class="coin-trees${many ? " visually-hidden" : ""}">${trees.map(([, , kind, tag]) => `<li>${escapeHtml(kind)}, tag ${tag}</li>`).join(" ")}</ul>`,
   ];
 }
 

@@ -221,9 +221,6 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 .stop-card h3 { margin: var(--space-4) 0 var(--space-2); font: 700 .88rem/1.3 "Public Sans", system-ui, sans-serif; }
 :is(.stop-card, .rest-card) p { margin: var(--space-2) 0 0; color: var(--muted); line-height: 1.45; text-wrap: pretty; }
 .stop-card .lead { color: var(--muted); font-size: 1rem; }
-/* the walk that begins at this stop, while the map draws it */
-.stop-card .walk-here { transition: color var(--motion-base); }
-.is-live .walk-here.on { color: var(--tree-deep); font-weight: 700; }
 .lead strong { color: var(--tree-deep); font-weight: 800; }
 .stop-card .fine { font-size: .8rem; line-height: 1.35; }
 /* words that go to the next line as a whole where the line has no room for them */
@@ -384,25 +381,37 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .longhorns img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius-cell); object-fit: cover; object-position: 50% 16%; }
 .longhorns figcaption { margin-top: var(--space-1); color: var(--muted); font-size: .77rem; }
 
-/* ---------- the walks: three on tiles, which take turns, the stops of the one that is on, and the others in a row. --walk is the
+/* ---------- the walks: two on tiles, which take turns, the stops of the one that is on, and the others in a row. --walk is the
    colour of a walk on the map, from the page, and --walk-glow makes it lighter at night ---------- */
 .walk-badge { display: block; flex: none; width: 54px; height: 54px; background-repeat: no-repeat; background-size: 1100% 500%; background-position: calc(var(--col) * 10%) calc(var(--row) * 25%); }
 /* the sheet of badges is fetched only as its stop comes near */
 html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk-badges.webp"); }
 /* without the script nothing here takes turns or can be picked */
-html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
-/* a name has the room of two lines, so that the lengths under them are in one line */
-.walk-tiles .fact strong { display: grid; align-content: center; min-height: 2.4em; margin-top: var(--space-1); font: 700 .88rem/1.2 "Public Sans", system-ui, sans-serif; letter-spacing: 0; text-wrap: balance; }
+html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
+/* what a walk earns: a coin, and how many of them */
+.pays { position: relative; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); font: 800 .92rem/1.2 "Public Sans", system-ui, sans-serif; letter-spacing: 0; vertical-align: middle; white-space: nowrap; }
+.pays img { width: 20px; height: 20px; margin: 0; }
+/* the badge of a walk with its words beside it. The name of the one that is on is in its colour on the map */
+.walk-tiles .fact { flex-direction: row; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-3); text-align: left; }
+.walk-tiles .fact .tile-words { min-width: 0; color: var(--ink); font-size: 1rem; }
+.walk-tiles .fact strong { display: block; margin-bottom: var(--space-1); font: 700 .92rem/1.2 "Public Sans", system-ui, sans-serif; letter-spacing: 0; text-wrap: balance; }
+.walk-tiles [aria-pressed="true"] strong { color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); }
+.walk-tiles .long { margin-right: var(--space-1); }
+.walk-tiles .fact .pays { color: var(--ink); font-size: .88rem; }
+.walk-tiles .fact .pays img { width: 18px; height: 18px; margin: 0; }
 /* these have a line along the foot all the time: that of the one that is on fills as its time runs, as a tab's does */
 .walk-tiles button { box-shadow: inset 0 -3px var(--line); }
 .walk-tiles button::after { opacity: 0; transition: opacity var(--motion-base), transform var(--motion-fast) linear; }
 .walk-tiles button[aria-pressed="true"]::after, .walk-more [aria-pressed="true"]::after { background: var(--walk); filter: var(--walk-glow); transform: scaleX(var(--done, 1)); transform-origin: 0 50%; opacity: 1; }
-/* The card's title while a walk is on: its name in its colour, and how long it is. The names of the walks on the tiles are on one line with that */
-.stop:has(.walk-ways) h2 { min-height: calc(1.15 * var(--card-title)); }
+/* The card's title while a walk is on: the question that it goes by, or its name in its colour and how long it is, and what it earns. With the forest up there is
+   room for two lines all the time */
+[data-stop="walks"] h2 { min-height: calc(1.15 * var(--card-title)); }
+.story-3d.story-js .story:not(.is-plain) [data-stop="walks"] h2 { min-height: 2.7em; }
 .is-walking .stop-card h2 { font-size: min(var(--card-title), 1.4rem); }
 @media (max-width: 379px), (max-width: 899px) and (max-height: 559px) { .is-walking .stop-card h2 { font-size: 1.15rem; } }
-.walk-on > span { color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); }
+.walk-on:not(.asks) > :first-child { color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); }
 .walk-on small { color: var(--muted); font: 600 .92rem/1.2 "Public Sans", system-ui, sans-serif; white-space: nowrap; }
+.walk-on .pays { margin-inline: var(--space-1); }
 /* The lists lie over one another, so the card is as high for one as for another. --told is the room of the line about a stop. Until a walk is on, its
    name over the stops has its --named from that */
 .walk-ways { display: grid; margin-top: var(--space-3); }
@@ -434,11 +443,38 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .stop-card .walk-ways .told { box-sizing: border-box; height: calc(var(--told) - var(--named)); padding-top: var(--space-2); color: var(--ink); }
 .is-walking .stop-card .told { height: var(--told); }
 .story:not(.is-live) .told { visibility: hidden; }
+.told.of-tree { padding-left: calc(24px + var(--space-2)); background: url("story/coin-front.webp") 0 var(--space-2) / 24px no-repeat; font-weight: 600; }
+/* The trees by the way that pay a coin. Where the forest plays the walk it tells of each as it comes to it, and the list is for a screen reader. Everywhere else the list is there
+   to be seen, in the place of the line */
+.stop-card .walk-ways .coin-say { padding-top: var(--space-2); color: var(--ink); font-size: .92rem; }
+.coin-trees { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; padding: 0; color: var(--ink); font-size: .92rem; font-weight: 600; line-height: 1.5; list-style: none; }
+.stop-card .walk-ways .coin-trees li { display: block; max-width: none; border-radius: 0; padding-left: calc(18px + var(--space-1)); background: url("story/coin-front.webp") 0 50% / 18px no-repeat; counter-increment: none; }
+.coin-trees li::before { content: none !important; }
+.story:is(.is-plain, html:not(.story-3d) *) .told { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .told:has(+ .coin-say) { display: none; }
+  /* the map has the names of the stops at Loughton, and little room beside the card */
+  .story-3d.story-js .story:not(.is-plain) :is(.coin-say, .walk-out ol) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .story-3d.story-js .story:not(.is-plain) :is(.coin-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .told span { display: block; animation: story-shown var(--motion-slow) var(--ease-out); }
-/* the walk that sets out from a town, on the town's card */
-.stop-card .walk-here { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--ink); font-size: .95rem; line-height: 1.25; }
-.walk-here .walk-badge { width: 34px; height: 34px; }
-.walk-here strong { color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); }
+/* The walk that sets out from a town, on the town's card, under its figures. Where the forest is up and moves, those are there first with the walk on one line, and
+   as the map draws the walk (is-out) all there is to tell of it comes in their place, in the same room */
+.walk-out .walk-ways { --named: 0rem; margin-top: var(--space-4); }
+.stop-card .walk-out h3 { color: var(--ink); font-size: 1.15rem; }
+.stop-card .walk-ways .walk-named { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-3); color: var(--ink); }
+:is(.walk-here, .walk-named) .walk-badge { width: 34px; height: 34px; }
+:is(.walk-here, .walk-named) strong { color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); }
+.stop-card .walk-here { display: none; align-items: center; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--ink); font-size: .95rem; line-height: 1.25; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .story-3d.story-js .story:not(.is-plain, .is-told) .town-faces { display: grid; }
+  .story-3d.story-js .story:not(.is-plain, .is-told) .town-faces > * { grid-area: 1 / 1; min-width: 0; transition: opacity var(--motion-slow) var(--ease-in-out); }
+  .story-3d.story-js .story:not(.is-plain, .is-told) :is(.is-out .town-faces > :first-child, .stop:not(.is-out) .walk-out) { opacity: 0; }
+  .story-3d.story-js .story:not(.is-plain, .is-told) .walk-here { display: flex; }
+  .story-3d.story-js .story:not(.is-plain, .is-told) .walk-out .walk-ways { margin-top: var(--space-1); }
+}
 /* one row that is looked along sideways and comes to rest on whole badges, with a round button at each end whose edge is in line
    with the card's words */
 .walk-more { --across: 6; display: flex; margin: var(--space-2) calc(-1 * var(--space-2)) 0; }
@@ -458,9 +494,11 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
   .walk-more, .has-row .walk-way:last-child > :is(ol, p) { display: none; }
   .has-row .walk-more { --middle: calc(2.5 * var(--space-5)); display: flex; margin-block: calc(-1 * var(--press) - var(--middle)) calc(var(--middle) + var(--space-3)); }
   .has-row .walk-way > ol { visibility: hidden; }
-  /* the title has the length of the one that is on */
-  .walk-tiles .fact span { display: none; }
+  .is-walking .stop-card h2 { font-size: 1.15rem; }
   .walk-tiles .walk-badge { width: 40px; height: 40px; }
+  .walk-tiles .fact { padding-block: var(--space-1) var(--space-2); }
+  .walk-tiles .fact strong { margin-bottom: 0; font-size: .88rem; }
+  [data-stop="walks"] .walk-ways { margin-top: var(--space-2); }
   .walk-ways { --told: 2.9rem; --ring: 2px; }
   .walk-ways ol { row-gap: var(--space-1); }
   .stop-card .walk-ways p { font-size: .88rem; }
@@ -468,7 +506,7 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 /* on the narrowest and low phones the line about the walk from Loughton has only its words, and the figures over it are closer together, so that the
    landmarks at Woodford keep their room over the card, and the tabs' pictures are smaller */
 @media (max-width: 359px) {
-  .walk-here .walk-badge { display: none; }
+  :is(.walk-here, .walk-named) .walk-badge { display: none; }
   .six .fact { padding-block: var(--space-1); }
   .turn-tabs [data-to]::before { --kind-high: 20px; }
   .turn-tabs [data-to] { font-size: .88rem; }
@@ -476,8 +514,17 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 /* on a phone on its side the names and the stops have the room, and the badge of the walk that is on is on the map */
 @media (max-height: 430px) {
   .walk-tiles .walk-badge { display: none; }
-  .walk-ways { --told: 2.7rem; margin-top: var(--space-2); }
-  .walk-ways ol { font-size: .88rem; }
+  .walk-tiles .fact { justify-content: center; }
+  .walk-tiles .fact strong { font-size: .84rem; }
+  .is-walking .stop-card h2 { font-size: 1rem; }
+  .walk-named .walk-badge { display: none; }
+  .story .stop-card .walk-out h3 { font-size: .95rem; }
+  .story-3d .walk-ways .coin-trees { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .walk-ways, .story .walk-out .walk-ways { --told: 2.7rem; }
+  [data-stop="walks"] .walk-ways { margin-top: var(--space-1); }
+  .walk-ways ol { column-gap: var(--space-2); font-size: .84rem; }
+  .walk-ways li { gap: var(--space-1); }
+  .seen .walk-ways .pub::after { width: 16px; height: 16px; margin-left: 0; }
   .walk-ways li::before { width: 20px; height: 20px; font-size: .74rem; }
   .stop-card .walk-ways p { font-size: .84rem; }
   .has-row .walk-more { --middle: calc(2 * var(--space-5)); }
@@ -622,7 +669,14 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   :is(.stand, .rest-stand) { bottom: calc(100% - 5px); }
   .stop-card .walk-way h3 { font-size: 1.15rem; }
   .stop-card .walk-here { margin-top: var(--space-2); font-size: .88rem; }
-  .walk-here .walk-badge { width: 28px; height: 28px; }
+  :is(.walk-here, .walk-named) .walk-badge { width: 28px; height: 28px; }
+  .stop-card .walk-out h3 { margin-bottom: var(--space-1); font-size: 1.06rem; line-height: 1.15; }
+  .stop-card .walk-ways .walk-named { margin-bottom: var(--space-2); font-size: .92rem; }
+  .walk-out .walk-ways { --told: 2.9rem; --ring: 2px; }
+  .walk-out ol { row-gap: var(--space-1); font-size: .88rem; }
+  .walk-out ol li { max-width: 100%; }
+  .walk-out ol li::before { width: 20px; height: 20px; font-size: .75rem; }
+  .stop-card .walk-out .told { font-size: .88rem; }
   .facts { margin-top: var(--space-3); }
   .fact { padding: var(--space-2) 0; }
   .fact img { width: 28px; height: 28px; margin-bottom: 0; }
@@ -732,12 +786,12 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media print {
   :root { --panel: transparent; --join-bg: none; --join-ink: var(--ink); --join-soft: var(--ink); --join-fine: var(--muted); --join-gold: var(--tree-deep); }
   body, .story { background: none; }
-  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-on, .told, .turn-tabs, .pilot, .play, .swap, .whose, .walk-more, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
+  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-on, .told, .turn-tabs, .pilot, .play, .swap, .walk-here, .whose, .walk-more, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
   /* the whole number, as the whole record is there */
   .is-driven .printed { display: inline; color: var(--ink); }
   .home-rest::before { content: none; }
   .story-stops { margin-top: 0; }
-  .story-stops :is(.stop, .stop-turns, .stop-card, .turns-card, .ending, .join, .walk-ways), .home-rest, .rest-card { position: static !important; display: block !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
+  .story-stops :is(.stop, .stop-turns, .stop-card, .turns-card, .ending, .join, .walk-ways, .town-faces), .home-rest, .rest-card { position: static !important; display: block !important; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
   .story-stops .stop, .home-rest > .rest-card { break-inside: avoid; margin-bottom: calc(2 * var(--space-5)) !important; }
   .walk-ways > .walk-way { margin-top: var(--space-3); }
   /* a stop and what there is to tell of it are one sentence after the other */

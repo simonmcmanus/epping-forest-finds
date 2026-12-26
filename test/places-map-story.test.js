@@ -65,7 +65,7 @@ function lens([w, h, insets]) {
 // how large a pin is on this screen, a walk's badge, and the beer over a pub's pin
 const PIN = ([w]) => (w < 800 ? 37 : 32);
 const SIGN = 56;
-const COIN = [45, 24];
+const COIN = [41, 22];
 const BEER = () => 24;
 
 // What the story asks of a page: canvases, and pictures that are there at once.

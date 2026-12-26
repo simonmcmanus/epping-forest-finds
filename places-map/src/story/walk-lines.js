@@ -256,11 +256,13 @@ export function poured(on, pubs, pin, beer, signs = [], names = [], large = 1) {
 }
 
 /* Where the coin of each tree that pays one goes, [wide, high]: over the place on the way where that is, or beside it where a pin, the badge, a beer, another coin
-   or a name is in the way, and never over the edge of the clear part of the screen. `at`: those places, `rounds`: round marks, [x, y, size], `boxes`: what else there is, and `room`. How far its middle is from its place */
+   or a name is in the way, and never over the edge of the clear part of the screen. `at`: those places, `rounds`: round marks, [x, y, size], `names`: those that can give way,
+   `boxes`: what else there is, and `room`. How far its middle is from its place */
 const RISES = [1, 1.5, 2.1, 2.8, 3.1];
 const ROUND = 16;
-export function strewn(at, [w, h], { rounds = [], boxes = [], room }) {
+export function strewn(at, [w, h], { rounds = [], boxes = [], names = [], room }) {
   const taken = [...boxes];
+  const lies = (own, b) => (over(own, b, 1) ? 40 + 8 * Math.min(own[2] - b[0], b[2] - own[0], own[3] - b[1], b[3] - own[1]) : 0);
   const [px, py] = [w / 2 + 6, h / 2 + 7];
   const ways = Array.from({ length: ROUND }, (_, i) => (i % 2 ? -1 : 1) * Math.ceil(i / 2) * ((2 * Math.PI) / ROUND));
   return at.map(([x, y]) => {
@@ -273,7 +275,7 @@ export function strewn(at, [w, h], { rounds = [], boxes = [], room }) {
         const out = Math.max(0, room[0] - own[0]) + Math.max(0, room[1] - own[1]) + Math.max(0, own[2] - room[2]) + Math.max(0, own[3] - room[3]);
         const cost = k * 4 + n / 4 + out * 200
           + rounds.reduce((sum, p) => sum + 40 * Math.max(0, p[2] / 2 + 1 - Math.hypot(p[0] - clamp(p[0], own[0], own[2]), p[1] - clamp(p[1], own[1], own[3]))), 0)
-          + taken.reduce((sum, b) => sum + (over(own, b, 1) ? 40 + 8 * Math.min(own[2] - b[0], b[2] - own[0], own[3] - b[1], b[3] - own[1]) : 0), 0);
+          + taken.reduce((sum, b) => sum + 4 * lies(own, b), 0) + names.reduce((sum, b) => sum + 2 * lies(own, b), 0);
         if (cost < least) [best, least] = [[dx, dy, own], cost];
       }
     taken.push(best[2]);
@@ -332,8 +334,9 @@ function places([x, y], size, sizes, [l, , r]) {
    are after each call. The newest always has its place, and any that it would lie over is only a number from then on, until the walk is
    over: then all that there is room for are there. `pins` and `badge`: their middles on the screen, `pin` and `sign`: how large they are, `way`: places along the line there, `room`: the clear
    part of the screen, `calls`: the pins in the order they are come to, `names` and `title`: how much room each takes over one line, two and three.
-   `rounds`: other round marks, [x, y, size], and `blocks`: what else is to be seen, [left, top, right, bottom] */
-export function signed({ pins, badge, pin, sign, way, room, calls, names, title, rounds = [], blocks = [] }) {
+   `rounds`: other round marks, [x, y, size], `blocks`: what else is to be seen, [left, top, right, bottom], and
+   `spots`: places that the walk's own name leaves clear */
+export function signed({ pins, badge, pin, sign, way, room, calls, names, title, rounds = [], blocks = [], spots = [] }) {
   const dots = way.map((p) => [...p, ...p]);
   const cost = (o, own) => {
     const [l, t, r, b] = o.box;
@@ -344,7 +347,7 @@ export function signed({ pins, badge, pin, sign, way, room, calls, names, title,
       + dots.reduce((n, p) => n + (over(o.box, p, 2) ? 1.5 : 0), 0);
   };
   const mine = names.map((sizes, i) => places(pins[i], pin, sizes, room).map((o) => ({ ...o, cost: cost(o, i) + (badge && under(o.box, badge, sign / 2 - 3) ? 3000 : 0) })));
-  const heads = badge ? places(badge, sign, title, room).map((o) => ({ ...o, cost: cost(o, -1) })) : [null];
+  const heads = badge ? places(badge, sign, title, room).map((o) => ({ ...o, cost: cost(o, -1) + spots.filter((p) => under(o.box, p, 24)).length * 300 })) : [null];
   /* the last of them choose first, as the first give way to them, and then each once more, now that it is known where the others are */
   const order = [...new Set([...calls].reverse())];
   /* all of them together cost no less than this, so a place for the walk's own name with which that is no better than the best so far is passed over */

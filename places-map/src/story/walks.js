@@ -14,7 +14,7 @@ export const SIGN = 56;
 export const PIN = [32, 37];
 export const BEER = [24, 24];
 /* and the card with the coin of a tree and what it is worth, [wide, high], with the same edge round it as a name's has */
-export const COIN = [45, 24];
+export const COIN = [41, 22];
 /* and how tall the painted landmark is that a walk sets out from */
 export const HALL = [84, 60];
 /* in seconds: the walk before goes, the camera is nearly there and its name comes, and the line sets out (`paced`). A stop's name comes just after
@@ -389,14 +389,14 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     /* the names leave the beers room, and those then go where the names have left it */
     const pour = (boxes) => poured(at, pins.map((p) => p.pub), wide, pint, badge ? [[...badge, SIGN]] : [], boxes, 1 + NEWEST);
     const rounds = pour().flatMap((o, i) => (o ? [[at[i][0] + o[0], at[i][1] + o[1], pint]] : []));
-    const plan = signed({ pins: at, badge, pin: wide, sign: SIGN, way: flat.filter((_, i) => i % every === 0).map(([x, y]) => seen.on(x, y)), room: seen.room, calls: calls.map(([i]) => i), names, title, rounds, blocks });
-    const written = [...plan.names, plan.title].flatMap((o) => (o ? [o.box] : []));
-    const pours = pour(written);
-    /* the coins go last, wherever there is room by their trees. The newest pin is larger */
     const places = trees.map((c) => seen.on(...c.at));
+    const plan = signed({ pins: at, badge, pin: wide, sign: SIGN, way: flat.filter((_, i) => i % every === 0).map(([x, y]) => seen.on(x, y)), room: seen.room, calls: calls.map(([i]) => i), names, title, rounds, blocks, spots: places });
+    const [written, own] = [plan.names.map((o) => o.box), plan.title ? [plan.title.box] : []];
+    const pours = pour([...written, ...own]);
+    /* the coins go last, wherever there is room by their trees. The newest pin is larger */
     const strews = strewn(places, COIN, {
       rounds: [...at.map((p) => [...p, wide * (1 + NEWEST)]), ...(badge ? [[...badge, SIGN]] : []), ...pours.flatMap((o, i) => (o ? [[at[i][0] + o[0], at[i][1] + o[1], pint]] : []))],
-      boxes: [...blocks, ...written], room: seen.room,
+      boxes: [...blocks, ...own], names: written, room: seen.room,
     });
     const cards = strews.map(([x, y], i) => [places[i][0] + x - COIN[0] / 2, places[i][1] + y - COIN[1] / 2, places[i][0] + x + COIN[0] / 2, places[i][1] + y + COIN[1] / 2]);
     /* a name that a beer, a coin or another pin still has to stand on is only a number once that is there, as one that a newer name would lie over is */

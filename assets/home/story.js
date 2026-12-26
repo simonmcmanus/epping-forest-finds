@@ -78,7 +78,7 @@
     train: { ms: 8000, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, streets: ["wanstead", "leytonstone", "woodford"] },
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
     woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "chingford", "buckhurst-hill"] },
-    loughton: { ms: 3000, more: 10400, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
+    loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* the camera goes along a walk, or over the same woods until the forest has the walks */
     trees: { ms: 9000, even: true, look: { trail: walkAt("pollard-trees-trail"), yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
@@ -268,7 +268,7 @@
     return button;
   }
 
-  /* ---------- the walks: three on tiles, which take turns, and the others in a row of badges. Each can be picked, with or without
+  /* ---------- the walks: two on tiles, which take turns, and the others in a row of badges. Each can be picked, with or without
      the forest ---------- */
   const walkStep = stopOf("walks");
   const walkBeat = beats.find(({ el }) => el === walkStep);
@@ -320,30 +320,44 @@
   /* where such a walk is told of: in the place of the lists */
   const other = put("div");
   other.className = "walk-way";
+  /* and where Loughton's card tells of the walk from there, in the place of the town's figures */
+  const town = stopOf("loughton");
+  const hereWay = $(".walk-way", town);
   lists[0].parentElement.append(other);
   /* a stop in its list, as scripts/build-home-story.js writes those of the walks on the tiles */
   function item([, , name, { pub, tells } = {}]) {
     const parts = [["stop-name", name], ["tells", tells && `. ${tells}`]].filter(([, text]) => text).map(([className, text]) => Object.assign(put("span", text), { className }));
     return Object.assign(put("li", ...parts), { className: pub ? "pub" : "" });
   }
+  /* the trees that pay a coin, as that script writes them too */
+  function treeList(trees) {
+    const [these, each] = trees.length === 1 ? ["this tree", "it"] : ["these trees", "each"];
+    const many = trees.length > 6;
+    return [
+      Object.assign(put("p", many ? `${trees.length} trees by the way have a coin for you.` : `Check ${these} by the way and win a coin for ${each}:`), { className: "coin-say" }),
+      Object.assign(put("ul", ...trees.map(([, , kind, tag]) => put("li", `${kind}, tag ${tag}`))), { className: many ? "coin-trees visually-hidden" : "coin-trees" }),
+    ];
+  }
   /* what there is to say of walk `n` */
-  function tell(n, { stops = [], from, shown, near } = {}) {
+  function tell(n, { stops = [], trees = [], from, shown, near } = {}) {
     const name = $("strong", badges[n]).textContent;
-    const long = $("strong ~ span", badges[n])?.textContent || "";
+    const long = $(".long", badges[n])?.textContent || "";
+    const coins = $(".pays .visually-hidden", badges[n])?.textContent || "";
     const names = lists[n] ? $$(".stop-name", lists[n]).map((el) => el.textContent) : stops.map((s) => s[2]);
     const where = [!names.length && from && `Starts at ${from}`, shown === false && (near ? "Only its start is on the map" : "Starts beyond this map")].filter(Boolean).join(". ");
     if (!lists[n]) {
       other.replaceChildren(put("h3", name, " ", put("span", long)));
       if (names.length) other.append(put("ol", ...stops.map(item)));
-      if (stops.some((s) => s[3]?.tells)) {
+      if (trees.length || stops.some((s) => s[3]?.tells)) {
         const line = put("p");
         line.className = "told";
         line.setAttribute("aria-hidden", "true");
         other.append(line);
       }
+      if (trees.length) other.append(...treeList(trees));
       if (where) other.append(put("p", `${where}.`));
     }
-    return `${[name, long, names.join(", "), where].filter(Boolean).join(". ")}.`;
+    return `${[name, long, coins, names.join(", "), where].filter(Boolean).join(". ")}.`;
   }
   function pick(n) {
     turnTo(walkBeat, n, true);
@@ -353,15 +367,21 @@
     else routes().then((all) => { if (walkBeat.on === n) say(tell(n, all[n])); }, () => say(known));
   }
   let told = null;
-  /* Once the reader is on a walk the card has its name for a title. A screen reader keeps the card's own heading, and the walk's over its list */
+  /* the walks that have been told by themselves: none is a second time */
+  const heard = new Set();
+  const fresh = () => lists.findIndex((_, i) => !heard.has(i));
+  /* Once the reader is on a walk the card has its name for a title, or the question that a walk on a tile goes by, and what it earns. A screen reader keeps
+     the card's own heading, and the walk's over its list */
   let begun = false;
   const title = $(".walk-on", walkStep);
   function entitle(n) {
     begun = true;
     walkStep.classList.add("is-walking");
-    const [name, long] = $$("strong, strong ~ span", badges[n]).map((el) => el.textContent);
-    title.style.cssText = badges[n].parentElement.style.cssText;
-    title.replaceChildren(put("span", name), ...(long ? [" ", put("small", long)] : []));
+    const { dataset: { ask }, style } = badges[n].parentElement;
+    const [name, long, coins] = ["strong", ".long", ".pays"].map((part) => $(part, badges[n]));
+    title.style.cssText = style.cssText;
+    title.classList.toggle("asks", !!ask);
+    title.replaceChildren(put("span", ask || name.textContent), ...(long && !ask ? [" ", put("small", long.textContent)] : []), ...(coins ? [" ", coins.cloneNode(true)] : []));
   }
   /* walk `n` is on: its stops are told and its way is what the camera looks at */
   function follow(n) {
@@ -375,22 +395,30 @@
   }
 
   /* The line has come to stop `at` of walk `n`, having `been` at those: they are lit in the list, and the newest stands out, with what there is to
-     tell of it under them. `at` is null before the first of them and once all of the walk is told, where the last one stays the newest to be read */
-  function reached(n, at, been) {
-    if (at === null && been.length && told?.n === n) ({ at } = told);
-    told = { n, at, been };
-    if (n === walkBeat.on && beats[step] === walkBeat) entitle(n);
+     tell of it under them. Or it has come to `tree`, one of those by the walk that pay a coin, which is told of there then. Both are null before the first
+     of them and once all of the walk is told, where the last one stays the newest to be read */
+  function reached(n, at, been, tree = null) {
+    if (at === null && tree === null && been.length && told?.n === n) ({ at, tree } = told);
+    told = { n, at, been, tree };
+    if (n === walkBeat.on && beats[step] === walkBeat) {
+      entitle(n);
+      if (been.length > 1 && !rests(walkBeat)) heard.add(n);
+    }
     light();
   }
   function light() {
-    const on = told?.n === walkBeat.on ? told : null;
-    $$(".walk-way", walkStep).forEach((way) => $$("li", way).forEach((li, i) => {
-      const here = !!on && way === (lists[on.n] || other);
-      li.classList.toggle("been", here && on.been.includes(i));
-      li.classList.toggle("newest", here && i === on.at);
-    }));
-    for (const line of $$(".told", walkStep)) {
-      const text = $(".newest .tells", line.parentElement)?.textContent.slice(2) || "";
+    const on = told && [told.n === WALK_HERE && hereWay, told.n === walkBeat.on && (lists[told.n] || other)];
+    for (const way of [...lists, other, hereWay]) {
+      const here = !!on && on.includes(way);
+      $$("ol li", way).forEach((li, i) => {
+        li.classList.toggle("been", here && told.been.includes(i));
+        li.classList.toggle("newest", here && told.tree === null && i === told.at);
+      });
+      const line = $(".told", way);
+      if (!line) continue;
+      const tree = here && told.tree !== null && $$(".coin-trees li", way)[told.tree];
+      const text = tree ? `${tree.textContent}. Check it and win a coin.` : $(".newest .tells", way)?.textContent.slice(2) || "";
+      line.classList.toggle("of-tree", !!tree);
       if (line.textContent !== text) line.replaceChildren(...(text ? [put("span", text)] : []));
     }
   }
@@ -456,15 +484,16 @@
   function stroll() {
     const n = beats[step] === walkBeat ? walkBeat.on : strolling() ? WALK_HERE : -1;
     if (n >= 0 && idled && !walks) routes().catch(() => {});
+    /* The town's figures on Loughton's card give way to the walk while the map draws it (story.css). They are there again when the reader next comes */
+    if (beats[step] === journey) town.classList.toggle("is-out", strolling());
     if (!handed || !api || n === drawn) return;
     drawn = n;
     whole = false;
-    $("[data-walk-here]")?.classList.toggle("on", strolling());
-    /* A turn of the walks is as long as the map takes for the walk, whose line waits while there is something to read about a stop, and then there is
-       `rest`. Its time runs from when the camera is nearly there */
-    const at = beats[step] === walkBeat;
-    const secs = api.stroll(n, { reads: at });
-    if (at) STOPS.walks.ms = secs ? secs * 1000 + STOPS.walks.rest - NEARLY * FLY_MS : 7000;
+    /* A turn of the walks, and what is left of the time at Loughton, is as long as the map takes for the walk, whose line waits while there is something to
+       read about a stop or a tree, and then there is `rest`. On the walks card its time runs from when the camera is nearly there */
+    const secs = api.stroll(n, { reads: n >= 0 });
+    if (beats[step] === walkBeat) STOPS.walks.ms = secs ? secs * 1000 + STOPS.walks.rest - NEARLY * FLY_MS : 7000;
+    else if (n >= 0 && secs) STOPS.loughton.more = secs * 1000 + STOPS.loughton.rest;
   }
 
   /* ---------- the sign-up panel's own button, and pictures that wait for their stop ---------- */
@@ -1050,7 +1079,9 @@
     if (!at && pilot?.contains(document.activeElement) && document.activeElement !== pilot.halt) focusOn(story.classList.contains("no-cue") ? titleOf(steps[0]) : cue);
     /* a card that is scrolled down to begins with its first, and one that is scrolled up to with its last */
     const beat = beats[at];
-    if (!first && !bound && (shares(beat) || (down && beat === walkBeat)) && !keyed(beat)) turnTo(beat, down ? 0 : beat.stops.length - 1, false, null);
+    if (!first && !bound && shares(beat) && !keyed(beat)) turnTo(beat, down ? 0 : beat.stops.length - 1, false, null);
+    /* and the walks go on with the first that has not been told yet */
+    if (beat === walkBeat && fresh() >= 0 && (heard.has(beat.on) || (down && !lists[beat.on])) && !keyed(beat)) turnTo(beat, fresh(), false, null);
     signal();
     /* The train is at Woodford for whoever comes from above, and at Loughton for whoever comes from below. Who comes to the other of its screens is
        taken there by it. A tall card stays as it is: turning it would take away the button that the keyboard has just scrolled to */
@@ -1107,7 +1138,7 @@
   /* what the map does in its own time has been done, or has been waited for long enough */
   function seenAll(s) {
     /* a phone that draws slowly takes longer over a walk, and more so over a long one */
-    if (late > Math.max(4000, beats[step] === walkBeat ? s.ms / 2 : 0)) return true;
+    if (late > Math.max(4000, beats[step] === walkBeat ? s.ms / 2 : strolling() ? s.more / 2 : 0)) return true;
     if (beats[step] === walkBeat || strolling()) return whole || walks?.[drawn]?.shown === false;
     return done === 1 && (s === STOPS.tag ? won && check.matches(".won") : s !== STOPS.loughton || !handed);
   }
@@ -1145,7 +1176,8 @@
   function onward() {
     if (!warned) say("This page moves on by itself. Use the Pause button to stop it.");
     warned = true;
-    if (beats[step] === walkBeat && walkBeat.on < lists.length - 1) turnTo(walkBeat, walkBeat.on + 1);
+    if (beats[step] === walkBeat) heard.add(walkBeat.on);
+    if (beats[step] === walkBeat && fresh() >= 0) turnTo(walkBeat, fresh());
     else goTo(stageOn() + 1, null, true);
   }
 
@@ -1233,6 +1265,8 @@
     foot.append(cue, go);
     for (const beat of beats) {
       if (beat.tabs.length) turnTo(beat, 0);
+      /* with the forest the walks card has the question of its first walk from the start */
+      if (beat === walkBeat) entitle(0);
       /* a page that is scrolled under a mouse lying still does not count, and one left lying there only for so long */
       let lying = 0;
       const letGo = () => {
@@ -1716,9 +1750,9 @@
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
          close to the train, and has come to rest by the time there is something to read */
       follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : beats[step] === journey ? 3.4 : 1.9),
-      onStop: (n, at, been) => {
-        whole = n === drawn && at === null && been.length > 0;
-        reached(n, at, been);
+      onStop: (n, at, been, trees = [], tree = null) => {
+        whole = n === drawn && at === null && tree === null && been.length + trees.length > 0;
+        reached(n, at, been, tree);
         wake();
       },
       onPoint: (slug) => {
