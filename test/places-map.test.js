@@ -1752,3 +1752,12 @@ test("You comes up from behind a painted pub that is put up while it stands ther
     [globalThis.document, globalThis.Path2D] = was;
   }
 });
+
+test("no town has more painted pubs and churches than it can have plots cleared for", async () => {
+  const [{ buildWorld }, { PLOTS }] = [await engine("world.js"), await engine("plots.js")];
+  const { towns, locals } = buildWorld();
+  for (const town of towns) {
+    const own = locals.filter((place) => place.town === town).length;
+    assert.ok(own <= PLOTS, `${town.slug} has ${own}, and ${PLOTS} plots`);
+  }
+});
