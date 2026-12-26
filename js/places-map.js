@@ -79,6 +79,8 @@ const placesMap3d = {
   // sheet up.
   answers: { bus: undefined, train: undefined }, answersLost: { bus: false, train: false }, ways: new Map(), panelHref: "", picking: false, going: false,
   panelOpen: false, panelRaised: false,
+  // The stop picked from a bus's list, which has the app's pin on it: { longitude, latitude, point }.
+  stop: null,
   // The still picture of the forest, or of one town (`slug`), while it stands in for the 3D one: { el, of, slug, kind, src, going, and
   // where it is }. `up`: until when it is on its way up, on the clock of performance.now().
   still: null,
@@ -743,8 +745,19 @@ function placesMapPinsGone() {
 // with ones that are going.
 function placesMapPinned() { return placesMap3d.pinned && Boolean(placesMap3d.map); }
 function placesMapPinsOver() {
-  const { map, mode, pinned, old, held, landing } = placesMap3d;
-  return Boolean(map) && (pinned || held || Boolean(old) || (Boolean(landing) && mode === "falling") || placesMapGuides());
+  const { map, mode, pinned, old, held, landing, stop } = placesMap3d;
+  return Boolean(map) && (pinned || held || Boolean(old) || (Boolean(landing) && mode === "falling") || placesMapGuides()
+    || (Boolean(stop) && placesMapCovering()));
+}
+// The pin of the stop picked from a bus's list stands on it until another stop is picked or the panel is let go.
+function placesMapMarkStop(geo) {
+  const s = placesMap3d;
+  const [longitude, latitude] = geo || [];
+  if (!geo && !s.stop) return;
+  s.stop = geo ? { longitude, latitude, point: projectLonLat(longitude, latitude) } : null;
+  s.pinsSeen = "";
+  if (s.map) placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
+  requestDraw();
 }
 // With a place open on the raised town, a reader who is given directions has the walking route there too, on the town's own land:
 // beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back. A reader who is outside that town
@@ -983,10 +996,11 @@ function placesMapToScreen(point) {
 // What the pins over the raised town were painted by: the camera, one of them (with its town's height), You's place among
 // them, and how much of a town has turned into the 2D map.
 function placesMapPinsSeen() {
-  const { map, painted, landing } = placesMap3d;
+  const { map, painted, landing, stop } = placesMap3d;
+  const marked = stop && placesMapToScreen(stop.point);
   const one = painted[0] && placesMapToScreen(painted[0].worldPt);
   const you = map.you && map.you();
-  return `${map.lens && map.lens.key}|${one ? `${one.x},${one.y}` : ""}|${you ? `${you.foot}|${you.bubble}` : ""}|${landing ? map.melted : ""}`;
+  return `${map.lens && map.lens.key}|${one ? `${one.x},${one.y}` : ""}|${you ? `${you.foot}|${you.bubble}` : ""}|${landing ? map.melted : ""}|${marked ? `${marked.x},${marked.y}` : ""}`;
 }
 // How long a drop takes. Reading it is a look at the page's styles, so that is done once a frame, not once a pin.
 let placesMapDropTakes = 0;
@@ -1098,7 +1112,6 @@ function placesMapRemove() {
   placesMapKeep(false);
   s.move += 1;
   map.destroy();
-  placesMapBusNote(false);
   forgetCrowd();
   // The next map is at rest where it begins: there is no way back to offer from it.
   Object.assign(s, { whole: null, painted: [], away: null, pill: null, nudge: null });
@@ -1296,26 +1309,13 @@ function placesMapMeasurePill() {
   s.pill = box ? { x: box.left - stage.left, y: box.top - stage.top, w: box.width, h: box.height } : null;
 }
 
-// A tapped bus is drawn where TfL's arrival times put it, not where it is (places-map/src/buses.js): said while one is
-// picked. The engine tells of it (`places-bus-pick`, busfleet.js).
-const PLACES_MAP_BUS_NOTE = "Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.";
-let placesMapBusLine = null;
-function placesMapBusNote(picked) {
-  if (!placesMapBusLine) {
-    if (!picked) return;
-    placesMapBusLine = Object.assign(document.createElement("div"), { className: "map-wait-pill bus-note" });
-    placesMapBusLine.setAttribute("role", "status");
-    placesMapStage().append(placesMapBusLine);
-  }
-  placesMapBusLine.style.setProperty("--foot", `${placesMap3d.foot}px`);
-  placesMapBusLine.textContent = picked ? PLACES_MAP_BUS_NOTE : "";
-  placesMapBusLine.classList.toggle("is-there", picked);
-}
+// The engine tells of a tapped bus (`places-bus-pick`, busfleet.js).
 function placesMapBusHeard(event) {
   const bus = event.detail;
-  placesMapBusNote(Boolean(bus));
   // One picked by a tap on the map has its panel; one picked from the panel has it already.
-  if (bus && !placesMap3d.picking) window.Transit?.open({ kind: "bus", line: bus.line, id: bus.id });
+  if (!bus || placesMap3d.picking) return;
+  placesMapMarkStop(null);
+  window.Transit?.open({ kind: "bus", line: bus.line, id: bus.id });
 }
 function placesMapTrainHeard(event) { window.Transit?.open({ kind: "train", id: event.detail.id }); }
 
@@ -1374,6 +1374,7 @@ function placesMapToStop(view, row) {
     s.measuredAt = 0;
     placesMapMeasure();
   }
+  placesMapMarkStop(row.geo);
   const there = () => { placesMapPick(view); return Boolean(s.map?.toStop?.(row.at, row.town)); };
   if (s.map && (s.mode === "forest" || (placesMapTown(s.mode) && placesMapSlug(s.mode) === row.town))) { there(); return; }
   s.going = true;
@@ -1403,6 +1404,7 @@ function placesMapPanel() {
       if (open) s.panelHref = window.location.href;
       else {
         s.ways.clear();
+        placesMapMarkStop(null);
         // The bus that was looked at is let go, so that the next tap on it picks it.
         s.map?.letBusGo?.();
       }

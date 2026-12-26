@@ -411,9 +411,9 @@
   function mapWait() {
     demo("map-wait", {
       title: "Part of the way there",
-      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div><div class="map-wait-pill bus-note is-there">Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.</div></div>`,
-      classes: [".map-wait-pill", ".map-wait-bar", ".map-wait-pill.bus-note"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
-      note: "The line is --tree on --surface-tint. .bus-note is the same pill, without the line, while a bus on the 3D map is picked.",
+      html: `<div class="ds-map-wait-stage"><div class="map-wait-pill is-there"><div class="map-wait-words">Growing the forest</div><div class="map-wait-bar" style="--share: 0.6"></div></div></div>`,
+      classes: [".map-wait-pill", ".map-wait-bar"], source: "js/places-map.js placesMapWake(), css/map-ui.css",
+      note: "The line is --tree on --surface-tint.",
     });
   }
 
@@ -702,9 +702,9 @@
     const head = (title, sub) => `<div class="inspector-title-section panel-header"><span class="inspector-title-emoji" aria-hidden="true">${icon("bus")}</span><div class="inspector-title-copy"><h2 class="transit-title">${title}</h2><p class="type">${sub}</p></div><span class="inspector-header-action"><button class="button button-ghost button-small" type="button">Close</button></span></div>`;
     demo("sheets-modals", {
       title: "Bus, stop and train panel",
-      html: frame(`<h3 class="detail-section-heading departures-heading">Stops</h3><ul class="departures-list departures-list--stops">${row(`${name("Debden Station")}${due("")}`, " is-passed")}${go(`${name("The Broadway")}${due("Due")}`)}${go(`${name("Loughton Station")}${due("6 min")}`)}</ul><h3 class="detail-section-heading departures-heading">Buses due</h3><ul class="departures-list">${go(`<span class="departure-line">20</span>${name("Debden")}${due("4 min")}`)}</ul>`, { header: head("Bus 20", "To Debden") }),
-      classes: [".transit-screen", ".transit-title", ".departures-list--stops", ".departure-go", ".departure-item.is-passed"], source: "js/transit.js; css/inspector.css",
-      note: "Takes the place of the sheet's screen while open (<code>.inspector.is-transit</code>). A row that leads somewhere is a <code>.departure-go</code> button with a chevron; times count down.",
+      html: frame(`<div class="departures-section transit-board"><p class="departures-note departures-note--lead">Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.</p><h3 class="detail-section-heading departures-heading">Stops</h3><ul class="departures-list departures-list--stops">${row(`${name("Debden Station")}${due("")}`, " is-passed")}${go(`${name("The Broadway")}${due("Due")}`)}${go(`${name("Loughton Station")}${due("6 min")}`)}</ul><h3 class="detail-section-heading departures-heading">Buses due</h3><ul class="departures-list">${go(`<span class="departure-line">20</span>${name("Debden")}${due("4 min")}`)}</ul><p class="departures-note">Live from Transport for London. Times can change.</p></div>`, { header: head("Bus 20", "To Debden") }),
+      classes: [".transit-screen", ".transit-title", ".departures-list--stops", ".departure-go", ".departure-item.is-passed", ".departures-note", ".departures-note--lead"], source: "js/transit.js; css/inspector.css",
+      note: "Takes the place of the sheet's screen while open (<code>.inspector.is-transit</code>). A row that leads somewhere is a <code>.departure-go</code> button with a chevron; times count down. A bus's panel leads with a <code>.departures-note--lead</code> saying its position on the map is an estimate.",
     });
     // The age and girth sheet, drawn open in place; in the app it is a modal dialog (top layer) opened by the info button.
     demo("sheets-modals", {
