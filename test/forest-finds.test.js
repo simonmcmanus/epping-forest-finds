@@ -10235,6 +10235,27 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
+test("the tree with the tag that was typed is found first, before a nearer one that only has that number in the register", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.state.trees.push(
+    { id: "beech-near", commonName: "Beech", latinName: "Fagus sylvatica", tagNumber: "6400", recordNumber: "6664", ...makePoint(app, 0.001, 0) },
+    { id: "holly-near", commonName: "Holly", latinName: "Ilex aquifolium", tagNumber: "812", nationalDatabaseTagNumber: "6664", ...makePoint(app, 0.002, 0) },
+    { id: "oak-tagged", commonName: "English Oak", latinName: "Quercus robur", tagNumber: "6664", recordNumber: "7001", ...makePoint(app, 0.03, 0) }
+  );
+  const found = (query) => app.searchMapFeatures(query).map(({ item }) => item.id).join(" ");
+
+  assert.equal(found("6664"), "oak-tagged beech-near holly-near");
+  assert.equal(found("06664"), "oak-tagged beech-near holly-near", "as it is printed on the tag");
+  assert.match(app.searchResultsHtml("6664"), /English Oak[\s\S]*Beech[\s\S]*Holly/);
+
+  // With no tree of that tag the nearest comes first, as ever, whichever of their numbers it is, and so do trees of one kind.
+  app.state.trees = app.state.trees.filter(({ id }) => id !== "oak-tagged");
+  assert.equal(found("6664"), "beech-near holly-near");
+  assert.equal(found("english oak"), "oak-near oak-far");
+});
+
 test("a dataset landing re-indexes only that dataset for Search, and leaves the rest as they were", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
