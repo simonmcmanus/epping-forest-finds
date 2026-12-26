@@ -1253,8 +1253,18 @@ test.describe("Nearby category strip motion", () => {
       }
       run.frames[run.frames.length - 1].interruptedHere = true;
       ico().click();
+      // Read back at once, on the last step's own time: a snap at the reversal gets the base slack alone. From there
+      // each frame is timed on the new move's own clock, so neither the click's own time nor the wait for the move's
+      // first frame counts as time it had to travel.
+      const lastAt = run.frames[run.frames.length - 1].at;
+      run.frames.push(sample(lastAt));
+      let clock = lastAt;
+      let before = null;
       const tick = (now) => {
-        run.frames.push(sample(played + Math.max(started, now)));
+        const move = clipMove();
+        clock = move ? lastAt + Number(move.currentTime ?? 0) : clock + (before === null ? 0 : now - before);
+        before = now;
+        run.frames.push(sample(clock));
         if (run.on) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
