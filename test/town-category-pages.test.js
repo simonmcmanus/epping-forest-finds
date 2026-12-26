@@ -304,7 +304,8 @@ test("every town has a generated Nearby page: town heading, tab strip with Nearb
   const locs = collectUrls(SITE).map((url) => url.loc);
   for (const town of TOWNS) {
     const html = fs.readFileSync(path.join(SITE, "places", town.slug, "nearby", "index.html"), "utf8");
-    assert.match(html, new RegExp(`<h1 id="inspectorTitle">Places in ${town.name}</h1>`));
+    // The heading is "Places in <Town>"; what is seen of it is the town's name alone, as in the app.
+    assert.match(html, new RegExp(`<h1 id="inspectorTitle"><span class="sr-only">Places in </span><span class="town-sheet-name">${town.name}</span></h1>`));
     assert.match(html, new RegExp(`<title>Places in ${town.name} \\| `));
     assert.ok(html.includes(`<link rel="canonical" href="https://www.eppingforestfinds.uk/places/${town.slug}/nearby/">`), "self canonical");
     assert.match(html, /<a class="town-tab is-on" href="[^"]*\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);

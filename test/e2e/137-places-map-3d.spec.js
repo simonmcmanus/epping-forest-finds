@@ -5469,3 +5469,234 @@ test.describe("The 3D Places map answers a tap at once", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("A town's page when the app takes it over", () => {
+  // Looks at the panel and the bar in every frame from the first that has them whole, and writes down the first time that something is not as it
+  // was in that one: another word or number, a place more than a pixel away, something faded.
+  const watchThePage = () => {
+    window.__placesMap3dForce = true;
+    const first = {};
+    const page = window.__page = { first, frames: 0, changed: [] };
+    const things = {
+      title: () => document.querySelector("#inspectorTitle .town-sheet-name") || document.querySelector("#inspectorTitle"),
+      line: () => document.querySelector("#inspectorType"),
+      sign: () => document.querySelector("#inspectorTitleEmoji img"),
+      "way back": () => document.querySelector(".town-crumb-link"),
+      tabs: () => document.querySelector(".town-tabs"),
+      "open tab": () => document.querySelector(".town-tabs [aria-current]"),
+      numbers: () => document.querySelector(".town-stats-list"),
+      "first number": () => document.querySelector(".town-stats-list > li"),
+      rail: () => document.querySelector(".filter-rail .rail-summary"),
+      "first row": () => document.querySelector(".overview-list .nearest-name, .nearby-category-results .nearest-name"),
+      bar: () => document.querySelector(".inspector-actions"),
+      "last in the bar": () => document.querySelector("#reportToggle"),
+      "box in the bar": () => document.querySelector(".nav-has-highlight > .nav-highlight") || document.querySelector(".inspector-actions > .screen-active .nav-content")?.parentElement,
+    };
+    const look = (name, el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      let opacity = 1;
+      for (let on = el; on; on = on.parentElement) opacity *= Number(getComputedStyle(on).opacity);
+      // Of the bar the words that can be seen; the box has none of its own.
+      const says = name === "box in the bar" ? "" : name === "bar" ? el.innerText : el.textContent;
+      return { says: says.trim().replace(/\s+/g, " "), at: [left, top, width, height].map((v) => Math.round(v * 10) / 10), opacity };
+    };
+    const same = (a, b) => a.says === b.says && Math.abs(a.opacity - b.opacity) < 0.02 && a.at.every((v, i) => Math.abs(v - b.at[i]) <= 1);
+    const each = () => {
+      requestAnimationFrame(each);
+      if (!document.querySelector(".app + *")) return;
+      page.frames += 1;
+      for (const [name, find] of Object.entries(things)) {
+        const el = find();
+        const now = el ? look(name, el) : null;
+        if (page.frames === 1) first[name] = now;
+        else if (!page.changed.some((at) => at.name === name) && (Boolean(now) !== Boolean(first[name]) || (now && !same(first[name], now)))) page.changed.push({ name, was: first[name], now });
+      }
+    };
+    requestAnimationFrame(each);
+  };
+
+  // The page as served stands for a few frames before the first of the app's own scripts comes, as on a phone.
+  async function takeOver(page, path, { member = false } = {}) {
+    // With all of the motion that a reader may have: an entrance that begins again is a change too.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The answer that the server gave last time, which is what it gives now.
+    await page.addInitScript((community) => {
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community, at: Date.now(), v: 2 }));
+      window.__ffFirstVisitRail = true;
+    }, member);
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: member }) }));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+    let release;
+    const released = new Promise((done) => { release = done; });
+    await page.route(/\/js\/shared\.js/, async (route) => { await released; await route.continue(); });
+    await page.addInitScript(watchThePage);
+    await page.goto(path, { waitUntil: "commit" });
+    await page.waitForFunction(() => window.__page?.frames >= 5);
+    release();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false && Boolean(loadedTowns()));
+    return () => page.evaluate(() => window.__page);
+  }
+
+  test("the town's page is as it was served in every frame: header, tabs, numbers and the bar @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/");
+    // The live name is a button, which opens the map of the places.
+    await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(changed).toEqual([]);
+    expect(first.tabs.says).toBe("AboutNearby");
+    expect(first["open tab"].says).toBe("About");
+    expect(first.numbers.says).toMatch(/^[1-9][\d,]* notable trees[1-9]\d* pubs/);
+    expect(first.bar.says).toBe("Explore Search Settings Feedback");
+  });
+
+  test("a member of the beta has Community in the bar and the Walks tab from the first frame, too @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/", { member: true });
+    await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(first.tabs.says).toBe("AboutNearbyWalks");
+    expect(first.bar.says).toBe("Explore Search Settings Community");
+    // Among the numbers a member has that of the walks too, and it comes with the walks.
+    expect(changed.filter((at) => at.name !== "numbers")).toEqual([]);
+    await expect(page.getByRole("link", { name: "Walks", exact: true })).toHaveAttribute("href", "/places/loughton/walks/");
+  });
+
+  test("the town's Nearby tab is as it was served in every frame, with the town's own header @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/nearby/");
+    await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(changed).toEqual([]);
+    expect(first.tabs.says).toBe("AboutNearby");
+    expect(first["open tab"].says).toBe("Nearby");
+    expect(first.title.says).toBe("Loughton");
+    expect(first.rail.says).toBe("Everything");
+    expect(first["first row"].says).not.toBe("");
+  });
+
+  test("a town's pubs are as they were served in every frame @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/pubs/");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(changed).toEqual([]);
+    expect(first.title.says).toBe("Pubs in Loughton");
+    expect(first.tabs.says).toBe("AboutNearby");
+  });
+});
+
+// A frame of the turning town leaves out what nobody sees. All of it is right by the time it is seen.
+test.describe("The 3D Places map, what is out of sight while it turns", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("an arrow further down a place's page points to its place as soon as the page is scrolled to it, in the middle of a turn", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await page.evaluate(() => {
+      const place = (heading) => { state.compassHeading = heading; state.compassHeadingTarget = heading; };
+      window.__face = place;
+      applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.654191, longitude: 0.064332 } }, { preserveSelection: true });
+      place(0);
+    });
+    await goTo(page, "/find/the-plume-of-feathers/");
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    // How far each arrow of the page is off the way to its place on the 3D picture, in degrees, and whether it can be seen.
+    const arrows = () => page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-arrow[data-item-lat]")].map((arrow) => {
+      const { a, b } = new DOMMatrix(getComputedStyle(arrow).transform);
+      const wanted = placesMapArrowAngle({ latitude: Number(arrow.dataset.itemLat), longitude: Number(arrow.dataset.itemLon) });
+      const { top, bottom } = arrow.getBoundingClientRect();
+      return { off: Math.abs(((((Math.atan2(b, a) * 180) / Math.PI - wanted + 180) % 360) + 360) % 360 - 180), seen: bottom > 0 && top < innerHeight };
+    }));
+    // The arrows ease to where they are to point by the browser's own clock.
+    const allRight = (when) => expect.poll(async () => (await arrows()).filter(({ off }) => off >= 2), { message: when }).toEqual([]);
+    const before = await arrows();
+    expect(before.length).toBeGreaterThan(3);
+    expect(before.at(-1).seen, "the last is out of sight").toBe(false);
+    await allRight("at rest");
+    for (let heading = 10; heading <= 100; heading += 10) {
+      await page.evaluate((to) => window.__face(to), heading);
+      await page.clock.fastForward(FRAME);
+    }
+    expect((await look(page)).moving, "it is still turning").toBe(true);
+    // The page's clock stands still from here: only the scrolling can put it right.
+    await page.locator("#inspectorBody .nearest-arrow[data-item-lat]").last().scrollIntoViewIfNeeded();
+    await expect.poll(async () => { const { off, seen } = (await arrows()).at(-1); return seen && off < 2; }).toBe(true);
+    await film(page, atPlace("loughton"));
+    await settle(page);
+    await allRight("at rest again");
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("The land under a phone's sheet that is pulled up", () => {
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.6417, longitude: 0.0555, accuracy: 5 } });
+
+  // Where the sheet's top is, and the camera that the land is seen with, a few times over the next second.
+  const seen = async (page, times = 1) => {
+    const views = [];
+    for (let i = 0; i < times; i += 1) {
+      if (i) await page.waitForTimeout(120);
+      views.push(await page.evaluate(() => { const { dist, at, yaw, pitch } = placesMap3d.map.state; return [dist, ...at, yaw, pitch].map((n) => Math.round(n * 20) / 20).join(); }));
+    }
+    return views;
+  };
+  const top = (page) => page.evaluate(() => document.getElementById("inspector").getBoundingClientRect().top);
+  async function pull(page, to) {
+    const box = await page.locator("#inspectorDragHandle").boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + 8];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(x, y + ((to - y) * i) / 8);
+    await page.mouse.up();
+  }
+
+  for (const [name, path] of [["the whole forest", "/places/"], ["a town", "/places/loughton/"], ["a place and the way to it", "/find/gunmakers-arms/"]]) {
+    test(`${name} stays as it is under a sheet that is pulled right up, and is there at once when that comes down`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "a desktop's panel stands beside the map");
+      if (path.startsWith("/find/")) { await openReal(page, "/places/loughton/"); await goTo(page, path); await page.waitForFunction(() => placesMap3d.map.state.visiting && !placesMap3d.map.state.moving); }
+      else await openReal(page, path);
+      const [before] = await seen(page);
+      const rests = await top(page);
+      await pull(page, 20);
+      expect(await top(page)).toBeLessThan(page.viewportSize().height * 0.1);
+      expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+      await pull(page, rests + 8);
+      expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+    });
+  }
+
+  test("a sheet pulled a little way up from where it rests slides over the town, and one pulled down makes room for it", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a desktop's panel stands beside the map");
+    await openReal(page, "/places/loughton/");
+    const [before] = await seen(page);
+    const wide = () => page.evaluate(() => { const [ring] = placesMap3d.map.state.land; const xs = ring.map(([x]) => x); return Math.max(...xs) - Math.min(...xs); });
+    const was = await wide();
+    const { height } = page.viewportSize();
+    await pull(page, height * 0.22);
+    expect(new Set(await seen(page, 9))).toEqual(new Set([before]));
+    await pull(page, height * 0.55);
+    await expect.poll(wide).toBeGreaterThan(was * 1.05);
+  });
+});
+
+test.describe("A reader among the pins of a raised town", () => {
+  // On the High Road, where most of Loughton's pubs share one pin.
+  test.use({ deviceScaleFactor: 1, permissions: ["geolocation"], geolocation: { latitude: 51.6462, longitude: 0.0531, accuracy: 5 } });
+
+  test("is seen in front of a pin that is in the same place", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a wider town has its pubs apart");
+    await openReal(page, "/places/loughton/pubs/");
+    await expect.poll(() => page.evaluate(() => placesMap3d.painted.length > 0 && Boolean(placesMap3d.map.you()?.bubble) && !placesMapPinsMoving())).toBe(true);
+    // How much of the pins there is over the middle of the word "You", and over all of the bubble's own height above and beside it.
+    const seen = () => page.evaluate(() => {
+      const { bubble: [x, y, w, h] } = placesMap3d.map.you();
+      const canvas = els.overlayCanvas;
+      const scale = canvas.width / canvas.getBoundingClientRect().width;
+      const most = (left, top, wide, high) => Math.max(...canvas.getContext("2d").getImageData(left * scale, top * scale, wide * scale, high * scale).data.filter((_, i) => i % 4 === 3));
+      return { word: most(x + w * 0.25, y + h * 0.2, w * 0.5, h * 0.4), round: most(x - w / 2, y - h, w * 2, h * 2) };
+    });
+    await expect.poll(seen).toEqual({ word: 0, round: 255 });
+  });
+});

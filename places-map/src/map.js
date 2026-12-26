@@ -383,8 +383,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const blocks = lands({ groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
     const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
     await turn();
+    /* Asked twice for every carriage in every frame. The map is cut into squares for it: one that no outline goes through is on the
+       same town all over */
+    const squares = new Map();
     const liftAt = (p) => {
-      const t = W.townOf(p);
+      const [i, j] = [Math.floor(p[0] * 2), Math.floor(p[1] * 2)];
+      const key = i * 4096 + j;
+      let t = squares.get(key);
+      if (t === undefined) {
+        const c = [(i + 0.5) / 2, (j + 0.5) / 2];
+        const by = W.towns.filter(({ box: b }) => c[0] > b[0] - 1 && c[0] < b[2] + 1 && c[1] > b[1] - 1 && c[1] < b[3] + 1);
+        t = by.some((o) => distLine(...c, o.poly, true) < 0.36) ? 'cut' : W.townOf(c) || null;
+        squares.set(key, t);
+      }
+      if (t === 'cut') t = W.townOf(p);
       return t ? heightOf(t) : 0;
     };
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
@@ -627,10 +639,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const crownOf = (t, i) => {
     if (t.near >= 0.5) return 0;
     const { wood, tall } = t.sketch.trees;
-    const large = tall[i] * like().crowns * stature.giants(ppu, held);
+    const { of, by, least } = crownsNow();
+    const large = tall[i] * of * by;
     /* those of the open land are a little smaller than the woods' (detail.js) */
-    return wood[i] ? Math.max(stature.treeSize(like().trees), large) : large * 0.74;
+    return wood[i] ? Math.max(least, large) : large * 0.74;
   };
+  /* the same for every tree in a frame */
+  let crowns = {};
+  function crownsNow() {
+    const { crowns: of, trees } = like();
+    if (crowns.of !== of || crowns.ppu !== ppu || crowns.held !== held) crowns = { of, ppu, held, by: stature.giants(ppu, held), least: stature.treeSize(trees) };
+    return crowns;
+  }
   /* what can stand in front of "You" */
   const things = () => [
     ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
@@ -2053,6 +2073,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       m.turn = turn * (1 - e);
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
+      /* out of the view it is not drawn. How large it is only shows on the graphics card, so three.js is told */
+      m.mesh.frustumCulled = !dive.on;
+      m.mesh.geometry.boundingSphere ||= new T.Sphere();
+      m.mesh.geometry.boundingSphere.center.set(m.q[0], (m.H * m.size * m.pop) / 2, m.q[1]);
+      m.mesh.geometry.boundingSphere.radius = (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5;
       m.mesh.position.y = m.shown ? 0 : Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
@@ -2140,6 +2165,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* where the camera was in the last frame, and whether it had moved by then */
   let eye = '';
   let gliding = false;
+  /* when the streets of the town in the middle were last asked for */
+  let soughtAt = -1e9;
   const eyeNow = () => `${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y}`;
   /* how far it still has to go, in map units */
   let left = 0;
@@ -2268,7 +2295,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     scene.fog.near = view.dist + Math.max(view.dist, room) * 0.12;
     scene.fog.far = view.dist + Math.max(view.dist, room) * 0.75;
     stray();
-    if (grip.busy || gliding) for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
+    if ((grip.busy || gliding) && Math.abs(now - soughtAt) >= 100) {
+      soughtAt = now;
+      for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
+    }
     if (listed && listed !== hover && !up && !visit && !opening && !grip.busy && live() && settledIn()) point(townBy(listed));
     if (hover && dwelt !== hover && !up && live() && now - hoverAt > DWELL) hasten(townBy((dwelt = hover)));
     /* the page's own moves are long in settling, so what they come to is made finer over the last of them */
@@ -2307,11 +2337,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     staging ||
     stir > 0.02 ||
     (!dive.clear && (dive.on || grip.busy || gliding || eyeNow() !== eye || bound()));
-  /* the panel is over all of it but, at its tallest, a strip along the top */
+  /* The panel is over all of it but, at its tallest, a strip along the top. A phone's sheet comes further up (`foot`) than the
+     clear part the land is framed in goes down */
   const covered = () => {
     const { w, h } = size();
     const i = host.insets() || {};
-    return w - (i.left || 0) - (i.right || 0) < STRIP || h - (i.top || 0) - (i.bottom || 0) < STRIP;
+    return w - (i.left || 0) - (i.right || 0) < STRIP || h - (i.top || 0) - Math.max(i.bottom || 0, host.foot?.() || 0) < STRIP;
   };
   /* With no movement wanted and directions open it rests as well, until the app says something else of the way. It says so itself (`fresh`), and is
      asked now and then for what it does not know of, such as a compass that has gone quiet */

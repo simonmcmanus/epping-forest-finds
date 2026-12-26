@@ -1481,7 +1481,8 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
 // Once JS is running they become the live filter rail, so the first tap already works in place.
 function swapStaticChipsForRail() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
-  if (!nav || typeof filterRailHtml !== "function") return;
+  // A town's own rail says Everything, and the app can only say so once it knows the town (settleTownArrival).
+  if (!nav || state.townArrivalPending || typeof filterRailHtml !== "function") return;
   nav.outerHTML = filterRailHtml();
   railAfterInsert();
 }
@@ -1777,19 +1778,7 @@ function overviewListKeyOf(listHtml) {
 // against the chip's box, again whenever the title text, the width or the fonts change.
 let crumbFitWatching = false;
 function fitTownCrumb() {
-  const section = els.inspectorTitleSection;
-  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
-  const title = document.getElementById("inspectorTitle");
-  if (!crumb || !title) return;
-  // A walk's back pill always has its own row above the title (it never shares the title's row, so it cannot overlap it).
-  if (crumb.hasAttribute("data-crumb-stacked")) { section.dataset.crumb = "stacked"; return; }
-  section.dataset.crumb = "inline";
-  const chip = crumb.getBoundingClientRect();
-  const range = document.createRange();
-  range.selectNodeContents(title);
-  const gap = 4;
-  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
-  if (collides) section.dataset.crumb = "stacked";
+  fitCrumbPill(els.inspectorTitleSection);
 }
 function watchTownCrumbFit() {
   const section = els.inspectorTitleSection;
