@@ -426,7 +426,8 @@ back. The card stays as high.
 **What changes with it.** Tiles that can show their kind become toggle buttons,
 with a line along the foot that fills when one is pressed: pressing one lights
 only that kind, and the tree types and ages pull the camera back over the whole
-forest. Signs say what is where. On the filters stop, pointing at a town gives
+forest. What is pressed on a card that is still coming up is for its own stop:
+the page goes there first. Signs say what is where. On the filters stop, pointing at a town gives
 that town's figures, and so does choosing it from the list “Figures for” over
 the tiles, by keyboard or touch. The button then goes into that town. The longhorns are placed where the cow feed
 (`/api/cows`) last reported them, or on the engine's own pastures.

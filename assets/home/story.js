@@ -602,7 +602,14 @@
   whose.className = "whose";
   whose.append("Figures for", chosen);
   chosen.addEventListener("change", () => {
-    over = chosen.value || null;
+    const slug = chosen.value;
+    if (!now().free) {
+      return goFirst(beats.find(({ card }) => card === filterCard), () => {
+        chosen.value = slug;
+        chosen.dispatchEvent(new Event("change"));
+      });
+    }
+    over = slug || null;
     if (over) pictureAhead(over);
     api?.point(over);
     words();
@@ -617,7 +624,8 @@
     chosen.value = over || "";
     const town = towns?.[over];
     if (over && !towns) wantTowns();
-    const group = lit && tally.has(lit) ? lit : null;
+    /* what another stop has lit on the map is not chosen here */
+    const group = now().free && tally.has(lit) ? lit : null;
     const count = (key) => (town ? fmt(town.groups[key] || 0) : tally.get(key));
     total.textContent = group ? count(group) : town ? fmt(town.total) : everything;
     totalWords.textContent = (group ? WORDS[group][total.textContent === "1" ? 0 : 1] : "places and features") + (town ? ` in ${town.name}` : "");
@@ -626,7 +634,7 @@
     see.textContent = does;
     see.setAttribute("href", to);
     $$("[data-key]", filterCard).forEach((b) => {
-      if (live) b.setAttribute("aria-pressed", String(b.dataset.key === lit));
+      if (live) b.setAttribute("aria-pressed", String(b.dataset.key === group));
       $("strong", b).textContent = count(b.dataset.key);
     });
     $$("[data-sub]").forEach((b) => { if (live) b.setAttribute("aria-pressed", String(b.dataset.sub === sub)); });
@@ -656,8 +664,9 @@
   story.addEventListener("click", (event) => {
     const button = event.target.closest("button.fact:is([data-key], [data-sub])");
     if (!button) return;
-    /* the reader has something to look at here, so the turns stop */
     const beat = beats.find(({ card }) => card.contains(button));
+    if (beat !== beats[step]) return goFirst(beat, () => button.click());
+    /* the reader has something to look at here, so the turns stop */
     if (beat.tabs.length) rest(beat);
     const { key, sub: kind } = button.dataset;
     if (key) {
@@ -1115,15 +1124,17 @@
   }
   const scrollOn = (to) => scrollTo({ top: to, behavior: calm.matches ? "instant" : "smooth" });
   const shares = ({ el, stops }) => stops.length > 1 && !("each" in el.dataset);
-  function goTo(i) {
+  function goTo(i, then) {
     const { beat, n } = stages[i];
-    bound = { i, top: placeOf(stages[i]), from: bound?.from || beats[step].el };
+    bound = { i, then, top: placeOf(stages[i]), from: bound?.from || beats[step].el };
     setOut = performance.now();
     if (shares(beat)) turnTo(beat, n, true);
     scrollOn(bound.top);
     come();
     watch(scrollY);
   }
+  /* What is pressed on a card that is still coming up is for its own stop, and not for the map of the one before: the page goes there, and `then` it counts */
+  const goFirst = (beat, then) => goTo(stages.findIndex((stage) => stage.beat === beat && stage.n === beat.on), then);
   const titleOf = (el) => $("h1, h2", el);
   function focusOn(el) {
     if (el.tabIndex < 0) el.tabIndex = -1;
@@ -1145,7 +1156,9 @@
     if (beat.stops.length > 1 && (beat.on !== n || (shares(beat) && !beat.picked))) turnTo(beat, n, true);
     carry(el, bound.from);
     if (bound.told !== el) say(titleOf(el).innerText.replace(/\s+/g, " "));
+    const { then } = bound;
     bound = null;
+    then?.();
   }
   /* a page that stands still short of it has been stopped by the reader */
   function watch(at) {

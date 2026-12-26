@@ -414,6 +414,26 @@ test.describe("the homepage story", () => {
     await expect.poll(() => lastLit(page)).toBe(null);
   });
 
+  test("what is pressed on a card that is still coming up is for its own stop, to which the page goes", async ({ page }) => {
+    await page.setViewportSize({ width: 1404, height: 749 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await scrollNear(page, "trees", 0.6);
+    await expectOn(page, "loughton");
+    const oaks = stop(page, "trees").getByRole("button", { name: /oaks/ });
+    await oaks.click();
+    await expectOn(page, "trees");
+    await expect(oaks).toHaveAttribute("aria-pressed", "true");
+    expect(await lastLit(page)).toBe("oak");
+    await expect(page.locator("#storyStatus")).toHaveText("Showing oaks on the map");
+    await scrollNear(page, "filters", 0.6);
+    await expectOn(page, "walks");
+    await stop(page, "filters").getByRole("combobox").selectOption("Loughton");
+    await expectOn(page, "filters");
+    await expect(stop(page, "filters").locator(".lead")).toContainText("in Loughton");
+    await expect(stop(page, "filters").getByRole("combobox")).toHaveValue("loughton");
+  });
+
   test("a tile that can be pressed shows it by a line along its foot, and a plain one has none", async ({ page }) => {
     await withForest(page);
     await expect(stop(page, "trees").getByRole("button", { name: /oaks/ })).toHaveCSS("box-shadow", /inset/);
@@ -1575,6 +1595,10 @@ test.describe("the homepage story", () => {
       return false;
     }).map((el) => el.textContent.trim().slice(0, 40)));
     expect(faint).toEqual([]);
+    /* nature is lit on the map, and the filters have their own total all the same */
+    await scrollToBeat(page, "nature");
+    await expect.poll(() => lastLit(page)).toBe("wild");
+    await expect(stop(page, "filters").locator(".lead")).toHaveText(/^3\d,\d{3} places and features$/);
     /* a sheet of A4 is as narrow as a phone on its side, and still has the words that a phone has no room for */
     await page.setViewportSize({ width: 718, height: 1016 });
     for (const words of [".hero-sub", ".longhorns figcaption"]) {
