@@ -1434,27 +1434,30 @@ test("the camera sees a herd with its land behind it, not the cut edge of the fo
 
 // The way to the herd that the page goes to, over the real land: what the camera has in view at `k` of the way through the stop.
 const COW_WAYS = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/cow-routes.json"), "utf8"));
-async function hunting(screen, seen, calm = false) {
+async function hunting(screen, seen, calm = false, all = false) {
   const [W, { stops }, { wayTo }, { laid }] = await Promise.all([forest(), ...["stops", "hunt", "walk-lines"].map((name) => engine(`story/${name}.js`))]);
   const [w, h, insets] = screen;
   const { aim, pr, fit, clear } = lens(screen);
   const placed = await herdsAt(seen);
-  const land = Object.assign(Object.create(W), { herds: placed });
+  const world = Object.assign(Object.create(W), { herds: placed });
+  const land = W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]]));
   const ways = new Map(placed.map((herd) => [herd, wayTo(COW_WAYS, herd)]));
   const routes = new Map([...ways].map(([herd, way]) => [herd, way && laid(W, way)]));
   const view = stops({
-    W: land, size: () => ({ w, h }), phone: () => w < 800, cam: { fov: 24 }, tilt: () => 0.9, fit, within: (_, work) => work(), insets: () => insets, walk: () => null, arrived: () => 1, calm: () => calm, everything: () => [],
-    hunt: (herd) => routes.get(herd) && { id: "cows", route: routes.get(herd), ...ways.get(herd) },
+    W: world, size: () => ({ w, h }), phone: () => w < 800, cam: { fov: 24 }, tilt: () => 0.9, fit, within: (_, work) => work(), insets: () => insets, walk: () => null, arrived: () => 1, calm: () => calm, everything: () => land,
+    far: (herd) => ways.get(herd)?.metres ?? Infinity, hunt: (herd) => routes.get(herd) && { id: "cows", route: routes.get(herd), ...ways.get(herd) },
   });
-  const look = { ...LOOKS.cows, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
+  /* the page's own clock: the herds are known, and the nearest is picked, from so far through it */
+  const lookAt = (k) => ({ herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: w < 800 ? {} : { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] }, known: k >= 0.1, picked: k >= 0.26, all: !!all } });
   const at = (k) => {
     const to = {};
+    const look = lookAt(k);
     const found = view.aim(to, [[look, k, insets], [look, k, insets], 0]);
     aim(to);
     return { to, ...found };
   };
   const herd = view.herd();
-  return { W, land, view, herd, way: ways.get(herd), route: routes.get(herd), ways, at, pr, clear };
+  return { W, world, land, view, herd, way: ways.get(herd), route: routes.get(herd), ways, at, pr, clear };
 }
 const inside = ([x, y], [l, t, r, b], by = 0) => x > l - by && x < r + by && y > t - by && y < b + by;
 
@@ -1470,21 +1473,31 @@ test("there is a way on the land to every herd that the homepage's forest shows,
       assert.ok(line.every((p) => onLand(W, p)), `${name}: the way leaves the land`);
       assert.ok(Math.min(...herd.spots.map(({ at }) => Math.hypot(at[0] - line.at(-1)[0], at[1] - line.at(-1)[1]))) < 0.01, `${name}: it does not end at a cow`);
       assert.ok(Math.hypot(line.at(-1)[0] - line.at(-2)[0], line.at(-1)[1] - line.at(-2)[1]) * 111.2 < 250, `${name}: too far over the grass`);
-      assert.ok(way.metres > 1000 && way.metres < 3000, `${name}: ${way.metres} m`);
+      assert.equal(way.from, "Loughton station", `${name}: all of them are from one place, so that they can be compared`);
+      const [low, high] = herd.town.slug === "loughton" ? [1000, 3000] : [6000, 8000];
+      assert.ok(way.metres > low && way.metres < high, `${name}: ${way.metres} m`);
     }
   }
 });
 
-test("the herd that can be walked to where its collars are comes before a larger one whose pasture is off this land", async () => {
+test("the nearest herd is the one that is gone to, however many there are of another", async () => {
   const { herd, way } = await hunting(SCREENS[2], [...collars("north", 12), ...collars("loughton", 3).map((c) => ({ ...c, serial: c.serial + 50 }))]);
   assert.equal(herd.town.slug, "loughton");
   assert.deepEqual([way.from, way.own, way.seen], ["Loughton station", true, true]);
   assert.equal((await hunting(SCREENS[2], [])).way.seen, false, "a pasture has cows as scenery with no collar");
-  assert.equal((await hunting(SCREENS[2], collars("north", 9))).way.own, false, "a field that only stands for theirs is no place to walk to");
+  const { view, ways } = await hunting(SCREENS[2], [...collars("north", 12), ...collars("loughton", 3)]);
+  const far = view.herds().map((h) => ways.get(h).metres);
+  assert.equal(far.length, 2);
+  assert.ok(far[0] < far[1], "and the others come after it");
+  const { wayTo } = await engine("story/hunt.js");
+  const north = (await hunting(SCREENS[2], collars("north", 9))).herd;
+  const [, there] = COW_WAYS;
+  assert.equal(wayTo(COW_WAYS, north).metres, there.metres, "one that the map shows on another field is as far as its own pasture is");
+  assert.equal(wayTo([{ ...there, metres: undefined }], north).metres, null, "and has no distance where that is not known");
 });
 
 test("once other herds have come the camera goes to the first of those", async () => {
-  const { land, view, herd } = await hunting(SCREENS[2], collars("loughton", 3));
+  const { world: land, view, herd } = await hunting(SCREENS[2], collars("loughton", 3));
   assert.equal(view.herd(), herd);
   const [other] = await herdsAt(collars("loughton", 5));
   herd.going = true;
@@ -1496,37 +1509,69 @@ test("once other herds have come the camera goes to the first of those", async (
   assert.equal(view.herd(), undefined);
 });
 
-test("on the way to the cows both ends are in view first, the line then keeps to the middle of the picture, and the camera rests at the herd", async () => {
+test("the cows are searched for with all of the forest in view, and the camera then comes in once, with the line, to all of the way and the herd", async () => {
   for (const screen of SCREENS) {
-    const { herd, route, at, pr, clear } = await hunting(screen, collars("loughton", 3));
+    const { herd, view, route, land, at, pr, clear } = await hunting(screen, [...collars("loughton", 3), ...collars("north", 9)]);
     const name = `${screen[0]}x${screen[1]}`;
     const run = route.runs.flat();
-    const far = at(0.2);
-    for (const p of [run[0], ...herd.spots.map((s) => s.at)]) assert.ok(inside(pr(p[0], 0, p[1]), clear), `${name}: an end is out of view`);
-    assert.equal(far.trail.head, 0);
-    let was = 0;
+    const far = at(0);
+    for (const p of land) assert.ok(inside(pr(...p), clear, 1), `${name}: some of the forest is out of view`);
+    assert.deepEqual([far.search.known, far.search.picked, far.trail.head], [false, false, 0]);
+    const found = at(0.2);
+    assert.deepEqual([found.search.known, found.search.picked], [true, false]);
+    assert.deepEqual(found.to, far.to, `${name}: it moves before the herds have been seen`);
+    assert.equal(view.herds().length, 2);
+    for (const h of view.herds()) assert.ok(inside(pr(h.q[0], 0, h.q[1]), clear), `${name}: a herd is out of view`);
+    let was = { head: 0, dist: far.to.dist };
     for (let k = 0.3; k <= 1.0001; k += 0.02) {
-      const { trail: { head } } = at(k);
-      assert.ok(head >= was, `${name}: the line goes back at ${k}`);
-      was = head;
+      const { to, trail: { head } } = at(k);
+      assert.ok(head >= was.head, `${name}: the line goes back at ${k}`);
+      assert.ok(to.dist <= was.dist + 1e-6, `${name}: the camera goes out again at ${k}`);
+      was = { head, dist: to.dist };
       const [x, y] = run.find((p) => p[2] >= head) || run.at(-1);
       assert.ok(inside(pr(x, 0, y), clear), `${name}: the head of the line is out of view at ${k.toFixed(2)}`);
     }
     const end = at(1);
     assert.ok(Math.abs(end.trail.head - route.long) < 1e-6);
-    assert.ok(end.to.dist < far.to.dist * 0.7 && end.part.herd === 1, `${name}: it comes near`);
-    for (const { at: [x, y] } of herd.spots) assert.ok(inside(pr(x, 0, y), clear), `${name}: a cow is out of view at the end`);
+    assert.ok(end.to.dist > 40, `${name}: it goes in among the cows, ${end.to.dist}`);
+    for (const p of [...run, ...herd.spots.map((s) => s.at)]) assert.ok(inside(pr(p[0], 0, p[1]), clear), `${name}: some of the way is out of view at the end`);
   }
 });
 
-test("a reader who wants no movement has all of the way to the cows in view, with both of its ends", async () => {
-  for (const screen of SCREENS) {
-    const { herd, route, at, pr, clear } = await hunting(screen, collars("loughton", 3), true);
-    const [first, last] = [at(1), at(0)];
+test("a reader who wants no movement, or has stopped it, has all of the forest with the herds and the way to the nearest at once", async () => {
+  for (const screen of SCREENS) for (const [calm, all] of [[true, false], [false, true]]) {
+    const { view, route, land, at, pr, clear } = await hunting(screen, [...collars("loughton", 3), ...collars("north", 9)], calm, all);
+    const [first, last] = [at(0), at(1)];
     assert.deepEqual(first.to, last.to);
     assert.equal(first.trail.head, route.long);
-    for (const p of [...route.runs.flat(), ...herd.spots.map((s) => s.at)]) assert.ok(inside(pr(p[0], 0, p[1]), clear), `${screen[0]}x${screen[1]}: ${p}`);
+    assert.deepEqual([first.search.known, first.search.picked], [true, true]);
+    for (const p of [...land, ...route.runs.flat().map(([x, y]) => [x, 0, y]), ...view.herds().map(({ q }) => [q[0], 0, q[1]])]) assert.ok(inside(pr(...p), clear, 1), `${screen[0]}x${screen[1]}: ${p}`);
   }
+});
+
+test("with no way to any herd the camera stays over all of the forest", async () => {
+  const { stops } = await engine("story/stops.js");
+  const [w, h, insets] = SCREENS[4];
+  const { fit } = lens(SCREENS[4]);
+  const W = Object.assign(Object.create(await forest()), { herds: [] });
+  const land = W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]]));
+  const view = stops({ W, size: () => ({ w, h }), phone: () => false, cam: { fov: 24 }, tilt: () => 0.9, fit, within: (_, work) => work(), insets: () => insets, walk: () => null, arrived: () => 1, everything: () => land });
+  const at = (k) => { const to = {}; const look = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } }; return { to, ...view.aim(to, [[look, k, insets], [look, k, insets], 0]) }; };
+  assert.deepEqual(at(1).to, at(0).to);
+  assert.equal(at(1).trail, null);
+  assert.equal(at(1).search.picked, false);
+});
+
+test("a herd's sign lies to the right of it, moves aside for the edge of the screen, and is lifted clear of the one below", async () => {
+  const { leans, lifts } = await engine("story/signs.js");
+  /* how much of a card 400 of its own pixels wide, 0.4 of the screen's to each, is to the right of its pointer */
+  const right = (room) => (1 - leans(400, 0.4, room)) * 160;
+  assert.ok(right(500) > 130, "to the right of it");
+  assert.ok(right(90) <= 90 + 1e-9, "no further than there is room");
+  assert.ok(right(0) > 0, "but its pointer stays under it");
+  assert.equal(lifts(60, 0.4), 0);
+  assert.equal(lifts(-20, 0.4), 0, "one that is further down does not need it");
+  assert.ok(lifts(20, 0.4) + 20 >= 32, "the whole card is clear of the next");
 });
 
 // The app's own route to a place as js/renderer.js strokes it, its halo and then its line, on a canvas with one pixel to each of the screen's.

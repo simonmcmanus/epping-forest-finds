@@ -53,6 +53,10 @@ export const SIGNS = [40, 46];
 const CARD = [89, 21];
 const POINTER = 14;
 const [ICON, LETTER] = [92, 25];
+/* and where the end of its pointer is in the height of its picture */
+const FOOT = 0.12;
+/* A card of its own words is lifted by this many pixels to be clear of the one below it, `under` pixels further down */
+export const lifts = (under, s) => (under < 0 ? 0 : Math.max(0, (CARD[0] - 9) * s - under));
 /* what is left between two of them on the screen */
 const GAP = 2;
 /* the card of a sign for so many, and its pointer, on the screen: `s` pixels to one of its own, and the end of its pointer at (x, y) */
@@ -119,11 +123,12 @@ export function spaced(kinds, { on, under, room }, tall) {
 const FONT = '700 40px "Roboto Slab", serif';
 /* the card and its writing, by day and by night */
 export const LOOK = [['#fffdf7', '#1b3a2a'], ['#22312b', '#f1f4e8']];
-function card(img, text, night) {
+/* `loose`: without its pointer, which is then a card of its own (`tip`), so that it may lie to either side of that */
+function card(img, text, night, loose = false) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
   g.font = FONT;
-  const w = Math.ceil(g.measureText(text).width) + (img ? ICON : 44);
+  const w = Math.ceil(g.measureText(text).width) + (img ? ICON - (text ? 0 : 16) : 44);
   Object.assign(c, { width: w + 16, height: TALL });
   g.shadowColor = 'rgba(20,30,15,.45)';
   g.shadowBlur = 8;
@@ -131,9 +136,7 @@ function card(img, text, night) {
   g.fillStyle = LOOK[night][0];
   g.beginPath();
   g.roundRect(8, 6, w, 68, 22);
-  g.moveTo(8 + w / 2 - 14, 72);
-  g.lineTo(8 + w / 2, 94);
-  g.lineTo(8 + w / 2 + 14, 72);
+  if (!loose) point(g, 8 + w / 2);
   g.fill();
   g.shadowColor = 'transparent';
   if (img) g.drawImage(img, 18, 12, 56, 56);
@@ -141,11 +144,31 @@ function card(img, text, night) {
   g.font = FONT;
   g.textBaseline = 'middle';
   g.fillText(text, 8 + (img ? 72 : 22), 42);
+  return painted(c);
+}
+function point(g, x) {
+  g.moveTo(x - POINTER, 72);
+  g.lineTo(x, 94);
+  g.lineTo(x + POINTER, 72);
+}
+function tip(night) {
+  const c = Object.assign(document.createElement('canvas'), { width: 2 * POINTER, height: TALL });
+  const g = c.getContext('2d');
+  g.fillStyle = LOOK[night][0];
+  g.beginPath();
+  point(g, POINTER);
+  g.fill();
+  return painted(c);
+}
+function painted(c) {
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   return { t, w: c.width, h: c.height };
 }
-/* Cards that keep their size on the screen; `tall` is how high each stands, `parent` what it stands on. They come up one after another, and each is painted
+/* A loose card lies to the right of what it points at, but no further than `room` pixels from there, which it moves aside for: where in its width its pointer is. `s` as in `shape` */
+const CORNER = 8 + 22 + POINTER;
+export const leans = (w, s, room) => Math.min(1 - CORNER / w, Math.max(CORNER / w, 1 - room / (w * s)));
+/* Cards that keep their size on the screen, for `n` places each or with a `text` of their own; `tall` is how high each stands, `parent` what it stands on. They come up one after another, and each is painted
    as it does, or all of them would be in one frame */
 export async function signs(list, parent, tall, night) {
   await document.fonts?.load(FONT).catch(() => {});
@@ -153,14 +176,19 @@ export async function signs(list, parent, tall, night) {
   const made = list.map((s, i) => ({ s, i, late: i * 0.028, o: null }));
   function paint(it) {
     const { s, i } = it;
-    const { t, w, h } = card(images[i], short(s.n), night);
+    const { o, w, h } = put(s, i, card(images[i], s.text ?? short(s.n), night, 'text' in s));
+    if ('text' in s) it.tip = put(s, i - 0.5, tip(night));
+    return Object.assign(it, { o, w, h });
+  }
+  function put(s, i, { t, w, h }) {
     const o = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false }));
-    o.center.set(0.5, 0.12);
+    o.center.set(0.5, FOOT);
     o.renderOrder = 30 + (list.length - i);
     o.position.set(s.x, tall, s.y);
     parent(s).add(o);
-    return Object.assign(it, { o, w, h });
+    return { o, w, h };
   }
+  const objects = () => made.flatMap(({ o, tip: t }) => (t ? [o, t.o] : o || []));
   return {
     /* `px`: what one of the card's own pixels takes. True while they are still coming */
     step(age, on, px) {
@@ -171,13 +199,24 @@ export async function signs(list, parent, tall, night) {
         const { o, w, h } = it.o ? it : paint(it);
         o.visible = k > 0;
         o.scale.set(w * k, h * k, 1);
+        if (!it.tip) continue;
+        it.tip.o.visible = o.visible;
+        it.tip.o.scale.set(it.tip.w * k, h * k, 1);
       }
       return age < made.length * 0.028 + 0.5;
     },
-    objects: () => made.flatMap(({ o }) => o || []),
+    /* stands a card of its own words so high over its place, with `room` pixels to the right of that, and lifts it by `lift` more. `s`: how large one of its own pixels is on the screen */
+    over(high, s, room, lift) {
+      for (const { o, w, tip: t } of made) {
+        if (!t) continue;
+        o.position.y = t.o.position.y = high;
+        o.center.set(leans(w, s, room), FOOT - lift / (TALL * s));
+        t.o.center.y = o.center.y;
+      }
+    },
+    objects,
     drop() {
-      for (const { o } of made) {
-        if (!o) continue;
+      for (const o of objects()) {
         o.removeFromParent();
         o.material.map.dispose();
         o.material.dispose();

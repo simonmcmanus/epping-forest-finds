@@ -12,7 +12,7 @@ import { TREE } from '../stature.js';
 import { poller } from '../../../js/tfl-live-trains.js';
 import { cast } from './cast.js';
 import { COWS, ROUTE, wayTo } from './hunt.js';
-import { SIGNS, clear, gather, signs, spaced } from './signs.js';
+import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
 import { OVER as MET, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
@@ -87,12 +87,13 @@ export const storyApi = (tale, touched) => ({
     touched();
     return secs;
   },
-  /* the ways to the pastures, [{ from, line: [[lon, lat]] }], and the one to the herd that is to be seen: { from, metres, own, seen } (hunt.js), or null */
+  /* the ways to the pastures, [{ from, line: [[lon, lat]], metres }], and the herds that there are then, the nearest first: { from, start, at, metres, seen }, with where the
+     way to it begins and ends on the map, [lon, lat], how far it is to walk and whether a collar has been reported there (hunt.js). All but the last are null for one that has no way */
   ways(list) {
     tale.ways(list);
     touched();
   },
-  way: () => tale.way(),
+  herds: () => tale.herds(),
   far: (at) => tale.far(at),
   tag: () => tale.tag(),
   coin: (i) => tale.coin(i),
@@ -216,6 +217,9 @@ const GATHERED = { wild: [[23, 9], [16, 15]], history: [[21, 18], [17, 30]], oth
 const KINDS = { wild: [(p) => !p[3].includes('pond'), (p) => p[3].includes('pond')] };
 /* so high over the land they stand */
 const UP = 5;
+/* and over a herd, at so many times the height of its cows. The next herd's comes up so many seconds after it */
+const OVER_COWS = 1.4;
+const NEXT = 0.3;
 
 /* how large the train that is followed is, and how long one that waits is on the screen, in pixels: [phone, wider]. The tracks are as wide as
    their trains, or those that go the other way would come through them */
@@ -266,21 +270,30 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
   const stands = lens(HIGH, (id) => at(id, 'walk'));
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
-  /* The way to the herd that the camera goes to, once the page has handed over the ways: worked out anew only when the herds have been laid out again */
+  /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land */
   let ways = null;
-  let sought = null;
-  function hunt(h) {
+  let found = new WeakMap();
+  let laid = null;
+  function wayOf(h) {
     if (!ways) return null;
-    if (sought?.h !== h) {
+    if (!found.has(h)) {
       const way = wayTo(ways, h);
-      if (way) strolls.lay(COWS, { line: way.line, colour: ROUTE[0], dusky: ROUTE[1] });
-      const [lon, lat] = way?.line[0] || [];
-      sought = { h, way, start: way && { lon, lat }, told: way && { from: way.from, metres: way.metres, own: way.own, seen: way.seen } };
+      found.set(h, { way, told: { from: way?.from ?? null, start: way?.line[0] ?? null, at: way?.line.at(-1) ?? null, metres: way?.metres ?? null, seen: h.serials.length > 0 } });
     }
-    const route = sought.way && strolls.route(COWS);
-    return route ? { id: COWS, route, ...sought.way } : null;
+    return found.get(h);
   }
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, arrived: () => home.arrive, calm });
+  function hunt(h) {
+    const way = wayOf(h)?.way;
+    if (!way) return null;
+    if (laid?.h !== h) {
+      strolls.lay(COWS, { line: way.line, colour: ROUTE[0], dusky: ROUTE[1] });
+      laid = { h, start: { lon: way.line[0][0], lat: way.line[0][1] } };
+    }
+    const route = strolls.route(COWS);
+    return route ? { id: COWS, route } : null;
+  }
+  const far = (h) => wayOf(h)?.told.metres ?? Infinity;
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, far, arrived: () => home.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -303,6 +316,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let raised = [];
   /* the way to the cows that the camera goes along, and how far along that its line is */
   let trail = null;
+  /* what the search for the cows has come to: { known, picked, near }, or null away from it */
+  let search = null;
   /* the view that the tagged tree's stop ends in, or one of all the veteran trees, and the insets there, from when the camera sets off for it until it leaves */
   let ahead = null;
   /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
@@ -481,6 +496,51 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     return busy;
   }
 
+  /* ---------- the herds that the search has found, each under a sign with how far it is to walk, in the page's words (`host.herdSign`). They come up one after another, the nearest
+     first, and that one turns to the colours of the other time of day once it has been picked. The others go as the camera comes in to that one ---------- */
+  let marks = [];
+  const foot = new T.Vector3();
+  function marking(dt, there) {
+    const dark = night.value > 0.5 ? 1 : 0;
+    const wanted = !search?.known || !fleet ? [] : view.herds().map((h, i) => ({ h, i, look: search.picked && !i ? 1 - dark : dark, ...host.herdSign?.(wayOf(h)?.told.metres ?? null) }));
+    const same = (a, b) => a.h === b.h && a.look === b.look && a.text === b.text;
+    for (const m of marks) if (!m.going && !wanted.some((o) => same(o, m))) m.going = true;
+    for (const o of wanted) {
+      if (marks.some((m) => !m.going && same(o, m))) continue;
+      const mine = { ...o, age: marks.some((m) => m.h === o.h) ? 0 : -o.i * NEXT, on: 1, going: false, cards: null };
+      marks.push(mine);
+      signs([{ x: o.h.q[0], y: o.h.q[1], text: o.text, icon: o.icon }], () => groups[o.h.town.i], 0, o.look).then((cards) => {
+        if (dead || !marks.includes(mine)) return cards.drop();
+        mine.cards = cards;
+        changed();
+      }).catch(host.onError);
+    }
+    if (!marks.length) return false;
+    let busy = false;
+    const s = tall() / 108;
+    const px = (s / size().h) * 2 * Math.tan((cam.fov * Math.PI) / 360);
+    const edge = size().w - (host.insets()?.right || 0) - 8;
+    /* those that are up already, and so do not move for this one, with how far down the screen each is */
+    const stand = [];
+    for (const m of marks.sort((a, b) => a.i - b.i)) {
+      if (m.going) m.on = calm() ? 0 : Math.max(0, m.on - dt / 0.22);
+      if (m.cards) {
+        m.age += calm() ? 9 : dt;
+        busy = m.cards.step(m.age, m.on * there * (m.i ? 1 - smooth(0, 0.12, search?.near || 0) : 1), px) || busy;
+        const high = OVER_COWS * m.h.H * (m.h.scale || 0);
+        groups[m.h.town.i].localToWorld(foot.set(m.h.q[0], high, m.h.q[1])).project(cam);
+        const [x, y] = [((foot.x + 1) / 2) * size().w, ((1 - foot.y) / 2) * size().h];
+        const lift = Math.max(0, ...stand.filter((o) => o.h !== m.h).map((o) => lifts(o.y - y, s)));
+        stand.push({ h: m.h, y: y - lift });
+        m.cards.over(high, s, edge - x, lift);
+      }
+      busy ||= m.going && m.on > 0;
+      if (!m.on) m.cards?.drop();
+    }
+    marks = marks.filter((m) => m.on);
+    return busy;
+  }
+
   /* Every tree that has come into the scene since the last frame, and those along a walk that has just been picked: one lot of them a frame, as
      there is time enough before its line begins. Where its line is there `at once` no other frame may follow, so all of them are done */
   function trees(atOnce) {
@@ -503,7 +563,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
   }
 
-  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...flags.flatMap((f) => f.objects())].filter(Boolean);
+  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...[...flags, ...marks.flatMap((m) => m.cards || [])].flatMap((f) => f.objects())].filter(Boolean);
 
   return {
     get on() {
@@ -522,6 +582,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* nothing moves yet, and no name is up */
     get asleep() {
       return !!waking?.on && !waking.t;
+    },
+    /* the cows are not there while they are searched for, and come up as the answer */
+    get sought() {
+      return !!search && !search.known;
     },
     /* how far a town's name has come out: all of it, but while the forest wakes up only once its town has hopped, with a little spring */
     called: (t) => (waking?.on ? NAME.at(waking.t - calls.towns.find((c) => c.t === t).at - calls.name) : 1),
@@ -552,7 +616,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!o) {
         part = nowhere;
         glade.value = 0;
-        riding = star = ahead = trail = visited = null;
+        riding = star = ahead = trail = search = visited = null;
         raised = [];
         host.stand?.(null);
         lead?.hold(null);
@@ -575,21 +639,21 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     aim(to) {
       aimedAt = view.oakTall();
-      const found = view.aim(to, looking.mix);
-      part = found.part;
+      const seen = view.aim(to, looking.mix);
+      part = seen.part;
       glade.value = part.glade;
-      const seen = (key) => looking.mix.slice(0, 2).find(([o]) => o[key])?.[0].yaw;
-      facing = seen('tagged') ?? facing;
-      met.yaw = seen('veterans')?.[0] ?? met.yaw;
-      riding = found.riding;
+      const turned = (key) => looking.mix.slice(0, 2).find(([o]) => o[key])?.[0].yaw;
+      facing = turned('tagged') ?? facing;
+      met.yaw = turned('veterans')?.[0] ?? met.yaw;
+      riding = seen.riding;
       const [a, b, t] = looking.mix;
       const [stop, , insets] = t < LEANS ? a : b;
       ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
       /* seen from so near it needs its large painting */
-      if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
-      star = found.star;
-      ({ raised, trail, london: visited } = found);
-      host.stand?.(trail?.id === COWS ? sought.start : null);
+      if (seen.star && seen.star.m !== star?.m) larger(seen.star.m.id);
+      star = seen.star;
+      ({ raised, trail, search, london: visited } = seen);
+      host.stand?.(trail?.id === COWS ? laid.start : null);
       lead?.hold(riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
@@ -657,14 +721,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     coin: strolls.coin,
     ways(list) {
       ways = list;
-      sought = null;
+      found = new WeakMap();
+      laid = null;
       if (looking) reframe();
     },
-    /* the same one for as long as neither the herds nor the ways change */
-    way() {
-      const herd = ways && view.herd();
-      return (herd && hunt(herd) && sought.told) || null;
-    },
+    /* each is the same one for as long as neither the herds nor the ways change */
+    herds: () => (ways ? view.herds().map((h) => wayOf(h).told) : []),
     /* how far { lon, lat } is from this land, in metres, and 0 on it or so near that "You" stands there (`standHere`, map.js) */
     far({ lon, lat }) {
       const p = xy(lon, lat);
@@ -713,7 +775,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       }
       const tagged = pulse(dt);
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
-      const flagged = flagging(dt, there);
+      const flagged = [flagging(dt, there), marking(dt, there)].some(Boolean);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       trees(halted || calm());
       return tagged || told || flagged || walked || !!waking;
@@ -732,8 +794,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       players.ready(null);
       this.release();
       strolls.dispose();
-      for (const f of flags) f.drop();
+      for (const f of [...flags, ...marks.flatMap((m) => m.cards || [])]) f.drop();
       flags = [];
+      marks = [];
       for (const o of [oak, beat?.ring, beat?.tag, ...others.objects()]) o?.removeFromParent();
       oak = beat = null;
     },

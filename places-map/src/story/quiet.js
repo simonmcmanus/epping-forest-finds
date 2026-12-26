@@ -7,6 +7,7 @@ export const story = () => ({
   names: 1,
   alone: false,
   asleep: false,
+  sought: false,
   waking: false,
   called: () => 1,
   ready: () => {},

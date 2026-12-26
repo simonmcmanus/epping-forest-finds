@@ -12,6 +12,8 @@ const VETERANS = [{ at: [0.043424, 51.669063], tag: "4951", kind: "beech" }, { a
 const RESTS = [[0, 0.25], [0.34, 0.59], [0.77, 1]];
 const MET = { veterans: RESTS, on: 2, yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] };
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
+/* the search for the cows once the nearest has been picked */
+const SEARCH = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } };
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
 // `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
 // `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
@@ -297,13 +299,14 @@ test.describe("the homepage's 3D forest", () => {
   test("the way to the cows begins where You stands, and nothing of it is left once the reader has gone on", async ({ page }) => {
     test.setTimeout(90_000);
     await forest(page);
-    const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
-    const way = () => page.evaluate(() => /** @type {any} */ (window).api.way());
-    expect(await way()).toBe(null);
-    await go(page, hunt);
+    const herds = () => page.evaluate(() => /** @type {any} */ (window).api.herds());
+    expect(await herds()).toEqual([]);
+    await go(page, SEARCH);
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
-    // With no collars it is the pasture that is found.
-    expect(await way()).toEqual({ from: "Loughton station", metres: expect.any(Number), own: true, seen: false });
+    // With no collars it is the pastures that are found, the nearest first.
+    const found = await herds();
+    expect(found.map(({ from, seen }) => [from, seen])).toEqual([["Loughton station", false], ["Loughton station", false]]);
+    expect(found[0].metres).toBeLessThan(found[1].metres);
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
     await go(page, { yaw: 0.25, pitch: 0.62 });
     await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
@@ -331,8 +334,7 @@ test.describe("the homepage's 3D forest", () => {
     let [at, held] = [null, 0];
     await expect.poll(async () => { const now = await stands(); held = now && String(now) === String(at) ? held + 1 : 0; at = now; return held; }, { intervals: [700], timeout: 30_000 }).toBe(2);
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
-    const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
-    await go(page, hunt);
+    await go(page, SEARCH);
     await expect.poll(stands, { timeout: 30_000 }).not.toEqual(at);
     await go(page, {});
     await expect.poll(async () => { const now = await stands(); return !!now && Math.hypot(now[0] - at[0], now[1] - at[1]) < 3; }, { timeout: 45_000 }).toBe(true);

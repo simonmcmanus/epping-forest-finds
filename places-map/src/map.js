@@ -2109,7 +2109,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function graze(dt, living, k) {
     let done = false;
     for (const h of W.herds) {
-      h.there = toward(h.there, h.going ? 0 : 1, dt);
+      h.there = toward(h.there, h.going || tale.sought ? 0 : 1, dt);
       done ||= h.going && !h.there;
       const own = present(h.town);
       const e = own ? dive.settled : 0;
