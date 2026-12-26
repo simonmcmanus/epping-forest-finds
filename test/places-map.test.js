@@ -201,6 +201,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     findClusterHit: () => context.under.cluster || null,
     pinDrawnOverCluster: () => null,
     findHit: () => context.under.hit || { type: "none" },
+    pinSpreadShown: () => Boolean(context.under.spread),
+    pinSpreadFold: () => calls.push(["fold"]),
+    pinsNeverPart: ({ items }) => items.every((item) => item.longitude === items[0].longitude && item.latitude === items[0].latitude),
     handleMapClick: ({ clientX, clientY }) => calls.push(["click", clientX, clientY]),
     openTownChip: (href, chip) => { calls.push(["chip", href, chip]); context.goTo(href); context.state.overviewFilters = [chip]; },
     placePagePath: (item) => (item.findSlug ? `/find/${item.findSlug}/` : null),
@@ -677,6 +680,14 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
   app.calls.length = 0;
   tap()();
   assert.deepEqual(app.calls.map(([name]) => name), ["nearer", "click"]);
+  app.context.under = { cluster: { items: [{ longitude: 1, latitude: 2 }, { longitude: 1, latitude: 2 }] } };
+  app.calls.length = 0;
+  tap()();
+  assert.deepEqual(app.calls.map(([name]) => name), ["click"], "coming nearer would not part two at one spot");
+  app.context.under = { spread: true };
+  app.calls.length = 0;
+  tap()();
+  assert.deepEqual(app.calls, [["fold"]], "a tap beside spread pins folds them together again");
 });
 
 test("a place opened from a raised town keeps it, with its own pin alone, and Back is the town again", async () => {
