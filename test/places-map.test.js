@@ -95,7 +95,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   }
   const rect = { left: 0, top: 0, width: 400, height: 800 };
   const animations = [];
-  const stage = Object.assign(element(animations), { dataset: {}, marked: new Set(), clientWidth: 400, getBoundingClientRect: () => rect });
+  const stage = Object.assign(element(animations), { dataset: { mode: "hidden" }, marked: new Set(), clientWidth: 400, getBoundingClientRect: () => rect });
   stage.toggleAttribute = (name, on) => { stage.marked[on ? "add" : "delete"](name); };
   const frames = [];
   const scroller = { scrollTop: 0, addEventListener: (type, run) => listeners.push([type, run]) };
@@ -1297,9 +1297,80 @@ test("a script that does not arrive is asked for once, and once more when the si
   await app.show("/places/");
   assert.equal(asked, 1);
   assert.equal(app.stage.dataset.mode, "hidden");
+  // Nothing stands in for a map that is not coming.
+  assert.equal(app.stage.children.length, 0);
   app.uses("online");
   await app.settle();
   assert.equal(asked, 2);
+});
+
+// A page whose requests for the engine's script are held for the test to answer, on a clock that the test moves.
+function noEngine() {
+  const app = harness();
+  const engine = app.context.PlacesMap3d;
+  app.context.PlacesMap3d = undefined;
+  const asked = [];
+  let now = 1000;
+  app.context.performance = { now: () => now, getEntriesByType: () => [] };
+  app.context.document.head.appendChild = (el) => {
+    if (el.rel === "preload") return;
+    asked.push(el);
+    el.parent = { children: [el] };
+  };
+  const answer = async (how) => {
+    if (how === "engine") app.context.PlacesMap3d = engine;
+    asked.at(-1)[how === "nothing" ? "onerror" : "onload"]();
+    await app.settle();
+  };
+  // Neither a still picture nor the pill: the 2D map alone.
+  const flat = () => assert.deepEqual([app.stage.children.length, app.stage.dataset.mode], [0, "hidden"]);
+  // Long enough for what is going to be gone.
+  const gone = async () => { await app.wait(); await app.settle(); await app.land(); };
+  return { app, asked, answer, flat, gone, later: (ms) => { now += ms; } };
+}
+
+for (const [why, how] of [["did not arrive", "nothing"], ["was a sign-in page", "page"]]) {
+  test(`where the 3D map's script ${why}, every screen is the 2D map at once, and it is asked for again no sooner than 30 seconds later`, async () => {
+    const { app, asked, answer, flat, gone, later } = noEngine();
+    await app.show("/places/");
+    assert.equal(app.stage.dataset.mode, "still");
+    await answer(how);
+    await gone();
+    flat();
+    later(29000);
+    for (const url of ["/places/loughton/", "/places/", "/nearby", "/places/epping/"]) {
+      await app.show(url);
+      await gone();
+      flat();
+    }
+    assert.equal(asked.length, 1);
+    later(2000);
+    await app.show("/places/");
+    assert.equal(asked.length, 2);
+    flat();
+    await answer("engine");
+    await app.show("/places/loughton/");
+    assert.equal(app.moved().at(-1)[0], "enter");
+  });
+}
+
+test("a script of the 3D map that is too slow leaves every screen on the 2D map until it comes, and is used from the next screen on", async () => {
+  const { app, asked, answer, flat, gone, later } = noEngine();
+  await app.show("/places/");
+  await gone();
+  flat();
+  later(60000);
+  for (const url of ["/places/loughton/", "/places/"]) {
+    await app.show(url);
+    await gone();
+    flat();
+  }
+  // The request is still on its way: it is not made a second time.
+  assert.equal(asked.length, 1);
+  await answer("engine");
+  flat();
+  await app.show("/places/loughton/");
+  assert.equal(app.moved().at(-1)[0], "enter");
 });
 
 test("once what Places begins on has been fetched ahead, the app is not woken for it again", async () => {

@@ -113,9 +113,9 @@ const placesMap3d = {
   // The still pictures of towns that have been fetched ahead, by their address.
   stills: new Map(),
   // What has been asked for before the engine was there to do it (placesMapAsk): the script, the files of the pictures by their
-  // address until the engine takes them, and how much of the wait is over. `unsent`: a script that could not be downloaded.
+  // address until the engine takes them, and how much of the wait is over. `noScript`: the last request for the script failed or was too slow.
   // `ahead`: the idle fetching of a visit has had its turn.
-  script: null, unsent: null, asked: new Map(), here: 0, ahead: false, coming: null,
+  script: null, noScript: false, askedAt: 0, asked: new Map(), here: 0, ahead: false, coming: null,
   // The one timer that looks whether to fetch ahead, and the address it last looked on ("" if a finger or a move was in the way).
   looking: 0, looked: "",
   // The timers that the app's cards wait for on a town's page (placesMapCards).
@@ -438,11 +438,7 @@ function placesMapKeep(wanted) {
   s.release = 0;
 }
 
-function placesMapTryAgain() {
-  const s = placesMap3d;
-  s.lost = null;
-  if (s.script && s.script === s.unsent) s.script = null;
-}
+function placesMapTryAgain() { placesMap3d.lost = null; }
 
 // Has the engine make what a screen needs, or only the `part` it can begin with, then shows it if it is still wanted.
 function placesMapPrepare(screen, part = screen) {
@@ -1247,21 +1243,36 @@ function placesMapLoadScript() {
   const s = placesMap3d;
   // One that is being fetched ahead is not asked for twice.
   s.script = s.script || new Promise((resolve, reject) => {
-    // A request can hang for ever on a weak signal. A script that comes after all is used from the next screen on.
-    const late = setTimeout(() => reject(new Error("the 3D map is too slow")), PLACES_MAP_SCRIPT_MS);
-    const settle = (done, what) => { clearTimeout(late); done(what); };
+    const not = (why) => { s.noScript = true; reject(Object.assign(new Error(why), { noScript: true })); };
+    // A request can hang for ever on a weak signal. It is not made again: what it brings after all is used from the next screen on.
+    const late = setTimeout(() => not("the 3D map is too slow"), PLACES_MAP_SCRIPT_MS);
     Promise.resolve(s.coming).then(() => {
       const script = document.createElement("script");
       script.src = placesMapEngine();
-      script.onload = () => (window.PlacesMap3d ? settle(resolve) : settle(reject, Object.assign(new Error("no PlacesMap3d"), { forGood: true })));
-      script.onerror = () => { script.remove(); settle(reject, new Error("the 3D map did not load")); };
+      // One that failed can be asked for again. So can one with no engine in it, such as the sign-in page of a hotel's wifi.
+      const failed = (why) => { clearTimeout(late); script.remove(); s.script = null; not(why); };
+      script.onload = () => {
+        if (!window.PlacesMap3d) { failed("no PlacesMap3d"); return; }
+        clearTimeout(late);
+        // Come after all, behind a screen that has gone without it: that one stays the 2D map until it is left.
+        if (s.noScript && typeof state !== "undefined" && state.dataLoaded && placesMapScreen() !== "none") s.lost = placesMapScreen();
+        s.noScript = false;
+        resolve();
+      };
+      script.onerror = () => failed("the 3D map did not load");
+      s.askedAt = performance.now();
       document.head.appendChild(script);
     });
   });
-  // One that did not come is not asked for again, by this or by what comes after it, until the signal is back (wirePlacesMap3d).
-  const { script } = s;
-  script.catch(() => { s.unsent = script; });
-  return script;
+  return s.script;
+}
+// The engine is not here for now: until it is, no screen waits for it behind a still picture or the pill, and all are the 2D map.
+function placesMapNoEngine() { return placesMap3d.noScript && !window.PlacesMap3d; }
+// Asked for again in the background when a map screen is opened, this long after the last time at the soonest.
+const PLACES_MAP_SCRIPT_AGAIN_MS = 30000;
+function placesMapScriptAgain() {
+  const s = placesMap3d;
+  if (!s.script && performance.now() - s.askedAt >= PLACES_MAP_SCRIPT_AGAIN_MS) placesMapLoadScript().catch(() => {});
 }
 
 // What the forest begins on is asked for in one go, the script with the pictures, as soon as Places is going to be shown, and
@@ -1282,7 +1293,7 @@ function placesMapFetch(url, options) {
 }
 function placesMapAsk() {
   const s = placesMap3d;
-  if (s.map || s.failed || !map3dPreferenceOn() || !placesMapSupported()) return;
+  if (s.map || s.failed || placesMapNoEngine() || !map3dPreferenceOn() || !placesMapSupported()) return;
   const arrived = (share) => { s.here += share; placesMapWakeShare(); };
   if (!s.script && !window.PlacesMap3d) placesMapLoadScript().then(() => arrived(PLACES_MAP_SCRIPT_SHARE), () => {});
   // A town paints its own land.
@@ -1423,7 +1434,7 @@ async function placesMapBuild() {
     }
   } catch (error) {
     // The 2D map is already there; nothing to tell the reader. A script that did not come is for now, anything else for good.
-    if (window.PlacesMap3d || error.forGood) s.failed = true;
+    if (!error.noScript) s.failed = true;
     else {
       const screen = placesMapScreen();
       s.lost = screen !== "none" ? screen : placesMapStanding() ? (s.still.slug ? `town:${s.still.slug}` : "forest") : null;
@@ -1438,6 +1449,7 @@ async function placesMapBuild() {
 function placesMapLoad() {
   const s = placesMap3d;
   if (s.loading || s.failed || !placesMapSupported()) return;
+  if (placesMapNoEngine()) { placesMapScriptAgain(); return; }
   s.loading = true;
   // A town's page is one Back away from the forest: the picture of that is here by then.
   if (!s.still) Object.assign(new Image(), { fetchPriority: "low", src: placesMapStillLook("forest", placesMapStillBox("forest").kind).src });
@@ -1548,6 +1560,8 @@ function wirePlacesMap3d() {
     const s = placesMap3d;
     if (s.loading) return;
     placesMapTryAgain();
+    // The script is asked for again, and the screen that is up waits for it as the first one did.
+    if (s.noScript) { s.noScript = false; s.script = null; }
     placesMapSchedule();
     placesMapAheadSoon();
   });
@@ -1642,7 +1656,7 @@ function placesMapWake(town) {
 // Over the still picture of a town: its name.
 function placesMapWakeTown(screen) {
   const s = placesMap3d;
-  const due = screen.startsWith("town:") && s.mode === "hidden" && !(s.still && !s.still.slug) && !s.failed && screen !== s.lost && !(s.map && s.map.has(screen)) && placesMapSupported();
+  const due = screen.startsWith("town:") && s.mode === "hidden" && !(s.still && !s.still.slug) && !s.failed && !placesMapNoEngine() && screen !== s.lost && !(s.map && s.map.has(screen)) && placesMapSupported();
   const town = due ? loadedTownBySlug(placesMapSlug(screen)) : null;
   const was = s.waking && s.waking.town;
   if (was && (!town || town.name !== was)) placesMapAwake();
@@ -1774,7 +1788,7 @@ function placesMapStillDue(screen) {
   const address = early || (typeof routerBooting !== "undefined" && routerBooting) ? placesMapStillAddress() : null;
   const is = screen === "forest" || (early && onTownsPage()) ? "forest" : screen.startsWith("town:") ? placesMapSlug(screen) : address;
   if (!is || (is !== "forest" && !PLACES_MAP_STILLS.town[is])) return null;
-  return !placesMap3d.failed && placesMap3d.lost !== (is === "forest" ? is : `town:${is}`) && map3dPreferenceOn() && placesMapSupported() ? is : null;
+  return !placesMap3d.failed && !placesMapNoEngine() && placesMap3d.lost !== (is === "forest" ? is : `town:${is}`) && map3dPreferenceOn() && placesMapSupported() ? is : null;
 }
 // The towns are going to spring up when the 3D forest comes: the first time, and not over a picture in which they stand already.
 function placesMapOpens() {
@@ -1966,7 +1980,7 @@ function placesMapStillUp({ at = false, town = null } = {}) {
   // One of something else that is there stays under this one until this has covered it.
   const was = placesMapStanding() ? s.still : null;
   if (was && was.slug === town) return;
-  if (s.failed || !map3dPreferenceOn() || !placesMapSupported()) return;
+  if (s.failed || placesMapNoEngine() || !map3dPreferenceOn() || !placesMapSupported()) return;
   if (was) placesMapAwake();
   else if (s.still) placesMapStillGone();
   const el = document.createElement("div");
