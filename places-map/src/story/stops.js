@@ -4,6 +4,7 @@
      `aboard`: behind the train from the start
    { mark: id, scale }  that landmark, so many pixels to a map unit: its foot in the middle of the foot of what is clear, and grown to fill the height of that
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
+   { app: slug }  that town as the app's own map begins with it, or with "" all of the forest as it does
    { path: [[lon, lat]], yaw: [from, to], dist: [phone, wider] }  on a way over the land, at one pace
    { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height
    { herd: true }  the herd with the most collars
@@ -87,7 +88,7 @@ const NAMES = 52;
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, walk, arrived }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, arrived }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
   const oakTall = () => TAGGED.over * lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), TREE, smooth(0, 1, arrived() || 0));
@@ -231,7 +232,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const key = JSON.stringify([o, insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
-      const found = within(insets, () => (walked ? round.bind(null, walked) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
+      const found = within(insets, () => ('app' in o ? () => whole(o.app) : walked ? round.bind(null, walked) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
       framings.set(key, { ...found, stand: o.train ? 1 : 0 });
     }
     return framings.get(key);

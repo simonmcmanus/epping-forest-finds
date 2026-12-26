@@ -432,6 +432,27 @@ async function streetsOf(slug) {
   return thicken(unpack(Uint8Array.from(fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`))).buffer), poly, async () => {}, W.inWater);
 }
 
+test("the look at a town as the app begins with it is the app's own view, worked out for what the app's panel leaves clear", async () => {
+  const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);
+  const views = { loughton: { x: 20, z: -14, dist: 329, yaw: -0.3, pitch: 0.77, free: 1 }, "": { x: -9, z: 14, dist: 720, yaw: -0.3, pitch: 0.99, free: 1 } };
+  const page = { bottom: 40 };
+  let clear = page;
+  let under = null;
+  const view = stops({
+    W, size: () => ({ w: 390, h: 664 }), phone: () => true, tilt: () => 0.9, insets: () => clear, walk: () => null, arrived: () => 1, everything: () => [],
+    fit: () => assert.fail("a view of the story's own"),
+    within: (insets, work) => { clear = insets; const made = work(); clear = page; return made; },
+    whole: (slug) => { under = clear; return views[slug]; },
+  });
+  for (const [slug, panel] of [["loughton", { bottom: 428 }], ["", { bottom: 172 }]]) {
+    const end = [{ app: slug }, 0, panel];
+    const to = {};
+    view.aim(to, [end, end, 0]);
+    for (const [part, value] of Object.entries(views[slug])) assert.ok(Math.abs(to[part] - value) < 1e-9, `${slug || "all"}: ${part}`);
+    assert.deepEqual(under, panel);
+  }
+});
+
 test("the flight over the veteran trees is low over the woods from side to side at one pace, with no edge of the land and no sky", async () => {
   const [W, { inPoly }] = await Promise.all([forest(), engine("util.js")]);
   const areas = (await Promise.all(["high-beach", "loughton", "theydon-bois"].map(streetsOf))).flatMap((plan) => plan.areas.filter((area) => area.kind === 10).map((area) => area.p));

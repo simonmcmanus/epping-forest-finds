@@ -411,6 +411,15 @@ there are no names, and the map does not answer to pointing.
 a short move in: the cards fade and the page changes after 450ms, timed by the
 clock so that a stalled forest never holds the reader. Modified or middle clicks,
 links with a `target`, reduced motion and the page without 3D navigate at once.
+On the way to `/places/` or `/places/<town>/` the camera ends, as the page changes,
+on the view that the app's own 3D map begins with, in what the app's panel leaves
+clear (`lands()`): 404px on the right from 768px wide, and below that 172px at the
+foot, or half the height and 96px for a town. The land is then in the same place on
+both pages. The engine works that view out for both of them (`whole`,
+`places-map/src/map.js`; the look `{ app: slug }`), but the panel's sizes are
+copied from the app, so a change of those there needs one here. On the homepage
+the other towns still stand round the one that was chosen, and in the app it stands
+by itself. For any other page the camera only starts on its way down.
 Coming back from the browser's own page cache restores the page as it was.
 A reader who goes from the 3D forest to `/places/` or `/places/<town>/`, by a link
 or by a tap on the town, leaves the town's slug (empty for `/places/`) in
@@ -434,7 +443,10 @@ release in `/js/app-cache-version.js` and fetches `/js/places-map-3d.js?v=<relea
 the address that the app asks for (about 390 KB compressed). It does so once,
 when the page is idle, with low priority, and not with data saving or on a
 connection that the browser calls slower than 4g. If it fails nothing is said,
-and the app fetches the engine itself. Neither file runs on the homepage, and
+and the app fetches the engine itself. The still picture that the app begins a
+town with (40 to 60 KB, for this width and colour scheme) is fetched in the same
+way for the towns that the card on the screen links to, and for one that is pointed
+at or pressed, each once and with the same limits. Neither script runs on the homepage, and
 `test/home-boundaries.test.js` allows these two in `story.js`, by name, and no
 others.
 

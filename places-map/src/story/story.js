@@ -181,7 +181,7 @@ const WAITS = [92, 150];
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where a walk will be on the screen once the camera has come to it: `on(x, y)` for a place on the land, and the clear `room` there. The same one
@@ -206,7 +206,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     return (rest = { key, on, room: [left + 8, top + 8, w - right - 8, h - bottom - 8] });
   }
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (...a) => host.onStop?.(...a) });
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, walk: strolls.route, arrived: () => home.arrive });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, arrived: () => home.arrive });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
