@@ -8699,3 +8699,16 @@ test.describe("The 3D Places map and a phone's memory", () => {
     expect(await largest(other, { width: 844, height: 390 })).toBeLessThanOrEqual(upright);
   });
 });
+
+test.describe("A first picture of the 3D map that never comes", () => {
+  test("leaves the 2D map, not the still picture for good @desktop", async ({ page }) => {
+    await page.clock.install();
+    await page.route(/\/data\/places-map\/ground\//, () => {});
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await page.waitForFunction(() => placesMap3d.map);
+    await expect.poll(async () => {
+      await page.clock.fastForward(61_000);
+      return elementAt(page, onTheMap(page));
+    }, { timeout: 30_000 }).toBe("mapCanvas");
+  });
+});
