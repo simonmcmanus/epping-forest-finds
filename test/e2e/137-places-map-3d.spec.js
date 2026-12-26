@@ -3087,6 +3087,10 @@ for (const theme of ["light", "dark"]) {
     async function openStill(page, path) {
       await openReal(page, path, { drawn: true });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await drawnOut(page);
+    }
+    // No new frame for half a second.
+    async function drawnOut(page) {
       const still = () => page.evaluate(() => placesMap3d.map.state.frames);
       let before = -1;
       await expect.poll(async () => { const was = before; before = await still(); return before === was; }, { intervals: [500] }).toBe(true);
@@ -3185,6 +3189,12 @@ for (const theme of ["light", "dark"]) {
       await page.mouse.move(title.x + 20, title.y + 10);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-bus-route${suffix}.png`);
+      // A mouse pointing back at it leaves it where it is: the town under it does not rise and carry it away.
+      if (!isMobile) {
+        await page.mouse.move(...spot);
+        await drawnOut(page);
+        expect(await page.evaluate((at) => placesMap3d.map.hit(...at)?.kind, spot)).toBe("bus");
+      }
       // The same bus again lets it go, and the town under it was not opened.
       await page.waitForTimeout(400);
       await press();

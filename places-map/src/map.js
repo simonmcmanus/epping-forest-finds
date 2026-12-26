@@ -2608,7 +2608,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
       const before = one;
       const t = up || visit ? null : townAt(x, y);
-      if (!up) point(t, x, y);
+      /* over a bus nothing rises or settles: a town that rose would carry the bus away from the pointer */
+      if (!up && !busUnder(x, y)) point(t, x, y);
       const pin = up && settledIn() && !!host.pin?.(x, y);
       one = pin || !settledIn() || (visit && !up && !close()) || (!up && !visit && kit.label.townAt(x, y)) ? null : markAt(x, y) || cowAt(x, y);
       if (one !== before) caught = one ? [x, y] : null;
