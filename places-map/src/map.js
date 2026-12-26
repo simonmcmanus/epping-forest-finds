@@ -120,6 +120,11 @@ const CLOSE = 0.62;
 /* It has been still for this long before what is in view is made finer, in ms. The ground close to is painted at no more
    than this many pixels a map unit, and this many in all: [phone, wider]. At most this many buildings are kept large */
 const PAUSE = 180;
+/* What is painted on the way to it has this much more all round it than is in view there, and so much more towards the camera, against how far off
+   that is: it is seen from further back until then. It goes over into the ground round it along this much of each side. It may be a little coarser for that */
+const EARLY = [0.2, 0.25];
+const EDGE = [0.03, 0.12];
+const COARSER = [0.9, 0.7];
 const FINEST = 640;
 const PATCH = [2.4e6, 5e6];
 /* The ground round the middle of the view and in front of it is then painted once more at the grain of the screen itself, up to this, with this
@@ -222,7 +227,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* a finer painting still of the ground in view, seen close to: `at` is what it covers, at `scale` */
   /* how much of the land's depth is seen, and how near that is (`thinning`) */
   const lip = { value: new T.Vector2(1, 0) };
-  const patch = () => ({ map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, come: { value: 0 }, at: null, scale: 0, painting: false });
+  const patch = () => ({ map: { value: blank }, box: { value: new T.Vector4(0, 0, 1, 1) }, share: { value: 0 }, come: { value: 0 }, edge: { value: EDGE[0] }, at: null, scale: 0, painting: false });
   /* and `fore` is one of what is looked at in that view */
   const [near, fore] = [patch(), patch()];
 
@@ -834,16 +839,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     t.own.full = null;
   };
   /* ---------- seen from close to ---------- */
+  /* on the homepage's way to the tagged tree: the view that ends in, whose ground is painted before the camera is there */
+  const oncoming = () => (tale.on && !up && !flight && (gliding || bound()) && tale.ahead) || null;
   /* what is going to be seen: on the way to one place that is what is seen from there */
-  const goal = () => (flight?.low && visit ? to : view);
+  const goal = () => (flight?.low && visit ? to : oncoming()?.view || view);
   /* it turns with the reader, or is about to: what is in view now is not what is in a moment */
   const turning = () => !!visit && !!told && told.heading !== null && !visit.free;
   /* the ground in the clear part of the screen, and a little round it */
   function inView(more, from = 0) {
-    const a = area();
     const b = [1e9, 1e9, -1e9, -1e9];
     const v = goal();
-    const mid = v === view ? off : middle();
+    const measured = () => [area(), v === view ? off : middle()];
+    /* the page's words leave another part of the screen clear there */
+    const next = oncoming();
+    const [a, mid] = next ? host.within(next.insets, measured) : measured();
     for (const [x, y] of [[a.x, a.y + a.h * from], [a.x + a.w, a.y + a.h * from], [a.x, a.y + a.h], [a.x + a.w, a.y + a.h]]) {
       const p = floor(x, y, v, [0, 0], mid);
       [b[0], b[1], b[2], b[3]] = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])];
@@ -862,9 +871,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* pixels of the scene to a map unit in the middle of the view */
   const grainOf = () => size().dpr * ppuOf(goal());
   /* the finer painting there is will do for what is in view now: one made for here, at this scale, would have its streets much the same width */
-  const serves = (o, at, scale) => !!o.at && o.scale > scale * 0.9 && within(at, o.at) && o.plans === plans() && o.rim === !!up;
-  /* the towns whose streets are known */
-  const plans = () => W.towns.filter((t) => t.fine).map((t) => t.i).join();
+  const serves = (o, at, scale) => !!o.at && o.scale > scale * COARSER[o.edge.value === EDGE[1] ? 1 : 0] && within(at, o.at) && o.plans === plans(o.at) && o.rim === !!up;
+  /* the towns on this ground whose streets are known */
+  const plans = ([a, b, c, d]) => W.towns.filter((t) => t.fine && t.box[0] - 1 < c && t.box[2] + 1 > a && t.box[1] - 1 < d && t.box[3] + 1 > b).map((t) => t.i).join();
   const looking = () => shown === 1 && !dive.on && !!kit && !host.unseen?.();
   function drop(o) {
     if (!o.at) return;
@@ -877,7 +886,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* paints this much of the ground for `o` and lays it on the land once it is all there. `seen()`: is it still what is looked at? */
   async function lay(o, at, scale, seen) {
     o.painting = true;
-    const [known, rimmed] = [plans(), !!up];
+    const [known, rimmed, next] = [plans(at), !!up, oncoming()];
     /* Moved on from while it was being painted: there is no use for it any more. Nor for the one of what is looked at once the homepage's camera
        goes on, by itself or with a train: what else is made during that has to go into the same frames (`turn`) */
     const watch = async (whole) => {
@@ -885,12 +894,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (!looking() || !seen() || (o === fore && tale.on && (gliding || bound()))) throw STALE;
     };
     try {
-      const full = await paint(at, scale, { on: watch, rim: rimmed });
+      const full = await paint(at, scale, { on: watch, rim: rimmed, ...(next && { ppu: ppuOf(next.view), deepest: 120 }) });
       const before = o.at && within(inView(-0.1, o === near ? 0 : FROM), o.at);
       drop(o);
       cover(o.box.value, at);
       Object.assign(o, { at, scale, plans: known, rim: rimmed });
       o.map.value = full;
+      o.edge.value = EDGE[next ? 1 : 0];
       o.come.value = before ? 1 : 0;
     } catch (error) {
       if (error !== STALE) throw error;
@@ -905,7 +915,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const mid = up || W.townOf([view.x, view.z]);
     const has = mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[i] : GROUND_SMALL;
     if (grainOf() < has * 1.3) return dropNear();
-    const at = inView(0.12);
+    const next = oncoming();
+    const at = inView(next ? EARLY[0] : 0.12);
+    if (next) {
+      const [x, z] = [Math.sin, Math.cos].map((f) => f(next.view.yaw) * next.view.dist * EARLY[1]);
+      [at[0], at[1], at[2], at[3]] = [at[0] + Math.min(0, x), at[1] + Math.min(0, z), at[2] + Math.max(0, x), at[3] + Math.max(0, z)];
+    }
     /* the houses that are painted on the land from far off go with this, so every town in it has to be live. Round a raised one there are no others */
     if (W.towns.some((t) => (!up || t === up) && !t.fine && t.box[0] < at[2] && t.box[2] > at[0] && t.box[1] < at[3] && t.box[3] > at[1] && insight(t))) return;
     const scale = Math.min(FINEST, grainOf(), Math.sqrt(PATCH[i] / ((at[2] - at[0]) * (at[3] - at[1]))));
@@ -916,7 +931,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (grain < near.scale * FINER) return drop(fore);
     if (turning()) return;
     /* where frames are slow the last one can still count as a move when this comes: it is looked at again, or it would never be made */
-    if (gliding) {
+    if (gliding || next) {
       attended = '';
       return;
     }
@@ -954,17 +969,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let due = 0;
   let finishing = 0;
   function attend(busy) {
-    if ((busy && !turning()) || !looking()) {
+    const early = busy && !!oncoming();
+    if ((busy && !turning() && !early) || !looking()) {
       clearTimeout(due);
       due = 0;
     } else if (!due && attended !== eye)
       due = setTimeout(() => {
         due = 0;
         if (!looking() || grip.busy || flight) return;
+        /* the rest waits until it is there */
+        if (early) return void closer().catch(ignore);
         attended = eye;
         finishing++;
         Promise.allSettled([closer(), enlarge(), arrivals()]).then(() => finishing--);
-      }, busy ? LOOK : PAUSE);
+      }, busy && !early ? LOOK : PAUSE);
   }
 
   /* The towns in view from near enough for their streets: the one in the middle first */

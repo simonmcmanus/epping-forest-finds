@@ -230,6 +230,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let riding = null;
   /* the landmark that is shown, and how tall it is to be */
   let star = null;
+  /* the view that the tagged tree's stop ends in, and the insets there, from when the camera sets off for it until it leaves */
+  let ahead = null;
   /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
   let aimedAt = 0;
   let restKey = '';
@@ -439,6 +441,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get names() {
       return looking && !dive.on ? (looking.names ?? 1) : 1;
     },
+    get ahead() {
+      return ahead;
+    },
     /* the scene is there to put things in */
     ready(kit) {
       fleet = kit.fleet;
@@ -453,7 +458,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!o) {
         part = nowhere;
         glade.value = 0;
-        riding = star = null;
+        riding = star = ahead = null;
         lead?.hold(null);
       }
       if (!reframe()) return null;
@@ -479,6 +484,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       glade.value = part.glade;
       facing = looking.mix.slice(0, 2).find(([o]) => o.tagged)?.[0].yaw ?? facing;
       riding = found.riding;
+      const [a, b, t] = looking.mix;
+      const [stop, , insets] = t < LEANS ? a : b;
+      ahead = stop.tagged ? { view: view.last(stop, insets), insets } : null;
       /* seen from so near it needs its large painting */
       if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
       star = found.star;

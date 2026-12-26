@@ -93,7 +93,8 @@ const ROUND = 9.45;
 export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, arrived }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
-  const oakTall = () => TAGGED.over * lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), TREE, smooth(0, 1, arrived() || 0));
+  let ends = false;
+  const oakTall = () => TAGGED.over * lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), TREE, smooth(0, 1, ends ? 1 : arrived() || 0));
   const sights = (o) => {
     if (o.towns)
       return W.towns
@@ -237,6 +238,16 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return framings.get(key);
   }
 
+  /* the view that a stop ends in, once the streets there have come as well */
+  function last(look, insets) {
+    ends = true;
+    try {
+      return view(look, 1, insets);
+    } finally {
+      ends = false;
+    }
+  }
+
   /* Sets `to` to the view at `mix`. Gives the train that is to be there, how much of the way in it is to the train,
      the cows and the tag, which are drawn larger there, and the landmark that is to be shown, which waits until we are nearly there */
   function aim(to, [a, b, t]) {
@@ -259,5 +270,5 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       part: { rail, stand, herd: share('herd'), glade: share('tagged'), tag: a[0].tagged ? smooth(0.25, 0.45, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
-  return { aim, at, oakTall, view };
+  return { aim, at, last, oakTall, view };
 }

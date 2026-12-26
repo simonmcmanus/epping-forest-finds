@@ -215,6 +215,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.uniforms.ownShare = t.own.share;
       s.uniforms.near = near.map;
       s.uniforms.nearBox = near.box;
+      s.uniforms.nearEdge = near.edge;
       s.uniforms.nearShare = t.close;
       s.uniforms.fore = fore.map;
       s.uniforms.foreBox = fore.box;
@@ -229,7 +230,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,fore,grazed;uniform float share,ownShare,nearShare,foreShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,foreBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];
+          `#include <common>\nuniform sampler2D grain,sharp,own,near,fore,grazed;uniform float share,ownShare,nearShare,nearEdge,foreShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,foreBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];
           /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
@@ -250,7 +251,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
           if(dusk>0.&&ownShare<1.){vec2 seen=sqrt(turf.rg),room=vMapUv*vec2(${(GW / ROOM).toFixed(1)},${(GH / ROOM).toFixed(1)}),in1=fract(room)-.5;
             lamps=dusk*(1.-ownShare)*(1.-nearShare)*smoothstep(.05,.17,seen.x-seen.y)*step(.86,fract(sin(dot(floor(room),vec2(12.9,78.2)))*4375.5))*smoothstep(.5,.2,length(in1));}
           if(ownShare>0.)turf=mix(turf,texture2D(own,(vMapUv-ownBox.xy)*ownBox.zw),ownShare);
-          if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(.03),q)*smoothstep(vec2(0.),vec2(.03),1.-q);
+          if(nearShare>0.){vec2 q=(vMapUv-nearBox.xy)*nearBox.zw,e=smoothstep(vec2(0.),vec2(nearEdge),q)*smoothstep(vec2(0.),vec2(nearEdge),1.-q);
             turf=mix(turf,texture2D(near,q),nearShare*e.x*e.y);
             /* and what one looks at, finer still: it goes over into that one along its edge */
             if(foreShare>0.){q=(vMapUv-foreBox.xy)*foreBox.zw;e=smoothstep(vec2(0.),vec2(.14),q)*smoothstep(vec2(0.),vec2(.14),1.-q);

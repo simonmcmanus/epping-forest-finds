@@ -195,4 +195,37 @@ test.describe("the homepage's 3D forest", () => {
       await page.close();
     }
   });
+
+  for (const [from, look] of /** @type {const} */ ([
+    ["the veteran trees", { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] }],
+    ["the cows", HERD],
+  ])) test(`the ground at the tagged tree is sharp, paths and all, before the camera is there from ${from}, and is not painted again`, async ({ page }) => {
+    test.setTimeout(150_000);
+    await forest(page, { quick: true });
+    await go(page, look);
+    // The streets come up as the reader looks at them.
+    await expect.poll(async () => (await state(page, "detailed"))[0], { timeout: 60_000 }).toBe(true);
+    const [was] = await state(page, "near");
+    // The camera is on its way, and never still, until the ground is there. However slow this computer is, it is then only half way.
+    const [early, moving, far] = await page.evaluate(([from, insets]) => new Promise((done) => {
+      const w = /** @type {any} */ (window);
+      const tag = { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 };
+      const mix = (t, k) => w.api.look({ mix: [[from, 0, insets], [tag, k, insets], t], names: 0 });
+      let n = 0;
+      (function on() {
+        mix(0.5 + Math.sin(n / 12) * 0.2, 0);
+        const { near, moving, dist } = w.api.state;
+        if (near < 400 && n++ < 1200) return requestAnimationFrame(on);
+        done([near, moving, dist]);
+        mix(1, 1);
+      })();
+    }), /** @type {const} */ ([look, INSETS]));
+    expect(was, "nothing is this fine yet").toBeLessThan(400);
+    expect(early).toBeGreaterThan(400);
+    expect(moving).toBe(true);
+    await expect.poll(async () => (await state(page, "detailed"))[0], { timeout: 60_000 }).toBe(true);
+    const [near, dist, errors] = await page.evaluate(() => { const w = /** @type {any} */ (window); return [w.api.state.near, w.api.state.dist, w.is.errors]; });
+    expect([near, errors]).toEqual([early, []]);
+    expect(far, "it was there from much further off").toBeGreaterThan(dist * 3);
+  });
 });
