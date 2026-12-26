@@ -449,7 +449,8 @@ test("the turf of a town is whole up to its outline, so nothing of the earth und
     // the triangles on top, each point where it is while the border is shut
     let turf = 0;
     for (let i = 0; i < p.count; i += 3) {
-      if ([i, i + 1, i + 2].some((k) => p.getY(k) < -0.001)) continue;
+      /* neither the cut earth under it nor what stands over the rim */
+      if ([i, i + 1, i + 2].some((k) => Math.abs(p.getY(k)) > 0.001)) continue;
       const [a, b, c] = [i, i + 1, i + 2].map((k) => [p.getX(k) + rim.getX(k), p.getZ(k) + rim.getY(k)]);
       turf += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
     }
