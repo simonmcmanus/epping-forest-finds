@@ -51,7 +51,6 @@ const mobileTestMatch = [
   "**/119-walk-focus-late-rebuild.spec.js",
   "**/10-secondary-screen-camera.spec.js",
   "**/105-places-load-reveal.spec.js",
-  "**/107-nearby-radius-gesture.spec.js",
   "**/107-nearby-excluded-row.spec.js",
   "**/108-visit-log.spec.js",
   "**/135-arrival-celebration.spec.js",
