@@ -656,7 +656,24 @@
     demo("buttons", {
       html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
       classes: items.map((i) => i[1]), source: "css/base.css .button, .button-ghost, .button-small; css/inspector.css; css/onboarding.css",
-      note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css, filled with the accent ink while <code>aria-pressed</code>: the map is following you) only exist over the live map and are not drawn here.",
+      note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) are drawn below.",
+    });
+
+    // The pointer button over the map, held still here.
+    const pointer = (attrs, label, inner = "") => `<button type="button" class="recentre-map-button${label ? " is-route" : ""}" style="position:static" ${attrs}>${inner}${communityIcon("recentre", "recentre-map-icon")}${label ? `<span class="recentre-map-label">${label}</span>` : ""}</button>`;
+    const pointers = [
+      ["Following you", `aria-label="Recentre map" aria-pressed="true"`, ""],
+      ["Map moved", `aria-label="Recentre map" aria-pressed="false"`, ""],
+      ["Back to a route", `aria-label="Back to route"`, "Back to route"],
+      ["3D navigation offered", `aria-label="Navigate in 3D"`, "3D"],
+      ["3D being made ready", `aria-label="Navigate in 3D" aria-busy="true"`, "3D", '<span class="walk-chip-spinner" aria-hidden="true"></span>'],
+      ["Navigating in 3D", `aria-label="Back to the flat map"`, "Flat"],
+    ];
+    demo("buttons", {
+      title: "Map pointer button",
+      html: frame(`<div style="display:grid;gap:var(--space-4)">${pointers.map(([cap, attrs, label, inner]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(cap)}</span><span>${pointer(attrs, label, inner)}</span></div>`).join("")}</div>`, { cls: "" }),
+      classes: [".recentre-map-button", ".recentre-map-button.is-route", '.recentre-map-button[aria-busy="true"]'], source: "js/nav.js syncLocationButton(); js/nav-3d.js",
+      note: "Where the button has words they say what a tap does, so it is not a pressed or unpressed control then.",
     });
   }
 
@@ -1040,6 +1057,8 @@
     demo("forms", { title: "Problem with a location", html: frame(`${await game.render("location-issue-toggle")}${await game.render("location-issue")}`), classes: [".report-issue-toggle", ".report-issue-question", ".report-status", ".report-note"], source: "js/report.js locationIssueFormHtml()" });
 
     demo("settings", { title: "The Settings screen", html: frame(await game.render("settings")), classes: [".settings-form", ".settings-section", ".settings-section-title", ".settings-description", ".settings-switch", ".settings-segmented", ".walk-radius-range", ".settings-btn"], source: "js/settings.js settingsFormHtml()" });
+
+    demo("settings", { title: "A switch for a beta feature", html: frame(`<div class="settings-form"><section class="settings-section"><label class="settings-switch"><span><strong>3D navigation <span class="community-pill">Beta</span></strong><span class="settings-description">A 3D button on the map when you're heading somewhere. Starting a walk turns it on.</span></span><input type="checkbox"></label></section></div>`), classes: [".settings-switch", ".community-pill"], source: "js/nav-3d.js nav3dSettingHtml()" });
 
     demo("settings", { title: "iPhone app: under the reminder switch", html: frame(`<div class="settings-form"><section class="settings-section"><p class="settings-description">A line with the coin ${pointsCurrencyIconHtml("inline-icon", 16)} and the walker ${appIconHtml("walking-large", "app-icon walk-icon inline-icon")} set in it.</p><div class="tree-alerts-row"><p class="report-note">Notifications are off for Epping Forest Finds. Turn them on in iPhone Settings.</p><button class="button button-ghost button-small settings-btn" type="button">Open iPhone Settings</button></div></section></div>`), classes: [".inline-icon", ".tree-alerts-row"], source: "js/tree-alerts.js treeCheckDescriptionHtml(), treeAlertsRowHtml()" });
 

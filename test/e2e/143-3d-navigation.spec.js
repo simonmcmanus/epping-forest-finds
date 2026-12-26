@@ -1,0 +1,389 @@
+// @ts-check
+// 3D navigation, a beta switch (spec-data-rendering.md "3D navigation (beta)"): maps are flat, and while navigation is on the 3D
+// town shows the way. The journeys use a stand-in engine where it is what the app asks of it that counts, and the real one for
+// what the reader sees. Headless Chromium draws in software, so these set window.__placesMap3dForce.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
+const FAKE_ENGINE = require("./fixtures/fake-places-map");
+
+const ENGINE = /\/js\/places-map-3d\.js/;
+const PUB = { page: "/find/the-plume-of-feathers/", name: "The Plume of Feathers", latitude: 51.655241, longitude: 0.066412 };
+const at = (latitude, longitude) => ({ latitude, longitude, accuracy: 5 });
+// Down the road from the pub.
+const HERE = at(51.654191, 0.064332);
+// The first two stops of "Save the forest", and a little way off the first.
+const LOPPING_HALL = at(51.645594, 0.053484);
+const CHURCHYARD = at(51.65308, 0.06434);
+const WALK_START = at(51.6462, 0.0545);
+test.use({ geolocation: HERE, permissions: ["geolocation"], deviceScaleFactor: 1 });
+
+const stage = (page) => page.locator("#placesMapStage");
+const button = (page) => page.locator("#recentreMapButton");
+const offer = (page) => page.getByRole("button", { name: "Navigate in 3D" });
+const flat = (page) => page.getByRole("button", { name: "Back to the flat map" });
+const calls = (page) => page.evaluate(() => window.__fake3d.calls.slice());
+const toggle = (page) => page.getByRole("checkbox", { name: /3D navigation/ });
+const mode = (page) => page.evaluate(() => placesMap3d.mode);
+const goTo = (page, path) => page.evaluate((href) => navigateInApp(href), path);
+
+async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false } = {}) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
+  await page.addInitScript(([switchedOn, held]) => {
+    window.__placesMap3dForce = true;
+    if (held) window.__fake3dHold = true;
+    if (switchedOn && localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", "1");
+  }, [on, hold]);
+  // skipOnboarding's stored answer has Community on; someone outside the beta has it off from the start.
+  if (!community) await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+  if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+  if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
+  // Software drawing takes nearly all of a 3D frame; only what looks at the picture draws it.
+  if (engine === "real" && !drawn) await page.addInitScript(() => {
+    for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
+  });
+  await page.goto(path);
+  await loaded(page);
+}
+async function loaded(page) {
+  await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+  await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
+}
+// The route to what is open, along the paths.
+const routed = (page) => page.waitForFunction(() => { ensureRoutingGraph(); const target = selectedCompassTarget(); return Boolean(target) && state.routingGraphReady && !selectedRouteIsFallback(target); }, null, { timeout: 30_000, polling: 100 });
+const openPub = async (page, options) => {
+  await open(page, PUB.page, options);
+  await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+  await routed(page);
+};
+const face = (page, degrees) => page.evaluate((heading) => {
+  state.compassHeadingTarget = heading;
+  if (!Number.isFinite(state.compassHeading)) state.compassHeading = heading;
+  state.compassLastEventAt = performance.now();
+  startCompassSmoothing();
+}, degrees);
+async function walkTo(page, context, where) {
+  await context.setGeolocation(where);
+  await page.waitForFunction(([latitude, longitude]) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6 && Math.abs(state.rawUserLocation.longitude - longitude) < 1e-6, [where.latitude, where.longitude]);
+}
+const navigating3d = (page) => expect(stage(page)).toHaveAttribute("data-mode", "place");
+const isFlat = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+const rested = (page) => page.waitForFunction(() => { const { map } = placesMap3d; return Boolean(map?.state) && map.state.fade === 1 && !map.state.moving && map.state.led; }, null, { timeout: 30_000, polling: 100 });
+// The compass bearing at the top of the flat map.
+const bearingUp = (page) => page.evaluate(() => Math.round((360 - navigationMapRotationDegrees()) % 360 + 360) % 360);
+const camera = (page) => page.evaluate(() => ({ ...state.viewport }));
+
+test.describe("3D navigation", () => {
+  test("is a beta switch under 3D view, off to begin with, that goes with 3D view @desktop", async ({ page }) => {
+    await open(page, "/settings", { on: false });
+    await expect(toggle(page)).not.toBeChecked();
+    await expect(page.locator("#settingsNav3dRow")).toContainText("Beta");
+    await page.getByRole("checkbox", { name: /3D view/ }).click();
+    await expect(toggle(page)).toBeHidden();
+    await page.getByRole("checkbox", { name: /3D view/ }).click();
+    await toggle(page).click();
+    await page.reload();
+    await loaded(page);
+    await expect(toggle(page)).toBeChecked();
+  });
+
+  test("is not offered to someone outside the beta where the developer flag is not set, as in production", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, "__FF_DEV_TOOLS_ALLOWED__", { value: false, writable: false }));
+    await open(page, "/settings", { community: false });
+    await expect(page.locator("#settingsMap3dToggle")).toBeVisible();
+    await expect(page.locator("#settingsNav3dToggle")).toHaveCount(0);
+    await goTo(page, PUB.page);
+    await routed(page);
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(offer(page)).toHaveCount(0);
+  });
+
+  test("with the switch off the pointer button is as it always was, and a place opened from a raised town is flat", async ({ page }) => {
+    await open(page, "/places/loughton/", { on: false });
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await goTo(page, PUB.page);
+    await isFlat(page);
+    await routed(page);
+    await expect(button(page)).toHaveAttribute("aria-label", "Recentre map");
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    expect((await calls(page)).filter((call) => call.startsWith("visit:"))).toEqual([]);
+  });
+
+  test("a place's page is flat with 3D offered, one tap goes into 3D and one comes back, by name and from the keyboard @desktop", async ({ page }) => {
+    await openPub(page);
+    await isFlat(page);
+    await expect(offer(page)).toHaveText("3D");
+    await expect(button(page)).not.toHaveAttribute("aria-pressed", /.*/);
+    const size = await button(page).boundingBox();
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
+    await button(page).focus();
+    await page.keyboard.press("Enter");
+    await navigating3d(page);
+    expect((await calls(page)).at(-1)).toBe(`visit:${PUB.page}`);
+    await expect(flat(page)).toHaveText("Flat");
+    await expect(flat(page)).toBeFocused();
+    await expect(page.locator("#walkBackButton")).toBeHidden();
+    await page.keyboard.press("Enter");
+    await isFlat(page);
+    await expect(offer(page)).toBeFocused();
+  });
+
+  test("a reload is flat, and so is another place", async ({ page }) => {
+    await openPub(page);
+    await offer(page).click();
+    await navigating3d(page);
+    await page.reload();
+    await loaded(page);
+    await routed(page);
+    await isFlat(page);
+    await offer(page).click();
+    await navigating3d(page);
+    await goTo(page, "/find/gunmakers-arms/");
+    await isFlat(page);
+    await expect(offer(page)).toBeVisible();
+  });
+
+  test("Settings and Search opened over it and closed again leave it in 3D", async ({ page }) => {
+    await openPub(page);
+    await offer(page).click();
+    await navigating3d(page);
+    await page.getByRole("link", { name: "Settings" }).or(page.getByRole("button", { name: "Settings" })).first().click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+    await page.goBack();
+    await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+    await navigating3d(page);
+    await expect(flat(page)).toBeVisible();
+  });
+
+  test("turned off in Settings it is gone, and the place is flat again", async ({ page }) => {
+    await openPub(page);
+    await offer(page).click();
+    await navigating3d(page);
+    await goTo(page, "/settings");
+    await toggle(page).click();
+    await page.goBack();
+    await isFlat(page);
+    await expect(button(page)).toHaveAttribute("aria-label", "Recentre map");
+  });
+
+  test("while 3D is made ready the flat map stays usable and the button is busy, and choosing another place cancels it", async ({ page }) => {
+    await openPub(page, { hold: true });
+    await offer(page).click();
+    await expect(button(page)).toHaveAttribute("aria-busy", "true");
+    await expect(button(page).locator(".walk-chip-spinner")).toBeVisible();
+    await isFlat(page);
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+    await goTo(page, "/find/gunmakers-arms/");
+    await expect(button(page)).not.toHaveAttribute("aria-busy", /.*/);
+    await page.waitForFunction(() => Boolean(window.__fake3d));
+    await page.evaluate(() => window.__fake3d.finish());
+    await waitForFrames(page, 10);
+    await isFlat(page);
+    await expect(offer(page)).toBeVisible();
+  });
+
+  test("once made ready it goes into 3D in one move", async ({ page }) => {
+    await openPub(page, { hold: true });
+    await offer(page).click();
+    await expect(button(page)).toHaveAttribute("aria-busy", "true");
+    await page.waitForFunction(() => Boolean(window.__fake3d));
+    await page.evaluate(() => window.__fake3d.finish());
+    await navigating3d(page);
+    expect(await calls(page)).toEqual(["enter:loughton", `visit:${PUB.page}`]);
+  });
+
+  test("when the 3D map does not load the map stays flat, says so once, and can be tried again @desktop", async ({ page }) => {
+    await openPub(page, { engine: "broken" });
+    await offer(page).click();
+    const notice = page.getByRole("alert").filter({ hasText: "The 3D map didn't load" });
+    await expect(notice).toHaveText(/Tap 3D to try again/);
+    await expect(notice).toHaveCount(1);
+    await isFlat(page);
+    await expect(offer(page)).toBeVisible();
+    // The notice leaves the button free to be tapped.
+    await page.unroute(ENGINE);
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+    await offer(page).click();
+    await expect(notice).toHaveCount(0);
+    await navigating3d(page);
+  });
+
+  test("a walk stop off every town's land is not offered in 3D", async ({ page, context }) => {
+    // The second stop of this walk is out in the forest, beyond the towns' land.
+    await open(page, "/walks/boudica-and-the-hillforts");
+    await page.locator('#inspectorBody [data-walk-stop="1"]').click();
+    await routed(page);
+    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(offer(page)).toHaveCount(0);
+  });
+
+  test("starting a walk goes into 3D, stays there from stop to stop, and is flat again on the finish card", async ({ page, context }) => {
+    await context.setGeolocation(WALK_START);
+    await open(page, "/walks/save-the-forest");
+    await page.locator("[data-walk-start]").first().click();
+    await navigating3d(page);
+    expect(await mode(page)).toBe("place:loughton:walkstop:save-the-forest:0");
+    await expect(flat(page)).toBeVisible();
+    for (const [index, where] of [LOPPING_HALL, CHURCHYARD, at(51.6588, 0.049211)].entries()) {
+      if (index) {
+        await page.locator("[data-walk-next]").first().click();
+        await expect.poll(() => mode(page)).toBe(`place:loughton:walkstop:save-the-forest:${index}`);
+        expect((await calls(page)).at(-1)).toBe("visit:undefined");
+      }
+      await walkTo(page, context, where);
+      await page.locator("[data-walk-reach]").click();
+      if (index < 2) await navigating3d(page);
+    }
+    await expect(page.locator(".walk-complete-title")).toBeVisible();
+    await isFlat(page);
+    await expect(flat(page)).toHaveCount(0);
+  });
+
+  test("a stop opened from the list is flat, with 3D offered, and leaving a walk turns it off", async ({ page, context }) => {
+    await context.setGeolocation(WALK_START);
+    await open(page, "/walks/save-the-forest");
+    await page.locator('#inspectorBody [data-walk-stop="0"]').click();
+    await isFlat(page);
+    await offer(page).click();
+    await navigating3d(page);
+    await goTo(page, PUB.page);
+    await isFlat(page);
+    await goTo(page, "/walks/save-the-forest#stop-1");
+    await isFlat(page);
+    await expect(offer(page)).toBeVisible();
+  });
+});
+
+test.describe("3D navigation on the real 3D map", () => {
+  const you = (page) => page.evaluate(() => placesMap3d.map.state.you.foot);
+  const yaw = (page) => page.evaluate(() => placesMap3d.map.state.yaw);
+  const around = (angle) => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
+  const onRoute = (page) => page.evaluate(() => { const box = els.recentreMapButton.getBoundingClientRect(); const stageBox = els.mapStage.getBoundingClientRect(); return routeDrawnUnder({ left: box.left - stageBox.left, right: box.right - stageBox.left, top: box.top - stageBox.top, bottom: box.bottom - stageBox.top }); });
+  async function drag(page, isMobile) {
+    const [x, y] = [isMobile ? 180 : 640, 170];
+    if (isMobile) {
+      const touch = await page.context().newCDPSession(page);
+      const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await send("touchStart", [{ x, y, id: 0 }]);
+      for (let i = 1; i <= 8; i += 1) await send("touchMove", [{ x: x - 12 * i, y: y + 4 * i, id: 0 }]);
+      await send("touchEnd", []);
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 100, y + 30, { steps: 8 });
+      await page.mouse.up();
+    }
+  }
+
+  test("follows the walker and the phone, comes back to the route after a drag, and leaves the flat map following with no jump @desktop", async ({ page, context, isMobile }) => {
+    await openPub(page, { engine: "real" });
+    await face(page, 90);
+    await offer(page).click();
+    await rested(page);
+    expect(await onRoute(page)).toBe(false);
+    await expect.poll(async () => around(await yaw(page) + Math.PI / 2)).toBeLessThan(0.05);
+    await face(page, 180);
+    await expect.poll(async () => around(await yaw(page) + Math.PI)).toBeLessThan(0.05);
+    const before = await you(page);
+    const ground = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), [PUB.latitude, PUB.longitude]);
+    await walkTo(page, context, at(51.6547, 0.0653));
+    await expect.poll(async () => {
+      const pub = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), [PUB.latitude, PUB.longitude]);
+      return Math.hypot(pub[0] - ground[0], pub[1] - ground[1]);
+    }).toBeGreaterThan(3);
+    expect(before).toBeTruthy();
+
+    await drag(page, isMobile);
+    const back = page.getByRole("button", { name: "Back to route" });
+    await expect(back).toBeVisible();
+    await expect(page.locator("#walkBackButton")).toBeHidden();
+    await back.click();
+    await expect(flat(page)).toBeVisible();
+
+    await flat(page).click();
+    await isFlat(page);
+    await expect.poll(() => bearingUp(page)).toBe(180);
+    await expect(offer(page)).toBeVisible();
+    expect(await page.evaluate(() => [state.freePan, state.userHeading])).toEqual([false, null]);
+    const framed = await camera(page);
+    await waitForUiToSettle(page);
+    const later = await camera(page);
+    expect(later.scale / framed.scale).toBeCloseTo(1, 1);
+    expect(Math.hypot(later.tx - framed.tx, later.ty - framed.ty)).toBeLessThan(12);
+  });
+
+  test("with reduced motion the camera is at the way at once", async ({ page }) => {
+    await openPub(page, { engine: "real" });
+    await offer(page).click();
+    await navigating3d(page);
+    await rested(page);
+    const there = await page.evaluate(() => placesMap3d.map.state.dist);
+    await waitForFrames(page, 10);
+    expect(await page.evaluate(() => placesMap3d.map.state.dist)).toBe(there);
+  });
+});
+
+test.describe("3D navigation screens", () => {
+  const settingsRow = async (page, on) => {
+    await open(page, "/settings", { on });
+    await toggle(page).scrollIntoViewIfNeeded();
+    await expect(toggle(page)).toBeChecked({ checked: on });
+    await waitForUiToSettle(page);
+  };
+  test("snapshot: settings, 3D navigation off", async ({ page }) => {
+    await settingsRow(page, false);
+    await expect(page).toHaveScreenshot("3d-nav-settings-off.png");
+  });
+  test("snapshot: settings, 3D navigation on", async ({ page }) => {
+    await settingsRow(page, true);
+    await expect(page).toHaveScreenshot("3d-nav-settings-on.png");
+  });
+  test("snapshot: a place, 3D offered", async ({ page }) => {
+    await openPub(page);
+    await expect(offer(page)).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("3d-nav-offer.png");
+  });
+  test("snapshot: a place, 3D being made ready", async ({ page }) => {
+    await openPub(page, { hold: true });
+    await offer(page).click();
+    await expect(button(page)).toHaveAttribute("aria-busy", "true");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("3d-nav-waiting.png");
+  });
+  test("snapshot: a place, 3D failed to load", async ({ page }) => {
+    await openPub(page, { engine: "broken" });
+    await offer(page).click();
+    await expect(page.getByRole("alert").filter({ hasText: "The 3D map didn't load" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("3d-nav-failed.png");
+  });
+  const drawnPlace = async (page) => {
+    await openPub(page, { engine: "real", drawn: true });
+    await offer(page).click();
+    await rested(page);
+    await waitForUiToSettle(page);
+  };
+  test("snapshot: navigating in 3D to a place", async ({ page }) => {
+    await drawnPlace(page);
+    await expect(flat(page)).toBeVisible();
+    await expect(page).toHaveScreenshot("3d-nav-place.png");
+  });
+  test("snapshot: navigating in 3D, moved away from the route", async ({ page, isMobile }) => {
+    await drawnPlace(page);
+    await page.evaluate(() => { placesMap3d.away = "loughton"; syncLocationButton(); });
+    await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
+    await expect(page).toHaveScreenshot("3d-nav-moved-away.png");
+  });
+  test("snapshot: navigating in 3D to a walk stop", async ({ page, context }) => {
+    await context.setGeolocation(WALK_START);
+    await open(page, "/walks/save-the-forest", { engine: "real", drawn: true });
+    await page.locator("[data-walk-start]").first().click();
+    await rested(page);
+    await routed(page);
+    await waitForUiToSettle(page);
+    await expect(flat(page)).toBeVisible();
+    await expect(page).toHaveScreenshot("3d-nav-walk-stop.png");
+  });
+});

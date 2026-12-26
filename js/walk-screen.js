@@ -1056,7 +1056,7 @@ function handleWalkScreenClick(event) {
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { walkOpenCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
-  if (open("[data-walk-start]")) { walkLockStartWalk(() => walkNextStop({ startDirections: true })); return true; }
+  if (open("[data-walk-start]")) { walkLockStartWalk(() => { walkNextStop({ startDirections: true }); if (typeof nav3dStart === "function") nav3dStart(); }); return true; }
   if (open("[data-walk-lock-toggle]")) { walkLockToggle(); return true; }
   if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }

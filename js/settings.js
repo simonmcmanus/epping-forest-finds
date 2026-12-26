@@ -392,6 +392,7 @@ function settingsFormHtml() {
       <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
       ${nearbyLockSettingHtml()}
       <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D, and see Places as a 3D map.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
+      ${typeof nav3dSettingHtml === "function" ? nav3dSettingHtml() : ""}
       ${keepScreenOnRowHtml()}
     </section>
     <section class="settings-section">
@@ -800,8 +801,13 @@ function bindSettingsHandlers() {
       // The iPhone motion row only makes sense while 3D view is on.
       const motionRow = document.getElementById("settingsMotionRow");
       if (motionRow) motionRow.hidden = !map3dToggle.checked;
+      const navRow = document.getElementById("settingsNav3dRow");
+      if (navRow) navRow.hidden = !map3dToggle.checked;
+      if (!map3dToggle.checked && typeof nav3dStop === "function") nav3dStop();
     });
   }
+  const nav3dToggle = document.getElementById("settingsNav3dToggle");
+  if (nav3dToggle) nav3dToggle.addEventListener("change", () => setNav3dPreference(nav3dToggle.checked));
   const lockRow = document.getElementById("settingsNearbyLockRow");
   if (lockRow) lockRow.addEventListener("change", (event) => nearbyLockSet(event.target.checked));
   const screenToggle = document.getElementById("settingsKeepScreenOnToggle");

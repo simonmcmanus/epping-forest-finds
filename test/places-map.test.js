@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const SOURCE = ["places-town-still.js", "places-map.js"].map((file) => fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8")).join("\n");
+const SOURCE = ["places-town-still.js", "places-map.js", "nav-3d.js"].map((file) => fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8")).join("\n");
 // Bounds on a flat land where the 2D map is one pixel a unit.
 const TOWNS = [{ slug: "loughton", name: "Loughton", bounds: [100, 200, 140, 240] }, { slug: "epping", name: "Epping", bounds: [300, 60, 340, 100] }];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -141,13 +141,13 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
       mapStage: stage,
     },
     document: {
-      body: { dataset: {} },
+      body: { dataset: {}, append: (notice) => { context.notice = notice; } },
       currentScript: null,
       visibilityState: "visible",
       baseURI: "https://app.test/",
       addEventListener: (type, run) => listeners.push([type, run]),
       removeEventListener: () => {},
-      getElementById: () => stage,
+      getElementById: (id) => (id === "nav3dNotice" ? context.notice : stage),
       createElement: (tag) => (tag === "canvas"
         ? { getContext: () => (webgl2 ? { RENDERER: 1, getExtension: (name) => (name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 2 } : null), getParameter: () => renderer } : null) }
         : element(animations)),
@@ -155,7 +155,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     },
     loadedTowns: () => TOWNS,
     isOverviewScreenActive: () => !context.state.selected && !context.searching,
-    walkScreen: () => null,
+    walkScreen: () => (context.state.selected?.type === "walk" ? context.state.selected : null),
     onTownsPage: () => context.location.pathname === "/places/",
     secondaryScreenActive: () => context.searching,
     everythingFilterKeys: () => ["trees", "pubs"],
@@ -205,10 +205,28 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     openTownChip: (href, chip) => { calls.push(["chip", href, chip]); context.goTo(href); context.state.overviewFilters = [chip]; },
     placePagePath: (item) => (item.findSlug ? `/find/${item.findSlug}/` : null),
     placeHashKey: (item) => `id:${item.id}`,
-    SELECTION_ROUTES: [{ type: "landmark", toKey: (item) => `id:${item.id}` }, { type: "tree", toKey: (item) => `r${item.recordNumber}` }, { type: "town-tree", toKey: (item) => item.id }, { type: "addedtree", toKey: (item) => item.tag }],
+    SELECTION_ROUTES: [{ type: "landmark", toKey: (item) => `id:${item.id}` }, { type: "tree", toKey: (item) => `r${item.recordNumber}` }, { type: "town-tree", toKey: (item) => item.id }, { type: "addedtree", toKey: (item) => item.tag }, { type: "cow", toKey: (cow) => `cow:${cow.serialNo}` }],
     cowKey: (cow) => (cow.serialNo ? `cow:${cow.serialNo}` : `cow:@${cow.latitude.toFixed(5)},${cow.longitude.toFixed(5)}`),
     setting,
     searching: false,
+    // 3D navigation (js/nav-3d.js): switched on in Settings by a beta member, off until a test turns it on for what is open.
+    localStorage: { getItem: () => "1", setItem: () => {} },
+    communityEnabled: () => true,
+    selectedCompassTarget: () => { const { selected } = context.state; return (selected?.type === "walk" ? selected.navTarget : selected?.item) || null; },
+    selectedNavigationHeadingUpActive: () => false,
+    ensureUserAndSelectionVisible: () => calls.push(["frameFlat"]),
+    dropUserHeading: () => {},
+    endFreePan: () => {},
+    clearManualCameraOverride: () => {},
+    syncLocationButton: () => {},
+    frameWalk: () => calls.push(["frameWalk"]),
+    loadedWalkById: (id) => ({ id, stops: [{}, {}] }),
+    walkProgressOf: () => ({ reached: context.reached }),
+    walkStopNavTarget: (stop) => stop,
+    reached: [],
+    notice: null,
+    uiEl: () => ({ append: () => {}, addEventListener: () => {}, remove: () => { context.notice = null; }, set textContent(words) { if (words !== "Dismiss") context.said.push(words); } }),
+    said: [],
   };
   context.window = context;
   context.location = { pathname: "/nearby" };
@@ -254,6 +272,13 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const show = async (url) => { context.goTo(url); await settle(); };
   // Into a town from the forest, which is there to go back to.
   const enter = async (slug) => { await show("/places/"); await land(); context.chooseTown(slug); await settle(); };
+  // Navigation is turned on for what is open, by a reader who is given directions.
+  const navigate = async () => {
+    context.canGuideToPlaces = () => true;
+    context.state.userLocation = context.state.userLocation || { longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+    run("nav3dStart()");
+    await settle();
+  };
   // Everything that was waiting for time to pass, however long.
   const wait = async () => { for (const [id, timer] of [...timers]) { timers.delete(id); timer.run(); } await tick(); await tick(); };
   const uses = (what) => listeners.filter(([type]) => type === what).forEach(([, run]) => run({ target: context.els.canvas }));
@@ -267,7 +292,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     frames.splice(0).forEach((frame) => frame());
     await tick();
   };
-  return { context, calls, map, moves, timers, run, settle, show, enter, wait, comeBack, moved, land, stage, host: () => host, scroller, uses, arrive: (error) => arrive(error) };
+  return { context, calls, map, moves, timers, run, settle, show, enter, navigate, wait, comeBack, moved, land, stage, host: () => host, scroller, uses, arrive: (error) => arrive(error) };
 }
 
 test("the 3D map is used with WebGL2 on real hardware, and stays 2D otherwise", async () => {
@@ -677,39 +702,190 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
   assert.deepEqual(app.calls.map(([name]) => name), ["nearer", "click"]);
 });
 
-test("a place opened from a raised town keeps it, with its own pin alone, and Back is the town again", async () => {
+test("a place's page is flat even when it is opened from a raised town, and navigation puts its town up again with its pin alone", async () => {
   const inn = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
   const hall = { ...inn, id: "hall", findSlug: "hall" };
   const app = harness();
-  const open = async (item, url = `/find/${item.findSlug}/`) => {
-    app.context.goTo(url);
+  const open = async (item) => {
+    app.context.goTo(`/find/${item.findSlug}/`);
     app.context.state.selected = { type: "landmark", item };
     app.context.state.selectionTransition = { startedAt: 5 };
-    assert.equal(app.run("placesMapSnap()"), true, "the 2D camera lands at once, out of sight");
     await app.settle();
+    await app.land();
   };
   await app.show("/places/loughton/pubs/");
   await app.land();
   await open(inn);
+  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.calls.some(([name]) => name === "visit"), false);
+  await app.navigate();
   assert.equal(app.stage.dataset.mode, "place");
-  assert.equal(app.run("placesMapPinned()"), false, "the other pins go");
-  assert.equal(app.stage.marked.has("data-pins"), true, "and its own stays");
-  assert.equal(app.context.state.selectionTransition.startedAt, null, "without a fade: it has been there all along");
+  assert.equal(app.run("placesMapPinned()"), false, "the other pins are not there");
+  assert.equal(app.stage.marked.has("data-pins"), true, "and its own is");
+  await app.land();
+  // One control: the pointer button is the way back, not the pill as well.
   app.host().onAway("loughton");
-  assert.equal(app.run("placesMapHomePill().name"), "Back to the place");
-  // The next one, which has a painted building for a pin.
+  assert.equal(app.run("placesMapHomePill()"), null);
+  assert.equal(app.run("nav3dButtonState()"), "nav-back");
+  // Another place is another thing to go to: its page is flat.
   await open(hall);
+  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.run("nav3d.key"), "");
+  // Navigated to in its turn, its painted building is its marker.
+  await app.navigate();
   app.run("placesMap3d.old = null; placesMapPinTown(true)");
-  assert.equal(app.stage.marked.has("data-pins"), false);
+  assert.equal(app.run("placesMap3d.held"), false);
   assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
-  assert.equal(app.calls.some(([name]) => name === "drop"), false);
   app.context.state.selected = null;
   await app.show("/places/loughton/pubs/");
+  assert.equal(app.run("nav3d.key"), "", "leaving the page turns it off");
   assert.deepEqual(app.moved().at(-1), ["enter", { slug: "loughton" }]);
   assert.equal(app.run("placesMapPinned()"), true);
 });
 
-test("a tree opened from a raised town keeps it, with its own pin, whether it is of the register, the town's or one that was added", async () => {
+// A place's page on a phone with 3D navigation turned on for it, from a visit that has had no 3D map yet.
+async function navigating(options = {}, item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } }) {
+  const app = harness(options);
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item };
+  app.context.state.selectionTransition = { startedAt: null };
+  await app.navigate();
+  return app;
+}
+
+test("navigation turned on from the flat map waits for the town with the flat map up, then moves into 3D in one go with no still picture", async () => {
+  const app = await navigating({ town: "later" });
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.stage.children.length, 0, "no picture of a town stands in");
+  assert.equal(app.run("placesMapCovering()"), false, "the 2D map stays up and is painted");
+  assert.equal(app.run("placesMapSnap()"), false, "and its camera moves as ever");
+  assert.equal(app.run("nav3dButtonState()"), "nav-wait");
+  app.arrive();
+  await app.settle();
+  assert.deepEqual(app.moved().slice(-2), [["enter", { slug: "loughton", animate: false }], ["visit", { lon: 1, lat: 2, links: ["/find/inn/", "/find/inn/", "/nearby#place=id:inn"] }]]);
+  assert.equal(app.run("nav3dButtonState()"), "nav-flat");
+});
+
+test("choosing something else while 3D is on its way cancels it", async () => {
+  const app = await navigating({ town: "later" });
+  app.context.goTo("/find/hall/");
+  app.context.state.selected = { type: "landmark", item: { id: "hall", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.settle();
+  app.arrive();
+  await app.settle();
+  assert.equal(app.run("nav3d.key"), "");
+  assert.deepEqual(app.moved(), []);
+});
+
+test("3D that cannot be had leaves the flat map, says so once, and can be tried again", async () => {
+  const app = await navigating({ town: "later" });
+  app.arrive(new Error("a picture did not arrive"));
+  await app.settle();
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("nav3d.key"), "");
+  assert.deepEqual(app.context.said, ["The 3D map didn't load, so the map is staying flat. Tap 3D to try again."]);
+  await app.navigate();
+  assert.equal(app.context.notice, null, "the notice goes with the new try");
+  app.arrive();
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "place");
+});
+
+test("turning navigation off goes back to the flat map, framed before it shows", async () => {
+  const app = await navigating();
+  await app.land();
+  app.calls.length = 0;
+  app.run("nav3dStop()");
+  await app.settle();
+  const names = app.calls.map(([name]) => name);
+  assert.ok(names.indexOf("frameFlat") >= 0 && names.indexOf("frameFlat") < names.indexOf("drop"), names.join());
+});
+
+test("turning the switch or 3D view off turns navigation off", async () => {
+  for (const off of [(app) => app.run("setNav3dPreference(false)"), (app) => { app.context.setting = false; }]) {
+    const app = await navigating();
+    await app.land();
+    off(app);
+    await app.settle();
+    await app.land();
+    assert.equal(app.run("nav3d.key"), "");
+    assert.notEqual(app.stage.dataset.mode, "place");
+  }
+});
+
+test("Settings or Search opened over navigation leaves it as it was", async () => {
+  const app = await navigating();
+  await app.land();
+  const { selected } = app.context.state;
+  app.context.searching = true;
+  app.context.state.selected = { type: "settings" };
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "place");
+  app.context.searching = false;
+  app.context.state.selected = selected;
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "place");
+  assert.equal(app.moved().filter(([name]) => name === "visit").length, 1);
+});
+
+test("a walker who leaves the land the 3D map can show has the flat map until they are well back, with navigation still on", async () => {
+  const app = await navigating();
+  await app.land();
+  // Metres north of the only border there is.
+  app.context.townForPoint = (towns, lon, lat) => (lat <= 2 ? TOWNS[0] : null);
+  app.context.placesMapToBorder = (town, latitude) => latitude - 2;
+  const walkTo = async (metres) => {
+    app.context.state.userLocation = { longitude: 1, latitude: 2 + metres, point: { x: 1, y: 2 } };
+    await app.settle();
+    await app.land();
+    return app.stage.dataset.mode;
+  };
+  assert.equal(await walkTo(650), "place", "not yet far enough to leave");
+  assert.equal(await walkTo(750), "hidden");
+  assert.equal(app.run("nav3d.key"), "landmark:id:inn");
+  assert.equal(await walkTo(600), "hidden", "and not back and forth at the edge");
+  assert.equal(await walkTo(500), "place");
+});
+
+test("a destination off every town's land stays flat", async () => {
+  const app = await navigating();
+  await app.land();
+  app.context.townForPoint = () => null;
+  app.context.placesMapToBorder = () => 100;
+  await app.settle();
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+});
+
+test("on a walk navigation stays on from stop to stop, through a check-in, and goes off on the finish card", async () => {
+  const app = harness();
+  const stop = (longitude) => ({ longitude, latitude: 2, point: { x: longitude, y: 2 } });
+  app.context.goTo("/walks/w");
+  app.context.state.selected = { type: "walk", item: null, walkId: "w", stopIndex: 0, navTarget: stop(1) };
+  await app.navigate();
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "place");
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:walkstop:w:0");
+  // Reached: the app lets the way go, and the town stays up round the stop.
+  app.context.reached = [0];
+  app.context.loadedWalkById = () => ({ id: "w", stops: [stop(1), stop(3)] });
+  delete app.context.state.selected.navTarget;
+  await app.settle();
+  assert.equal(app.stage.dataset.mode, "place");
+  Object.assign(app.context.state.selected, { stopIndex: 1, navTarget: stop(3) });
+  await app.settle();
+  assert.deepEqual(app.moved().at(-1), ["visit", { lon: 3, lat: 2, links: [] }]);
+  Object.assign(app.context.state.selected, { stopIndex: null, complete: true });
+  delete app.context.state.selected.navTarget;
+  await app.settle();
+  await app.land();
+  assert.equal(app.run("nav3d.key"), "");
+  assert.equal(app.stage.dataset.mode, "hidden");
+});
+
+test("a tree navigated to has its town up, with its own pin, whether it is of the register, the town's or one that was added", async () => {
   const at = { longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
   for (const [type, item, key] of [["tree", { ...at, recordNumber: 7 }, "tree:r7"], ["town-tree", { ...at, id: "l-3" }, "town-tree:l-3"], ["addedtree", { ...at, tag: "a9" }, "addedtree:a9"]]) {
     const app = harness();
@@ -718,7 +894,7 @@ test("a tree opened from a raised town keeps it, with its own pin, whether it is
     app.context.goTo("/nearby#tree=r7");
     app.context.state.selected = { type, item };
     app.context.state.selectionTransition = { startedAt: 5 };
-    await app.settle();
+    await app.navigate();
     assert.equal(app.run("placesMapScreen()"), `place:loughton:${key}`);
     assert.equal(app.stage.dataset.mode, "place", type);
     assert.equal(app.stage.marked.has("data-pins"), true, type);
@@ -742,15 +918,15 @@ test("a place, a tree or a cow opened from the 2D map stays on it", async () => 
   }
 });
 
-test("a cow opened from a raised town keeps it, and the camera goes to the one with her serial number", async () => {
+test("a cow navigated to has its town up, and the camera goes to the one with her serial number", async () => {
   const app = harness();
   await app.show("/places/loughton/");
   await app.land();
   app.context.cowKey = (cow) => `cow:${cow.serialNo}`;
-  app.run(`SELECTION_ROUTES.push({ type: "cow", toKey: (item) => cowKey(item) })`);
+  app.run(`SELECTION_ROUTES.find((route) => route.type === "cow").toKey = (item) => cowKey(item)`);
   app.context.goTo("/find/inn/");
   app.context.state.selected = { type: "cow", item: { serialNo: "7", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
-  await app.settle();
+  await app.navigate();
   assert.equal(app.run("placesMapScreen()"), "place:loughton:cow:cow:7");
   assert.equal(app.calls.filter(([name]) => name === "visit").at(-1)[1].cow, "7");
 });
@@ -1039,7 +1215,7 @@ test("a town page left and come back to before the fade is over stays up", async
   assert.deepEqual(app.moved().map(([name]) => name), ["enter", "hide", "enter"]);
 });
 
-test("on a town's Nearby tab a place with a painted building has no pin of its own, only in a group, and a tap on that building goes down to it", async () => {
+test("on a town's Nearby tab a place with a painted building has no pin of its own, only in a group, and a tap on that building opens it, to be navigated to in 3D", async () => {
   const app = harness();
   await app.show("/places/loughton/nearby/");
   await app.land();
@@ -1048,8 +1224,8 @@ test("on a town's Nearby tab a place with a painted building has no pin of its o
   assert.deepEqual(app.run("placesMapPins(markers)").map(({ items }) => items.map((item) => item.findSlug).join()), ["other", "hall,other"]);
   app.host().onOpen({ kind: "place", slug: "loughton", link: "/find/hall/" });
   assert.deepEqual(app.calls.filter(([name]) => name === "navigate"), [["navigate", "/find/hall/"]]);
-  Object.assign(app.context.state.selected, { item: { findSlug: "hall", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } });
-  await app.settle();
+  Object.assign(app.context.state.selected, { item: { id: "hall", findSlug: "hall", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } });
+  await app.navigate();
   assert.equal(app.stage.dataset.mode, "place");
   assert.equal(app.moved().at(-1)[0], "visit");
   assert.equal(app.run("placesMap3d.held"), false, "its building is its marker");

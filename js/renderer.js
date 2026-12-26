@@ -1197,7 +1197,11 @@ function drawRaisedTownPins() {
     placesMapBehindYou(ctx);
   } else {
     placesMapAsOpen(() => {
-      if (placesMapGuides()) { drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true }); placesMapBehindYou(ctx); }
+      if (placesMapGuides()) {
+        drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true });
+        if (typeof nav3dDrawStop === "function") nav3dDrawStop(ctx);
+        placesMapBehindYou(ctx);
+      }
       if (placesMap3d.held) drawSelectedOverlay(ctx, placesMapPinAt);
     });
   }
@@ -1228,7 +1232,7 @@ function drawLandingPins(ctx) {
   const markers = placesMapLandingPins();
   if (!markers) return;
   drawMapMarkers(ctx, markers, placesMapToScreen);
-  if (placesMap3d.held || !hasRealSelection() || !state.selected.item.point) return;
+  if (placesMap3d.held || !hasRealSelection() || !state.selected.item?.point) return;
   const drop = placesMapPinDrop(placesMapToScreen(state.selected.item.point));
   ctx.save();
   if (drop) {

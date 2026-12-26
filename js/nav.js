@@ -3418,28 +3418,53 @@ function beginFreePan() {
 // back to their position and compass heading). On a walk or a town at home it shows where they are. Where a labelled
 // "Back to ..." pill is offered (mapHomePill), that is the way back and this button gives it the corner.
 function locationButtonState() {
+  // 3D navigation (js/nav-3d.js): one control for it.
+  const navigating = typeof nav3dButtonState === "function" ? nav3dButtonState() : null;
+  if (navigating) return navigating;
   if (mapHomePill()) return null;
   // Selection before eligibility: a walk or town screen frames places, not the reader.
   if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
   if (!state.userLocation || !hasRealLocation() || state.farFromForest || !els.mapStage?.classList.contains("map-revealed")) return null;
   if (state.clusterExpanded || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing
     || communityScreenOpen() || (walksPageShowing() && !walkScreen())) return null;
-  if (freePanEligible()) return "following";
+  if (freePanEligible()) return typeof nav3dOffered === "function" && nav3dOffered() ? "nav-offer" : "following";
   return walkScreen() || (townMapShowing() && !state.selected) ? "show" : null;
 }
 
-// "Back to route" only on a selected place whose route the map has left.
-function setRecentreMapButtonLabel(route, name = route ? "Back to route" : "Recentre map") {
+// The words on the button and its name: "" is the plain round control. "Back to route" is on a selected place whose route the map
+// has left, and 3D navigation (js/nav-3d.js) says what a tap does.
+const RECENTRE_BUTTON_WORDS = {
+  "nav-offer": ["3D", "Navigate in 3D"],
+  "nav-wait": ["3D", "Navigate in 3D"],
+  "nav-flat": ["Flat", "Back to the flat map"],
+  "nav-back": ["Back to route", "Back to route"],
+};
+
+function setRecentreMapButtonLabel(text, name = text || "Recentre map") {
   const button = els.recentreMapButton;
   // Called every frame: only touch the page when the state changes.
   if (button.title !== name) {
     button.setAttribute("aria-label", name);
     button.title = name;
   }
-  if (button.classList.contains("is-route") === route) return;
-  button.classList.toggle("is-route", route);
   const label = button.querySelector(".recentre-map-label");
-  if (label) label.hidden = !route;
+  if (label && label.textContent !== text && text) label.textContent = text;
+  if (button.classList.contains("is-route") === Boolean(text)) return;
+  button.classList.toggle("is-route", Boolean(text));
+  if (label) label.hidden = !text;
+}
+
+// The wait while 3D is made ready: the spinner of the walking time chip, in place of the icon.
+function setRecentreMapButtonBusy(busy) {
+  const button = els.recentreMapButton;
+  if ((button.getAttribute("aria-busy") === "true") === busy) return;
+  if (busy) {
+    button.setAttribute("aria-busy", "true");
+    button.insertAdjacentHTML("afterbegin", '<span class="walk-chip-spinner" aria-hidden="true"></span>');
+  } else {
+    button.removeAttribute("aria-busy");
+    button.querySelector(".walk-chip-spinner")?.remove();
+  }
 }
 
 // Whether the walk to the selected place (the walker, the route and the destination's pin) is drawn under `box`, a
@@ -3447,8 +3472,10 @@ function setRecentreMapButtonLabel(route, name = route ? "Back to route" : "Rece
 function routeDrawnUnder(box) {
   const target = selectedCompassTarget();
   const dpr = pixelRatio();
+  // On the 3D town the way is where its camera has it.
+  const on3d = typeof placesMapGuides === "function" && placesMapGuides();
   const project = (point) => {
-    const at = worldToScreen(point);
+    const at = on3d ? placesMapToScreen(point) : worldToScreen(point);
     return { x: at.x / dpr, y: at.y / dpr };
   };
   const inside = (p) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom;
@@ -3488,10 +3515,18 @@ function syncLocationButton() {
   if (!button) return;
   const shown = locationButtonState();
   if (shown) {
-    const route = shown === "away" && state.freePan && recentreShowsRoute();
-    setRecentreMapButtonLabel(route, route ? "Back to route" : shown === "show" ? "Show my location" : "Recentre map");
-    const pressed = String(shown === "following");
-    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    const words = RECENTRE_BUTTON_WORDS[shown];
+    if (words) {
+      setRecentreMapButtonLabel(...words);
+      // The words are the action, so there is no pressed state.
+      if (button.hasAttribute("aria-pressed")) button.removeAttribute("aria-pressed");
+    } else {
+      const route = shown === "away" && state.freePan && recentreShowsRoute();
+      setRecentreMapButtonLabel(route ? "Back to route" : "", route ? "Back to route" : shown === "show" ? "Show my location" : "Recentre map");
+      const pressed = String(shown === "following");
+      if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    }
+    setRecentreMapButtonBusy(shown === "nav-wait");
     if (button.hidden) button.hidden = false;
     keepLocationButtonOffRoute(button);
     return;
@@ -3500,7 +3535,8 @@ function syncLocationButton() {
   // A keyboard user who just used the button must not lose their place to <body>.
   const hadFocus = document.activeElement === button;
   button.hidden = true;
-  setRecentreMapButtonLabel(false, "Recentre map");
+  setRecentreMapButtonLabel("");
+  setRecentreMapButtonBusy(false);
   if (!hadFocus) return;
   // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
   // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
@@ -3711,7 +3747,12 @@ function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (state.dragging || state.activePointers.size) return;
   const turned = state.userHeading;
-  if (locationButtonState() === "show") return showMyLocation();
+  const shown = locationButtonState();
+  if (shown === "show") return showMyLocation();
+  if (shown === "nav-offer") return nav3dStart();
+  if (shown === "nav-flat") return nav3dStop();
+  if (shown === "nav-back") return void placesMap3d.map.home();
+  if (shown === "nav-wait") return;
   stopNorthEase();
   state.userHeading = null;
   if (state.freePan) {

@@ -1,0 +1,198 @@
+// 3D navigation, a beta switch in Settings (spec/spec-data-rendering.md "3D navigation (beta)"). Maps are flat, a place's page
+// included; while the reader has navigation on, the 3D Places map (js/places-map.js) shows them the way to what is open instead. This
+// file is the switch, the one flag and what the pointer button (js/nav.js) is for it. Loaded after places-map.js, before app.js.
+const NAV_3D_KEY = "ff-3d-nav-v1";
+// How far from every town's land the walker may be before the map goes flat, and how near they must be again for 3D to return.
+const NAV_3D_LEAVE_METRES = 700;
+const NAV_3D_BACK_METRES = 550;
+// `key`: what is navigated to, "" while navigation is off. In memory only: a reload is flat. `walkerAway`: the walker is beyond the
+// area the 3D map can show. `failed`: the notice that 3D could not be had is up, for this key.
+const nav3d = { key: "", walkerAway: false, failed: "" };
+let _nav3dPreference = null;
+
+function nav3dPreferenceOn() {
+  if (_nav3dPreference === null) {
+    try { _nav3dPreference = localStorage.getItem(NAV_3D_KEY) === "1"; } catch { return false; }
+  }
+  return _nav3dPreference;
+}
+
+function setNav3dPreference(on) {
+  _nav3dPreference = Boolean(on);
+  try { localStorage.setItem(NAV_3D_KEY, on ? "1" : "0"); } catch {}
+  if (!on) nav3dStop();
+}
+
+// Beta members, and anyone on a deploy preview or a local server (the flag the dev tools go by, scripts/strip-dev-tools.js).
+function nav3dAllowed() {
+  return (typeof communityEnabled === "function" && communityEnabled()) || window.__FF_DEV_TOOLS_ALLOWED__ === true;
+}
+function nav3dEnabled() { return nav3dPreferenceOn() && nav3dAllowed() && placesMapShows(); }
+
+// Under 3D view in Settings. Hidden with 3D view off.
+function nav3dSettingHtml() {
+  if (!nav3dAllowed() || !placesMapSupported()) return "";
+  return `<div id="settingsNav3dRow"${map3dPreferenceOn() ? "" : " hidden"}><label class="settings-switch"><span><strong>3D navigation <span class="community-pill">Beta</span></strong><span class="settings-description">A 3D button on the map when you're heading somewhere. Starting a walk turns it on.</span></span><input type="checkbox" id="settingsNav3dToggle"${nav3dPreferenceOn() ? " checked" : ""}></label></div>`;
+}
+
+// The name the flag is kept under: a walk is one for all of its stops. "" for anything that cannot be navigated to in 3D.
+function nav3dKeyOf(selected = state.selected) {
+  if (!selected) return "";
+  if (selected.type === "walk") return `walk:${selected.walkId}`;
+  if (!selected.item || !PLACES_MAP_VISITS.has(selected.type)) return "";
+  const route = SELECTION_ROUTES.find(({ type }) => type === selected.type);
+  return `${selected.type}:${route.toKey(selected.item)}`;
+}
+
+// Where the 3D map would take the reader now: { item, slug, id }, or null where that is nowhere on a town's land. On a walk it is the
+// open stop: the one being walked to, or, while navigation is on, the one just reached.
+function nav3dDestination() {
+  const { selected } = state;
+  const key = nav3dKeyOf(selected);
+  if (!key || !loadedTowns()) return null;
+  let { item } = selected;
+  let id = `${selected.type === "landmark" ? "" : `${selected.type}:`}${key.slice(selected.type.length + 1)}`;
+  if (selected.type === "walk") {
+    const { stopIndex, walkId } = selected;
+    if (!Number.isInteger(stopIndex) || selected.complete) return null;
+    item = selectedCompassTarget();
+    const walk = !item && nav3d.key === key ? loadedWalkById(walkId) : null;
+    if (walk && walk.stops[stopIndex] && walkProgressOf(walk).reached.includes(stopIndex)) item = walkStopNavTarget(walk.stops[stopIndex]);
+    id = `walkstop:${walkId}:${stopIndex}`;
+  }
+  if (!item || !Number.isFinite(item.longitude) || !Number.isFinite(item.latitude)) return null;
+  const town = townForPoint(loadedTowns(), item.longitude, item.latitude);
+  return town ? { item, slug: town.slug, id } : null;
+}
+
+// Whether the walker is where the 3D map can show them: on or near a town's land, with some way between leaving and coming back.
+function nav3dWalkerIn() {
+  const { longitude, latitude } = state.userLocation;
+  const towns = loadedTowns();
+  const metres = townForPoint(towns, longitude, latitude) ? 0 : Math.min(...towns.map((town) => placesMapToBorder(town, latitude, longitude)));
+  nav3d.walkerAway = metres > (nav3d.walkerAway ? NAV_3D_BACK_METRES : NAV_3D_LEAVE_METRES);
+  return !nav3d.walkerAway;
+}
+
+// Navigation is on, for what is open.
+function nav3dOn() { return Boolean(nav3d.key) && nav3d.key === nav3dKeyOf() && nav3dEnabled(); }
+
+// Whether the way there can be shown in 3D as things stand: the reader is given directions, from somewhere the 3D map has.
+function nav3dReachable() { return canGuideToPlaces() && nav3dWalkerIn(); }
+
+// The one question the 3D map asks before it takes a place (placesMapPlace).
+function placesMapPlaceIn3d(picked = state.selected) { return picked === state.selected && nav3dOn() && nav3dReachable(); }
+
+function nav3dStart() {
+  const key = nav3dKeyOf();
+  if (!key || !nav3dEnabled()) return;
+  Object.assign(nav3d, { key, walkerAway: false });
+  nav3dSayNothing();
+  // A fetch of the engine that failed before is made again.
+  const s = placesMap3d;
+  if (s.again) Object.assign(s, { script: null, again: false });
+  Object.assign(s, { noScript: false, lost: null });
+  // Following: a map turned or moved by hand is the reader's again.
+  dropUserHeading();
+  endFreePan();
+  clearManualCameraOverride();
+  nav3dChanged();
+}
+
+function nav3dStop() {
+  if (!nav3d.key) return;
+  Object.assign(nav3d, { key: "", walkerAway: false });
+  nav3dChanged();
+}
+
+function nav3dChanged() {
+  requestDraw();
+  placesMapSchedule();
+  syncLocationButton();
+}
+
+// Turns navigation off where what it was for has gone (placesMapSync asks before anything else).
+function nav3dSync() {
+  const key = nav3dKeyOf();
+  if (nav3d.failed && key && key !== nav3d.failed) nav3dSayNothing();
+  if (!nav3d.key) return;
+  const s = placesMap3d;
+  // The 3D map could not be had: the flat one stays, and says so once.
+  if (s.failed || s.lost?.startsWith("place:")) {
+    const failed = nav3d.key;
+    s.lost = null;
+    nav3dStop();
+    nav3dSay(failed, !s.failed);
+    return;
+  }
+  if (!nav3dPreferenceOn() || !placesMapShows()) { nav3dStop(); return; }
+  // Settings, Search and the like are opened over it and closed again: the same place or walk is there afterwards.
+  if (secondaryScreenActive() || state.searchScreenOpen) return;
+  if (key !== nav3d.key || (state.selected.type === "walk" && state.selected.complete)) nav3dStop();
+}
+
+// The 3D map is about to go from in front of what it was showing the way to: the flat map is put where it would be by now,
+// following, before it is seen.
+function nav3dSettleFlat() {
+  const screen = walkScreen();
+  if (selectedCompassTarget()) {
+    if (selectedNavigationHeadingUpActive()) {
+      state.headingUpEntryAnim = null;
+      state.renderedNavigationHeading = normalizeDegrees(state.compassHeading);
+      alignHeadingUpNavigationViewport({ force: true, assumeInspectorOpen: true });
+      updateHeadingUpCanvasRotationTransform();
+    } else ensureUserAndSelectionVisible({ force: true, animate: false, assumeInspectorOpen: true });
+  } else if (screen) frameWalk(loadedWalkById(screen.walkId), screen.stopIndex, { animate: false });
+}
+
+// What the pointer button is for while navigation is on, or null where it is as it always is (locationButtonState, js/nav.js).
+function nav3dButtonState() {
+  if (!nav3dOn() || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing) return null;
+  const screen = placesMapPlace();
+  if (!screen) return null;
+  const s = placesMap3d;
+  if (s.map && s.mode.startsWith("place:")) return s.mode === screen && s.away ? "nav-back" : "nav-flat";
+  // On its way, over a flat map that stays usable: a reader who has moved it gets the way back first.
+  return state.freePan ? null : "nav-wait";
+}
+
+// Whether a map that is following the reader offers 3D.
+function nav3dOffered() {
+  return !nav3dOn() && nav3dEnabled() && Boolean(state.selected && selectedCompassTarget() && nav3dDestination()) && nav3dReachable();
+}
+
+// The stop being walked to, on the 3D town, where the 2D map has its walk's pins (drawRaisedTownPins, js/renderer.js).
+function nav3dDrawStop(ctx) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  const stop = walk && walk.stops[screen.stopIndex];
+  if (!stop || !placesMap3d.mode.startsWith("place:")) return;
+  const dpr = pixelRatio();
+  const done = walkProgressOf(walk).reached.includes(screen.stopIndex);
+  const item = curatedWalkJourneyPins(walk)?.items.find((entry) => entry.kind === "stop" && entry.stopIndex === screen.stopIndex);
+  drawWalkPin(ctx, placesMapToScreen(projectLonLat(stop.lon, stop.lat)), 17 * dpr, done, dpr, 16 * dpr, done ? "✓" : String(item ? item.number : screen.stopIndex + 1));
+}
+
+function nav3dSayNothing() {
+  nav3d.failed = "";
+  document.getElementById("nav3dNotice")?.remove();
+}
+
+function nav3dSay(key, again) {
+  nav3dSayNothing();
+  nav3d.failed = key;
+  const notice = uiEl("div", "beta-notice-toast", { id: "nav3dNotice", role: "alert" });
+  const text = uiEl("p", "beta-notice-toast-text");
+  text.textContent = `The 3D map didn't load, so the map is staying flat.${again ? " Tap 3D to try again." : ""}`;
+  const actions = uiEl("div", "beta-notice-toast-actions");
+  const dismiss = uiEl("button", "onboarding-skip-btn", { type: "button" });
+  dismiss.textContent = "Dismiss";
+  dismiss.addEventListener("click", () => {
+    const focused = document.activeElement === dismiss;
+    nav3dSayNothing();
+    if (focused) (els.recentreMapButton.hidden ? els.canvas : els.recentreMapButton).focus({ preventScroll: true });
+  });
+  actions.append(dismiss);
+  notice.append(text, actions);
+  document.body.append(notice);
+}
