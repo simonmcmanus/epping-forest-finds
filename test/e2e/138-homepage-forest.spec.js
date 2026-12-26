@@ -34,12 +34,12 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     // With nothing drawn this browser stops giving out frames after a while, unless the page itself asks for them.
     (function frames() { requestAnimationFrame(frames); })();
     const w = /** @type {any} */ (window);
-    w.is = { unseen: false, stopped: false, errors: [] };
+    w.is = { unseen: false, stopped: false, you: null, errors: [] };
     let fail = () => {};
     const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
       stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, calm: () => false, busy: () => false, waiting: () => true,
-      free: () => false, unseen: () => w.is.unseen, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
+      free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
     w.go = (look) => api.look({ mix: [[look, 0, insets], [look, 0, insets], 0], names: 0 });
     w.go({});
@@ -252,6 +252,38 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
     await go(page, { yaw: 0.25, pitch: 0.62 });
     await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
+  test("a reader who is on the land has the one You there is, wherever the camera is, but while it stands at the station for the way to the cows", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page);
+    const you = async () => (await state(page, "you"))[0];
+    const far = (at) => page.evaluate((at) => /** @type {any} */ (window).api.far(at), at);
+    const HIGH_BEACH = { lon: 0.0405, lat: 51.6625 };
+    expect(await you()).toBe(null);
+    expect(await far(HIGH_BEACH)).toBe(0);
+    // Charing Cross is some eight kilometres from Leyton, and the middle of Cambridge some fifty from Epping.
+    expect(await far({ lon: -0.1246, lat: 51.508 })).toBeGreaterThan(6000);
+    expect(await far({ lon: -0.1246, lat: 51.508 })).toBeLessThan(12000);
+    expect(Math.abs((await far({ lon: 0.1218, lat: 52.2053 })) - 55000)).toBeLessThan(5000);
+    await set(page, { you: HIGH_BEACH });
+    await page.evaluate(() => /** @type {any} */ (window).api.resize());
+    await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
+    // Where its foot is on the screen.
+    const stands = () => page.evaluate(() => /** @type {any} */ (window).api.state.you?.foot.map(Math.round));
+    await atRest(page).catch(() => {});
+    const at = await stands();
+    await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
+    const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
+    await go(page, hunt);
+    await expect.poll(stands, { timeout: 30_000 }).not.toEqual(at);
+    await go(page, {});
+    await expect.poll(async () => { const now = await stands(); return !!now && Math.hypot(now[0] - at[0], now[1] - at[1]) < 3; }, { timeout: 45_000 }).toBe(true);
+    // One that is a long way off is not on it.
+    await set(page, { you: { lon: -0.1246, lat: 51.508 } });
+    await page.evaluate(() => /** @type {any} */ (window).api.resize());
+    await expect.poll(you, { timeout: 30_000 }).toBe(null);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 

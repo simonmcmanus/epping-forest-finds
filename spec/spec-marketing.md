@@ -222,7 +222,7 @@ the story, and the map does the rest by itself.
 | Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
-| Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, Tube, rail and bus counts | `/nearby/transport/` |
+| Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Underground roundel, which also marks that station on the line, Tube, rail and bus counts | `/nearby/transport/` |
 | Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below), and Loughton the walk that sets out there (Beta): “See some history: try the lopping walk”, its name, length and what it earns, its stops, and the trees that pay a coin | `/places/` and `/places/<town>/` |
 | Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
@@ -342,7 +342,11 @@ not by scrolling, and it plays again when the reader comes back:
 the reader has set off, by scrolling, a key, the cue or “Play”, each stop plays and
 the page then glides on to the next stage, through to the sign-up, where it ends:
 never into the page below. A stop stays for as long as the table says, the tagged
-tree until its coin is paid and 3 seconds more, and the filters 10 seconds. A card
+tree until its coin is paid and 3 seconds more, and the filters 10 seconds from the
+last thing that the reader does with them. Who does nothing with the filters goes on
+after about 5 seconds in all (`alone`): to point at the card or at a town on the map,
+touch the card, focus something on it or move the page under it counts (`handle()`),
+and the line round Pause then begins again with the longer time. A card
 with more words has longer: a quarter of a second for each word, and 1.5 seconds
 (`time()` in `story.js`). What the map does in its own time is waited for by 4
 seconds more at most, or by half of its turn for a longer walk. It holds (`holds()`) while it is paused; with reduced motion,
@@ -688,6 +692,29 @@ after the first; `assets/home/home.js` adds the hidden state
 only when IntersectionObserver exists, so without JavaScript everything is
 simply shown. Buttons nudge up on hover (pointer devices
 only) and press down on click. `prefers-reduced-motion: reduce` turns all of it off.
+
+**Where the reader is** (owner, 26 Dec 2026). The forest can show the reader, with the
+app's own blue “You” (`places-map/src/you.js`). The answer is the app's, under its key
+(`ff-location-v1`, and the older `ff-track-v1` = `1` read as a yes), and its rules are kept (spec.md “Permissions and Consent”), so
+nobody is asked twice; no script of the app's is loaded for it.
+
+| Answer so far | What the homepage does |
+| --- | --- |
+| None | A small card at the opening's foot, where the cookie banner is, once that has been answered and the forest is up: “Show where you are on the map?”, “Your position stays on this device.”, **Not now** and **Show me**. The browser's own question follows only the press on **Show me**. A reader who sets off without an answer is asked no more on that visit, and again on the next |
+| `granted`, or the browser's permission already granted with no answer here | The position is asked for once the forest is up, with no card |
+| `declined`, or blocked in the browser | Nothing |
+
+The card makes room as the cookie banner does (`--consent-space`), so it covers neither
+the cue nor Play, and where a low screen has not the room for all of them it is not shown. It is
+only in the opening, and never with no 3D (so not with data saving) or no location in the browser.
+On the land “You” stands wherever the camera goes. On the cows' stop the story has its own
+“You” at Loughton station, and the reader's makes way for it: there is only ever one. Further
+off than the engine puts “You” beside the land (`far` in `places-map/src/story/story.js`), and
+still in the opening, a line at its foot says “You’re about 12 miles from the forest” for 6
+seconds: to the mile under 20, then to 5, 10 and 100, and “less than a mile” under one. A refusal
+is kept as `declined`. One that fails, takes over 10 seconds or is rougher than 5 km shows
+nothing. The position is asked for once in a visit, stays in the page's memory, and is in no
+request, address, storage or analytics.
 
 **The opening** is set as the approved prototype has it. The header (the brand
 mark and name, and “The Ledger” → `/reports/`) lies over the top of the story,

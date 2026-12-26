@@ -86,7 +86,8 @@
     /* the herd is searched for, the way to it is drawn, and the camera goes along that (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] }, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
-    filters: { free: true, more: 10000 },
+    /* `alone`: a reader who does nothing with the card has it for no longer than this, and one who does has the other from then on (`handle`) */
+    filters: { free: true, more: 10000, alone: 4500 },
     news: { look: { yaw: 0.25, pitch: 0.62 } },
   };
   const stopOf = (name) => steps.find((s) => s.dataset.stop === name);
@@ -228,6 +229,14 @@
   /* the beat whose card the pointer is moving over, and how long after that it still counts */
   let held = null;
   const HELD_MS = 4000;
+  /* whether the reader has done anything with the card that is on: from there on a stop that waits for that (`alone`) has all of its time */
+  let handled = false;
+  const handle = (beat) => {
+    if (beat !== beats[step] || !now().alone) return;
+    handled = true;
+    spent = 0;
+    wake();
+  };
   /* the reader has stopped all that moves by itself, at every stop */
   let stopped = false;
   /* the two rows of Woodford's card were on the screen as the forest came, and have not been off it since (`clean`) */
@@ -968,6 +977,7 @@
   }
   function rest(beat) {
     beat.picked = true;
+    handle(beat);
     signal();
     wake();
   }
@@ -1070,6 +1080,7 @@
     sub = s.sub || null;
     [left, leant] = [from, lean];
     spent = late = 0;
+    handled = false;
     /* where the camera would go along a walk (`even`) it stays where that sets out for a reader who has stopped it */
     done = calm.matches || !s.ms || (!s.sights && !s.even && rests(beat)) ? 1 : 0;
     const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
@@ -1113,6 +1124,7 @@
     });
     const down = at > step;
     step = at;
+    if (at) setsOff();
     read = null;
     off ||= grown && !first;
     hush();
@@ -1174,6 +1186,7 @@
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
   const lengths = new Map();
   function time(s, el) {
+    if (s.alone && !handled) return s.alone;
     if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .herd + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
@@ -1320,11 +1333,15 @@
       beat.card.addEventListener("pointermove", (event) => {
         if (event.pointerType !== "mouse" || (!event.movementX && !event.movementY)) return;
         letGo();
+        handle(beat);
         held = beat;
         lying = setTimeout(letGo, HELD_MS);
       });
       beat.card.addEventListener("pointerleave", letGo);
+      for (const name of ["pointerdown", "scroll"]) beat.card.addEventListener(name, () => handle(beat), { capture: true, passive: true });
       beat.card.addEventListener("focusin", (event) => {
+        /* a heading has the focus from the page itself */
+        if (!event.target.matches("h1, h2")) handle(beat);
         const n = beat === walkBeat ? -1 : beat.stops.findIndex((s) => s.contains(event.target));
         if (beat.tabs.length && n >= 0 && n !== beat.on) turnTo(beat, n, beat.picked);
       });
@@ -1776,6 +1793,117 @@
   /* a link that is pressed right after the page has come to a stop */
   addEventListener("click", ({ target }) => { if (html.classList.contains("story-3d") && target.closest?.("a[href]")) note(); }, true);
 
+  /* ---------- where the reader is, on the map. The answer is the app's own, under its key, so nobody is asked twice, and its rules are kept
+     (js/permission-asks.js, spec.md "Permissions and Consent"): the browser's question comes only after a press on "Show me", or for one who has said yes
+     before. The place itself is kept nowhere but here, and goes nowhere ---------- */
+  const WHERE_KEY = "ff-location-v1";
+  /* how long it may take, how long the line for one who is far off stays, and how rough a place is too rough to be shown, in metres */
+  const [SLOW_MS, FAR_MS, ROUGH] = [10000, 6000, 5000];
+  let you = null;
+  /* the question is still to be asked, in this opening */
+  let asks = false;
+  /* what stands at the opening's foot, in the place of the cookie banner: the question, or the line for one who is far off */
+  let strip = null;
+  const answered = (is) => { try { localStorage.setItem(WHERE_KEY, is); } catch { /* it is asked again next time */ } };
+  const opening = () => live && grown && !step && !bound && !document.getElementById("cookieConsentBanner");
+  /* It has its room as the banner has. `spare` is what is free under the cue as it is. Where that would leave no room for the cue and Play it goes */
+  function makeRoom() {
+    if (!strip) return;
+    const { el, spare } = strip;
+    const px = Math.max(0, Math.ceil(el.offsetHeight + parseFloat(getComputedStyle(el).bottom)) + 1 - spare);
+    if (px !== strip.px) {
+      strip.px = px;
+      if (px) html.style.setProperty("--consent-space", `${px}px`);
+      else html.style.removeProperty("--consent-space");
+      settle();
+    }
+    if (story.classList.contains("no-cue")) clearAway();
+  }
+  function putUp(el, spare = 0) {
+    clearAway();
+    foot.after(el);
+    strip = { el, spare, px: 0, sizes: "ResizeObserver" in window ? new ResizeObserver(makeRoom) : null };
+    strip.sizes?.observe(el);
+    makeRoom();
+  }
+  function clearAway() {
+    if (!strip) return;
+    const { el, px, sizes } = strip;
+    strip = null;
+    sizes?.disconnect();
+    const had = el.contains(document.activeElement);
+    el.remove();
+    if (px && !document.getElementById("cookieConsentBanner")) html.style.removeProperty("--consent-space");
+    if (had) focusOn(story.classList.contains("no-cue") ? titleOf(steps[0]) : cue);
+  }
+  /* a reader who goes on without an answer is asked no more, until they come another time */
+  function setsOff() {
+    asks = false;
+    clearAway();
+  }
+  function ask() {
+    if (!asks || strip || !opening()) return;
+    const el = document.createElement("div");
+    el.className = "where";
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", "Your location");
+    el.innerHTML = '<p><strong>Show where you are on the map?</strong> Your position stays on this device.</p><button type="button" class="no">Not now</button><button type="button">Show me</button>';
+    const [no, yes] = $$("button", el);
+    const answer = (is) => {
+      answered(is);
+      setsOff();
+    };
+    no.addEventListener("click", () => answer("declined"));
+    yes.addEventListener("click", () => {
+      answer("granted");
+      locate(true);
+    });
+    putUp(el);
+  }
+  const milesOff = (metres) => {
+    const miles = metres / 1609.344;
+    const to = miles < 20 ? 1 : miles < 100 ? 5 : miles < 1000 ? 10 : 100;
+    const n = Math.round(miles / to) * to;
+    return miles < 1 ? "less than a mile" : `about ${fmt(n)} ${n === 1 ? "mile" : "miles"}`;
+  };
+  function tellFar(metres) {
+    if (!opening()) return;
+    const el = document.createElement("p");
+    el.className = "where far";
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = `You’re ${milesOff(metres)} from the forest`;
+    say(el.textContent);
+    /* on a wide screen it has room enough under the cue as that is */
+    putUp(el, steps[0].offsetHeight - foot.offsetTop - foot.offsetHeight - 6);
+    setTimeout(() => { if (strip?.el === el) clearAway(); }, FAR_MS);
+  }
+  /* one place is enough. Refused, failed or slow, nothing is said */
+  function locate(pressed = false) {
+    navigator.geolocation.getCurrentPosition(({ coords: { longitude: lon, latitude: lat, accuracy } }) => {
+      if (!live || accuracy > ROUGH) return;
+      const metres = api.far({ lon, lat });
+      if (metres) return tellFar(metres);
+      you = { lon, lat };
+      api.resize();
+      wake();
+      if (pressed) say("You are on the map.");
+    }, ({ code }) => { if (code === 1) answered("declined"); }, { timeout: SLOW_MS, maximumAge: 60000 });
+  }
+  async function whereabouts() {
+    if (!navigator.geolocation) return;
+    let allowed = null;
+    try { allowed = (await navigator.permissions.query({ name: "geolocation" })).state; } catch { /* as if it would ask */ }
+    /* the app's older answer is one too */
+    const said = setting(WHERE_KEY) || (setting("ff-track-v1") === "1" ? "granted" : null);
+    if (!live || allowed === "denied" || said === "declined") return;
+    if (said === "granted" || allowed === "granted") return locate();
+    asks = !step && !bound;
+    ask();
+  }
+  /* once the cookie banner has been answered it is this one's turn, in the same moment */
+  new MutationObserver(ask).observe(html, { attributes: true, attributeFilter: ["style"] });
+  addEventListener("scroll", () => { if (bound?.i > 0) setsOff(); }, { passive: true });
+
   /* ---------- the forest itself ---------- */
   let stage = null;
   const picture = $(".story-still img");
@@ -1785,6 +1913,8 @@
     const link = tiles.get(at);
     const its = beats.find(({ el }) => el.contains(at));
     live = grown = made = idled = false;
+    you = null;
+    setsOff();
     trains();
     flown = 1;
     clearTimeout(soon);
@@ -1881,7 +2011,7 @@
       dark: () => dark.matches,
       still: () => zoomed,
       calm: () => calm.matches,
-      you: () => null,
+      you: () => you,
       busy: () => false,
       cows: () => cows,
       onTown: (slug) => leave(`/places/${slug}/`),
@@ -1904,6 +2034,7 @@
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
         over = slug;
+        handle(beats[step]);
         words();
       },
     });
@@ -1937,6 +2068,7 @@
     grown = true;
     arrive(from);
     stand();
+    whereabouts();
     await new Promise((resolve) => idle(resolve));
     if (api !== forest) return;
     idled = true;
@@ -1955,6 +2087,8 @@
       scrolled = performance.now();
       /* after a scroll by hand the stop has all of its time again */
       if (!bound) spent = 0;
+      /* and moving a page that stood is something done with the card */
+      if (!bound && placed) handle(beats[step]);
       stand();
       wake();
     }, { passive: true });

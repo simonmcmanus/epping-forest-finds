@@ -9,7 +9,7 @@ const path = require("node:path");
 const WALKS = require("../../assets/home/story/walks.json");
 const TOWNS = require("../../assets/home/story/towns.json").towns;
 const { readReleaseVersion } = require("../../scripts/release-version");
-const { picturesIn } = require("./helpers");
+const { picturesIn, waitForFrames } = require("./helpers");
 
 /* where the land is in each still picture, as the script that draws them wrote it down (without the towns' own pictures, which are kept in another file) */
 const STILLS = new Function("PLACES_TOWN_STILLS", `${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)({});
@@ -22,7 +22,7 @@ const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { nam
 // A forest that records what it is asked (`lit`: which kinds, and how many places their signs count), and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, looks: 0, lit: [], names: [], pointed: null, walked: 0, ways: null, way: null, strolled: [], reads: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
+  const log = (window.__forest = { host, far: 0, looks: 0, lit: [], names: [], pointed: null, walked: 0, ways: null, way: null, strolled: [], reads: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async (how) => { Object.assign(log, { how, first: log.look }); host.stage.append(document.createElement("canvas")); return true; },
@@ -36,7 +36,7 @@ window.HomeForest3d = { create: async (host) => {
     light: (key, points) => log.lit.push([key, points.reduce((all, [, , n]) => all + n, 0)]),
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i, how) => { log.strolled.push(i); log.reads.push(!!how?.reads); return log.secs; },
-    ways: (list) => { log.ways = list; }, way: () => log.way,
+    ways: (list) => { log.ways = list; }, way: () => log.way, far: () => log.far,
     tag: () => null, streets: (slugs) => log.streets.push(...slugs), point: (slug) => { log.pointed = slug; },
     resize: () => log.resized++,
     destroy: () => { log.destroyed = true; },
@@ -44,7 +44,11 @@ window.HomeForest3d = { create: async (host) => {
 } };`;
 
 async function withForest(page, script = STAND_IN, cows = (route) => route.abort()) {
-  await page.addInitScript(() => { window.__homeForest3dForce = true; });
+  /* the question where the reader is has been answered, but for the tests that are about it */
+  await page.addInitScript(() => {
+    window.__homeForest3dForce = true;
+    if (!window.__unasked && !localStorage.getItem("ff-location-v1")) localStorage.setItem("ff-location-v1", "declined");
+  });
   await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: script }));
   await page.route("**/api/cows**", cows);
   await page.goto("/");
@@ -1754,6 +1758,39 @@ test.describe("the homepage story", () => {
     expect(await stageOn(page)).toBe("news");
   });
 
+  test("a reader who does nothing with the filters goes on after about five seconds, and the line round Pause says so", async ({ page }) => {
+    await journeyAt(page, "filters");
+    const ring = () => pilot(page).evaluate((el) => Number(el.style.getPropertyValue("--gone")));
+    await page.clock.runFor(2000);
+    expect(await stageOn(page)).toBe("filters");
+    expect(await ring()).toBeGreaterThan(0.3);
+    await page.clock.runFor(4500);
+    expect(await stageOn(page)).toBe("news");
+  });
+
+  const filterLead = (page) => box(stop(page, "filters").locator(".lead"));
+  for (const [how, act] of [
+    ["points at the card", async (page) => { const { left, top } = await filterLead(page); await page.mouse.move(left + 9, top + 6); await page.mouse.move(left + 14, top + 9); }],
+    ["touches the card", async (page) => stop(page, "filters").locator(".lead").evaluate((el) => el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" })))],
+    ["comes to the card with the keyboard, and leaves it", async (page) => { await stop(page, "filters").getByRole("combobox").focus(); await page.evaluate(() => document.activeElement.blur()); }],
+    ["moves the page a little", async (page) => scrollPage(page, await page.evaluate(() => scrollY + 4))],
+    ["points at a town on the map, and away again", async (page) => { for (const slug of ["loughton", null]) await page.evaluate((slug) => window.__forest.host.onPoint(slug), slug); }],
+  ]) {
+    test(`a reader who ${how} has all of the filters' time from then on, and the line round Pause begins again`, async ({ page }) => {
+      await journeyAt(page, "filters");
+      await page.clock.runFor(2500);
+      const ring = () => pilot(page).evaluate((el) => Number(el.style.getPropertyValue("--gone")));
+      const before = await ring();
+      await act(page);
+      await page.clock.runFor(1000);
+      expect(await ring()).toBeLessThan(Math.min(0.12, before));
+      await page.clock.runFor(7500);
+      expect(await stageOn(page), "ten seconds").toBe("filters");
+      await page.clock.runFor(8000);
+      expect(await stageOn(page)).toBe("news");
+    });
+  }
+
   for (const [width, height] of [[320, 568], [360, 640], [390, 664], [844, 390], [768, 1024], [1404, 749]]) {
     test(`the opening at ${width}x${height} has a button that stops what moves in the forest, clear of all that there is to read and press`, async ({ page }) => {
       await page.setViewportSize({ width, height });
@@ -2339,8 +2376,17 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "train");
     const station = stop(page, "train").locator(".next-stop strong");
     await expect(station).toHaveText("Leytonstone");
+    /* the Underground's sign is in line with the name, and over the name of the same station on the line, and says nothing to a screen reader */
+    const sign = stop(page, "train").locator(".next-stop img");
+    await expect(sign).toHaveAttribute("alt", "");
+    await expect.poll(() => sign.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    const [at, name] = [await box(sign), await box(station)];
+    expect(at.right - at.left).toBe(20);
+    expect(Math.abs((at.top + at.bottom - name.top - name.bottom) / 2)).toBeLessThan(4);
+    const signed = () => stop(page, "train").locator(".rail-line li").evaluateAll((all) => all.filter((li) => getComputedStyle(li.querySelector("i")).backgroundImage.includes("underground.png")).map((li) => li.dataset.station));
     await page.clock.runFor(5000);
     await expect(station).toHaveText("Snaresbrook");
+    expect(await signed()).toEqual(["Snaresbrook"]);
     await page.clock.runFor(5500);
     await expect(station).toHaveText("Woodford");
     const tag = stop(page, "tag");
@@ -4006,6 +4052,195 @@ test.describe("the homepage story", () => {
     }
     await expect(page).toHaveScreenshot("homepage-story-start-first-visit.png", { caret: "hide" });
   });
+
+  /* ---------- where the reader is: the question at the opening's foot, and what comes of the answer ---------- */
+  const LOUGHTON = { latitude: 51.6494, longitude: 0.0733, accuracy: 20 };
+  const question = (page) => page.getByRole("group", { name: "Your location" });
+  const farLine = (page) => page.locator(".where.far");
+  const shownAt = (page) => page.evaluate(() => window.__forest.host.you());
+  const stored = (page) => page.evaluate(() => localStorage.getItem("ff-location-v1"));
+  /* `said`: the answer of an earlier visit, here or in the app. `asked` counts how often the browser has been asked where it is */
+  const visit = async (page, { said = null, far = 0, first = false, motion = "no-preference" } = {}) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.addInitScript((said) => {
+      window.__unasked = true;
+      if (said && !localStorage.getItem("ff-location-v1")) localStorage.setItem("ff-location-v1", said);
+      window.asked = 0;
+      const get = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (...a) => { window.asked++; get(...a); };
+    }, said);
+    const script = STAND_IN.replace("far: 0", `far: ${far}`);
+    if (first) {
+      await page.addInitScript(() => localStorage.removeItem("ff-cookie-consent"));
+      await withForest(page, script);
+    } else await withForest(page, script);
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+  };
+  const askedTimes = (page) => page.evaluate(() => window.asked);
+
+  test("a reader who has not been asked is asked in the opening, and only a press on Show me has the browser ask: then they are on the map", async ({ page, context }) => {
+    const sent = [];
+    await visit(page);
+    await expect(question(page)).toBeVisible();
+    await expect(question(page)).toContainText("Show where you are on the map? Your position stays on this device.");
+    expect([await askedTimes(page), await stored(page), await shownAt(page)]).toEqual([0, null, null]);
+    /* it covers nothing that is to be pressed */
+    const it = await box(question(page));
+    for (const part of [page.locator(".cue"), openingPlay(page), stopMoving(page)]) await expect.poll(async () => (await box(part)).bottom).toBeLessThanOrEqual(it.top);
+    for (const button of await question(page).getByRole("button").all()) expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    page.on("request", (request) => sent.push(request.url() + (request.postData() || "")));
+    await context.setGeolocation(LOUGHTON);
+    await context.grantPermissions(["geolocation"]);
+    await question(page).getByRole("button", { name: "Show me" }).click();
+    await expect.poll(() => shownAt(page)).toEqual({ lon: LOUGHTON.longitude, lat: LOUGHTON.latitude });
+    await expect(question(page)).toHaveCount(0);
+    await expect(page.locator("#storyStatus")).toHaveText("You are on the map.");
+    expect([await askedTimes(page), await stored(page)]).toEqual([1, "granted"]);
+    /* the place is on no address, in no request and in nothing that is kept */
+    await scrollToBeat(page, "train");
+    const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href, window.dataLayer || []]));
+    for (const text of [kept, ...sent]) expect(text).not.toMatch(/51\.649|0\.0733/);
+  });
+
+  test("Not now is an answer for good, here and in the app, and nothing is asked of the browser", async ({ page }) => {
+    await visit(page);
+    await question(page).getByRole("button", { name: "Not now" }).press("Enter");
+    await expect(question(page)).toHaveCount(0);
+    await expect(page.locator(".cue"), "the keyboard keeps its place").toBeFocused();
+    expect([await askedTimes(page), await stored(page)]).toEqual([0, "declined"]);
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--consent-space")), "its room is given back").toBe("");
+    await page.reload();
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    await waitForFrames(page, 20);
+    await expect(question(page)).toHaveCount(0);
+  });
+
+  for (const [how, go] of [["Play", async (page) => openingPlay(page).click()], ["a scroll", async (page) => scrollToBeat(page, "nature")]]) {
+    test(`a reader who sets off by ${how} without an answer is asked no more, until their next visit`, async ({ page }) => {
+      await visit(page);
+      await expect(question(page)).toBeVisible();
+      await go(page);
+      await expect(question(page)).toHaveCount(0);
+      await expect(stop(page, "nature")).toHaveClass(/\bhere\b/);
+      await scrollToBeat(page, "start");
+      await waitForFrames(page, 20);
+      await expect(question(page)).toHaveCount(0);
+      expect([await askedTimes(page), await stored(page)]).toEqual([0, null]);
+      await page.reload();
+      await expect(question(page)).toBeVisible();
+    });
+  }
+
+  test("the question waits for the cookie banner, and has its place as soon as that has been answered", async ({ page }) => {
+    await visit(page, { first: true });
+    await expect(banner(page)).toBeVisible();
+    await waitForFrames(page, 20);
+    await expect(question(page)).toHaveCount(0);
+    await banner(page).getByRole("button", { name: "Decline" }).click();
+    await expect(question(page)).toBeVisible();
+    await expect(banner(page)).toHaveCount(0);
+  });
+
+  test("a reader who has said yes before, here or in the app, is on the map with no question", async ({ page, context }) => {
+    await context.setGeolocation(LOUGHTON);
+    await context.grantPermissions(["geolocation"]);
+    await visit(page, { said: "granted" });
+    await expect.poll(() => shownAt(page)).toEqual({ lon: LOUGHTON.longitude, lat: LOUGHTON.latitude });
+    await expect(question(page)).toHaveCount(0);
+    await expect(page.locator("#storyStatus"), "nothing is announced that was not asked for").toHaveText("");
+  });
+
+  for (const [what, options, state] of [["has said Not now", { said: "declined" }, "granted"], ["has blocked it in the browser", {}, "denied"], ["has blocked it since they said yes", { said: "granted" }, "denied"]]) {
+    test(`a reader who ${what} is asked nothing, and neither is the browser`, async ({ page }) => {
+      await page.addInitScript((state) => { navigator.permissions.query = async () => ({ state }); }, state);
+      await visit(page, options);
+      await waitForFrames(page, 30);
+      await expect(question(page)).toHaveCount(0);
+      expect(await askedTimes(page)).toBe(0);
+    });
+  }
+
+  test("a browser that knows no location has no question", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript(() => { window.__unasked = true; Object.defineProperty(navigator, "geolocation", { configurable: true, value: undefined }); });
+    await withForest(page);
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    await waitForFrames(page, 30);
+    await expect(question(page)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  for (const [code, after] of [[1, "declined"], [2, "granted"], [3, "granted"]]) {
+    test(`a browser that ${{ 1: "refuses", 2: "fails", 3: "is too slow" }[code]} leaves the page as it was, and ${code === 1 ? "that is the answer from then on" : "the answer is kept"}`, async ({ page }) => {
+      await visit(page);
+      await page.evaluate((code) => { navigator.geolocation.getCurrentPosition = (_, no, how) => { window.how = how; no({ code }); }; }, code);
+      await question(page).getByRole("button", { name: "Show me" }).click();
+      await expect.poll(() => stored(page)).toBe(after);
+      expect(await page.evaluate(() => window.how.timeout)).toBe(10000);
+      expect(await shownAt(page)).toBe(null);
+      await expect(page.locator(".where")).toHaveCount(0);
+      await expect(page.locator("#storyStatus")).toHaveText("");
+    });
+  }
+
+  for (const [metres, words] of [[900, "less than a mile"], [1700, "about 1 mile"], [19400, "about 12 miles"], [70000, "about 45 miles"], [547000, "about 340 miles"], [5570000, "about 3,500 miles"]]) {
+    test(`a reader ${metres / 1000} km from the forest is told that it is ${words}, for some seconds, and is not on the map`, async ({ page, context }) => {
+      await context.setGeolocation(LOUGHTON);
+      await context.grantPermissions(["geolocation"]);
+      await visit(page, { said: "granted", far: metres });
+      await expect(farLine(page)).toHaveText(`You’re ${words} from the forest`);
+      /* the cue and the buttons make room for it, if they have to */
+      const covers = async () => { const it = await box(farLine(page)); return (await Promise.all([page.locator(".cue"), openingPlay(page), stopMoving(page)].map(box))).filter((part) => !apart(it, part)).length; };
+      await expect.poll(covers).toBe(0);
+      expect(await shownAt(page)).toBe(null);
+      await expect(farLine(page)).toHaveCount(0, { timeout: 9000 });
+    });
+  }
+
+  test("a place that is known only to some miles is not shown", async ({ page, context }) => {
+    await context.setGeolocation({ ...LOUGHTON, accuracy: 20000 });
+    await context.grantPermissions(["geolocation"]);
+    await visit(page, { said: "granted" });
+    await expect.poll(() => askedTimes(page)).toBe(1);
+    await waitForFrames(page, 30);
+    expect(await shownAt(page)).toBe(null);
+    await expect(page.locator(".where")).toHaveCount(0);
+  });
+
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [844, 390], [768, 1024]]) {
+    test(`at ${width}x${height} the question leaves the cue and Play where they can be pressed, or is not there`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await visit(page);
+      await waitForFrames(page, 30);
+      const cue = page.locator(".cue");
+      const was = await question(page).count();
+      if (was) {
+        const it = await box(question(page));
+        for (const part of [cue, openingPlay(page), stopMoving(page), page.locator(".hero-intro")]) await expect.poll(async () => apart(it, await box(part))).toBe(true);
+        await expect(openingPlay(page)).toBeVisible();
+        expect(it.left >= 0 && it.right <= width && it.bottom <= height).toBe(true);
+      } else expect(height, "only a low screen has no room for it").toBeLessThan(600);
+    });
+  }
+
+  for (const colorScheme of ["light", "dark"]) {
+    test(`snapshot: homepage story, the opening asks whether to show where the reader is, ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await visit(page, { motion: "no-preference" });
+      await expect(question(page)).toBeVisible();
+      await expect(page).toHaveScreenshot(`homepage-story-where-${colorScheme}.png`, { caret: "hide" });
+    });
+    test(`snapshot: homepage story, the opening says how far off the reader is, ${colorScheme} colour scheme`, async ({ page, context }) => {
+      await context.setGeolocation(LOUGHTON);
+      await context.grantPermissions(["geolocation"]);
+      await page.emulateMedia({ colorScheme });
+      await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 6000 ? 600000 : ms, ...a); });
+      await visit(page, { said: "granted", far: 19400 });
+      await expect(farLine(page)).toBeVisible();
+      await expect(page).toHaveScreenshot(`homepage-story-far-${colorScheme}.png`, { caret: "hide" });
+    });
+  }
 
   // The stops as a device without 3D shows them.
   const shot = async (page, name, file) => {
