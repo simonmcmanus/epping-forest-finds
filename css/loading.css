@@ -163,10 +163,13 @@ body[data-raised-town="coming"] .consent-banner:not(#bootFailed) {
   opacity: 0;
 }
 
-@media (max-width: 760px) {
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
   body[data-raised-town] .consent-banner:not(#bootFailed) {
+    --over-bar: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5));
     top: auto;
-    bottom: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5));
+    bottom: var(--over-bar);
+    max-height: calc(100dvh - var(--over-bar) - var(--safe-top) - var(--space-3));
   }
 }
 

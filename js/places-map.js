@@ -377,7 +377,7 @@ function placesMapCards() {
   const live = mode === "town" || mode === "place";
   const town = live || (mode === "still" && Boolean(s.still && s.still.slug));
   if (s.cards && town) {
-    if (live && !s.stood) s.stood = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.stood);
+    if (live && !s.still && !s.stood) s.stood = setTimeout(placesMapCardsCome, PLACES_MAP_CARDS_MS.stood);
     return;
   }
   clearTimeout(s.cards);
@@ -1885,6 +1885,7 @@ function placesMapStillGone() {
   s.still.el.remove();
   s.still = null;
   if (s.mode === "hidden") placesMapMark("hidden");
+  else placesMapCards();
   placesMapSchedule();
 }
 function placesMapStillTap(event) {

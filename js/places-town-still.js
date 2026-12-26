@@ -92,8 +92,8 @@ function placesTownStillUp(slug, sharp) {
   const el = document.getElementById("placesMapStage");
   const stage = el.getBoundingClientRect();
   const panel = document.getElementById("inspector").getBoundingClientRect();
-  // Beside the map on a wide screen, or under it.
-  const beside = panel.left - stage.left > stage.width / 3;
+  // The larger of what is left beside the panel and above it, as the app has it (bestVisibleCanvasRect, js/app.js).
+  const beside = (panel.left - stage.left) * stage.height > stage.width * (panel.top - stage.top);
   const across = beside ? panel.left - stage.left : stage.width;
   const down = beside ? stage.height : panel.top - stage.top;
   const probe = el.appendChild(document.createElement("div"));
@@ -104,6 +104,8 @@ function placesTownStillUp(slug, sharp) {
   const box = placesTownStillBox(slug, stage, area);
   const picture = Object.assign(document.createElement("div"), { className: "places-map-still-picture" });
   for (const [side, value] of [["left", box.x], ["top", box.y], ["width", box.w], ["height", box.h]]) picture.style[side] = `${value}px`;
+  const src = placesTownStillSrc(slug, box.kind);
+  if (sharp.getAttribute("src") !== src) sharp.src = src;
   picture.append(sharp);
   const still = Object.assign(document.createElement("div"), { className: "places-map-still is-up" });
   still.setAttribute("aria-hidden", "true");
@@ -111,7 +113,7 @@ function placesTownStillUp(slug, sharp) {
   still.append(picture);
   el.prepend(still);
   el.dataset.mode = "still";
-  placesTownStill = { el: still, sharp, src: placesTownStillSrc(slug, box.kind), slug, ...box };
+  placesTownStill = { el: still, sharp, src, slug, ...box };
 }
 
 (function () {
@@ -119,8 +121,8 @@ function placesTownStillUp(slug, sharp) {
   const slug = placesTownStillAddress(window.location.pathname);
   let forest = false;
   try {
-    // 3D view is off in Settings (js/tilt.js).
-    if (!slug || /[?&]show=/.test(window.location.search) || localStorage.getItem("ff-3d-off-v1") === "1") return;
+    // Walks or trails are chosen, which the app may have on the 2D map, or 3D view is off in Settings (js/tilt.js).
+    if (!slug || /[?&]show=[^&]*(walks|waymarked)/.test(window.location.search) || localStorage.getItem("ff-3d-off-v1") === "1") return;
     forest = sessionStorage.getItem("ff-from-forest") !== null;
   } catch { return; }
   const begin = () => {
