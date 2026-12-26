@@ -98,7 +98,7 @@ const placesMap3d = {
   aside: "",
   // The screen that has been made ready for a tap (placesMapReady).
   ready: "",
-  // What the page of a place still takes once the camera is on its way to it (placesMapGoes): { item, pieces, drawn }.
+  // What the page of a place still takes once the camera is on its way to it (placesMapGoes): { type, item, pieces, drawn }.
   rest: null,
   // Pointers down anywhere on the page.
   fingers: new Set(),
@@ -231,7 +231,7 @@ function placesMapGoes(...pieces) {
   const s = placesMap3d;
   s.rest = null;
   if (!s.map || document.visibilityState === "hidden" || !placesMapPlace()) return false;
-  const rest = s.rest = { item: state.selected.item, pieces, drawn: false };
+  const rest = s.rest = { type: state.selected.type, item: state.selected.item, pieces, drawn: false };
   // The camera clears the sheet as it is going to stand.
   springInspectorBack({ reframe: false });
   holdSelectionMapUntilCameraSettles();
@@ -257,8 +257,10 @@ function placesMapPiece(rest) {
   const piece = rest.pieces.shift();
   rest.drawn = true;
   rest.busy = true;
-  // Something else may have been opened since.
-  try { if (state.selected && state.selected.item === rest.item) piece(); else rest.pieces = []; } finally { rest.busy = false; }
+  // Something else may have been opened since. The same place can be a new object by now (loading makes one of it): it is drawn from that.
+  const { type, item } = state.selected || {};
+  const same = type === rest.type && item && (item === rest.item || (item.id != null && item.id === rest.item.id));
+  try { if (same) piece(item); else rest.pieces = []; } finally { rest.busy = false; }
   if (!rest.pieces.length && s.rest === rest) s.rest = null;
 }
 // Whether the page that is coming is not on the panel yet.

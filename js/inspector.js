@@ -177,15 +177,15 @@ function handleMapClick(event) {
   if (hit.type === "tree") {
     state.selected = { type: "tree", item: hit.item };
     syncHashFromSelection();
-    showPicked(() => showTreeDetails(hit.item, distanceFromUser(hit.item), "Tree record"));
+    showPicked((item) => showTreeDetails(item, distanceFromUser(item), "Tree record"));
   } else if (hit.type === "addedtree") {
     state.selected = { type: "addedtree", item: hit.item };
     syncHashFromSelection();
-    showPicked(() => showAddedTreeDetails(hit.item));
+    showPicked((item) => showAddedTreeDetails(item));
   } else if (hit.type === "town-tree") {
     state.selected = { type: "town-tree", item: hit.item };
     syncHashFromSelection();
-    showPicked(() => showTownTreeDetails(hit.item, distanceFromUser(hit.item)));
+    showPicked((item) => showTownTreeDetails(item, distanceFromUser(item)));
   } else if (hit.type === "cow") {
     state.selected = { type: "cow", item: hit.item };
     syncHashFromSelection();
@@ -195,7 +195,7 @@ function handleMapClick(event) {
   } else if (hit.type === "landmark") {
     state.selected = { type: "landmark", item: hit.item };
     syncHashFromSelection();
-    showPicked(() => showLandmarkDetails(hit.item, distanceFromUser(hit.item)));
+    showPicked((item) => showLandmarkDetails(item, distanceFromUser(item)));
   } else if (hit.type === "water") {
     state.selected = { type: "water", item: hit.item };
     syncHashFromSelection();
@@ -3207,7 +3207,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "tree", item: tree };
     syncHashFromSelection();
-    showPicked(() => showTreeDetails(tree, metres, "Nearest tree"));
+    showPicked((item) => showTreeDetails(item, metres, "Nearest tree"));
     trackSelectionClick("tree", tree, "overview");
     requestDraw();
     return;
@@ -3219,7 +3219,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "town-tree", item: tree };
     syncHashFromSelection();
-    showPicked(() => showTownTreeDetails(tree, distanceFromUser(tree)));
+    showPicked((item) => showTownTreeDetails(item, distanceFromUser(item)));
     requestDraw();
     return;
   }
@@ -3231,7 +3231,7 @@ function focusOverviewItem(type, key) {
     springInspectorBack({ reframe: false });
     state.selected = { type: "landmark", item: place };
     syncHashFromSelection();
-    showPicked(() => showLandmarkDetails(place, metres));
+    showPicked((item) => showLandmarkDetails(item, metres));
     trackSelectionClick("landmark", place, "overview");
     requestDraw();
     return;
@@ -3329,8 +3329,8 @@ function frameSelection() {
 
 // Draws the page of what has just been picked from the map or a list, and moves the camera to it.
 function showPicked(show) {
-  if (typeof openOnRaisedTown === "function" && openOnRaisedTown(() => { show(); updateCompassOverlay(); }, frameSelection)) return;
-  show();
+  if (typeof openOnRaisedTown === "function" && openOnRaisedTown((item) => { show(item); updateCompassOverlay(); }, () => frameSelection())) return;
+  show(state.selected.item);
   startCompassNavigation();
   zoomToSelection();
 }

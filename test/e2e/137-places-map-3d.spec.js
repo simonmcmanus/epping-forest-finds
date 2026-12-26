@@ -5379,6 +5379,23 @@ test.describe("The 3D Places map answers a tap at once", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the places' data, come again in the same moment as the tap, does not keep the place's page away", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await goTo(page, PUB.page);
+    // As loading does it (js/loader.js): a new object for every place, the open one with them.
+    await page.evaluate(() => {
+      state.landmarks = state.landmarks.map((place) => ({ ...place }));
+      state.selected.item = state.landmarks.find((place) => place.id === state.selected.item.id);
+    });
+    await frames(page, 12);
+    const there = await panel(page);
+    expect(there).toMatchObject({ title: PUB.name, place: true });
+    expect(there.headings).toEqual(expect.arrayContaining(["Located in", "Places close by", "Nearest"]));
+    await film(page, atPlace("loughton"));
+    expect(await panel(page)).toEqual(there);
+    expect(errors).toEqual([]);
+  });
+
   test("Settings opened in the same moment as a place is Settings, and Back from it is that place's whole page", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/pubs/");
     await goTo(page, PUB.page);

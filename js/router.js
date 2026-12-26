@@ -1119,12 +1119,12 @@ function showRoutedSelection(route, item) {
   startCameraOriginTransition({ type: route.type, item });
   state.nearbyAnchor = null;
   state.selected = { type: route.type, item };
-  const panel = () => {
+  const panel = (item) => {
     route.show(item);
     // The direction arrow for the new selection: it spins while a first fix is still out.
     updateCompassOverlay();
   };
-  const camera = () => {
+  const camera = (item) => {
     if (state.userLocation) {
       // The same choice zoomToSelection makes: while heading-up navigation is on, the camera frames the
       // place the way the heading-up follow will keep it. The flat fit used here before landed about
@@ -1144,14 +1144,14 @@ function showRoutedSelection(route, item) {
   };
   // On a raised town of the 3D Places map its camera goes first (js/places-map.js).
   if (openOnRaisedTown(panel, camera)) return;
-  panel();
+  panel(item);
   // Deep-linked selections behave like a map-tap selection: the inspector opens expanded
   // immediately on both mobile and desktop (spec.md "Inspector modes"). Force it open (not
   // just skip minimizing) so arriving at a new linked location while the inspector was
   // already minimized doesn't stay collapsed.
   springInspectorBack({ reframe: false });
   startCompassNavigation();
-  camera();
+  camera(item);
   // Hold the selection's map state until this camera move lands, as zoomToSelection does. Without it
   // the renderer hid the Nearby pins and ring for the whole move, so a #tree= link blanked the map.
   holdSelectionMapUntilCameraSettles();
@@ -1164,12 +1164,12 @@ function openOnRaisedTown(panel, camera) {
   if (typeof placesMapGoes !== "function") return false;
   const direction = routeNavDirection;
   const applying = routeApplyDepth;
-  const asRouted = (run) => () => {
+  const asRouted = (run) => (item) => {
     const outer = [routeNavDirection, routeApplyDepth];
     [routeNavDirection, routeApplyDepth] = [direction, applying];
-    try { run(); } finally { [routeNavDirection, routeApplyDepth] = outer; }
+    try { run(item); } finally { [routeNavDirection, routeApplyDepth] = outer; }
   };
-  if (!placesMapGoes(asRouted(panel), asRouted(() => { camera(); requestDraw(); }), refreshSelectedDetailForNearbyData)) return false;
+  if (!placesMapGoes(asRouted(panel), asRouted((item) => { camera(item); requestDraw(); }), () => refreshSelectedDetailForNearbyData())) return false;
   // In the tap itself: a phone may have to ask for its compass.
   startCompassNavigation();
   return true;
