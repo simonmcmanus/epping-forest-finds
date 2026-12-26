@@ -94,7 +94,7 @@ test("every sample train and bus is one the map can place", async () => {
 
 // The app's own scripts, in the order app.html loads them, on a page opened at `location` with the 3D forest on screen.
 test("on a preview the 3D map is given the sample trains and buses, and still is after the app has moved on from the address", async () => {
-  const scripts = ["js/tfl-live-trains.js", "js/tfl-live-buses.js", "js/tfl-sample-arrivals.js", "js/places-map.js"];
+  const scripts = ["js/places-town-still.js", "js/tfl-live-trains.js", "js/tfl-live-buses.js", "js/tfl-sample-arrivals.js", "js/places-map.js"];
   const html = fs.readFileSync(path.join(__dirname, "..", "app.html"), "utf8");
   const listener = { addEventListener() {}, removeEventListener() {} };
   const asked = [];
