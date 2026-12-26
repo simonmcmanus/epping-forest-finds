@@ -1417,6 +1417,8 @@ function placesMapPanel() {
   document.addEventListener("places-bus-pick", placesMapBusHeard);
   document.addEventListener("places-train-pick", placesMapTrainHeard);
   document.addEventListener("places-map-tap", () => window.Transit?.close());
+  // So does a tap on the 2D map, heard before the map acts on it. A drag or a pinch is not one.
+  els.canvas.addEventListener("pointerup", () => { if (!state.moved && !state.multiTouchOccurred) window.Transit?.close(); }, true);
   // The nav bar and the browser's own Back leave it, also for the screen it is over.
   document.querySelector?.(".inspector-actions")?.addEventListener("click", () => window.Transit?.close(), true);
   window.addEventListener("popstate", () => window.Transit?.close());

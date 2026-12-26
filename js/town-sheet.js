@@ -102,8 +102,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
   if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
   // Focus is not inside the bar, so Escape is heard on the document while choosing.
+  // Over an open bus, stop or train panel the press is that one's (js/transit.js), whichever of the two hears it first.
   townPickerState.onEscape = (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
+    if (event.key === "Escape" && !event.defaultPrevented && !window.Transit?.isOpen() && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
   };
   document.addEventListener("keydown", townPickerState.onEscape);
 }
