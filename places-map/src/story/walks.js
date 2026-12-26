@@ -255,6 +255,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   let picked = -1;
   /* the page shows each stop of it as the line comes there (`paced`) */
   let reads = false;
+  /* and waits at so many of its trees, whose box the page opens */
+  let most = Infinity;
   /* that, or the way to the cows */
   let want = -1;
   /* seconds since that one was asked for */
@@ -333,7 +335,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const { colour } = list[id];
     const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, plates: [], plan: null, seen: null, head: 0 };
     it.reads = reads && !trail;
-    it.pace = paced(it.route, it.reads);
+    it.most = most;
+    it.pace = paced(it.route, it.reads, it.most);
     it.marks = it.route.pins.map(({ at, n, reads: secs }, i) => ({ at, t: OFF + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0, secs }));
     it.beers = it.route.pins.flatMap(({ at, n, pub }, i) => (pub ? [{ i, at, order: 62, what: `beer ${n}`, draw: pint }] : []));
     it.coins = it.route.trees.map(({ at, i }, n) => ({ at, t: OFF + it.pace.trees[n], order: 63, what: `coin ${i + 1}`, draw: () => purse(coin, colour, it.dusk) }));
@@ -461,7 +464,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const by = now.pace.trees.filter((t) => age >= t).length;
     /* the tree that the line has come to since its last stop */
     const tree = by && (!come || now.pace.trees[by - 1] > now.pace.calls[come - 1]) ? now.route.trees[by - 1].i : null;
-    const newest = all || !come || (tree !== null && now.reads) ? -1 : calls[come - 1][0];
+    /* the pin of the last stop stays the newest as the line goes by a tree that it does not wait at */
+    const waited = Math.min(by, now.most);
+    const newest = all || !come || (now.reads && waited && now.pace.trees[waited - 1] > now.pace.calls[come - 1]) ? -1 : calls[come - 1][0];
     const tell = (n, ...at) => reached(now.id, n, calls.slice(0, come).map(([i]) => pins[i].n - 1), now.route.trees.slice(0, by).map(({ i }) => i), ...at);
     if (now.told < come + by) {
       now.told = come + by;
@@ -541,7 +546,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       m.k = Math.max(0, Math.min(1, m.k + (up ? dt / POP : -dt / BACK)));
       busy ||= m.k !== (up ? 1 : 0);
       if (!m.k) {
-        m.o.visible = false;
+        /* one that was made anew as it went has no picture yet */
+        if (m.o) m.o.visible = false;
         return;
       }
       m.o ||= picture({ ...m, at: m.own ? now.route.start : pins[i].at });
@@ -586,11 +592,19 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       rule();
     },
     near,
-    /* how many seconds it is from then until all of that walk is told, or null with none of it on the land */
+    /* where the card with the coin of tree `i` of the walk is on the screen, for the page's own coin to come out of, or null while it is not there */
+    coin(i) {
+      const n = now ? now.route.trees.findIndex((tree) => tree.i === i) : -1;
+      if (!now?.plan || !now.coins[n]?.o?.visible) return null;
+      const [{ w, h }, [x, y], [right, down]] = [size(), now.coins[n].at, now.plan.strews[n]];
+      V.set(x, HIGH, y).project(cam);
+      return [((V.x + 1) / 2) * w + right, ((1 - V.y) / 2) * h + down];
+    },
+    /* how many seconds it is from then until all of that walk is told, or null with none of it on the land. `how`: { reads, trees: at how many of its trees the line waits } */
     pick(id, how = {}) {
-      [picked, reads] = [id, !!how.reads];
+      [picked, reads, most] = [id, !!how.reads, how.trees ?? Infinity];
       const there = route(id);
-      return there && WAIT + OFF + paced(there, reads).ends + TOLD;
+      return there && WAIT + OFF + paced(there, reads, most).ends + TOLD;
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
        (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, { id, head }, and how far along that its line is. That one

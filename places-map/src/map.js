@@ -25,7 +25,7 @@ import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
-import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
+import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted } from './opening.js';
 import { font, inside, names } from './names.js';
 import { grown, sides, turned, away } from './beside.js';
 import { details } from './detail.js';
@@ -47,6 +47,10 @@ const COW_TALL = 2.35;
 const REST = 33;
 /* how long after everything has come to rest it still paints while the movement is stopped, in ms */
 const SETTLED = 1500;
+/* ms between frames while only the live buses move: the rest of the map is asleep */
+const DRIVEN = 500;
+/* the longest step a train takes at once, in s */
+const STEP = 0.12;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
    seconds, and nothing is drawn. Not while a bus is picked and the page is in view: that one is being watched */
 const AWAKE = 120000;
@@ -1275,6 +1279,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     V.set(x, y, z).project(c);
     return [((V.x + 1) / 2) * w, ((1 - V.y) / 2) * h];
   };
+  /* whether that is in view, for what springs up as it comes there (opening.js) */
+  const sees = (x, y, z, inside) => {
+    const at = pr(x, y, z);
+    return sighted(V.z < 1 ? at : null, size(), inside);
+  };
   /* where a place is on the screen, on the land as high as the town that is raised, or on its way down, stands now: the app
      puts its pins there. `low`: beside the land, on the country round it. Null for one behind the camera */
   const pinned = () => up || visit?.town || (dive.on && !dive.clear ? townBy(dive.slug) : null);
@@ -2063,7 +2072,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return out;
   }
   /* the railway and the trains */
-  function running(dt, living) {
+  function running(dt, living, lapse) {
     const { rails, fleet, buses } = kit;
     /* a town's own share of this is in `stands` on the way out of the app's map */
     const there = dive.on ? 1 - dive.gone : 1;
@@ -2074,14 +2083,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     show(links, there > 0.01 && bridge.stand > 0);
     /* a stopped train still comes to where the page wants it */
     if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) {
-      fleet.drive(halted ? dt : living, halted);
-      buses.drive(living);
+      /* The trains and buses go by the clock, however few frames a second are drawn: the trains in short steps, so that none
+         runs past a station, and the buses, which are real, whether or not the scenery sleeps */
+      const late = dt ? (lapse * S.speed) / dt : 0;
+      for (let left = (halted ? dt : living) * late; left > 0; left -= STEP) fleet.drive(Math.min(STEP, left), halted);
+      buses.drive(halted ? 0 : lapse);
     }
     const slim = tale.rails(slimOf(ppu));
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    buses.place(out, stands, big, slim, ppu, stationed());
+    buses.place(out, stands, big, slim, ppu, stationed(), sees);
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
@@ -2109,6 +2121,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const on = scale > 0.01;
       show(h.mesh, on);
       show(h.shade, on);
+      h.life.sight(on && sees(h.q[0], heightOf(h.town), h.q[1], 0.2));
       if (!on) continue;
       if (calm()) h.life.draw(tale.loose(real));
       else h.life.step(living, view.yaw, tale.loose(real));
@@ -2632,7 +2645,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const f = calm() || !view.free ? 1 : 1 - Math.exp(-Math.max(S.follow, host.follow?.() ?? 0) * dt);
     for (const k of ['x', 'y']) off[k] = Math.abs(m[k] - off[k]) < 0.1 ? m[k] : lerp(off[k], m[k], f);
   }
-  function step(real) {
+  /* `real`: how far the camera and what springs go on. `lapse`: how long it is since the last frame, which the trains and buses go by */
+  function step(real, lapse = real) {
     const dt = real * S.speed;
     now += dt * 1000;
     halted = !!host.stopped?.();
@@ -2680,7 +2694,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     regrow(dt);
     for (const u of windy) u.value = calm() ? 0 : wind;
     if (whole) {
-      running(dt, living);
+      running(dt, living, lapse);
     } else opacity(over, 0);
     graze(dt, living, k);
     aim(cam, swayedView(dt), off);
@@ -2792,7 +2806,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (calm() || (!life && asleep())) {
       if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway() || night.value !== (host.dark() ? 1 : 0)) return REST;
       if (told || !life) attendWay();
-      return null;
+      /* the real buses go on while the rest sleeps, drawn now and then */
+      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && kit?.buses.running.length ? DRIVEN : null;
     }
     /* stopped, no longer than what was on its way takes to get there */
     if (host.stopped?.() && !settling && rested > SETTLED) return null;
@@ -3634,6 +3649,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     buses(list) {
       realBuses = list;
       kit?.buses.steer(list);
+      /* or one that comes while the map is asleep with no bus on it would not be drawn */
+      changed();
     },
     /* off the screen, over the app's own next move. `link` is the page being opened: its building shrinks towards its pin */
     hide({ link } = {}) {

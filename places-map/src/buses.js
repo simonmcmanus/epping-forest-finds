@@ -2,6 +2,7 @@
    TfL predicts arrivals, it does not give positions. The routes and where their stops are along them come from
    scripts/build-places-buses.js, in tenths of a map unit. Nothing here draws (busfleet.js). */
 import BUSES from '../data/bus-routes.json';
+import { MARK } from './opening.js';
 import { clamp, lonLat, smooth } from './util.js';
 
 /* how far a bus goes in a second, in map units: about 18 km an hour */
@@ -12,6 +13,9 @@ const JUMP = 15;
 const BACK = 3;
 /* how long, in seconds, one that TfL no longer lists takes to fade */
 export const FADE = 1.5;
+/* one that comes onto the map springs up from the road, with the bounce of the map's buildings, this long after the one before it, and is at rest after so many seconds */
+const APART = 0.13;
+const SPRUNG = 1.2;
 
 export const ROUTES = BUSES.order.flatMap((id) =>
   BUSES.routes[id].map((way, i) => ({
@@ -32,15 +36,14 @@ export const ROUTES = BUSES.order.flatMap((id) =>
 );
 
 /* [{ id, line, stop, seconds, way }] as [{ key, route, at, seconds }]: the stop it is coming to, as a distance along its
-   way. Routes and stops that the map does not have are left out, and so is a bus further from its stop in time than its
-   way goes back from it: there is nowhere yet to draw it */
+   way. Routes and stops that the map does not have are left out */
 export function busTargets(list) {
   const out = [];
   for (const { id, line, stop, seconds, way } of list) {
     const route = routeFor(line, [stop], way);
     if (!route) continue;
-    const at = route.stops.find((s) => s.stop === stop).d;
-    if (seconds * SPEED <= at) out.push({ key: `${line}:${id}`, route, at, seconds });
+    const i = route.stops.findIndex((s) => s.stop === stop);
+    out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, seconds });
   }
   return out;
 }
@@ -149,6 +152,11 @@ export function busAt(buses, x, y, reach) {
 /* which bus is picked after a tap on the bus `key`, or on none (null): a second tap on the same one lets it go */
 export const picking = (picked, key) => (key && key !== picked ? key : null);
 
+/* How much of a bus is there: it springs up once it is on the map. `age` is for how long it has been, less than nothing while those before it come, or null */
+export const risen = ({ age }) => (age === null ? 0 : age >= SPRUNG ? 1 : MARK.at(age));
+/* these buses come onto the map now, one shortly after the other */
+export const arise = (buses) => buses.forEach((bus, i) => (bus.age = -i * APART));
+
 /* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest
    start to fade */
 export function steer(fleet, targets) {
@@ -157,7 +165,7 @@ export function steer(fleet, targets) {
     listed.add(t.key);
     const had = fleet.get(t.key);
     if (had && had.route === t.route) delete Object.assign(had, t).fading;
-    else fleet.set(t.key, { ...t, d: along(t) });
+    else fleet.set(t.key, { ...t, d: along(t), age: null });
   }
   for (const [key, bus] of fleet) if (!listed.has(key)) bus.fading ??= FADE;
 }
@@ -167,6 +175,7 @@ export function steer(fleet, targets) {
 export function drive(fleet, dt) {
   for (const [key, bus] of fleet) {
     bus.seconds -= dt;
+    if (bus.age !== null) bus.age += dt;
     if (bus.fading !== undefined && (bus.fading -= dt) <= 0) {
       fleet.delete(key);
       continue;

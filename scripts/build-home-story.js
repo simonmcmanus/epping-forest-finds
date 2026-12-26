@@ -46,7 +46,7 @@ const EXCLUDED_KEYS = new Set(["cows"]);
 // The kinds of veteran tree the story lights up, by the start of a species name. Anything else is "other".
 const KINDS = [["beech", /fagus/], ["oak", /quercus/], ["hornbeam", /carpinus/]];
 const AGES = [["under100", 0], ["from100", 100], ["from150", 150], ["over200", 200]];
-const TAG = "6664";
+const TAG = "1056";
 // In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
 const ROUTE_TOLERANCE = 0.000025;
 // The walks the story puts forward, in the order the owner named them, each with the question that its panel asks and what is said to that.
@@ -342,6 +342,7 @@ function tagRecord({ tagged, taggedAge }, year) {
   // A tree that was cut back again and again has put on girth more slowly than the estimate allows for.
   const older = /pollard/i.test(tagged.treeForm) ? "A pollard can be far older." : "";
   return {
+    "tag-number": TAG,
     "tag-species": species,
     "tag-girth": girth,
     "tag-age": `about ${taggedAge}`,

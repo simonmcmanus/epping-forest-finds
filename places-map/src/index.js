@@ -100,10 +100,12 @@ export async function create(given) {
     const t = Math.max(last, at);
     /* frames are far apart at rest, and a move does not begin with all of that time at once */
     const dt = Math.min(rested && map.moving ? 0.034 : 0.12, last ? (t - last) / 1000 : 0);
+    /* capped, so that a phone that comes back to it does not take it all at once */
+    const lapse = last ? Math.min(1, (t - last) / 1000) : 0;
     last = t;
     let more;
     try {
-      more = map.step(dt);
+      more = map.step(dt, lapse);
     } catch (error) {
       fail(error);
       return false;

@@ -3,13 +3,13 @@
    { rail, between, london }  the same, but it begins further back over the south end of the land, where the painted London stands in front of the line and the train comes
      out from behind it. `london`: how far through this the train is half out, where it is for a reader who wants no movement
    { ride: [look, look], rail, between, back, aboard }  the same from one look to another: out of the first, along the line and into the second.
-     `aboard`: behind the train from the start
+     `aboard`: behind the train from the start, whichever of the two that is at
    { mark: id, scale }  that landmark, so many pixels to a map unit: its foot in the middle of the foot of what is clear, and grown to fill the height of that
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
    { app: slug }  that town as the app's own map begins with it, or with "" all of the forest as it does
    { veterans: [[from, to]], on, yaw: [from, to], dist: [phone, wider] }  low over the woods from one of the trees that the page introduces to the next, at rest at each of them for
      that part of the way through it. `on`: the one that is told of
-   { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height
+   { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height. With `train` one waits for the reader meanwhile
    { herd: true }  the herd with the most collars
    { herd: true, hunt: { pitch, share, dist: [phone, wider] } }  the same, once it has been found (hunt.js): all of the way to it, fitted, then along that and to rest at the herd, from `dist`
    { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
@@ -322,7 +322,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     }
     if (o.ride) {
       const { ride: [from, into], ...rail } = o;
-      return between(between(view(from, 0, insets), view(rail, k, insets, ride), o.aboard ? 1 : smooth(...LEAVES, k)), view(into, 0, insets), smooth(...COMES, k));
+      return between(between(view(from, 0, insets), view(rail, k, insets, ride), o.aboard && !o.back ? 1 : smooth(...LEAVES, k)), view(into, 0, insets), o.aboard && o.back ? 0 : smooth(...COMES, k));
     }
     if (o.mark) return show(o, insets, eye);
     if (o.london) {
@@ -356,7 +356,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       const { top = 0, bottom = 0 } = insets || {};
       const { h } = size();
       const near = (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * o.tall) + back * Math.cos(o.pitch);
-      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist: o.dist * Math.pow(near / o.dist, e) });
+      /* where little is clear it ends further off than others begin, and is there from the start */
+      const from = Math.max(o.dist, near);
+      return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist: from * Math.pow(near / from, e) });
     }
     if (o.herd) {
       const h = herd();
