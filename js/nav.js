@@ -2124,7 +2124,10 @@ function setupSearchAndNavHandlers() {
 
 // A town's Nearby list with one chip on (its Trees tile, and the trees of its 3D picture).
 function openTownChip(href, chip) {
+  townChipToOpen = chip;
   navigateInApp(href);
+  if (!townChipToOpen) return;
+  townChipToOpen = null;
   setOverviewFilters([chip], { persist: false });
 }
 

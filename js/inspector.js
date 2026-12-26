@@ -2619,14 +2619,15 @@ function animateNearestItemReorder(previousPositions) {
     item.style.opacity = "";
   }
 
-  for (const item of items) {
+  // Where they all are is read before any of them is moved: read in between, the page is laid out again for every row.
+  const tops = Array.from(items, (item) => item.getBoundingClientRect().top);
+  for (const [i, item] of Array.from(items).entries()) {
     const key = nearestItemDomKey(item);
     if (!key) continue;
-    const nextRect = item.getBoundingClientRect();
     const previous = previousPositions.get(key);
 
     if (previous) {
-      const deltaY = previous.top - nextRect.top;
+      const deltaY = previous.top - tops[i];
       if (Math.abs(deltaY) > 0.5) {
         item.style.transform = `translateY(${deltaY}px)`;
       }
