@@ -114,7 +114,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const lo = stays ? half + 0.4 : f.span ? f.span[0] - OFF : -half - 2;
       const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
       let next = 99;
-      for (const s of r.stops) {
+      /* past where the followed one stands it goes without a stop (story/) */
+      if (!f.through) for (const s of r.stops) {
         const far = (s - f.d) * f.dir;
         if (far > 0.05 && far < next) next = far;
       }

@@ -784,6 +784,40 @@ test("a train that is ahead of the followed one and going its way turns back, an
   for (const [other, dir] of [[behind, -1], [meeting, 1], [branch, -1]]) assert.deepEqual([other.dir, other.v, other.dwell], [dir, 5, 1]);
 });
 
+test("while the followed train waits at Woodford no other comes to stand there: one that is there goes on, and the rest turn back before it", async () => {
+  const { leader } = await engine("story/story.js");
+  const { r, d } = (await journey(SCREENS[3])).look(LOOKS.woodford).riding;
+  /* how trains.js runs one: it slows down for a station and stands there for a while, unless it is told to go through */
+  const run = (o, dt) => {
+    if (o.dwell > 0) { o.dwell -= dt; o.v = 0; return; }
+    const was = o.d;
+    const next = Math.min(99, ...(o.through ? [] : r.stops).map((s) => (s - o.d) * o.dir).filter((far) => far > 0.05));
+    o.v = Math.min(21, 1.1 + next * 1.5, o.v + 9 * dt);
+    o.d += o.dir * o.v * dt * 0.3;
+    const at = r.stops.find((s) => (s - was) * o.dir > 1e-4 && (s - o.d) * o.dir <= 0.02);
+    if (at !== undefined) Object.assign(o, { d: at, dwell: 1.3 });
+    if (o.d < 0 || o.d > r.len) o.dir = o.d < 0 ? 1 : -1;
+  };
+  for (const way of [1, -1])
+    for (const dir of [1, -1])
+      for (let from = -60; from <= 60; from += 2.5) {
+        const ours = { r, d, dir: way, lane: way, v: 0, dwell: 0 };
+        const other = { r, d: d + from, dir, lane: dir, v: 5, dwell: 0 };
+        const lead = leader([ours, other]);
+        let beside = 0;
+        for (let t = 0; t < 20; t += 0.05) {
+          const was = other.d;
+          lead.hold({ r, d });
+          lead.drive(0.05);
+          run(other, 0.05);
+          assert.ok(Math.abs(other.d - was) < 0.5, "it goes there, in no jump");
+          if (Math.abs(other.d - d) < 2.5) beside += 0.05;
+        }
+        assert.equal(ours.d, d);
+        assert.ok(beside < 2.5, `one from ${from} going ${dir} is beside ours for ${beside.toFixed(1)} s of 20`);
+      }
+});
+
 // The camera of the journey from Woodford to Loughton over the map's real land, on one of the screens above.
 async function journey(screen) {
   const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);

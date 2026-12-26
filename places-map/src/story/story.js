@@ -75,13 +75,16 @@ export const storyApi = (tale, touched) => ({
 });
 
 /* One train goes where the page has been scrolled to, and waits where it is told to. Another on its line that is no further ahead of it than this
-   and going its way turns back, so that it never comes up against one */
+   and going its way turns back, so that it never comes up against one. While it waits none comes to stand with it: they turn back before they are
+   in view, and one that is as near as `BESIDE` already goes on out of there without a stop, or back if it came up behind */
 const AHEAD = 45;
+const BESIDE = 20;
 export function leader(fleet) {
   let led = null;
   return {
     has: (f) => f === led?.f,
     drive(dt) {
+      for (const o of fleet) o.through = false;
       if (!led) return;
       const { f } = led;
       f.d += (led.d - f.d) * (1 - Math.exp(-7 * dt));
@@ -89,14 +92,18 @@ export function leader(fleet) {
       f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
       for (const o of fleet) {
         const far = (o.d - f.d) * f.dir;
-        if (o !== f && o.r.n === f.r.n && o.dir === f.dir && far > 0 && far < AHEAD) Object.assign(o, { dir: -o.dir, v: 0, dwell: 0 });
+        if (o === f || o.r.n !== f.r.n || Math.abs(far) > AHEAD) continue;
+        const same = o.dir === f.dir;
+        const comes = (o.d - led.d) * o.dir < 0;
+        if (led.waits ? comes && (same || Math.abs(far) > BESIDE) : same && far > 0) Object.assign(o, { dir: -o.dir, v: 0, dwell: 0 });
+        else if (led.waits && Math.abs(far) < BESIDE) Object.assign(o, { through: true, dwell: 0 });
       }
     },
     /* `o`: the line, how far along it and which way, if it is to go, or null to let it run on. `still`: with no movement wanted */
     hold(o, still) {
       const f = o && fleet.find((v) => v.r.n === o.r.n);
       if (led && led.f !== f) Object.assign(led.f, { v: 0, dwell: 0.6 });
-      led = f ? { f, d: o.d } : null;
+      led = f ? { f, d: o.d, waits: !o.way } : null;
       if (!f) return;
       if (o.way) f.dir = o.way;
       if (still || Math.abs(f.d - o.d) > 25) Object.assign(f, { d: o.d, lane: f.dir });
