@@ -85,6 +85,10 @@ const PATTERNS = [
   /\bWorth \$\{/,
 ];
 
+// The one exception: the owner's own wording for the line under a visit stamp, which names no amount to format (a tree
+// may pay more than one; the check card says how many). Only this exact sentence is let through.
+const OWNER_SENTENCE = /Verify this to earn a (?:coin|\$\{POINTS_CURRENCY\.singular\})\./g;
+
 function sourceFiles() {
   const out = [];
   const walk = (dir, exts) => {
@@ -107,7 +111,8 @@ test("no source spells an earn amount in words outside the shared helper and the
     const lines = fs.readFileSync(path.join(root, file), "utf8").split("\n");
     lines.forEach((line) => {
       if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-      if (PATTERNS.some((re) => re.test(line))) { found[file] = (found[file] || 0) + 1; if (process.env.EARN_DEBUG) console.log(file, line.trim().slice(0, 120)); }
+      const checked = line.replace(OWNER_SENTENCE, "");
+      if (PATTERNS.some((re) => re.test(checked))) { found[file] = (found[file] || 0) + 1; if (process.env.EARN_DEBUG) console.log(file, line.trim().slice(0, 120)); }
     });
   }
   for (const [file, count] of Object.entries(found)) {

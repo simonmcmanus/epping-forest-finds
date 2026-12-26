@@ -138,7 +138,8 @@ function pointsCurrencyFlightIconHtml(className = "", size = 28, glintStyle = ""
 }
 
 // --- Coins you can earn: the one format everywhere ---------------------------------------------------------------------
-// An amount a person can EARN is always the coin icon followed by "+N" ([coin] +3), never words. The words ("earn 3
+// An amount a person can EARN is always the coin icon followed by "+N" ([coin] +3), never words (the one exception is the
+// owner-worded line under a visit stamp, communityVisitEarnHtml). The words ("earn 3
 // coins", "earn up to 3 coins") live only in the accessible name and in plain-text places (a title, a notification).
 // Totals already earned are a separate thing and keep their own displays.
 const POINTS_EARN_SIZES = { sm: 14, md: 16, lg: 20 };

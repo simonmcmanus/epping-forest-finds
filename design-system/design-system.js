@@ -461,7 +461,7 @@
       html: `${sizes}${counts}${upTo}${sentence}`,
       classes: [".points-earn", ".points-earn--sm", ".points-earn--md", ".points-earn--lg", ".points-earn-coin"],
       source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
-      note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
+      note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. The one exception is the line under a visit stamp, \"Verify this to earn a coin.\", worded by the owner with no figure. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
     });
   }
 
