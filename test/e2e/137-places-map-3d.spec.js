@@ -5700,3 +5700,78 @@ test.describe("A reader among the pins of a raised town", () => {
     await expect.poll(seen).toEqual({ word: 0, round: 255 });
   });
 });
+
+test.describe("The sheet of /places/ as the app takes over the page that was served", () => {
+  test.skip(({ isMobile }) => !isMobile, "only a phone's sheet is put down; a desktop's panel is always open");
+
+  // The served page with the app's scripts held back: what a reader has in front of them on a slow signal.
+  async function served(page, { motion = true, touched = false } = {}) {
+    let arrive;
+    const held = new Promise((done) => { arrive = done; });
+    await page.route(/\/js\/shared\.js/, async (route) => { await held; await route.continue(); });
+    await page.route(ENGINE, () => {});
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    if (motion) await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => { window.__placesMap3dForce = true; });
+    // Every look that the test takes at the page counts as a touch to the browser, so only a test that means one is let see it.
+    if (!touched) await page.addInitScript(() => Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } }));
+    await page.goto("/places/", { waitUntil: "commit" });
+    await expect(page.locator("#inspectorBody .towns-index")).toBeVisible();
+    // Where the sheet's top is in every frame from here on.
+    await page.evaluate(() => {
+      window.__tops = [];
+      const each = () => { window.__tops.push(Math.round(document.getElementById("inspector").getBoundingClientRect().top)); requestAnimationFrame(each); };
+      each();
+    });
+    const take = async () => {
+      arrive();
+      await page.waitForFunction(() => typeof routerBooting !== "undefined" && routerBooting === false && state.dataLoaded);
+      await waitForUiToSettle(page);
+      return page.evaluate(() => window.__tops);
+    };
+    return { take };
+  }
+  const list = (page) => page.evaluate(() => {
+    const scroller = document.querySelector("#inspector .inspector-scroll");
+    return { down: document.getElementById("inspector").classList.contains("minimized"), scrolled: Math.round(scroller.scrollTop), top: Math.round(document.getElementById("inspector").getBoundingClientRect().top) };
+  });
+  // Heights on the way: neither where it began nor where it ended.
+  const between = (tops) => new Set(tops.filter((top) => top > tops[0] + 4 && top < tops.at(-1) - 4)).size;
+
+  test("a list that the reader has scrolled stays where it was", async ({ page }) => {
+    const { take } = await served(page);
+    await page.evaluate(() => { document.querySelector("#inspector .inspector-scroll").scrollTop = 120; });
+    const before = await list(page);
+    expect(before.scrolled).toBeGreaterThan(50);
+    await take();
+    expect(await list(page)).toEqual(before);
+    // It is theirs to put down.
+    await page.locator("#inspectorDragHandle").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#inspector")).toBeVisible();
+  });
+
+  test("a list that the reader has tapped stays up", async ({ page }) => {
+    const { take } = await served(page, { touched: true });
+    await page.locator("#townsIndexHeading").click();
+    await take();
+    expect((await list(page)).down).toBe(false);
+  });
+
+  test("left alone it goes down to its line in one glide", async ({ page }) => {
+    const { take } = await served(page);
+    const tops = await take();
+    expect((await list(page)).down).toBe(true);
+    expect(between(tops), tops.join()).toBeGreaterThan(2);
+    // Never back up on the way.
+    expect(tops.every((top, i) => !i || top >= tops[i - 1] - 1), tops.join()).toBe(true);
+  });
+
+  test("with reduced motion it is down at once", async ({ page }) => {
+    const { take } = await served(page, { motion: false });
+    const tops = await take();
+    expect((await list(page)).down).toBe(true);
+    expect(between(tops), tops.join()).toBe(0);
+  });
+});
