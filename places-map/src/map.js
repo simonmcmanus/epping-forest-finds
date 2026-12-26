@@ -354,6 +354,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     t.wood = t.wood.filter((q) => q.flat || !main.some((v) => over(q, v)));
     standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight });
     windy.push(t.uniforms[0].time);
+    /* a building with bushes waits for their one picture (`wanted`), so that none of them comes after it */
+    if (t.marks.some((m) => m.bushes)) art.load(['bushes']).then(changed, changed);
     t.changing = true;
   }
   async function rooted(t) {
@@ -1122,6 +1124,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     V.y += 1 - a;
     V.normalize();
     return pr(q[0] + V.x * H, y + V.y * H, q[1] + V.z * H, c);
+  }
+  /* where the middle of each of a building's bushes is on the screen (cutouts.js), for tests */
+  function bushSpots(m) {
+    if (!m.bushes?.visible || !m.mesh.visible) return [];
+    const { off, at } = m.bushes.geometry.attributes;
+    const size = m.mesh.material.uniforms.pop.value;
+    const [c, s] = m.mesh.material.uniforms.heading.value.toArray();
+    V.setFromMatrixColumn(cam.matrixWorld, 0);
+    const r = [V.x * c + V.z * s, V.z * c - V.x * s];
+    return Array.from({ length: at.count }, (_, i) =>
+      crown([m.q[0] + r[0] * off.getX(i) * size, m.q[1] + r[1] * off.getX(i) * size], dive.clear ? 0 : heightOf(m.town), (off.getY(i) + at.getW(i) * 0.3) * size));
   }
   /* the ground, or the top of the land that is raised, under a point of the screen as `v` sees it */
   const ground0 = () => (up ? S.lift : hover ? heightOf(townBy(hover)) : 0);
@@ -1976,7 +1989,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* how big a building is to be */
   function wanted(m, small) {
-    if (!art.ready(m.id)) return 0;
+    if (!art.ready(m.id) || (m.bushes && !art.settled('bushes'))) return 0;
     const mine = up === m.town;
     if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? TOWN_POP : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
@@ -1991,7 +2004,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* one of them in the opening, with a few leaves off the trees it comes up through. One whose picture is late waits for that */
   function hop(m) {
-    if (!art.ready(m.id)) m.born = Math.max(m.born, growth.t);
+    if (!art.ready(m.id) || (m.bushes && !art.settled('bushes'))) m.born = Math.max(m.born, growth.t);
     const age = growth.t - m.born;
     if (age > 0 && !m.pop) kit.label.burst(m, now, OPENING.leaves, heightOf(m.town));
     m.pop = MARK.at(age);
@@ -2060,6 +2073,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       inView(m.mesh, m.q[0], (m.H * m.size * m.pop) / 2, m.q[1], (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
       /* over the app's map they are placed by its camera */
       if (dive.on) m.mesh.frustumCulled = false;
+      if (m.bushes) {
+        const { at } = m.bushes.geometry.attributes;
+        for (let i = 0; i < at.count; i++) at.setXYZ(i, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1]);
+        at.needsUpdate = true;
+        m.bushes.frustumCulled = m.mesh.frustumCulled;
+        /* without their picture, which is not asked for again, it stands bare */
+        m.bushes.visible = art.ready('bushes');
+      }
       m.mesh.position.y = Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
@@ -2403,10 +2424,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* never less than a finger needs once a tap is for the building */
       const least = room && (on || up || close()) ? (phone() ? 44 : 32) : 0;
       const hh = Math.max(raw, least);
-      const ww = Math.max((hh * m.W) / m.H, least * 0.9);
+      /* a tap on a bush at its corner is a tap on it */
+      const wide = m.bushes ? 1.12 : 1;
+      const ww = Math.max((hh * m.W * wide) / m.H, least * 0.9);
       if (!onto(m, x, y, a, ww, hh)) continue;
       /* on a raised town the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
-      if (!on && onto(m, x, y, a, (raw * m.W) / m.H, raw)) return m;
+      if (!on && onto(m, x, y, a, (raw * m.W * wide) / m.H, raw)) return m;
       const d = Math.hypot(x - a[0], y - a[1] + raw / 2);
       if (d < near) {
         near = d;
@@ -3166,6 +3189,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         top: crown(m.q, dive.clear ? 0 : heightOf(m.town), m.H * m.size * m.pop),
         true: m.p,
         pop: m.pop,
+        bushes: bushSpots(m),
         seen: !!m.mesh?.visible && groups[m.town.i].visible,
       })),
     /* how things are, for tests */

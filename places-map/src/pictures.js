@@ -51,6 +51,7 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
       image.close?.();
       p.ready = true;
     })().catch((error) => {
+      p.failed = true;
       p.asked = null;
       throw error;
     });
@@ -94,6 +95,8 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
     },
     texture: (id) => get(id).texture,
     ready: (id) => !!held.get(id)?.ready,
+    /* there, or it did not come */
+    settled: (id) => !!(held.get(id)?.ready || held.get(id)?.failed),
     load: (ids) => Promise.all(ids.map(load)),
     /* these one after another, a few on their way at any time, so that the first come first */
     queue(ids, at = AT_ONCE) {

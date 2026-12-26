@@ -1627,3 +1627,30 @@ test("what a tap on a town and on its trees asks for is worked out ahead, a litt
   app.run("placesMapSync()");
   assert.deepEqual(all(), [...places, "trees of loughton", ...Array.from({ length: 30 }, (_, i) => `tree ${i}`)]);
 });
+
+/* ---------- the bushes at the foot of the painted buildings (places-map/src/bushes.js) ---------- */
+test("some painted buildings stand in bushes, always the same ones, low and clear of the door", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ bushesOf }, { MARKS }] = await Promise.all([engine("bushes.js"), engine("monuments.js")]);
+  const painted = require("../places-map/data/bushes.json");
+  const all = MARKS.map((m) => ({ m, list: bushesOf(m) }));
+  assert.deepEqual(all.map(({ list }) => list), MARKS.map((m) => bushesOf(m)), "a building has other bushes the next time");
+  const buildings = all.filter(({ m }) => !["station", "statue", "obelisk"].includes(m.k) && m.id !== "walthamstow-town-hall");
+  const grown = buildings.filter(({ list }) => list.length);
+  assert.ok(grown.length >= buildings.length / 2 && grown.length < buildings.length, `${grown.length} of ${buildings.length} have bushes`);
+  assert.ok(new Set(grown.map(({ list }) => list.map((b) => `${b.kind}${Math.sign(b.x)}`).join())).size > 4, "they are all alike");
+  for (const { m, list } of all) {
+    if (m.k === "station") assert.equal(list.length, 0, "bushes on the platform side");
+    if (["statue", "obelisk"].includes(m.k)) assert.ok(list.length <= 1 && list.every((b) => b.h <= 0.1), m.id);
+    for (const b of list) {
+      const [, , , , doorFrom, doorTo, shape] = painted[m.id];
+      assert.ok(b.h <= 0.2 && b.h > 0.05, `${m.id}: a bush ${b.h} of its height`);
+      assert.ok(b.y >= 0 && b.y < 0.14, `${m.id}: a bush not at its foot`);
+      assert.ok(Math.abs(b.x) <= 0.55, `${m.id}: a bush away from it`);
+      /* as wide as it is painted, in parts of the building's width */
+      const half = (b.h * [1.074, 1.984, 0.911][b.kind]) / shape / 2;
+      if (!b.back && !["statue", "obelisk"].includes(m.k)) assert.ok(b.x + 0.5 + half <= doorFrom + 0.001 || b.x + 0.5 - half >= doorTo - 0.001, `${m.id}: a bush before the door`);
+      if (b.kind === 2) assert.ok(b.back, `${m.id}: the tall bush stands behind`);
+    }
+  }
+});

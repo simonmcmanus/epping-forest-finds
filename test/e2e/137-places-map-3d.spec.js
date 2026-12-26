@@ -738,7 +738,7 @@ test.describe("The 3D Places map, real engine", () => {
         // The forest is not made behind it: only this town's own pictures were asked for.
         expect(await page.evaluate(() => placesMap3d.map.has("forest"))).toBe(false);
         const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id));
-        expect([...pictures].sort()).toEqual(["cows", "trees", ...own].sort());
+        expect([...pictures].sort()).toEqual(["bushes", "cows", "trees", ...own].sort());
         return;
       }
       // Until something changes: it is seen from nearer.
@@ -6777,5 +6777,39 @@ test.describe("The Explore tab with the 3D map", () => {
     await expect(explore(page)).toHaveAttribute("href", "/nearby");
     await explore(page).click();
     await expect(page).toHaveURL(/\/nearby$/);
+  });
+});
+
+// Some of the painted buildings have a few low bushes at their feet (places-map/src/bushes.js).
+test.describe("The 3D Places map's bushes", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const hall = (page) => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+  // Where each bush is, against its building: across and up, in parts of how tall the building stands.
+  const placed = ({ at, top, bushes }) => bushes.map(([x, y]) => [(x - at[0]) / (at[1] - top[1]), (at[1] - y) / (at[1] - top[1])]);
+
+  test("a building stands in low bushes, which keep their places as it is come nearer to", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    const before = await hall(page);
+    expect(before.bushes.length).toBeGreaterThan(0);
+    for (const [across, up] of placed(before)) {
+      expect(Math.abs(across)).toBeLessThan(0.5);
+      expect(up).toBeGreaterThan(0);
+      expect(up).toBeLessThan(0.2);
+    }
+    await comeIn(page, before.at, 2);
+    await expect.poll(() => hall(page).then((now) => now.at[1] - now.top[1])).toBeGreaterThan((before.at[1] - before.top[1]) * 1.15);
+    await settled(page, "/places/loughton/");
+    const after = await hall(page);
+    placed(after).forEach(([across, up], i) => {
+      expect(across).toBeCloseTo(placed(before)[i][0], 1);
+      expect(up).toBeCloseTo(placed(before)[i][1], 1);
+    });
+  });
+
+  test("a tap on a bush opens the building it stands by", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    const { bushes: [[x, y]] } = await hall(page);
+    await page.mouse.click(x, y);
+    await expect(page).toHaveURL(/lopping-hall/);
   });
 });
