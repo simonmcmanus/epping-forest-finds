@@ -39,9 +39,8 @@
   const RAISE = { at: 300, ms: 300 };
   /* how long the page that a reader goes to may take to come before they have this one again */
   const STAY_MS = 6000;
-  /* how long the page takes from one stage to the next, and the words of a card from one of its tabs to another */
+  /* how long the page takes from one stage to the next */
   const GLIDE_MS = 1100;
-  const SLIDE_MS = 350;
   /* how long the camera is on its way to a stop, and how much of that way it leans over while the page is still being
      scrolled there */
   const FLY_MS = 1500;
@@ -220,6 +219,8 @@
   let late = 0;
   let off = false;
   let placed = false;
+  /* a card taller than the screen whose foot the reader has come to */
+  let read = null;
   let whole = false;
   let fingers = 0;
   /* the beat whose card the pointer is moving over, and how long after that it still counts */
@@ -244,6 +245,8 @@
   const KNOBS = {
     stop: ["Pause", "M9.5 8v8M14.5 8v8"],
     go: ["Play", "M9.5 7.5v9l7-4.5z"],
+    freeze: ["Pause movement", "M9.5 8v8M14.5 8v8"],
+    move: ["Play movement", "M9.5 7.5v9l7-4.5z"],
     back: ["Previous stop", "M13.5 7.5 9 12l4.5 4.5"],
     on: ["Next stop", "M10.5 7.5 15 12l-4.5 4.5"],
     before: ["Previous walk", "M13.5 7.5 9 12l4.5 4.5"],
@@ -443,7 +446,8 @@
     if (live && !rests(walkBeat)) rest(walkBeat);
     if (!lists[walkBeat.on]) along(badges[walkBeat.on]);
   });
-  $(".lead", walkStep).append(" ", swap);
+  /* a wide space, which a line that ends there does not take along to the next */
+  $(".lead", walkStep).append("\u2003", swap);
   rowIn(false);
   turnTo(walkBeat, 0);
 
@@ -497,12 +501,16 @@
     }
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
     story.classList.toggle("no-cue", foot.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
+    /* what the opening's one button keeps clear of: the header's link, and that row */
+    const px = { "--link-foot": ledger.getBoundingClientRect().bottom + scrollY, "--row-top": foot.offsetTop, "--row-end": foot.offsetLeft + foot.offsetWidth };
+    for (const [name, value] of Object.entries(px)) story.style.setProperty(name, `${Math.ceil(value)}px`);
   }
   const wordsEnd = () => Math.ceil(hero.getBoundingClientRect().bottom - story.getBoundingClientRect().top);
   /* what the cue and the banner take of the opening's foot */
   const footed = () => (story.classList.contains("no-cue") ? 16 : steps[0].offsetHeight - foot.offsetTop + 2) + asked;
   const resettle = () => {
     settle();
+    reaim();
     stand();
     if (live) wake();
   };
@@ -577,6 +585,7 @@
     const share = [(x1 - x0) / wide, (y1 - y0) / (2 * high - 16), ((x0 + x1) / 2 - left - 8) / wide - 0.5];
     return { mix: [{ share }, 0, { left, top: mid - high, right, bottom: stage.height - mid - high }], names: step ? 0 : named(0), still: true };
   }
+  const label = $(".next-stop strong");
   function steer() {
     if (!api) return;
     const here = view(step, done);
@@ -608,7 +617,6 @@
     if (live && key === looked) return;
     looked = key;
     const station = api.look(look);
-    const label = $(".next-stop strong");
     if (station && now() === STOPS.train && label.textContent !== station) {
       label.textContent = station;
       $$(".rail-line li").forEach((li) => li.classList.toggle("soon", li.dataset.station === station));
@@ -761,6 +769,7 @@
 
   /* ---------- the tagged tree: its number is typed in, then its record fills in, and the coin is paid ---------- */
   const tagCard = $(".stop-card", stopOf("tag"));
+  const check = $(".check", tagCard);
   /* what is printed, however much of the number is typed in by then */
   const printed = put("span", TAG);
   printed.className = "printed";
@@ -796,9 +805,8 @@
   let won = false;
   let show = 0;
   function paid(yes) {
-    const row = $(".check", tagCard);
-    row.classList.toggle("won", yes);
-    $(".said", row).textContent = yes ? "It’s there. 1 coin for you" : "Check it’s there, win a coin";
+    check.classList.toggle("won", yes);
+    $(".said", check).textContent = yes ? "It’s there. 1 coin for you" : "Check it’s there, win a coin";
   }
   /* a coin in the air is gone, as when the reader has left the tree or gone on to the map, and is in the card as they come back */
   function hush() {
@@ -872,10 +880,11 @@
   function rests(beat) {
     return calm.matches || stopped || beat.picked;
   }
-  /* What the reader picks holds the journey. The button says what it would do now */
+  /* What the reader picks holds the journey. The button says what it would do now: in the opening there is no journey yet, only what moves in the forest */
   function signal() {
     if (!pilot) return;
-    mark(pilot.halt, stopped || beats[step]?.picked ? "go" : "stop");
+    const [go, stop] = step > 0 ? ["go", "stop"] : ["move", "freeze"];
+    mark(pilot.halt, stopped || beats[step]?.picked ? go : stop);
     pilot.on.setAttribute("aria-disabled", String(step === beats.length - 1));
   }
   function letOn(beat) {
@@ -893,8 +902,21 @@
   function halt() {
     const beat = beats[step];
     off = true;
+    /* what is picked in the filters is put away */
+    if ((beat.picked || stopped) && now().free && (over || lit)) {
+      over = lit = null;
+      api.point(null);
+      words();
+      signs();
+    }
     if (beat.picked && !stopped) return letOn(beat);
     stopped = !stopped;
+    /* The page was going on by itself: before half of the way it goes back to the card that was being read, and after that it comes to the next and
+       stays there */
+    if (stopped && bound?.auto && performance.now() - setOut < GLIDE_MS / 2) {
+      goTo(bound.i - 1, null, true);
+      if (bound) bound.back = true;
+    }
     beat.picked = false;
     if (now() === STOPS.tag) blank = true;
     signal();
@@ -913,25 +935,34 @@
     caption();
     settle();
     if (tall()) scrollBy({ top: beat.card.getBoundingClientRect().top - top, behavior: "instant" });
+    reaim();
   }
   /* what a beat's tabs change: the words of a stop, or of a walk */
   function face(beat) {
     return beat === walkBeat ? $(".walk-way.here", walkStep) : beat.stops[beat.on];
   }
-  /* the words go out sideways and the next come in after them, the way that the reader is going, and the card stands still */
+  /* The words go out sideways and the next come in after them, the way that the reader is going, and the card stands still. So does the picture on its
+     edge, which fades: it would come down over the tabs with a stop that is moved as a whole */
   function slide(from, to, by) {
     if (!from || from === to || calm.matches) return;
-    for (const el of [from, to]) el.getAnimations().forEach((a) => { if (a.id === "slide") a.cancel(); });
-    const at = (k) => ({ transform: `translateX(${k * 104}%)`, opacity: 1 });
-    const how = { id: "slide", duration: SLIDE_MS, easing: "cubic-bezier(.45, 0, .2, 1)" };
-    from.animate([at(0), at(-by)], how);
-    to.animate([at(by), at(0)], how);
+    for (const el of [from, to]) el.getAnimations({ subtree: true }).forEach((a) => { if (a.id === "slide") a.cancel(); });
+    const styles = getComputedStyle(html);
+    const how = { id: "slide", duration: parseFloat(styles.getPropertyValue("--motion-slow")), easing: styles.getPropertyValue("--ease-in-out").trim() };
+    const far = from.offsetWidth * 1.04;
+    const move = (el, ...way) => {
+      el.animate({ opacity: [1, 1] }, how);
+      const card = $(".stop-card", el);
+      for (const part of card ? card.children : [el]) if (!part.matches(".stand")) part.animate({ transform: way.map((k) => `translateX(${k * far}px)`) }, how);
+    };
+    move(from, 0, -by);
+    move(to, by, 0);
   }
   /* gives stop or walk `n` of a beat its turn. A walk that the reader has picked keeps it until they go to another beat */
   function turnTo(beat, n, picked = false, from = beat === beats[step] && view(step, done)) {
     const [was, last] = [face(beat), beat.on];
     beat.on = n;
     beat.picked = picked;
+    if (n !== last && beat !== walkBeat) read = null;
     braked = false;
     aboard = !!(n && from && from.mix[0].mark);
     beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
@@ -996,14 +1027,15 @@
     });
     const down = at > step;
     step = at;
+    read = null;
     off ||= grown && !first;
     hush();
     story.classList.toggle("is-away", at > 0);
-    /* in the opening the buttons are gone, and the keyboard is on the way down again */
-    if (!at && pilot?.contains(document.activeElement)) focusOn(cue);
+    /* in the opening the buttons for the stops are gone, and the keyboard is on the way down again, or at the title where there is no room for that */
+    if (!at && pilot?.contains(document.activeElement) && document.activeElement !== pilot.halt) focusOn(story.classList.contains("no-cue") ? titleOf(steps[0]) : cue);
     /* a card that is scrolled down to begins with its first, and one that is scrolled up to with its last */
     const beat = beats[at];
-    if (!first && !bound && (shares(beat) || (down && beat === walkBeat)) && !$(":focus-visible", beat.card)) turnTo(beat, down ? 0 : beat.stops.length - 1, false, null);
+    if (!first && !bound && (shares(beat) || (down && beat === walkBeat)) && !keyed(beat)) turnTo(beat, down ? 0 : beat.stops.length - 1, false, null);
     signal();
     /* The train is at Woodford for whoever comes from above, and at Loughton for whoever comes from below. Who comes to the other of its screens is
        taken there by it. A tall card stays as it is: turning it would take away the button that the keyboard has just scrolled to */
@@ -1020,8 +1052,12 @@
   /* something has changed: the page has moved, or what is asked of it */
   let stirred = false;
   const again = () => { frame ||= requestAnimationFrame(tick); };
+  /* the lines that show the time move evenly over this long (story.css), so where only they change they need no more than this */
+  const LOOKS_MS = 100;
+  let resting = 0;
   function wake() {
     stirred = true;
+    clearTimeout(resting);
     again();
   }
   /* the camera stands and only the time of a turn runs. The page is not measured then, nor the camera asked where it is to be */
@@ -1036,18 +1072,21 @@
     }
     const stood = !stirred && stands();
     stirred = false;
-    if (live && grown && play(ms)) {
+    const on = live && grown && play(ms);
+    const only = stood && stands() && !stirred;
+    if (on) {
       last = time;
-      again();
+      if (only) resting = setTimeout(again, LOOKS_MS);
+      else again();
     }
-    if (stood && stands() && !stirred) return;
+    if (only) return;
     caption();
     steer();
   }
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
   const lengths = new Map();
   function time(s, el) {
-    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
+    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .longhorns + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
   /* what the map does in its own time has been done, or has been waited for long enough */
@@ -1055,13 +1094,23 @@
     /* a phone that draws slowly takes longer over a walk, and more so over a long one */
     if (late > Math.max(4000, beats[step] === walkBeat ? s.ms / 2 : 0)) return true;
     if (beats[step] === walkBeat || strolling()) return whole || walks?.[drawn]?.shown === false;
-    return done === 1 && (s === STOPS.tag ? $(".check", tagCard).matches(".won") : s !== STOPS.loughton || !handed);
+    return done === 1 && (s === STOPS.tag ? won && check.matches(".won") : s !== STOPS.loughton || !handed);
+  }
+  /* the keyboard is at something on this card. A heading is where the page itself has put it, and holds nothing */
+  function keyed({ card }) {
+    const at = document.activeElement;
+    return card.contains(at) && at.matches(":focus-visible:not(h1, h2)");
   }
   /* the reader is at this card, or at something that lies over the page */
-  const attends = (beat) => beat === held || !!$(":focus-visible", beat.card) || !!document.querySelector("dialog[open], #cookieConsentBanner :focus-visible") || (mouse.matches && !!document.querySelector("#cookieConsentBanner:hover"));
+  const dialogs = document.getElementsByTagName("dialog");
+  function attends(beat) {
+    if (beat === held || keyed(beat) || [...dialogs].some((d) => d.open)) return true;
+    const banner = document.getElementById("cookieConsentBanner");
+    return !!banner && ((banner.contains(document.activeElement) && document.activeElement.matches(":focus-visible")) || (mouse.matches && banner.matches(":hover")));
+  }
   const holds = (beat) => !off || !step || step === beats.length - 1 || !!bound || !placed || fingers > 0 || document.hidden || visualViewport?.scale > 1.01 || !!(over && now().free) || rests(beat) || attends(beat);
-  /* The page stands: whether that is where the card is whole in view, or as far down as a taller one is to be read from. It is asked once
-     the page has stood for a moment */
+  /* The page stands: whether the card is whole in view, or has been read to its foot where it is taller than the screen. It is asked once the page has
+     stood for a moment */
   let standing = 0;
   function stand() {
     placed = false;
@@ -1070,11 +1119,17 @@
       if (step < 0) return;
       const { top, bottom, height } = beats[step].card.getBoundingClientRect();
       const end = innerHeight - asked;
-      placed = height + 16 > end ? Math.abs(scrollY - placeOf(stages[stageOn()])) <= 2 : top >= -1 && bottom <= end + 1;
+      const foot = bottom <= end + 1;
+      if (foot) read = beats[step];
+      placed = height + 16 > end ? read === beats[step] : top >= -1 && foot;
       wake();
     }, 400);
   }
+  /* what goes by itself is not announced, but that it does so is, once, with the way to stop it */
+  let warned = false;
   function onward() {
+    if (!warned) say("This page moves on by itself. Use the Pause button to stop it.");
+    warned = true;
     if (beats[step] === walkBeat && walkBeat.on < lists.length - 1) turnTo(walkBeat, walkBeat.on + 1);
     else goTo(stageOn() + 1, null, true);
   }
@@ -1137,7 +1192,7 @@
       row.append(...beat.tabs);
       beat.card.prepend(row);
     }
-    /* one set of buttons for the whole journey, always in the same place. The line round the one in the middle fills with the time until the next stop */
+    /* one set of buttons for the whole journey, always in the same place, of which the opening has the one in the middle (story.css). The line round the one in the middle fills with the time until the next stop */
     pilot = document.createElement("div");
     pilot.className = "pilot";
     pilot.setAttribute("role", "group");
@@ -1147,13 +1202,14 @@
     pilot.on = knob("on", () => byStage(1));
     pilot.append(knob("back", () => byStage(-1)), pilot.halt, pilot.on);
     story.prepend(pilot);
-    /* and the opening has one that sets it going */
+    /* and the opening has one more, that sets the journey going */
     const go = document.createElement("button");
     go.type = "button";
     go.className = "play";
     go.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>Play';
     go.addEventListener("click", () => {
       stopped = false;
+      signal();
       goTo(1);
     });
     foot = document.createElement("div");
@@ -1358,6 +1414,10 @@
     $$(".town-alone", back).forEach((el) => el.remove());
     story.classList.remove("is-leaving");
     looked = "";
+    /* the journey waits until the reader does something, as on a page that is loaded anew */
+    bound = null;
+    off = false;
+    spent = 0;
     if (live) wake();
   }
   story.addEventListener("click", (event) => {
@@ -1428,8 +1488,15 @@
     };
     requestAnimationFrame(go);
   }
+  /* a phone that is turned, a window or a card that changes: the page is on its way to where the stage is now */
+  function reaim() {
+    const top = bound && placeOf(stages[bound.i]);
+    if (!bound || Math.abs(top - bound.top) <= 1) return;
+    bound = { ...bound, top };
+    glide(bound, scrollY, performance.now());
+  }
   /* The buttons go by stage, as the arrow keys do. One that is pressed as the page has just set out by itself means where it is going */
-  const towards = () => (bound ? bound.i - Number(bound.auto && performance.now() - setOut < GLIDE_MS / 2) : stageOn());
+  const towards = () => (bound ? bound.i - Number(bound.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2) : stageOn());
   function byStage(by) {
     if (!bound) reach();
     const to = towards() + by;
@@ -1438,6 +1505,8 @@
   /* What is pressed on a card that is still coming up is for its own stop, and not for the map of the one before: the page goes there, and `then` it counts */
   const goFirst = (beat, then) => goTo(stages.findIndex((stage) => stage.beat === beat && stage.n === beat.on), then);
   const titleOf = (el) => $("h1, h2", el);
+  /* a heading as a screen reader has it */
+  const spoken = (el) => [...el.childNodes].filter((n) => n.nodeName !== "BR" && n.getAttribute?.("aria-hidden") !== "true").map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
   function focusOn(el) {
     if (el.tabIndex < 0) el.tabIndex = -1;
     el.focus({ preventScroll: true });
@@ -1458,7 +1527,7 @@
     if (beat.stops.length > 1 && beat.on !== n) turnTo(beat, n);
     if (!bound.auto) {
       carry(el, bound.from);
-      if (bound.told !== el) say(titleOf(el).innerText.replace(/\s+/g, " "));
+      if (bound.told !== el) say(spoken(titleOf(el)));
     }
     const { then } = bound;
     bound = null;
@@ -1502,6 +1571,11 @@
     event.preventDefault();
     if (next.on) scrollOn(scrollY + next.on);
     else goTo(next.to);
+  });
+  /* the heading that has the focus may be of a stop that the journey has left meanwhile: Tab goes on from the one that is on */
+  addEventListener("keydown", ({ key }) => {
+    const at = document.activeElement;
+    if (key === "Tab" && live && at.matches("h1, h2") && stages.some(({ el }) => titleOf(el) === at)) focusOn(titleOf(stages[stageOn()].el));
   });
   /* the cue goes to the first stage too. Without the forest's room it is the plain link that it looks like */
   cue.addEventListener("click", (event) => {
@@ -1704,7 +1778,7 @@
     if ("ResizeObserver" in window) {
       const cards = new ResizeObserver(resettle);
       beats.forEach(({ card }) => cards.observe(card));
-      new ResizeObserver(() => { settle(); refit(); }).observe(back);
+      new ResizeObserver(() => { settle(); reaim(); refit(); }).observe(back);
     }
     dark.addEventListener?.("change", refit);
     /* as soon as the page is there to be seen */
