@@ -106,7 +106,7 @@ async function strolling(t, screen, late = false) {
   const settled = (id) => (rest[id] ||= { on(x, y) { there.aim(seen(look(id))); return there.pr(x, 0.03, y); }, room: clear });
   const strolls = walks({ W, scene, base: "/", night: { value: 0 }, changed() {}, cam, size, phone, settled, reached: (...a) => told.push(a), comes: (...a) => ways.push(a) });
   const view = stops({
-    W, size, phone, cam, fit, tilt: () => 0.9, insets: () => insets, within: (_, work) => work(), walk: strolls.route, arrived: () => 1,
+    W, size, phone, cam, fit, tilt: () => 0.9, insets: () => insets, within: (_, work) => work(), walk: strolls.route, way: strolls.way, lead: strolls.lead, arrived: () => 1,
     everything: () => W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])),
   });
   const list = handed();
@@ -413,6 +413,63 @@ test("the pin that the line has come to is clearly larger than the others for as
     const peaks = newest.filter((v, i) => i && v > 1.45 && v > newest[i - 1] && v >= (newest[i + 1] ?? 0));
     assert.equal(peaks.length, 2, `it pulses ${peaks.length} times`);
     assert.ok(newest.at(-1) > 1.25, `it is only ${newest.at(-1)} as large as the others`);
+  }
+});
+
+test("the app's dashed way comes from the station to where a walk sets out, with both in view, and then the camera goes to the walk while its own line sets out", async (t) => {
+  const { xy } = await engine("util.js");
+  const homes = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8"));
+  for (const screen of [SCREENS[0], SCREENS[4], SCREENS[6]]) {
+    const { list, told, take, strolls, stroll, after, drawn, go, seen, look, pr, clear } = await strolling(t, screen, true);
+    const ids = [...FEATURED, "save-the-forest"];
+    const at = ids.map((id) => list.findIndex(({ name }) => name === real.find((walk) => walk.id === id).title));
+    const plain = at.map((i) => ({ ...list[i] }));
+    take();
+    const alone = at.map((i) => stroll(i, { reads: true }));
+    at.forEach((i, n) => { list[i] = Object.assign(plain[n], { way: homes.find(({ id }) => id === ids[n]).way }); });
+    take();
+    const dashes = () => strolls.objects().filter((o) => o.name === "way" && o.visible && o.geometry.attributes.position.count > 10);
+    for (const [n, i] of at.entries()) {
+      const what = `${ids[n]} at ${screen.slice(0, 2)}`;
+      const { way } = list[i];
+      stroll(-1);
+      after(1);
+      told.length = 0;
+      const secs = stroll(i, { reads: true });
+      if (!way) {
+        assert.equal(secs, alone[n], `${what} sets out from a station, and at once`);
+        after(1.5);
+        assert.equal(dashes().length, 0, what);
+        continue;
+      }
+      assert.ok(secs - alone[n] > 1.5 && secs - alone[n] <= 2.5, `${what}: it takes ${secs - alone[n]} seconds more`);
+      const from = seen(look(i));
+      go(i);
+      const [station, start] = [way.line[0], way.line.at(-1)].map((p) => pr(xy(...p)[0], 0, xy(...p)[1]));
+      for (const p of [station, start]) assert.ok(p[0] > clear[0] && p[0] < clear[2] && p[1] > clear[1] && p[1] < clear[3], `${what}: ${p} is out of the picture ${clear}`);
+      after(2);
+      const { head } = dashes()[0].material.uniforms;
+      const half = head.value;
+      assert.ok(half > 0, what);
+      assert.deepEqual(drawn().marks.filter(([, , , pin]) => pin), [], `${what}: no stop is come to yet`);
+      after(1);
+      const long = head.value;
+      assert.ok(long > half, what);
+      after(3);
+      assert.equal(head.value, long, `${what}: the way is all there as the walk sets out`);
+      assert.equal(told.at(-1)[1], 0, `${what}: the first stop is come to`);
+      assert.equal(dashes().length, 2, `${what}: and the way stays on the map`);
+      const to = seen(look(i));
+      assert.ok(Math.hypot(to.x - from.x, to.z - from.z) > 0.5, `${what}: the camera goes from the way to the walk`);
+      after(30);
+      assert.equal(dashes().length, 2, what);
+      stroll(-1);
+      after(1);
+      assert.equal(dashes().length, 0, `${what}: nothing of it is left`);
+      stroll(i, { reads: true });
+      after(0.05, true);
+      assert.deepEqual([dashes().length, head.value, strolls.lead(i)], [2, long, 1], `${what}: with no movement wanted it is there at once, and the camera at the walk`);
+    }
   }
 });
 

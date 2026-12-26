@@ -596,6 +596,17 @@ the app's movement, drawn in the homepage's own CSS (`.walk-stamp`) in the ink o
 says what it is: “Your visit is stamped.” Where a round comes back to its first stop the stamp has 2, as in the app. A tree's box has its coin and no stamp. It adds no time to the walk and
 no height to the card. The list of all the stops at once (reduced motion, or a walk that is come to with the movement stopped) has no stamps.
 
+**The way to a walk.** A walk that does not set out from a station itself is first walked to with the app. “You” stands at Loughton
+station, and the app's own dashes, as on the way to the cows, come from there along real streets and paths to where the walk begins, in about two seconds.
+Only then does the walk's own line set out, 2.3 s later than without a way. The camera has all of that way in the picture first, and goes on to the
+walk while its first stop is read; where the walk is seen with its way from hardly further off, both stay in view. The dashes stay on the map, a little paler, for as long as the
+walk is told, and “You” does too unless a pin of the walk would lie over it. The box on the panel says it meanwhile: “The way there”,
+“37 min walk from Loughton station” and “3.1km, and the app shows you the way.” In the page the same is one line over the walk's stops (`.walk-from`), for a screen reader, on paper,
+without the forest and with reduced motion, where the whole way is on the map from the start and the camera is at the walk.
+The ways are made by the app's own routing as those to the cows are (`WALK_WAYS` in `scripts/build-home-story.js`, `way` in `walks.json`: `from`, `metres`
+and `line`), with the distance and time in the app's own words. Turpin's trail and Save the forest have one from Loughton station. A royal hunting forest and
+the Loughton pub trail set out from a station, so they have none and begin at once.
+
 **A walk's panel** is the same on the walks card and on Loughton's (`wayOf` in the script,
 `panel` in `story.js`). It has one walk and one stop at a time, from the top down:
 
@@ -614,7 +625,7 @@ no height to the card. The list of all the stops at once (reduced motion, or a w
 
 All of a walk's stops lie over one another in the box, and all the walks on the card, so it has the
 height of the tallest from the start and nothing moves but what is told. Before the line has come to any stop the
-first is there to be read, and the last stays until the next walk. There are no tiles, no other walks and no list
+way there from the station is to be read, or the first stop of a walk that has none, and the last stays until the next walk. There are no tiles, no other walks and no list
 in sight. Three small marks in the card's corner say that there are three walks, and that of the one that is on fills
 as its time runs. On phones the map keeps about the upper 40% of the screen.
 

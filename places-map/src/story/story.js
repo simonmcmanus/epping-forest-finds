@@ -225,8 +225,8 @@ const WAITS = [92, 150];
 const GROWS = 0.45;
 /* The one that a walk sets out from is drawn after the walk's line, which passes behind it, and so among what can be seen through */
 const OVER = 25;
-/* "You" and the pin of a walk's first stop need so many pixels from one to the other */
-const NEAR = 60;
+/* "You" and the pins of a walk's stops need so many pixels from one to the other: those step aside from each other too */
+const NEAR = 76;
 
 export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, london, art }) {
   const base = host.storyBase || BASE;
@@ -285,14 +285,18 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const from = (id) => {
     const way = strolls.way(id);
     if (!way) return null;
-    /* at the walk itself the pin of its first stop may be over it, and it is gone then */
-    const [a, b] = [way.runs[0][0], way.runs.at(-1).at(-1)];
+    /* at the walk itself a pin of its stops may be over it, and it is gone then */
+    const [a] = way.runs[0];
     const seen = strolls.lead(id) > 0.4 && stands(id);
-    if (seen && Math.hypot(...[0, 1].map((k) => seen.on(...a)[k] - seen.on(...b)[k])) < NEAR) return false;
-    const [lon, lat] = lonLat(...a);
+    if (seen) {
+      const [x, y] = seen.on(a[0], a[1]);
+      if (strolls.route(id).pins.some(({ at: p }) => Math.hypot(seen.on(...p)[0] - x, seen.on(...p)[1] - y) < NEAR)) return false;
+    }
+    const [lon, lat] = lonLat(a[0], a[1]);
     return { lon, lat };
   };
-  /* how much of the way from there to a walk the camera had come when the view was last worked out */
+  /* how much of the way from there to a walk the camera is to have come, and had when the view was last worked out */
+  const leads = () => Math.min(...looking.mix.slice(0, 2).map(([o]) => ('walk' in o ? strolls.lead(o.walk) : 1)));
   let led = 1;
   const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, lead: strolls.lead, veterans: host.veterans, hunt, arrived: () => home.arrive, calm });
   const trod = { value: strolls.trod };
@@ -589,6 +593,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     aim(to) {
       aimedAt = view.oakTall();
+      led = leads();
       const found = view.aim(to, looking.mix);
       part = found.part;
       glade.value = part.glade;
@@ -730,9 +735,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
       const flagged = flagging(dt, there);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
-      const lead = looking ? Math.min(...looking.mix.slice(0, 2).map(([o]) => ('walk' in o ? strolls.lead(o.walk) : 1))) : 1;
-      if (lead !== led) {
-        led = lead;
+      if (looking && leads() !== led) {
         reframe();
         changed();
       }

@@ -310,6 +310,22 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("You stands at the station while the way from there to a walk is drawn, and at none for a walk that sets out from a station itself", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page);
+    const you = async () => (await state(page, "you"))[0];
+    await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.walks(await (await fetch("/assets/home/story/walks.json")).json()); });
+    const look = { yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] };
+    await page.evaluate(() => /** @type {any} */ (window).api.stroll(0, { reads: true }));
+    await go(page, { ...look, walk: 0 });
+    await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
+    // The Royal hunting forest sets out from Chingford station itself.
+    await page.evaluate(() => /** @type {any} */ (window).api.stroll(1, { reads: true }));
+    await go(page, { ...look, walk: 1 });
+    await expect.poll(you, { timeout: 30_000 }).toBe(null);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("a reader who is on the land has the one You there is, wherever the camera is, but while it stands at the station for the way to the cows", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page);

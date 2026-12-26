@@ -1548,6 +1548,8 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "walks").locator(".been")).toHaveCount(0);
   });
 
+  /* what a walk's box says while the map draws the way to it from its station */
+  const THERE = { 0: ["The way there", "37 min walk from Loughton station", "3.1km, and the app shows you the way."], [SAVE]: ["The way there", "7 min walk from Loughton station", "620m, and the app shows you the way."] };
   /* what each mark on a walk's line is, in the order in which the map comes to them: [the stop or null, the tree or null] */
   const ORDER = [[[0], [1], [2], [null, 0], [3], [4]], [[0], [null, 0], [1], [2], [3]], [[0], [1], [null, 0], [2], [3], [null, 1], [null, 2], [4], [null, 3], [5], [0]]];
   for (const [width, height] of [[390, 664], [390, 844], [1404, 749]]) {
@@ -1571,7 +1573,7 @@ test.describe("the homepage story", () => {
         const walk = WALKS[n];
         const all = stopsOf(walk);
         expect(await markOn(panel), "none has been come to").toEqual([-1, 0]);
-        expect((await toldOn(panel))[1], "and the first is there to be read").toBe(all[0]);
+        expect(await toldOn(panel), "and the way there from the station is to be read, or the first stop of a walk from a station").toEqual(walk.way ? THERE[n] : ["Stop 1 of " + all.length, all[0], "The walk sets out here.", ...(n ? [] : ["Your visit is stamped."])]);
         const [been, trees] = [[], []];
         for (const [i, [at, tree = null]] of order.entries()) {
           if (tree === null) been.push(at);
@@ -1654,6 +1656,8 @@ test.describe("the homepage story", () => {
       await expect(panel.locator(".walk-now")).toBeHidden();
       await expect(panel.locator(".stop-name")).toHaveText(stopsOf(WALKS[n]));
       expect(await seenOf(panel.locator(".walk-list"))).toBe(1);
+      await expect(panel.locator(".walk-from")).toHaveText(n ? [] : ["37 min walk from Loughton station, 3.1km"]);
+      if (!n) await expect(panel.locator(".walk-from")).toBeInViewport({ ratio: 1 });
       for (const line of await panel.locator(".tells").all()) expect((await box(line)).bottom - (await box(line)).top).toBeGreaterThan(12);
     }
   });
@@ -1900,6 +1904,7 @@ test.describe("the homepage story", () => {
       await expect(walk.locator(".walk-named")).toHaveText(`Save the forest3.1 km, 3 stops ${paysOf(WALKS[SAVE])} Beta`);
       await expect(walk.locator(".stop-name")).toHaveText(stopsOf(WALKS[SAVE]));
       await comesTo(page, SAVE, null, []);
+      expect(await toldOn(walk)).toEqual(THERE[SAVE]);
       await stopTurns(page).click();
       const still = await place();
       const { stops } = WALKS[SAVE];
@@ -1933,6 +1938,7 @@ test.describe("the homepage story", () => {
         const town = stop(page, "loughton");
         await expect(town.locator(".facts li").first()).toBeVisible();
         await expect(town.getByRole("heading", { name: "Save the forest" })).toBeVisible();
+        await expect(town.locator(".walk-from")).toHaveText("7 min walk from Loughton station, 620m");
         await expect(town.locator(".coin-trees li")).toHaveText(["English oak, tag 7163", "Common beech, tag 18197"]);
         const [figures, walk, trees] = await Promise.all([".facts", ".walk-out", ".coin-trees"].map((part) => box(town.locator(part))));
         expect(walk.top).toBeGreaterThanOrEqual(figures.bottom);
@@ -3126,7 +3132,7 @@ test.describe("the homepage story", () => {
       return mark && [getComputedStyle(mark).opacity, getComputedStyle(mark.firstChild, "::before").content, getComputedStyle(mark.firstChild, "::after").content, el.classList.contains("is-stamped")].join(" ");
     });
     await comesTo(page, 0, null, []);
-    expect(await stamp(0), "the line is not there yet").toBe('0 "Visits" "1" false');
+    expect(await stamp(0), "the line is not there yet, and the box has the way there").toBeNull();
     await comesTo(page, 0, 0, [0]);
     await expect.poll(() => stamp(0)).toBe('1 "Visits" "1" true');
     const says = page.locator(".stamp-says");
@@ -4530,6 +4536,19 @@ test.describe("the homepage story", () => {
       await expect(page).toHaveScreenshot(`homepage-story-loughton-walk-${colorScheme}.png`, { caret: "hide" });
     });
   }
+  for (const [name, n] of [["walks", 0], ["loughton", SAVE]]) {
+    test(`snapshot: homepage story, the way from the station on the ${name} card before its walk sets out`, async ({ page }) => {
+      await withMotion(page);
+      await scrollToStop(page, name);
+      if (name === "loughton") await expect(stop(page, name)).toHaveClass(/\bis-out\b/, { timeout: 15000 });
+      else await expect.poll(() => drawnWalk(page)).toBe(0);
+      await comesTo(page, n, null, []);
+      await stopTurns(page).click();
+      await expect(stop(page, name).locator(".walk-stop.there.here")).toHaveCSS("opacity", "1");
+      await expect(page).toHaveScreenshot(`homepage-story-way-${name}.png`, { caret: "hide" });
+    });
+  }
+
   test("snapshot: homepage story, the first stop of a walk with the visit stamped", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
     await withForest(page);
