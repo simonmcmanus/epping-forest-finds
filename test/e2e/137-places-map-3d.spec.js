@@ -8250,4 +8250,16 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(panel(page).locator(".departure-go")).toHaveCount(2);
     await expect(row).toBeFocused();
   });
+
+  test("on a phone a tapped bus opens the folded sheet to show its panel, and Close folds it again", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "only a phone's sheet folds to one line");
+    await openPanels(page, { answer: buses });
+    const sheet = page.locator("#inspector");
+    await expect(sheet).toHaveClass(/minimized/);
+    await tapped(page);
+    await expect(panel(page).locator(".departure-item", { hasText: "Colebrook Lane" })).toBeInViewport();
+    await expect.poll(async () => (await sheet.boundingBox()).height).toBeGreaterThan(200);
+    await panel(page).getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveClass(/minimized/);
+  });
 });

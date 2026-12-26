@@ -75,8 +75,10 @@ const placesMap3d = {
   came: null,
   // The panel for a bus, a stop or a train: TfL's last answers, the stops of the buses shown in it, the address it opened on,
   // and whether it is picking a bus or raising a town itself.
-  // `answersLost`: the last thing heard of each feed was that there is no answer.
+  // `answersLost`: the last thing heard of each feed was that there is no answer. `panelRaised`: the panel brought a folded
+  // sheet up.
   answers: { bus: undefined, train: undefined }, answersLost: { bus: false, train: false }, ways: new Map(), panelHref: "", picking: false, going: false,
+  panelOpen: false, panelRaised: false,
   // The still picture of the forest, or of one town (`slug`), while it stands in for the 3D one: { el, of, slug, kind, src, going, and
   // where it is }. `up`: until when it is on its way up, on the clock of performance.now().
   still: null,
@@ -1325,6 +1327,16 @@ function placesMapHeard(kind, arrivals) {
   } else if (s.answers[kind] === null) s.answers[kind] = undefined;
   window.Transit?.draw();
 }
+// A phone's sheet that is folded to its line comes up for a panel that opens, and folds again as that is closed on the same screen.
+function placesMapPanelSheet(open) {
+  const s = placesMap3d;
+  if (open === s.panelOpen) return;
+  s.panelOpen = open;
+  if (open) {
+    s.panelRaised = isBottomSheetLayout() && els.inspector.classList.contains("minimized");
+    if (s.panelRaised) placesMapSetSheet({ minimized: false, height: null });
+  } else if (s.panelRaised && isBottomSheetLayout() && window.location.href === s.panelHref) placesMapSetSheet({ minimized: true, height: null });
+}
 function placesMapPick(view) {
   const s = placesMap3d;
   s.picking = true;
@@ -1377,6 +1389,7 @@ function placesMapPanel() {
     pick: placesMapPick,
     changed: () => {
       const open = window.Transit.isOpen();
+      placesMapPanelSheet(open);
       if (open) s.panelHref = window.location.href;
       else s.ways.clear();
       placesMapLive();
