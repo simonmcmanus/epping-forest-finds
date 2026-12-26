@@ -3,6 +3,8 @@
 // town's own map views fall out of it into the 2D map, and wherever it cannot run the 2D towns map is the map. Headless
 // Chromium draws in software, which gets the 2D map, so these set window.__placesMap3dForce. The journeys use a stand-in
 // engine (what the app shows and asks of it); the snapshots use the real one.
+const fs = require("fs");
+const path = require("path");
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
 
@@ -6551,4 +6553,129 @@ test.describe("The 3D Places map by a late clock", () => {
     expect(fades).toEqual([...fades].sort((a, b) => b - a));
     expect(errors).toEqual([]);
   });
+});
+
+test.describe("A town chosen in the homepage's forest", () => {
+  const small = (page) => page.viewportSize().width < 800;
+  // The page with none of the app's own scripts until `release`. Every frame notes whether the page is painted, the town whose picture is whole
+  // on it, where the panel and the nav bar are, and what the panel reads. `note`: the town was chosen on the homepage. `data`: it left the picture.
+  async function arrive(page, { slug = "loughton", note = true, data = false, picture = null, motion = true } = {}) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // As for a reader without the beta: a town's About has no walks to add.
+    await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+    let release;
+    const released = new Promise((done) => { release = done; });
+    await page.route(/\/js\/native\.js/, async (route) => { await released; await route.continue(); });
+    if (picture) await page.route(/\/still\/town-/, picture);
+    await page.emulateMedia({ reducedMotion: motion ? "no-preference" : "reduce" });
+    await page.goto("/css/base.css");
+    const src = `data/places-map/still/town-${slug}-${small(page) ? "phone" : "wide"}-light.webp`;
+    const still = data ? { src, data: `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, "..", "..", src)).toString("base64")}` } : null;
+    if (note) {
+      await page.evaluate(([slug, still]) => {
+        sessionStorage.setItem("ff-from-forest", slug);
+        if (still) sessionStorage.setItem("ff-from-forest-still", JSON.stringify(still));
+      }, [slug, still]);
+    }
+    await page.addInitScript(() => {
+      window.__placesMap3dForce = true;
+      window.__fake3dHold = true;
+      window.__frames = [];
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: false, v: 2 }));
+      const watch = () => {
+        requestAnimationFrame(watch);
+        const panel = document.getElementById("inspector");
+        if (!panel) return;
+        const painted = panel.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        const img = document.querySelector("#placesMapStage .places-map-still img");
+        const shows = Boolean(img) && img.complete && img.naturalWidth > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        const box = (el) => { const { left, top, width, height } = el.getBoundingClientRect(); return [left, top, width, height].map(Math.round); };
+        window.__frames.push({
+          painted, parsed: document.readyState !== "loading", town: painted && shows ? box(img) : null, left: shows && img.src.startsWith("data:"),
+          panel: box(panel), nav: box(document.querySelector(".inspector-actions")),
+          text: [...panel.querySelectorAll(".inspector-title-section, .inspector-tools, .inspector-scroll")].map((el) => el.innerText.replace(/\s+/g, " ").trim()).join(" | "),
+          faded: [...panel.querySelectorAll(".town-tabs, .town-about, .town-stats-list > li, .town-sheet-icon")].filter((el) => !el.checkVisibility({ opacityProperty: true }) || Number(getComputedStyle(el).opacity) < 1).length,
+        });
+      };
+      requestAnimationFrame(watch);
+    });
+    await page.goto(`/places/${slug}/`, { waitUntil: "commit" });
+    await expect(page.locator("#inspector")).toBeAttached();
+    return release;
+  }
+  const painted = (page) => page.evaluate(() => window.__frames.filter((at) => at.painted));
+  const stood = (page) => expect.poll(async () => (await painted(page)).at(-1)?.town || null);
+  // The panel and the nav bar come from off the screen, one way, to where they stay, and the town stands still under them.
+  async function expectOneSlide(page) {
+    const seen = await painted(page);
+    const { width, height } = page.viewportSize();
+    expect(seen.filter((at) => !at.town), "every painted frame has the town").toEqual([]);
+    expect(seen.filter((at) => at.town.some((v, i) => Math.abs(v - seen[0].town[i]) > 1)), "the town does not move").toEqual([]);
+    const [axis, across, edge] = small(page) ? [1, 0, height] : [0, 1, width];
+    for (const part of ["panel", "nav"]) {
+      const way = seen.map((at) => at[part][axis]);
+      expect(way[0], `${part} is off the screen at first`).toBeGreaterThanOrEqual(edge);
+      expect(way.at(-1), `${part} ends on the screen`).toBeLessThan(edge);
+      expect(way.filter((v, i) => i && v > way[i - 1] + 1), `${part} goes one way`).toEqual([]);
+      expect(new Set(seen.map((at) => at[part][across])).size, `${part} goes straight`).toBe(1);
+    }
+  }
+  const rested = async (page) => {
+    await stood(page).not.toBeNull();
+    await page.waitForFunction(() => document.getElementById("inspector").getAnimations().length === 0);
+    await waitForFrames(page, 3);
+  };
+
+  test("with the picture it was left, the first painted frame has the town and the panel then slides in once, with no script of the app @desktop", async ({ page }) => {
+    await arrive(page, { data: true, picture: async () => {} });
+    await rested(page);
+    await expectOneSlide(page);
+    expect((await painted(page))[0].left).toBe(true);
+  });
+
+  test("with no picture left the page is not painted until the picture is there @desktop", async ({ page }) => {
+    await arrive(page, { picture: async (route) => { await new Promise((done) => setTimeout(done, 250)); await route.continue(); } });
+    await rested(page);
+    await expectOneSlide(page);
+  });
+
+  test("a picture that never comes does not keep the page from the reader @desktop", async ({ page }) => {
+    await arrive(page, { picture: async () => {} });
+    await expect.poll(async () => (await painted(page)).length, { timeout: 3000 }).toBeGreaterThan(0);
+    await expect(page.locator("#inspector")).toBeInViewport();
+  });
+
+  test("with reduced motion the panel is there from the first painted frame @desktop", async ({ page }) => {
+    await arrive(page, { data: true, motion: false });
+    await rested(page);
+    const seen = await painted(page);
+    expect(seen.filter((at) => !at.town || String(at.panel) !== String(seen.at(-1).panel))).toEqual([]);
+  });
+
+  test("when the app takes over, the town stays where it is and the note and picture are used up @desktop", async ({ page }) => {
+    const release = await arrive(page, { data: true });
+    await stood(page).not.toBeNull();
+    release();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+    await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
+    await expectOneSlide(page);
+    expect(await page.evaluate(() => [sessionStorage.getItem("ff-from-forest"), sessionStorage.getItem("ff-from-forest-still")])).toEqual([null, null]);
+  });
+
+  for (const [how, note] of [["chosen on the homepage", true], ["reached by its address", false]]) {
+    test(`the panel of a town ${how} reads the same from its first frame while the app boots @desktop`, async ({ page }) => {
+      const release = await arrive(page, { slug: "chingford", note, data: note });
+      await expect.poll(async () => (await painted(page)).length).toBeGreaterThan(0);
+      release();
+      await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+      // Past the longest of the entrances.
+      await page.waitForTimeout(2500);
+      expect((await painted(page)).filter((at) => at.faded), "nothing of it fades in again").toEqual([]);
+      // From the first frame with all of the page in it.
+      const texts = (await painted(page)).filter((at) => at.parsed).map((at) => at.text);
+      expect([...new Set(texts)]).toEqual([texts[0]]);
+    });
+  }
 });

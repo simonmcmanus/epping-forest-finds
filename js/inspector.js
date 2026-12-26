@@ -1170,6 +1170,14 @@ function staticNearbyIndexFiltersAreDefault() {
 // A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
 // the places and the walks have each arrived or failed. A real location fix does not end it by itself.
 let _serverRenderedTownPage = null;
+let _serverTownAbout = null;
+
+// A served town page's About stays as it was served until the app has every count of it: fewer would show in between.
+function servedTownAboutStands() {
+  if (!_serverTownAbout?.isConnected || state.townSlug !== _serverRenderedTownPage || typeof loadStepStatus === "undefined") return false;
+  if (townPlacesPending() || loadStepStatus.get("trees") === "loading") return true;
+  return TOWN_TREE_SLUGS.includes(state.townSlug) && townTreeIndexStatus() === "loading";
+}
 // The generated page's walk cards (see boot in js/app.js): they stand in for the walks panel until walks.json arrives.
 let _serverWalkCardsHtml = "";
 function townSheetReadyToRender() {
@@ -1697,6 +1705,8 @@ function selectOverview(animate = false) {
   // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
   // (and re-decoded) on every GPS fix.
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel], .nearby-walks")) return;
+
+  if (townAboutOpen && !animate && servedTownAboutStands()) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;

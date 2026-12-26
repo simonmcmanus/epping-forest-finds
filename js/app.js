@@ -898,6 +898,7 @@ async function boot() {
   const serverTown = document.querySelector("[data-server-rendered-town]");
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
+  _serverTownAbout = serverTown && serverTown.querySelector(".town-about");
   if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage);
   // What a generated page has of its town has been there since the first paint: it makes no entrance when the app takes over, and its counts stay.
   const townRoute = townWalksRoute(window.location.pathname) || townCategoryRoute(window.location.pathname);
@@ -2790,6 +2791,14 @@ function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   return selected.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0] || full;
 }
 
+// The panel's box where it rests: without the slide that brings it in on an arrival (css/map-ui.css).
+function inspectorRectAtRest() {
+  const rect = els.inspector.getBoundingClientRect();
+  if (!document.documentElement.dataset?.arrival) return rect;
+  const [x = 0, y = 0] = getComputedStyle(els.inspector).translate.split(" ").map((v) => parseFloat(v) || 0);
+  return { left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y, x: rect.x - x, y: rect.y - y, width: rect.width, height: rect.height };
+}
+
 // The box the sheet settles at once it is open and its height transition has finished, read from a
 // hidden, transition-free shallow copy so the live sheet (and any animation running on it) is not touched.
 // The sheet's height is explicit (the default or the reader's dragged height), so the copy needs no content.
@@ -2844,7 +2853,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   // the union of both footprints, not just the sheet's. They don't overlap in normal layout, so
   // this is just the bounding box of whichever of the two is present.
   const rects = [
-    inspectorVisible ? (settledInspector || els.inspector.getBoundingClientRect()) : null,
+    inspectorVisible ? (settledInspector || inspectorRectAtRest()) : null,
     navVisible ? els.inspectorActions.getBoundingClientRect() : null,
   ].filter(Boolean);
 
