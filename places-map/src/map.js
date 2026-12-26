@@ -1850,7 +1850,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     /* a border is shut while the land on both its sides is level (scenery.js, seams.js) */
     const heights = groups.map((o) => o.position.y);
     W.towns.forEach((t, i) => t.apart && heights.forEach((y, k) => (t.apart.value[k] = smooth(0.02, 0.6, Math.abs(y - heights[i])))));
-    kit?.between.lie(heights);
+    kit?.between.lie(heights, lip.value.y);
     alone = calm() ? (up ? 1 : 0) : clamp(alone + ((up ? 1 : -1) * dt) / CHANGE, 0, 1);
     staging ||= alone > 0 && alone < 1;
     /* the trains elsewhere are out of sight now */
