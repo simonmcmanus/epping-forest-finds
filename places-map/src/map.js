@@ -2197,8 +2197,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (up && !staging) kit.fleet.keepTo(up);
   }
   /* ---------- the pubs and churches that only a raised town has (monuments.js) ---------- */
-  /* They are made, and their pictures asked for, once their town stands by itself, and are given back once it does not: none of them is
-     ever part of the whole forest, or costs it anything */
+  /* Their pictures are asked for as soon as their town is the one gone to, so that they are on their way while it comes up. They are made
+     once it stands by itself, and are given back once it does not: none of them is ever part of the whole forest, or costs it anything */
   function furnish(t) {
     t.furnished = true;
     const locals = W.locals.filter((m) => m.town === t);
@@ -2219,7 +2219,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     relisted();
   }
   function unfurnish(t) {
-    t.furnished = false;
+    t.furnished = t.fetching = false;
     for (const m of t.marks.filter((o) => o.local)) {
       groups[t.i].remove(m.mesh);
       for (const o of [m.mesh, ...m.mesh.children]) {
@@ -2243,8 +2243,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   function furnishing() {
     /* the homepage's story has none of them */
+    if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
+      up.fetching = true;
+      /* one that does not come is asked for again when it is made */
+      for (const m of W.locals) if (m.town === up) art.load([m.pic]).catch(ignore);
+    }
     if (up && !up.furnished && up.rooted && !staging && !dive.on && !growth && !tale.on) furnish(up);
     for (const t of W.towns) {
+      /* gone from before it stood */
+      if (t.fetching && !t.furnished && t !== up) {
+        t.fetching = false;
+        for (const m of W.locals) if (m.town === t) art.drop(m.pic);
+      }
       if (!t.furnished || t === up || visit?.town === t || (dive.on && dive.slug === t.slug)) continue;
       if (t.marks.every((m) => !m.local || m.pop <= 0.003)) unfurnish(t);
     }
