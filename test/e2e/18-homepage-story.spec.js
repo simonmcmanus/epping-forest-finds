@@ -1688,6 +1688,32 @@ test.describe("the homepage story", () => {
     });
   }
 
+  for (const [width, height] of [[360, 640], [390, 664], [390, 844], [768, 1024], [320, 568]]) {
+    const fits = width > 320;
+    test(`at ${width}x${height} the opening's pause button is ${fits ? "beside Play at the foot, and goes up the page with it" : "under the header's link, as the three have no room on one line"}, and the journey's buttons are at the top right from the first stop`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await withForest(page);
+      await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+      const row = async () => [await box(page.locator(".cue")), await box(openingPlay(page)), await box(stopMoving(page))];
+      const [cue, play, it] = await row();
+      if (fits) {
+        expect(Math.abs(it.top - play.top)).toBeLessThan(1);
+        expect(it.left - play.right, "as far from Play as Play is from the cue").toBeCloseTo(play.left - cue.right, 0);
+        expect(cue.left).toBeGreaterThanOrEqual(16);
+        expect(cue.left, "in the middle").toBeCloseTo(width - it.right, 0);
+        await scrollPage(page, 60);
+        const [, up, then] = await row();
+        expect([Math.round(play.top - up.top), Math.round(it.top - then.top)]).toEqual([60, 60]);
+      } else expect(it.top).toBeGreaterThanOrEqual((await box(page.locator(".head-link"))).bottom);
+      await scrollToBeat(page, "nature");
+      const { top, right } = await box(pilot(page));
+      expect(top).toBeLessThan(20);
+      expect(width - right).toBeLessThan(20);
+      await expect(pilot(page).getByRole("button")).toHaveCount(3);
+    });
+  }
+
   test("what is stopped in the opening stays so as the reader goes on, and with reduced motion there is nothing to stop", async ({ page }) => {
     await withForest(page);
     await expect(pilot(page), "reduced motion").toBeHidden();
@@ -1718,6 +1744,24 @@ test.describe("the homepage story", () => {
     });
   }
 
+  test("Pause, Play and Pause again early in a glide that goes by itself go back to the card that was being read, and no further", async ({ page }) => {
+    await journeyAt(page, "cows");
+    const at = () => page.evaluate(() => scrollY);
+    const was = await at();
+    for (let i = 0; i < 150 && await at() === was; i++) await page.clock.runFor(100);
+    await page.clock.runFor(200);
+    expect(await at()).toBeGreaterThan(was);
+    await stopTurns(page).click();
+    await page.clock.runFor(100);
+    await startTurns(page).click();
+    await page.clock.runFor(100);
+    await stopTurns(page).click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(3000);
+    expect(await stageOn(page)).toBe("cows");
+    expect(Math.abs(await at() - was), "as it was").toBeLessThan(5);
+  });
+
   test("a phone that is turned in the middle of a glide comes to the stage where it is now", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await journeyAt(page, "tag");
@@ -1745,6 +1789,26 @@ test.describe("the homepage story", () => {
     expect(past, "there is more to read").toBeGreaterThan(20);
     await scrollPage(page, await page.evaluate((by) => scrollY + by, past + 4));
     await goesOnFrom(page, "cows");
+  });
+
+  test("on a card taller than the screen another tab holds the journey until its own foot has been seen", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    await journeyAt(page, "nature");
+    const past = async () => (await box(card(page, "nature"))).bottom - 256;
+    const down = async (by) => {
+      await scrollPage(page, await page.evaluate((by) => scrollY + by, by));
+      await page.clock.runFor(600);
+    };
+    const all = await past() + 4;
+    expect(all, "there is more to read").toBeGreaterThan(20);
+    await down(all);
+    await down(-all);
+    await tab(page, "food").click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(40000);
+    expect(await stageOn(page)).toBe("food");
+    await down(await past() + 4);
+    await goesOnFrom(page, "food");
   });
 
   test("that the page goes on by itself is said once", async ({ page }) => {
@@ -2478,6 +2542,24 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".town-alone")).toHaveCSS("opacity", "1", { timeout: 200 });
     }).toPass();
   }
+  test("the numbers for a town's picture that did not come are asked for again on the way into it, though its picture is here", async ({ page }) => {
+    let down = true;
+    await page.route("**/assets/home/story/stills.json", (route) => (down ? route.fulfill({ status: 503, body: "" }) : route.continue()));
+    await emptyApp(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    const come = page.waitForResponse(PICTURED);
+    await scrollToStop(page, "woodford");
+    await (await come).finished();
+    await atRest(page);
+    down = false;
+    await staysHere(page);
+    await keepLast(page);
+    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await expect(page).toHaveURL(/\/places\/woodford\/$/);
+    expect(await last(page), "the town by itself").not.toBe(null);
+  });
+
   test("a reader who comes back from a town has the homepage whole again, without the town's picture over the forest", async ({ page }) => {
     await townAlone(page);
     /* the browser shows a page that it has kept */

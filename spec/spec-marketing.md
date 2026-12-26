@@ -354,11 +354,11 @@ picked in the filters too, or the reader goes on;
 with a dialog open, or the pointer or keyboard on the cookie banner; under a finger;
 on a page that is pinched larger; and wherever the page is not at rest with the
 card whole in view, or, where the card is taller than the screen, before its foot
-has been seen. After a scroll by hand the stop has all of its time again.
+has been seen, with the words of the tab that is on. After a scroll by hand the stop has all of its time again.
 A page that is come back to, loaded anew or as the browser has kept it, waits until
 the reader does something. Pause in the first half of a glide that goes by itself
-takes the page back to the card that was being read, and after that it comes to the
-next and stays there. A phone turned or a window resized in the middle of a glide
+takes the page back to the card that was being read, and no further back however often
+it is pressed on the way, and after that it comes to the next and stays there. A phone turned or a window resized in the middle of a glide
 turns it to where the stage is now. These steps move no focus and are not announced,
 but the first time that one is taken the status line says: “This page moves on by
 itself. Use the Pause button to stop it.” Tab goes on from the stop that is on, though
@@ -430,9 +430,13 @@ cream pill that is always in the same place: “Previous stop”, “Pause” or
 map, and beside it at the foot right, and no name, pin or sign of the map is put
 behind it (`clear()`). It is there once the 3D is up. In the opening, where the trains,
 the cows and the trees move too, it is one round button without the line, “Pause
-movement” or “Play movement”: under the header's link where the pill is at the top,
-in its own place where it is at the foot, and, there, beside the cue where the towns'
-names are up without a mouse. What is stopped there stays so at the stops. “Play”
+movement” or “Play movement”. Where the cards are under the forest it is beside the cue
+and “Play” at the foot, so that the header and the title are clean, where the three fit
+on one line with 16px at each side, and under the header's link on a narrower screen,
+with larger letters, or where there is no room for the cue. Beside the forest it is in
+its own place at the foot right with a mouse, and beside the cue and “Play” without
+one, where the towns' names are up. On their row it goes up the page with them
+(`.in-row`, `settle()`). What is stopped there stays so at the stops. “Play”
 beside the cue sets the journey going, and the movement with it. A line round the
 middle button fills with the time until the next stop. Previous and next go by
 stage, as the arrow keys do, and the last stop has no next (`aria-disabled`, so that
@@ -534,7 +538,8 @@ comes up over the whole forest in 280ms (`--motion-slow`, `.town-alone`), so tha
 rest of the forest falls away from the town, and the page changes after 600ms
 instead of 450. It lies where the app begins with it (`pictureBox()`), by the
 app's own numbers, which `scripts/build-home-story.js` copies from
-`js/places-town-still.js` into `assets/home/story/stills.json`, and in the colours
+`js/places-town-still.js` into `assets/home/story/stills.json` (asked for again with
+the next town, whichever it is, where it did not come), and in the colours
 chosen in the app's Settings. The header fades with the cards. Where the picture is
 not here after those 300ms, or 3D view is off in the app, the page changes after
 450ms with no picture. That is so for `/places/` too: the app begins there with

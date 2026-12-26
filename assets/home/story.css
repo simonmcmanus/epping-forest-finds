@@ -168,14 +168,13 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 .pilot { position: sticky; z-index: 4; top: calc(var(--story-screen) - var(--press) - var(--space-5) - var(--consent-space, 0px)); display: flex; width: max-content; height: var(--press); margin: 0 var(--story-gutter) calc(-1 * var(--press)) auto; border-radius: var(--radius-pill); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); transition: opacity var(--motion-slow) var(--ease-out); }
 /* there is nothing to go through before the forest is there */
 .story:not(.is-live) .pilot { opacity: 0; visibility: hidden; }
-/* In the opening there is only what moves in the forest, so it is one round button, which stops that. It is where the one in the middle will be. Where
-   the towns' names are up, one of them may be there: then it stands beside the cue and Play */
+/* In the opening there is only what moves in the forest, so it is one round button, which stops that. It is where the one in the middle will be, or
+   beside the cue and Play (`settle`, story.js), and then it goes up the page with them */
 .story:not(.is-away) .pilot { margin-right: calc(var(--story-gutter) + var(--press)); }
 .story:not(.is-away) .pilot :is(.knob:not(.halt), .ring) { display: none; }
 .is-away .pilot :is(.knob:not(.halt), .ring) { animation: story-shown var(--motion-slow) var(--ease-out); }
-@media not all and (hover: hover) and (pointer: fine) {
-  .story:not(.is-away, .no-cue) .pilot { top: calc(var(--row-top) - var(--consent-space, 0px)); margin-right: 0; margin-left: calc(var(--row-end) + var(--space-3)); }
-}
+.story.in-row:not(.is-away) .pilot { position: absolute; top: var(--row-top); left: calc(var(--row-end) + var(--row-gap, var(--space-3))); margin: 0; translate: 0 calc(-1 * var(--consent-space, 0px)); transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-slow) var(--ease-out); }
+.in-row.is-away .pilot .halt { animation: story-shown var(--motion-slow) var(--ease-out); }
 .story.is-leaving .pilot { opacity: 0; transition: opacity var(--motion-leave) var(--ease-out); }
 .pilot .knob::before { border: 0; background: none; }
 .pilot .knob:hover::before { background: var(--story-cell-on); }
@@ -684,10 +683,12 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-3d .story .join-stop { min-height: 0; padding-block: calc(4 * var(--space-4)) var(--space-5); }
   :is(.set-off, .hero-stop > .cue) { left: 50%; width: max-content; max-width: calc(100% - 2 * var(--space-2)); transform: translateX(-50%); }
   .set-off { gap: var(--space-2); }
+  @media (prefers-reduced-motion: no-preference) { .in-row .set-off { transform: translateX(calc(-50% - (var(--row-gap) + var(--press)) / 2)); } }
   .play { box-shadow: var(--story-lift); }
   /* over the map, and the cards are along the foot */
   .pilot { top: var(--space-2); margin-right: var(--space-2); }
-  /* in the opening it is under the header's link, over the forest and beside the words */
+  /* in the opening it is beside Play, with the three of them in the middle of the screen, or else under the header's link */
+  .story { --row-gap: var(--space-2); }
   .story:not(.is-away) .pilot { top: calc(var(--link-foot) + var(--space-1)); margin-right: calc(var(--space-2) + var(--press)); margin-left: auto; }
   /* with large letters it takes two lines */
   .cue { white-space: normal; border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--story-cell); box-shadow: var(--story-lift); }

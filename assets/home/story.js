@@ -501,8 +501,11 @@
     }
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
     story.classList.toggle("no-cue", foot.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
-    /* what the opening's one button keeps clear of: the header's link, and that row */
-    const px = { "--link-foot": ledger.getBoundingClientRect().bottom + scrollY, "--row-top": foot.offsetTop, "--row-end": foot.offsetLeft + foot.offsetWidth };
+    /* The opening's pause button is on that row too, where all of it has 16px at each side: 8px on from Play, and 44px wide. With a mouse a wide screen has it
+       in its own place at the foot. Elsewhere it is under the header's link */
+    const fits = stacked ? foot.offsetWidth + 52 + 32 <= back.clientWidth : !mouse.matches;
+    story.classList.toggle("in-row", !!pilot?.isConnected && fits && !story.classList.contains("no-cue"));
+    const px = { "--link-foot": ledger.getBoundingClientRect().bottom + scrollY, "--row-top": foot.offsetTop + (foot.offsetHeight - 44) / 2, "--row-end": foot.getBoundingClientRect().right };
     for (const [name, value] of Object.entries(px)) story.style.setProperty(name, `${Math.ceil(value)}px`);
   }
   const wordsEnd = () => Math.ceil(hero.getBoundingClientRect().bottom - story.getBoundingClientRect().top);
@@ -912,8 +915,8 @@
     if (beat.picked && !stopped) return letOn(beat);
     stopped = !stopped;
     /* The page was going on by itself: before half of the way it goes back to the card that was being read, and after that it comes to the next and
-       stays there */
-    if (stopped && bound?.auto && performance.now() - setOut < GLIDE_MS / 2) {
+       stays there. On the way back already it goes no further back */
+    if (stopped && bound?.auto && !bound.back && performance.now() - setOut < GLIDE_MS / 2) {
       goTo(bound.i - 1, null, true);
       if (bound) bound.back = true;
     }
@@ -962,7 +965,11 @@
     const [was, last] = [face(beat), beat.on];
     beat.on = n;
     beat.picked = picked;
-    if (n !== last && beat !== walkBeat) read = null;
+    /* the foot of a card taller than the screen is still to be seen with these words */
+    if (n !== last && beat !== walkBeat) {
+      read = null;
+      stand();
+    }
     braked = false;
     aboard = !!(n && from && from.mix[0].mark);
     beat.tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === n)));
@@ -1274,10 +1281,10 @@
   /* It is fetched once, and kept as the text that the next page can be handed (`tellPicture`). `come` is that text, or null if it does not come */
   async function pictureAhead(slug, priority) {
     const src = pictureOf(slug);
+    if (spares()) want("stills.json", (list) => { stills = list; });
     if (!pictured.has(src) && spares()) {
       const its = { data: null };
       pictured.set(src, its);
-      want("stills.json", (list) => { stills = list; });
       its.come = fetch(src, { priority }).then((answer) => (answer.ok ? answer.blob() : null)).then((blob) => blob && new Promise((done) => {
         const reader = new FileReader();
         reader.onloadend = () => done(its.data = reader.result);
@@ -1778,6 +1785,7 @@
     if ("ResizeObserver" in window) {
       const cards = new ResizeObserver(resettle);
       beats.forEach(({ card }) => cards.observe(card));
+      cards.observe(foot);
       new ResizeObserver(() => { settle(); reaim(); refit(); }).observe(back);
     }
     dark.addEventListener?.("change", refit);
