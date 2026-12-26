@@ -24,6 +24,13 @@ async function runInApp(page, { platform }) {
       // Checks the card's own Verify button made, as the phone holds them until the app has read them.
       verified: (records) => sessionStorage.setItem("fake-nearby-verified", JSON.stringify(records)),
       open: (url) => (listeners.appUrlOpen || []).forEach((handler) => handler({ url })),
+      // Android's Stop button acts in the phone itself: it remembers, and tells an app that is running.
+      pressStop: ({ tellApp = false } = {}) => {
+        const value = read();
+        value.nearby = { active: false, running: false, stopped: true };
+        write(value);
+        if (tellApp) (listeners.nearbyStopped || []).forEach((handler) => handler({}));
+      },
     };
     const fix = { timestamp: Date.now(), coords: { ...here, accuracy: 8 } };
     window.__FORCE_NATIVE_SHIM__ = {
@@ -38,8 +45,8 @@ async function runInApp(page, { platform }) {
         App: { addListener: (event, handler) => { (listeners[event] = listeners[event] || []).push(handler); }, getInfo: async () => ({ version: "1.0.0", build: "1" }) },
         ForestWalkActivity: {
           isSupported: async () => ({ supported: true }),
-          addListener() {},
-          start: async (options) => log("start", options, (value) => { value.nearby = { active: false, running: false }; value.walk = { active: true, running: true, session: options.session, walkId: options.snapshot.walkId, checkIns: [] }; }),
+          addListener: (event, handler) => { (listeners[event] = listeners[event] || []).push(handler); },
+          start: async (options) => log("start", options, (value) => { value.nearby = { ...value.nearby, active: false, running: false }; value.walk = { active: true, running: true, session: options.session, walkId: options.snapshot.walkId, checkIns: [] }; }),
           update: async (options) => log("update", options),
           stop: async () => log("stop", null, (value) => { value.walk = { active: false, running: false, checkIns: [] }; }),
           getState: async () => read().walk,
@@ -52,7 +59,7 @@ async function runInApp(page, { platform }) {
             log("startNearby", options, (value) => { value.nearby = { active: true, running: true, session: options.session }; });
           },
           updateNearby: async (options) => log("updateNearby", options),
-          stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { active: false, running: false }; }),
+          stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { ...value.nearby, active: false, running: false }; }),
           openSettings: async () => log("openSettings"),
           shareNearby: async (options) => log("shareNearby", options),
           setDestination: async (options) => {
@@ -114,6 +121,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await openNearby(page);
     await expect(sheet(page)).toContainText("See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.");
     await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree.");
+    await expect(sheet(page)).not.toContainText("home screen widget");
     await accept(page);
     const [{ list }] = await calls(page, "startNearby");
     expect(list).toMatchObject({ v: 2, coins: true });
@@ -325,6 +333,48 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await openSettings(page);
     await expect(toggle(page)).not.toBeChecked();
     expect((await calls(page, "startNearby")).length).toBe(1);
+  });
+
+  const followWalkThenEndIt = async (page) => {
+    await page.waitForFunction(() => loadedWalks());
+    await page.evaluate(() => openWalk("save-the-forest"));
+    await page.locator(".walk-lock-row").getByRole("button", { name: "Turn on" }).click();
+    await page.getByRole("button", { name: "Show on lock screen" }).click();
+    await expect.poll(async () => (await calls(page, "start")).length).toBe(1);
+    await page.evaluate(() => window.__lock.open("eppingforestfinds://end-walk/save-the-forest"));
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect.poll(async () => (await calls(page, "stop")).length).toBeGreaterThan(0);
+  };
+
+  test("after Android's Stop button, ending a walk does not bring the card or location back", async ({ page }) => {
+    await openNearby(page, { platform: "android" });
+    await accept(page);
+    // Pressed with the app behind the notification shade: it hears nothing.
+    await page.evaluate(() => window.__lock.pressStop());
+    await followWalkThenEndIt(page);
+    await openSettings(page);
+    await expect(toggle(page)).not.toBeChecked();
+    expect((await calls(page, "startNearby")).length).toBe(1);
+  });
+
+  test("Android's Stop button pressed while the app was closed has the switch off when it opens", async ({ page }) => {
+    await openNearby(page, { platform: "android" });
+    await accept(page);
+    await page.evaluate(() => window.__lock.pressStop());
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded && routerBooting === false);
+    await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)).choice, STORE_KEY)).toBe("off");
+    await openSettings(page);
+    await expect(toggle(page)).not.toBeChecked();
+    expect((await calls(page, "startNearby")).length).toBe(1);
+  });
+
+  test("Android's Stop button turns the switch off in an open Settings", async ({ page }) => {
+    await openNearby(page, { platform: "android" });
+    await accept(page);
+    await openSettings(page);
+    await page.evaluate(() => window.__lock.pressStop({ tellApp: true }));
+    await expect(toggle(page)).not.toBeChecked();
   });
 
   test("a lock screen that could not start offers iPhone Settings, until it is turned on", async ({ page }) => {
@@ -543,7 +593,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(page.locator("#inspectorBody")).toContainText(tree.tag);
   });
 
-  test("the website and the Android app show none of it", async ({ page }) => {
+  test("the website shows none of it", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation(HERE);
     await openNearby(page, { shim: false });
@@ -552,14 +602,15 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(sheet(page)).toHaveCount(0);
     await openSettings(page);
     await expect(row(page)).toHaveCount(0);
-    const context = await page.context().browser().newContext({ serviceWorkers: "block" });
-    const android = await context.newPage();
-    await openNearby(android, { platform: "android" });
-    await waitForUiToSettle(android);
-    await expect(sheet(android)).toHaveCount(0);
-    await openSettings(android);
-    await expect(row(android)).toHaveCount(0);
-    await context.close();
+  });
+
+  test("the Android app asks about showing what is near on the lock screen", async ({ page }) => {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation(HERE);
+    await openNearby(page, { platform: "android" });
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card doesn't send it. If you use the home screen widget, it keeps your last position.");
   });
 });
 
@@ -618,6 +669,13 @@ test.describe("a picked place on the iPhone lock screen", () => {
     await destinationSheet(page).getByRole("button", { name: "Show on lock screen" }).click();
     await expect.poll(async () => (await calls(page, "setDestination")).length).toBe(1);
     expect((await calls(page, "startNearby")).length).toBe(1);
+  });
+
+  test("the Android app's question about a place says its card doesn't send the location", async ({ page }) => {
+    await openNearby(page, { platform: "android" });
+    await openOnTree(page);
+    await expect(destinationSheet(page)).toContainText("Location stays on for up to 3 hours. The card doesn't send it. If you use the home screen widget, it keeps your last position.");
+    await expect(destinationSheet(page)).not.toContainText("sends it");
   });
 
   test("a no is respected: nothing is shown and it is not asked again", async ({ page }) => {

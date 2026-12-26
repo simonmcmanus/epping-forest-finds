@@ -1,0 +1,47 @@
+// The Wear OS watch app (the Android equivalent of native/ios/App/ForestWatch). Same applicationId as the phone app, so the
+// Wearable Data Layer pairs them; both must be signed with the same key.
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "uk.eppingforestfinds.wear"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "uk.eppingforestfinds.app"
+        minSdkVersion 30
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // The store version lives in native/package.json; the build number comes from CI
+        // (NATIVE_BUILD_NUMBER, the workflow run number) and is 1 on a local build. Phone and watch share a store listing,
+        // where a version code is used once, so the watch's are offset from the phone's.
+        versionCode(100_000_000 + (System.getenv("NATIVE_BUILD_NUMBER") ?: "1").toInteger())
+        versionName new groovy.json.JsonSlurper().parse(file("../../package.json")).version
+    }
+    // The widget data (scripts/build-widget-data.js), under forest/ in the APK, as in the phone app.
+    sourceSets {
+        main.assets.srcDirs += ['../core-assets']
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt')
+        }
+    }
+}
+
+dependencies {
+    implementation project(':core')
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation "androidx.wear:wear:1.3.0"
+    implementation "androidx.wear:wear-ongoing:1.1.0"
+    implementation "androidx.wear:wear-remote-interactions:1.1.0"
+    implementation "androidx.wear.tiles:tiles:1.5.0"
+    implementation "androidx.wear.protolayout:protolayout:1.3.0"
+    implementation "androidx.concurrent:concurrent-futures:1.2.0"
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
+    testImplementation "junit:junit:$junitVersion"
+    // android.jar's org.json is a stub in JVM tests.
+    testImplementation "org.json:json:20240303"
+}

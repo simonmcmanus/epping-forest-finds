@@ -16,7 +16,7 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 
 // Runs js/native.js in a page-like context. `capacitor` stands in for what the shell injects;
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
-function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1", document, abortSignal = AbortSignal } = {}) {
+function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1", document, abortSignal = AbortSignal, urlClass = URL } = {}) {
   const requested = [];
   const inits = [];
   const timers = [];
@@ -69,7 +69,7 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     TextDecoder,
     TextEncoder,
     URLSearchParams,
-    URL,
+    URL: urlClass,
     Promise,
   };
   // js/native.js marks the page on Android.
@@ -1277,14 +1277,14 @@ test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fa
 // --- Opening a screen from outside (Siri, Shortcuts, Spotlight) ------------------------------
 
 // An iPhone shell with an App plugin: `listeners` are every appUrlOpen listener added, `launch` the URL it was started with.
-function openLinkShell({ launch = null, platform = "ios", session = new Map(), extra = {} } = {}) {
+function openLinkShell({ launch = null, platform = "ios", session = new Map(), extra = {}, URL: urlClass } = {}) {
   const listeners = [];
   const App = {
     addListener: async (event, callback) => { if (event === "appUrlOpen") listeners.push(callback); return { remove() {} }; },
     getLaunchUrl: async () => (launch ? { url: launch } : null),
   };
   const capacitor = fakeCapacitor({ platform, plugins: { App, ...extra } });
-  const loaded = loadNative({ capacitor, session });
+  const loaded = loadNative({ capacitor, session, urlClass });
   const paths = [];
   return { ...loaded, listeners, paths, subscribe: () => loaded.Native.openLinks.subscribe((path) => paths.push(path)), emit: (url) => listeners.forEach((fn) => fn({ url })) };
 }
@@ -1350,11 +1350,69 @@ test("sign-in links still reach sign-in, from the same single listener", async (
   assert.equal(shell.Native.auth.status, "failed");
 });
 
-test("the web and Android have no open links or Siri", () => {
-  for (const loaded of [loadNative(), openLinkShell({ platform: "android", extra: { ForestIntents: {} } })]) {
-    assert.equal(loaded.Native.openLinks, null);
-    assert.equal(loaded.Native.siri, null);
-  }
+test("the web has no open links, and only the iPhone app has Siri", () => {
+  assert.equal(loadNative().Native.openLinks, null);
+  assert.equal(openLinkShell({ platform: "android", extra: { ForestIntents: {} } }).Native.siri, null);
+});
+
+// Android's App plugin tells a cold launch twice too: getLaunchUrl, and a retained appUrlOpen.
+test("on Android an open link reaches the app, once when it launched it", async () => {
+  const shell = openLinkShell({ platform: "android", launch: LINK });
+  shell.emit(LINK);
+  await settle();
+  shell.subscribe();
+  shell.emit("eppingforestfinds://open/nearby#place=id%3A7");
+  assert.equal(shell.listeners.length, 1);
+  assert.deepEqual(shell.paths, ["/walks/golden-hill-trail?start=1", "/nearby#place=id%3A7"]);
+});
+
+// Chromium before its standard parsing of app schemes leaves the host empty and the "//host" in the path.
+class OldWebViewURL extends URL {
+  get hostname() { return this.protocol === "eppingforestfinds:" ? "" : super.hostname; }
+  get pathname() { return this.protocol === "eppingforestfinds:" ? `//${super.hostname}${super.pathname}` : super.pathname; }
+}
+
+test("an open link works on an older Android WebView that cannot parse the app's own scheme", async () => {
+  const shell = openLinkShell({ platform: "android", URL: OldWebViewURL });
+  shell.subscribe();
+  shell.emit(LINK);
+  shell.emit("eppingforestfinds://auth?code=a&state=b");
+  shell.emit("eppingforestfinds://user@open/nearby");
+  assert.deepEqual(shell.paths, ["/walks/golden-hill-trail?start=1"]);
+});
+
+test("sign-in links reach sign-in on an older Android WebView too, beside open links", async () => {
+  const opened = [];
+  const shell = openLinkShell({
+    platform: "android",
+    URL: OldWebViewURL,
+    extra: {
+      Browser: { open: async ({ url }) => { opened.push(url); }, close: async () => {}, addListener: async () => ({}) },
+      SecureStorage: { internalGetItem: async () => ({ data: null }), internalSetItem: async () => {}, internalRemoveItem: async () => ({}) },
+    },
+  });
+  shell.subscribe();
+  await shell.Native.auth.start();
+  const state = new URL(opened[0]).searchParams.get("nstate");
+  shell.emit(`eppingforestfinds://auth?error=denied&state=${state}`);
+  assert.equal(shell.Native.auth.status, "failed");
+  assert.deepEqual(shell.paths, []);
+});
+
+test("the Android app gets none of the iPhone-only features", () => {
+  const iPhoneOnly = ["ForestIntents", "ForestAlerts", "ForestWalkRecorder", "ForestShortcuts"];
+  const { Native } = openLinkShell({ platform: "android", extra: Object.fromEntries(iPhoneOnly.map((name) => [name, {}])) });
+  for (const feature of ["siri", "treeAlerts", "walkRecorder"]) assert.equal(Native[feature], null, feature);
+});
+
+test("the Android app reaches its lock-screen cards through the same calls as the iPhone app", async () => {
+  const calls = [];
+  const plugin = new Proxy({}, { get: (_, name) => (name === "then" ? undefined : (options) => { calls.push([name, options]); return Promise.resolve({}); }) });
+  const { Native } = openLinkShell({ platform: "android", extra: { ForestWalkActivity: plugin } });
+  await Native.walkActivity.start({ session: 1 });
+  await Native.walkActivity.startNearby({ session: 2 });
+  await Native.walkActivity.getNearbyVerified();
+  assert.deepEqual(calls.map(([name]) => name), ["start", "startNearby", "getNearbyVerified"]);
 });
 
 // js/router.js openPathTarget in the iOS shell, whose origin is capacitor://localhost: URL.origin is "null" there.
@@ -1556,9 +1614,9 @@ const WATCH_WALK = {
 };
 
 // The walk screen's own check-in and publishing code over the real walk and progress stores, with the walk screen closed.
-function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [] } = {}) {
+function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [], platform = "ios" } = {}) {
   const ForestWatch = fakeForestWatch({ held });
-  const capacitor = fakeCapacitor();
+  const capacitor = fakeCapacitor({ platform });
   capacitor.Plugins.ForestWatch = ForestWatch;
   const app = loadNative({ capacitor, storage });
   const { context } = app;
@@ -1648,7 +1706,34 @@ test("the Watch is sent each change once, and nothing outside the iPhone app", (
   assert.equal(ForestWatch.sent[3].openedAt, ForestWatch.sent[2].openedAt);
   assert.equal(link.walkId, "royal");
   assert.equal(loadNative().Native.watch, null);
-  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "Android has no Watch bridge");
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "an Android app without the Wear OS link has no watch");
+});
+
+test("a watch that cannot be told is not tried again on every fix", async () => {
+  const ForestWatch = fakeForestWatch();
+  let tries = 0;
+  ForestWatch.destination = ForestWatch.send = async () => { tries += 1; throw new Error("no watch"); };
+  const { Native, context } = loadNative({ capacitor: withPlugins({ ForestWatch }) });
+  const at = (ms) => vm.runInContext(`Date.now = () => ${ms}`, context);
+  const place = { name: "The Owl", latitude: 51.65, longitude: 0.05, icon: "beer", at: 1 };
+  const snapshot = { v: 1, walkId: "royal", updatedAt: 1 };
+  const fix = async () => { Native.watch.destination(place); Native.watch.send(snapshot); await settle(); };
+  at(1000);
+  await fix();
+  at(2000);
+  await fix();
+  assert.equal(tries, 2, "one each");
+  // Something new goes at once, and the same is tried again after a while.
+  Native.watch.destination({ ...place, name: "The Oak" });
+  await settle();
+  assert.equal(tries, 3);
+  at(70000);
+  await fix();
+  assert.equal(tries, 5);
+  // Opening the walk again tries straight away.
+  Native.watch.opened();
+  await fix();
+  assert.equal(tries, 6);
 });
 
 test("\"Start again\" on the phone is not undone by a check-in the Watch made before it", () => {
@@ -1735,14 +1820,16 @@ function widgetPlugin({ fail = false } = {}) {
   };
 }
 
-test("only the iPhone app with the widget plugin gets a widget bridge", async () => {
+test("only the iPhone and Android apps with the widget plugin get a widget bridge", async () => {
   assert.equal(loadNative().Native.widget, null);
   assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.widget, null);
-  assert.equal(loadNative({ capacitor: fakeCapacitor({ platform: "android", plugins: { ForestWidget: widgetPlugin() } }), document: { addEventListener() {} } }).Native.widget, null);
-  const plugin = widgetPlugin({ fail: true });
-  const { Native } = loadNative({ capacitor: fakeCapacitor({ plugins: { ForestWidget: plugin } }) });
-  assert.equal(await Native.widget.setState({ schema: 1 }), false, "a failing widget never throws into the app");
-  assert.deepEqual(plugin.sent, [{ schema: 1 }]);
+  assert.equal(loadNative({ capacitor: fakeCapacitor({ platform: "android" }) }).Native.widget, null);
+  for (const platform of ["ios", "android"]) {
+    const plugin = widgetPlugin({ fail: true });
+    const { Native } = loadNative({ capacitor: fakeCapacitor({ platform, plugins: { ForestWidget: plugin } }) });
+    assert.equal(await Native.widget.setState({ schema: 1 }), false, "a failing widget never throws into the app");
+    assert.deepEqual(plugin.sent, [{ schema: 1 }], platform);
+  }
 });
 
 // The real stores and js/widget-state.js in one page, with the bridge from js/native.js.
@@ -1825,14 +1912,15 @@ test("someone without the beta sends no walk, and leaving the beta is picked up"
   assert.equal(app.plugin.sent.at(-1).activeWalk, null);
 });
 
-test("a state the widget did not accept is sent again at the next chance, and other platforms send nothing", async () => {
+test("a state the widget did not accept is sent again at the next chance, and the Android app sends it too", async () => {
   const app = loadWidgetApp({ plugin: widgetPlugin({ fail: true }) });
   await app.settle();
   await app.background();
   assert.equal(app.plugin.sent.length, 2);
   const android = loadWidgetApp({ platform: "android" });
   await android.run("saveFilterState();");
-  assert.equal(android.plugin.sent.length, 0);
+  await android.settle();
+  assert.equal(android.plugin.sent.length, 1);
 });
 
 test("signing out in the app tells the widget at once that this reader is no longer a member, offline too", async () => {
@@ -2004,12 +2092,28 @@ test("nothing is sent as a destination without a real location, or for a place t
   assert.deepEqual(ForestWatch.destinations, [""]);
 });
 
-test("the website and the Android app send no destination", () => {
-  for (const options of [{ native: false }, { platform: "android" }]) {
-    const { ForestWatch, select } = loadDestinationApp(options);
-    select({ type: "tree", item: OAK });
-    assert.deepEqual(ForestWatch.destinations, [], JSON.stringify(options));
-  }
+test("the website and an app without the watch link send no destination", () => {
+  const web = loadDestinationApp({ native: false });
+  web.select({ type: "tree", item: OAK });
+  assert.deepEqual(web.ForestWatch.destinations, []);
+  assert.equal(loadNative({ capacitor: fakeCapacitor({ platform: "android" }) }).Native.watch, null);
+});
+
+test("the place selected in the Android app goes to the Wear OS watch", () => {
+  const { ForestWatch, select } = loadDestinationApp({ platform: "android" });
+  select({ type: "tree", item: OAK });
+  const sent = ForestWatch.destinations.at(-1);
+  assert.deepEqual([sent.name, sent.latitude, sent.longitude, sent.icon], ["Pedunculate Oak", 51.661235, 0.051235, "tree-english-oak"]);
+  select(null);
+  assert.equal(ForestWatch.destinations.at(-1), "");
+});
+
+test("a check-in from a Wear OS watch marks the stop reached in the Android app, and the watch hears back", () => {
+  const { ForestWatch, progress } = loadWatchApp({ platform: "android" });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: Date.now() });
+  assert.deepEqual([...progress().reached], [0]);
+  assert.equal(ForestWatch.sent.at(-1).walkId, "royal");
+  assert.equal(ForestWatch.sent.at(-1).items[0].reached, true);
 });
 
 // What the widget and the lock screen are told about the destination (guideDestination, js/watch-destination.js).
@@ -2044,4 +2148,28 @@ test("the widget is told once when the destination changes and once when it goes
   select(null);
   assert.equal(changes.length, 2);
   assert.equal(changes[1], null);
+});
+
+// A walk opened and sent to a watch, none of its stops reached yet, with its first stop being navigated to.
+function guideFirstStop(platform) {
+  const app = loadGuideApp({ platform });
+  const { context, select } = app;
+  const walk = { id: "royal", title: "Royal", stops: [{}, {}] };
+  Object.assign(context, {
+    WATCH_STALE_MS: 12 * 3600000,
+    loadedWalkById: (id) => (id === walk.id ? walk : null),
+    walkProgressOf: () => ({ reached: [] }),
+    walkNextStopIndex: () => 0,
+  });
+  context.Native.watch.send({ walkId: walk.id, updatedAt: Date.now() });
+  select({ type: "walk", walkId: walk.id, stopIndex: 0, navTarget: { name: "Lodge", latitude: 51.66, longitude: 0.05 } });
+  return context.guideDestination();
+}
+
+test("Android still shows a just-opened walk's first stop on the widget and lock screen, watch or no watch", () => {
+  assert.equal(guideFirstStop("android").name, "Lodge");
+});
+
+test("the iPhone leaves the next stop of a walk its Watch follows to the walk", () => {
+  assert.equal(guideFirstStop("ios"), null);
 });

@@ -51,7 +51,7 @@ test("the walk snapshot carries the story each stop and tree tells on arrival, a
 });
 
 // js/native.js in a page-like context: what the client can reach of the plugin, per platform.
-function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = { now: 0 }, sessionStorage } = {}) {
+function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = { now: 0 }, sessionStorage, urlClass = URL } = {}) {
   const listeners = {};
   const App = {
     addListener: (event, handler) => { listeners[event] = handler; },
@@ -66,17 +66,18 @@ function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = 
       Plugins: { App, ...(plugin ? { ForestWalkActivity: { addListener() {}, isSupported: async () => ({ supported: true }) } } : {}) },
     },
   };
-  const context = { window, document: { documentElement: { classList: { add() {} } }, addEventListener() {} }, navigator: {}, localStorage: { getItem: () => null }, URL, Promise, setTimeout, clearTimeout, Date: { now: () => clock.now } };
+  const context = { window, document: { documentElement: { classList: { add() {} } }, addEventListener() {} }, navigator: {}, localStorage: { getItem: () => null }, URL: urlClass, Promise, setTimeout, clearTimeout, Date: { now: () => clock.now } };
   context.globalThis = context;
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "native.js"), "utf8"), context);
   return { Native: context.Native, listeners };
 }
 
-test("the lock-screen walk exists only in the iOS app with its plugin", () => {
+test("the lock-screen walk exists only in the iOS and Android apps with their plugin", () => {
   assert.ok(nativeFor().Native.walkActivity);
+  assert.ok(nativeFor({ platform: "android" }).Native.walkActivity);
   assert.equal(nativeFor({ platform: "web" }).Native.walkActivity, null);
-  assert.equal(nativeFor({ platform: "android" }).Native.walkActivity, null);
+  assert.equal(nativeFor({ platform: "android", plugin: false }).Native.walkActivity, null);
   assert.equal(nativeFor({ plugin: false }).Native.walkActivity, null);
 });
 
@@ -159,4 +160,64 @@ test("a page reload does not replay the End walk link that launched the app", as
     await settled();
   }
   assert.equal(opened, 1);
+});
+
+// Chromium before its standard parsing of app schemes leaves the host empty and the "//host" in the path.
+class OldWebViewURL extends URL {
+  get hostname() { return this.protocol === "eppingforestfinds:" ? "" : super.hostname; }
+  get pathname() { return this.protocol === "eppingforestfinds:" ? `//${super.hostname}${super.pathname}` : super.pathname; }
+}
+
+test("the card's links open on an older Android WebView that cannot parse the app's own scheme", async () => {
+  const { Native, listeners } = nativeFor({ platform: "android", urlClass: OldWebViewURL });
+  const opened = [];
+  Native.walkActivity.onOpen((link) => opened.push({ ...link }));
+  await settled();
+  listeners.appUrlOpen({ url: "eppingforestfinds://walk/save-the-forest?stop=1" });
+  listeners.appUrlOpen({ url: "eppingforestfinds://tree/r123" });
+  assert.deepEqual(opened, [{ walkId: "save-the-forest", stopIndex: 1, checkpoint: null }, { treeKey: "r123" }]);
+});
+
+// js/walk-lockscreen.js on one platform, with a plugin whose start fails: what the walk screen's row then says.
+async function rowAfterFailedStart(platform) {
+  const store = new Map([["ff-walk-lockscreen-v1", JSON.stringify({ choice: "on", following: null })]]);
+  const walkRow = { id: "w", stops: [{ name: "Gate" }, { name: "Pond" }] };
+  const plugin = {
+    isSupported: async () => ({ supported: true }),
+    start: async () => { throw Object.assign(new Error("no"), { code: "disabled" }); },
+    stop: async () => ({}),
+    getState: async () => ({ active: false, running: false, checkIns: [] }),
+    onCheckIn() {},
+    onOpen() {},
+  };
+  const context = {
+    Native: { platform, walkActivity: plugin },
+    localStorage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
+    document: { addEventListener() {} },
+    setTimeout: () => 0,
+    escapeHtml: (text) => String(text).replaceAll("'", "&#39;"),
+    walkScreen: () => ({ walkId: "w" }),
+    renderWalkScreen() {},
+    loadedWalkById: () => walkRow,
+    loadedWalks: () => [walkRow],
+    walkProgressOf: () => ({ status: "active", reached: [] }),
+    walkSnapshotFor: () => ({}),
+    lockSettingsButtonHtml: () => "",
+    walkingDistanceToMetres: () => 83,
+    Promise, Date, JSON,
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "walk-lockscreen.js"), "utf8"), context);
+  context.wireWalkLockScreen();
+  await settled();
+  context.walkLockToggle();
+  await settled();
+  return context.walkLockRowHtml(walkRow);
+}
+
+test("a lock-screen start that fails names what to check on each phone", async () => {
+  assert.match(await rowAfterFailedStart("ios"), /Check that Live Activities are on for Epping Forest Finds in your phone&#39;s Settings\./);
+  const android = await rowAfterFailedStart("android");
+  assert.match(android, /Check that notifications are on for Epping Forest Finds in your phone&#39;s Settings\./);
+  assert.doesNotMatch(android, /Live Activit/);
 });

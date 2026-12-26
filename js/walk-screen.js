@@ -6,8 +6,8 @@
 // the pins' selection code (which reads `selected.item`) never sees it; its address is /walks/<id> (like a
 // place with no page of its own). Three views of one screen: the walk (stops, the coins badge, Start / Continue), the compact panel
 // at a stop (`stopIndex` set) and the walk-complete card (`complete`). On this screen reaching a stop is the reader's own tap
-// ("I'm here"). The iPhone app's Watch app also checks a stop in by itself, using the Watch's GPS; that arrives here as a
-// check-in (see "The Apple Watch" below). Progress is js/walk-progress.js, and coins are worked out from it.
+// ("I'm here"). The phone apps' watch apps also check a stop in by themselves, using the watch's GPS; that arrives here as a
+// check-in (see "The watch" below). Progress is js/walk-progress.js, and coins are worked out from it.
 
 function walkScreen() {
   const selected = state.selected;
@@ -240,7 +240,8 @@ function walkCheckpointVerified(key) {
   if (typeof walkLockSync === "function") walkLockSync();
   publishWatchedCoin(key);
 }
-// The Watch stops following a walk this long after it was last sent (WalkState.staleAfterMs, ForestWatch/WalkLogic.swift).
+// A watch stops following a walk this long after it was last sent (WalkState.staleAfterMs, ForestWatch/WalkLogic.swift;
+// STALE_AFTER_MS in the Wear OS app's WalkState.java).
 const WATCH_STALE_MS = 12 * 60 * 60 * 1000;
 // A tree verified away from the walk screen: if it pays a coin on the walk the Watch still follows, the Watch hears of it now.
 function publishWatchedCoin(key) {
@@ -772,7 +773,7 @@ function walkRecordStop(walk, stopIndex) {
   return { finished: progress.status === "complete" && !wasComplete };
 }
 
-// --- The Apple Watch (spec/spec-native.md "Apple Watch"; Native.watch is null everywhere but the iPhone app) -----------------
+// --- The watch (spec/spec-native.md "Apple Watch", "Wear OS"; Native.watch is null everywhere but the phone apps) -------------
 
 function walkLiveSnapshot(walk) {
   const coins = { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk), brought: walkCheckpointBroughtCoins(walk) };

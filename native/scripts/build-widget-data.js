@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 "use strict";
 // Builds what the iPhone "Around you" widget reads (spec/spec-native.md "iPhone widgets"): widget-data.json, the tree tiles and the
-// pictures they name, into native/ios/App/EFFWidgets/Generated/ (gitignored; `npm run sync:www` runs this). The app's own rules decide what a
+// pictures they name, into native/ios/App/EFFWidgets/Generated/ and, the same files, into native/android/core-assets/forest/ (both gitignored;
+// `npm run sync:www` runs this). The app's own rules decide what a
 // thing is called, filed under, drawn as and keyed by, so the widget cannot disagree with the app. Same input, same bytes.
 
 const fs = require("fs");
@@ -10,6 +11,8 @@ const vm = require("vm");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const OUT = path.join(ROOT, "native", "ios", "App", "EFFWidgets", "Generated");
+// An assets folder, so what is in it sits under forest/ in the APK of any Android module that adds core-assets.
+const ANDROID_OUT = path.join(ROOT, "native", "android", "core-assets", "forest");
 const { buildBootPlaces } = require("../../scripts/generate-boot-places.js");
 const { loadMapReach } = require("../../scripts/lib/map-reach.js");
 const { townForPoint } = require("../../js/towns.js");
@@ -67,7 +70,8 @@ function shortStory(place) {
   return text && text.length <= STORY_MAX_CHARACTERS ? text : "";
 }
 
-function build({ out = OUT } = {}) {
+// A build into another folder writes the Android copy only where one is named.
+function build({ out = OUT, androidOut = out === OUT ? ANDROID_OUT : null } = {}) {
   const rules = loadAppRules();
   const withinReach = loadMapReach(ROOT);
   fs.rmSync(out, { recursive: true, force: true });
@@ -211,6 +215,10 @@ function build({ out = OUT } = {}) {
 
   const json = JSON.stringify({ schema: 1, towns, forest, items, treeCells, treeTowns, walks });
   fs.writeFileSync(path.join(out, "widget-data.json"), json);
+  if (androidOut) {
+    fs.rmSync(androidOut, { recursive: true, force: true });
+    fs.cpSync(out, androidOut, { recursive: true });
+  }
   return { out, items: items.length, trees, cells: treeCells.length, largestTileBytes, towns: towns.length, walks: walks.length, icons: copied.size, bytes: Buffer.byteLength(json) };
 }
 
