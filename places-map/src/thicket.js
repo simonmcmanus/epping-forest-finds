@@ -1,6 +1,7 @@
 /* The trees of a wood that are only there from close to. A town's file has one for every 40 m or so, and from further off each stands, larger
    than life, for those round it. From near a tree is as large as it is (treeSize, stature.js), and these come up between, or a wood would be
    a lawn with trees on it. They are planted here, as the file would be four times as long with them. */
+import { AGAINST } from './constants.js';
 import { lerp, rnd } from './util.js';
 
 /* one in each square of a grid this wide, and no nearer than this to another tree. A wood goes this far on past its last tree */
@@ -33,7 +34,9 @@ export async function thicken(plan, poly, turn, wet = () => false) {
   along(edge, [...poly, poly[0]], EDGE);
   await turn();
   const near = new Map();
+  const rows = [];
   for (let i = 0; i < w.n; i++) {
+    if (w.row[i]) rows.push(i);
     const k = key(w.x[i], w.y[i], REACH);
     if (near.has(k)) near.get(k).push(i);
     else near.set(k, [i]);
@@ -50,6 +53,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
         }
     return [best, off];
   };
+  const against = (x, y) => rows.some((i) => Math.hypot(w.x[i] - x, w.y[i] - y) < AGAINST);
   const seen = new Set();
   const more = { x: [], y: [], gap: [], kind: [], wood: [], row: [] };
   for (let i = 0; i < w.n; i++) {
@@ -64,7 +68,7 @@ export async function thicken(plan, poly, turn, wet = () => false) {
         const [x, y] = [(u + a + 0.2 + rnd(u + a, v + b) * 0.6) * CELL, (v + b + 0.2 + rnd(v + b, u + a) * 0.6) * CELL];
         if (kept.has(key(x, y, FINE)) || edge.has(key(x, y, EDGE))) continue;
         const [by, off] = beside(x, y);
-        if (by < 0 || off < ROOM || !w.wood[by] || wet(x, y, FINE)) continue;
+        if (by < 0 || off < ROOM || !w.wood[by] || wet(x, y, FINE) || against(x, y)) continue;
         more.x.push(x);
         more.y.push(y);
         more.gap.push(lerp(...GAPS, rnd(x, y)));

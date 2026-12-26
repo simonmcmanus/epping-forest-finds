@@ -679,6 +679,22 @@ test("from near a wood has a tree wherever there is room for one, none of them i
   assert.ok(bare[Math.floor(bare.length * 0.95)] < 0.24, `95% of it is within ${bare[Math.floor(bare.length * 0.95)]} of a tree`);
 });
 
+test("none of the trees that come up in a wood from near stands against a row of trees along a road, in any town", async () => {
+  const { towns } = await forest();
+  assert.equal(towns.length, 12);
+  let rowed = 0;
+  for (const { slug } of towns) {
+    const { trees } = await streetsOf(slug);
+    const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
+    const rows = all.filter((_, i) => trees.row[i]);
+    rowed += rows.length ? 1 : 0;
+    /* no other tree of a town's file is nearer than this to one of a row: 47 m, so that it is seen to be a row */
+    const against = all.slice(trees.first).filter(([x, y]) => rows.some(([a, b]) => Math.hypot(a - x, b - y) < 0.42));
+    assert.equal(against.length, 0, `${slug}: ${against.length} of ${trees.n - trees.first} more trees stand against a row`);
+  }
+  assert.ok(rowed > 2, `${rowed} towns with a row`);
+});
+
 // The two pastures that lie on the land, with this many collars in one of them or in none.
 const PASTURES = { loughton: [0.0759, 51.6399], north: [0.0768, 51.6916] };
 const collars = (name, many) => Array.from({ length: many }, (_, i) => ({ lon: PASTURES[name][0] + Math.cos(i) * 0.0003, lat: PASTURES[name][1] + Math.sin(i) * 0.0002, serial: i + 1 }));

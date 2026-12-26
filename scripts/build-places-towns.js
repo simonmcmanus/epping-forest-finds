@@ -48,9 +48,8 @@ const KIND = { house: 0, shop: 1, works: 2, hall: 3 };
 const SHOPS = path.join(ROOT, "places-map/data/shops.json");
 const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
-// How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
+// How far a tree of a row stands from the middle of the road beside it at least, by the kind of road
 const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.105, 0.05];
-const AGAINST = 0.42;
 const FRONT = [2.4, 1.5];
 // from the nearest all of a row's trees are there: the page asks for this much between them then (rowGap, stature.js), and a little more
 const LINED = 0.188;
@@ -463,7 +462,7 @@ async function town(slug) {
   for (const q of rowed) beside.add(q.x, q.y, q);
   const bare = new Mask(reach);
   for (const a of fields) if (a.kind === AREAS.green && rowed.some((q) => inPoly(q.x, q.y, a.p))) bare.fill(a.p);
-  const { YAW } = await engine("constants.js");
+  const { YAW, AGAINST } = await engine("constants.js");
   const before = (x, y) => map.fronts.some(([a, b]) => { const [u, v] = [x - a, y - b], [X, Y] = [u * Math.cos(YAW) - v * Math.sin(YAW), u * Math.sin(YAW) + v * Math.cos(YAW)]; return Math.abs(X) < FRONT[0] && Y > -0.1 && Y < FRONT[1]; });
   const free = (x, y) => !before(x, y) && land.at(x, y) && !edge.at(x, y) && !taken.at(x, y) && ![...beside.by(x, y, AGAINST)].some((q) => Math.hypot(q.x - x, q.y - y) < AGAINST);
   /* and one that stands by itself on a green leaves the pond beside it in view */
