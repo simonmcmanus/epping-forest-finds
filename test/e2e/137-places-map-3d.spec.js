@@ -3569,7 +3569,11 @@ test.describe("The 3D Places map shows the way to a place", () => {
   };
   async function openWay(page, { heading, path = "/places/loughton/pubs/" } = {}) {
     const errors = await openMoving(page, path);
-    await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });
+    // On a busy machine some of what the route needs is still to come, and it waits for the clock.
+    await expect.poll(async () => {
+      await page.clock.fastForward(100);
+      return page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && Boolean(state.buildingsLoaded); });
+    }, { timeout: 30000 }).toBe(true);
     if (heading !== undefined) await face(page, heading);
     await goTo(page, PUB.page);
     await still(page, heading);
