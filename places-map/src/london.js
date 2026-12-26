@@ -61,6 +61,8 @@ export function skyline(base, ready = () => {}, screenOf = null) {
   let starts = [];
   /* out of a point of the map or back into it: { at, from, back } */
   let flight = null;
+  /* a place of its own, where it is asked for: { base, width, dist } as names.js finds them beside the land */
+  let seat = null;
   /* whether it is wanted, and since when */
   let wanted = true;
   let since = -SINKS;
@@ -101,15 +103,19 @@ export function skyline(base, ready = () => {}, screenOf = null) {
   const show = (on, now = performance.now(), calm = false) => {
     const was = level(now);
     wanted = !!on;
-    flight = null;
+    /* what is on its way goes on while it sinks */
+    if (wanted) flight = seat = null;
     since = calm ? -SINKS : now - SINKS * (wanted ? was : 1 - was);
   };
   /* Each picture springs up and out, and back. With `from`, [lon, lat], they come out of that point of the map to their places, or with
-     `back` go from their places into it, and stay away. With no movement wanted there is no burst: they are there, or gone */
-  function burst({ from = null, back = false, now = performance.now(), calm = false } = {}) {
+     `back` go from their places into it, and stay away. `from` may be a function that gives the point as it is by now, for one that moves. `at` is a
+     place of its own for all of it: { base: [x, z], width, dist }, its foot on the ground and how wide it is on the screen from so far off. With no
+     movement wanted there is no burst: they are there, or gone */
+  function burst({ from = null, back = false, at = null, now = performance.now(), calm = false } = {}) {
     if (from) {
       show(true, now, true);
       starts = [];
+      seat = at;
       flight = { at: calm ? now - FLIES : now, from, back };
       return true;
     }
@@ -130,6 +136,15 @@ export function skyline(base, ready = () => {}, screenOf = null) {
   };
   return {
     load,
+    /* its picture is there */
+    get here() {
+      return !!image;
+    },
+    get seat() {
+      return seat;
+    },
+    /* the screen has changed under it: from now on its own place is this one */
+    move: (at) => (seat = at),
     show,
     burst,
     over,
@@ -158,7 +173,7 @@ export function skyline(base, ready = () => {}, screenOf = null) {
       if (!image) return load();
       if (!here || gone) return;
       const sheet = sheetFor(dark);
-      const from = flight && now - flight.at < FLIES ? screenOf?.(flight.from) : null;
+      const from = flight && now - flight.at < FLIES ? screenOf?.(typeof flight.from === 'function' ? flight.from() : flight.from) : null;
       g.save();
       g.globalAlpha = alpha * here;
       g.imageSmoothingQuality = 'high';

@@ -276,6 +276,9 @@ test("the camera has all of a walk in the clear part of the screen with its pins
   }
 });
 
+// The painted London as the map hands it over, which writes down what it is told: `here` once its picture is.
+const noLondon = (here = false) => ({ here, lively: false, told: [], load() {}, move() { this.told.push("moved"); }, show(on) { this.told.push(on ? "shown" : "away"); }, burst({ back }) { this.told.push(back ? "into the train" : "out of the train"); } });
+
 // Trees that stand at these places on the land, as the map has them.
 function wood(spots) {
   const attributes = { at: { count: spots.length, getX: (i) => spots[i][0], getZ: (i) => spots[i][1] } };
@@ -283,7 +286,7 @@ function wood(spots) {
 }
 // The story as the map tells it over this land, on one of these screens, for a reader who wants no movement.
 let told;
-async function telling(t, W, screen, calm = true) {
+async function telling(t, W, screen, calm = true, host = {}, london = noLondon()) {
   inPage(t);
   document.createElement = lettered;
   const { story } = await (told ||= engine("story/story.js"));
@@ -296,7 +299,7 @@ async function telling(t, W, screen, calm = true) {
   const everything = [...W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])), ...W.marks.map((m) => [m.stand[0], w < 800 ? m.H * 1.35 : 5.88 + m.H * 2.19, m.stand[1]])];
   seen.whole = (...a) => { const v = seen.fit(...a); return { ...v, dist: v.dist * 1.048 }; };
   const tale = story({
-    W, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
+    W, london, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; }, ...host }, art: { texture: () => new T.Texture() }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
     calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false, tilt: () => 0.99, fit: seen.whole,
     aim: (eye, v) => { seen.aim(v); if (eye !== seen.cam) eye.copy(seen.cam); }, everything: () => everything,
   });
@@ -776,31 +779,115 @@ test("a place is in the town whose outline goes round it, also right at a corner
 
 // The looks the page asks for, one of each kind.
 const LOOKS = {
-  train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 },
+  train: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true },
   woodford: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] },
   statue: { mark: "churchill", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   town: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
-  trees: { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] },
-  trail: { trail: 0, yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] },
-  tag: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 },
+  trees: { veterans: [[0, 0.25], [0.34, 0.59], [0.77, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7], on: 0 },
+  tag: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
   walks: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] },
   news: {},
 };
 
 // The view of one of those looks on a screen, `k` of the way through it. `arrived`: how much of the town's own streets and trees there is.
-const trailed = () => handed().find(({ name }) => name === real.find((o) => o.id === "pollard-trees-trail").title);
+// The three veteran trees as the page hands them over, from its own list of them.
+const VETERANS = [...fs.readFileSync(path.join(ROOT, "index.html"), "utf8").matchAll(/<li data-tag="(\d+)" data-at="([^"]+)" data-kind="(\w+)"/g)].map(([, tag, at, kind]) => ({ tag, at: at.split(",").map(Number), kind }));
 async function viewOf(look, k, screen, arrived = 1, walk = () => null, calm = () => false) {
   const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);
   const [w, h, insets] = screen;
   const seen = lens(screen);
-  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => arrived, walk, calm });
+  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => arrived, walk, calm, veterans: VETERANS });
   const to = {};
   view.aim(to, [[look, k, insets], [look, k, insets], 0]);
   seen.aim(to);
   return { W, to, view, ...seen };
 }
+test("the train from London comes in at the south end of the land with London beside it, clear of the card, the buttons and the line, and the camera then goes on with it to Woodford in one move", async () => {
+  for (const screen of [...SCREENS, [390, 664, { left: 0, right: 0, top: 60, bottom: 400 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [360, 640, { left: 0, right: 0, top: 60, bottom: 385 }]]) {
+    const [w, h, insets] = screen;
+    const what = `${w}x${h}, ${h - insets.top - insets.bottom} clear`;
+    const at = await viewOf(LOOKS.train, 0, screen);
+    const { W, view, pr, to, aim } = at;
+    const main = W.routes.find((r) => r.n === "main");
+    const told = (k) => { const eye = {}; const { london, riding } = view.aim(eye, [[LOOKS.train, k, insets], [LOOKS.train, k, insets], 0]); return { eye, london, riding }; };
+    const first = told(0);
+    assert.ok(first.london.on, `${what}: London is out as the stop begins`);
+    const { base, width } = first.london.at;
+    const [x, y] = pr(base[0], 0, base[1]);
+    const box = [x - 0.55 * width, y - 0.92 * width, x + 0.55 * width, y];
+    assert.ok(box[0] >= insets.left && box[1] >= insets.top && box[2] <= w - insets.right && box[3] <= h - insets.bottom, `${what}: London is cut off, ${box.map(Math.round)}`);
+    assert.ok(width >= Math.min(300, 0.6 * (h - insets.top - insets.bottom), 0.48 * (w - insets.left - insets.right)), `${what}: only ${Math.round(width)}px wide`);
+    /* the train on its line, which ends at the edge of the land, is beside it: Big Ben is the first of it on that side, and lower than the rest */
+    const line = Array.from({ length: 30 }, (_, i) => W.where(main, 171 - i));
+    for (const p of line.map(([a, b]) => pr(a, 0, b))) assert.ok(!(p[0] > x - 0.42 * width && p[0] < box[2] && p[1] > y - 0.8 * width && p[1] < box[3]), `${what}: London, ${box.map(Math.round)}, stands on the line at ${p.map(Math.round)}`);
+    const [u, v] = pr(W.where(main, first.riding.d)[0], 0, W.where(main, first.riding.d)[1]);
+    assert.ok(u > insets.left + 20 && u < w - insets.right - 20 && v > insets.top && v < h - insets.bottom, `${what}: the train is at ${Math.round(u)}, ${Math.round(v)}`);
+    assert.equal(first.riding.next, "Leytonstone");
+    /* from then on: the train goes one way, and the camera makes no jump */
+    let [last, move] = [first, 0];
+    for (let k = 0.01; k <= 1.001; k += 0.01) {
+      const now = told(Math.min(1, k));
+      assert.ok(now.riding.d < last.riding.d, `${what}: the train stands or goes back at ${k.toFixed(2)}`);
+      const step = Math.hypot(now.eye.x - last.eye.x, now.eye.z - last.eye.z);
+      assert.ok(Math.abs(step - move) < 0.2 && Math.abs(Math.log(now.eye.dist / last.eye.dist)) < 0.06, `${what}: a jerk at ${k.toFixed(2)}, from ${move.toFixed(2)} to ${step.toFixed(2)}`);
+      if (last.london.on !== now.london.on) assert.ok(k > 0.35 && k < 0.5, `${what}: London goes at ${k.toFixed(2)}`);
+      [last, move] = [now, step];
+    }
+    assert.ok(!last.london.on);
+    assert.equal(last.riding.next, "Woodford");
+    /* with no movement wanted it is all there, wherever the page is */
+    const still = await viewOf(LOOKS.train, 1, screen, 1, () => null, () => true);
+    assert.ok(still.view.aim({}, [[LOOKS.train, 1, insets], [LOOKS.train, 1, insets], 0]).london.on, what);
+    aim(to);
+    assert.ok(to.dist < 200, `${what}: from ${Math.round(to.dist)} off a train is only a mark on the land`);
+  }
+});
+
+test("London bursts out of the train once the camera is there, goes back into it as that sets off, and is nowhere else: not on the way, at another stop, or for one who scrolls on or back", async (t) => {
+  const W = await forest();
+  const screen = SCREENS[1];
+  const spot = (look, k = 0) => [look, k, screen[2]];
+  const [train, news, woodford] = [(k) => spot(LOOKS.train, k), spot({}), spot(LOOKS.woodford)];
+  const start = async (calm = false, here = true) => {
+    const london = noLondon(here);
+    const { tale } = await telling(t, W, screen, calm, {}, london);
+    tale.ready({ fleet: [] });
+    const to = {};
+    const go = (a, b, far, near = true) => { tale.look({ mix: [a, b, far], names: 0 }); tale.aim(to); tale.step(0.02, 1, near ? 400 : 700); return london.told.splice(0).join(); };
+    return { go, london };
+  };
+  const { go, london } = await start();
+  assert.equal(go(news, news, 0), "");
+  assert.equal(go(news, train(0), 0.1), "", "as the page leans over to it");
+  assert.equal(go(news, train(0), 0.9), "", "on the way");
+  assert.equal(go(train(0), train(0), 0, false), "", "the camera is still far off");
+  assert.equal(go(train(0), train(0), 0), "out of the train");
+  assert.equal(go(train(0.3), train(0.3), 0), "", "and stands there");
+  assert.equal(go(train(0.5), train(0.5), 0), "into the train");
+  assert.equal(go(train(1), woodford, 0.1), "");
+  assert.equal(go(train(1), woodford, 0.6), "away");
+  assert.equal(go(woodford, woodford, 0), "");
+  assert.equal(go(woodford, train(0), 0.9), "", "back from Woodford it is as it is from above");
+  assert.equal(go(train(0), train(0), 0), "out of the train");
+  assert.equal(go(train(0.2), news, 0.05), "", "leaning over to the next");
+  assert.equal(go(train(0.2), news, 0.3), "away", "the reader has gone on");
+  assert.equal(go(news, news, 0), "");
+  const banner = [LOOKS.train, 0, { ...screen[2], bottom: screen[2].bottom + 60 }];
+  assert.equal(go(train(0), train(0), 0), "out of the train");
+  assert.equal(go(banner, banner, 0), "moved", "with less room it stands where that has it");
+  assert.equal(go(banner, banner, 0), "");
+  assert.equal(go(news, news, 0), "away");
+  london.here = false;
+  assert.equal(go(train(0), train(0), 0), "", "its picture is not there yet");
+  london.here = true;
+  assert.equal(go(train(0.1), train(0.1), 0), "out of the train");
+  const still = await start(true);
+  assert.equal(still.go(train(1), train(1), 0, false), "out of the train", "with no movement wanted it is there at once, and stays");
+  assert.equal(still.go(woodford, woodford, 0), "away");
+});
+
 // A town's own file, as the map reads it, with the trees that are only there from near.
 async function streetsOf(slug) {
   const [W, { unpack }, { thicken }] = await Promise.all([forest(), engine("detail.js"), engine("thicket.js")]);
@@ -846,121 +933,153 @@ test("the last look on the way into a town has its middle and its edges on the s
   }
 });
 
-for (const [name, walked] of [["before the walks are there", false], ["along the walk of the veteran pollard trees", true]]) test(`the flight over the veteran trees, ${name}, is low over the woods without a jerk and turns no corner, with no edge of the land and no sky`, async () => {
-  const [W, { inPoly }, { laid }] = await Promise.all([forest(), engine("util.js"), engine("story/walk-lines.js")]);
-  const route = walked && laid(W, trailed());
-  const areas = (await Promise.all(["high-beach", "loughton", "theydon-bois"].map(streetsOf))).flatMap((plan) => plan.areas.filter((area) => area.kind === 10).map((area) => area.p));
-  const wooded = (p) => W.forest.some((ring) => inPoly(...p, ring)) || areas.some((ring) => inPoly(...p, ring));
-  /* between two towns there is a narrow gap */
+const FRONTS = [[390, 664, { left: 0, right: 0, top: 60, bottom: 442 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 515 }], [844, 390, { left: 350, right: 10, top: 16, bottom: 66 }], [1404, 749, { left: 476, right: 10, top: 16, bottom: 66 }], [1710, 980, { left: 629, right: 10, top: 16, bottom: 66 }]];
+const TREE_STOP = 12;
+const standing = (land, towns) => ({ ...land, towns, townOf: (p) => towns.find(({ slug }) => slug === land.townOf(p)?.slug) });
+test("the camera goes low over the woods from one veteran tree to the next, stands at each for three seconds while it is told of, and never starts or stops with a jerk or shows the sky or the land's end", async () => {
+  const [W, { xy }] = await Promise.all([forest(), engine("util.js")]);
   const land = ([x, y]) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => W.townOf([x + a, y + b]));
-  for (const screen of [[390, 664, { left: 0, right: 0, top: 8, bottom: 422 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }], [1404, 749, { left: 497, right: 10, top: 16, bottom: 10 }], [1710, 980, { left: 560, right: 10, top: 16, bottom: 10 }]]) {
+  const places = VETERANS.map(({ at }) => xy(...at));
+  assert.equal(places.length, 3);
+  for (const screen of FRONTS) {
     const [w, h] = screen;
     const steps = [];
-    for (let k = 0; k <= 1.001; k += 0.125) {
-      const { to, cam, clear } = await viewOf(LOOKS.trail, Math.min(1, k), screen, 1, () => route);
-      steps.push([to.x, to.z]);
-      assert.ok(to.dist >= 24 && to.dist <= 36 && to.pitch < 0.6, `${w}px: it is seen from ${to.dist} at ${to.pitch}`);
-      /* what lies under every part of the screen, and how much of what the page's words leave clear is woodland */
-      let [trees, all] = [0, 0];
-      for (let x = 0; x <= w; x += w / 24)
-        for (let y = 0; y <= (w < 800 ? clear[3] : h); y += h / 24) {
-          const way = new T.Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(cam).sub(cam.position);
-          assert.ok(way.y < 0, `${w}px, ${k}: the sky is in view`);
-          const at = cam.position.clone().addScaledVector(way, -cam.position.y / way.y);
-          assert.ok(land([at.x, at.z]), `${w}px, ${k}: the land ends in view, at ${at.x.toFixed(1)},${at.z.toFixed(1)}`);
-          if (x < clear[0] || x > clear[2] || y < clear[1] || y > clear[3]) continue;
-          all++;
-          trees += wooded([at.x, at.z]) ? 1 : 0;
-        }
-      assert.ok(trees / all > (w < 800 ? 0.8 : 0.68), `${w}px, ${k}: ${Math.round((trees / all) * 100)}% of it is woodland`);
-    }
-    const turns = steps.slice(2).map((p, i) => Math.abs(Math.sin(Math.atan2(p[1] - steps[i + 1][1], p[0] - steps[i + 1][0]) - Math.atan2(steps[i + 1][1] - steps[i][1], steps[i + 1][0] - steps[i][0]))));
-    assert.ok(Math.max(...turns) < 0.75, `${w}px: a corner of ${turns.map((v) => v.toFixed(2))}`);
-    const paces = steps.slice(1).map((p, i) => Math.hypot(p[0] - steps[i][0], p[1] - steps[i][1]));
-    /* on a phone it gathers pace on the first half of a walk, while the reader reads where that sets out */
-    const [sets, even] = walked && w < 800 ? [paces.slice(0, 5), paces.slice(4)] : [[], paces];
-    assert.ok(sets.every((v, i) => !i || v >= sets[i - 1] - 0.05), `${w}px: it slows down, ${paces.map((v) => v.toFixed(2))}`);
-    assert.ok(Math.max(...even) < Math.min(...even) * (walked ? 1.12 : 1.01) && paces.reduce((a, b) => a + b, 0) > (walked ? 6 : 12), `${w}px: ${paces.map((v) => v.toFixed(2))}`);
-  }
-});
-
-test("the line of the walk that the camera goes along starts at its badge, keeps just ahead of the middle of the picture, and ends by the tagged tree", async () => {
-  const [W, { laid }] = await Promise.all([forest(), engine("story/walk-lines.js")]);
-  const route = laid(W, trailed());
-  const way = route.runs.flat();
-  for (const screen of SCREENS) {
-    const [w, h] = screen;
-    let was = -1;
-    for (let k = 0; k <= 1.001; k += 0.05) {
-      const { view, clear, pr, aim } = await viewOf(LOOKS.trail, 0, screen, 1, () => route);
+    const n = TREE_STOP * 20;
+    const { view, cam, aim, clear } = await viewOf(LOOKS.trees, 0, screen);
+    for (let i = 0; i <= n; i++) {
       const to = {};
-      const look = [LOOKS.trail, Math.min(1, k), screen[2]];
-      const { trail } = view.aim(to, [look, look, 0]);
+      const look = [LOOKS.trees, i / n, screen[2]];
+      view.aim(to, [look, look, 0]);
+      steps.push(to);
+      assert.ok(to.dist < 11 && to.pitch < 0.6, `${w}x${h}: it is seen from ${to.dist} at ${to.pitch}`);
+      if (i % 20) continue;
       aim(to);
-      assert.ok(trail.id === 0 && trail.head >= was, "it never goes back");
-      was = trail.head;
-      const at = way.find((p) => p[2] >= trail.head);
-      const [x, y] = pr(at[0], 0, at[1]);
-      assert.ok(x > clear[0] && x < clear[2] && y > clear[1] && y < clear[3], `${w}x${h}, ${k.toFixed(2)}: its head is at ${x},${y}`);
-      if (k === 0) {
-        assert.equal(trail.head, 0);
-        const [sx, sy] = pr(...[route.start[0], 0, route.start[1]]);
-        assert.ok(sx - 28 > clear[0] && sx + 28 < clear[2] && sy - 28 > clear[1] && sy < clear[3], "it sets out in the picture");
-      }
-      if (k > 0.99) assert.ok(Math.hypot(to.x - view.at[0], to.z - view.at[1]) < 3.5, "it ends by the tagged tree");
+      for (let x = 0; x <= w; x += w / 12)
+        for (let y = 0; y <= (w < 640 ? clear[3] : h); y += h / 12) {
+          const way = new T.Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(cam).sub(cam.position);
+          assert.ok(way.y < 0, `${w}x${h}, ${i}: the sky is in view`);
+          const at = cam.position.clone().addScaledVector(way, -cam.position.y / way.y);
+          assert.ok(land([at.x, at.z]), `${w}x${h}, ${i}: the land ends in view`);
+        }
     }
-    /* with no movement wanted it stands where the start and the line are both to be seen, wherever the page is in it */
-    const { view, to, pr, aim, clear } = await viewOf(LOOKS.trail, 1, screen, 1, () => route, () => true);
-    aim(to);
-    const [x, y] = pr(route.start[0], 0, route.start[1]);
-    assert.ok(x > clear[0] && x < clear[2] && y > clear[1] && y < clear[3] && view, `${w}x${h}: the start is at ${x},${y}`);
+    /* how far it goes in a twentieth of a second, as seen from where it is, and how much that changes in one */
+    const paces = steps.slice(1).map((to, i) => Math.hypot(to.x - steps[i].x, to.z - steps[i].z) / to.dist);
+    assert.ok(Math.max(...paces) < 0.022, `${w}x${h}: ${Math.max(...paces)}`);
+    assert.ok(Math.max(...paces.slice(1).map((v, i) => Math.abs(v - paces[i]))) < 0.004, `${w}x${h}: a jerk`);
+    const rests = LOOKS.trees.veterans.map(([from, to]) => paces.slice(Math.ceil(from * n), Math.floor(to * n)));
+    for (const [i, rest] of rests.entries()) {
+      assert.ok(rest.length >= 54, `${w}x${h}: tree ${i + 1} is told of for ${rest.length / 20} seconds`);
+      assert.ok(Math.max(...rest) < 0.0005, `${w}x${h}: it stands there`);
+    }
   }
 });
 
-test("on a phone the walk among the trees sets out whole between the page's buttons and its card, is there to be read, and has faded out softly before it comes to the buttons or an edge", async (t) => {
-  const W = await forest();
-  const title = trailed().name;
-  for (const screen of [[390, 664, { left: 0, right: 0, top: 60, bottom: 436 }], [360, 664, { left: 0, right: 0, top: 60, bottom: 436 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 436 }]]) {
+test("at each veteran tree all of that tree is in the clear part of the screen with its tag under it, about as tall as those round it", async (t) => {
+  const { treeSize, treeGap } = await engine("stature.js");
+  const land = await forest();
+  for (const screen of FRONTS) {
     const [w, h, insets] = screen;
-    const { tale, scene, seen } = await telling(t, W, screen, false);
-    tale.ready({ fleet: [] });
-    tale.walks([trailed()]);
-    const named = trailed().stops[0][2];
-    const step = (k) => {
-      const [to, look] = [{}, [LOOKS.trail, k, insets]];
+    const size = treeSize(treeGap(220, 220));
+    /* its town's own trees are there, and are this large */
+    const towns = land.towns.map((town) => ({ ...town, arrive: 1, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: size }, giant: { value: new T.Vector2() } } } } } }));
+    const { tale, scene, seen } = await telling(t, standing(land, towns), screen, false, { veterans: VETERANS });
+    const step = (k, on, seconds = 2) => {
+      const look = [{ ...LOOKS.trees, on }, k, insets];
+      const to = {};
       tale.look({ mix: [look, look, 0], names: 0 });
       tale.aim(to);
       seen.aim(to);
-      tale.step(0.05, 1, to.dist);
-      const pixel = (2 * Math.tan((seen.cam.fov * Math.PI) / 360)) / h;
-      return scene.children.filter((o) => o.isSprite && o.visible).map((o) => {
-        const [x, y] = seen.pr(o.position.x, o.position.y, o.position.z);
-        const [wide, high] = [o.scale.x / pixel, o.scale.y / pixel];
-        const [mx, my] = [x + (0.5 - o.center.x) * wide, y - (0.5 - o.center.y) * high];
-        /* six pixels of a name's picture are its shadow */
-        return { name: o.name, there: o.material.opacity, high, box: [mx - wide / 2 + 6, my - high / 2 + 6, mx + wide / 2 - 6, my + high / 2 - 6] };
-      });
+      const tags = [];
+      for (let i = 0; i < seconds * 20; i++) {
+        tale.step(0.05, 1, to.dist);
+        const all = [];
+        scene.traverse((o) => { if (o.isSprite && o.visible && /^tag \d/.test(o.name)) all.push(o); });
+        tags.push(all.map((o) => [o.name, o.material.opacity]));
+      }
+      return { tags, dist: to.dist };
     };
-    step(0);
-    await new Promise(setImmediate);
-    /* the camera comes to the stop, and then goes along for nine seconds */
-    const frames = Array.from({ length: 30 + 180 }, (_, n) => step(Math.max(0, n - 29) / 180));
-    const has = (all, name) => all.find((o) => o.name === name)?.there || 0;
-    for (const [n, all] of frames.entries()) {
-      const what = `${w}x${h}, after ${((n - 29) / 20).toFixed(1)} s`;
-      for (const { name, there, box } of all) if (there > 0.02) assert.ok(box[0] >= 0 && box[1] >= insets.top - 1 && box[2] <= w && (n > 90 || box[3] <= h - insets.bottom + 1), `${what}: ${name} is cut off, ${box.map(Math.round)}`);
-      for (const name of [title, "badge", "pin 1", named]) if (n > 30) assert.ok(has(frames[n - 1], name) - has(all, name) < 0.2, `${what}: ${name} is gone at once`);
+    for (const [i, { tag }] of VETERANS.entries()) {
+      const { tags, dist } = step(LOOKS.trees.veterans[i][0], i);
+      assert.deepEqual(tags.at(-1), [[`tag ${tag}`, 1]], "only the one that is told of has its tag up");
+      const rise = tags.map((all) => all.find(([name]) => name === `tag ${tag}`)?.[1] || 0);
+      assert.ok(rise.slice(1).every((v, n) => v - rise[n] < 0.35), `it does not pop up: ${rise.slice(0, 6)}`);
+      const { on, foot, top } = tale.met();
+      assert.equal(on, i);
+      const label = (((w < 800 ? 66 : 80) * 200) / 384) * 0.8;
+      const what = `${w}x${h}, ${tag}: from ${top.map(Math.round)} to ${foot.map(Math.round)}`;
+      assert.ok(top[1] >= seen.clear[1] && foot[1] + label <= seen.clear[3] + 8 && foot[0] - 45 > seen.clear[0] && foot[0] + 45 < seen.clear[2], what);
+      const ppu = h / (2 * Math.tan((12 * Math.PI) / 180) * dist);
+      const tall = (foot[1] - top[1]) / (treeSize(treeGap(ppu, ppu)) * ppu);
+      assert.ok(tall > 0.8 && tall < 1.4 && foot[1] - top[1] > 55, `${what}, ${tall} of those round it`);
     }
-    for (const [name, least] of [[title, 2.5], ["badge", 2.5], ["pin 1", 3], [named, 2]]) {
-      const secs = frames.filter((all) => has(all, name) > 0.98).length / 20;
-      assert.ok(secs > least, `${w}x${h}: ${name} is there for ${secs} seconds`);
-    }
-    assert.ok(frames[60].find((o) => o.name === named).high > 48, `${w}x${h}: the stop's long name is over more than one line`);
-    if (h < 800) assert.equal(has(frames.at(-1), "pin 1") + has(frames.at(-1), "badge"), 0, `${w}x${h}: they are gone by the end`);
+    /* back at the first, as for a reader who scrolls up again */
+    assert.deepEqual(step(0, 0).tags.at(-1).map(([name]) => name), [`tag ${VETERANS[0].tag}`]);
   }
 });
 
-test("the walk that the camera goes along is drawn as far as that has come, with its pins as it comes by, and begins again from its start", async (t) => {
+test("until the town's own trees have come, when all trees are larger, the veteran trees are seen from as much further off, whole as well", async () => {
+  const { treeSize, PAINTED } = await engine("stature.js");
+  const W = await forest();
+  const { xy } = await engine("util.js");
+  assert.equal(new Set(VETERANS.map(({ at }) => W.townOf(xy(...at)).slug)).size, 1, "all of them come with one town");
+  for (const screen of FRONTS) for (const [i, { at }] of VETERANS.entries()) {
+    const { pr, clear } = await viewOf(LOOKS.trees, LOOKS.trees.veterans[i][0], screen, 0);
+    const [x, y] = xy(...at);
+    const tall = 1.2 * treeSize(PAINTED[screen[0] < 800 ? 0 : 1].trees);
+    const [foot, top] = [pr(x, 0, y), pr(x, tall, y)];
+    assert.ok(top[1] > clear[1] && foot[1] < clear[3] && foot[1] - top[1] > 55, `${screen[0]}x${screen[1]}, ${i}: from ${top.map(Math.round)} to ${foot.map(Math.round)}`);
+  }
+});
+
+test("a reader who wants no movement has the first veteran tree with its tag there at once, and nothing about it moves", async (t) => {
+  const land = await forest();
+  const towns = land.towns.map((town) => ({ ...town, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: 0.3 }, giant: { value: new T.Vector2() } } } } } }));
+  const { tale, scene, seen } = await telling(t, standing(land, towns), FRONTS[0], true, { veterans: VETERANS });
+  const look = [LOOKS.trees, 0, FRONTS[0][2]];
+  const to = {};
+  tale.look({ mix: [look, look, 0], names: 0 });
+  tale.aim(to);
+  seen.aim(to);
+  const looks = () => {
+    const all = [];
+    scene.traverse((o) => { if (o.isSprite && o.visible) all.push([o.name, o.material.opacity, ...o.scale.toArray()]); });
+    return all;
+  };
+  assert.equal(tale.step(0.016, 1, to.dist), false, "there may be no other frame");
+  const first = looks();
+  assert.deepEqual(first.map(([name, there]) => [name, there]), [["tag 4951", 1]]);
+  tale.step(0.4, 1, to.dist);
+  assert.deepEqual(looks(), first);
+});
+
+test("from the last of the veteran trees the camera goes on to the tagged tree without drawing back first", async () => {
+  for (const screen of FRONTS) {
+    const { view } = await viewOf(LOOKS.trees, 1, screen);
+    const ways = Array.from({ length: 41 }, (_, i) => {
+      const to = {};
+      view.aim(to, [[{ ...LOOKS.trees, on: 2 }, 1, screen[2]], [LOOKS.tag, 0, screen[2]], i / 40]);
+      return { ...to, left: Math.hypot(to.x - view.at[0], to.z - view.at[1]) };
+    });
+    const [first, last] = [ways[0], ways.at(-1)];
+    assert.ok(Math.max(...ways.map(({ dist }) => dist)) < Math.max(first.dist, last.dist) * 1.12, `${screen[0]}x${screen[1]}: from ${first.dist} by ${Math.max(...ways.map(({ dist }) => dist))} to ${last.dist}`);
+    assert.ok(ways.slice(1).every(({ left }, i) => left < ways[i].left + 0.02), `${screen[0]}x${screen[1]}: it goes straight there`);
+    assert.equal(first.yaw, last.yaw, "and does not turn");
+  }
+});
+
+test("only the trees that would stand in front of a veteran tree make way for it, and the one whose place it has", async () => {
+  const [{ room }, { xy }] = await Promise.all(["story/story.js", "util.js"].map(engine));
+  const met = { places: VETERANS.map(({ at }) => xy(...at)), yaw: -0.46 };
+  for (const [x, y] of met.places) {
+    const at = (ahead, side) => room(x + Math.sin(met.yaw) * ahead + Math.cos(met.yaw) * side, y + Math.cos(met.yaw) * ahead - Math.sin(met.yaw) * side, true, -0.3, met);
+    assert.equal(at(0, 0), 0, "no other tree stands in its place");
+    assert.equal(at(0.3, 0), 0.5, "in front of it");
+    /* the beech and the oak stand near each other */
+    if (y === met.places[2][1]) assert.deepEqual([at(-0.4, 0), at(0, 0.5), at(0, -0.5), at(1.2, 0)], [1, 1, 1, 1], "behind it, beside it and further off");
+  }
+});
+
+test("a line that the camera goes along, as on the way to the cows, is drawn as far as that has come, with its pins as it comes by, and begins again from its start", async (t) => {
   const { stroll, after, drawn } = await strolling(t, SCREENS[0]);
   const at = (head, seconds = 1.2, ...how) => { after(seconds, how[0], how[1], { id: 0, head }); return drawn(); };
   stroll(2);
@@ -1268,7 +1387,7 @@ const beside = (x, y, a, b) => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) **
 test("under the homepage's words on a phone only the towns whose names fit are named: none on the land, and no pointer over another", async () => {
   const W = await forest();
   const [{ names }, { story }, { view }] = await Promise.all(["names.js", "story/story.js", "field.js"].map(engine));
-  const { few } = story({ W, host: { within: (insets, work) => work() }, canvas: { style: {} } });
+  const { few } = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   const TILT = 0.9876;
   globalThis.document = { createElement: paper };
   try {
@@ -1325,7 +1444,7 @@ test("the app's stand-in for the story answers everything that the story does fo
   const W = await forest();
   const quiet = (await engine("story/quiet.js")).story();
   const { story } = await engine("story/story.js");
-  const real = story({ W, host: { within: (insets, work) => work() }, canvas: { style: {} } });
+  const real = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
 });
 
@@ -1354,6 +1473,7 @@ test("every stop of the story has a view to go to, on a phone and on a desktop",
       walk: () => walked,
       insets: () => null,
       arrived: () => 1,
+      veterans: VETERANS,
     });
     const looks = Object.entries(LOOKS);
     for (const [i, [name, look]] of looks.entries()) {
@@ -1387,7 +1507,7 @@ test("the forest wakes once it covers the still picture: town after town hops fr
     let told = null;
     const [hops, names] = [new Map(), new Map()];
     const tale = story({
-      W, host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {},
+      W, london: noLondon(), host: { within: (_, work) => work(), onError() {} }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {},
       cam: lens(SCREENS[0]).cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => calm, dive: { on: false }, covers: () => covered, hop: (town) => hops.set(town, now),
     });
     tale.wake(wakes).then((done) => (told ??= [done, now]));
@@ -1433,7 +1553,7 @@ test("the tagged oak and the walks' badges are asked for when they are first wan
   const errors = [];
   const groups = W.towns.map(() => new T.Group());
   const tale = story({
-    W, host: { within: (_, work) => work(), onError: (error) => errors.push(error) }, canvas: { style: {} }, groups, scene: new T.Scene(), night: { value: 0 }, changed() {}, reframe: () => false,
+    W, london: noLondon(), host: { within: (_, work) => work(), onError: (error) => errors.push(error) }, canvas: { style: {} }, groups, scene: new T.Scene(), night: { value: 0 }, changed() {}, reframe: () => false, art: { texture: () => new T.Texture() },
     cam: lens(SCREENS[0]).cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => false, dive: { on: false }, covers: () => true, hop() {},
   });
   const planted = () => groups.some((group) => group.children.length > 0);
@@ -1573,7 +1693,7 @@ async function cast(t, screen, { late = false, calm = false, fleet: plain } = {}
   const railway = () => line.some(([x, z]) => { const q = new T.Vector3(x, 0, z).project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1; });
   const fleet = plain || { lead: null, scripted: (on) => calls.push({ on, dist: view.dist, railway: railway() }) };
   const tale = story({
-    W, host: { insets: () => insets, within: (_, work) => work() }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything,
+    W, london: noLondon(), host: { insets: () => insets, within: (_, work) => work() }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything,
     size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, calm: () => calm, dive: { on: false }, covers: () => true, hop() {}, larger() {}, reframe: () => { if (tale.on) tale.aim(to); return true; },
   });
   const step = (share) => { for (const k of Object.keys(to)) view[k] = view[k] === undefined ? to[k] : view[k] + (to[k] - view[k]) * share; aim(view); tale.step(0.05, 1, view.dist); };
@@ -1609,7 +1729,7 @@ test("the trains are left alone by a reader who jumps past them, are the story's
   at(ALL);
   assert.deepEqual(at(LOOKS.cows, LOOKS.walks), [], "past them");
   assert.deepEqual(at(LOOKS.cows, LOOKS.town, 0.05, 0), [true], "to them, before the camera has moved");
-  assert.deepEqual(at(LOOKS.town, LOOKS.trees, 0.5), [true], "between two stops");
+  assert.deepEqual(at(LOOKS.town, LOOKS.trees, 0.2), [true], "between two stops");
   assert.deepEqual(at(LOOKS.trees, LOOKS.tag, 0, 1), [true], "on, and before the camera has left");
   assert.deepEqual(at(LOOKS.town, LOOKS.trees), [true], "back again");
   at(ALL, ALL, 0, 0);
@@ -1720,7 +1840,7 @@ test("a drag, a pinch or a wheel stays the page's own, and a tap opens the town 
   const { story } = await engine("story/story.js");
   let free = false;
   const canvas = { style: {} };
-  const tale = story({ W, host: { free: () => free, within: (insets, work) => work() }, canvas, reframe: () => false });
+  const tale = story({ W, london: noLondon(), host: { free: () => free, within: (insets, work) => work() }, canvas, reframe: () => false });
   const heard = [];
   const names = ["pointerdown", "pointerup", "pointercancel", "pointermove", "pointerleave", "wheel", "contextmenu", "gesturestart", "gesturechange", "gestureend"];
   const listeners = Object.fromEntries(names.map((name) => [name, () => heard.push(name)]));

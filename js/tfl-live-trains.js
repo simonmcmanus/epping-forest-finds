@@ -72,6 +72,8 @@
     // The request in the air, or the wait for the next one: null when neither.
     let round = null;
     let live = false;
+    // The last answer and when it was asked for: stopping and starting again does not ask any sooner than `every` after that.
+    let last = null;
 
     const tell = (list) => {
       if (!list.length && !live) return;
@@ -91,10 +93,12 @@
     async function ask() {
       const mine = new AbortController();
       round = mine;
+      const at = now();
       const late = setTimeout(() => mine.abort(), GIVE_UP_MS);
       const arrivals = await fetchArrivals(url, { fetch, signal: mine.signal });
       clearTimeout(late);
       if (round !== mine) return;
+      last = { at, arrivals };
       tell(read(arrivals, now()));
       onArrivals(arrivals);
       timer = setTimeout(ask, every);
@@ -105,8 +109,16 @@
         tell([]);
         onArrivals(null);
       } else if (!round) {
-        onArrivals(undefined);
-        ask();
+        const left = last ? last.at + every - now() : 0;
+        if (left > 0) {
+          round = new AbortController();
+          tell(read(last.arrivals, now()));
+          onArrivals(last.arrivals);
+          timer = setTimeout(ask, left);
+        } else {
+          onArrivals(undefined);
+          ask();
+        }
       }
     }
     const listen = (how) => {

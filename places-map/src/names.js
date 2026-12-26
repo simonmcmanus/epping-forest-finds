@@ -734,11 +734,12 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   function skyline(now, far, grown, framed) {
     if (!london) return;
     london.gone();
-    if (!stands || far <= 0) return;
-    const [x, y] = pr(stands.base[0], 0, stands.base[1]);
-    const width = stands.width * Math.min(2, stands.dist / view.dist);
+    const spot = london.seat || stands;
+    if (!spot || far <= 0) return;
+    const [x, y] = pr(spot.base[0], 0, spot.base[1]);
+    const width = spot.width * Math.min(2, spot.dist / view.dist);
     const a = free();
-    if (framed && grown === null && (x - HALF * width < a.x - 1 || x + HALF * width > a.x + a.w + 1 || y - HIGH * width < a.y - 1 || y > a.y + a.h + 1)) return;
+    if (spot === stands && framed && grown === null && (x - HALF * width < a.x - 1 || x + HALF * width > a.x + a.w + 1 || y - HIGH * width < a.y - 1 || y > a.y + a.h + 1)) return;
     london.paint(g, x, y, width, { dark: dark(), alpha: far, grown, now });
   }
 

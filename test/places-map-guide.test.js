@@ -442,6 +442,27 @@ test("London's landmarks come out of a point to their places, go back into it an
   assert.equal(london.box, null);
 });
 
+test("London has a place of its own where it is asked for, comes out of a point that moves, and what is on its way goes on while it sinks", async () => {
+  const { london, paint } = await painted((at) => at);
+  const rest = paint(1000);
+  assert.equal(london.seat, null);
+  const at = { base: [1, 2], width: 80, dist: 90 };
+  let point = [20, 30];
+  london.burst({ from: () => point, at, now: 2000 });
+  assert.equal(london.seat, at);
+  assert.ok(paint(2050).every(([x, y]) => Math.hypot(x - 20, y - 30) < 40));
+  point = [400, 30];
+  assert.ok(paint(2050).every(([x, y]) => Math.hypot(x - 400, y - 30) < 80), "from where the point is by now");
+  const going = paint(2400);
+  london.show(false, 2400);
+  const next = furthest(paint(2410), going);
+  assert.ok(next < 40, `no jump as it is sent away on its way out: ${next}`);
+  assert.deepEqual(paint(2800), []);
+  london.show(true, 3000);
+  assert.equal(london.seat, null, "beside the land again");
+  assert.ok(furthest(paint(4000), rest) < 0.01);
+});
+
 test("the reader is the same blue in the engine's own colours as in the app's token, by day and at night", async () => {
   const { YOU_BLUE } = await engine("you.js");
   const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../css/base.css"), "utf8");

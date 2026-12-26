@@ -524,6 +524,8 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
           const plan = unpack(buffer);
           await step();
           t.plan = plan && (await thicken(plan, t.poly, step, wet));
+          /* the server's no, or what is no town's file */
+          if (!t.plan) failed.set(t, performance.now());
           return t.plan;
         })()
           .catch((error) => {

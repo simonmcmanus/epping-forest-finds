@@ -5,7 +5,7 @@ import * as T from 'three';
 import { cutouts } from '../cutouts.js';
 import { CAR, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
-import { clamp, distLine, lerp, smooth, xy } from '../util.js';
+import { clamp, distLine, lerp, lonLat, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
@@ -14,8 +14,9 @@ import { cast } from './cast.js';
 import { COWS, ROUTE, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, signs, spaced } from './signs.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
+import { OVER as MET, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
-import { FADE, HIGH, SIGN, walks } from './walks.js';
+import { HIGH, walks } from './walks.js';
 import { NAME, wave } from './wave.js';
 
 const BASE = '/assets/home/story/';
@@ -94,6 +95,7 @@ export const storyApi = (tale, touched) => ({
   way: () => tale.way(),
   far: (at) => tale.far(at),
   tag: () => tale.tag(),
+  met: () => tale.met(),
   point(slug) {
     tale.point(slug);
     touched();
@@ -145,7 +147,17 @@ export function leader(fleet) {
    that stays, 0.5 for one in that glade and 0 for the one whose place the tagged tree has. `near`: among the real trees, otherwise among
    the larger ones that are there before those */
 const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
-export function room(x, y, near, yaw) {
+export function room(x, y, near, yaw, met = null) {
+  /* and a small one in front of each of the veteran trees that the camera comes by on the way there: `met` has their places, and the side that they are seen from */
+  if (met) for (const [mx, my] of met.places) {
+    const k = MET * (near ? TREE : 0.66);
+    const [dx, dy] = [(x - mx) / k, (y - my) / k];
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) continue;
+    if (Math.hypot(dx, dy) < 0.3) return 0;
+    const [s, c] = [Math.sin(met.yaw), Math.cos(met.yaw)];
+    const [ahead, side] = [dx * s + dy * c, dx * c - dy * s];
+    if (ahead > -0.2 && ahead < 2.2 && Math.abs(side) < 0.8) return 0.5;
+  }
   const k = TAGGED.over * (near ? TREE : 0.66);
   const [dx, dy] = [(x - ox) / k, (y - oy) / k];
   /* most of a town's trees are nowhere near it, and this is asked of all of them at once */
@@ -157,24 +169,25 @@ export function room(x, y, near, yaw) {
 }
 /* Teaches a town's trees (cutouts.js) to make way: for the tagged oak (`room`, by how much of its `glade` there is), and for the walk that
    is there, shrinking to a little over a third as its head has come by them (`path`, how far along it that is, against `trod`) */
-export function dress(mesh, near, trod, glade = { value: 0 }, yaw = 0) {
+export function dress(mesh, near, trod, glade = { value: 0 }, yaw = 0, met = null) {
   const { geometry, material } = mesh;
   const at = geometry.attributes.at;
-  geometry.setAttribute('room', new T.InstancedBufferAttribute(Float32Array.from({ length: at.count }, (_, i) => room(at.getX(i), at.getZ(i), near, yaw)), 1));
+  geometry.setAttribute('room', new T.InstancedBufferAttribute(Float32Array.from({ length: at.count }, (_, i) => room(at.getX(i), at.getZ(i), near, yaw, met)), 1));
   geometry.setAttribute('path', new T.InstancedBufferAttribute(new Float32Array(at.count).fill(NEVER), 1));
   Object.assign(material.uniforms, { trod, glade });
   material.vertexShader = material.vertexShader
     .replace('void main(){', 'attribute float path,room;uniform vec2 trod;uniform float glade;\n      void main(){')
     .replace('float gr=grow*', 'float gr=clamp(room*2.-glade,0.,1.)*(1.-.62*trod.y*smoothstep(0.,1.5,trod.x-path))*grow*');
   material.needsUpdate = true;
-  mesh.userData.story = { near, yaw, by: null, open: false };
+  mesh.userData.story = { near, yaw, turned: met?.yaw, by: null, open: false };
 }
-/* the reader comes to the tagged tree from another side than was thought */
-function turnGlade({ geometry, userData: { story: s } }, yaw) {
+/* the reader comes to these trees from another side than was thought */
+function turnGlade({ geometry, userData: { story: s } }, yaw, met) {
   const { at, room: own } = geometry.attributes;
-  for (let i = 0; i < at.count; i++) own.array[i] = room(at.getX(i), at.getZ(i), s.near, yaw);
+  for (let i = 0; i < at.count; i++) own.array[i] = room(at.getX(i), at.getZ(i), s.near, yaw, met);
   own.needsUpdate = true;
   s.yaw = yaw;
+  s.turned = met.yaw;
 }
 /* Those trees that are in the way of the walk that `by` belongs to. A town's own trees are smaller than those that stand for a wood */
 export function makeWay(mesh, by) {
@@ -206,10 +219,12 @@ const RUNS = 0.56;
 const WAITS = [92, 150];
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
+/* the camera is at its place when it is no further off than it is to be there by this, as a logarithm */
+const NEARLY = 0.05;
 /* The one that a walk sets out from is drawn after the walk's line, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, london, art }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
@@ -248,24 +263,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
   const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
   const stands = lens(HIGH, (id) => at(id, 'walk'));
-  /* The camera goes on along a trail while the names where it sets out are read, so they have the room that is clear of the fading edges (`FADE`, walks.js) for as long
-     as those are there. `clear` is all that the page leaves clear, to its very edges */
-  const [sets, ...goes] = [0, 0.15, 0.3, 0.45, 0.6, 0.8, 1].map((k) => lens(HIGH, (id) => at(id, 'trail', k)));
-  let set = {};
-  function settled(id) {
-    const from = sets(id);
-    const start = strolls.route(id)?.start;
-    if (!from || !start) return from || stands(id);
-    if (set.from !== from) {
-      const [x] = from.on(...start);
-      const [l, t, r, b] = from.room;
-      const by = goes.map((go) => go(id).on(...start)).flatMap(([u, v]) => (v > t + SIGN ? u - x : []));
-      const clear = [l - 8, t - 8, r + 8, b + 8];
-      set = { from, seen: { ...from, clear, room: [clear[0] + FADE - Math.min(0, ...by), clear[1] + FADE, clear[2] - FADE - Math.max(0, ...by), b] } };
-    }
-    return set.seen;
-  }
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
   /* The way to the herd that the camera goes to, once the page has handed over the ways: worked out anew only when the herds have been laid out again */
   let ways = null;
   let sought = null;
@@ -280,13 +278,17 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     const route = sought.way && strolls.route(COWS);
     return route ? { id: COWS, route, ...sought.way } : null;
   }
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, hunt, arrived: () => home.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, arrived: () => home.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
   let facing = 0;
+  /* and the veteran trees before it, with the side that those are seen from, and which of them is told of */
+  const others = veterans({ W, groups, list: host.veterans, art, night, cam, size, phone, calm, changed });
+  const met = { places: others.places, yaw: 0 };
   /* on the ground those that made way for it have no shadow, and the tagged tree has a larger one */
-  for (const t of W.towns) t.shade = (x, y) => (Math.abs(x - ox) > 3 || Math.abs(y - oy) > 3 || !glade.value ? 1 : [1.7, 0, 1][room(x, y, true, facing) * 2]);
+  const inGlade = [[ox, oy], ...others.places];
+  for (const t of W.towns) t.shade = (x, y) => (!glade.value || inGlade.every(([a, b]) => Math.abs(x - a) > 3 || Math.abs(y - b) > 3) ? 1 : [1.7, 0, 1][room(x, y, true, facing, met) * 2]);
   let looking = null;
   let fleet = null;
   let lead = null;
@@ -296,9 +298,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let star = null;
   /* those that are only to be recognised, each with how many pixels tall */
   let raised = [];
-  /* the walk that the camera goes along, and how far along that its line is */
+  /* the way to the cows that the camera goes along, and how far along that its line is */
   let trail = null;
-  /* the view that the tagged tree's stop ends in, and the insets there, from when the camera sets off for it until it leaves */
+  /* the view that the tagged tree's stop ends in, or one of all the veteran trees, and the insets there, from when the camera sets off for it until it leaves */
   let ahead = null;
   /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
   let aimedAt = 0;
@@ -306,7 +308,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let dead = false;
   let now = 0;
   /* how much of the way in it is to the train, the cows and the tag */
-  const nowhere = { rail: 0, stand: 0, herd: 0, tag: 0, glade: 0 };
+  const nowhere = { rail: 0, stand: 0, herd: 0, tag: 0, glade: 0, met: null };
   let part = nowhere;
   /* how large a train is that is this long on the screen from here */
   const waiting = () => (WAITS[phone() ? 0 : 1] * 2 * Math.tan((cam.fov * Math.PI) / 360) * to.dist) / (size().h * 3 * CAR.S);
@@ -323,6 +325,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       waking.done = null;
       /* nothing of the opening waits for its painting, which is larger than that of all the cows */
       plant();
+      others.plant();
     }
     if (!waking.on || calm()) return void (waking = null);
     const was = waking.t;
@@ -360,15 +363,38 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     });
   };
   /* Where in the mix of two stops the tagged tree is, and where the walks are: each time the page comes nearer to them, what is still missing is asked for */
-  let comes = [-1, -1];
+  let comes = [-1, -1, -1, -1];
   function fetchFor(o) {
-    const at = [['tagged'], ['walk', 'trail']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => key in v)) : -1));
-    [plant, strolls.near].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
+    const at = [['tagged'], ['walk'], ['london'], ['veterans']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => key in v)) : -1));
+    [plant, strolls.near, london.load, others.plant].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
     comes = at;
   }
+  /* ---------- London, which has come with the train to where that comes onto the land: it bursts out of it there once the camera has come close to its place, and
+     goes back into it as it sets off for the forest. Wherever else the camera goes it sinks away ---------- */
+  let visited = null;
+  let is = '';
+  let stood = null;
+  let place = null;
+  const train = () => (stood = riding ? lonLat(...W.where(riding.r, riding.d)) : stood);
+  function visits(dist) {
+    const want = !visited ? '' : visited.on ? 'out' : 'in';
+    if (want === is) {
+      /* the card, or all of the screen, has another size */
+      if (is === 'out' && place !== visited.at) london.move((place = visited.at));
+      return;
+    }
+    if (want === 'out') {
+      if (!london.here || !riding || (!calm() && Math.abs(Math.log(dist / to.dist)) > NEARLY)) return;
+      london.burst({ from: train, at: (place = visited.at) });
+    } else if (want && is) london.burst({ from: train, at: place, back: true });
+    else if (is) london.show(false);
+    is = want;
+  }
+
   /* how tall most of the trees round it are drawn just now: larger than life from far off, and life-size from near */
-  function round() {
-    const { uniforms: u } = [home.fine, home.far].map((o) => o?.trees).find((o) => o?.visible)?.material || {};
+  const woods = (town) => [town.fine, town.far].map((o) => o?.trees).find((o) => o?.visible)?.material.uniforms;
+  function round(town = home) {
+    const u = woods(town);
     return u ? u.grow.value * lerp(u.bulk.value, Math.max(u.bulk.value, u.giant.value.x), u.giant.value.y) : 0;
   }
   /* true while the tag is coming or going. The beat itself goes at the map's own pace at rest */
@@ -470,9 +496,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     for (const t of W.towns) {
       for (const [mesh, near] of [[t.trees, false], [t.far?.trees, false], [t.fine?.trees, true]]) {
         if (!mesh) continue;
-        if (!mesh.userData.story) dress(mesh, near, trod, glade, facing);
+        if (!mesh.userData.story) dress(mesh, near, trod, glade, facing, met);
         const { story: s } = mesh.userData;
-        if (s.yaw !== facing) turnGlade(mesh, facing);
+        if (s.yaw !== facing || s.turned !== met.yaw) turnGlade(mesh, facing, met);
         if (!by || s.by === by) continue;
         if (!s.open && !by.meets(t.box)) s.by = by;
         else {
@@ -483,7 +509,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
   }
 
-  const objects = () => [oak, beat?.ring, beat?.tag, ...strolls.objects(), ...flags.flatMap((f) => f.objects())].filter(Boolean);
+  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...flags.flatMap((f) => f.objects())].filter(Boolean);
 
   return {
     get on() {
@@ -509,6 +535,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get names() {
       return looking && !dive.on ? (looking.names ?? 1) : 1;
     },
+    /* London is up on the names' own canvas, with none of the names */
+    get alone() {
+      return is === 'out' || london.lively;
+    },
     get ahead() {
       return ahead;
     },
@@ -528,7 +558,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!o) {
         part = nowhere;
         glade.value = 0;
-        riding = star = ahead = trail = null;
+        riding = star = ahead = trail = visited = null;
         raised = [];
         host.stand?.(null);
         lead?.hold(null);
@@ -554,22 +584,24 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const found = view.aim(to, looking.mix);
       part = found.part;
       glade.value = part.glade;
-      facing = looking.mix.slice(0, 2).find(([o]) => o.tagged)?.[0].yaw ?? facing;
+      const seen = (key) => looking.mix.slice(0, 2).find(([o]) => o[key])?.[0].yaw;
+      facing = seen('tagged') ?? facing;
+      met.yaw = seen('veterans')?.[0] ?? met.yaw;
       riding = found.riding;
       const [a, b, t] = looking.mix;
       const [stop, , insets] = t < LEANS ? a : b;
-      ahead = stop.tagged ? { view: view.last(stop, insets), insets } : null;
+      ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
       /* seen from so near it needs its large painting */
       if (found.star && found.star.m !== star?.m) larger(found.star.m.id);
       star = found.star;
-      ({ raised, trail } = found);
+      ({ raised, trail, london: visited } = found);
       host.stand?.(trail?.id === COWS ? sought.start : null);
       lead?.hold(riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
     few: FEW,
     /* the trees of a town make way from the first frame, and need no other shader for it later */
-    dress: (mesh) => dress(mesh, false, trod, glade, facing),
+    dress: (mesh) => dress(mesh, false, trod, glade, facing, met),
     apart: (h) => apart(h),
     /* a herd that the story has come to see is large enough to be looked at: `real` is its share of its full size, `px`
        what the whole of that takes on the screen. It does not draw in as it is come near to, and all of its cows are there */
@@ -644,6 +676,17 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const off = W.townOf(p) ? 0 : Math.min(...W.towns.map(({ poly }) => distLine(...p, poly, true)));
       return off < 6 ? 0 : off / METRE;
     },
+    /* which of the veteran trees has its tag up, and where the foot and the top of that tree are on the stage, or null */
+    met() {
+      const t = others.told();
+      if (!t) return null;
+      const { w, h } = size();
+      const [foot, top] = [0, t.mesh.geometry.attributes.at.getW(0)].map((y) => {
+        const q = new T.Vector3(t.x, y, t.y).project(cam);
+        return [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h];
+      });
+      return { on: t.i, foot, top };
+    },
     /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
     tag() {
       if (!beat?.at || !beat.tag.visible) return null;
@@ -668,15 +711,17 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!halted) now += dt;
       awake(dt);
       players.given(dist);
-      if (comes[0] >= 0 && view.oakTall() !== aimedAt) {
+      visits(dist);
+      if ((comes[0] >= 0 || comes[3] >= 0) && view.oakTall() !== aimedAt) {
         reframe();
         changed();
       }
       const tagged = pulse(dt);
+      const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
       const flagged = flagging(dt, there);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       trees(halted || calm());
-      return tagged || flagged || walked || !!waking;
+      return tagged || told || flagged || walked || !!waking;
     },
     /* what only this draws goes back to the graphics card, and is sent again when it is next drawn */
     release() {
@@ -694,7 +739,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       strolls.dispose();
       for (const f of flags) f.drop();
       flags = [];
-      for (const o of [oak, beat?.ring, beat?.tag]) o?.removeFromParent();
+      for (const o of [oak, beat?.ring, beat?.tag, ...others.objects()]) o?.removeFromParent();
       oak = beat = null;
     },
   };

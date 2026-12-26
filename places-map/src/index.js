@@ -332,7 +332,7 @@ export async function create(given) {
       return done;
     },
     /* the monuments that stand on a town, so the app can leave out their own pins */
-    monuments: (slug) => MARKS.filter((m) => m.t === slug).map(({ id, link }) => ({ id, link })),
+    monuments: (slug) => [...MARKS.filter((m) => m.t === slug), ...map.locals(slug)].map(({ id, link }) => ({ id, link })),
     /* where a [lon, lat] is on the screen now, [x, y] in the page's pixels, on the land as high as it stands. The app draws its
        pins there, after each `host.onMoved()` */
     place: (lon, lat) => map.place(lon, lat),

@@ -710,6 +710,13 @@ function placesMapPinTown(standing) {
   }
   placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
 }
+// The picture of a pub or church has come on to the raised town (places-map/src/map.js): its pin goes.
+function placesMapMonuments() {
+  const s = placesMap3d;
+  if (!s.map || !(s.mode.startsWith("town:") || s.mode.startsWith("place:")) || placesMapPinsBehind()) return;
+  placesMapPinTown(true);
+  requestDraw();
+}
 // Which places are chosen, as the address and the chips say.
 function placesMapChoice() { return `${window.location.pathname}|${state.overviewFilters.join()}`; }
 // The app has gone on to another choice or another screen, and the 3D map has not followed yet: its pins stay as they are.
@@ -966,6 +973,14 @@ function placesMapToScreen(point) {
   const dpr = pixelRatio();
   return at ? { x: at[0] * dpr, y: at[1] * dpr } : { x: NaN, y: NaN };
 }
+// What the pins over the raised town were painted by: the camera, one of them (with its town's height), You's place among
+// them, and how much of a town has turned into the 2D map.
+function placesMapPinsSeen() {
+  const { map, painted, landing } = placesMap3d;
+  const one = painted[0] && placesMapToScreen(painted[0].worldPt);
+  const you = map.you && map.you();
+  return `${map.lens && map.lens.key}|${one ? `${one.x},${one.y}` : ""}|${you ? `${you.foot}|${you.bubble}` : ""}|${landing ? map.melted : ""}`;
+}
 // How long a drop takes. Reading it is a look at the page's styles, so that is done once a frame, not once a pin.
 let placesMapDropTakes = 0;
 function placesMapDropMs() {
@@ -1076,7 +1091,9 @@ function placesMapRemove() {
   map.destroy();
   placesMapBusNote(false);
   forgetCrowd();
-  Object.assign(s, { whole: null, painted: [] });
+  // The next map is at rest where it begins: there is no way back to offer from it.
+  Object.assign(s, { whole: null, painted: [], away: null, pill: null, nudge: null });
+  syncWalkBackButton();
   placesMapMark("hidden");
 }
 
@@ -1384,7 +1401,18 @@ function placesMapHost() {
       placesMapArrowsTurn();
       updateTownUserArrow();
       const { landing, pinned, held, old, dropAt, map } = placesMap3d;
-      if (placesMapPinsOver() && (!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) drawOverlay();
+      if (!placesMapPinsOver() || !(!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) return;
+      // Only what moves the pins, or You's place among them, has them painted again. What else changes them asks for its own frame.
+      if (placesMapPinsSeen() === placesMap3d.pinsSeen) return;
+      // draw() takes the place of one that was asked for, so that there is one paint in this frame.
+      if (state.animationFrame && placesMapCovering()) draw(); else drawOverlay();
+      // The engine asks for its next frame after this. One asked for by that paint is asked for again, to come after it.
+      queueMicrotask(() => {
+        if (!state.animationFrame || !placesMapCovering()) return;
+        cancelAnimationFrame(state.animationFrame);
+        state.animationFrame = null;
+        requestDraw();
+      });
     },
     viewport: () => {
       const dpr = pixelRatio();
@@ -1400,6 +1428,7 @@ function placesMapHost() {
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cowKey(cow).replace("cow:", "") })),
     pastures: () => state.cowPastures,
     onTown: (slug, at) => placesMapOpenTown(slug, at),
+    onMonuments: placesMapMonuments,
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
     guide: placesMapGuide,
@@ -1734,6 +1763,7 @@ function placesMapLinks(item) {
 // The town whose row in the list on /places the mouse or the keyboard is on (setTownHover, js/app.js) rises on the 3D map as it does
 // under the mouse there. Between two rows it stays up for a moment, so that the next is gone to with nothing coming down between.
 const PLACES_MAP_ROW_MS = 140;
+const PLACES_MAP_TOUCH_MS = 120;
 function placesMapPoint(slug) {
   const s = placesMap3d;
   clearTimeout(s.pointing);
@@ -1745,8 +1775,20 @@ function placesMapPoint(slug) {
 function wirePlacesMap3d() {
   placesMapPanel();
   // A finger or the mouse has gone down on what leads to a town's page, or the keyboard has come to it.
-  const ahead = (event) => placesMapAheadTown(placesMapLeadsTo(event));
-  document.addEventListener("pointerdown", ahead, { capture: true, passive: true });
+  // A finger may only be scrolling the list: the browser is given a moment to say so (pointercancel). A mouse or a pen starts at once.
+  let touched = 0;
+  const ahead = (event) => {
+    const slug = placesMapLeadsTo(event);
+    if (!slug) return;
+    clearTimeout(touched);
+    if (event.pointerType === "touch" && event.type === "pointerdown") touched = setTimeout(placesMapAheadTown, PLACES_MAP_TOUCH_MS, slug);
+    else placesMapAheadTown(slug);
+  };
+  for (const type of ["pointerdown", "click"]) document.addEventListener(type, ahead, { capture: true, passive: true });
+  document.addEventListener("pointercancel", () => {
+    clearTimeout(touched);
+    placesMap3d.map?.named?.(null);
+  }, { capture: true, passive: true });
   document.addEventListener("focusin", ahead);
   // On the way down into the 2D map a finger or a wheel on it is for that map, which is there at once.
   const land = (event) => {

@@ -8,11 +8,15 @@ const { test, expect } = require("@playwright/test");
 const { waitForFrames } = require("./helpers");
 
 const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
+const VETERANS = [{ at: [0.043424, 51.669063], tag: "4951", kind: "beech" }, { at: [0.043833, 51.668431], tag: "20863", kind: "oak" }, { at: [0.039368, 51.666818], tag: "4694", kind: "hornbeam" }];
+const RESTS = [[0, 0.25], [0.34, 0.59], [0.77, 1]];
+const MET = { veterans: RESTS, on: 2, yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] };
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
 // `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
 // `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
-async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS } = {}) {
+// `london: false`: the painted London is left out, as on the homepage.
+async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS, london = undefined } = {}) {
   const [width, height] = size;
   await page.setViewportSize({ width, height });
   if (quick) await page.addInitScript(() => {
@@ -29,7 +33,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
   });
   await page.route("**/forest-alone", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><style>body{margin:0}</style><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script src="/assets/home/forest-3d.js"></script>` }));
   await page.goto("/forest-alone");
-  await page.evaluate(async ([insets, drawn]) => {
+  await page.evaluate(async ([insets, drawn, london, veterans]) => {
     if (!drawn) for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
     // With nothing drawn this browser stops giving out frames after a while, unless the page itself asks for them.
     (function frames() { requestAnimationFrame(frames); })();
@@ -38,15 +42,15 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     let fail = () => {};
     const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
-      stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, calm: () => false, busy: () => false, waiting: () => true,
-      free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
+      stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, london, calm: () => false, busy: () => false, waiting: () => true,
+      veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
-    w.go = (look) => api.look({ mix: [[look, 0, insets], [look, 0, insets], 0], names: 0 });
+    w.go = (look, k = 0) => api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 });
     w.go({});
     await api.prepare("forest");
     // One that has failed is never there.
     await Promise.race([api.open({ wakes: false }), failed]);
-  }, [insets, drawn]);
+  }, /** @type {const} */ ([insets, drawn, london, VETERANS]));
 }
 const go = (page, look) => page.evaluate((look) => void window.go(look), look);
 const set = (page, is) => page.evaluate((is) => void Object.assign(window.is, is), is);
@@ -197,6 +201,38 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("London comes out of the train at the south end of the land and goes back into it as that sets off, and is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
+    test.setTimeout(180_000);
+    await forest(page, { quick: true, london: false });
+    const box = async () => (await state(page, "london"))[0];
+    // How the page comes to a stop, `k` of the way through it.
+    const at = (look, k = 0) => page.evaluate(([look, k, insets]) => void /** @type {any} */ (window).api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 }), /** @type {const} */ ([look, k, INSETS]));
+    const train = { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: true };
+    const never = async (why, tap) => {
+      for (let i = 0; i < 6; i++) { if (tap) await page.mouse.click(...tap); await waitForFrames(page, 20); expect(await box(), why).toBeNull(); }
+    };
+    await never("as the forest begins", [195, 280]);
+    for (const again of [false, true]) {
+      await at(train);
+      await expect.poll(box, { timeout: 40_000, message: again ? "and again for one who comes back" : "with the train" }).not.toBeNull();
+      // It stands whole in what the card leaves clear.
+      await expect.poll(async () => { const b = await box(); return b[0] >= 0 && b[1] >= INSETS.top && b[0] + b[2] <= 390 && b[1] + b[3] <= 664 - INSETS.bottom + 1; }).toBe(true);
+      await at(train, 0.7);
+      await expect.poll(box, { timeout: 40_000, message: "gone with the train" }).toBeNull();
+      await at(HERD);
+      await never("at another stop");
+      await at({});
+      await never("with all of the forest in view");
+    }
+    // A reader who goes on while it stands there.
+    await at(train);
+    await expect.poll(box, { timeout: 40_000 }).not.toBeNull();
+    await at({});
+    await expect.poll(box).toBeNull();
+    await never("after that", [195, 280]);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("the ground that is looked at from near is painted once more, finer, but never while the camera moves", async ({ browser, baseURL }) => {
     test.setTimeout(180_000);
     const page = await browser.newPage({ baseURL, deviceScaleFactor: 2 });
@@ -211,7 +247,7 @@ test.describe("the homepage's 3D forest", () => {
       });
       const insets = { left: 476, right: 10, top: 16, bottom: 10 };
       await forest(page, { quick: true, size: [1404, 749], insets });
-      const TAG = { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 };
+      const TAG = { tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 };
       // Once the first is there, as fine as it gets, the next that is begun is the second. The camera sets off at once then, and is on its way for a second and a half.
       const strips = await page.evaluate(([look, insets]) => new Promise((done) => {
         const w = /** @type {any} */ (window);
@@ -229,7 +265,7 @@ test.describe("the homepage's 3D forest", () => {
           })();
         };
         go(look.yaw);
-      }), /** @type {const} */ ([{ tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, insets]));
+      }), /** @type {const} */ ([{ tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 }, insets]));
       expect(strips).toEqual([0, 0]);
       await expect.poll(async () => (await state(page, "nearest"))[0], { timeout: 60_000 }).toBeGreaterThan(0);
       const [near, nearest, fine] = await state(page, "near", "nearest", "fine");
@@ -287,8 +323,23 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("the veteran trees stand in the forest, and the one that the camera is at is whole in the clear part of the screen with its tag up", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true });
+    const met = () => page.evaluate(() => /** @type {any} */ (window).api.met());
+    expect(await met(), "none has its tag up over the whole forest").toBe(null);
+    for (const on of [0, 2]) {
+      await page.evaluate(([look, k]) => /** @type {any} */ (window).go(look, k), /** @type {const} */ ([{ ...MET, on }, RESTS[on][0]]));
+      await expect.poll(async () => (await met())?.on, { timeout: 45_000 }).toBe(on);
+      await expect.poll(async () => { const { foot, top } = await met(); return Math.abs(foot[0] - 195) < 25 && top[1] > INSETS.top && foot[1] < 664 - INSETS.bottom && foot[1] - top[1] > 50; }, { timeout: 45_000 }).toBe(true);
+    }
+    await go(page, HERD);
+    await expect.poll(met, { timeout: 30_000 }).toBe(null);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   for (const [from, look] of /** @type {const} */ ([
-    ["the veteran trees", { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] }],
+    ["the last of the veteran trees", MET],
     ["the cows", HERD],
   ])) test(`the ground at the tagged tree is sharp, paths and all, before the camera is there from ${from}, and is not painted again`, async ({ page }) => {
     test.setTimeout(150_000);
@@ -298,26 +349,28 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(async () => (await state(page, "detailed"))[0], { timeout: 60_000 }).toBe(true);
     const [was] = await state(page, "near");
     // The camera is on its way, and never still, until the ground is there. However slow this computer is, it is then only half way.
-    const [early, moving, far] = await page.evaluate(([from, insets]) => new Promise((done) => {
+    const [early, moving, far] = await page.evaluate(([from, insets, was]) => new Promise((done) => {
       const w = /** @type {any} */ (window);
-      const tag = { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 };
+      const tag = { tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 };
       const mix = (t, k) => w.api.look({ mix: [[from, 0, insets], [tag, k, insets], t], names: 0 });
       let n = 0;
       (function on() {
         mix(0.5 + Math.sin(n++ / 12) * 0.2, 0);
         const { near, moving, dist } = w.api.state;
-        if (near < 400) return requestAnimationFrame(on);
+        if (near < 400 || near === was) return requestAnimationFrame(on);
         done([near, moving, dist]);
         mix(1, 1);
       })();
-    }), /** @type {const} */ ([look, INSETS]));
-    expect(was, "nothing is this fine yet").toBeLessThan(400);
+    }), /** @type {const} */ ([look, INSETS, was]));
+    /* that of the last veteran tree is nearly as fine, but it is of the ground round there */
+    if (look === HERD) expect(was, "nothing is this fine yet").toBeLessThan(400);
     expect(early).toBeGreaterThan(400);
     expect(moving).toBe(true);
     await expect.poll(async () => (await state(page, "detailed"))[0], { timeout: 60_000 }).toBe(true);
     const [near, dist, errors] = await page.evaluate(() => { const w = /** @type {any} */ (window); return [w.api.state.near, w.api.state.dist, w.is.errors]; });
     expect([near, errors]).toEqual([early, []]);
-    expect(far, "it was there from much further off").toBeGreaterThan(dist * 3);
+    /* the trees are themselves seen from near */
+    expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.8));
   });
 
   test("what the mouse points at beside a line does not go to and fro under a pointer that lies still", async ({ page }) => {
@@ -343,3 +396,42 @@ test.describe("the homepage's 3D forest", () => {
     }
   });
 });
+
+// The page itself with its 3D forest, for a reader who wants no movement: the train has just come in, with London beside it.
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  test(`snapshot: homepage story, the train from London at the south end of the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await page.evaluate(() => scrollTo({ top: document.querySelector('.stop[data-stop="train"]').getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await expect(page.locator('.stop[data-stop="train"]')).toHaveClass(/\bhere\b/);
+    await expect.poll(async () => (await state(page, "london"))[0], { timeout: 30_000 }).not.toBeNull();
+    await atRest(page);
+    await expect(page).toHaveScreenshot(`homepage-story-train-london-${colorScheme}.png`, { caret: "hide" });
+  });
+}
+
+for (const [network, asked] of [["3g", false], ["4g", true]]) {
+  test(`the homepage ${asked ? "asks for" : "does not download"} the 3D forest on a ${network} connection @desktop`, async ({ page }) => {
+    await page.addInitScript((effectiveType) => {
+      /** @type {any} */ (window).__homeForest3dForce = true;
+      Object.defineProperty(navigator, "connection", { value: { saveData: false, effectiveType } });
+    }, network);
+    const requests = [];
+    page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+    await page.route("**/assets/home/forest-3d.js", (route) => route.abort());
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    expect(requests.includes("/assets/home/forest-3d.js")).toBe(asked);
+    await expect(page.locator(".story-still, .story picture img").first()).toBeVisible();
+  });
+}

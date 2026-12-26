@@ -1259,6 +1259,9 @@ function clusterHistorySnapshot(group) {
     keys,
     radius: state.walkingDistanceMinutes,
     preRadius: state.preClusterWalkingDistanceMinutes,
+    // For the way back (updateNearbyAnchorBar, js/nav.js).
+    ...(state.clusterTown && { town: state.clusterTown.slug }),
+    ...(state.clusterInner && { inner: true }),
   };
 }
 
