@@ -8631,3 +8631,34 @@ test.describe("The 3D Places map's work for each frame", () => {
     }
   });
 });
+
+test.describe("The 3D Places map and a phone's memory", () => {
+  // Every decoded picture of the whole ground that the page has made: the only pictures over 2000 pixels tall.
+  const noteGrounds = () => {
+    const decode = window.createImageBitmap.bind(window);
+    window.__grounds = [];
+    window.createImageBitmap = async (...args) => {
+      const picture = await decode(...args);
+      if (picture.height > 2000) window.__grounds.push(picture);
+      return picture;
+    };
+  };
+  const grounds = (page) => page.evaluate(() => window.__grounds.map((picture) => picture.height > 0));
+
+  test("the unpacked picture of the whole ground is given back once the ground is painted, and unpacked again when the forest is come back to", async ({ page }) => {
+    await page.addInitScript(noteGrounds);
+    await openMoving(page, "/places/");
+    await expect.poll(() => grounds(page), { timeout: 20000 }).toEqual([false]);
+    expect((await look(page)).sharp).toBe(1);
+    await tapTown(page);
+    await film(page, raised("loughton"));
+    await goTo(page, "/places/loughton/walks/");
+    await film(page, gone);
+    await page.clock.fastForward(16000);
+    await back(page);
+    await film(page, raised("loughton"));
+    await back(page);
+    await film(page, (at) => onForest(at) && at.sharp === 1, 400);
+    await expect.poll(() => grounds(page), { timeout: 20000 }).toEqual([false, false]);
+  });
+});

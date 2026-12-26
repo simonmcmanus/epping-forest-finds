@@ -630,6 +630,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       (t) => {
         land.small = t;
         if (!land.full) land.sharp.map.value = t;
+        spent();
       },
       (error) => {
         ground1 = null;
@@ -819,18 +820,38 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* All of it as it is from far off, with its houses, trees and streets on it (painting.js): one picture for a phone and one for a wider map. It is
      asked for once, and the small one of it that is kept is made from the same */
   let sheet = null;
+  /* unpacked it is large (19 MB, or 39 MB for the wider one), so it is given back once both paintings are made from it, and unpacked again
+     for another sharp one */
+  const shut = (is) => {
+    if (!is.drawing) is.image.then((image) => image.close?.(), ignore);
+  };
+  const spent = () => {
+    if (!sheet || sheet.drawing || !land.small || (land.wanted && !land.full)) return;
+    shut(sheet);
+    sheet = null;
+  };
   const pictured = () => {
     const { name } = like();
     if (sheet?.name !== name) {
-      const is = { name, image: art.alone(`ground/${name}`) };
+      if (sheet) shut(sheet);
+      const is = { name, image: art.alone(`ground/${name}`), drawing: 0 };
       sheet = is;
       is.image.catch(() => sheet === is && (sheet = null));
     }
-    return sheet.image;
+    return sheet;
   };
   /* onto the graphics card a strip at a time, at this many pixels to a map unit or all that it has */
   async function painted(scale) {
-    const image = await pictured();
+    const from = pictured();
+    from.drawing++;
+    try {
+      return await paintedFrom(await from.image, scale);
+    } finally {
+      from.drawing--;
+      if (from !== sheet) shut(from);
+    }
+  }
+  function paintedFrom(image, scale) {
     const wide = Math.min(image.width, R.capabilities.maxTextureSize, scale ? Math.round(GW * scale) : 1e9);
     const tall = Math.round((wide / image.width) * image.height);
     const k = image.height / tall;
@@ -856,9 +877,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const full = await painted();
       if (!land.wanted) {
         full.dispose();
+        spent();
         return;
       }
       land.full = land.sharp.map.value = full;
+      spent();
       land.sharp.share.value = shown && all && !dive.clear ? 0 : 1;
       changed();
     } finally {
@@ -1202,6 +1225,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       land.full.dispose();
       land.full = null;
     }
+    spent();
     /* off the screen a town's own painting goes too, unless there is no other of its ground */
     for (const t of W.towns) if ((t !== up || (!shown && land.small)) && t.slug !== dive.slug) forgo(t);
     detailed = detailed.filter((t) => t.own?.full);
@@ -3878,6 +3902,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       dive.dispose();
       clearTimeout(asking);
       tale.dispose();
+      if (sheet) shut(sheet);
       const gone = new Set(paints);
       for (const t of [land.small, land.full, near.at && near.map.value, fore.at && fore.map.value, ...W.towns.map((o) => o.own?.full)]) if (t) gone.add(t);
       scene.traverse((o) => {
