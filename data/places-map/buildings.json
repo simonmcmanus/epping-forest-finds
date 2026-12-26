@@ -6,6 +6,7 @@
     "eastMetres and northMetres: how far it is moved, in metres. Negative numbers move it west or south.",
     "At the map's starting view, down the screen is south-south-west (a little west of south) and right is east-south-east.",
     "So to move a building down the screen by 10 m: eastMetres -3, northMetres -10. Right by 10 m: eastMetres 10, northMetres -3.",
+    "turnDegrees (add it to a line): for a pub drawn as a 3D shape, turns it further round than the road turns it, clockwise seen from above. 180 faces it the other way.",
     "A missing or mistyped entry is ignored, and the building stays where it was."
   ],
   "buildings": [
@@ -95,7 +96,7 @@
     { "id": "pub-rusty-bike", "name": "Rusty Bike", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-slug-and-lettuce", "name": "Slug and Lettuce", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-the-800-club", "name": "The 800 Club", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "pub-the-bull-cm16", "name": "The Bull", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "pub-the-bull-cm16", "name": "The Bull", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 180 },
     { "id": "pub-the-castle-woodford", "name": "The Castle", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-the-cricketers", "name": "The Cricketers", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-the-foresters-arms", "name": "The Foresters Arms", "scale": 1, "eastMetres": 0, "northMetres": 0 },

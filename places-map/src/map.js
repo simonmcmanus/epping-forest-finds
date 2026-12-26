@@ -11,6 +11,7 @@ import { adjust } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
+import { pose, shadow, shapeBox, shapeSheet, solid } from './shaped.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle } from './scenery.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
@@ -2315,6 +2316,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       Object.assign(m, { order: t.marks.length, pop: 0, over: undefined, out: false });
       t.marks.push(m);
       t.uniforms.push(m.mesh.material.uniforms);
+      if (shapeSheet(m)) {
+        solid(m, { art, night: cutNight });
+        art.load([shapeSheet(m)]).then(changed, changed);
+      }
       /* one that does not come is left out, and keeps its pin */
       art.load([m.pic]).then(() => {
         changed();
@@ -2337,8 +2342,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       t.stood?.value.fill(0);
       t.feet?.[m.order].set(0, 0, 0, 0);
       art.drop(m.pic);
+      if (shapeSheet(m)) art.drop(shapeSheet(m));
       large = large.filter((id) => id !== m.pic);
-      m.mesh = m.bushes = null;
+      m.mesh = m.bushes = m.solid = null;
     }
     t.marks = t.marks.filter((m) => !m.local);
     t.shod.value = t.marks.length;
@@ -2354,14 +2360,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
       up.fetching = true;
       /* one that does not come is asked for again when it is made */
-      for (const m of W.locals) if (m.town === up) art.load([m.pic]).catch(ignore);
+      for (const m of W.locals) if (m.town === up) for (const id of [m.pic, shapeSheet(m)]) if (id) art.load([id]).catch(ignore);
     }
     if (up && !up.furnished && up.rooted && !staging && !dive.on && !growth && !tale.on) furnish(up);
     for (const t of W.towns) {
       /* gone from before it stood */
       if (t.fetching && !t.furnished && t !== up) {
         t.fetching = false;
-        for (const m of W.locals) if (m.town === t) art.drop(m.pic);
+        for (const m of W.locals) if (m.town === t) for (const id of [m.pic, shapeSheet(m)]) if (id) art.drop(id);
       }
       if (!t.furnished || t === up || visit?.town === t || (dive.on && dive.slug === t.slug)) continue;
       if (t.marks.every((m) => !m.local || m.pop <= 0.003)) unfurnish(t);
@@ -2411,7 +2417,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function wanted(m, small) {
     /* one that only its raised town has is nowhere else, but for the place that is gone to */
     if (m.local && up !== m.town && visit?.m !== m && dive.mark !== m) return 0;
-    if (!art.ready(m.pic) || (m.bushes && !art.settled('bushes'))) return 0;
+    if (!art.ready(m.pic) || (m.bushes && !art.settled('bushes')) || (m.solid && !art.settled(shapeSheet(m)))) return 0;
     const mine = up === m.town;
     if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? TOWN_POP : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
@@ -2537,13 +2543,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       u.away.value = e;
       if (m.bushes) stir = Math.max(stir, rustle(m, dt, calm()));
       show(m.mesh, m.pop > 0.003);
+      /* its shape in place of the painting, where there is one and its sheet has come */
+      const shaped = !!m.solid && pose(m, !dive.on && art.ready(shapeSheet(m)));
       /* the houses and trees of its plot make way while it stands there */
       if (m.local) {
         /* at one end of its way, and over the rails if it is going: where it is drawn is its spot */
         const at = (home === 0 || home === 1) && (!m.over || m.over === 1) ? m.rest : null;
         close1.stands(m, home < 0.5 ? 0 : 1, at, m.pop > 0.003 && !dive.clear);
       }
-      m.town.feet?.[m.order].set(m.q[0], m.q[1], m.W * 0.95 * m.size * Math.max(m.pop, 0.01), Math.min(1, m.pop) * (1 - e) * SHADE);
+      const under = shaped ? shadow(m) : null;
+      if (under) m.town.lies?.[m.order].set(...under.along);
+      else if (m.solid) m.town.lies?.[m.order].set(...foot);
+      m.town.feet?.[m.order].set(m.q[0], m.q[1], under?.wide ?? m.W * 0.95 * m.size * Math.max(m.pop, 0.01), Math.min(1, m.pop) * (1 - e) * SHADE);
     }
   }
 
@@ -2896,6 +2907,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* is a point of the screen on a building's picture, `w` wide and `h` tall over its foot at `a`? The foot of one that is turned is not
      level, and its picture is that much narrower */
   const onto = (m, x, y, a, w, h) => {
+    /* a 3D shape also takes its own box on the screen */
+    if (m.solid?.on) {
+      const at = shapeBox(m).map(([cx, cy, cz]) => pr(cx, heightOf(m.town) + cy, cz));
+      const [left, top, right, bottom] = [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2])));
+      if (inside(x, y, [left, top, right - left, bottom - top])) return true;
+    }
     const k = Math.cos(m.turn || 0);
     return inside(x, y + Math.tan(m.turn || 0) * Math.sin(view.pitch) * (x - a[0]), [a[0] - (w * k) / 2, a[1] - h, w * k, h]);
   };
@@ -3905,6 +3922,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         on: [...m.q],
         clearing: m.stand,
         pop: m.pop,
+        /* drawn as a 3D shape, turned so many degrees from facing south */
+        shape: m.solid?.on ? { heading: Math.round((m.solid.heading * 180) / Math.PI) } : null,
         bushes: bushSpots(m),
         seen: !!m.mesh?.visible && groups[m.town.i].visible,
       })),

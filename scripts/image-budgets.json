@@ -77,6 +77,13 @@
     "maxTotalBytes": 1562624,
     "why": "the same pubs and churches seen from near, smaller than the buildings of the whole forest: only those in view are downloaded"
   },
+  "places3dShaped": {
+    "root": "data/places-map/shaped",
+    "maxHeight": 256,
+    "maxFileBytes": 32768,
+    "maxTotalBytes": 655360,
+    "why": "the front, side and back of a painted pub on one sheet, for its 3D shape on a raised town: only that town's are downloaded"
+  },
   "places3dStill": {
     "root": "data/places-map/still",
     "match": "^(forest|land)-",

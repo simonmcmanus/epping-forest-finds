@@ -1,0 +1,99 @@
+{
+ "about": "Measurements of each pub's three elevation pictures, in pixels of the source PNGs. Edit, then run scripts/build-pub-shapes.js (its header says what each is) and npm run build:places-map.",
+ "pubs": {
+  "pub-black-lion-epping": {
+   "front": {
+    "wall": [30, 988],
+    "eave": 352,
+    "base": 1000,
+    "ridge": 196,
+    "roof": [18, 998],
+    "ridgeRoof": [60, 982],
+    "roofPatch": [490, 200, 920, 355],
+    "gables": [
+     { "left": [18, 408], "apex": [238, 126], "right": [486, 462] }
+    ]
+   },
+   "back": {
+    "wall": [38, 985],
+    "eave": 398,
+    "base": 1000,
+    "ridge": 196,
+    "roof": [28, 998],
+    "ridgeRoof": [60, 980],
+    "roofPatch": [480, 210, 900, 385],
+    "gables": [
+     { "left": [70, 420], "apex": [252, 188], "right": [426, 420] }
+    ]
+   },
+   "side": {
+    "wall": [195, 808],
+    "base": 1008,
+    "eaves": [432, 440],
+    "apex": [512, 140]
+   },
+   "chimneys": [
+    { "x": [46, 112], "top": 105 },
+    { "x": [355, 470], "top": 14 },
+    { "x": [924, 972], "top": 138 }
+   ]
+  },
+  "pub-george-dragon-epping": {
+   "front": {
+    "wall": [33, 993],
+    "eave": 418,
+    "base": 982,
+    "ridge": 207,
+    "roof": [22, 1002],
+    "ridgeRoof": [40, 985]
+   },
+   "back": {
+    "wall": [32, 996],
+    "eave": 418,
+    "base": 980,
+    "ridge": 199,
+    "roof": [22, 1002],
+    "ridgeRoof": [44, 980]
+   },
+   "side": {
+    "wall": [230, 795],
+    "base": 1006,
+    "eaves": [442, 442],
+    "apex": [512, 168]
+   },
+   "chimneys": [
+    { "x": [124, 240], "top": 52 },
+    { "x": [508, 582], "top": 106 },
+    { "x": [762, 848], "top": 118 }
+   ]
+  },
+  "pub-the-bull-cm16": {
+   "front": {
+    "wall": [60, 963],
+    "eave": 440,
+    "base": 990,
+    "ridge": 212,
+    "roof": [47, 981],
+    "ridgeRoof": [96, 936]
+   },
+   "back": {
+    "wall": [49, 975],
+    "eave": 475,
+    "base": 999,
+    "ridge": 238,
+    "roof": [40, 995],
+    "ridgeRoof": [100, 950]
+   },
+   "side": {
+    "wall": [174, 762],
+    "base": 1004,
+    "eaves": [590, 487],
+    "apex": [526, 215]
+   },
+   "chimneys": [
+    { "x": [76, 200], "top": 20 },
+    { "x": [850, 936], "top": 100 }
+   ]
+  }
+ }
+}

@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+"use strict";
+/**
+ * The 3D shapes of the painted pubs that have FRONT, SIDE and BACK elevation pictures (transparent PNGs, pub-<name>-front.png and so
+ * on, not kept in this repository):
+ *
+ *   node scripts/build-pub-shapes.js <folder of PNGs> [id ...]     e.g. ... /tmp/art pub-the-bull-cm16
+ *
+ * For each it crops and packs the three into data/places-map/shaped/<id>.webp, and writes its faces to places-map/data/shapes.json.
+ * The measurements, in pixels of the source pictures, are in scripts/pub-shapes.json: one that has none there gets a guess written
+ * into it, to be checked against the pictures and corrected by hand. Then run this again and `npm run build:places-map`.
+ *
+ *   front, back: wall [left, right], eave, base, ridge (rows), roof [left, right] at the eaves, ridgeRoof [left, right] at the ridge,
+ *     and, where there are cross gables, gables [{ left: [x, y], apex: [x, y], right: [x, y] }] and roofPatch [left, top, right,
+ *     bottom] of plain tiles
+ *   side: wall [left, right], base, eaves [row on the left, on the right], apex [x, y]
+ *   chimneys: [{ x: [left, right], top }] on the front picture
+ *   flat: true for a flat roof (eave is then the top of the wall)
+ */
+const fs = require("node:fs");
+const path = require("node:path");
+const { faces } = require("./lib/pub-shape.js");
+
+const ROOT = path.join(__dirname, "..");
+const MEASURES = path.join(ROOT, "scripts/pub-shapes.json");
+const SHAPES = path.join(ROOT, "places-map/data/shapes.json");
+const OUT = path.join(ROOT, "data/places-map/shaped");
+const { maxFileBytes } = require("./image-budgets.json").places3dShaped;
+const VIEWS = ["front", "side", "back"];
+// The front picture is this tall on the sheet, and the side and back half that.
+const TALL = { front: 256, side: 128, back: 128 };
+const GAP = 2;
+
+// Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
+async function look(sources) {
+  const read = {};
+  for (const [view, source] of Object.entries(sources)) {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const { naturalWidth: w, naturalHeight: h } = image;
+    const pen = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d", { willReadFrequently: true });
+    pen.drawImage(image, 0, 0);
+    const { data } = pen.getImageData(0, 0, w, h);
+    const solid = (x, y) => data[(y * w + x) * 4 + 3] > 128;
+    const span = (y) => {
+      let [a, b] = [-1, -1];
+      for (let x = 0; x < w; x++) if (solid(x, y)) { if (a < 0) a = x; b = x + 1; }
+      return a < 0 ? null : [a, b];
+    };
+    const rows = Array.from({ length: h }, (_, y) => span(y));
+    const painted = rows.map((r, y) => (r ? y : -1)).filter((y) => y >= 0);
+    const top = painted[0], base = painted[painted.length - 1] + 1;
+    const left = Math.min(...painted.map((y) => rows[y][0])), right = Math.max(...painted.map((y) => rows[y][1]));
+    const count = (y) => { let n = 0; for (let x = left; x < right; x++) n += solid(x, y); return n; };
+    const wall = rows[Math.round(top + (base - top) * 0.85)];
+    // The ridge: the first row painted across most of the building.
+    const ridge = painted.find((y) => count(y) > (right - left) * 0.6) ?? Math.round(top + (base - top) * 0.2);
+    // The eaves: the lowest row, well above the ground, where the roof still overhangs the wall.
+    let eave = Math.round(base - (base - ridge) * 0.6);
+    for (let y = Math.round(base - (base - ridge) * 0.3); y > ridge; y--) if (rows[y] && rows[y][0] < wall[0] - 4 && rows[y][1] > wall[1] + 4) { eave = y; break; }
+    // Chimneys: runs of painted columns above the ridge.
+    const chimneys = [];
+    let from = -1;
+    for (let x = left; x <= right; x++) {
+      const up = x < right && ridge - 12 > 0 && solid(x, ridge - 12);
+      if (up && from < 0) from = x;
+      if (!up && from >= 0) {
+        if (x - from > 12) {
+          let y = top;
+          while (y < ridge && ![...Array(x - from)].some((_, i) => solid(from + i, y))) y++;
+          chimneys.push({ x: [from, x], top: y });
+        }
+        from = -1;
+      }
+    }
+    const roofAt = rows[Math.max(0, eave - 5)] || wall;
+    read[view] = { box: [left, top, right, base], wall, eave, base, ridge, roof: roofAt, ridgeRoof: rows[ridge + 6] || roofAt, chimneys };
+  }
+  return read;
+}
+
+function guess(read) {
+  const face = ({ wall, eave, base, ridge, roof, ridgeRoof }) => ({ wall, eave, base, ridge, roof, ridgeRoof });
+  const { front, back, side } = read;
+  const apexY = Math.round(side.base - (front.base - front.ridge) * ((side.wall[1] - side.wall[0]) / (front.wall[1] - front.wall[0])) * 1.3);
+  const eaveY = Math.round(side.base - (front.base - front.eave) * ((side.base - apexY) / (front.base - front.ridge)));
+  return {
+    front: face(front),
+    back: face(back),
+    side: { wall: side.wall, base: side.base, eaves: [eaveY, eaveY], apex: [Math.round((side.wall[0] + side.wall[1]) / 2), apexY] },
+    chimneys: front.chimneys,
+  };
+}
+
+// Runs in the browser: the three cropped, scaled and laid side by side, as a small webp.
+async function pack({ sources, plan, size, most }) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: size[0], height: size[1] });
+  const pen = canvas.getContext("2d");
+  pen.imageSmoothingQuality = "high";
+  for (const [view, { box, at, scale }] of Object.entries(plan)) {
+    const image = new Image();
+    image.src = sources[view];
+    await image.decode();
+    let [w, h] = [box[2] - box[0], box[3] - box[1]];
+    let from = Object.assign(document.createElement("canvas"), { width: w, height: h });
+    from.getContext("2d").drawImage(image, -box[0], -box[1]);
+    // Half at a time, so that no line of the painting is skipped.
+    while (from.width > w * scale * 2) {
+      const half = Object.assign(document.createElement("canvas"), { width: Math.round(from.width / 2), height: Math.round(from.height / 2) });
+      const c = half.getContext("2d");
+      c.imageSmoothingQuality = "high";
+      c.drawImage(from, 0, 0, half.width, half.height);
+      from = half;
+    }
+    pen.drawImage(from, at[0], at[1], w * scale, h * scale);
+  }
+  let quality = 0.86;
+  let file;
+  do { quality -= 0.02; file = await new Promise((done) => canvas.toBlob(done, "image/webp", quality)); } while (file.size > most && quality > 0.4);
+  const bytes = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(file); });
+  return { size: file.size, file: bytes };
+}
+
+const readJson = (file, or) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : or);
+const writeJson = (file, pubs, wrap = (p) => p) => fs.writeFileSync(file, `${JSON.stringify(wrap(pubs), null, 1).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (_, list) => `[${list.split(/,\s*/).join(", ")}]`).replace(/\{\s+("(?:x|left)": [^{}]+?)\s+\}/g, (_, body) => `{ ${body.split(/,\s*\n\s*/).join(", ")} }`)}\n`);
+
+async function main() {
+  const [from, ...wanted] = process.argv.slice(2);
+  if (!from) throw new Error("Which folder are the elevation pictures in?");
+  const ids = wanted.length ? wanted : fs.readdirSync(from).map((f) => /^(pub-.+)-front\.png$/.exec(f)?.[1]).filter(Boolean).sort();
+  const measures = readJson(MEASURES, { pubs: {} });
+  const shapes = readJson(SHAPES, {});
+  const { chromium } = require("@playwright/test");
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
+  try {
+    const page = await browser.newPage();
+    fs.mkdirSync(OUT, { recursive: true });
+    for (const id of ids) {
+      const sources = Object.fromEntries(VIEWS.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
+      const read = await page.evaluate(look, sources);
+      if (!measures.pubs[id]) {
+        measures.pubs[id] = guess(read);
+        console.log(`${id}: measurements guessed, check them in scripts/pub-shapes.json`);
+      }
+      const plan = {};
+      let x = 0;
+      for (const view of VIEWS) {
+        const { box } = read[view];
+        const scale = TALL[view] / (box[3] - box[1]);
+        plan[view] = { box, at: [x, 0], scale };
+        x += Math.ceil((box[2] - box[0]) * scale) + GAP;
+      }
+      const size = [x - GAP, TALL.front];
+      const made = await page.evaluate(pack, { sources, plan, size, most: maxFileBytes });
+      fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
+      shapes[id] = faces(measures.pubs[id], plan, size);
+      console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);
+    }
+  } finally {
+    await browser.close();
+  }
+  writeJson(MEASURES, measures);
+  const sorted = Object.fromEntries(Object.keys(shapes).sort().map((id) => [id, shapes[id]]));
+  fs.writeFileSync(SHAPES, `{\n${Object.entries(sorted).map(([id, v]) => ` ${JSON.stringify(id)}: ${JSON.stringify(v)}`).join(",\n")}\n}\n`);
+}
+
+main().catch((error) => { console.error(error); process.exit(1); });
