@@ -2764,9 +2764,11 @@ test.describe("The 3D Places map with a category's pins", () => {
     expect(new URL(page.url()).pathname).toBe(one.link);
     await back(page);
     await rest(page, pinned("loughton", "/places/loughton/pubs/"));
+    // The very pins it was left with. From this near the furthest of the town's are off the screen, and are not drawn.
     const again = await pinsOf(page);
     expectOnTheirPlaces(again);
-    expect(places(again)).toBe(places(all));
+    const where = (pins) => pins.map(({ count, link, at }) => [count, link, ...at.map(Math.round)]);
+    expect(where(again)).toEqual(where(near));
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
   });
