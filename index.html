@@ -19,7 +19,7 @@
   <!-- The public front door. The map itself lives at /nearby (/app redirects there).
        This page carries the copy from spec/spec-marketing.md; the counts are checked
        against the real datasets by test/home-counts.test.js, so they cannot drift. -->
-  <meta name="description" content="Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by tag number, navigate to them and see estimated ages, on an offline map.">
+  <meta name="description" content="Explore 24,906 veteran trees in Epping Forest on a free offline map. Find one by its tag number, navigate to it and see its estimated age.">
   <meta name="geo.region" content="GB-ESS">
   <meta name="geo.placename" content="Epping Forest, Essex">
   <link rel="canonical" href="https://www.eppingforestfinds.uk/">
@@ -27,7 +27,7 @@
   <meta property="og:site_name" content="Epping Forest Finds">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Epping Forest offline map | Trees, walks & cattle">
-  <meta property="og:description" content="Find Epping Forest’s veteran trees by tag number, navigate to them and discover their estimated ages on an offline map.">
+  <meta property="og:description" content="Explore 24,906 veteran trees in Epping Forest. Find one by its tag number, navigate to it and see its estimated age, on a free map that works with no signal.">
   <meta property="og:url" content="https://www.eppingforestfinds.uk/">
   <meta property="og:image" content="https://www.eppingforestfinds.uk/assets/home/epping-longhorns-social.jpg">
   <meta property="og:image:width" content="1200">
@@ -88,7 +88,7 @@
         "operatingSystem": "Web browser, iOS, Android",
         "url": "https://www.eppingforestfinds.uk/",
         "areaServed": { "@type": "Place", "name": "Epping Forest, Essex" },
-        "description": "A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest's grazing cattle — working with no phone signal.",
+        "description": "A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest's grazing cattle. It works with no phone signal.",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
       },
       {
@@ -190,11 +190,12 @@
         <div class="stop-card">
           <img class="stand" src="assets/home/story/stand-food.webp" width="350" height="280" loading="lazy" alt="">
           <h2 id="stop-food">Looking for something to eat?</h2>
-          <p class="lead"><strong data-fig="eating">876</strong> places to eat and drink</p>
-          <ul class="facts" style="--n:3">
+          <p class="lead"><strong data-fig="group-food">1,312</strong> places for food and drink</p>
+          <ul class="facts four" style="--n:4">
             <li><a class="fact" href="/nearby/restaurants/" data-sub="restaurants"><img src="assets/home/map-icons/restaurant.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-restaurants">536</strong><span>restaurants</span></a></li>
             <li><a class="fact" href="/nearby/cafes/" data-sub="cafes"><img src="assets/home/map-icons/cafe.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-cafes">209</strong><span>cafés</span></a></li>
             <li><a class="fact" href="/nearby/pubs/" data-sub="pubs"><img src="assets/home/map-icons/beer.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-pubs">131</strong><span>pubs and bars</span></a></li>
+            <li><a class="fact" href="/nearby/shops/" data-sub="shops"><img src="assets/home/map-icons/shop.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-shops">436</strong><span>shops</span></a></li>
           </ul>
           <a class="cta-btn go" href="/nearby/food/">See food and drink on the map</a>
         </div>
@@ -239,9 +240,9 @@
             <li><div class="fact"><img src="assets/home/map-icons/beer.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-pubs">14</strong><span>pubs and bars</span></div></li>
             <li><div class="fact"><img src="assets/home/map-icons/cafe.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-cafes">20</strong><span>cafés</span></div></li>
             <li><div class="fact"><img src="assets/home/map-icons/restaurant.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-restaurants">88</strong><span>restaurants</span></div></li>
-            <li><div class="fact"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-trees">83</strong><span>veteran trees</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-trees">5,392</strong><span>notable trees</span></div></li>
             <li><div class="fact"><img src="assets/home/map-icons/shop.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-shops">45</strong><span>shops</span></div></li>
-            <li><div class="fact"><img src="assets/home/map-icons/historic.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-history">6</strong><span>historic places</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/historic.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-history">6</strong><span>history sites</span></div></li>
           </ul>
           <!-- Sources: spec/spec-marketing.md §5. -->
           <ul class="sights">
@@ -255,14 +256,14 @@
         <div class="stop-card">
           <img class="stand" src="assets/home/story/stand-loughton.webp" width="214" height="280" loading="lazy" alt="">
           <h2 id="stop-loughton">Loughton</h2>
-          <p class="lead" data-town-line="loughton">Half the forest’s veteran trees are here.</p>
+          <p class="lead" data-town-line="loughton">Half the veteran trees on record are here.</p>
           <ul class="facts six" style="--n:3">
             <li><div class="fact"><img src="assets/home/map-icons/beer.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-pubs">10</strong><span>pubs and bars</span></div></li>
             <li><div class="fact"><img src="assets/home/map-icons/cafe.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-cafes">22</strong><span>cafés</span></div></li>
             <li><div class="fact"><img src="assets/home/map-icons/restaurant.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-restaurants">45</strong><span>restaurants</span></div></li>
-            <li><div class="fact"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-trees">12,506</strong><span>veteran trees</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-trees">12,506</strong><span>notable trees</span></div></li>
             <li><div class="fact"><img src="assets/home/map-icons/shop.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-shops">23</strong><span>shops</span></div></li>
-            <li><div class="fact"><img src="assets/home/map-icons/historic.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-history">78</strong><span>historic places</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/historic.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-history">78</strong><span>history sites</span></div></li>
           </ul>
           <div class="two"><a class="cta-btn go" href="/places/"><span>Explore all <span data-fig="towns">12</span> towns</span></a><a class="more" href="/places/loughton/">Go into Loughton</a></div>
         </div>
@@ -286,14 +287,14 @@
             <li><div class="fact" data-sub="from150"><i class="bar"><b data-bar="from150" style="--h:21%"></b></i><strong data-fig="tree-from150">1,741</strong><span>150 to 199</span></div></li>
             <li><div class="fact" data-sub="over200"><i class="bar"><b data-bar="over200" style="--h:6%"></b></i><strong data-fig="tree-over200">221</strong><span>200 or more</span></div></li>
           </ul>
-          <p class="fine">Estimated from the <span data-fig="tree-measured">18,878</span> trunks that have been measured.</p>
+          <p class="fine">Estimated from the girth of <span data-fig="tree-measured">18,878</span> trunks. <span class="whole">Pollards are often older.</span></p>
           <a class="cta-btn go" href="/nearby/trees/">See the trees on the map</a>
         </div>
       </section>
       <section class="stop" data-stop="tag" aria-labelledby="stop-tag">
         <div class="stop-card">
           <h2 id="stop-tag">Find a tree by its tag</h2>
-          <p class="visually-hidden" data-fig="tag-spoken">Tag 6664 is an English oak, a veteran pollard, alive. It is 4.65 metres round and about 186 years old, so it probably took root around 1840, in Queen Victoria’s reign.</p>
+          <p class="visually-hidden" data-fig="tag-spoken">Tag 6664 is an English oak, a veteran pollard, alive. It is 4.65 metres round and about 186 years old. By its girth it took root around 1840, when Queen Victoria was on the throne. A pollard can be far older.</p>
           <div class="lookup" aria-hidden="true">
             <p class="ask some"><svg viewBox="0 0 24 24" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span class="typed">6664</span><i></i></p>
             <dl>
@@ -301,10 +302,10 @@
               <div><dt>Girth</dt><dd data-fig="tag-girth">4.65 m</dd></div>
               <div><dt>Age</dt><dd data-fig="tag-age">about 186</dd></div>
             </dl>
-            <div class="reign"><span class="plaque"><img src="assets/home/story/queen-victoria.webp" width="320" height="320" loading="lazy" alt=""></span><p><strong data-fig="tag-reign">Queen Victoria was on the throne</strong><span data-fig="tag-rooted">It probably took root around 1840.</span></p></div>
+            <div class="reign"><span class="plaque"><img src="assets/home/story/queen-victoria.webp" width="320" height="320" loading="lazy" alt=""></span><p><strong data-fig="tag-reign">Queen Victoria was on the throne</strong><span data-fig="tag-rooted">By its girth it took root around 1840.</span><span data-fig="tag-older">A pollard can be far older.</span></p></div>
           </div>
           <p class="check"><span class="slot"><img src="assets/home/story/coin-front.webp" width="128" height="128" loading="lazy" alt=""></span><span class="said">Check it’s there, win a coin</span><span class="beta">Beta</span></p>
-          <a class="cta-btn go" href="/nearby/trees/">Find a tree near you</a>
+          <a class="cta-btn go" href="/nearby/search">Look up a tag number</a>
         </div>
       </section>
       <section class="stop" data-stop="cows" aria-labelledby="stop-cows">
@@ -323,9 +324,8 @@
       </section>
       <section class="stop" data-stop="walks" aria-labelledby="stop-walks">
         <div class="stop-card">
-          <i class="stand walk-badge worn" aria-hidden="true" style="--col:2;--row:2"></i>
           <h2 id="stop-walks">Go for a walk <span class="beta">Beta</span></h2>
-          <p class="lead"><strong data-fig="walks">55</strong> walks to follow</p>
+          <p class="lead"><strong data-fig="walks">55</strong> walks to explore</p>
           <!-- story:walks:start -->
           <ul class="facts walk-tiles" style="--n:3">
             <li data-walk="turpins-trail" style="--walk:#c4133f"><div class="fact"><i class="walk-badge" style="--col:2;--row:0"></i><strong>Turpin's trail</strong> <span>2.1 km</span></div></li>
@@ -429,7 +429,7 @@
               <div id="signupEntry">
                 <h2 id="join-heading">Be one of the first in</h2>
                 <p>Join the beta waiting list. We’ll email you when there’s a place, and send you the forest’s news every week.</p>
-                <ul class="perks"><li><span data-fig="walks">55</span> walks to follow</li><li>Coins for checking trees</li><li>The weekly Ledger <a class="ledger-sample-link" href="/reports/">See a sample</a></li></ul>
+                <ul class="perks"><li><span data-fig="walks">55</span> walks to explore</li><li>Coins for checking trees</li><li>The weekly Ledger <a class="ledger-sample-link" href="/reports/">See a sample</a></li></ul>
                 <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
             <label class="field-label" for="email">Email address</label>
             <div class="signup-row">

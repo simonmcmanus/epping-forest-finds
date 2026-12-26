@@ -22,7 +22,7 @@ const vm = require("node:vm");
 const { buildInventory, loadAppRules, loadPlaces } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
 const { formatCount } = require("./count-datasets.js");
-const { townForPoint } = require("../js/towns.js");
+const { notableTrees, townForPoint } = require("../js/towns.js");
 
 const ROOT = path.join(__dirname, "..");
 const DIR = "assets/home/story";
@@ -226,18 +226,20 @@ function figures(root, data, towns, walks) {
   const sub = Object.fromEntries(inventory.groups.flatMap((g) => g.subfilters.map((s) => [s.key, s.count])));
   const group = Object.fromEntries(inventory.groups.map((g) => [g.key, g.count]));
   const townList = read(root, "data/towns.json").towns;
+  const townTrees = read(root, "data/town-trees/index.json").towns;
   const out = {
     total: inventory.total,
     ...Object.fromEntries(Object.entries(sub).map(([k, v]) => [`key-${k}`, v])),
     ...Object.fromEntries(Object.entries(group).map(([k, v]) => [`group-${k}`, v])),
-    eating: sub.pubs + sub.restaurants + sub.cafes,
     towns: townList.length,
     walks: walks.length,
     ...Object.fromEntries(Object.entries(data.counts).map(([k, v]) => [`tree-${k}`, v])),
   };
   for (const slug of ["woodford", "loughton"]) {
     const t = towns[slug];
-    for (const k of ["pubs", "cafes", "restaurants", "trees", "shops"]) out[`${slug}-${k}`] = t.keys[k] || 0;
+    for (const k of ["pubs", "cafes", "restaurants", "shops"]) out[`${slug}-${k}`] = t.keys[k] || 0;
+    // The town page's own sum: its public and protected trees as well as the veteran ones.
+    out[`${slug}-trees`] = notableTrees({ veteran: townList.find((town) => town.slug === slug).treeCount, ...townTrees[slug] }).count;
     out[`${slug}-history`] = t.groups.history || 0;
   }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, formatCount(v)]));
@@ -253,13 +255,16 @@ function tagRecord({ tagged, taggedAge }, year) {
   if (!reign) throw new Error(`Tag ${TAG} would now date from outside the reign its card shows`);
   const species = tagged.commonName.replace(/ Oak$/, " oak");
   const girth = `${Number(tagged.girthMetres).toFixed(2)} m`;
+  // A tree that was cut back again and again has put on girth more slowly than the estimate allows for.
+  const older = /pollard/i.test(tagged.treeForm) ? "A pollard can be far older." : "";
   return {
     "tag-species": species,
     "tag-girth": girth,
     "tag-age": `about ${taggedAge}`,
     "tag-reign": `${reign.monarch} was on the throne`,
-    "tag-rooted": `It probably took root around ${rooted}.`,
-    "tag-spoken": `Tag ${TAG} is an ${species}, a ${tagged.treeForm.toLowerCase()}, ${tagged.status.toLowerCase()}. It is ${Number(tagged.girthMetres).toFixed(2)} metres round and about ${taggedAge} years old, so it probably took root around ${rooted}, in ${reign.monarch}’s reign.`,
+    "tag-rooted": `By its girth it took root around ${rooted}.`,
+    "tag-older": older,
+    "tag-spoken": `Tag ${TAG} is an ${species}, a ${tagged.treeForm.toLowerCase()}, ${tagged.status.toLowerCase()}. It is ${Number(tagged.girthMetres).toFixed(2)} metres round and about ${taggedAge} years old. By its girth it took root around ${rooted}, when ${reign.monarch} was on the throne. ${older}`.trim(),
   };
 }
 
@@ -321,7 +326,7 @@ function build(root = ROOT, year = new Date().getFullYear()) {
     text: { ...figures(root, data, towns, walks), ...tagRecord(data, year) },
     bars: Object.fromEntries(AGES.map(([k]) => [k, Math.max(6, Math.round((100 * data.counts[k]) / top))])),
     walks,
-    trees: { loughtonLine: loughtonShare >= 0.47 && loughtonShare <= 0.55 ? "Half the forest’s veteran trees are here." : "Many of the forest’s veteran trees are here." },
+    trees: { loughtonLine: loughtonShare >= 0.47 && loughtonShare <= 0.55 ? "Half the veteran trees on record are here." : "Many of the veteran trees on record are here." },
   };
   const files = {
     [`${DIR}/grid.json`]: `${JSON.stringify(buildGrid(data))}\n`,

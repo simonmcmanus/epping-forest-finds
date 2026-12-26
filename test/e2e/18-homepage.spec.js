@@ -7,7 +7,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, gotoAndWaitForMap } = require("./helpers");
+const { picturesIn, skipOnboarding, gotoAndWaitForMap } = require("./helpers");
 
 // Resolve a CSS colour the way the page would: through a probe element's computed colour.
 const pageColour = (page, css) => page.evaluate((value) => {
@@ -427,6 +427,38 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".rest-steps li")).toHaveText(["Open it once with a decent signal or wi\u2011fi.", "Let the map download before you set off.", "Walk out of range. The map, your position and your heading keep working."]);
   });
 
+  test("the button under the tagged tree opens the app's search, which finds that tree by its number", async ({ page }) => {
+    await page.goto("/");
+    await page.locator('.stop[data-stop="tag"]').getByRole("link", { name: "Look up a tag number" }).click();
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    await page.locator("#mapSearchInput").fill("6664");
+    await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*6664/);
+  });
+
+  test("the towns' names in Find your way have room between them on every phone", async ({ page }) => {
+    await page.goto("/");
+    for (const width of [320, 360, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const rooms = await page.locator(".index-towns li a").evaluateAll((links) => links.map((a) => a.getBoundingClientRect())
+        .flatMap((box, i, all) => (all[i + 1]?.top === box.top ? [all[i + 1].left - box.right] : [])));
+      expect(rooms.length, `${width}px`).toBeGreaterThan(5);
+      expect(Math.min(...rooms), `${width}px`).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  test("the way into the open map has its button under its words, and each of them on one line", async ({ page }) => {
+    await page.goto("/");
+    const seen = await page.locator(".open-now").evaluate((row) => {
+      const [title, words, button] = [...row.querySelectorAll("h2, p, .go")].map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return { lines: range.getClientRects().length, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom };
+      });
+      return { lines: [title.lines, words.lines, button.lines], under: button.top >= words.bottom };
+    });
+    expect(seen).toEqual({ lines: [1, 1, 1], under: true });
+  });
+
   test("Find your way links to every town and every kind of place, each tall enough for a finger on a phone", async ({ page }) => {
     await page.goto("/");
     const index = page.locator(".rest-index");
@@ -455,6 +487,14 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#faq-tags p")).toBeVisible();
     await page.locator(".rest-faq").scrollIntoViewIfNeeded();
     await expect(page.locator(".rest-faq")).toHaveScreenshot("homepage-questions-open.png");
+  });
+
+  test("snapshot: homepage below the story, a question opened by its link", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#faq-tree-age");
+    await expect(page.locator("#faq-tree-age p")).toBeVisible();
+    await picturesIn(page.locator(".rest-faq"));
+    await expect(page.locator(".rest-faq")).toHaveScreenshot("homepage-question-linked.png");
   });
 
   test("the cards below the story fade in gently as they scroll into view", { tag: "@desktop" }, async ({ page }) => {
@@ -608,6 +648,7 @@ test.describe("the marketing homepage", () => {
     await expect(heading).toBeVisible();
     await expect(heading).toHaveText("You\u2019re on the waiting list");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
+    await picturesIn(page.locator("#signup"));
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
   });
@@ -616,6 +657,7 @@ test.describe("the marketing homepage", () => {
   // signup card is captured with the cursor and any caret hidden, so the shot does not move.
   async function signupMessageShot(page, name) {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await picturesIn(page.locator("#signup"));
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot(name, { caret: "hide" });
   }
