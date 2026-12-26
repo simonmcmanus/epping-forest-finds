@@ -679,10 +679,10 @@ test.describe("Nearby cues asked for during the hold", () => {
     const { scrollTop, arrive } = await lateCattle(page);
     const rest = await scrollTop();
     await page.locator(".inspector-scroll").hover();
-    await page.mouse.wheel(0, -100);
-    await expect.poll(scrollTop).toBe(rest - 100);
+    await page.mouse.wheel(0, 10);
+    await expect.poll(scrollTop).toBe(rest + 10);
     await waitForFrames(page, 3);
-    await page.mouse.wheel(0, 100);
+    await page.mouse.wheel(0, -10);
     await expect.poll(scrollTop).toBe(rest);
     await waitForFrames(page, 3);
     await arrive();
