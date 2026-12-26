@@ -96,7 +96,7 @@ const placesMap3d = {
   lifts: false,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
   aside: "",
-  // The town that has been made ready for a tap (placesMapReady).
+  // The screen that has been made ready for a tap (placesMapReady).
   ready: "",
   // What the page of a place still takes once the camera is on its way to it (placesMapGoes): { item, pieces, drawn }.
   rest: null,
@@ -207,6 +207,11 @@ function placesMapPlace(picked = state.selected) {
   const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
   return `place:${town.slug}:${type === "landmark" ? "" : `${type}:`}${toKey(item)}`;
 }
+// Whether the 3D map stays over the 2D one, and over all that that has on it, through the change that is under way: `picked` is what is about to
+// be opened, if anything is.
+function placesMapStays(picked) {
+  return placesMapCovering() && Boolean(picked ? placesMapPlace(picked) : placesMapScreen() !== "none");
+}
 const placesMapSlug = (screen) => screen.split(":")[1] || null;
 // The 3D map is one raised town, by itself or with the camera down at a place in it.
 const placesMapTown = (mode) => mode.startsWith("town:") || mode.startsWith("place:");
@@ -264,35 +269,40 @@ function placesMapSettle() {
   while (rest && !rest.busy && placesMap3d.rest === rest) placesMapPiece(rest);
 }
 
-// What a tap on the raised town is going to ask for is worked out before it, a few ms at a time while nothing moves and no finger is down: which of
-// the forest's trees are the town's and what each has on its pin (its Trees tile), and what kinds each place is of (the counts on a place's page).
+// What a tap is going to ask for is worked out before it, a few ms at a time while nothing moves and no finger is down: on the forest and on a
+// raised town the kinds of each place and the town it is in (a town's page and its counts, and those on the page of a place), and on the town
+// also which of the forest's trees are its own and what each of them has on its pin (its Trees tile).
 const PLACES_MAP_READY_MS = 5;
+const PLACES_MAP_READY_GAP_MS = 30;
 function* placesMapReadyWork(town) {
+  for (const place of state.landmarks) {
+    placeLabelFilterKey(place);
+    townForPoint(loadedTowns(), place.longitude, place.latitude);
+    yield;
+  }
+  townPlacesIndex();
+  if (!town) return;
   yield* townVeteranWork(town);
   for (const tree of townVeterans(town)) {
     if (typeof communityTreeHighValue === "function") communityTreeHighValue(tree);
     yield;
   }
-  for (const place of state.landmarks) {
-    matchesPlaceFilter(place, "trees");
-    yield;
-  }
 }
-function placesMapReady(slug) {
+function placesMapReady() {
   const s = placesMap3d;
-  const town = loadedTownBySlug(slug);
-  if (s.ready === slug || !town || !state.trees.length || !state.landmarks.length) return;
-  s.ready = slug;
-  const work = placesMapReadyWork(town);
-  const later = window.requestIdleCallback ? (run) => window.requestIdleCallback(run, { timeout: 1000 }) : (run) => setTimeout(run, 100);
+  const { mode } = s;
+  if (s.ready === mode || !placesMapRaised(mode) || mode.startsWith("place:") || !state.trees?.length || !state.landmarks?.length) return;
+  s.ready = mode;
+  const work = placesMapReadyWork(loadedTownBySlug(placesMapSlug(mode) || ""));
   const piece = () => {
-    // Another town, or none: this one is asked for again when it is back.
-    if (s.ready !== slug || !s.map || placesMapSlug(s.mode) !== slug) { if (s.ready === slug) s.ready = ""; return; }
+    // Gone on from here: it is begun again when this is back.
+    if (s.ready !== mode) return;
+    if (!s.map || s.mode !== mode) { s.ready = ""; return; }
     const until = performance.now() + PLACES_MAP_READY_MS;
     if (!placesMapBusy() && !s.map.lens.moving) while (performance.now() < until) if (work.next().done) return;
-    later(piece);
+    setTimeout(piece, PLACES_MAP_READY_GAP_MS);
   };
-  later(piece);
+  setTimeout(piece, PLACES_MAP_READY_GAP_MS);
 }
 
 function placesMapSchedule() {
@@ -334,7 +344,7 @@ function placesMapSync({ rising = false } = {}) {
     if (placesMapMeasure()) s.map.resize();
     if (!placesMapUnder()) placesMapPinTown(true);
     placesMapWhole();
-    if (placesMapTown(s.mode)) placesMapReady(placesMapSlug(s.mode));
+    placesMapReady();
     return;
   }
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
