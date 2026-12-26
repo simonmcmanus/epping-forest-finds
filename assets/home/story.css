@@ -117,7 +117,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 /* on a phone held sideways the tallest card needs that room for itself */
 @media (max-height: 430px) { .story-3d .story-stops > * { padding-block: var(--space-4); } }
 /* one screen for each of its stops, where passing the middle goes from the first to the second */
-.story-3d .story-stops > [data-each] { min-height: 200vh; }
+.story-3d .story-stops > [data-each] { min-height: 300vh; }
 .story-3d .story-stops > .is-tall { min-height: 0; }
 .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --left-over: calc(var(--story-screen) - var(--card-high, 0px) - var(--consent-space, 0px) - var(--space-4)); --room: min(24vh, var(--left-over)); position: sticky; top: var(--room); margin-top: 0; transition: top var(--motion-slow) var(--ease-out), bottom var(--motion-slow) var(--ease-out), opacity var(--motion-slow); }
 .story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; transition: opacity var(--motion-slow); }
