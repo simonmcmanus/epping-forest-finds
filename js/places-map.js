@@ -1353,10 +1353,10 @@ function placesMapBusStops({ line, id }) {
   }
   return s.ways.get(key) || null;
 }
-// The camera goes to a stop of the list, on whichever town it is. A town that is not up is raised first.
+// The camera goes to a stop of the list, on whichever town it is. A town that is not on the screen in 3D has its page opened
+// first, which raises it, or shows it on the 2D map where there is no 3D one.
 function placesMapToStop(view, row) {
   const s = placesMap3d;
-  if (!s.map?.toStop) return;
   // A phone's sheet comes down so that the stop is in sight.
   if (isBottomSheetLayout()) {
     if (state.townChoosing) placesMapSetSheet({ minimized: true, height: null });
@@ -1364,8 +1364,8 @@ function placesMapToStop(view, row) {
     s.measuredAt = 0;
     placesMapMeasure();
   }
-  const there = () => { placesMapPick(view); return s.map.toStop(row.at, row.town); };
-  if (!placesMapTown(s.mode) || placesMapSlug(s.mode) === row.town) { there(); return; }
+  const there = () => { placesMapPick(view); return Boolean(s.map?.toStop?.(row.at, row.town)); };
+  if (s.map && (s.mode === "forest" || (placesMapTown(s.mode) && placesMapSlug(s.mode) === row.town))) { there(); return; }
   s.going = true;
   placesMapOpenTown(row.town);
   let tries = 0;

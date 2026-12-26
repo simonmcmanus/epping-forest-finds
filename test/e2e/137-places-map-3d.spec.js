@@ -8263,6 +8263,17 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(sheet).toHaveClass(/minimized/);
   });
 
+  test("a stop picked while the 3D map is not on the screen opens the stop's town @desktop", async ({ page }) => {
+    await openPanels(page, { answer: buses });
+    await stopsOnLand(page);
+    await page.evaluate(() => navigateInApp("/nearby"));
+    await expect.poll(() => page.evaluate(() => placesMap3d.mode)).not.toBe("forest");
+    await tapped(page);
+    await panel(page).locator(".departure-go", { hasText: "Colebrook Lane" }).evaluate((button) => button.click());
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    await expect(panel(page).locator(".transit-title")).toHaveText("Colebrook Lane");
+  });
+
   // With movement, where the map keeps its buses once the panel is closed.
   test("after Close, one tap on the same bus picks it again", async ({ page, isMobile }) => {
     await answerBuses(page);
