@@ -7191,9 +7191,10 @@ test.describe("3D Places map: Back to a place", () => {
 });
 
 test.describe("The 3D Places map under a pointer that lies still", () => {
-  // A hand is never quite still: it is moved a pixel to and fro, and what is pointed at is to stay as it is after a second.
+  // A hand is never quite still: it is moved to and fro, and each of the two points it rests on has its own answer. That
+  // answer may change once, as the town comes up under the pointer, and never go back or change after that.
   for (const [id, turned] of [["church-leytonstone", false], ["church-leytonstone", true], ["station-loughton", false], ["lopping-hall", false], ["church-buckhurst-hill", false], ["church-woodford", false]]) {
-    test(`what the mouse points at on and round the building ${id} does not go to and fro${turned ? ", with the map turned" : ""} @desktop`, async ({ page }) => {
+    test(`what the mouse points at on and round the building ${id} does not go to and fro${turned ? ", with the map turned" : ""} @desktop`, async ({ page, isMobile }) => {
       await smallWindow(page);
       const errors = await openMoving(page, "/places/");
       if (turned) {
@@ -7211,21 +7212,35 @@ test.describe("The 3D Places map under a pointer that lies still", () => {
       {
         const { at, top } = spots[id];
         const high = at[1] - top[1];
-        // On the building, a hand that shifts by more than the little that a grown building is held through; round it, by a pixel.
-        for (const [across, up, shift] of [[0, 0.5, 16], [0, 0.2, 16], [0, 0.75, 16], [-0.25, 0.2, 1], [0.25, 0.2, 1], [0, 1.15, 1], [0.6, 0.6, 1], [0, -0.2, 1]]) {
+        // On the building, a hand that shifts by more than the little that a grown building is held through; round it, by a
+        // pixel. Its middle is also pointed at with a pixel's hand: a phone shows the station 10px tall, less than the shift.
+        for (const [across, up, shift] of [[0, 0.5, 16], [0, 0.2, 16], [0, 0.75, 16], [0, 0.5, 1], [-0.25, 0.2, 1], [0.25, 0.2, 1], [0, 1.15, 1], [0.6, 0.6, 1], [0, -0.2, 1]]) {
           const [x, y] = [at[0] + across * high - shift / 2, at[1] - up * high];
-          await page.mouse.move(2, 2);
-          await page.clock.runFor(900);
-          await page.mouse.move(x, y);
-          await page.clock.runFor(1000);
-          const seen = [];
+          // Each still point from the start: nine looks as the town comes up and after, with a hand that shakes a pixel.
+          for (const px of shift > 1 ? [x, x + shift] : [x]) {
+            await page.mouse.move(2, 2);
+            await page.clock.runFor(900);
+            await page.mouse.move(px, y);
+            const seen = [];
+            for (let i = 1; i <= 9; i += 1) {
+              await page.mouse.move(px + (i % 2), y);
+              await page.clock.runFor(200);
+              seen.push(await over());
+            }
+            const changes = seen.filter((value, i) => i > 0 && value !== seen[i - 1]).length;
+            if (changes > 1 || new Set(seen.slice(-4)).size > 1) wrong.push(`${id} ${across} ${up}: ${seen.join(" then ")}`);
+          }
+          // Then, with the town up, a hand that goes between the two points. Where the building is wider than the shift,
+          // both are on it or both off it; where it is narrower, each keeps its own answer.
+          const looks = [[], []];
           for (let i = 1; i <= 4; i += 1) {
             await page.mouse.move(x + (i % 2) * shift, y);
             await page.clock.runFor(200);
-            seen.push(await over());
+            looks[i % 2].push(await over());
           }
-          if (new Set(seen).size > 1) wrong.push(`${id} ${across} ${up}: ${[...new Set(seen)].join(" then ")}`);
-          else if (shift > 1 && across === 0 && up === 0.5 && JSON.parse(seen[0]).mark !== id) wrong.push(`${id} pointed at in its middle: ${seen[0]}`);
+          const small = isMobile && high < shift;
+          for (const seen of small ? looks : [looks.flat()]) if (new Set(seen).size > 1) wrong.push(`${id} ${across} ${up}: ${[...new Set(seen)].join(" and ")}`);
+          if (!small && across === 0 && up === 0.5 && JSON.parse(looks[0][0]).mark !== id) wrong.push(`${id} pointed at in its middle: ${looks[0][0]}`);
         }
       }
       expect(wrong).toEqual([]);
