@@ -10,6 +10,8 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 
 `landmark-corrections.json` also has a `mergedDuplicates` map: OSM ids that mark the same place as another record (`mergedInto`, with source, date and reason). Both landmark regeneration commands skip them so a merge is not undone by the next Overpass refresh. Remove the OSM feature from the split file when adding one, and add a `/find/` redirect in `netlify.toml` if its page existed.
 
+The `excluded` map lists OSM ids reviewed and left out (not identifiable, private), with source, date and reason, so a regeneration does not add them.
+
 ## Sources
 
 - `trees/index.json` and `trees/chunk-*.json`

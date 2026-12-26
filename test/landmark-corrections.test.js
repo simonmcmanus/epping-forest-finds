@@ -51,3 +51,13 @@ test("every merged duplicate is gone from the landmark data and points at a plac
     assert.ok(ids.has(mergedInto) || folklore.has(mergedInto), `${source} merges into missing ${mergedInto}`);
   }
 });
+
+test("places left out on review are not on the map", () => {
+  const excluded = Object.entries(read("landmark-corrections.json").excluded || {});
+  assert.ok(excluded.length > 0);
+  const onMap = new Set(fs.readdirSync(path.join(__dirname, "..", "data")).filter((n) => /^local-landmarks-.*\.geojson$/.test(n)).flatMap((n) => read(n).features.map((f) => f.properties.id)));
+  for (const [id, { reason, source }] of excluded) {
+    assert.ok(!onMap.has(id), `${id} is still on the map`);
+    assert.ok(reason && /^https:/.test(source), `${id} needs a reason and a source`);
+  }
+});

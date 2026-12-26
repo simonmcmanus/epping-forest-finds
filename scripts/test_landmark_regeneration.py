@@ -44,8 +44,10 @@ def write_area(data):
     }]}))
 
 
-def regenerate(root, executable, script, elements):
+def regenerate(root, executable, script, elements, files=None):
     write_area(root / 'data')
+    for filename, body in (files or {}).items():
+        (root / 'data' / filename).write_text(json.dumps(body))
     (root / 'data' / 'local-landmarks.overpass.json').write_text(json.dumps({'elements': elements}))
     run = subprocess.run([executable, str(ROOT / 'scripts' / script), '--use-cache'], cwd=root, capture_output=True, text=True, timeout=15)
     if run.returncode != 0:
@@ -142,6 +144,59 @@ class LandmarkRegenerationTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             kept = json.loads((root / 'data' / 'local-landmarks.geojson').read_text())['features']
             self.assertEqual([f['properties']['name'] for f in kept], ['memorial'])
+
+    def test_places_left_out_on_review_stay_out(self):
+        elements = [{'type': 'node', 'id': i, 'lon': 0.2, 'lat': 51.7, 'tags': {'historic': 'memorial', 'name': name}}
+                    for i, name in [(1, 'kept'), (2, 'left out')]]
+        corrections = {'corrections': {}, 'excluded': {'node/2': {'source': 'https://example.org', 'verifiedOn': '2026-12-26', 'reason': 'unidentifiable'}}}
+        for executable, script in IMPORTERS:
+            with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
+                places = regenerate(Path(directory), executable, script, elements, {'landmark-corrections.json': corrections})
+                self.assertEqual(list(places), ['kept'])
+
+    def test_a_researched_era_survives_regeneration(self):
+        era = {'year': 1922, 'basis': 'b', 'source': 'https://example.org', 'verifiedOn': '2026-12-26'}
+        corrected = {**era, 'year': 1923}
+        elements = [{'type': 'node', 'id': i, 'lon': 0.2, 'lat': 51.7, 'tags': {'historic': 'memorial', 'name': name}}
+                    for i, name in [(1, 'researched'), (2, 'corrected'), (3, 'new')]]
+        files = {
+            'local-landmarks-historic.geojson': {'features': [
+                {'geometry': {'type': 'Point', 'coordinates': [0.2, 51.7]}, 'properties': {'id': f'node/{i}', 'era': era}} for i in (1, 2)]},
+            'landmark-corrections.json': {'corrections': {'node/2': {'properties': {'era': corrected}}}},
+        }
+        for executable, script in IMPORTERS:
+            with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
+                places = regenerate(Path(directory), executable, script, elements, files)
+                self.assertEqual(places['researched'].get('era'), era)
+                self.assertEqual(places['corrected'].get('era'), corrected)
+                self.assertNotIn('era', places['new'])
+
+    def test_the_stored_distance_is_to_the_nearest_edge_of_the_forest(self):
+        point = (0.05, 51.653)  # within walking distance of the first edge measured, but nearer a later one
+        elements = [{'type': 'node', 'id': 1, 'lon': point[0], 'lat': point[1], 'tags': {'amenity': 'bench', 'name': 'bench'}}]
+        for executable, script in IMPORTERS:
+            with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
+                places = regenerate(Path(directory), executable, script, elements)
+                self.assertEqual(places['bench']['distanceToForestBoundaryMetres'], expected_distance(point))
+        with self.subTest(importer='filter'), tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_area(root / 'data')
+            master = root / 'data' / 'local-landmarks.geojson'
+            master.write_text(json.dumps({'features': [{'geometry': {'type': 'Point', 'coordinates': list(point)}, 'properties': {'category': 'bench'}}]}))
+            run = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'filter_landmarks_by_forest_boundary.py')], cwd=root, capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            stored = json.loads(master.read_text())['features'][0]['properties']['distanceToForestBoundaryMetres']
+            self.assertAlmostEqual(stored, expected_distance(point), delta=1)
+
+    def test_transport_is_kept_twenty_minutes_from_the_forest(self):
+        stop = (0.0508, 51.6582)  # about 800 m: beyond the 8-minute walk, within the 20-minute one
+        elements = [{'type': 'node', 'id': i, 'lon': stop[0], 'lat': stop[1], 'tags': {**tags, 'name': name}}
+                    for i, (name, tags) in enumerate([('stop', {'highway': 'bus_stop'}), ('bench', {'amenity': 'bench'})], 1)]
+        for executable, script in IMPORTERS:
+            with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
+                places = regenerate(Path(directory), executable, script, elements)
+                self.assertEqual(list(places), ['stop'])
+                self.assertEqual(places['stop']['distanceLimitFromForestBoundaryMetres'], 1166.7)
 
     def test_malformed_or_implausible_coordinate_overrides_keep_the_osm_point(self):
         osm = [0.057, 51.65]

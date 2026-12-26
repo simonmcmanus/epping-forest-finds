@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import math
 from historic_places import in_a_town, is_historic, landmark_category, load_towns
-from landmark_corrections import load_corrections, load_merged_duplicates, corrected_properties, corrected_coordinates
+from landmark_corrections import load_corrections, load_left_out, load_eras, corrected_properties, corrected_coordinates
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
@@ -163,14 +163,7 @@ def point_to_segment_distance_m(px, py, ax, ay, bx, by):
     return math.hypot(px - cx, py - cy)
 
 
-def nearest_boundary_distance_m(lon, lat, segments, ref_lat_rad):
-    px, py = to_local_xy(lon, lat, ref_lat_rad)
-    best = float("inf")
-    for ax, ay, bx, by in segments:
-        d = point_to_segment_distance_m(px, py, ax, ay, bx, by)
-        if d < best:
-            best = d
-    return best
+GRID_CELL_M = 500.0
 
 
 def project_segments(segments, ref_lat_rad):
@@ -182,16 +175,32 @@ def project_segments(segments, ref_lat_rad):
     return projected
 
 
-def within_boundary_distance(lon, lat, projected_segments, ref_lat_rad, threshold_m):
+def grid_segments(projected_segments):
+    """Buckets each segment into every cell its extent touches, so a lookup measures only nearby ones."""
+    cells = {}
+    for segment in projected_segments:
+        ax, ay, bx, by = segment
+        for gx in range(math.floor(min(ax, bx) / GRID_CELL_M), math.floor(max(ax, bx) / GRID_CELL_M) + 1):
+            for gy in range(math.floor(min(ay, by) / GRID_CELL_M), math.floor(max(ay, by) / GRID_CELL_M) + 1):
+                cells.setdefault((gx, gy), []).append(segment)
+    return cells
+
+
+def nearest_boundary_distance_m(lon, lat, grid, ref_lat_rad):
+    """Metres to the nearest boundary segment, searching outwards ring by ring until nothing closer can remain."""
     px, py = to_local_xy(lon, lat, ref_lat_rad)
+    cx, cy = math.floor(px / GRID_CELL_M), math.floor(py / GRID_CELL_M)
+    last_ring = max(max(abs(x - cx), abs(y - cy)) for x, y in grid)
     best = float("inf")
-    for ax, ay, bx, by in projected_segments:
-        d = point_to_segment_distance_m(px, py, ax, ay, bx, by)
-        if d < best:
-            best = d
-            if best <= threshold_m:
-                return True, best
-    return best <= threshold_m, best
+    for ring in range(last_ring + 1):
+        for dx in range(-ring, ring + 1):
+            for dy in (range(-ring, ring + 1) if abs(dx) == ring else (-ring, ring)):
+                for ax, ay, bx, by in grid.get((cx + dx, cy + dy), ()):
+                    best = min(best, point_to_segment_distance_m(px, py, ax, ay, bx, by))
+        if best <= ring * GRID_CELL_M:
+            break
+    return best
+
 
 use_cache = "--use-cache" in sys.argv
 
@@ -242,14 +251,15 @@ if not boundary_segments:
 
 lat_values = [seg[1] for seg in boundary_segments] + [seg[3] for seg in boundary_segments]
 ref_lat_rad = math.radians(sum(lat_values) / max(1, len(lat_values)))
-projected_boundary_segments = project_segments(boundary_segments, ref_lat_rad)
+boundary_grid = grid_segments(project_segments(boundary_segments, ref_lat_rad))
 
 corrections = load_corrections(DATA)
-merged_duplicates = load_merged_duplicates(DATA)
+left_out = load_left_out(DATA)
+eras = load_eras(DATA)
 towns = load_towns(DATA)
 features = []
 for element in parsed.get("elements", []):
-    if f"{element.get('type')}/{element.get('id')}" in merged_duplicates:
+    if f"{element.get('type')}/{element.get('id')}" in left_out:
         continue
     tags = element.get("tags", {})
     lon = element.get("lon")
@@ -289,13 +299,8 @@ for element in parsed.get("elements", []):
     ) or None
 
     distance_limit_m = category_walk_distance_limit_metres(category)
-    is_within_limit, boundary_distance_m = within_boundary_distance(
-        lon,
-        lat,
-        projected_boundary_segments,
-        ref_lat_rad,
-        distance_limit_m,
-    )
+    boundary_distance_m = nearest_boundary_distance_m(lon, lat, boundary_grid, ref_lat_rad)
+    is_within_limit = boundary_distance_m <= distance_limit_m
     town_exempt = is_historic({"category": category, "historic": tags.get("historic"), "heritage": tags.get("heritage")}) and in_a_town(towns, lon, lat)
     if not is_within_limit and not town_exempt:
         continue
@@ -330,13 +335,15 @@ for element in parsed.get("elements", []):
     })
 
 for feature in features:
+    if feature["id"] in eras:
+        feature["properties"]["era"] = eras[feature["id"]]
     feature["properties"] = corrected_properties(feature["properties"], {}, corrections)
     osm_coordinates = feature["geometry"]["coordinates"]
     feature["geometry"]["coordinates"] = corrected_coordinates(feature["properties"]["id"], osm_coordinates, corrections)
     # Inclusion used the OSM position above; the stored distance describes the final point.
     if feature["geometry"]["coordinates"] is not osm_coordinates:
         lon, lat = feature["geometry"]["coordinates"]
-        feature["properties"]["distanceToForestBoundaryMetres"] = round(nearest_boundary_distance_m(lon, lat, projected_boundary_segments, ref_lat_rad), 1)
+        feature["properties"]["distanceToForestBoundaryMetres"] = round(nearest_boundary_distance_m(lon, lat, boundary_grid, ref_lat_rad), 1)
 
 known_ids = {feature["properties"]["id"] for feature in features}
 preserved_manual_count = 0

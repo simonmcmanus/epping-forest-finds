@@ -110,10 +110,7 @@ def nearest_distance_m(lon, lat):
     for index in candidate_indices:
         ax, ay, bx, by = projected_segments[index]
         d = point_to_segment_distance(px, py, ax, ay, bx, by)
-        if d < best:
-            best = d
-            if best <= THRESHOLD_M:
-                return best
+        best = min(best, d)
     return best
 
 

@@ -1111,5 +1111,67 @@
       "verifiedOn": "2026-12-26",
       "reason": "The Ancient House, already listed from the hand-added record."
     }
+  },
+  "excluded": {
+    "node/857275948": {
+      "source": "https://www.openstreetmap.org/node/857275948",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed fountain with no other OSM tags; not identifiable."
+    },
+    "node/3618395049": {
+      "source": "https://www.openstreetmap.org/node/3618395049",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed fountain with no other OSM tags; not identifiable."
+    },
+    "node/5328331860": {
+      "source": "https://www.openstreetmap.org/node/5328331860",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed fountain with no other OSM tags; not identifiable."
+    },
+    "node/5397231116": {
+      "source": "https://www.openstreetmap.org/node/5397231116",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed fountain with no other OSM tags; not identifiable."
+    },
+    "node/5397231117": {
+      "source": "https://www.openstreetmap.org/node/5397231117",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed fountain with no other OSM tags; not identifiable."
+    },
+    "node/6625002457": {
+      "source": "https://www.openstreetmap.org/node/6625002457",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed memorial of no stated type; not identifiable."
+    },
+    "node/13337178297": {
+      "source": "https://www.openstreetmap.org/node/13337178297",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed memorial of no stated type; not identifiable."
+    },
+    "way/1185661915": {
+      "source": "https://www.openstreetmap.org/way/1185661915",
+      "verifiedOn": "2026-12-26",
+      "reason": "Unnamed mausoleum; not identifiable."
+    },
+    "way/820214823": {
+      "source": "https://www.openstreetmap.org/way/820214823",
+      "verifiedOn": "2026-12-26",
+      "reason": "Modern stone circle with private access."
+    },
+    "way/889503465": {
+      "source": "https://www.openstreetmap.org/way/889503465",
+      "verifiedOn": "2026-12-26",
+      "reason": "Listed structure with no name in OSM; it would show only as \"Building\"."
+    },
+    "way/889503472": {
+      "source": "https://www.openstreetmap.org/way/889503472",
+      "verifiedOn": "2026-12-26",
+      "reason": "Listed structure with no name in OSM; it would show only as \"Building\"."
+    },
+    "way/889503473": {
+      "source": "https://www.openstreetmap.org/way/889503473",
+      "verifiedOn": "2026-12-26",
+      "reason": "Listed structure with no name in OSM; it would show only as \"Building\"."
+    }
   }
 }
