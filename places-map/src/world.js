@@ -7,7 +7,7 @@ import RIVERS from '../data/rivers.json';
 import PANES from '../data/panes.json';
 import { MARKS } from './monuments.js';
 import { banksOf } from './rivers.js';
-import { KINDS } from './constants.js';
+import { TREE_CELLS } from './constants.js';
 import { box, clamp, distLine, inPoly, insideOf, xy } from './util.js';
 
 const points = (flat) => {
@@ -15,7 +15,6 @@ const points = (flat) => {
   for (let i = 0; i < flat.length; i += 2) p.push([flat[i], flat[i + 1]]);
   return p;
 };
-const cells = KINDS.map((_, i) => [(i % 4) / 4, i < 4 ? 0.5 : 0, 1 / 4, 0.5]);
 
 export function buildWorld() {
   const plans = sketches(FOREST);
@@ -76,7 +75,7 @@ export function buildWorld() {
         size: h,
         h: (h * 680) / 664,
         w: (h * 512) / 664,
-        cell: cells[kind],
+        cell: TREE_CELLS[kind],
         flip: !!(is & 1),
         wood: !!(is & 2),
         side: !!(is & 4),
