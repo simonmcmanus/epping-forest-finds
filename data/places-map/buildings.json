@@ -6,6 +6,7 @@
     "eastMetres and northMetres: how far it is moved, in metres. Negative numbers move it west or south.",
     "At the map's starting view, down the screen is south-south-west (a little west of south) and right is east-south-east.",
     "So to move a building down the screen by 10 m: eastMetres -3, northMetres -10. Right by 10 m: eastMetres 10, northMetres -3.",
+    "turnDegrees (add it to a line): for a pub drawn as a 3D shape, turns it further round than the road turns it, clockwise seen from above. 180 faces it the other way.",
     "A missing or mistyped entry is ignored, and the building stays where it was."
   ],
   "buildings": [

@@ -20,7 +20,7 @@ const panesOf = (list) => Array.from({ length: PANES }, (_, i) => new T.Vector4(
 const MOON = 'k*mix(vec3(1.),vec3(.34,.43,.5),night)';
 /* the woods of the whole forest are a little darker than one tree is, or they would be the lightest thing on the land */
 const WOODS = 'k*mix(vec3(1.),mix(vec3(.34,.43,.5),vec3(.235,.335,.42),giant.y),night)';
-const DUSK = `mix(k,mix(mix(vec3(dot(k,vec3(.3,.59,.11))),k,.72)/mix(.72,1.06,smoothstep(0.,.45,hh))*mix(1.05,1.,smoothstep(0.,.5,hh))*vec3(.45,.413,.368),vec3(.68,.51,.25),glass()),night)`;
+export const DUSK = `mix(k,mix(mix(vec3(dot(k,vec3(.3,.59,.11))),k,.72)/mix(.72,1.06,smoothstep(0.,.45,hh))*mix(1.05,1.,smoothstep(0.,.5,hh))*vec3(.45,.413,.368),vec3(.68,.51,.25),glass()),night)`;
 export function cutouts(tex, items, o = {}) {
   const geo = new T.InstancedBufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3));
