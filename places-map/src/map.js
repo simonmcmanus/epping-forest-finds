@@ -3724,6 +3724,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }),
     /* where on the screen each house, large building's corner and tree of a town's own that is drawn now stands */
     built: (slug) => close1.standing(townBy(slug)).map(([x, y]) => pr(x, heightOf(townBy(slug)), y)),
+    /* For tests: how much of a town makes way for its pubs and churches */
+    taken: (slug) => close1.taken(townBy(slug)),
     /* For tests: one layer of a town's own things (`homes`, `large` or `trees`) is drawn by itself, as it is and again with no plot
        cleared, and this is how many pixels of the two pictures differ: what the graphics card leaves out for its pubs and churches */
     cleared(slug, layer) {
