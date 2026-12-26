@@ -3853,6 +3853,19 @@ test.describe("The 3D Places map shows the way to a place", () => {
     await expect.poll(async () => Math.abs((await way(page)).yaw + Math.PI / 2)).toBeLessThan(0.02);
     expectInView(await way(page), "turned");
   });
+
+  test("with reduced motion no frame is drawn while neither the reader nor the phone moves, and the next turn is there at once", async ({ page }) => {
+    await openReal(page, "/places/loughton/pubs/");
+    await page.waitForFunction(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady && state.buildingsLoaded; });
+    await goTo(page, PUB.page);
+    await page.waitForFunction(() => placesMap3d.map.state.led);
+    const frames = () => page.evaluate(() => placesMap3d.map.state.frames);
+    let before = -1;
+    await expect.poll(async () => { const was = before; before = await frames(); return before - was; }, { intervals: [700] }).toBe(0);
+    await face(page, 90);
+    await expect.poll(async () => Math.abs((await way(page)).yaw + Math.PI / 2)).toBeLessThan(0.02);
+    expect(await frames()).toBeGreaterThan(before);
+  });
 });
 
 test.describe("You on the 3D map", () => {
