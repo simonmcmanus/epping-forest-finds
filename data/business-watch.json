@@ -835,6 +835,8 @@
         "name": "Onest",
         "ratingDate": "2026-03-18T00:00:00"
       },
+      "dismissed": true,
+      "dismissedReason": "Removed from the map because it is not there (see the /find/onest/ redirect in netlify.toml); do not re-add.",
       "firstSeen": "2026-12-26",
       "lastSeen": "2026-12-26",
       "name": "Onest",
