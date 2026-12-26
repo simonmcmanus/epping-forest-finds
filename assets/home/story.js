@@ -1778,6 +1778,7 @@
   const opening = () => live && grown && !step && !bound && !document.getElementById("cookieConsentBanner");
   /* the size of the screen that had no room for it: it is not put up there again, but on another it may be, as once a phone has been turned */
   let cramped = "";
+  let questioned = false;
   const screenIs = () => `${back.clientWidth}x${back.clientHeight}`;
   /* It has its room as the banner has. `spare` is what is free under the cue as it is. Where that would leave no room for the cue and Play it goes */
   function makeRoom() {
@@ -1827,13 +1828,17 @@
     const answer = (is) => {
       answered(is);
       setsOff();
+      say("");
     };
     no.addEventListener("click", () => answer("declined"));
     yes.addEventListener("click", () => {
       answer("granted");
-      locate(true);
+      locate();
     });
     putUp(el);
+    /* where it has its room it is said, once */
+    if (strip && !questioned) say($("p", el).textContent);
+    questioned ||= !!strip;
   }
   const milesOff = (metres) => {
     const miles = metres / 1609.344;
@@ -1853,7 +1858,7 @@
     setTimeout(() => { if (strip?.el === el) clearAway(); }, FAR_MS);
   }
   /* one place is enough. Refused, failed or slow, nothing is said */
-  function locate(pressed = false) {
+  function locate() {
     navigator.geolocation.getCurrentPosition(({ coords: { longitude: lon, latitude: lat, accuracy } }) => {
       if (!live || accuracy > ROUGH) return;
       const metres = api.far({ lon, lat });
@@ -1861,7 +1866,7 @@
       you = { lon, lat };
       api.resize();
       wake();
-      if (pressed) say("You are on the map.");
+      say("You are on the map.");
     }, ({ code }) => { if (code === 1) answered("declined"); }, { timeout: SLOW_MS, maximumAge: 60000 });
   }
   async function whereabouts() {

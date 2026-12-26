@@ -4341,6 +4341,7 @@ test.describe("the homepage story", () => {
     await expect(question(page)).toBeVisible();
     await expect(question(page)).toContainText("Show where you are on the map? Your position stays on this device.");
     expect([await askedTimes(page), await stored(page), await shownAt(page)]).toEqual([0, null, null]);
+    await expect(page.locator("#storyStatus"), "a screen reader hears of it").toHaveText("Show where you are on the map? Your position stays on this device.");
     /* it covers nothing that is to be pressed */
     const it = await box(question(page));
     for (const part of [page.locator(".cue"), openingPlay(page), stopMoving(page)]) await expect.poll(async () => (await box(part)).bottom).toBeLessThanOrEqual(it.top);
@@ -4404,7 +4405,7 @@ test.describe("the homepage story", () => {
     await visit(page, { said: "granted" });
     await expect.poll(() => shownAt(page)).toEqual({ lon: LOUGHTON.longitude, lat: LOUGHTON.latitude });
     await expect(question(page)).toHaveCount(0);
-    await expect(page.locator("#storyStatus"), "nothing is announced that was not asked for").toHaveText("");
+    await expect(page.locator("#storyStatus"), "that is said, as it came without a press").toHaveText("You are on the map.");
   });
 
   for (const [what, options, state] of [["has said Not now", { said: "declined" }, "granted"], ["has blocked it in the browser", {}, "denied"], ["has blocked it since they said yes", { said: "granted" }, "denied"]]) {
@@ -4509,8 +4510,10 @@ test.describe("the homepage story", () => {
     await waitForFrames(page, 20);
     await expect(question(page)).toHaveCount(0);
     expect(await consentSpace(page)).toBe("");
+    await page.evaluate(() => { document.querySelector("#storyStatus").textContent = ""; });
     await page.setViewportSize({ width: 375, height: 667 });
     await expect(question(page)).toBeVisible();
+    await expect(page.locator("#storyStatus"), "it is said once").toHaveText("");
     await page.setViewportSize({ width: 667, height: 331 });
     await expect(question(page)).toHaveCount(0);
     await goesDown(page);

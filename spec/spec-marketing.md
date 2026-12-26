@@ -701,8 +701,9 @@ others.
 ### Accessibility and motion in the story
 
 Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
-line speaks only after the reader presses something, and once to say that the page
-moves on by itself; what goes by itself is not announced. A walk that the reader goes to is announced by its name. The
+line speaks only after the reader presses something, and once each to say that the page
+moves on by itself, to put the question where the reader is, and to say “You are on the map.” as their
+mark comes, with a press or without; nothing else that goes by itself is announced. A walk that the reader goes to is announced by its name. The
 tabs of a shared card are buttons with `aria-pressed` in a named group. The stops that are not on, and the lists of the walks
 that are not, are only out of sight: a screen reader reads all of them, as
 on the plain page, and keyboard focus that moves into one of them turns the card
@@ -735,7 +736,8 @@ nobody is asked twice; no script of the app's is loaded for it.
 | `declined`, or blocked in the browser | Nothing |
 
 The card makes room as the cookie banner does (`--consent-space`), so it covers neither
-the cue nor Play, and where a low screen has not the room for all of them it is not shown. It is
+the cue nor Play, and where a low screen has not the room for all of them it is not shown. It is then
+put up again only once the screen has another size, as when a phone is turned, or on the next visit. It is
 only in the opening, and never with no 3D (so not with data saving) or no location in the browser.
 On the land “You” stands wherever the camera goes. On the cows' stop the story has its own
 “You” at Loughton station, and the reader's makes way for it: there is only ever one. Further
