@@ -6874,3 +6874,109 @@ test.describe("The 3D Places map's recorded trees", () => {
     expect(Math.min(...feet.map((foot) => foot.tall)), "each to be seen").toBeGreaterThan(8);
   });
 });
+
+// A trial (js/places-map-sway.js): a phone's tilt moves the camera a little round the middle of what is looked at.
+test.describe("The 3D Places map as the phone is tilted", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // What the sensor says: tipped `side` degrees to one side, held at 45.
+  const tilt = (page, side, beta = 45) => page.evaluate(([gamma, to]) => {
+    window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { beta: to, gamma, alpha: null }));
+  }, [side, beta]);
+  const access = (page, is = "granted") => page.evaluate((to) => { state.compassPermission = to; }, is);
+  const where = (page) => page.evaluate(() => Object.fromEntries(placesMap3d.map.spots().filter((spot) => spot.t === "loughton" && spot.seen).map(({ id, at }) => [id, at])));
+  const frames = (page) => page.evaluate(() => placesMap3d.map.state.frames);
+  const furthest = (a, b) => Math.max(...Object.keys(a).map((id) => apart(a[id], b[id])));
+  // How much further to the side the building at the back has gone than the one at the front.
+  const parted = (before, after) => {
+    const [back, front] = [Object.keys(before).sort((a, b) => before[a][1] - before[b][1])].flatMap((ids) => [ids[0], ids.at(-1)]);
+    return Math.abs((after[back][0] - before[back][0]) - (after[front][0] - before[front][0]));
+  };
+  async function town(page, path = "/places/loughton/") {
+    const errors = await openMoving(page, path);
+    await access(page);
+    await tilt(page, 0);
+    await second(page);
+    return errors;
+  }
+
+  test("turns the town so that the far buildings move against the near ones, and comes back to rest", async ({ page }) => {
+    const errors = await town(page);
+    const before = await where(page);
+    await tilt(page, 20);
+    await second(page);
+    const tilted = await where(page);
+    expect(parted(before, tilted)).toBeGreaterThan(8);
+    expect(await look(page), "nothing has been moved").toMatchObject({ away: false, stage: "town" });
+    // Held like that, that way of holding it becomes the middle.
+    for (let i = 0; i < 180; i += 1) await page.clock.fastForward(120);
+    expect(furthest(before, await where(page))).toBeLessThan(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("lies still through the sensor's noise, and a tilt is no sign of a reader who has left", async ({ page }) => {
+    await town(page);
+    await page.clock.fastForward(121000);
+    await second(page);
+    const trains = () => page.evaluate(() => placesMap3d.map.state.carriages);
+    const [before, stopped, drawn] = [await where(page), await trains(), await frames(page)];
+    for (let i = 0; i < 60; i += 1) {
+      await tilt(page, i % 2 ? 0.15 : -0.15, 45 + (i % 3 ? 0.1 : -0.1));
+      await page.clock.fastForward(17);
+    }
+    expect(await frames(page)).toBe(drawn);
+    expect(await where(page)).toEqual(before);
+    await tilt(page, 20);
+    await second(page);
+    expect(parted(before, await where(page))).toBeGreaterThan(8);
+    for (let i = 0; i < 180; i += 1) await page.clock.fastForward(120);
+    const rested = await frames(page);
+    await second(page);
+    expect(await frames(page), "it rests when the phone does").toBe(rested);
+    // The picture is as it was again, so a train that had run on would show.
+    const now = await trains();
+    expect(Math.max(...now.map((at, i) => apart(at, stopped[i]))), "the trains stayed asleep").toBeLessThan(1);
+  });
+
+  for (const [name, set] of [
+    ["motion access has not been given", (page) => access(page, "unknown")],
+    ["motion is to be reduced", (page) => page.emulateMedia({ reducedMotion: "reduce" })],
+  ]) {
+    test(`stays put where ${name}`, async ({ page }) => {
+      await town(page);
+      await set(page);
+      await second(page);
+      const before = await where(page);
+      await tilt(page, 20);
+      await second(page);
+      expect(furthest(before, await where(page))).toBeLessThan(0.5);
+    });
+  }
+
+  test("does not move under a finger that is dragging it", async ({ page }) => {
+    await town(page);
+    await page.mouse.move(180, 160);
+    await page.mouse.down();
+    await page.mouse.move(220, 170, { steps: 4 });
+    await second(page);
+    const before = await where(page);
+    await tilt(page, 20);
+    await second(page);
+    expect(furthest(before, await where(page))).toBeLessThan(0.5);
+    await page.mouse.up();
+  });
+
+  test("keeps the pins on their places while it is tilted, and a pin tapped then opens its place", async ({ page }) => {
+    await town(page, "/places/loughton/pubs/");
+    await settle(page);
+    const before = await pinsOf(page);
+    await tilt(page, 20);
+    await second(page);
+    const pins = await pinsOf(page);
+    expectOnTheirPlaces(pins);
+    const one = pins.findIndex((pin) => pin.seen && pin.count === 1);
+    expect(apart(pins[one].at, before[one].at), "the pin has gone with its place").toBeGreaterThan(3);
+    await page.mouse.click(pins[one].at[0], pins[one].at[1] - 25);
+    await expect.poll(async () => { await second(page); return new URL(page.url()).pathname; }).not.toBe("/places/loughton/pubs/");
+  });
+});
