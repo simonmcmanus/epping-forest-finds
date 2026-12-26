@@ -35,13 +35,14 @@ const wanted = (name) => KINDS.filter((of) => only.every((word) => word === of |
 // wide one a town fills the height, so there its upper and its lower part are drawn by themselves, moved by so much of that (`by`), and
 // on a phone it fills the width, so that is so many times as wide again (`wider`).
 const TOWNS = {
-  phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.3, fine: 1.7, round: 0.12, by: 0 },
+  phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.6, fine: 1.5, round: 0.12, by: 0 },
   wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, wider: 1, fine: 0.9, round: 0.12, by: 0.2 },
 };
+const LARGE_PHONE = { width: 430, height: 932 };
 // How deep the land of a town looks, and how high its tallest building stands over it, by how large it is on the screen: measured on these screens,
 // with a finger and with a mouse, under which a building has room to grow. Nothing is drawn for it.
 const LEANS = {
-  finger: [[390, 844], [820, 1180], [1024, 1366], [1180, 820]],
+  finger: [[820, 1180], [1024, 1366], [1180, 820]],
   mouse: [[820, 1180], [1024, 768], [1440, 900], [1920, 1080]],
 };
 const townWanted = (slug, shape) => only.every((word) => word === "town" || word === slug || word === shape);
@@ -85,7 +86,8 @@ const pose = async (page, of) => { await page.evaluate((flat) => { placesMap3d.m
 const lies = (page) => page.evaluate(() => {
   const middles = loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2]);
   const { boxes, at } = placesMap3d.map.lies(middles);
-  return { boxes, at, towns: loadedTowns().map((town) => town.slug), far: placesMap3d.map.state.dist };
+  // where the Central line leaves the forest, for London's room below it
+  return { boxes, at, end: placesMap3d.map.state.toLondon?.[0], towns: loadedTowns().map((town) => town.slug), far: placesMap3d.map.state.dist };
 });
 
 async function shoot(browser, name, theme) {
@@ -93,9 +95,11 @@ async function shoot(browser, name, theme) {
   const model = await open(browser, { viewport: like, touch, theme });
   await pose(model, "forest");
   const { far } = await lies(model);
+  // How the engine shares out the clear part of the map turns at this width (`share`, places-map/src/map.js).
+  const narrow = await model.evaluate(() => placesMapStage().clientWidth - placesMap3d.insets.left - placesMap3d.insets.right - 16 < 560);
   await model.context().close();
   const page = await open(browser, { viewport: size, touch, theme, fine });
-  await settle(page, name, far);
+  await settle(page, name, far, narrow);
   const made = {};
   for (const of of wanted(name)) made[of] = await draw(page, of, name, theme);
   await page.context().close();
@@ -104,23 +108,29 @@ async function shoot(browser, name, theme) {
 
 // The part of the screen that both pictures may use: made larger or smaller until the forest is seen from as far off as on the
 // screen it is like. The flat land lies in the same part.
-async function settle(page, name, far) {
+async function settle(page, name, far, narrow) {
   const { size, centre } = SHOTS[name];
   await pose(page, "forest");
-  let [w, h] = [size.width * 0.6, size.height * 0.7];
-  for (let i = 0; i < 12; i += 1) {
-    const now = await page.evaluate(({ w, h, centre }) => {
+  const [w, h] = [size.width * 0.6, size.height * 0.7];
+  // Halved between: on the same side of that width as the screen it is like, the larger the part the nearer the forest is seen. A step
+  // that goes by how far off it is jumps to and fro over that turn, and never gets there.
+  const turn = 560 / w;
+  let [least, most] = narrow ? [0.2, turn - 1e-3] : [turn, 3];
+  let now = 0;
+  for (let i = 0; i < 24 && Math.abs(now / far - 1) >= 0.0005; i += 1) {
+    const by = (least + most) / 2;
+    now = await page.evaluate(({ w, h, centre }) => {
       const stage = placesMapStage().getBoundingClientRect();
       const [x, y] = [stage.width * centre[0] - w / 2, stage.height * centre[1] - h / 2];
       window.placesMapMeasure = () => false;
       placesMap3d.insets = { left: x - 8, top: y - 8, right: stage.width - x - w - 8, bottom: stage.height - y - h - 8 };
       placesMap3d.map.resize();
       return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(placesMap3d.map.state.dist))));
-    }, { w, h, centre });
-    if (Math.abs(now / far - 1) < 0.0005) break;
-    w *= now / far;
-    h *= now / far;
+    }, { w: w * by, h: h * by, centre });
+    if (now > far) least = by;
+    else most = by;
   }
+  if (Math.abs(now / far - 1) >= 0.0005) throw new Error(`${name} cannot be seen from as far off as its screen: ${now}, not ${far}`);
 }
 
 const shot = async (page) => (await page.locator(".places-map-3d-scene").screenshot({ type: "png" })).toString("base64");
@@ -195,6 +205,7 @@ async function draw(page, of, name, theme) {
   return {
     size: [size.width * across, size.height * down].map(Math.round),
     boxes: at.boxes.map(([a, b, c, d]) => [...share([a, b]), ...share([c, d])]),
+    ...(of === "forest" ? { end: share(at.end) } : {}),
     towns: Object.fromEntries(at.towns.map((slug, i) => [slug, share(at.at[i])])),
     look: { tone: made.tone, seed: `data:image/webp;base64,${bare(made.seed).toString("base64")}` },
   };
@@ -207,9 +218,25 @@ async function towns(browser, shape, slugs) {
   const enter = (page, slug) => page.evaluate(async (slug) => { await placesMap3d.map.prepare(`town:${slug}`); placesMap3d.map.enter({ slug, animate: false }); }, slug);
   const model = await open(browser, { viewport: like, touch, theme: "light", path: from });
   const far = {};
+  // How the town leans as that screen itself sees it: its depth and its tallest building, for its width. There the camera looks past the
+  // middle of the screen to the clear part, which the picture, drawn in its own middle, does not show.
+  const lean = {};
   for (const slug of slugs) {
     await enter(model, slug);
     far[slug] = await model.evaluate(() => ({ dist: placesMap3d.map.lies([]).rests, insets: placesMap3d.insets }));
+  }
+  // It leans a little differently on a larger phone, so what is kept is between the two.
+  for (const viewport of shape === "phone" ? [like, LARGE_PHONE] : []) {
+    await model.setViewportSize(viewport);
+    for (const slug of slugs) {
+      await enter(model, slug);
+      const measured = await model.evaluate(async () => {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const { town: [x0, top, x1, y1, land] } = placesMap3d.map.lies([]);
+        return [y1 - land, land - top].map((v) => v / (x1 - x0));
+      });
+      lean[slug] = measured.map((v, i) => Math.round((lean[slug] ? (lean[slug][i] + v) / 2 : v) * 1e4) / 1e4);
+    }
   }
   await model.context().close();
   const size = { width: Math.round(like.width * larger * wider), height: Math.round(like.height * larger) };
@@ -247,7 +274,7 @@ async function towns(browser, shape, slugs) {
         return window.ForestFindsTheme.resolved() === theme && !moving && sharp === 1 && detailed && streets.some((town) => town.slug === slug && town.there === 1);
       }, { slug, theme }, { timeout: 60000 });
       await page.waitForTimeout(300);
-      const { town: [x0, top, x1, y1, land] } = await page.evaluate(() => placesMap3d.map.lies([]));
+      const { town: [x0, top, x1, y1, land], painted } = await page.evaluate(() => placesMap3d.map.lies([]));
       const m = (x1 - x0) * round;
       const box = [x0 - m, top - m, x1 + m, y1 + m].map(Math.round);
       if (box[0] < 0 || box[2] > size.width || box[1] < -by * size.height || box[3] > (1 + by) * size.height) throw new Error(`${slug} is cut off on ${shape}: ${box}`);
@@ -259,10 +286,12 @@ async function towns(browser, shape, slugs) {
       write(`town-${slug}-${shape}-${theme}.webp`, drawn);
       made[slug] ||= [box[2] - box[0], box[3] - box[1], ...[x0 - box[0], top - box[1], x1 - box[0], y1 - box[1], land - box[1]].map((v) => Math.round(v * 10) / 10)];
       made[slug].push(drawn.tone);
+      // a phone has the town closer, and keeps its painted buildings in: where those are in the picture
+      if (theme === "dark" && shape === "phone" && painted) made[slug].push(...painted.map((v, i) => Math.round((v - box[i % 2]) * 10) / 10));
     }
   }
   await page.context().close();
-  return made;
+  return { made, lean };
 }
 
 // For every town that is wanted: its width as a share of the screen's height, and its depth and that building as shares of its width.
@@ -298,24 +327,26 @@ async function main() {
       if (!wanted(name).length) continue;
       const [light, dark] = await Promise.all(["light", "dark"].map((theme) => shoot(browser, name, theme)));
       for (const of of wanted(name)) {
-        const { size, boxes, towns, look } = light[of];
-        (all[of] ||= {})[name] = { size, boxes, towns, light: look, dark: dark[of].look };
+        const { size, boxes, end, towns, look } = light[of];
+        (all[of] ||= {})[name] = { size, boxes, end, towns, light: look, dark: dark[of].look };
       }
     }
     const slugs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
     await Promise.all(Object.keys(TOWNS).map(async (shape) => {
       const mine = slugs.filter((slug) => townWanted(slug, shape));
       if (!mine.length) return;
-      for (const [slug, row] of Object.entries(await towns(browser, shape, mine))) ((all.town ||= {})[slug] ||= {})[shape] = row;
+      const { made, lean } = await towns(browser, shape, mine);
+      for (const [slug, row] of Object.entries(made)) ((all.town ||= {})[slug] ||= {})[shape] = row;
+      for (const [slug, of] of Object.entries(lean)) all.town[slug].lean = of;
     }));
     await Promise.all(Object.keys(LEANS).map(async (hand) => {
       const mine = slugs.filter((slug) => townWanted(slug, hand));
       if (!mine.length) return;
       for (const [slug, rows] of Object.entries(await leans(browser, hand, mine))) ((all.town ||= {})[slug] ||= {})[hand] = rows;
     }));
-    const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, towns, light, dark }]) => [
+    const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, end, towns, light, dark }]) => [
       `    ${name}: {`,
-      `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},`,
+      `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},${end ? ` end: ${JSON.stringify(end)},` : ""}`,
       `      towns: ${JSON.stringify(towns)},`,
       `      light: ${JSON.stringify(light)},`,
       `      dark: ${JSON.stringify(dark)},`,
@@ -325,6 +356,7 @@ async function main() {
     write(APP, `const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
   town: PLACES_TOWN_STILLS,\n};\n`);
     write(HEAD, `// width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night.
+// lean: its depth and its tallest building as shares of its width, as a phone sees it.
 // finger, mouse: its width as a share of the screen's height, and its depth and its tallest building as shares of its width, on four screens
 const PLACES_TOWN_STILLS = {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `  ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}};\n`);
   } finally {

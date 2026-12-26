@@ -7,7 +7,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, gotoAndWaitForMap } = require("./helpers");
+const { picturesIn, skipOnboarding, gotoAndWaitForMap } = require("./helpers");
 
 // Resolve a CSS colour the way the page would: through a probe element's computed colour.
 const pageColour = (page, css) => page.evaluate((value) => {
@@ -48,29 +48,50 @@ test.describe("the marketing homepage", () => {
     expect(external).toEqual([]);
   });
 
-  test("links directly to every FAQ answer without requiring JavaScript", async ({ browser }) => {
+  for (const javaScriptEnabled of [true, false]) {
+    test(`a link to a question opens its answer and marks it, ${javaScriptEnabled ? "with" : "without"} JavaScript`, async ({ browser }) => {
+      const context = await browser.newContext({ javaScriptEnabled });
+      const page = await context.newPage();
+      try {
+        for (const key of ["offline", "free", "tags", "tree-data", "tree-age", "correct", "cattle", "coverage"]) {
+          await page.goto("about:blank"); // so that each link is a visit of its own
+          await page.goto("/#faq-" + key);
+          const question = page.locator("#faq-" + key);
+          await expect(question.locator("p")).toBeVisible();
+          await expect(question.locator("summary")).toBeInViewport();
+          // It is tinted, and the others are closed.
+          const other = await page.locator(".question:not(#faq-" + key + ")").first().evaluate(el => getComputedStyle(el).backgroundColor);
+          await expect(question).not.toHaveCSS("background-color", other);
+          await expect(page.locator(".question p:visible")).toHaveCount(1);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test("the questions are closed rows, and one opens to a press or to the keyboard, also without JavaScript", async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     try {
-      for (const key of ["offline", "free", "tree-data", "cattle", "coverage"]) {
-        await page.goto("/#faq-" + key);
-        const answer = page.locator("#faq-" + key);
-        await expect(answer).toBeInViewport();
-        // The linked answer is highlighted: it differs from an answer nobody linked to.
-        const other = await page.locator(".faq-item[id]:not(#faq-" + key + ")").first().evaluate(el => getComputedStyle(el).backgroundColor);
-        await expect(answer).not.toHaveCSS("background-color", other);
-        await expect(answer.locator("dt a")).toHaveAttribute("href", "#faq-" + key);
-      }
       await page.goto("/");
-      await page.locator("#faq-tree-data dt a").click();
-      await expect(page).toHaveURL(/#faq-tree-data$/);
-      await expect(page.locator("#faq-tree-data")).toBeInViewport();
+      const questions = page.locator(".question");
+      await expect(questions).toHaveCount(8);
+      await expect(page.locator(".question p:visible")).toHaveCount(0);
+      for (const row of await questions.locator("summary").all()) expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await page.locator("#faq-tags summary").click();
+      await expect(page.locator("#faq-tags p")).toContainText("Each tag identifies a tree in the Veteran Tree Register.");
+      await expect(page.locator("#faq-tags p")).toBeVisible();
+      await page.locator("#faq-correct summary").focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#faq-correct").getByRole("link", { name: "here’s how they’re used" })).toHaveAttribute("href", "/contribute");
+      await expect(page.locator("#faq-correct p")).toBeVisible();
     } finally {
       await context.close();
     }
   });
 
-  test("keyboard focus rings reach 3:1 against the page, the dark hero and the footer", async ({ page }) => {
+  test("keyboard focus rings reach 3:1 against the header, the dark panels and the footer", async ({ page }) => {
     await page.goto("/");
     const ratios = await page.evaluate(() => {
       const parse = (css) => {
@@ -89,9 +110,9 @@ test.describe("the marketing homepage", () => {
         }
         return { r: 255, g: 255, b: 255, a: 1 };
       };
-      const targets = [".hero a, .hero button", ".site-head a", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-details summary"];
+      const targets = [".site-head a", ".join a, .join button", ".site-foot a", ".question summary", ".rest-index a", ".cta-panel a, .cta-panel button"];
       return targets.map((sel) => {
-        // The first one actually shown (the inventory summaries are hidden where the groups are always open).
+        // The first one actually shown.
         const el = [...document.querySelectorAll(sel)].find((n) => n.getClientRects().length);
         if (!el) return { sel, missing: true };
         el.focus({ focusVisible: true });
@@ -114,7 +135,7 @@ test.describe("the marketing homepage", () => {
 
   test("explains tree-data limitations and the feedback to the City of London", async ({ page }) => {
     await page.goto("/");
-    const answer = page.locator(".faq-item").filter({ hasText: "Where does the tree data come from?" }).locator("dd");
+    const answer = page.locator("#faq-tree-data p");
     await expect(answer).toContainText("provided by the City of London");
     await expect(answer).toContainText("some of the data may not be completely accurate");
     await expect(answer).toContainText("We’re working to understand the issues and improve the data");
@@ -132,50 +153,19 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
     const listed = data["@graph"].find(item => item["@type"] === "FAQPage").mainEntity;
-    const items = page.locator(".faq-item[id]");
+    const items = page.locator(".question[id]");
     await expect(items).toHaveCount(listed.length);
     for (const question of listed) {
-      const item = items.filter({ has: page.locator("dt", { hasText: question.name }) });
-      await expect(item.locator("dd")).toHaveText(question.acceptedAnswer.text);
+      const item = items.filter({ has: page.locator("summary", { hasText: question.name }) });
+      await expect(item.locator("p")).toHaveText(question.acceptedAnswer.text);
     }
   });
 
-  test("links every map category and subcategory to its filtered Nearby page", { tag: "@desktop" }, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 }); // wide screens show the lists open
-    await page.goto("/");
-    const inventory = buildInventory();
-    for (const group of inventory.groups) {
-      await expect(page.locator(`[data-inventory-group="${group.key}"] h3 > a`)).toHaveAttribute("href", `/nearby/${group.key}/`);
-      for (const subfilter of group.subfilters) {
-        await expect(page.locator(`[data-inventory-key="${subfilter.key}"] dt > a`)).toHaveAttribute("href", `/nearby/${subfilter.key.replace(/_/g, "-")}/`);
-      }
-    }
-    // On a wide screen the categories are always open: nothing to expand, and no per-place lists.
-    await expect(page.getByRole("link", { name: "Pubs & bars" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Pubs & bars" })).toHaveAttribute("href", "/nearby/pubs/");
-    await expect(page.locator(".inventory-details summary").first()).toBeHidden();
-    await expect(page.locator(".inventory-toggle, .inventory-items")).toHaveCount(0);
-  });
-
-  test("on a phone the categories start collapsed and a tap opens one", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
-    const food = page.locator('[data-inventory-group="food"]');
-    await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeHidden();
-    await food.locator("summary").click();
-    await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeVisible();
-
-    // Growing to a wide screen opens everything and removes the control.
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toBeVisible();
-    await expect(page.locator(".inventory-details summary").first()).toBeHidden();
-  });
-
-  test("each category count on the homepage is the number of items the map shows for it", async ({ page, request }) => {
+  test("each count of a kind of place on the homepage is the number of items the map shows for it", async ({ page, request }) => {
     const html = await (await request.get("/")).text();
-    const quoted = [...html.matchAll(/<div data-inventory-key="([a-z_]+)"[^>]*><dt>.*?<\/dt><dd>([\d,]+)<\/dd>/g)]
+    const quoted = [...html.matchAll(/data-fig="key-([a-z_\d]+)"[^>]*>([\d,]+)</g)]
       .map((match) => [match[1], Number(match[2].replace(/,/g, ""))]);
-    expect(quoted.length, "the homepage lists categories with counts").toBeGreaterThan(15);
+    expect(quoted.length, "the homepage gives the counts of kinds of places").toBeGreaterThan(10);
 
     await skipOnboarding(page);
     await gotoAndWaitForMap(page, "/nearby");
@@ -208,21 +198,6 @@ test.describe("the marketing homepage", () => {
     }
   });
 
-  test("expands categories without JavaScript and hides empty categories", async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    const page = await context.newPage();
-    try {
-      await page.goto("/");
-      const stories = page.locator('[data-inventory-group="stories"]');
-      await expect(stories.locator('a[href="/nearby/legends/"]')).toBeHidden();
-      await stories.locator("summary").focus();
-      await page.keyboard.press("Enter");
-      await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
-      await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
-    } finally { await context.close(); }
-  });
-
   test("shows a preview of the latest Ledger edition and points the Ledger links at it", async ({ page }) => {
     await page.route("**/reports/", (route) => route.fulfill({
       contentType: "text/html",
@@ -236,9 +211,18 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     const preview = page.locator("#ledgerLatest");
     await expect(preview.locator(".ledger-latest-date")).toHaveText("24 October 2026");
-    await expect(preview.locator(".ledger-latest-summary")).toContainText("Two new places this week.");
     await expect(preview.getByRole("link", { name: "The Test Arms" })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html#businesses");
     await expect(page.locator("#latestLedgerLink")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html");
+  });
+
+  test("fills the Ledger card with three items in a week without an event or road works", async ({ page }) => {
+    await page.route("**/reports/", (route) => route.fulfill({ contentType: "text/html", body: '<a class="report-link" href="epping-forest-ledger-2026-10-24.html"><span class="report-name">24 October 2026</span></a>' }));
+    await page.route("**/reports/epping-forest-ledger-2026-10-24.html", (route) => route.fulfill({
+      contentType: "text/html",
+      body: `<section id="businesses">${["The Test Arms", "Test Cakes", "Test Books", "Test Shoes"].map((name) => `<div class="card"><h3>${name}</h3></div>`).join("")}</section>`,
+    }));
+    await page.goto("/");
+    await expect(page.locator("#ledgerLatest h3")).toHaveText(["The Test Arms", "Test Cakes", "Test Books"]);
   });
 
   test("hides the Ledger preview rather than showing a broken one when the latest edition cannot be loaded", async ({ page }) => {
@@ -261,16 +245,15 @@ test.describe("the marketing homepage", () => {
     } finally { await context.close(); }
   });
 
-  test("offers one filled call to action in the hero, with the Ledger link secondary", async ({ page }) => {
+  test("keeps the opening to its words, with the Ledger in the header, and every later stop to a way into the map", async ({ page }) => {
     await page.goto("/");
-    const hero = page.locator(".hero .cta-btn");
-    await expect(hero).toHaveCount(2);
-    const none = await transparent(page);
-    const filled = await hero.evaluateAll((buttons, none) =>
-      buttons.filter((button) => getComputedStyle(button).backgroundColor !== none).length, none);
-    expect(filled).toBe(1);
-    await expect(hero.filter({ hasText: "Open the map" })).toHaveCSS("background-color", await token(page, "surface"));
-    await expect(hero.filter({ hasText: "Read the latest Ledger" })).toHaveCSS("background-color", await transparent(page));
+    // Its cue is a link down to the first stop, and there is no button.
+    await expect(page.locator(".hero-stop").locator("a, button")).toHaveText(["Scroll to explore"]);
+    await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toHaveAttribute("href", "/reports/");
+    for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/transport/"],
+      ["woodford", "/places/woodford/"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["tag", "/nearby/search"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
+      await expect(page.locator(`.stop[data-stop="${stop}"] a[href="${href}"]`).first(), stop).toBeVisible();
+    }
   });
 
   test("explains what the app is without needing JavaScript", async ({ browser }) => {
@@ -279,13 +262,12 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
 
     await expect(page.locator("h1")).toHaveText("Your guide to Epping Forest.No Signal Necessary.");
-    const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).trees);
-    await expect(page.getByText(trees, { exact: false }).first()).toBeVisible();
-    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.`);
+    const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).veteranTrees);
+    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of ${trees} veteran trees, forest paths, pubs and grazing cattle, from Epping in the north to Leyton in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
-    await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
-    await expect(page.locator(".signup-intro")).toContainText("you agree to receive emails from Epping Forest Finds");
-    await expect(page.locator(".hero").getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
+    await expect(page.locator("#faq-tags")).toContainText("Each tag identifies a tree in the Veteran Tree Register.");
+    await expect(page.locator(".signup-intro")).toContainText("agree to receive emails from us: news about the app");
+    await expect(page.locator('.join-stop').getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
 
     await context.close();
   });
@@ -306,131 +288,32 @@ test.describe("the marketing homepage", () => {
   test("states the offline promise, the trees and the cattle", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { name: /Works where your phone doesn’t/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Get to know the old trees/i })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Follow the longhorns/i })).toBeVisible();
-    await expect(page.locator(".hero + .counts + .ledger + .signup + .pillars + #find-trees")).toHaveCount(1);
-    await expect(page.locator("#find-trees + #community")).toHaveCount(1);
-    for (const card of await page.locator(".pillars article").all()) {
-      const centred = await card.evaluate(el => {
-        const cardRect = el.getBoundingClientRect();
-        const iconRect = el.querySelector("img").getBoundingClientRect();
-        return Math.abs(iconRect.x + iconRect.width / 2 - cardRect.x - cardRect.width / 2) < 1;
-      });
-      expect(centred).toBe(true);
-    }
+    await expect(page.getByRole("heading", { name: "Works without a signal" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Meet the veteran trees" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Track the longhorns live" })).toBeVisible();
+    await expect(page.locator(".story + .home-rest > .rest-ledger + .rest-offline + .rest-faq + .rest-index:last-child")).toHaveCount(1);
   });
 
-  test("groups the map inventory like the app filters and uses the oak-leaf brand mark", { tag: "@desktop" }, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 }); // wide screens show the lists open
+  test("the header has the oak-leaf brand mark, and its words are on one line each", async ({ page }) => {
     await page.goto("/");
-
     await expect(page.locator(".brand-mark")).toHaveAttribute("src", "assets/home/map-icons/oak.png");
     const brandWidth = parseFloat(await page.locator(".brand-mark").evaluate(el => getComputedStyle(el).width));
     expect(brandWidth).toBeGreaterThanOrEqual(36);
     const headerOnOneLine = await page.locator(".site-head").evaluate(head =>
-      [...head.querySelectorAll(".brand span, .head-link")].every(el => el.getClientRects().length === 1 && el.getBoundingClientRect().height < 32));
+      [...head.querySelectorAll(".brand span, .head-link")].every(el => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return words.getClientRects().length === 1;
+      }));
     expect(headerOnOneLine).toBe(true);
-    await expect(page.locator(".hero-copy > :first-child")).toHaveJSProperty("tagName", "H1");
-    await expect(page.locator(".hero .eyebrow")).toHaveCount(0);
-    // Counts come from the data, as the sync script writes them, so a data
-    // change does not need this spec edited by hand.
-    const inventory = buildInventory();
-    await expect(page.locator(".inventory-total")).toContainText(formatCount(inventory.total));
-    const totalIcon = page.locator(".inventory-total img");
-    await expect(totalIcon).toHaveAttribute("src", "assets/home/map-icons/all-finds.png");
-    const iconLeftOfTotal = await page.locator(".inventory-total").evaluate(total => {
-      const icon = total.querySelector("img").getBoundingClientRect();
-      const count = total.querySelector("strong").getBoundingClientRect();
-      return icon.right <= count.left && icon.bottom > count.top && icon.top < count.bottom;
-    });
-    expect(iconLeftOfTotal).toBe(true);
-    await expect(page.locator(".inventory-group h3")).toContainText(
-      inventory.groups.map(group => `${group.label}${formatCount(group.count)}`)
-    );
-    await expect(page.locator(".inventory-group h3 img")).toHaveCount(inventory.groups.length);
-    await expect(page.locator(".inventory-group dt img")).toHaveCount(inventory.groups.reduce((sum, group) => sum + group.subfilters.length, 0));
-    const iconAlignment = await page.locator(".inventory-group").evaluateAll(groups => groups.map(group => {
-      const parent = group.querySelector("h3 img").getBoundingClientRect();
-      return [...group.querySelectorAll("[data-inventory-key]:not([hidden]) dt img")].every(icon => {
-        const child = icon.getBoundingClientRect();
-        return Math.abs(parent.x + parent.width / 2 - child.x - child.width / 2) < 1;
-      });
-    }));
-    expect(iconAlignment.every(Boolean)).toBe(true);
-    await expect(page.locator(".inventory-always")).toContainText("Gates, benches & other facilities");
-    await expect(page.locator(".inventory-always")).toContainText(formatCount(inventory.alwaysShown.count));
+    await expect(page.locator(".hero-intro > :first-child")).toHaveJSProperty("tagName", "H1");
+    await expect(page.locator(".hero-stop .eyebrow")).toHaveCount(0);
   });
-
-  for (const colorScheme of ["light", "dark"]) {
-    test(`keeps each inventory count beside its label at tablet and desktop widths (${colorScheme})`, { tag: "@desktop" }, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
-      for (const width of [760, 1280]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.goto("/");
-        await expect(page.locator('[data-inventory-key="ponds_streams"]')).toBeVisible();
-        const astray = await page.locator("[data-inventory-key]:visible").evaluateAll(rows => rows.filter(row => {
-          const label = row.querySelector("dt").getBoundingClientRect();
-          const count = row.querySelector("dd").getBoundingClientRect();
-          return Math.abs(count.top - label.top) >= 1 || count.left < label.right;
-        }).map(row => row.dataset.inventoryKey));
-        expect(astray, `${width}px`).toEqual([]);
-      }
-    });
-  }
-
-  test("explains finding a specific tree by its tag and treating its age as an estimate", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.goto("/");
-    const trees = page.locator("#find-trees");
-    await expect(trees.getByRole("heading", { name: "What’s with the tree tags?" })).toBeVisible();
-    await expect(trees).toContainText("Search veteran trees by tag, common or Latin name");
-    await expect(trees).toContainText("Find your way there.");
-    await expect(trees).toContainText("Some of the data may not be completely accurate.");
-    await expect(trees).toContainText("we’ll pass them on to the City of London.");
-    await expect(trees).toContainText("recorded girth and species");
-    await expect(trees).toContainText("not an exact birthday");
-    await expect(trees.locator(".tag-story figcaption")).toHaveText([
-      "1. Look it up. Search veteran trees by tag, common or Latin name — or find places by name or category. Results are ranked by relevance and nearby distance.",
-      "2. Find your way there. Get a route that aims to favour forest paths and alleyways. Check the tag when you arrive.",
-      "3. See its estimated age. An estimate from recorded girth and species, where available — not an exact birthday."
-    ]);
-    // Pinned to light above; each phone shows exactly one of its two images.
-    const visibleShots = trees.locator(".app-shot img:visible");
-    await expect(visibleShots).toHaveCount(3);
-    const shots = await visibleShots.evaluateAll(images => images.map(img => img.getAttribute("src")));
-    expect(shots).toEqual(["assets/home/app-search-720.webp", "assets/home/app-nearby-route-720.webp", "assets/home/app-tree-age-720.webp"]);
-    for (const figure of await trees.locator(".app-shot").all()) {
-      const tucked = await figure.evaluate(el => {
-        const phone = [...el.querySelectorAll("img")].find(img => img.getClientRects().length).getBoundingClientRect();
-        const caption = el.querySelector("figcaption").getBoundingClientRect();
-        return caption.top < phone.bottom && caption.bottom > phone.bottom
-          && Math.abs(caption.width - phone.width) < 1 && Math.abs(caption.left - phone.left) < 1;
-      });
-      expect(tucked).toBe(true);
-    }
-    await expect(trees.locator(".steps")).toHaveCount(0);
-  });
-
-  for (const [scheme, files] of [
-    ["light", ["app-search-720.webp", "app-nearby-route-720.webp", "app-tree-age-720.webp"]],
-    ["dark", ["app-search-dark-720.webp", "app-nearby-route-dark-720.webp", "app-tree-age-dark-720.webp"]],
-  ]) {
-    test(`shows the ${scheme} app screenshots to a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.goto("/");
-      const visible = page.locator("#find-trees .app-shot img:visible");
-      await expect(visible).toHaveCount(3);
-      expect(await visible.evaluateAll(images => images.map(img => img.getAttribute("src"))))
-        .toEqual(files.map(file => "assets/home/" + file));
-      // The hidden twin is out of the accessibility tree: one named image per phone, whichever scheme.
-      await expect(page.locator("#find-trees .app-shot").getByRole("img", { name: /^The app’s/ })).toHaveCount(3);
-    });
-  }
 
   // WCAG contrast of every piece of visible text against what is painted behind it, plus the email box's edge.
   const readContrast = (page) => page.evaluate(() => {
-    const parse = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+    // a mixed colour is given as "color(srgb r g b)", each from 0 to 1
+    const parse = (css) => { const m = css.match(/[\d.]+(e-\d+)?/g).map(Number); if (css.startsWith("color(srgb ")) for (const i of [0, 1, 2]) m[i] *= 255; return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
     const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
     const lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -465,15 +348,22 @@ test.describe("the marketing homepage", () => {
     test(`the homepage is ${scheme}, with readable text, for a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");
-      await page.getByRole("button", { name: "Sign up for updates" }).click(); // the error message is text too
+      await page.getByRole("button", { name: "Join the waiting list" }).click(); // the error message is text too
       await expect(page.locator("#formMsg")).toContainText("Please enter your email address.");
       await page.locator("#email").blur();
       const seen = await readContrast(page);
       expect(seen.scheme).toBe(scheme);
       if (scheme === "dark") expect(seen.pageLuminance).toBeLessThan(0.05);
-      else expect(seen.pageLuminance).toBeGreaterThan(0.8);
+      else expect(seen.pageLuminance).toBeGreaterThan(0.7);
       expect(seen.low).toEqual([]);
       if (scheme === "dark") expect(seen.fieldEdge).toBeGreaterThanOrEqual(3);
+      // any walk can be picked, and its name is then a heading in its own colour
+      const colours = await page.locator('.walk-tiles [style*="--walk:"], .walk-more [style*="--walk:"]').evaluateAll((all) => [...new Set(all.map((el) => el.style.getPropertyValue("--walk")))]);
+      expect(colours.length).toBeGreaterThan(5);
+      for (const colour of colours) {
+        await page.locator(".walk-way").first().evaluate((el, colour) => el.style.setProperty("--walk", colour), colour);
+        expect((await readContrast(page)).low, colour).toEqual([]);
+      }
     });
   }
 
@@ -495,248 +385,184 @@ test.describe("the marketing homepage", () => {
     } finally { await context.close(); }
   });
 
-  test("snapshot: homepage tag story, dark colour scheme", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
-    await page.goto("/");
-    const story = page.locator("#find-trees .tag-story");
-    await story.scrollIntoViewIfNeeded();
-    const shots = story.locator(".app-shot img:visible");
-    await expect(shots).toHaveCount(3);
-    await expect(shots.first()).toHaveAttribute("src", "assets/home/app-search-dark-720.webp");
-    await expect.poll(() => shots.evaluateAll(images => images.every(i => i.complete && i.naturalWidth > 0))).toBe(true);
-    await expect(story).toHaveScreenshot("homepage-tag-story-dark.png");
-  });
-
-  test("places the circular tag beside the introduction on desktop and above it on mobile", { tag: "@desktop" }, async ({ page }) => {
-    await page.goto("/");
-    const feature = page.locator(".tag-feature");
-    const photo = feature.locator("img");
-    await expect(photo).toHaveAttribute("alt", /metal tree tag stamped with the number 27400/i);
-    await expect(feature.locator("figcaption")).toHaveCount(0);
-    await expect(feature).toHaveText("");
-    await photo.scrollIntoViewIfNeeded();
-    await expect(photo).toHaveCSS("border-radius", "50%");
-    const geometry = await photo.evaluate(img => {
-      const box = img.getBoundingClientRect();
-      const section = img.closest(".tag-feature").getBoundingClientRect();
-      return {
-        square: Math.abs(box.width - box.height) < 1,
-        centred: Math.abs(box.x + box.width / 2 - section.x - section.width / 2) < 1
-      };
-    });
-    expect(geometry).toEqual({ square: true, centred: true });
-    await expect(page.locator("#find-trees .tag-intro .tag-feature")).toHaveCount(1);
-    const layout = await page.locator(".tag-intro").evaluate(intro => {
-      const copy = intro.querySelector(".tag-copy").getBoundingClientRect();
-      const photo = intro.querySelector(".tag-feature").getBoundingClientRect();
-      return innerWidth >= 640
-        ? photo.right <= copy.left && photo.top < copy.bottom && photo.bottom > copy.top
-        : photo.bottom <= copy.top;
-    });
-    expect(layout).toBe(true);
-    await expect(page.locator("#find-trees > .tag-intro + .tag-story")).toHaveCount(1);
-  });
-
-  test("downloads a small copy of the tree tag photo, not the full-size original", async ({ page }) => {
-    await page.goto("/");
-    const photo = page.locator(".tag-feature img");
-    await photo.scrollIntoViewIfNeeded();
-    await expect.poll(() => photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
-    expect(await photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).currentSrc)).toMatch(/tree-tag-example-(560|813)\.webp$/);
-  });
-
-  test("hero offers everyone a way to open the map", async ({ page }) => {
-    await page.goto("/");
-    const link = page.locator(".hero").getByRole("link", { name: "Open the map", exact: true });
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute("href", "/nearby");
-    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(24);
-    await expect(page.locator("main")).not.toContainText(/invite|waitlist|\bbeta\b|\btrial\b|keep me in the loop/i);
-  });
-
   test("snapshot: homepage hero with access links", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator(".hero").getByRole("link", { name: "Open the map" })).toBeVisible();
-    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-    await expect(page.locator(".hero")).toHaveScreenshot("homepage-hero-access-links.png");
+    await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toBeVisible();
+    await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect(page).toHaveScreenshot("homepage-hero-access-links.png");
   });
 
-  test("snapshot: homepage what's on the map counts", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
-    await page.locator(".counts").scrollIntoViewIfNeeded();
-    await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-    await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");
-  });
-
-  test("says the map can be browsed by town, without a picture of the town map", async ({ page }) => {
-    await page.goto("/");
-    const line = page.locator(".counts p", { hasText: "Browse by town" });
-    await expect(line).toHaveText("Browse by town: Loughton, Epping, Chingford, Wanstead, High Beach and more. See all the towns →");
-    const link = line.getByRole("link", { name: "See all the towns" });
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute("href", "/places/");
-    await expect(link).toHaveCSS("text-decoration-line", "underline");
-    await expect(page.locator(".counts figure")).toHaveCount(0);
-    await expect(page.getByRole("img", { name: /map of the towns/i })).toHaveCount(0);
-    // The line stands clear of the card above it rather than touching its border.
-    const gap = await line.evaluate((p) => {
-      const range = document.createRange();
-      range.selectNodeContents(p);
-      return range.getBoundingClientRect().top - p.previousElementSibling.getBoundingClientRect().bottom;
-    });
-    expect(gap).toBeGreaterThanOrEqual(12);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  });
-
-  test("says the map is free and open, and offers the weekly Ledger by email", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator(".cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
-    const signUp = page.locator(".cta-note").getByRole("link", { name: "Sign up below", exact: true });
-    // The link must be readable on the dark hero: it takes the note's own colour.
-    await expect(signUp).toHaveCSS("color", await page.locator(".cta-note").evaluate((el) => getComputedStyle(el).color));
-    await signUp.click();
-    await expect(page).toHaveURL(/#signup$/);
+  test("offers the weekly Ledger by email at the end of the story", async ({ page }) => {
+    await page.goto("/#signup");
     await expect(page.locator("#signupForm")).toBeInViewport();
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
-    await expect(page.locator(".signup-intro")).toContainText("weekly Epping Forest Ledger updates");
-    await expect(page.getByRole("button", { name: "Sign up for updates" })).toBeVisible();
-    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.");
+    await expect(page.locator(".signup-intro")).toContainText("the weekly Epping Forest Ledger");
+    await expect(page.getByRole("button", { name: "Join the waiting list" })).toBeVisible();
+    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.");
     await expect(page.locator("#signup input[type=checkbox]")).toHaveCount(0);
   });
 
-  test("highlights the map inventory then the Ledger before signup", async ({ page }) => {
+  test("the page below the story is four cards like the story's own, in line with them, on the story's ground", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".signup-intro")).toContainText("weekly Epping Forest Ledger updates.");
-    await expect(page.locator("#signupConsent")).toContainText("weekly Epping Forest Ledger updates.");
-    await expect(page.locator(".hero + .counts + .ledger + .signup")).toHaveCount(1);
-    await expect(page.locator(".signup .card-icon")).toHaveAttribute("src", "assets/home/mail.png");
-    await expect(page.locator(".ledger .card-icon")).toHaveAttribute("src", "assets/home/ledger.png");
-    await expect(page.locator(".tag-copy .card-icon")).toHaveAttribute("src", "assets/home/tree-tag.png");
-    await expect(page.locator(".offline-how .card-icon")).toHaveAttribute("src", "assets/home/offline.png");
-    await expect(page.locator(".faq .card-icon")).toHaveAttribute("src", "assets/home/faq.png");
-    await expect(page.locator("#signupEntry .eyebrow")).toHaveCount(0);
-    // Icons remain centred beside their headings; only the Ledger has an eyebrow.
-    const iconAlignment = await page.locator(".signup .card-head, .ledger .card-head").evaluateAll(heads => heads.map(head => {
-      const icon = head.querySelector(".card-icon").getBoundingClientRect();
-      const heading = head.querySelector("h2").getBoundingClientRect();
-      const eyebrow = head.previousElementSibling?.getBoundingClientRect();
+    const cards = page.locator(".home-rest > .rest-card");
+    await expect(cards.locator("h2")).toHaveText(["The Epping Forest Ledger", "Works without a signal", "Good to know", "Find your way"]);
+    const look = (el) => { const s = getComputedStyle(el); return [s.backgroundImage, s.borderRadius, s.boxShadow]; };
+    const story = await page.locator('.stop[data-stop="cows"] .stop-card').evaluate(look);
+    for (const card of await cards.all()) expect(await card.evaluate(look)).toEqual(story);
+    const seen = await page.evaluate(() => {
+      const left = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().left);
       return {
-        besideTitle: icon.right <= heading.left,
-        centredOnTitle: Math.abs(icon.top + icon.height / 2 - (heading.top + heading.height / 2)) < 1,
-        flushWithEyebrow: eyebrow ? Math.abs(icon.left - eyebrow.left) < 1 && eyebrow.bottom <= icon.top : null
+        lefts: [left(".ending"), left(".rest-ledger"), left(".rest-faq")],
+        grounds: [".story", "body"].map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor),
+        fits: document.documentElement.scrollWidth <= innerWidth,
+        wide: innerWidth >= 900,
+        beside: left(".rest-offline") > left(".rest-ledger") && left(".rest-index") > left(".rest-faq"),
       };
-    }));
-    expect(iconAlignment).toEqual([
-      { besideTitle: true, centredOnTitle: true, flushWithEyebrow: true },
-      { besideTitle: true, centredOnTitle: true, flushWithEyebrow: null }
-    ]);
-    await expect(page.locator(".ledger").getByRole("link", { name: "Read the latest edition →" })).toBeVisible();
-    await expect(page.locator("main > section:last-child")).toHaveClass(/\bfaq\b/);
-    await expect(page.locator(".faq")).not.toContainText("Does it drain my battery?");
-    await expect(page.locator(".site-foot")).not.toContainText("Map data ©");
-    await expect(page.locator(".offline-note")).toContainText("Cattle locations offline");
-    const signupWidths = await page.locator(".signup").evaluate(el => {
-      const style = getComputedStyle(el);
-      const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      return [".signup-intro", ".signup-form"].map(selector =>
-        Math.abs(el.querySelector(selector).getBoundingClientRect().width - available));
     });
-    expect(signupWidths.every(difference => difference < 1)).toBe(true);
-    const ledger = page.locator(".ledger");
-    expect(await ledger.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(24);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(new Set(seen.lefts).size, JSON.stringify(seen.lefts)).toBe(1);
+    expect(seen.grounds[0]).toBe(seen.grounds[1]);
+    expect(seen.fits).toBe(true);
+    expect(seen.beside).toBe(seen.wide);
+    await expect(page.locator(".rest-steps li")).toHaveText(["Open it once with a decent signal or wi\u2011fi.", "Let the map download before you set off.", "Walk out of range. The map, your position and your heading keep working."]);
   });
 
-  test("presents the offline steps as one divided card and the questions as one divided card", { tag: "@desktop" }, async ({ page }) => {
+  for (const [width, height] of [[390, 664], [1404, 749]]) {
+    test(`at ${width}x${height} the pictures on the Ledger, the offline card and Good to know all stand on the card's edge, none of them over it`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      const under = [];
+      for (const name of ["ledger", "offline", "faq"]) {
+        const picture = page.locator(`.rest-${name} .rest-stand`);
+        await picture.scrollIntoViewIfNeeded();
+        under.push(await picture.evaluate(async (img) => {
+          await img.decode();
+          const sheet = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight }).getContext("2d");
+          sheet.drawImage(img, 0, 0);
+          const { data } = sheet.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
+          let last = data.length - 1;
+          while (data[last] < 128) last -= 4;
+          const paint = (Math.floor(last / 4 / img.naturalWidth) + 1) / img.naturalHeight;
+          const { top, height } = img.getBoundingClientRect();
+          return top + height * paint - img.parentElement.getBoundingClientRect().top;
+        }));
+      }
+      for (const px of under) expect(px, JSON.stringify(under)).toBeGreaterThan(1);
+      expect(Math.max(...under) - Math.min(...under), JSON.stringify(under)).toBeLessThan(1);
+    });
+  }
+
+  test("the button under the tagged tree opens the app's search, which finds that tree by its number", async ({ page }) => {
     await page.goto("/");
-    const panel = page.locator(".offline-how .offline-panel");
-    const steps = panel.locator(".steps li");
-    await expect(steps).toHaveCount(3);
-    await expect(steps.locator("strong")).toHaveText(["Open it once", "It downloads", "Walk out of range"]);
-    for (const step of await steps.all()) {
-      await expect(step.locator("strong")).toBeVisible();
-    }
-    // Each step's title sits beside its badge, not on a row of its own.
-    const titleBesideBadge = await steps.evaluateAll(items => items.map(el => {
-      const title = el.querySelector("strong").getBoundingClientRect();
-      const badge = el.getBoundingClientRect();
-      return title.top - badge.top < 40;
-    }));
-    expect(titleBesideBadge).toEqual([true, true, true]);
-    await expect(steps.nth(1)).toHaveCSS(await page.evaluate(() => innerWidth >= 640) ? "border-left-style" : "border-top-style", "solid");
-    await expect(panel.locator(".offline-note")).toHaveCount(1);
-    await expect(page.locator(".offline-note img")).toHaveAttribute("src", "assets/home/cow.png");
-
-    const faq = page.locator(".faq-list");
-    await expect(faq.locator(".faq-item")).toHaveCount(7);
-    await expect(faq.locator(".faq-item + .faq-item").first()).toHaveCSS("border-top-style", "solid");
+    await page.locator('.stop[data-stop="tag"]').getByRole("link", { name: "Look up a tag number" }).click();
+    await expect(page).toHaveURL(/\/nearby\/search$/);
+    await page.locator("#mapSearchInput").fill("6664");
+    await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*6664/);
   });
 
-  test("reveals sections gently as they scroll into view, then hands back to hover", { tag: "@desktop" }, async ({ page }) => {
+  test("the towns' names in Find your way have room between them on every phone", async ({ page }) => {
+    await page.goto("/");
+    for (const width of [320, 360, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const rooms = await page.locator(".index-towns li a").evaluateAll((links) => links.map((a) => a.getBoundingClientRect())
+        .flatMap((box, i, all) => (all[i + 1]?.top === box.top ? [all[i + 1].left - box.right] : [])));
+      expect(rooms.length, `${width}px`).toBeGreaterThan(5);
+      expect(Math.min(...rooms), `${width}px`).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  test("the way into the open map has its button under its words, and each of them on one line", async ({ page }) => {
+    await page.goto("/");
+    const seen = await page.locator(".open-now").evaluate((row) => {
+      const [title, words, button] = [...row.querySelectorAll("h2, p, .go")].map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return { lines: range.getClientRects().length, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom };
+      });
+      return { lines: [title.lines, words.lines, button.lines], under: button.top >= words.bottom };
+    });
+    expect(seen).toEqual({ lines: [1, 1, 1], under: true });
+  });
+
+  test("Find your way links to every town and every kind of place, each tall enough for a finger on a phone", async ({ page }) => {
+    await page.goto("/");
+    const index = page.locator(".rest-index");
+    const towns = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "data", "towns.json"), "utf8")).towns;
+    for (const town of towns) await expect(index.locator(`a[href="/places/${town.slug}/"]`)).toHaveText(town.name);
+    await expect(index.getByRole("link", { name: "See all the towns" })).toHaveAttribute("href", "/places/");
+    for (const group of buildInventory().groups) {
+      await expect(index.locator(`h3 a[href="/nearby/${group.key}/"]`)).toHaveText(group.label);
+      for (const kind of group.subfilters) {
+        // one with nothing in it yet is not offered
+        const link = index.locator(`a[href="/nearby/${kind.key.replace(/_/g, "-")}/"]`);
+        await expect(link).toHaveText(kind.label);
+        await expect(link).toBeVisible({ visible: kind.count > 0 });
+      }
+    }
+    if (test.info().project.name !== "mobile") return;
+    const low = await index.locator("a:visible").evaluateAll(links => links.filter(link => link.getBoundingClientRect().height < 44).map(link => link.textContent));
+    expect(low).toEqual([]);
+  });
+
+  test("snapshot: homepage below the story, with a question open", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/reports/", route => route.fulfill({ status: 500, body: "" }));
+    await page.goto("/");
+    await page.locator("#faq-tags summary").click();
+    await expect(page.locator("#faq-tags p")).toBeVisible();
+    await page.locator(".rest-faq").scrollIntoViewIfNeeded();
+    await expect(page.locator(".rest-faq")).toHaveScreenshot("homepage-questions-open.png");
+  });
+
+  test("snapshot: homepage below the story, a question opened by its link", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/reports/", route => route.fulfill({ status: 500, body: "" }));
+    await page.goto("/#faq-tree-age");
+    await expect(page.locator("#faq-tree-age p")).toBeVisible();
+    await picturesIn(page.locator(".rest-faq"));
+    await expect(page.locator(".rest-faq")).toHaveScreenshot("homepage-question-linked.png");
+  });
+
+  test("the cards below the story fade in gently as they scroll into view", { tag: "@desktop" }, async ({ page }) => {
     // The scroll reveal is skipped under reduced motion (the suite default).
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
-    const faq = page.locator(".faq-list");
+    const faq = page.locator(".rest-faq");
     await expect(faq).toHaveClass(/\breveal\b/);
     await expect(faq).toHaveCSS("opacity", "0");
     await faq.scrollIntoViewIfNeeded();
     await expect(faq).toHaveCSS("opacity", "1");
     await expect(faq).not.toHaveClass(/\breveal\b/);
-
-    // A screenshot's caption trails its phone, so the two read as separate objects.
-    const shot = page.locator(".app-shot").last();
-    const [phoneDelay, captionDelay] = await shot.evaluate(fig =>
-      [[...fig.querySelectorAll("img")].find(i => i.getClientRects().length), fig.querySelector("figcaption")].map(el => parseFloat(el.style.transitionDelay) || 0));
-    expect(captionDelay, "the caption trails the phone").toBeGreaterThan(phoneDelay);
-    await shot.scrollIntoViewIfNeeded();
-    await expect(shot.locator(".reveal")).toHaveCount(0);
-    if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
-      await shot.hover();
-      const lift = el => new DOMMatrix(getComputedStyle(el).transform).m42;
-      await expect.poll(() => shot.locator("img:visible").evaluate(lift)).toBeLessThan(0);
-      await expect.poll(() => shot.locator("figcaption").evaluate(lift)).toBeLessThan(0);
-    }
-
-    const card = page.locator(".pillars article").first();
-    await card.scrollIntoViewIfNeeded();
-    await expect(card).not.toHaveClass(/\breveal\b/);
-    if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
-      await card.hover();
-      await expect(card).not.toHaveCSS("transform", "none");
-    }
   });
 
   test("keeps everything still and shown for visitors who ask for reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.locator(".reveal")).toHaveCount(0);
-    await expect(page.locator(".faq-list")).toHaveCSS("opacity", "1");
-    await expect(page.locator(".hero-copy h1")).toHaveCSS("animation-name", "none");
+    await expect(page.locator(".rest-faq")).toHaveCSS("opacity", "1");
+    await expect(page.locator(".hero-intro h1")).toHaveCSS("animation-name", "none");
   });
 
   test("explains periodic network requests and stale offline cow positions in copy and search data", async ({ page }) => {
     await page.goto("/");
-    const cattle = page.locator(".pillars article").filter({ hasText: "Follow the longhorns" });
+    const cattle = page.locator('.stop[data-stop="cows"]');
     await expect(cattle).toContainText("Positions refresh while online");
     await expect(cattle).toContainText("last saved positions");
-    await expect(page.locator(".how").filter({ hasText: "No signal? Here’s the plan" })).toContainText("offline positions may be out of date");
+    await expect(page.locator(".rest-offline")).toContainText("offline positions may be out of date");
     const faqs = await page.locator('script[type="application/ld+json"]').textContent();
     const questions = JSON.parse(faqs)["@graph"].find(item => item["@type"] === "FAQPage").mainEntity;
     for (const name of ["Does it really work without a phone signal?", "How do you know where the cattle are?"]) {
       const question = questions.find(item => item.name === name);
-      await expect(page.locator(".faq dd").filter({ hasText: question.acceptedAnswer.text })).toBeVisible();
+      await expect(page.locator(".question p").filter({ hasText: question.acceptedAnswer.text })).toHaveCount(1);
       expect(question.acceptedAnswer.text).toContain("last saved positions");
     }
-    await expect(page.locator(".faq")).not.toContainText("makes no network requests");
+    await expect(page.locator(".rest-faq")).not.toContainText("makes no network requests");
   });
 
-  test("uses the longhorn photograph as the accessible hero", async ({ page }) => {
+  test("keeps the longhorn photograph with the longhorns and in the social card", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.locator(".hero-photo img")).toHaveAttribute(
+    await expect(page.locator(".longhorns img")).toHaveAttribute(
       "alt",
       /GPS-collared English Longhorn cattle grazing in Epping Forest/i
     );
@@ -745,12 +571,6 @@ test.describe("the marketing homepage", () => {
       parseFloat(getComputedStyle(h1.querySelector(".h1-tagline")).fontSize)
     ]);
     expect(tagline).toBeLessThan(headline);
-    const captionFlush = await page.locator(".hero-photo").evaluate(figure => {
-      const photo = figure.querySelector("img").getBoundingClientRect();
-      const caption = figure.querySelector("figcaption").getBoundingClientRect();
-      return [caption.left - photo.left, photo.right - caption.right, photo.bottom - caption.bottom].every(gap => Math.abs(gap) < 1);
-    });
-    expect(captionFlush).toBe(true);
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       "content",
       /assets\/home\/epping-longhorns-social\.jpg$/
@@ -773,7 +593,7 @@ test.describe("the marketing homepage", () => {
     expect(manifest).toBe(0);
   });
 
-  test("loads its own assets without fetching app code, icons or data", async ({ page }) => {
+  test("loads its own assets and the map's still picture, without fetching app code, icons or data", async ({ page }) => {
     const requests = [];
     page.on("request", request => requests.push(new URL(request.url()).pathname));
     await page.goto("/");
@@ -788,16 +608,17 @@ test.describe("the marketing homepage", () => {
       // cookie-consent.js is the one deliberate exception: a small shared, non-app file at the
       // site root (not under css/js, which stay app-only) that every page loads alike -- see
       // spec.md "Google tag (gtag.js) and the cookie-consent banner".
-      expect(pathname === "/cookie-consent.js" || /^\/assets\/home\//.test(pathname)).toBe(true);
+      // The one approved exception (spec/spec-marketing.md §5): the 3D map's own pictures.
+      expect(pathname === "/cookie-consent.js" || /^\/(assets\/home|data\/places-map)\//.test(pathname), pathname).toBe(true);
     }
-    await expect(page.locator(".hero-photo img")).toBeVisible();
+    await expect(page.locator(".story-still img")).toBeVisible();
     // Only rendered images: the app screenshot for the other colour scheme is display:none and never fetched.
     for (const image of await page.locator('img[loading="lazy"]:visible').all()) {
       await image.scrollIntoViewIfNeeded();
       await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     }
     await expect.poll(() => page.locator("img:visible").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
-    expect(requests.filter(path => /^\/(js|css|data)\//.test(path))).toEqual([]);
+    expect(requests.filter(path => /^\/(js|css|data)\//.test(path) && !path.startsWith("/data/places-map/"))).toEqual([]);
   });
 
   test("points search engines at itself and links onward to the app and the ledger", async ({ page }) => {
@@ -830,14 +651,13 @@ test.describe("the marketing homepage", () => {
     await expect(preview).toContainText("The Belgian Brewer");
     await expect(preview).toContainText("Water mains replacement");
     await expect(preview).toContainText("Apple Day");
-    await expect(preview).toContainText("This week’s Ledger: This week’s useful forest news.");
-    await expect(preview).toContainText("Read the full edition for the complete round-up.");
-    await expect(preview).not.toContainText("listings below");
+    await expect(preview.locator(".ledger-story")).toHaveCount(3);
+    await expect(preview).not.toContainText("useful forest news"); // the edition says the rest
     await expect(preview).toContainText("Saturday 18 October");
     await expect(preview).not.toContainText("A family day out.");
     await expect(page.locator("#latestLedgerLink")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     await expect(page.locator(".ledger-archive-link")).toHaveAttribute("href", "/reports/");
-    await expect(page.locator(".hero-ledger-link")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
+    await expect(page.getByRole("link", { name: "See a sample" })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     for (const [title, section] of [["The Belgian Brewer", "businesses"], ["Water mains replacement", "road"], ["Apple Day", "event"]]) {
       await expect(preview.getByRole("link", { name: title })).toHaveAttribute("href", `/reports/epping-forest-ledger-2026-10-11.html#${section}`);
     }
@@ -849,11 +669,12 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     const heading = page.locator("#confirmationHeading");
     await expect(heading).toBeVisible();
-    await expect(heading).toHaveText("You\u2019re signed up");
+    await expect(heading).toHaveText("You\u2019re on the waiting list");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
+    await picturesIn(page.locator("#signup"));
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
   });
@@ -862,13 +683,14 @@ test.describe("the marketing homepage", () => {
   // signup card is captured with the cursor and any caret hidden, so the shot does not move.
   async function signupMessageShot(page, name) {
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await picturesIn(page.locator("#signup"));
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot(name, { caret: "hide" });
   }
 
   test("snapshot: homepage sign-up, empty email", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter your email address.");
     await signupMessageShot(page, "homepage-signup-empty-email.png");
   });
@@ -876,7 +698,7 @@ test.describe("the marketing homepage", () => {
   test("snapshot: homepage sign-up, invalid email", async ({ page }) => {
     await page.goto("/");
     await page.fill("#email", "not-an-email");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter a valid email address.");
     await signupMessageShot(page, "homepage-signup-invalid-email.png");
   });
@@ -891,7 +713,7 @@ test.describe("the marketing homepage", () => {
     try {
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Sign up for updates" }).click();
+      await page.getByRole("button", { name: "Join the waiting list" }).click();
       await expect(page.locator("#formMsg")).toHaveText("Sending…");
       await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
       await signupMessageShot(page, "homepage-signup-sending.png");
@@ -904,7 +726,7 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"Something went wrong. Please try again."}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Something went wrong. Please try again.");
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await signupMessageShot(page, "homepage-signup-server-error.png");
@@ -914,13 +736,13 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort("failed"));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Couldn't reach the server. Please try again.");
     await signupMessageShot(page, "homepage-signup-network-error.png");
   });
 
   for (const reducedMotion of ["reduce", "no-preference"]) {
-    test(`replaces the signup form with a focused "You’re signed up" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
+    test(`replaces the signup form with a focused "You’re on the waiting list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       let payload;
       await page.route("**/api/subscribe", route => {
@@ -929,15 +751,15 @@ test.describe("the marketing homepage", () => {
       });
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Sign up for updates" }).click();
+      await page.getByRole("button", { name: "Join the waiting list" }).click();
 
       const confirmation = page.locator("#signupConfirmation");
       await expect(confirmation).toBeVisible();
       await expect(page.locator("#signupEntry")).toBeHidden();
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
-      await expect(page.locator("#confirmationHeading")).toHaveText("You’re signed up");
-      await expect(confirmation).toContainText("Thanks. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app. You can unsubscribe from any email.");
+      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the waiting list");
+      await expect(confirmation).toContainText("Thanks. We’ll email you when there’s a place in the beta. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app. You can unsubscribe from any email.");
       await expect(confirmation).toContainText("unsubscribe from any email");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
@@ -966,7 +788,7 @@ test.describe("the marketing homepage", () => {
     });
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#signupForm button")).toBeDisabled();
     await expect(page.locator("#signupConfirmation")).toBeHidden();
@@ -980,14 +802,14 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort());
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#formMsg")).toContainText("Couldn't reach the server");
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#email")).toHaveValue("walker@example.com");
     await expect(page.locator("#signupForm button")).toBeEnabled();
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
-    await page.getByRole("button", { name: "Sign up for updates" }).click();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
     await expect(page.locator("#signupConfirmation")).toBeVisible();
   });
 
@@ -1022,7 +844,7 @@ test.describe("the app's own URL", () => {
 });
 
 for (const [label, url] of [["homepage", "/"], ["ledger", "/reports/epping-forest-ledger-2026-10-10.html"]]) {
-  for (const [screen, width, deviceScaleFactor, candidate] of [["phone", 390, 1, 480], ["retina desktop", 1280, 2, 960]]) {
+  for (const [screen, width, deviceScaleFactor] of [["phone", 390, 1], ["retina desktop", 1280, 2]]) {
     test(`${label} downloads one appropriately sized cow photo on ${screen}`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor });
       const page = await context.newPage();
@@ -1031,7 +853,10 @@ for (const [label, url] of [["homepage", "/"], ["ledger", "/reports/epping-fores
         if (/epping-longhorns.*\.(jpg|webp)$/.test(request.url())) photos.push(request.url());
       });
       await page.goto(url);
-      const photo = page.locator(".hero-photo img");
+      const home = label === "homepage";
+      const candidate = deviceScaleFactor === 1 ? 480 : home ? 768 : 960;
+      const photo = page.locator(home ? ".longhorns img" : ".hero-photo img");
+      await photo.scrollIntoViewIfNeeded();
       await expect(photo).toBeVisible();
       await expect.poll(() => photo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
       expect(await photo.evaluate(img => img.currentSrc)).toContain(`epping-longhorns-${candidate}.webp`);
@@ -1050,18 +875,15 @@ for (const [label, url] of [["homepage", "/"], ["ledger", "/reports/epping-fores
 test.describe("homepage community section", () => {
   test("the homepage explains community checks briefly and links to the full explanation", async ({ page }) => {
     await page.goto("/");
-    const section = page.locator("#community");
-    await expect(section.locator("h2")).toHaveText("Help keep the map right");
-    await expect(section.locator(".community-points li")).toHaveCount(3);
-    await expect(section.locator("a.cta-btn")).toHaveAttribute("href", "/contribute");
+    await expect(page.locator(".site-foot").getByRole("link", { name: "Help keep the map right" })).toHaveAttribute("href", "/contribute");
     // the visible FAQ answer and its JSON-LD say the same thing
     const faq = page.locator("#faq-correct");
-    await expect(faq.locator("dt")).toContainText("Can I correct something that’s wrong?");
+    await expect(faq.locator("summary")).toContainText("Can I correct something that’s wrong?");
     const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
     const entries = (data["@graph"] || [data]).flatMap((node) => node.mainEntity || []);
     const entry = entries.find((q) => q.name === "Can I correct something that’s wrong?");
     expect(entry).toBeTruthy();
-    expect((await faq.locator("dd").innerText()).replace(/\s+/g, " ").trim()).toBe(entry.acceptedAnswer.text);
+    expect((await faq.locator("p").textContent()).replace(/\s+/g, " ").trim()).toBe(entry.acceptedAnswer.text);
   });
 });
 
@@ -1085,11 +907,9 @@ test.describe("contribute and community icons", () => {
     await expect(items.getByRole("img")).toHaveCount(0);
   }
 
-  test("every contribute card and community point shows its own icon", async ({ page }) => {
+  test("every contribute card shows its own icon", async ({ page }) => {
     await page.goto("/contribute");
     await expectOwnIconPerItem(page, page.locator("main .info-card"), 12);
-    await page.goto("/");
-    await expectOwnIconPerItem(page, page.locator("#community .community-points li"), 3);
   });
 
   test("contribute shows seven hero coins and ten badges, each a distinct loaded picture", async ({ page }) => {
@@ -1140,8 +960,8 @@ for (const [state, status, answer, colorScheme] of [
       });
       await page.goto("/");
       await page.fill("#email", status === 200 ? "walker@example.com" : "not-an-email");
-      await page.getByRole("button", { name: "Sign up for updates" }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re signed up" : "Be in the know");
+      await page.getByRole("button", { name: "Join the waiting list" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re on the waiting list" : "Be one of the first in");
       if (answer.error) await expect(page.getByRole("alert")).toHaveText(answer.error);
       await expect(page.getByRole("link", { name: "Back to the homepage" })).toBeVisible();
       await expect(page).toHaveScreenshot(`homepage-signup-nojs-${state.replace(" ", "-")}${dark ? "-dark" : ""}.png`, { fullPage: true });

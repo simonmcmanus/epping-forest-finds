@@ -39,7 +39,7 @@ function requestId(context) {
 // The exact wording the subscriber consented to, recorded alongside the
 // address so the consent record survives later copy changes.
 const CONSENT_WORDING =
-  "By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.";
+  "By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.";
 
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
@@ -71,12 +71,12 @@ function escapeHtml(value) {
 function htmlResponse(statusCode, body) {
   const main = body.ok
     ? `<div class="inbox-copy">
-        <h1>You’re signed up</h1>
-        <p>Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+        <h1>You’re on the waiting list</h1>
+        <p>Thanks. We’ll email you when there’s a place in the beta. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
         <p><a href="/">Back to the homepage</a></p>
       </div>`
     : `<div class="inbox-copy">
-        <h1>Be in the know</h1>
+        <h1>Be one of the first in</h1>
         <p class="form-msg is-error" role="alert">${escapeHtml(body.error)}</p>
         <p><a href="/#signup">Back to the homepage</a></p>
       </div>`;
@@ -89,7 +89,7 @@ function htmlResponse(statusCode, body) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>${body.ok ? "You’re signed up" : "Sign-up"} | Epping Forest Finds</title>
+  <title>${body.ok ? "You’re on the waiting list" : "Waiting list"} | Epping Forest Finds</title>
   <link rel="icon" href="/assets/home/favicon.png" type="image/png">
   <link rel="stylesheet" href="/assets/home/home.css">
 </head>
@@ -116,7 +116,7 @@ function isFormPost(headers = {}) {
   return Boolean(name) && /^application\/x-www-form-urlencoded\b/i.test(String(headers[name]));
 }
 
-// A posted form carries consent as the value of the "Sign up for updates" button.
+// A posted form carries consent as the value of the "Join the waiting list" button.
 function formPayload(body) {
   const fields = new URLSearchParams(body);
   return { email: fields.get("email"), consent: fields.get("consent") === "yes", website: fields.get("website") || "" };
@@ -224,7 +224,7 @@ async function signUp(event, context, form) {
 
   if (payload.consent !== true) {
     log("rejected missing consent");
-    return response(400, { error: "Please use the ‘Sign up for updates’ button to sign up." });
+    return response(400, { error: "Please use the ‘Join the waiting list’ button to sign up." });
   }
 
   // Silently accept anything that looks automated: telling a bot it was

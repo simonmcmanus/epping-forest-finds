@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+"use strict";
+// Chooses the bus routes of the 3D Places map and writes their lines and stops to places-map/data/bus-routes.json, from
+// TfL's public API (spec-data-rendering.md, "3D Places map", "Live buses"). Then run `npm run build:places-map`.
+//
+//   node scripts/build-places-buses.js
+//
+// The candidates are the day routes with a stop near a town's centre, but for night and school routes. Each town that any of
+// them serves gets the one with the most kilometres on its land, and the rest of the COUNT places go to those with the most
+// on the forest's land that reach at least two towns. TfL's route lines already follow the streets. Only what lies on a
+// town's land is kept, since the map has nothing else to draw a bus on.
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { layout } = require("./build-places-map.js");
+
+const ROOT = path.join(__dirname, "..");
+const OUTPUT = path.join(ROOT, "places-map/data/bus-routes.json");
+const API = "https://api.tfl.gov.uk";
+// TfL answers one request for the arrivals of all of them: more routes make that answer larger for a phone.
+const COUNT = 10;
+const RADIUS = 2500;
+// As coordinates are in the engine: a map unit is a thousandth of a degree of latitude, about 111 m.
+const KX = Math.cos((51.65 * Math.PI) / 180);
+const xy = (lon, lat) => [(lon - 0.035) * KX * 1000, (51.64 - lat) * 1000];
+const STEP = 0.25;
+// how far past a town's border a line is still on it, so that neighbours' pieces meet
+const EDGE = 0.3;
+const SIMPLE = 0.07;
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+async function get(url) {
+  for (let tries = 0; ; tries++) {
+    // without a key TfL allows 50 requests a minute
+    await wait(1300);
+    const response = await fetch(API + url);
+    if (response.ok) return response.json();
+    if (tries > 3 || response.status === 404) throw new Error(`${response.status} from ${url}`);
+    await wait(20000);
+  }
+}
+
+const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const onSegment = (p, a, b) => {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return { u, far: apart(p, [a[0] + dx * u, a[1] + dy * u]) };
+};
+function simpler(p, by) {
+  if (p.length < 3) return p;
+  let [far, at] = [0, 0];
+  for (let i = 1; i < p.length - 1; i++) {
+    const d = onSegment(p[i], p[0], p[p.length - 1]).far;
+    if (d > far) [far, at] = [d, i];
+  }
+  return far <= by ? [p[0], p[p.length - 1]] : [...simpler(p.slice(0, at + 1), by).slice(0, -1), ...simpler(p.slice(at), by)];
+}
+function inPoly([x, y], p) {
+  let inside = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [a, b] = p[i], [c, d] = p[j];
+    if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) inside = !inside;
+  }
+  return inside;
+}
+const townAt = (towns, p) =>
+  towns.find((t) => inPoly(p, t.poly)) || towns.find((t) => t.poly.some((a, i) => onSegment(p, a, t.poly[(i + 1) % t.poly.length]).far < EDGE));
+
+// The line as points at most STEP apart, each with how far along it is and which town it is on
+function walk(line, towns) {
+  const out = [];
+  let d = 0;
+  line.forEach((b, i) => {
+    const a = line[i - 1] || b;
+    const l = apart(a, b);
+    const parts = Math.max(1, Math.ceil(l / STEP));
+    for (let k = i ? 1 : parts; k <= parts; k++) {
+      const p = [a[0] + ((b[0] - a[0]) * k) / parts, a[1] + ((b[1] - a[1]) * k) / parts];
+      out.push({ p, d: d + (l * k) / parts, town: townAt(towns, p)?.slug || null });
+    }
+    d += l;
+  });
+  return out;
+}
+// The stretches on town land, each on one town: { t, a, p }, `a` being how far along the route it starts. Whole numbers of
+// a tenth of a map unit, about 11 m
+function pieces(points) {
+  const out = [];
+  let run = null;
+  const close = () => {
+    if (run && run.p.length > 1) out.push({ t: run.t, a: Math.round(run.a * 10), p: simpler(run.p, SIMPLE).flatMap((q) => q.map((v) => Math.round(v * 10))) });
+    run = null;
+  };
+  for (const { p, d, town } of points) {
+    if (run && run.t !== town) {
+      // the point where it crosses is shared, so that two towns' stretches meet
+      if (town) run.p.push(p);
+      close();
+    }
+    if (!town) continue;
+    run ||= { t: town, a: d, p: [] };
+    run.p.push(p);
+  }
+  close();
+  return out;
+}
+
+// Where each stop is along the line, going forwards only: routes can pass the same place twice
+function stopsAlong(points, stops) {
+  let from = 0;
+  return stops.map(({ id, at }) => {
+    let best = from, far = Infinity;
+    for (let i = from; i < points.length; i++) {
+      const d = apart(points[i].p, at);
+      if (d < far) [far, best] = [d, i];
+      else if (far < 0.6 && points[i].d - points[best].d > 6) break;
+    }
+    from = best;
+    return [id, Math.round(points[best].d * 10)];
+  });
+}
+
+async function direction(id, way, towns) {
+  const sequence = await get(`/Line/${id}/Route/Sequence/${way}`);
+  const order = sequence.orderedLineRoutes?.[0]?.naptanIds;
+  const line = sequence.lineStrings?.[0];
+  if (!order || !line) return null;
+  const known = new Map(sequence.stopPointSequences.flatMap((s) => s.stopPoint).map((s) => [s.id, xy(s.lon, s.lat)]));
+  const stops = order.filter((stop) => known.has(stop)).map((stop) => ({ id: stop, at: known.get(stop) }));
+  // TfL can give more than one line for a direction, each a variant of the way: the one that passes the stops best is it
+  const parts = JSON.parse(line).map((part) => part.map(([lon, lat]) => xy(lon, lat)));
+  const miss = (part) => stops.reduce((sum, { at }) => sum + Math.min(...part.slice(1).map((b, i) => onSegment(at, part[i], b).far)), 0);
+  const best = parts.map((part) => [miss(part), part]).sort((a, b) => a[0] - b[0])[0][1];
+  const points = walk(simpler(best, SIMPLE), towns);
+  return {
+    points,
+    stops: stopsAlong(points, stops),
+    pieces: pieces(points),
+  };
+}
+
+function choose(candidates, count) {
+  const chosen = new Set();
+  const townsOf = (c) => Object.keys(c.km);
+  const total = (c) => Object.values(c.km).reduce((a, b) => a + b, 0);
+  const slugs = [...new Set(candidates.flatMap(townsOf))];
+  for (const slug of slugs) {
+    if ([...chosen].some((c) => c.km[slug] > 1)) continue;
+    const best = candidates.filter((c) => c.km[slug] > 1).sort((a, b) => b.km[slug] - a.km[slug] || a.id.localeCompare(b.id))[0];
+    if (best && chosen.size < count) chosen.add(best);
+  }
+  for (const c of [...candidates].sort((a, b) => total(b) - total(a))) if (chosen.size < count && townsOf(c).length > 1) chosen.add(c);
+  return [...chosen].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+}
+
+async function main() {
+  const { towns: land } = await layout();
+  const towns = land.map((t) => ({ slug: t.slug, poly: Array.from({ length: t.poly.length / 2 }, (_, i) => [t.poly[2 * i], t.poly[2 * i + 1]]) }));
+  const centres = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns;
+  const ids = new Set();
+  for (const { centre } of centres) {
+    const { stopPoints } = await get(`/StopPoint?lat=${centre.lat}&lon=${centre.lon}&radius=${RADIUS}&stopTypes=NaptanPublicBusCoachTram&modes=bus`);
+    for (const stop of stopPoints) for (const { id } of stop.lines) ids.add(id);
+  }
+  // not night routes, and not the school routes, which TfL numbers from 600
+  const day = [...ids].filter((id) => !/^n\d/.test(id) && !/^6\d\d$/.test(id)).sort();
+  console.log(`${day.length} candidates`);
+  const candidates = [];
+  for (const id of day) {
+    const directions = [];
+    for (const way of ["inbound", "outbound"]) {
+      const made = await direction(id, way, towns).catch((error) => console.warn(error.message));
+      if (made) directions.push(made);
+    }
+    if (!directions.length) continue;
+    // a route's kilometres on each town, one way
+    const km = {};
+    const { points } = directions[0];
+    points.forEach((q, i) => { if (i && q.town) km[q.town] = (km[q.town] || 0) + (q.d - points[i - 1].d) * 0.111; });
+    for (const slug of Object.keys(km)) if (km[slug] < 0.5) delete km[slug];
+    candidates.push({ id, km, directions });
+  }
+  const chosen = choose(candidates, COUNT);
+  for (const c of chosen) console.log(c.id, Object.entries(c.km).map(([t, k]) => `${t} ${k.toFixed(1)}`).join(", "));
+  const routes = Object.fromEntries(chosen.map((c) => [c.id, c.directions.map(({ stops, pieces: p }) => ({ stops, pieces: p }))]));
+  const ordered = chosen.map((c) => c.id);
+  const text = JSON.stringify({ order: ordered, routes });
+  fs.writeFileSync(OUTPUT, text);
+  console.log(`${path.relative(ROOT, OUTPUT)}: ${(text.length / 1024).toFixed(1)} KB`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

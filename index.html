@@ -19,7 +19,7 @@
   <!-- The public front door. The map itself lives at /nearby (/app redirects there).
        This page carries the copy from spec/spec-marketing.md; the counts are checked
        against the real datasets by test/home-counts.test.js, so they cannot drift. -->
-  <meta name="description" content="Explore 72,115 notable trees in Epping Forest. Find the 24,906 veteran trees by tag number, navigate to them and see estimated ages, on an offline map.">
+  <meta name="description" content="Explore 24,906 veteran trees in Epping Forest on a free offline map. Find one by its tag number, navigate to it and see its estimated age.">
   <meta name="geo.region" content="GB-ESS">
   <meta name="geo.placename" content="Epping Forest, Essex">
   <link rel="canonical" href="https://www.eppingforestfinds.uk/">
@@ -27,7 +27,7 @@
   <meta property="og:site_name" content="Epping Forest Finds">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Epping Forest offline map | Trees, walks & cattle">
-  <meta property="og:description" content="Find Epping Forest’s veteran trees by tag number, navigate to them and discover their estimated ages on an offline map.">
+  <meta property="og:description" content="Explore 24,906 veteran trees in Epping Forest. Find one by its tag number, navigate to it and see its estimated age, on a free map that works with no signal.">
   <meta property="og:url" content="https://www.eppingforestfinds.uk/">
   <meta property="og:image" content="https://www.eppingforestfinds.uk/assets/home/epping-longhorns-social.jpg">
   <meta property="og:image:width" content="1200">
@@ -42,8 +42,35 @@
   <link rel="preload" href="assets/home/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/home/fonts/Fraunces-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" as="image" type="image/webp" imagesrcset="assets/home/epping-longhorns-480.webp 480w, assets/home/epping-longhorns-768.webp 768w, assets/home/epping-longhorns-960.webp 960w, assets/home/epping-longhorns-1280.webp 1280w, assets/home/epping-longhorns-1600.webp 1600w" imagesizes="(min-width: 1040px) 457px, (min-width: 640px) calc(46vw - 22px), (max-width: 420px) calc(100vw - 36px), calc(100vw - 48px)" fetchpriority="high">
+  <!-- before the first style calculation, so pictures that wait for their stop are not fetched early -->
+  <script>document.documentElement.classList.add("js");</script>
+  <!-- Whether this device draws the 3D forest (story.js): the same checks as the app's placesMapSupported, kept here. One that does has
+       room made for it before the first paint, and its script is on the way from here on, behind all that the page itself needs. -->
+  <script>
+    (() => {
+      function supported() {
+        if (navigator.connection?.saveData) return false;
+        if (window.__homeForest3dForce === true) return true;
+        try {
+          const gl = document.createElement("canvas").getContext("webgl2");
+          if (!gl) return false;
+          const info = gl.getExtension("WEBGL_debug_renderer_info");
+          const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+          return !/swiftshader|llvmpipe|software|basic render/i.test(renderer);
+        } catch {
+          return false;
+        }
+      }
+      if (!supported()) return;
+      document.documentElement.classList.add("story-3d");
+      const ahead = document.createElement("link");
+      for (const [name, value] of Object.entries({ rel: "preload", as: "script", href: "/assets/home/forest-3d.js", fetchpriority: "low" })) ahead.setAttribute(name, value);
+      document.head.append(ahead);
+    })();
+  </script>
   <link rel="stylesheet" href="assets/home/home.css">
+  <link rel="stylesheet" href="assets/home/story.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -61,7 +88,7 @@
         "operatingSystem": "Web browser, iOS, Android",
         "url": "https://www.eppingforestfinds.uk/",
         "areaServed": { "@type": "Place", "name": "Epping Forest, Essex" },
-        "description": "A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest's grazing cattle — working with no phone signal.",
+        "description": "A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest's grazing cattle. It works with no phone signal.",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
       },
       {
@@ -76,6 +103,11 @@
             "@type": "Question",
             "name": "Is it free?",
             "acceptedAnswer": { "@type": "Answer", "text": "Yes. Free to use, with no account needed." }
+          },
+          {
+            "@type": "Question",
+            "name": "What do the numbered tree tags mean?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Each tag identifies a tree in the Veteran Tree Register. Type its number into the app’s search, or look for a common or Latin name, and get a route that aims to favour forest paths and alleyways. Check the tag when you arrive. Some of the data may not be completely accurate: please report any issues you find and we’ll pass them on to the City of London." }
           },
           {
             "@type": "Question",
@@ -122,98 +154,290 @@
 
   <main id="main" tabindex="-1">
 
-    <section class="hero">
-      <div class="hero-copy">
-        <h1>Your guide to Epping Forest.<br><span class="h1-tagline">No Signal Necessary.</span></h1>
-        <p class="hero-sub">A free, offline map of Epping Forest, open to everyone. Find <strong>72,115</strong> notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leyton in the south.</p>
-        <!-- Hero call to action: the link to /nearby, the app's entry point, with the Ledger link secondary. -->
-        <div class="cta">
-          <a class="cta-btn cta-ghost hero-ledger-link" href="/reports/">Read the latest Ledger →</a>
-          <a class="cta-btn" href="/nearby">Open the map</a>
-          <p class="cta-note">Free to use, with no account needed. Want the weekly Ledger by email? <a href="#signup">Sign up below</a>.</p>
-        </div>
-      </div>
-      <figure class="hero-photo">
-        <picture>
-          <source type="image/webp" srcset="assets/home/epping-longhorns-480.webp 480w, assets/home/epping-longhorns-768.webp 768w, assets/home/epping-longhorns-960.webp 960w, assets/home/epping-longhorns-1280.webp 1280w, assets/home/epping-longhorns-1600.webp 1600w" sizes="(min-width: 1040px) 457px, (min-width: 640px) calc(46vw - 22px), (max-width: 420px) calc(100vw - 36px), calc(100vw - 48px)">
-          <img src="assets/home/epping-longhorns.jpg" width="1600" height="1200" fetchpriority="high" alt="GPS-collared English Longhorn cattle grazing in Epping Forest.">
+    <div class="story">
+      <div class="story-back">
+        <picture class="story-still">
+          <source media="(prefers-color-scheme: dark) and (max-aspect-ratio: 3/5)" srcset="/data/places-map/still/forest-phone-dark.webp" width="1248" height="1664">
+          <source media="(max-aspect-ratio: 3/5)" srcset="/data/places-map/still/forest-phone-light.webp" width="1248" height="1664">
+          <source media="(prefers-color-scheme: dark) and (max-aspect-ratio: 1/1)" srcset="/data/places-map/still/forest-tall-dark.webp" width="1536" height="1793">
+          <source media="(max-aspect-ratio: 1/1)" srcset="/data/places-map/still/forest-tall-light.webp" width="1536" height="1793">
+          <source media="(prefers-color-scheme: dark)" srcset="/data/places-map/still/forest-wide-dark.webp" width="1736" height="1204">
+          <img src="/data/places-map/still/forest-wide-light.webp" width="1736" height="1204" fetchpriority="high" decoding="sync" onload="this.classList.add('here')" alt="">
         </picture>
-        <figcaption>Epping Forest’s longhorns wear GPS collars.</figcaption>
-      </figure>
-    </section>
-
-    <section class="counts">
-      <h2>What’s on the map</h2>
-      <p class="counts-intro">Explore the categories to see the places and features included.</p>
-      <div class="map-inventory">
-        <div class="inventory-total"><img src="assets/home/map-icons/all-finds.png" width="44" height="44" alt=""><strong>31,902</strong><span>places and features</span></div>
-        <div class="inventory-groups">
-          <section class="inventory-group" data-inventory-group="nature">
-            <h3><a href="/nearby/nature/"><span><img src="assets/home/map-icons/nature.png" alt="">Nature</span><strong>25,007</strong></a></h3>
-            <details class="inventory-details"><summary>Show nature categories</summary><dl><div data-inventory-key="trees"><dt><a href="/nearby/trees/"><img src="assets/home/map-icons/tree.png" alt="">Trees</a></dt><dd>24,906</dd></div><div data-inventory-key="ponds_streams"><dt><a href="/nearby/ponds-streams/"><img src="assets/home/map-icons/ponds.png" alt="">Ponds &amp; streams</a></dt><dd>101</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="food">
-            <h3><a href="/nearby/food/"><span><img src="assets/home/map-icons/food.png" alt="">Food</span><strong>1,312</strong></a></h3>
-            <details class="inventory-details"><summary>Show food categories</summary><dl><div data-inventory-key="pubs"><dt><a href="/nearby/pubs/"><img src="assets/home/map-icons/beer.png" alt="">Pubs &amp; bars</a></dt><dd>131</dd></div><div data-inventory-key="restaurants"><dt><a href="/nearby/restaurants/"><img src="assets/home/map-icons/restaurant.png" alt="">Restaurants</a></dt><dd>536</dd></div><div data-inventory-key="cafes"><dt><a href="/nearby/cafes/"><img src="assets/home/map-icons/cafe.png" alt="">Cafés</a></dt><dd>209</dd></div><div data-inventory-key="shops"><dt><a href="/nearby/shops/"><img src="assets/home/map-icons/shop.png" alt="">Shops</a></dt><dd>436</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="transport">
-            <h3><a href="/nearby/transport/"><span><img src="assets/home/map-icons/bus.png" alt="">Transport</span><strong>1,863</strong></a></h3>
-            <details class="inventory-details"><summary>Show transport categories</summary><dl><div data-inventory-key="bus"><dt><a href="/nearby/bus/"><img src="assets/home/map-icons/bus.png" alt="">Bus stops</a></dt><dd>1,067</dd></div><div data-inventory-key="underground"><dt><a href="/nearby/underground/"><img src="assets/home/map-icons/underground.png" alt="">Underground</a></dt><dd>15</dd></div><div data-inventory-key="national_rail"><dt><a href="/nearby/national-rail/"><img src="assets/home/map-icons/national-rail.png" alt="">National Rail</a></dt><dd>14</dd></div><div data-inventory-key="parking"><dt><a href="/nearby/parking/"><img src="assets/home/map-icons/parking.png" alt="">Car parks</a></dt><dd>767</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="history">
-            <h3><a href="/nearby/history/"><span><img src="assets/home/map-icons/history.png" alt="">History</span><strong>354</strong></a></h3>
-            <details class="inventory-details"><summary>Show history categories</summary><dl><div data-inventory-key="historic"><dt><a href="/nearby/historic/"><img src="assets/home/map-icons/historic.png" alt="">Historic sites</a></dt><dd>121</dd></div><div data-inventory-key="plaques"><dt><a href="/nearby/plaques/"><img src="assets/home/map-icons/blue-plaques.png" alt="">Plaques</a></dt><dd>161</dd></div><div data-inventory-key="monuments"><dt><a href="/nearby/monuments/"><img src="assets/home/map-icons/monument.png" alt="">Monuments</a></dt><dd>59</dd></div><div data-inventory-key="ww2"><dt><a href="/nearby/ww2/"><img src="assets/home/map-icons/wwII.png" alt="">WWII sites</a></dt><dd>13</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="locations">
-            <h3><a href="/nearby/locations/"><span><img src="assets/home/map-icons/pin.png" alt="">Locations</span><strong>154</strong></a></h3>
-            <details class="inventory-details"><summary>Show locations categories</summary><dl><div data-inventory-key="churches"><dt><a href="/nearby/churches/"><img src="assets/home/map-icons/church.png" alt="">Churches</a></dt><dd>130</dd></div><div data-inventory-key="education"><dt><a href="/nearby/education/"><img src="assets/home/map-icons/education.png" alt="">Education</a></dt><dd>3</dd></div><div data-inventory-key="medicine" hidden><dt><a href="/nearby/medicine/"><img src="assets/home/map-icons/medicine.png" alt="">Medical sites</a></dt><dd>0</dd></div><div data-inventory-key="campsites"><dt><a href="/nearby/campsites/"><img src="assets/home/map-icons/campsite.png" alt="">Campsites</a></dt><dd>17</dd></div><div data-inventory-key="courts"><dt><a href="/nearby/courts/"><img src="assets/home/map-icons/court.png" alt="">Courts</a></dt><dd>1</dd></div><div data-inventory-key="gyms"><dt><a href="/nearby/gyms/"><img src="assets/home/map-icons/gym.png" alt="">Gyms</a></dt><dd>2</dd></div><div data-inventory-key="leisure"><dt><a href="/nearby/leisure/"><img src="assets/home/map-icons/leisure.png" alt="">Leisure</a></dt><dd>1</dd></div></dl></details>
-          </section>
-          <section class="inventory-group" data-inventory-group="stories">
-            <h3><a href="/nearby/stories/"><span><img src="assets/home/map-icons/stories.png" alt="">Stories</span><strong>41</strong></a></h3>
-            <details class="inventory-details"><summary>Show stories categories</summary><dl><div data-inventory-key="legends"><dt><a href="/nearby/legends/"><img src="assets/home/map-icons/ghost.png" alt="">Legends</a></dt><dd>32</dd></div><div data-inventory-key="literature" hidden><dt><a href="/nearby/literature/"><img src="assets/home/map-icons/literature.png" alt="">Literature</a></dt><dd>0</dd></div><div data-inventory-key="film_tv"><dt><a href="/nearby/film-tv/"><img src="assets/home/map-icons/film.png" alt="">Film &amp; TV</a></dt><dd>8</dd></div><div data-inventory-key="art"><dt><a href="/nearby/art/"><img src="assets/home/map-icons/art.png" alt="">Art</a></dt><dd>1</dd></div></dl></details>
-          </section>
+      </div>
+      <div class="story-stops">
+      <section class="stop hero-stop" data-stop="start" aria-labelledby="hero-title">
+        <div class="hero-intro">
+          <h1 id="hero-title">Your guide to Epping&nbsp;Forest.<br><span class="h1-tagline">No Signal Necessary.</span></h1>
+          <p class="hero-sub">A free, offline map of <strong>24,906</strong> veteran trees, forest paths, pubs and grazing cattle, from Epping in the north to Leyton in the south.</p>
         </div>
-        <div class="inventory-always" data-inventory-always>
-          <div><img src="assets/home/map-icons/gate.png" alt=""><span><strong>Gates, benches &amp; other facilities</strong><small>Always shown on the map</small></span></div>
-          <strong>3,171</strong>
+        <a class="cue" href="#nature">Scroll to explore<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></a>
+      </section>
+      <div class="stop-turns"><div class="turns-card" data-label="What to look for">
+      <section class="stop" id="nature" data-stop="nature" aria-labelledby="stop-nature">
+        <div class="stop-card">
+          <img class="stand" src="assets/home/story/stand-wood.webp" width="317" height="280" loading="lazy" alt="">
+          <h2 id="stop-nature">Looking for a bit of nature?</h2>
+          <p class="lead"><strong data-fig="group-nature">25,007</strong> veteran trees, ponds and streams</p>
+          <ul class="facts" style="--n:2">
+            <li><a class="fact" href="/nearby/trees/" data-sub="trees"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-trees">24,906</strong><span>veteran trees</span></a></li>
+            <li><a class="fact" href="/nearby/ponds-streams/" data-sub="ponds_streams"><img src="assets/home/map-icons/ponds.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-ponds_streams">101</strong><span>ponds and streams</span></a></li>
+          </ul>
+          <a class="cta-btn go" href="/nearby/nature/">See nature on the map</a>
         </div>
-      </div>
-      <p class="community-lead">Browse by town: Loughton, Epping, Chingford, Wanstead, High Beach and more. <a href="/places/">See all the towns →</a></p>
-    </section>
-
-    <section class="ledger" aria-labelledby="ledger-heading">
-      <p class="eyebrow">Round the forest · Every week</p>
-      <div class="card-head">
-        <img class="card-icon" src="assets/home/ledger.png" width="44" height="44" alt="">
-        <h2 id="ledger-heading">The Epping Forest Ledger</h2>
-      </div>
-      <p>
-        Local discoveries, road closures, events and cattle updates — a weekly round-up from around Epping Forest.
-      </p>
-      <div class="ledger-latest" id="ledgerLatest" aria-live="polite" hidden>
-        <p class="ledger-latest-label">Latest field notes</p>
-        <p class="ledger-latest-summary">The newest edition’s local stories appear here when available.</p>
-      </div>
-      <div class="ledger-actions">
-        <a class="cta-btn" id="latestLedgerLink" href="/reports/"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h9l3.5 3.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1 1-1V4.5a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12h6M9 15.5h6M9 8.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Read the latest edition →</a>
-        <a class="ledger-archive-link" href="/reports/">All editions</a>
-      </div>
-    </section>
-
-    <section class="signup" id="signup">
-      <div id="signupStage">
-        <div id="signupEntry">
-          <div class="card-head">
-            <img class="card-icon" src="assets/home/mail.png" width="44" height="44" alt="">
-            <h2>Be in the know</h2>
+      </section>
+      <section class="stop" data-stop="food" aria-labelledby="stop-food">
+        <div class="stop-card">
+          <img class="stand" src="assets/home/story/stand-food.webp" width="350" height="280" loading="lazy" alt="">
+          <h2 id="stop-food">Looking for something to eat?</h2>
+          <p class="lead"><strong data-fig="group-food">1,312</strong> places for food and drink</p>
+          <ul class="facts four" style="--n:4">
+            <li><a class="fact" href="/nearby/restaurants/" data-sub="restaurants"><img src="assets/home/map-icons/restaurant.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-restaurants">536</strong><span>restaurants</span></a></li>
+            <li><a class="fact" href="/nearby/cafes/" data-sub="cafes"><img src="assets/home/map-icons/cafe.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-cafes">209</strong><span>cafés</span></a></li>
+            <li><a class="fact" href="/nearby/pubs/" data-sub="pubs"><img src="assets/home/map-icons/beer.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-pubs">131</strong><span>pubs and bars</span></a></li>
+            <li><a class="fact" href="/nearby/shops/" data-sub="shops"><img src="assets/home/map-icons/shop.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-shops">436</strong><span>shops</span></a></li>
+          </ul>
+          <a class="cta-btn go" href="/nearby/food/">See food and drink on the map</a>
+        </div>
+      </section>
+      <section class="stop" data-stop="history" aria-labelledby="stop-history">
+        <div class="stop-card">
+          <img class="stand" src="assets/home/story/stand-history.webp" width="218" height="280" loading="lazy" alt="">
+          <h2 id="stop-history">Looking for a bit of history?</h2>
+          <p class="lead"><strong data-fig="group-history">354</strong> pieces of history</p>
+          <ul class="facts four" style="--n:4">
+            <li><a class="fact" href="/nearby/historic/" data-sub="historic"><img src="assets/home/map-icons/historic.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-historic">121</strong><span>historic sites</span></a></li>
+            <li><a class="fact" href="/nearby/plaques/" data-sub="plaques"><img src="assets/home/map-icons/blue-plaques.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-plaques">161</strong><span>plaques</span></a></li>
+            <li><a class="fact" href="/nearby/monuments/" data-sub="monuments"><img src="assets/home/map-icons/monument.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-monuments">59</strong><span>monuments</span></a></li>
+            <li><a class="fact" href="/nearby/ww2/" data-sub="ww2"><img src="assets/home/map-icons/wwII.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-ww2">13</strong><span>wartime</span></a></li>
+          </ul>
+          <a class="cta-btn go" href="/nearby/history/">See history on the map</a>
+        </div>
+      </section>
+      </div></div>
+      <section class="stop" data-stop="train" aria-labelledby="stop-train">
+        <div class="stop-card">
+          <h2 id="stop-train">20 minutes from London</h2>
+          <!-- Journey time: goodjourney.org.uk, Liverpool Street to Snaresbrook, 20 minutes. -->
+          <p class="lead">Snaresbrook is about 20 minutes from Liverpool Street.</p>
+          <p class="next-stop" aria-hidden="true">Next stop: <strong>Leytonstone</strong></p>
+          <ol class="rail-line" aria-label="Stations into the forest"><li data-station="Leytonstone"><i></i>Leytonstone</li><li data-station="Snaresbrook"><i></i>Snaresbrook</li><li data-station="South Woodford"><i></i>South Woodford</li><li data-station="Woodford"><i></i>Woodford</li></ol>
+          <ul class="facts" style="--n:3">
+            <li><a class="fact" href="/nearby/underground/"><img src="assets/home/map-icons/underground.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-underground">15</strong><span>Tube stations</span></a></li>
+            <li><a class="fact" href="/nearby/national-rail/"><img src="assets/home/map-icons/national-rail.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-national_rail">14</strong><span>rail stations</span></a></li>
+            <li><a class="fact" href="/nearby/bus/"><img src="assets/home/map-icons/bus.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="key-bus">1,067</strong><span>bus stops</span></a></li>
+          </ul>
+          <a class="cta-btn go" href="/nearby/transport/">See transport on the map</a>
+        </div>
+      </section>
+      <div class="stop-turns" data-each><div class="turns-card" data-label="Towns">
+      <section class="stop" data-stop="woodford" aria-labelledby="stop-woodford">
+        <div class="stop-card">
+          <img class="stand" src="assets/home/story/stand-woodford.webp" width="282" height="280" loading="lazy" alt="">
+          <h2 id="stop-woodford">Woodford</h2>
+          <p class="lead">On the Central line, with the forest close by.</p>
+          <ul class="facts six" style="--n:3">
+            <li><div class="fact"><img src="assets/home/map-icons/beer.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-pubs">14</strong><span>pubs and bars</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/cafe.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-cafes">20</strong><span>cafés</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/restaurant.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-restaurants">88</strong><span>restaurants</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-trees">5,392</strong><span>notable trees</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/shop.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-shops">45</strong><span>shops</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/historic.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="woodford-history">6</strong><span>history sites</span></div></li>
+          </ul>
+          <!-- Sources: spec/spec-marketing.md §5. -->
+          <ul class="sights">
+            <li data-sight="churchill"><img src="/data/places-map/churchill.webp" width="245" height="480" loading="lazy" alt=""><p><strong>Sir Winston Churchill</strong> <span>Woodford’s MP came to see his own statue unveiled here in 1959.</span></p></li>
+            <li data-sight="church-all-saints"><img src="/data/places-map/church-all-saints.webp" width="370" height="480" loading="lazy" alt=""><p><strong>All Saints’ Church</strong> <span>Built in 1874, the year Churchill was born.</span></p></li>
+          </ul>
+          <div class="two"><a class="cta-btn go" href="/places/"><span>Explore all <span data-fig="towns">12</span> towns</span></a><a class="more" href="/places/woodford/">Go into Woodford</a></div>
+        </div>
+      </section>
+      <section class="stop" data-stop="loughton" aria-labelledby="stop-loughton">
+        <div class="stop-card">
+          <img class="stand" src="assets/home/story/stand-loughton.webp" width="214" height="280" loading="lazy" alt="">
+          <h2 id="stop-loughton">Loughton</h2>
+          <p class="lead" data-town-line="loughton">Half the veteran trees on record are here.</p>
+          <ul class="facts six" style="--n:3">
+            <li><div class="fact"><img src="assets/home/map-icons/beer.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-pubs">10</strong><span>pubs and bars</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/cafe.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-cafes">22</strong><span>cafés</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/restaurant.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-restaurants">45</strong><span>restaurants</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/tree.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-trees">12,506</strong><span>notable trees</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/shop.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-shops">23</strong><span>shops</span></div></li>
+            <li><div class="fact"><img src="assets/home/map-icons/historic.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="loughton-history">78</strong><span>history sites</span></div></li>
+          </ul>
+          <p class="walk-here" data-walk-here style="--walk:#a8470a"><i class="walk-badge" style="--col:0;--row:0"></i><span>Walk from here: <strong>Save the forest</strong>, 3.1 km</span></p>
+          <div class="two"><a class="cta-btn go" href="/places/"><span>Explore all <span data-fig="towns">12</span> towns</span></a><a class="more" href="/places/loughton/">Go into Loughton</a></div>
+        </div>
+      </section>
+      </div></div>
+      <section class="stop" data-stop="trees" aria-labelledby="stop-trees">
+        <div class="stop-card">
+          <h2 id="stop-trees">Meet the veteran trees</h2>
+          <p class="lead"><strong data-fig="key-trees">24,906</strong> on record</p>
+          <h3>By type</h3>
+          <ul class="facts kinds" style="--n:4">
+            <li><div class="fact" data-sub="beech"><img src="assets/home/story/kind-beech.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-beech">13,317</strong><span>beeches</span></div></li>
+            <li><div class="fact" data-sub="oak"><img src="assets/home/story/kind-oak.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-oak">7,978</strong><span>oaks</span></div></li>
+            <li><div class="fact" data-sub="hornbeam"><img src="assets/home/story/kind-hornbeam.webp" width="80" height="104" loading="lazy" alt=""><strong data-fig="tree-hornbeam">3,576</strong><span>hornbeams</span></div></li>
+            <li><div class="fact" data-sub="other"><img src="assets/home/story/kind-holly.webp" width="76" height="104" loading="lazy" alt=""><strong data-fig="tree-other">35</strong><span>others</span></div></li>
+          </ul>
+          <h3>By age, in years</h3>
+          <ul class="facts ages" style="--n:4">
+            <li><div class="fact" data-sub="under100"><i class="bar"><b data-bar="under100" style="--h:100%"></b></i><strong data-fig="tree-under100">8,487</strong><span>under 100</span></div></li>
+            <li><div class="fact" data-sub="from100"><i class="bar"><b data-bar="from100" style="--h:99%"></b></i><strong data-fig="tree-from100">8,429</strong><span>100 to 149</span></div></li>
+            <li><div class="fact" data-sub="from150"><i class="bar"><b data-bar="from150" style="--h:21%"></b></i><strong data-fig="tree-from150">1,741</strong><span>150 to 199</span></div></li>
+            <li><div class="fact" data-sub="over200"><i class="bar"><b data-bar="over200" style="--h:6%"></b></i><strong data-fig="tree-over200">221</strong><span>200 or more</span></div></li>
+          </ul>
+          <p class="fine">Estimated from the girth of <span data-fig="tree-measured">18,878</span> trunks. <span class="whole">Pollards are often older.</span></p>
+          <a class="cta-btn go" href="/nearby/trees/">See the trees on the map</a>
+        </div>
+      </section>
+      <section class="stop" data-stop="tag" aria-labelledby="stop-tag">
+        <div class="stop-card">
+          <h2 id="stop-tag">Find a tree by its tag</h2>
+          <p class="visually-hidden" data-fig="tag-spoken">Tag 6664 is an English oak, a veteran pollard, alive. It is 4.65 metres round and about 186 years old. By its girth it took root around 1840, when Queen Victoria was on the throne. A pollard can be far older.</p>
+          <div class="lookup" aria-hidden="true">
+            <p class="ask some"><svg viewBox="0 0 24 24" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span class="typed">6664</span><i></i></p>
+            <dl>
+              <div><dt>Species</dt><dd data-fig="tag-species">English oak</dd></div>
+              <div><dt>Girth</dt><dd data-fig="tag-girth">4.65 m</dd></div>
+              <div><dt>Age</dt><dd data-fig="tag-age">about 186</dd></div>
+            </dl>
+            <div class="reign"><span class="plaque"><img src="assets/home/story/queen-victoria.webp" width="320" height="320" loading="lazy" alt=""></span><p><strong data-fig="tag-reign">Queen Victoria was on the throne</strong><span data-fig="tag-rooted">By its girth it took root around 1840.</span><span data-fig="tag-older">A pollard can be far older.</span></p></div>
           </div>
-          <p class="signup-intro" id="signupConsent">By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.</p>
-
-          <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
+          <p class="check"><span class="slot"><img src="assets/home/story/coin-front.webp" width="128" height="128" loading="lazy" alt=""></span><span class="said">Check it’s there, win a coin</span><span class="beta">Beta</span></p>
+          <a class="cta-btn go" href="/nearby/search">Look up a tag number</a>
+        </div>
+      </section>
+      <section class="stop" data-stop="cows" aria-labelledby="stop-cows">
+        <div class="stop-card">
+          <h2 id="stop-cows">Track the longhorns live</h2>
+          <figure class="longhorns">
+            <picture>
+              <source type="image/webp" srcset="assets/home/epping-longhorns-480.webp 480w, assets/home/epping-longhorns-768.webp 768w, assets/home/epping-longhorns-960.webp 960w, assets/home/epping-longhorns-1280.webp 1280w, assets/home/epping-longhorns-1600.webp 1600w" sizes="(min-width: 900px) 350px, calc(100vw - 52px)">
+              <img src="assets/home/epping-longhorns.jpg" width="1600" height="1200" loading="lazy" decoding="async" alt="GPS-collared English Longhorn cattle grazing in Epping Forest.">
+            </picture>
+            <figcaption>Epping Forest’s longhorns wear GPS collars.</figcaption>
+          </figure>
+          <p>See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.</p>
+          <a class="cta-btn go" href="/nearby/cows/">See the cows on the map</a>
+        </div>
+      </section>
+      <section class="stop" data-stop="walks" aria-labelledby="stop-walks">
+        <div class="stop-card">
+          <h2 id="stop-walks"><span class="walk-any">Go for a walk</span><span class="walk-on" aria-hidden="true"></span> <span class="beta">Beta</span></h2>
+          <p class="lead"><strong data-fig="walks">55</strong> walks to explore</p>
+          <!-- story:walks:start -->
+          <ul class="facts walk-tiles" style="--n:3">
+            <li data-walk="turpins-trail" style="--walk:#c4133f"><div class="fact"><i class="walk-badge" style="--col:2;--row:0"></i><strong>Turpin's trail</strong> <span>2.1 km</span></div></li>
+            <li data-walk="royal-hunting-forest" style="--walk:#7a1fa8"><div class="fact"><i class="walk-badge" style="--col:1;--row:0"></i><strong>A royal hunting forest</strong> <span>1.7 km</span></div></li>
+            <li data-walk="loughton-pub-trail" style="--walk:#1a4fd0"><div class="fact"><i class="walk-badge" style="--col:10;--row:0"></i><strong>Loughton pub trail</strong> <span>7.4 km</span></div></li>
+          </ul>
+          <div class="walk-ways">
+            <div class="walk-way" style="--walk:#c4133f">
+              <h3 id="way-turpins-trail">Turpin's trail <span>2.1 km</span></h3>
+              <ol aria-labelledby="way-turpins-trail"><li><span class="stop-name">King's Oak</span><span class="tells">. A landmark that turns up in the forest's ghost stories.</span></li> <li><span class="stop-name">Thomas Morris shooting spot</span><span class="tells">. Near here Dick Turpin shot Thomas Morris, a keeper's servant.</span></li> <li><span class="stop-name">Turpin's Cave tradition</span><span class="tells">. Several Epping Forest places claim a connection with Dick Turpin.</span></li> <li><span class="stop-name">Loughton Camp</span><span class="tells">. An Iron Age hillfort, linked by legend to Dick Turpin.</span></li> <li><span class="stop-name">Kate's Cellar</span><span class="tells">. A named part of the forest below Loughton Camp.</span></li></ol>
+              <p class="told" aria-hidden="true"></p>
+            </div>
+            <div class="walk-way" style="--walk:#7a1fa8">
+              <h3 id="way-royal-hunting-forest">A royal hunting forest <span>1.7 km</span></h3>
+              <ol aria-labelledby="way-royal-hunting-forest"><li><span class="stop-name">Chingford station</span></li> <li><span class="stop-name">The Royal Forest</span><span class="tells">. Opened in 1880 as the Forest Hotel. Queen Victoria visited Chingford in 1882.</span></li> <li><span class="stop-name">Queen Elizabeth's Hunting Lodge</span><span class="tells">. A Tudor hunting lodge built for Henry VIII and later renovated for Elizabeth I.</span></li> <li><span class="stop-name">Connaught Water</span><span class="tells">. One of the best-known ponds in the forest.</span></li></ol>
+              <p class="told" aria-hidden="true"></p>
+            </div>
+            <div class="walk-way" style="--walk:#1a4fd0">
+              <h3 id="way-loughton-pub-trail">Loughton pub trail <span>7.4 km round</span></h3>
+              <ol aria-labelledby="way-loughton-pub-trail"><li><span class="stop-name">Loughton station</span></li> <li class="pub"><span class="stop-name">The Victoria Tavern</span></li> <li class="pub"><span class="stop-name">Gardeners Arms</span></li> <li class="pub"><span class="stop-name">The Foresters Arms</span></li> <li class="pub"><span class="stop-name">Robin Hood</span></li> <li class="pub"><span class="stop-name">The Hollybush</span></li></ol>
+            </div>
+          </div>
+          <div class="walk-more" role="toolbar" aria-label="The other 52 walks">
+            <ul>
+              <li data-walk="save-the-forest" style="--walk:#a8470a"><div><i class="walk-badge" style="--col:0;--row:0"></i><span class="badge-name"><strong>Save the forest</strong>, <span>3.1 km</span></span></div></li>
+              <li data-walk="haunted-forest" style="--walk:#0b6a8f"><div><i class="walk-badge" style="--col:3;--row:0"></i><span class="badge-name"><strong>Haunted forest</strong>, <span>3.7 km</span></span></div></li>
+              <li data-walk="boudica-and-the-hillforts" style="--walk:#a3127a"><div><i class="walk-badge" style="--col:4;--row:0"></i><span class="badge-name"><strong>Boudica and the hillforts</strong>, <span>4.0 km</span></span></div></li>
+              <li data-walk="forest-at-war" style="--walk:#4a3fc4"><div><i class="walk-badge" style="--col:5;--row:0"></i><span class="badge-name"><strong>The forest at war</strong>, <span>2.6 km</span></span></div></li>
+              <li data-walk="loughton-pub-crawl" style="--walk:#7d3c1f"><div><i class="walk-badge" style="--col:6;--row:0"></i><span class="badge-name"><strong>Loughton pub crawl</strong>, <span>1.2 km</span></span></div></li>
+              <li data-walk="epping-pub-crawl" style="--walk:#b3261a"><div><i class="walk-badge" style="--col:7;--row:0"></i><span class="badge-name"><strong>Epping pub crawl</strong>, <span>1.7 km</span></span></div></li>
+              <li data-walk="buckhurst-hill-pub-crawl" style="--walk:#c4133f"><div><i class="walk-badge" style="--col:8;--row:0"></i><span class="badge-name"><strong>Buckhurst Hill pub crawl</strong>, <span>1.3 km</span></span></div></li>
+              <li data-walk="chingford-pub-crawl" style="--walk:#7a1fa8"><div><i class="walk-badge" style="--col:9;--row:0"></i><span class="badge-name"><strong>Chingford pub crawl</strong>, <span>1.6 km</span></span></div></li>
+              <li data-walk="pollard-trees-trail" style="--walk:#1a4fd0"><div><i class="walk-badge" style="--col:0;--row:1"></i><span class="badge-name"><strong>Veteran pollard trees</strong>, <span>7.6 km</span></span></div></li>
+              <li data-walk="lodge-and-connaught-water" style="--walk:#a8470a"><div><i class="walk-badge" style="--col:1;--row:1"></i><span class="badge-name"><strong>The Hunting Lodge and Connaught Water</strong>, <span>1.6 km</span></span></div></li>
+              <li data-walk="forest-edge-ponds" style="--walk:#0b6a8f"><div><i class="walk-badge" style="--col:2;--row:1"></i><span class="badge-name"><strong>Ponds of the forest edge</strong>, <span>4.8 km</span></span></div></li>
+              <li data-walk="chingford-cafe-stroll" style="--walk:#a3127a"><div><i class="walk-badge" style="--col:3;--row:1"></i><span class="badge-name"><strong>Chingford cafe-to-cafe stroll</strong>, <span>1.4 km</span></span></div></li>
+              <li data-walk="turpin-in-the-suburbs" style="--walk:#4a3fc4"><div><i class="walk-badge" style="--col:4;--row:1"></i><span class="badge-name"><strong>Turpin tradition in Buckhurst Hill and Loughton</strong>, <span>3.6 km</span></span></div></li>
+              <li data-walk="wanstead-flats-at-war" style="--walk:#7d3c1f"><div><i class="walk-badge" style="--col:5;--row:1"></i><span class="badge-name"><strong>Wanstead Flats at war</strong></span></div></li>
+              <li data-walk="golden-hill-trail" style="--walk:#b3261a"><div><i class="walk-badge" style="--col:6;--row:1"></i><span class="badge-name"><strong>Golden Hill Trail</strong>, <span>2.6 km</span></span></div></li>
+              <li data-walk="warlies-park-trail" style="--walk:#c4133f"><div><i class="walk-badge" style="--col:7;--row:1"></i><span class="badge-name"><strong>Warlies Trail</strong>, <span>4.0 km</span></span></div></li>
+              <li data-walk="chestnut-trail" style="--walk:#7a1fa8"><div><i class="walk-badge" style="--col:8;--row:1"></i><span class="badge-name"><strong>Chestnut Trail</strong>, <span>5.2 km</span></span></div></li>
+              <li data-walk="gifford-wood-trail" style="--walk:#1a4fd0"><div><i class="walk-badge" style="--col:9;--row:1"></i><span class="badge-name"><strong>Gifford Wood Trail</strong>, <span>2.0 km</span></span></div></li>
+              <li data-walk="holly-trail" style="--walk:#a8470a"><div><i class="walk-badge" style="--col:10;--row:1"></i><span class="badge-name"><strong>Holly Trail</strong>, <span>4.0 km</span></span></div></li>
+              <li data-walk="hornbeam-trail" style="--walk:#0b6a8f"><div><i class="walk-badge" style="--col:0;--row:2"></i><span class="badge-name"><strong>Hornbeam Trail</strong>, <span>5.8 km</span></span></div></li>
+              <li data-walk="lime-trail" style="--walk:#a3127a"><div><i class="walk-badge" style="--col:1;--row:2"></i><span class="badge-name"><strong>Lime Trail</strong>, <span>2.5 km</span></span></div></li>
+              <li data-walk="oak-trail" style="--walk:#4a3fc4"><div><i class="walk-badge" style="--col:2;--row:2"></i><span class="badge-name"><strong>Oak Trail</strong>, <span>10.6 km</span></span></div></li>
+              <li data-walk="rowan-trail" style="--walk:#7d3c1f"><div><i class="walk-badge" style="--col:3;--row:2"></i><span class="badge-name"><strong>Rowan Trail</strong>, <span>2.4 km</span></span></div></li>
+              <li data-walk="willow-trail" style="--walk:#b3261a"><div><i class="walk-badge" style="--col:4;--row:2"></i><span class="badge-name"><strong>Willow Trail</strong>, <span>4.0 km</span></span></div></li>
+              <li data-walk="nazeing-country-walk" style="--walk:#c4133f"><div><i class="walk-badge" style="--col:5;--row:2"></i><span class="badge-name"><strong>Nazeing Country Walk</strong>, <span>6.4 km</span></span></div></li>
+              <li data-walk="roydon-country-walk" style="--walk:#7a1fa8"><div><i class="walk-badge" style="--col:6;--row:2"></i><span class="badge-name"><strong>Roydon Country Walk</strong>, <span>8.0 km</span></span></div></li>
+              <li data-walk="sheering-country-walk" style="--walk:#1a4fd0"><div><i class="walk-badge" style="--col:7;--row:2"></i><span class="badge-name"><strong>Sheering Country Walk</strong>, <span>12.0 km</span></span></div></li>
+              <li data-walk="moreton-magdalen-laver-country-walk" style="--walk:#a8470a"><div><i class="walk-badge" style="--col:8;--row:2"></i><span class="badge-name"><strong>Moreton–Magdalen Laver Country Walk</strong>, <span>9.7 km</span></span></div></li>
+              <li data-walk="ongar-to-moreton-country-walk" style="--walk:#0b6a8f"><div><i class="walk-badge" style="--col:9;--row:2"></i><span class="badge-name"><strong>Ongar to Moreton Country Walk</strong>, <span>6.4 km</span></span></div></li>
+              <li data-walk="discovering-britain-chingford-plain-walk" style="--walk:#a3127a"><div><i class="walk-badge" style="--col:10;--row:2"></i><span class="badge-name"><strong>Discovering Britain Chingford Plain Walk</strong></span></div></li>
+              <li data-walk="green-link-walk-section-1" style="--walk:#4a3fc4"><div><i class="walk-badge" style="--col:0;--row:3"></i><span class="badge-name"><strong>Green Link Walk Section 1: Epping Forest to Lea Bridge</strong>, <span>6.8 km</span></span></div></li>
+              <li data-walk="trxo-epping-forest-from-chingford" style="--walk:#7d3c1f"><div><i class="walk-badge" style="--col:1;--row:3"></i><span class="badge-name"><strong>Epping Forest from Chingford</strong>, <span>9.2 km</span></span></div></li>
+              <li data-walk="epping-forest-big-walk" style="--walk:#b3261a"><div><i class="walk-badge" style="--col:2;--row:3"></i><span class="badge-name"><strong>Epping Forest Big Walk</strong>, <span>22.7 km</span></span></div></li>
+              <li data-walk="big-walk-section-1" style="--walk:#c4133f"><div><i class="walk-badge" style="--col:3;--row:3"></i><span class="badge-name"><strong>Big Walk Section 1: Manor Park to Leytonstone</strong></span></div></li>
+              <li data-walk="big-walk-section-2" style="--walk:#7a1fa8"><div><i class="walk-badge" style="--col:4;--row:3"></i><span class="badge-name"><strong>Big Walk Section 2: Leytonstone to Highams Park</strong></span></div></li>
+              <li data-walk="big-walk-section-3" style="--walk:#1a4fd0"><div><i class="walk-badge" style="--col:5;--row:3"></i><span class="badge-name"><strong>Big Walk Section 3: Highams Park to Chingford</strong></span></div></li>
+              <li data-walk="big-walk-section-4" style="--walk:#a8470a"><div><i class="walk-badge" style="--col:6;--row:3"></i><span class="badge-name"><strong>Big Walk Section 4: Chingford to High Beach</strong></span></div></li>
+              <li data-walk="big-walk-section-5" style="--walk:#0b6a8f"><div><i class="walk-badge" style="--col:7;--row:3"></i><span class="badge-name"><strong>Big Walk Section 5: High Beach to Epping</strong></span></div></li>
+              <li data-walk="london-loop-section-19" style="--walk:#a3127a"><div><i class="walk-badge" style="--col:8;--row:3"></i><span class="badge-name"><strong>London LOOP Section 19: Chingford to Chigwell</strong>, <span>6.5 km</span></span></div></li>
+              <li data-walk="london-loop-section-20" style="--walk:#4a3fc4"><div><i class="walk-badge" style="--col:9;--row:3"></i><span class="badge-name"><strong>London LOOP Section 20: Chigwell to Havering-atte-Bower</strong>, <span>10.6 km</span></span></div></li>
+              <li data-walk="epping-theydon-country-walk" style="--walk:#7d3c1f"><div><i class="walk-badge" style="--col:10;--row:3"></i><span class="badge-name"><strong>Epping &amp; Theydon Country Walk</strong>, <span>9.7 km</span></span></div></li>
+              <li data-walk="theydon-bois-country-walk" style="--walk:#b3261a"><div><i class="walk-badge" style="--col:0;--row:4"></i><span class="badge-name"><strong>Theydon Bois Country Walk</strong>, <span>5.6 km</span></span></div></li>
+              <li data-walk="chigwell-country-walk" style="--walk:#c4133f"><div><i class="walk-badge" style="--col:1;--row:4"></i><span class="badge-name"><strong>Chigwell Country Walk</strong>, <span>4.8 km</span></span></div></li>
+              <li data-walk="abridge-country-walk" style="--walk:#7a1fa8"><div><i class="walk-badge" style="--col:2;--row:4"></i><span class="badge-name"><strong>Abridge Country Walk</strong>, <span>4.8 km</span></span></div></li>
+              <li data-walk="lambourne-country-walk" style="--walk:#1a4fd0"><div><i class="walk-badge" style="--col:3;--row:4"></i><span class="badge-name"><strong>Lambourne Woods Country Walk</strong>, <span>9.7 km</span></span></div></li>
+              <li data-walk="waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows" style="--walk:#a8470a"><div><i class="walk-badge" style="--col:4;--row:4"></i><span class="badge-name"><strong>Waltham Abbey Gardens, Dragonfly Sanctuary &amp; Cornmill Meadows Walk</strong>, <span>4.8 km</span></span></div></li>
+              <li data-walk="lee-valley-wild-fowl-walk" style="--walk:#0b6a8f"><div><i class="walk-badge" style="--col:5;--row:4"></i><span class="badge-name"><strong>Lee Valley Wild Fowl Walk</strong>, <span>9.7 km</span></span></div></li>
+              <li data-walk="brambly-hedge-trail" style="--walk:#a3127a"><div><i class="walk-badge" style="--col:6;--row:4"></i><span class="badge-name"><strong>Epping Forest Brambly Hedge Trail</strong>, <span>2.4 km</span></span></div></li>
+              <li data-walk="greensted-country-walk" style="--walk:#4a3fc4"><div><i class="walk-badge" style="--col:7;--row:4"></i><span class="badge-name"><strong>Greensted Country Walk</strong>, <span>7.2 km</span></span></div></li>
+              <li data-walk="essex-way-epping-start" style="--walk:#7d3c1f"><div><i class="walk-badge" style="--col:8;--row:4"></i><span class="badge-name"><strong>Essex Way from Epping</strong></span></div></li>
+              <li data-walk="forest-way" style="--walk:#b3261a"><div><i class="walk-badge" style="--col:9;--row:4"></i><span class="badge-name"><strong>Forest Way: Epping Forest to Hatfield Forest</strong>, <span>40.0 km</span></span></div></li>
+              <li data-walk="beech-trail-legacy" style="--walk:#c4133f"><div><i class="walk-badge" style="--col:10;--row:4"></i><span class="badge-name"><strong>Beech Trail</strong>, <span>4.0 km</span></span></div></li>
+            </ul>
+          </div>
+          <!-- story:walks:end -->
+          <a class="cta-btn go" href="#signup">Join the beta to walk them</a>
+        </div>
+      </section>
+      <section class="stop" data-stop="filters" aria-labelledby="stop-filters">
+        <div class="stop-card">
+          <h2 id="stop-filters">What are you here for?</h2>
+          <p class="lead"><strong data-fig="total">31,902</strong> <span class="lead-words">places and features</span></p>
+          <ul class="facts cats" style="--n:3">
+            <li><a class="fact" href="/nearby/nature/" data-key="nature"><img src="assets/home/map-icons/nature.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="group-nature">25,007</strong><span>Nature</span></a></li>
+            <li><a class="fact" href="/nearby/food/" data-key="food"><img src="assets/home/map-icons/food.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="group-food">1,312</strong><span>Food</span></a></li>
+            <li><a class="fact" href="/nearby/transport/" data-key="transport"><img src="assets/home/map-icons/bus.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="group-transport">1,863</strong><span>Transport</span></a></li>
+            <li><a class="fact" href="/nearby/history/" data-key="history"><img src="assets/home/map-icons/history.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="group-history">354</strong><span>History</span></a></li>
+            <li><a class="fact" href="/nearby/locations/" data-key="locations"><img src="assets/home/map-icons/pin.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="group-locations">154</strong><span>Locations</span></a></li>
+            <li><a class="fact" href="/nearby/stories/" data-key="stories"><img src="assets/home/map-icons/stories.png" width="34" height="34" loading="lazy" alt=""><strong data-fig="group-stories">41</strong><span>Stories</span></a></li>
+          </ul>
+          <a class="cta-btn go see" href="/nearby">Open the map</a>
+        </div>
+      </section>
+      <section class="stop join-stop" data-stop="news" aria-labelledby="join-heading">
+        <div class="ending">
+          <div class="signup join" id="signup">
+            <div class="join-art" aria-hidden="true"><i class="walk-badge" style="--col:3;--row:0"></i><img src="assets/home/cow.png" width="76" height="76" loading="lazy" alt=""><img class="mid" src="assets/home/ledger.png" width="104" height="104" loading="lazy" alt=""><img src="assets/home/story/coin-front.webp" width="62" height="62" loading="lazy" alt=""><i class="walk-badge" style="--col:0;--row:1"></i></div>
+            <div id="signupStage">
+              <div id="signupEntry">
+                <h2 id="join-heading">Be one of the first in</h2>
+                <p>Join the beta waiting list. We’ll email you when there’s a place, and send you the forest’s news every week.</p>
+                <ul class="perks"><li><span data-fig="walks">55</span> walks to explore</li><li>Coins for checking trees</li><li>The weekly Ledger <a class="ledger-sample-link" href="/reports/">See a sample</a></li></ul>
+                <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
             <label class="field-label" for="email">Email address</label>
             <div class="signup-row">
               <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-              <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Sign up for updates</button>
+              <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Join the waiting list</button>
             </div>
 
             <!-- Honeypot: hidden from people, irresistible to bots. -->
@@ -223,183 +447,144 @@
             </div>
 
             <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
-            <p class="form-small">
-              We’ll only use your address for this. Unsubscribe from any message.
-              See the <a href="/terms.html">privacy notice</a>.
-            </p>
+            <p class="signup-intro" id="signupConsent">By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.</p>
+              <p class="form-small">We’ll only use your address for this. Unsubscribe from any message. See the <a href="/terms.html">privacy notice</a>.</p>
           </form>
-        </div>
-        <div class="signup-confirmation" id="signupConfirmation" hidden>
-          <div class="inbox-emblem" aria-hidden="true">
-            <img src="assets/home/mail.png" width="72" height="72" alt="">
+              </div>
+              <div class="signup-confirmation" id="signupConfirmation" hidden>
+                <div class="inbox-emblem" aria-hidden="true">
+                  <img src="assets/home/mail.png" width="72" height="72" alt="">
+                </div>
+                <div class="inbox-copy">
+                  <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re on the waiting list</h2>
+                  <p id="confirmationInstructions">Thanks. We’ll email you when there’s a place in the beta. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="inbox-copy">
-            <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re signed up</h2>
-            <p id="confirmationInstructions">Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+          <div class="open-now">
+            <img src="assets/home/distance.png" width="48" height="48" loading="lazy" alt="">
+            <div><h2>No need to wait for the map</h2><p>It’s free, and open to everyone today.</p></div>
+            <a class="cta-btn go" href="/nearby">Open the map</a>
           </div>
         </div>
+      </section>
+      </div>
+      <p class="visually-hidden" role="status" id="storyStatus"></p>
+    </div>
+
+    <div class="home-rest">
+    <section class="rest-card rest-ledger" aria-labelledby="ledger-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/ledger.png" width="256" height="256" alt="">
+      <h2 id="ledger-heading">The Epping Forest Ledger</h2>
+      <p>Local discoveries, road closures, events and cattle updates, every week.</p>
+      <div class="ledger-latest" id="ledgerLatest" hidden></div>
+      <div class="rest-actions">
+        <a class="cta-btn go" id="latestLedgerLink" href="/reports/">Read the latest edition</a>
+        <a class="more ledger-archive-link" href="/reports/">All editions</a>
       </div>
     </section>
 
-    <section class="pillars">
-      <article>
-        <img class="pillar-icon" src="assets/home/distance.png" width="80" height="80" alt="" aria-hidden="true">
-        <h2>Works where your phone doesn’t</h2>
-        <p>Download once, then explore the trees, paths and landmarks without a signal.</p>
-      </article>
-      <article>
-        <img class="pillar-icon" src="assets/home/map-icons/oak.png" width="80" height="80" alt="" aria-hidden="true">
-        <h2>Get to know the old trees</h2>
-        <p>Look up a tree’s tag number to find its species, record and estimated age.</p>
-      </article>
-      <article>
-        <img class="pillar-icon" src="assets/home/cow.png" width="80" height="80" alt="" aria-hidden="true">
-        <h2>Follow the longhorns</h2>
-        <p>See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.</p>
-      </article>
-    </section>
-
-    <section class="how" id="find-trees" aria-labelledby="find-trees-heading">
-      <div class="tag-intro">
-        <div class="tag-copy">
-          <div class="card-head">
-            <img class="card-icon" src="assets/home/tree-tag.png" width="44" height="44" alt="">
-            <h2 id="find-trees-heading">What’s with the tree tags?</h2>
-          </div>
-          <p>Each tag identifies a tree in the Veteran Tree Register. Look up one you’ve spotted, or choose one for your next walk.</p>
-          <p>Some of the data may not be completely accurate. Please report any issues you find and we’ll pass them on to the City of London.</p>
-        </div>
-        <figure class="tag-feature">
-          <picture><source type="image/webp" srcset="assets/home/tree-tag-example-560.webp 560w, assets/home/tree-tag-example-813.webp 813w" sizes="(min-width: 640px) clamp(180px, 24vw, 260px), min(280px, 70vw)"><img src="assets/home/tree-tag-example.jpg" width="1200" height="813" loading="lazy" decoding="async" alt="A weathered metal tree tag stamped with the number 27400 and code TS3, fixed to tree bark."></picture>
-        </figure>
-      </div>
-      <div class="tag-story">
-        <figure class="app-shot app-shot-search">
-          <img class="app-shot-light" src="assets/home/app-search-720.webp" srcset="assets/home/app-search-480.webp 480w, assets/home/app-search-720.webp 720w, assets/home/app-search-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s search screen with the number 440 entered, listing matching trees by tag number with their walking distance.">
-          <img class="app-shot-dark" src="assets/home/app-search-dark-720.webp" srcset="assets/home/app-search-dark-480.webp 480w, assets/home/app-search-dark-720.webp 720w, assets/home/app-search-dark-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s search screen with the number 440 entered, listing matching trees by tag number with their walking distance.">
-          <figcaption><strong>1. Look it up.</strong> Search veteran trees by tag, common or Latin name — or find places by name or category. Results are ranked by relevance and nearby distance.</figcaption>
-        </figure>
-        <figure class="app-shot app-shot-route">
-          <img class="app-shot-light" src="assets/home/app-nearby-route-720.webp" srcset="assets/home/app-nearby-route-480.webp 480w, assets/home/app-nearby-route-720.webp 720w, assets/home/app-nearby-route-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s Nearby screen with the forest around you on the map, and the nearest find, an English Oak, listed with its walking distance and direction.">
-          <img class="app-shot-dark" src="assets/home/app-nearby-route-dark-720.webp" srcset="assets/home/app-nearby-route-dark-480.webp 480w, assets/home/app-nearby-route-dark-720.webp 720w, assets/home/app-nearby-route-dark-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s Nearby screen with the surrounding forest on the map, and the nearest English Oaks listed by walking distance and direction.">
-          <figcaption><strong>2. Find your way there.</strong> Get a route that aims to favour forest paths and alleyways. Check the tag when you arrive.</figcaption>
-        </figure>
-        <figure class="app-shot app-shot-age">
-          <img class="app-shot-light" src="assets/home/app-tree-age-720.webp" srcset="assets/home/app-tree-age-480.webp 480w, assets/home/app-tree-age-720.webp 720w, assets/home/app-tree-age-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s detail screen for English Oak tag 18241, showing its estimated age and a walking route from your location to the tree.">
-          <img class="app-shot-dark" src="assets/home/app-tree-age-dark-720.webp" srcset="assets/home/app-tree-age-dark-480.webp 480w, assets/home/app-tree-age-dark-720.webp 720w, assets/home/app-tree-age-dark-960.webp 960w" sizes="(min-width: 1040px) 270px, (min-width: 640px) calc(28vw - 22px), calc(71vw - 34px)" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s detail screen for English Oak tag 18241, showing its estimated age and a walking route from your location to the tree.">
-          <figcaption><strong>3. See its estimated age.</strong> An estimate from recorded girth and species, where available — not an exact birthday.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="how community-how" id="community" aria-labelledby="community-heading">
-      <div class="card-head">
-        <img class="card-icon" src="assets/home/map-icons/pin.png" width="44" height="44" alt="">
-        <h2 id="community-heading">Help keep the map right</h2>
-      </div>
-      <div class="community-panel">
-        <p class="community-lead">Spotted a tree that isn’t where the map says, or a pub that has closed? Check it from the app and let us know.</p>
-        <ul class="community-points">
-          <li>
-            <img class="community-icon icon-art" src="assets/home/check-tree.png" width="40" height="40" alt="">
-            <strong>Check a tree</strong>
-            <span>Confirm it’s there, note a missing tag, or say where it really is.</span>
-          </li>
-          <li>
-            <img class="community-icon icon-art" src="assets/home/add-tree.png" width="40" height="40" alt="">
-            <strong>Add a missing tree</strong>
-            <span>Stand next to it and enter the number on its tag.</span>
-          </li>
-          <li>
-            <img class="community-icon icon-art" src="assets/home/flag-place.png" width="40" height="40" alt="">
-            <strong>Flag a place</strong>
-            <span>Closed, moved or renamed? A person reviews every report.</span>
-          </li>
-        </ul>
-        <div class="community-foot">
-          <p>The City of London’s tree register stays the record. Your checks sit alongside it: once enough people agree, a tree is marked as questioned, and we pass what we find on to the City of London. You earn coins as you go.</p>
-          <a class="cta-btn" href="/contribute">How community checks work →</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="how offline-how" aria-labelledby="offline-heading">
-      <div class="card-head">
-        <img class="card-icon" src="assets/home/offline.png" width="44" height="44" alt="">
-        <h2 id="offline-heading">No signal? Here’s the plan</h2>
-      </div>
-      <div class="offline-panel">
-      <ol class="steps">
-        <li><strong>Open it once</strong><span>Somewhere with a decent signal or wi&#8209;fi.</span></li>
-        <li><strong>It downloads</strong><span>Let the map finish downloading before you set off.</span></li>
-        <li><strong>Walk out of range</strong><span>The map, your position and your heading keep working.</span></li>
+    <section class="rest-card rest-offline" aria-labelledby="offline-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/offline.png" width="216" height="216" alt="">
+      <h2 id="offline-heading">Works without a signal</h2>
+      <ol class="rest-steps">
+        <li><span><strong>Open it once</strong> with a decent signal or wi&#8209;fi.</span></li>
+        <li><span><strong>Let the map download</strong> before you set off.</span></li>
+        <li><span><strong>Walk out of range.</strong> The map, your position and your heading keep working.</span></li>
       </ol>
-      <aside class="offline-note" aria-label="Cattle locations offline">
-        <img src="assets/home/cow.png" width="40" height="40" alt="" aria-hidden="true">
-        <div>
-          <strong>Cattle locations offline</strong>
-          <p>Fresh locations need a connection; offline positions may be out of date.</p>
-        </div>
-      </aside>
+      <p class="rest-fine">Fresh cattle locations need a connection; offline positions may be out of date.</p>
+    </section>
+
+    <section class="rest-card rest-faq" aria-labelledby="faq-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/faq.png" width="216" height="216" alt="">
+      <h2 id="faq-heading">Good to know</h2>
+      <div class="questions">
+        <details class="question" id="faq-offline">
+          <summary>Does it really work without a phone signal?</summary>
+          <p>Yes. Once downloaded, the map, trees and paths work offline. Fresh cow locations need a connection; offline, the map shows their last saved positions.</p>
+        </details>
+        <details class="question" id="faq-free">
+          <summary>Is it free?</summary>
+          <p>Yes. Free to use, with no account needed.</p>
+        </details>
+        <details class="question" id="faq-tags">
+          <summary>What do the numbered tree tags mean?</summary>
+          <p>Each tag identifies a tree in the Veteran Tree Register. Type its number into the app’s search, or look for a common or Latin name, and get a route that aims to favour forest paths and alleyways. Check the tag when you arrive. Some of the data may not be completely accurate: please report any issues you find and we’ll pass them on to the City of London.</p>
+        </details>
+        <details class="question" id="faq-tree-data">
+          <summary>Where does the tree data come from?</summary>
+          <p>Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. Public street and park trees come from the Greater London Authority, and protected trees from the London Borough of Waltham Forest. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates.</p>
+        </details>
+        <details class="question" id="faq-tree-age">
+          <summary>How do you work out a tree’s age?</summary>
+          <p>An age is an estimate. We divide the trunk’s girth by a typical yearly growth rate for the tree’s species. Where the register records when the girth was measured, we add the years since then, because the tree will have kept growing. Where there is no usable measurement date, the estimate treats the recorded girth as today’s, and the age says “at today’s girth”.</p>
+        </details>
+        <details class="question" id="faq-correct">
+          <summary>Can I correct something that’s wrong?</summary>
+          <p>Yes. Open a tree or place in the app and tap “Help check”, or add a tree that’s missing. Your reports don’t change the official record: <a href="/contribute">here’s how they’re used</a>.</p>
+        </details>
+        <details class="question" id="faq-cattle">
+          <summary>How do you know where the cattle are?</summary>
+          <p>GPS collars report their positions through Nofence. The map refreshes them periodically while online. Offline, you see their last saved positions, which may be out of date.</p>
+        </details>
+        <details class="question" id="faq-coverage">
+          <summary>Which area does it cover?</summary>
+          <p>Epping Forest and nearby pubs, stations and facilities within walking distance.</p>
+        </details>
       </div>
     </section>
 
-    <section class="town-links" aria-labelledby="town-links-heading">
-      <h2 id="town-links-heading">Browse places</h2>
-      <p>Pubs, cafés, shops and history, place by place around the forest.</p>
-      <ul>
-        <li><a href="/places/loughton/">Places in Loughton</a></li>
-        <li><a href="/places/epping/">Places in Epping</a></li>
-        <li><a href="/places/buckhurst-hill/">Places in Buckhurst Hill</a></li>
-        <li><a href="/places/theydon-bois/">Places in Theydon Bois</a></li>
-        <li><a href="/places/chingford/">Places in Chingford</a></li>
-        <li><a href="/places/woodford/">Places in Woodford</a></li>
-        <li><a href="/places/wanstead/">Places in Wanstead</a></li>
-        <li><a href="/places/leytonstone/">Places in Leytonstone</a></li>
-        <li><a href="/places/walthamstow/">Places in Walthamstow</a></li>
-        <li><a href="/places/leyton/">Places in Leyton</a></li>
-        <li><a href="/places/waltham-abbey/">Places in Waltham Abbey</a></li>
-        <li><a href="/places/high-beach/">Places in High Beach</a></li>
-      </ul>
-    </section>
-
-    <section class="faq" aria-labelledby="faq-heading">
-      <div class="card-head">
-        <img class="card-icon" src="assets/home/faq.png" width="44" height="44" alt="">
-        <h2 id="faq-heading">Good to know</h2>
+    <section class="rest-card rest-index" aria-labelledby="index-heading">
+      <img class="rest-stand" loading="lazy" src="assets/home/story/stand-wood.webp" width="317" height="280" alt="">
+      <h2 id="index-heading">Find your way</h2>
+      <p>Go straight to a town, or to one kind of place on the map.</p>
+      <div class="index-towns">
+        <h3>Towns and villages</h3>
+        <ul>
+          <li><a href="/places/loughton/">Loughton</a></li>
+          <li><a href="/places/epping/">Epping</a></li>
+          <li><a href="/places/buckhurst-hill/">Buckhurst Hill</a></li>
+          <li><a href="/places/theydon-bois/">Theydon Bois</a></li>
+          <li><a href="/places/chingford/">Chingford</a></li>
+          <li><a href="/places/woodford/">Woodford</a></li>
+          <li><a href="/places/wanstead/">Wanstead</a></li>
+          <li><a href="/places/leytonstone/">Leytonstone</a></li>
+          <li><a href="/places/walthamstow/">Walthamstow</a></li>
+          <li><a href="/places/leyton/">Leyton</a></li>
+          <li><a href="/places/waltham-abbey/">Waltham Abbey</a></li>
+          <li><a href="/places/high-beach/">High Beach</a></li>
+        </ul>
+        <a class="more" href="/places/">See all the towns</a>
       </div>
-      <dl class="faq-list">
-        <div class="faq-item" id="faq-offline">
-          <dt><a href="#faq-offline">Does it really work without a phone signal?</a></dt>
-          <dd>Yes. Once downloaded, the map, trees and paths work offline. Fresh cow locations need a connection; offline, the map shows their last saved positions.</dd>
-        </div>
-        <div class="faq-item" id="faq-free">
-          <dt><a href="#faq-free">Is it free?</a></dt>
-          <dd>Yes. Free to use, with no account needed.</dd>
-        </div>
-        <div class="faq-item" id="faq-tree-data">
-          <dt><a href="#faq-tree-data">Where does the tree data come from?</a></dt>
-          <dd>Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. Public street and park trees come from the Greater London Authority, and protected trees from the London Borough of Waltham Forest. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates.</dd>
-        </div>
-        <div class="faq-item" id="faq-tree-age">
-          <dt><a href="#faq-tree-age">How do you work out a tree’s age?</a></dt>
-          <dd>An age is an estimate. We divide the trunk’s girth by a typical yearly growth rate for the tree’s species. Where the register records when the girth was measured, we add the years since then, because the tree will have kept growing. Where there is no usable measurement date, the estimate treats the recorded girth as today’s, and the age says “at today’s girth”.</dd>
-        </div>
-        <div class="faq-item" id="faq-correct">
-          <dt><a href="#faq-correct">Can I correct something that’s wrong?</a></dt>
-          <dd>Yes. Open a tree or place in the app and tap “Help check”, or add a tree that’s missing. Your reports don’t change the official record: <a href="/contribute">here’s how they’re used</a>.</dd>
-        </div>
-        <div class="faq-item" id="faq-cattle">
-          <dt><a href="#faq-cattle">How do you know where the cattle are?</a></dt>
-          <dd>GPS collars report their positions through Nofence. The map refreshes them periodically while online. Offline, you see their last saved positions, which may be out of date.</dd>
-        </div>
-        <div class="faq-item" id="faq-coverage">
-          <dt><a href="#faq-coverage">Which area does it cover?</a></dt>
-          <dd>Epping Forest and nearby pubs, stations and facilities within walking distance.</dd>
-        </div>
-      </dl>
+      <div class="index-groups">
+          <div class="index-group">
+            <h3><a href="/nearby/nature/"><img loading="lazy" src="assets/home/map-icons/nature.png" width="26" height="26" alt="">Nature</a></h3>
+            <ul><li data-nearby="trees"><a href="/nearby/trees/">Trees</a></li><li data-nearby="ponds_streams"><a href="/nearby/ponds-streams/">Ponds &amp; streams</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/food/"><img loading="lazy" src="assets/home/map-icons/food.png" width="26" height="26" alt="">Food</a></h3>
+            <ul><li data-nearby="pubs"><a href="/nearby/pubs/">Pubs &amp; bars</a></li><li data-nearby="restaurants"><a href="/nearby/restaurants/">Restaurants</a></li><li data-nearby="cafes"><a href="/nearby/cafes/">Cafés</a></li><li data-nearby="shops"><a href="/nearby/shops/">Shops</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/transport/"><img loading="lazy" src="assets/home/map-icons/bus.png" width="26" height="26" alt="">Transport</a></h3>
+            <ul><li data-nearby="bus"><a href="/nearby/bus/">Bus stops</a></li><li data-nearby="underground"><a href="/nearby/underground/">Underground</a></li><li data-nearby="national_rail"><a href="/nearby/national-rail/">National Rail</a></li><li data-nearby="parking"><a href="/nearby/parking/">Car parks</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/history/"><img loading="lazy" src="assets/home/map-icons/history.png" width="26" height="26" alt="">History</a></h3>
+            <ul><li data-nearby="historic"><a href="/nearby/historic/">Historic sites</a></li><li data-nearby="plaques"><a href="/nearby/plaques/">Plaques</a></li><li data-nearby="monuments"><a href="/nearby/monuments/">Monuments</a></li><li data-nearby="ww2"><a href="/nearby/ww2/">WWII sites</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/locations/"><img loading="lazy" src="assets/home/map-icons/pin.png" width="26" height="26" alt="">Locations</a></h3>
+            <ul><li data-nearby="churches"><a href="/nearby/churches/">Churches</a></li><li data-nearby="education"><a href="/nearby/education/">Education</a></li><li data-nearby="medicine" hidden><a href="/nearby/medicine/">Medical sites</a></li><li data-nearby="campsites"><a href="/nearby/campsites/">Campsites</a></li><li data-nearby="courts"><a href="/nearby/courts/">Courts</a></li><li data-nearby="gyms"><a href="/nearby/gyms/">Gyms</a></li><li data-nearby="leisure"><a href="/nearby/leisure/">Leisure</a></li></ul>
+          </div>
+          <div class="index-group">
+            <h3><a href="/nearby/stories/"><img loading="lazy" src="assets/home/map-icons/stories.png" width="26" height="26" alt="">Stories</a></h3>
+            <ul><li data-nearby="legends"><a href="/nearby/legends/">Legends</a></li><li data-nearby="literature" hidden><a href="/nearby/literature/">Literature</a></li><li data-nearby="film_tv"><a href="/nearby/film-tv/">Film &amp; TV</a></li><li data-nearby="art"><a href="/nearby/art/">Art</a></li></ul>
+          </div>
+      </div>
     </section>
-
+    </div>
   </main>
 
   <footer class="site-foot">
@@ -408,9 +593,10 @@
       <a href="https://simonmcmanus.com">Simon McManus</a>. AI can make mistakes,
       please <a href="https://github.com/simonmcmanus/epping-forest-finds/issues">report them here</a>.
     </p>
-    <p><a href="/terms.html">Privacy &amp; terms</a></p>
+    <p><a href="/contribute">Help keep the map right</a> <a href="/terms.html">Privacy &amp; terms</a></p>
   </footer>
 
   <script src="assets/home/home.js"></script>
+  <script src="assets/home/story.js" onerror="document.documentElement.classList.remove('js', 'story-3d')"></script>
 </body>
 </html>

@@ -667,7 +667,22 @@ async function browseBesideReader(page) {
   await waitForUiToSettle(page);
 }
 
+/**
+ * Waits until every picture that is to be seen in `area` has come: its images, and the sheet that the homepage's walk badges are
+ * cut from, which is a background and so is asked for by the stylesheet.
+ */
+const picturesIn = (area) => expect.poll(() => area.evaluate(async (el) => {
+  const shown = (what) => [...el.querySelectorAll(what)].filter((one) => one.getClientRects().length);
+  if (!shown("img").every((image) => image.complete && image.naturalWidth > 0)) return false;
+  const [badge] = shown(".walk-badge");
+  if (!badge) return true;
+  const sheet = /url\("(.+?)"\)/.exec(getComputedStyle(badge).backgroundImage)?.[1];
+  if (sheet) await Object.assign(new Image(), { src: sheet }).decode();
+  return !!sheet;
+})).toBe(true);
+
 module.exports = {
+  picturesIn,
   browseBesideReader,
   openTownFromPlaces,
   installPhoneMotion,

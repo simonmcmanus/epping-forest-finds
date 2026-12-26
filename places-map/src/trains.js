@@ -3,7 +3,9 @@
    ones need not be drawn again for every frame a train moves. */
 import * as T from 'three';
 import { carModel } from './carriages.js';
+import { follow, pair } from './live.js';
 import { lineOf, thin } from './ends.js';
+import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE } from './constants.js';
 import { rise } from './rails.js';
 import { S } from './settings.js';
@@ -93,12 +95,26 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
      slower over the ground */
   let slim = 1;
   let big = 1;
-  function drive(dt) {
+  /* on the homepage one of them is led (story/) */
+  const lead = leader(fleet);
+  let real = [];
+  let telling = false;
+  /* `halted`: only the one that is led moves */
+  function drive(dt, halted = false) {
+    lead.drive(dt);
+    if (halted) return;
     for (const f of fleet) {
+      if (lead.has(f)) continue;
       const { r } = f;
       const half = LENGTH / 2;
       if (only && !f.span) continue;
       f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
+      /* one that is a real train goes where that is, and stops when it does */
+      if (typeof f.live === 'number') {
+        f.v = f.dwell = 0;
+        follow(f, 2 * S.trainSpeed * dt * Math.max(slim, 0.12));
+        continue;
+      }
       if (f.dwell > 0) {
         f.dwell -= dt;
         f.v = 0;
@@ -109,7 +125,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const lo = stays ? half + 0.4 : f.span ? f.span[0] - OFF : -half - 2;
       const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
       let next = 99;
-      for (const s of r.stops) {
+      /* past where the followed one stands it goes without a stop (story/) */
+      if (!f.through) for (const s of r.stops) {
         const far = (s - f.d) * f.dir;
         if (far > 0.05 && far < next) next = far;
       }
@@ -219,6 +236,17 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     get running() {
       return fleet.flatMap((f) => f.cars.filter((c) => c.visible));
     },
-    drive, place, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
+    /* where the real ones are (live.js) */
+    steer(targets) {
+      real = targets;
+      if (!telling) pair(fleet, real);
+    },
+    /* The homepage's story has them (story/cast.js): each runs on from where it is as a made-up one, and goes back to being a real one,
+       on its own wheels, once the story gives them back */
+    scripted(on) {
+      telling = on;
+      pair(fleet, on ? [] : real);
+    },
+    drive, place, lead, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
   };
 }

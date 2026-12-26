@@ -686,7 +686,9 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
   contains it ("English Oak", "Holm Oak", …), so searching a type of tree returns every nearby
   tree of that kind, not only one searched by its exact full name. A multi-word query that no
   single field answers still matches when every word appears somewhere in the entry. Equal
-  matches are ordered by distance from the Nearby origin.
+  matches are ordered by distance from the Nearby origin, except that a tree with exactly the typed
+  number on its tag comes before any tree that only has it as another number (its record in the
+  register or its national tag), however near that one is.
 - **A name the map repeats is not allowed to fill the list.** A street arrives from
   OpenStreetMap as many separate ways, so a line feature (road, trail, water, railway) is listed
   once — the nearest piece of it. Points are capped rather than collapsed: the eight bus stops

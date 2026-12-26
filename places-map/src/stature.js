@@ -13,7 +13,8 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 }
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
 /* `life`: how much larger than the others one is from near that has less room than it needs with all of the forest or its town in view */
-export const landmark = (ppu, far, town, life = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town));
+/* `small`: how much of that size one keeps with its town in view (monuments.js) */
+export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
 /* with one town in view cows and trains are still large enough to be noticed, and from nearer they soon come down */
 export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
 /* The railway, down to its real width. With the forest in view it has only so much of the width that it is made with (`rails`, PAINTED) that it
@@ -48,8 +49,14 @@ export const giants = (ppu, far) => Math.pow(Math.max(1, ppu / far), -0.6);
 /* Houses and trees stand for their neighbours until there is room for each: this far apart at least, in map units.
    `px`: pixels of the scene to a map unit, `ppu` pixels of the page. A plain screen has no fewer of them than a sharp one has
    with a town or more in view */
+/* A town's file has its trees this far apart, and each is as tall as five houses. Between these many pixels to a map unit the rest of a wood
+   comes up among them (thicket.js), and a tree draws in to two and a half houses: a mature oak or beech beside one of two storeys */
+const FILED = 0.25;
+const REAL = 0.128;
+const DRAWING = [70, 300];
+const between = (ppu) => FILED * Math.pow(REAL / FILED, smooth(0, 1, Math.log(Math.max(ppu, 1) / DRAWING[0]) / Math.log(DRAWING[1] / DRAWING[0])));
 export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5, 1));
-export const treeGap = (px, ppu) => clamp(8.2 / px, 0.25, clamp(4.1 / ppu, 0.7, 1.25));
+export const treeGap = (px, ppu) => clamp(8.2 / px, between(ppu), clamp(4.1 / ppu, 0.7, 1.25));
 
 /* The trees of a row along a road stand closer together than others do from near, and are as much smaller, so that it is a row at
    every distance. Every second one of them is there from however far off, and by itself until there are 50 pixels or so to a map unit:
@@ -62,8 +69,9 @@ const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
 export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
-/* how large a tree is from far off and from near, for how far apart they are */
-export const treeSize = (apart) => Math.max(0.3, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
+/* how large a tree is from far off and from near, for how far apart they are. As near as can be it is `TREE` */
+export const treeSize = (apart) => Math.max(0.25, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
+export const TREE = treeSize(REAL);
 /* A recorded tree (`own`, its size by what is recorded of it, 1 the largest) from close to, where the app has a pin for each tree: every
    one is there, at a size that lets a street of them be seen as trees along a street. `c`, 0 to 1: how much of that is so */
 export const closeness = (ppu) => smooth(60, 140, ppu);

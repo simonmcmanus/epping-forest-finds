@@ -25,30 +25,36 @@ function dice(id) {
 }
 
 /* `x`: from the middle of the painting, in parts of its width. `y`, its foot, and `h`, its height, in parts of the building's.
-   None at a station, whose front lies along the rails, or at the town hall, which has its own garden painted with it */
+   Every painted building has them, which grow with it. A large one has 3 to 5, on both sides and behind, a small one 1 or 2 low
+   ones. A station has them only behind, as its front lies along the rails */
 export function bushesOf({ id, k }) {
   const painted = PAINTING[id];
-  if (!painted || k === 'station') return [];
+  if (!painted) return [];
   const [left, leftUp, right, rightUp, doorFrom, doorTo, shape] = painted;
   const roll = dice(id);
   const small = k === 'statue' || k === 'obelisk';
-  if (roll() < (small ? 0.4 : 0.24)) return [];
-  const bush = (side, kind, h, back = false) => {
+  /* `in`: how far inside the corner its middle is, in halves of its width; under nothing it is outside it */
+  const bush = (side, kind, h, inset, back = false) => {
     const half = (h * SHAPES[kind].wide) / shape / 2;
     const [corner, up] = side < 0 ? [left, leftUp] : [right, rightUp];
-    /* a little inside the corner, and further out where the door is near it. Behind, most of it shows beside the wall */
-    let x = corner - side * half * (back ? 0.1 : 0.45);
+    let x = corner - side * half * inset;
+    /* further out where the door is near the corner */
     if (!back && !small) x = side < 0 ? Math.min(x, doorFrom - 0.01 - half) : Math.max(x, doorTo + 0.01 + half);
     /* one that would have to stand well away from it is left out */
     if (x - 0.5 < -0.55 || x - 0.5 > 0.55) return null;
     return { kind, x: x - 0.5, y: Math.max(0, up - (back ? 0 : h * 0.3)), h, back, flip: roll() < 0.5 };
   };
   const side = roll() < 0.5 ? -1 : 1;
-  if (small) return [bush(side, ROUND, 0.07 + roll() * 0.02)].filter(Boolean);
-  const front = (s) => (roll() < 0.55 ? bush(s, CLUSTER, 0.115 + roll() * 0.035) : bush(s, ROUND, 0.125 + roll() * 0.045));
-  const out = [front(side)];
-  if (roll() < 0.5) out.push(front(-side));
-  if (roll() < 0.35) out.push(bush(roll() < 0.5 ? side : -side, WOOD, 0.18 + roll() * 0.02, true));
-  /* the one behind is drawn first */
-  return out.filter(Boolean).sort((a, b) => b.back - a.back);
+  if (small) return [bush(side, ROUND, 0.07 + roll() * 0.02, 0.45), roll() < 0.5 ? bush(-side, CLUSTER, 0.055 + roll() * 0.015, 0.45) : null].filter(Boolean);
+  const front = (s, inset = 0.45) => (roll() < 0.55 ? bush(s, CLUSTER, 0.11 + roll() * 0.04, inset) : bush(s, ROUND, 0.115 + roll() * 0.055, inset));
+  const behind = (s) => (roll() < 0.6 ? bush(s, WOOD, 0.17 + roll() * 0.03, 0.1, true) : bush(s, ROUND, 0.14 + roll() * 0.04, -0.2, true));
+  const out = [behind(side)];
+  if (roll() < 0.5) out.push(behind(-side));
+  if (k === 'station') out.push(behind(-side));
+  else {
+    out.push(front(side), front(-side));
+    if (roll() < 0.4) out.push(bush(roll() < 0.5 ? side : -side, ROUND, 0.07 + roll() * 0.025, -0.3));
+  }
+  /* those behind are drawn first */
+  return out.filter(Boolean).slice(0, 5).sort((a, b) => b.back - a.back);
 }

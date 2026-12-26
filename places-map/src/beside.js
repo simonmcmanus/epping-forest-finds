@@ -114,3 +114,11 @@ export function clear(all, [x, y], foot, half, slim, big) {
   }
   return [x, y];
 }
+/* What a building takes of the land as it stands now, in map units, for what is to stand behind it: the middle of its foot,
+   half its width, its height, and straight away from the line it lies along */
+export function footing(m) {
+  const size = m.size * Math.max(m.pop, 0);
+  return { at: m.q, half: (m.W * size) / 2, high: m.H * size, away: m.rails.near.find((l) => l.n === m.along)?.off ?? null };
+}
+/* how far a place is from a line, less than nothing on the other side of it from the building's real place */
+export const away = (line, x, y) => nearest(line, x, y).away;

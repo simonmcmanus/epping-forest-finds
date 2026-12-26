@@ -3,7 +3,8 @@
 
 /**
  * Rewrites the dataset sizes quoted on the marketing homepage (and in
- * spec-marketing.md, which quotes the same figures) from the real data.
+ * spec-marketing.md, which quotes the same figures) from the real data, and
+ * through scripts/build-home-story.js the scroll story's figures and files.
  *
  * scripts/count-datasets.js reads the numbers and test/home-counts.test.js
  * fails when the page has drifted from them. Between the two there was
@@ -29,8 +30,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { readCounts, formatCount, FEATURE_FILES, TREE_INDEX } = require("./count-datasets.js");
+const { readCounts, formatCount, FEATURE_FILES, TOWN_TREE_INDEX } = require("./count-datasets.js");
 const { buildInventory } = require("./report/map-inventory.js");
+const story = require("./build-home-story.js");
 
 const ROOT = path.join(__dirname, "..");
 const HOMEPAGE = path.join(ROOT, "index.html");
@@ -44,7 +46,7 @@ const MARKETING_SPEC = path.join(ROOT, "spec", "spec-marketing.md");
  * - `source`: the dataset path, which anchors the §4 source table row.
  */
 const FIGURES = {
-  trees: { prose: "notable trees", source: TREE_INDEX },
+  trees: { prose: "notable trees", source: TOWN_TREE_INDEX },
   paths: { prose: "paths and bridleways", source: FEATURE_FILES.paths },
   facilities: {
     prose: "car parks,\n> benches, toilets and gates",
@@ -60,42 +62,21 @@ function escapeRegExp(value) {
 
 function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
   let out = html;
-  out = out.replace(
-    /(class="inventory-total">(?:<img[^>]*>)?<strong>)[\d,]+(<\/strong>)/,
-    `$1${formatCount(inventory.total)}$2`
-  );
   for (const group of inventory.groups) {
-    const groupPattern = new RegExp(`(data-inventory-group="${group.key}"[\\s\\S]*?<h3>[\\s\\S]*?<strong>)[\\d,]+(</strong>)`);
-    out = out.replace(groupPattern, `$1${formatCount(group.count)}$2`);
     for (const subfilter of group.subfilters) {
-      const label = escapeRegExp(subfilter.label).replace(/&/, "&amp;");
-      out = out.replace(
-        new RegExp(`(<div data-inventory-key="${subfilter.key}")(?: hidden)?(?=>)`),
-        `$1${subfilter.count === 0 ? " hidden" : ""}`
-      );
-      out = out.replace(
-        new RegExp(`<div(?: data-inventory-key="[^"]*")?>(<dt>(?:<a href="[^"]*">)?(?:<img[^>]*>)?${label}(?:</a>)?</dt>)`),
-        `<div data-inventory-key="${subfilter.key}">$1`
-      );
-      out = out.replace(
-        new RegExp(`(<dt>(?:<a href="[^"]*">)?(?:<img[^>]*>)?${label}(?:</a>)?</dt><dd>)[\\d,]+(</dd>)`),
-        `$1${formatCount(subfilter.count)}$2`
-      );
+      // "Find your way" links to every category, and shows those that have something in them.
+      out = out.replace(new RegExp(`(<li data-nearby="${subfilter.key}")(?: hidden)?(?=>)`), `$1${subfilter.count === 0 ? " hidden" : ""}`);
     }
   }
-  out = out.replace(
-    /(data-inventory-always[\s\S]*?<strong>)[\d,]+(<\/strong>)/,
-    `$1${formatCount(inventory.alwaysShown.count)}$2`
-  );
-  out = out.replace(/[\d,]+(?=(?:<\/strong>)? notable trees)/g, formatCount(counts.trees));
-  out = out.replace(/\d[\d,]*(?= veteran trees)/g, formatCount(counts.veteranTrees));
+  // A figure marked data-fig is the story's own (scripts/build-home-story.js): the nature stop counts the water with the veteran trees.
+  out = out.replace(/(?<!data-fig="[\w-]+">[\d,]*)\d[\d,]*(?=(?:<\/strong>)? veteran trees)/g, formatCount(counts.veteranTrees));
   return out;
 }
 
 function updateMarketingSpec(markdown, counts) {
   let out = markdown;
-  // Tag numbers, ages and the register belong to the veteran trees alone, so their count is quoted beside the headline.
-  out = out.replace(/\d[\d,]*(?=\s+(?:>\s+)?veteran trees (?:by|make up))/g, formatCount(counts.veteranTrees));
+  // Every number of veteran trees there is the size of the register, which alone has the tag numbers and ages.
+  out = out.replace(/\d[\d,]*(?=\s+(?:>\s+)?veteran trees)/g, formatCount(counts.veteranTrees));
   for (const [name, figure] of Object.entries(FIGURES)) {
     const wanted = formatCount(counts[name]);
     out = out.replace(
@@ -127,6 +108,8 @@ function sync({ check = false, root = ROOT } = {}) {
     stale.push(path.relative(root, file.path));
     if (!check) fs.writeFileSync(file.path, after);
   }
+  // The scroll story's figures and data files. A stand-in root, as a test's, has no story to build.
+  if (root === ROOT) stale.push(...story.sync({ check }).stale.filter((file) => !stale.includes(file)));
   return { counts, stale };
 }
 

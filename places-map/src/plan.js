@@ -21,7 +21,7 @@ export function homesOf(h, byte) {
   }
 }
 /* how large a recorded tree is, by the two bits for that */
-const SIZES = [1, 0.85, 0.72, 0.6];
+const SIZES = [1, 0.8, 0.62, 0.48];
 export function treesOf(w, [is, gap]) {
   w.gap = new Float32Array(w.n);
   w.kind = new Uint8Array(w.n);

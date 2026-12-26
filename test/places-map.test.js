@@ -1629,18 +1629,20 @@ test("what a tap on a town and on its trees asks for is worked out ahead, a litt
 });
 
 /* ---------- the bushes at the foot of the painted buildings (places-map/src/bushes.js) ---------- */
-test("some painted buildings stand in bushes, always the same ones, low and clear of the door", async () => {
+test("every painted building stands in bushes, no two alike, always the same, low and clear of the door", async () => {
   const { engine } = require("../scripts/build-places-map.js");
   const [{ bushesOf }, { MARKS }] = await Promise.all([engine("bushes.js"), engine("monuments.js")]);
   const painted = require("../places-map/data/bushes.json");
-  const all = MARKS.map((m) => ({ m, list: bushesOf(m) }));
-  assert.deepEqual(all.map(({ list }) => list), MARKS.map((m) => bushesOf(m)), "a building has other bushes the next time");
-  const buildings = all.filter(({ m }) => !["station", "statue", "obelisk"].includes(m.k) && m.id !== "walthamstow-town-hall");
-  const grown = buildings.filter(({ list }) => list.length);
-  assert.ok(grown.length >= buildings.length / 2 && grown.length < buildings.length, `${grown.length} of ${buildings.length} have bushes`);
-  assert.ok(new Set(grown.map(({ list }) => list.map((b) => `${b.kind}${Math.sign(b.x)}`).join())).size > 4, "they are all alike");
+  const all = MARKS.filter((m) => painted[m.id]).map((m) => ({ m, list: bushesOf(m) }));
+  assert.deepEqual(all.map(({ list }) => list), all.map(({ m }) => bushesOf(m)), "a building has other bushes the next time");
   for (const { m, list } of all) {
-    if (m.k === "station") assert.equal(list.length, 0, "bushes on the platform side");
+    const small = ["statue", "obelisk"].includes(m.k);
+    assert.ok(list.length >= (small || m.k === "station" ? 1 : 3) && list.length <= (small ? 2 : 5), `${m.id}: ${list.length} bushes`);
+    if (!small && m.k !== "station") assert.ok(list.some((b) => b.x < 0) && list.some((b) => b.x > 0) && list.some((b) => b.back), `${m.id}: not on both sides and behind`);
+  }
+  assert.equal(new Set(all.map(({ list }) => JSON.stringify(list))).size, all.length, "two look alike");
+  for (const { m, list } of all) {
+    if (m.k === "station") assert.ok(list.every((b) => b.back), "bushes on the platform side");
     if (["statue", "obelisk"].includes(m.k)) assert.ok(list.length <= 1 && list.every((b) => b.h <= 0.1), m.id);
     for (const b of list) {
       const [, , , , doorFrom, doorTo, shape] = painted[m.id];
@@ -1653,4 +1655,69 @@ test("some painted buildings stand in bushes, always the same ones, low and clea
       if (b.kind === 2) assert.ok(b.back, `${m.id}: the tall bush stands behind`);
     }
   }
+});
+
+test("Loughton station is small beside the trains on its raised town, and at its full size among the others on the whole forest", async () => {
+  const [{ landmark }, { MARKS }, { footing }] = await Promise.all([engine("stature.js"), engine("monuments.js"), engine("beside.js")]);
+  const station = MARKS.find((mark) => mark.id === "station-loughton");
+  const [far, town] = [8, 30];
+  const tall = (ppu, mark) => landmark(ppu, far, town, 1, mark.small) / landmark(ppu, far, town);
+  assert.equal(tall(far, station), 1, "on the whole forest");
+  for (const ppu of [town, town * 2, town * 4]) assert.ok(Math.abs(tall(ppu, station) - 0.6) < 0.001, `at ${ppu}: ${tall(ppu, station)}`);
+  // No other building is made smaller.
+  for (const mark of MARKS) if (mark !== station) assert.equal(tall(town, mark), 1, mark.id);
+  // What stands behind it is told where its foot is, how large it is and which side is away from the line.
+  const rails = { near: [{ n: "main", off: [1, 0] }] };
+  assert.deepEqual(footing({ q: [2, 3], W: 4, H: 2, size: 0.5, pop: 1, along: "main", rails }), { at: [2, 3], half: 1, high: 1, away: [1, 0] });
+});
+
+/* ---------- tilting the phone, a trial (js/places-map-sway.js) ---------- */
+const sway = () => {
+  const context = { Math };
+  require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "places-map-sway.js"), "utf8") + "\n;this.api = { placesMapSwayer, placesMapSwayAxes };", context);
+  return context.api;
+};
+const held = (swayer, seconds, how = "on") => {
+  let out;
+  for (let i = 0; i < seconds * 60; i += 1) out = swayer.step(1 / 60, how);
+  return Array.from(out);
+};
+
+test("a tilt turns the picture smoothly, never past 10 and 7 degrees, and the way the phone is held becomes the middle", () => {
+  const swayer = sway().placesMapSwayer();
+  swayer.read([0, 45]);
+  assert.deepEqual(held(swayer, 1), [0, 0, false]);
+  swayer.read([8, 45]);
+  const first = swayer.step(1 / 60, "on")[0];
+  assert.ok(first > 0 && first < 0.5, `it starts gently: ${first}`);
+  const turned = held(swayer, 0.7)[0];
+  assert.ok(turned > 2 && turned < 4, `${turned}`);
+  assert.deepEqual(held(swayer, 20), [0, 0, false], "held like that, it is the middle");
+  swayer.read([-32, 85]);
+  let [most, lean] = [0, 0];
+  for (let i = 0; i < 90; i += 1) {
+    const [a, b] = swayer.step(1 / 60, "on");
+    [most, lean] = [Math.min(most, a), Math.max(lean, b)];
+  }
+  assert.ok(most >= -10 && most < -7 && lean <= 7 && lean > 5, `${most}, ${lean}`);
+});
+
+test("a tilt smaller than the sensor's noise does nothing, a finger holds the picture, and a move takes it back to 0", () => {
+  const swayer = sway().placesMapSwayer();
+  swayer.read([0, 45]);
+  held(swayer, 1);
+  assert.equal(swayer.read([0.3, 45.3]), false);
+  assert.deepEqual(held(swayer, 1), [0, 0, false]);
+  swayer.read([15, 45]);
+  const [turned] = held(swayer, 0.5);
+  swayer.read([-15, 45]);
+  assert.deepEqual(held(swayer, 1, "hold"), [turned, 0, false]);
+  assert.ok(Math.abs(held(swayer, 0.05)[0] - turned) < 0.2, "no jump as the finger lifts");
+  assert.deepEqual(held(swayer, 0.6, "off"), [0, 0, false]);
+});
+
+test("a tilt is taken as the screen is looked at, whichever way up it is", () => {
+  const { placesMapSwayAxes } = sway();
+  const at = (angle) => Array.from(placesMapSwayAxes(30, 10, angle));
+  assert.deepEqual([at(0), at(90), at(180), at(-90)], [[10, 30], [30, -10], [-10, -30], [-30, 10]]);
 });

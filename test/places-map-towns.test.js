@@ -20,10 +20,10 @@ const toLine = ([x, y], p) => Math.min(...p.slice(1).map((b, k) => {
 }));
 
 test("every town has its file, small enough to fetch as the town is opened", () => {
-  /* as sent, and as unpacked: a London town has some seventeen thousand recorded trees */
+  /* as sent, and as unpacked: a London town has some forty thousand trees */
   for (const slug of slugs) {
-    const [sent, raw] = [require("node:zlib").gzipSync(served(slug)).length, served(slug).length];
-    assert.ok(sent < 260 * 1024 && raw < 320 * 1024, `${slug} is ${Math.round(raw / 1024)} KB, ${Math.round(sent / 1024)} KB as sent`);
+    const [sent, raw] = [require("node:zlib").brotliCompressSync(served(slug)).length, served(slug).length];
+    assert.ok(sent < 292 * 1024 && raw < 450 * 1024, `${slug} is ${Math.round(raw / 1024)} KB, ${Math.round(sent / 1024)} KB as sent`);
   }
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/towns")).sort(), slugs.map((slug) => `${slug}.bin`).sort());
 });
@@ -37,7 +37,16 @@ test("what is packed comes back out as it was", async () => {
   const made = await town("loughton", await sources());
   const back = await read(pack(made));
   assert.equal(back.homes.n, made.homes.length);
-  assert.equal(back.trees.n, made.trees.length);
+  assert.equal(back.trees.n, made.trees.length + made.close.length);
+  assert.equal(back.trees.near, made.trees.length, "those from close to only come after the others");
+  /* the close ones come back square by square: each is where one was made, as it was made, to a metre or two */
+  const spot = (x, y) => `${Math.round(x * 20)},${Math.round(y * 20)}`;
+  const at = new Map();
+  for (let i = back.trees.near; i < back.trees.n; i++) (at.get(spot(back.trees.x[i], back.trees.y[i])) || at.set(spot(back.trees.x[i], back.trees.y[i]), []).get(spot(back.trees.x[i], back.trees.y[i]))).push(i);
+  for (const q of made.close.filter((_, n) => n % 97 === 0)) {
+    const found = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => at.get(spot(q.x + a / 20, q.y + b / 20)) || []));
+    assert.ok(found.some((i) => Math.hypot(back.trees.x[i] - q.x, back.trees.y[i] - q.y) < 0.012 && back.trees.kind[i] === q.kind), "a tree from close to is where and what it was");
+  }
   for (const i of [0, 700, made.homes.length - 1]) {
     const [was, turned] = [made.homes[i], (v) => Math.abs(Math.sin(v))];
     assert.ok(Math.hypot(back.homes.x[i] - was.x, back.homes.y[i] - was.y) < 0.002, "within 20 cm of its place");
@@ -200,7 +209,7 @@ test("houses, trees and streets draw in evenly from the whole forest down to the
   const { houseGap, treeGap, treeSize, least, wide } = await import("../places-map/src/stature.js");
   for (const dpr of [1, 2]) {
     let was = null;
-    for (let ppu = 2.5; ppu < 230; ppu *= 1.01) {
+    for (let ppu = 2.5; ppu < 1500; ppu *= 1.01) {
       const now = [least(houseGap(ppu * dpr, ppu))[0], treeSize(treeGap(ppu * dpr, ppu)), ...[1, 2, 3, 4].map((kind) => wide(kind, ppu))];
       if (was) now.forEach((v, i) => assert.ok(v <= was[i] * 1.0001 && v > was[i] * 0.97, `number ${i} at ${ppu.toFixed(1)}: ${was[i]} to ${v}`));
       was = now;
@@ -276,6 +285,47 @@ test("a footpath is painted as sand and a stream as water", async () => {
   const [path, stream] = [last(2), last(3)].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
   assert.ok(path[0] > path[2] + 40, `the footpath is warm: ${path}`);
   assert.ok(stream[2] > stream[0] + 40, `the stream is blue: ${stream}`);
+});
+
+// What a painting of the ground draws, line by line: its colour, how wide it is in map units and the points it goes through.
+async function painted(area, scale, ppu) {
+  const { engine } = require("../scripts/build-places-map.js");
+  const { ground } = await engine("ground.js");
+  const lines = [];
+  let points = [];
+  const pen = { beginPath: () => { points = []; }, moveTo: (...p) => points.push(p), lineTo: (...p) => points.push(p), stroke: () => lines.push({ colour: pen.strokeStyle, wide: pen.lineWidth, points }), createLinearGradient: () => ({ addColorStop() {} }) };
+  const canvas = () => ({ getContext: () => new Proxy(pen, { get: (own, key) => own[key] ?? (() => {}), set: (own, key, value) => { own[key] = value; return true; } }) });
+  globalThis.document = { createElement: canvas };
+  try {
+    await ground({ towns: [], rivers: [], routes: [], forest: [] }, { area, scale, ppu, brush: { forest: [], strewn: [] }, turn: async () => {}, deepest: 1e9 }, () => {});
+  } finally {
+    delete globalThis.document;
+  }
+  return lines;
+}
+const WATER = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8"));
+const PALE = "#dbe3bd";
+
+test("a pond's pale shore is a few pixels wide from close to with no corners in it, and from far off it is as the land is painted", async () => {
+  for (const pond of [WATER.find((v) => v.r < 0.4), WATER.reduce((a, b) => (b.r > a.r ? b : a))]) {
+    const [x, y] = pond.o[0];
+    const rim = (lines, close) => lines.find((line) => line.colour === PALE && line.points.some(([a, b]) => Math.hypot(a - x, b - y) < (close ? 0.3 : 1e-9)));
+    const far = rim(await painted([-64, -89, 68, 94], 20, 8.5));
+    assert.ok(Math.abs(far.wide - (0.14 + 0.3 * Math.min(1, pond.r / 1.3))) < 1e-9, `from far off ${far.wide}`);
+    assert.deepEqual(far.points, pond.o, "its outline is the map's own there");
+    for (const ppu of [300, 1000]) {
+      const near = rim(await painted([x - 1, y - 1, x + 1, y + 1], ppu * 1.4, ppu), true);
+      /* half of it lies under the water */
+      assert.ok((near.wide * ppu) / 2 > 2 && (near.wide * ppu) / 2 < 8, `${(near.wide * ppu) / 2} pixels at ${ppu}`);
+      const turns = near.points.map((b, i, all) => {
+        const [a, c] = [all.at(i - 1), all[(i + 1) % all.length]];
+        const by = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
+        return Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+      });
+      const gentle = turns.filter((by) => by < 0.45).length / turns.length;
+      assert.ok(gentle > 0.9 && near.points.length > pond.o.length * 6, `only ${Math.round(gentle * 100)}% of its turns are gentle`);
+    }
+  }
 });
 
 // ---- the rows of trees that people know ----
@@ -513,6 +563,24 @@ test("every recorded tree on a town's land has a drawn one where it is recorded,
   }
 });
 
+/* the map of trees outside woods (places-map/data/crowns.bin.gz), from lidar: most of the trees of a town's streets and gardens */
+test("every tree that the map of trees shows on a town's land has a drawn one where it stands, from close to", async (t) => {
+  const { layout } = require("../scripts/build-places-map.js");
+  const all = require("../scripts/build-places-crowns.js").crowns();
+  for (const town of (await layout()).towns) {
+    const land = Array.from({ length: town.poly.length / 2 }, (_, k) => [town.poly[k * 2], town.poly[k * 2 + 1]]);
+    const on = all.filter((q) => inRing(q, land));
+    assert.ok(on.length > 500, `${town.slug}: ${on.length} trees of the map`);
+    const near = nearTrees(await read(served(town.slug)));
+    const off = on.map((q) => near(q).d).sort((a, b) => a - b);
+    const within = (metres) => off.filter((d) => d * 111.2 < metres).length / off.length;
+    const said = `${town.slug}: ${(within(5) * 100).toFixed(1)}% of the map's ${on.length} trees have a drawn one within 5 m, ${(within(9) * 100).toFixed(1)}% within 9 m`;
+    t.diagnostic(said);
+    /* one that is recorded within 8 m of where the map has it is drawn where it is recorded; a few stand in a road, a house or water and are left out */
+    assert.ok(within(5) > 0.87 && within(9) > 0.9, said);
+  }
+});
+
 test("a recorded tree is painted as the kind it is, or the one that looks most like it", async () => {
   const { KINDS } = await import("../places-map/src/constants.js");
   const plan = await read(served("walthamstow"));
@@ -528,7 +596,7 @@ test("a recorded tree is painted as the kind it is, or the one that looks most l
 
 test("no recorded tree stands in a street or inside a house as they are drawn from close to", async () => {
   const half = [0.135, 0.067, 0.057, 0.05, 0.037, 0.02];
-  for (const slug of ["walthamstow", "chingford"]) {
+  for (const slug of slugs) {
     const { trees: w, ways, homes: h } = await read(served(slug));
     const roads = ways.filter((v) => v.kind < 6);
     const houses = new Map();
@@ -549,7 +617,8 @@ test("no recorded tree stands in a street or inside a house as they are drawn fr
 // ---- the trees that the district protects (scripts/fetch-protected-trees.js) ----
 const ESSEX = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "waltham-abbey", "high-beach"];
 // a little under what each town has of the trees that only an order knows of
-const ADDED = { loughton: 190, epping: 190, "buckhurst-hill": 35, "theydon-bois": 100, "waltham-abbey": 85, "high-beach": 400 };
+const CROWNED = { loughton: 115, epping: 145, "buckhurst-hill": 28, "theydon-bois": 75, "waltham-abbey": 85, "high-beach": 350 };
+const ADDED = { loughton: 75, epping: 45, "buckhurst-hill": 6, "theydon-bois": 18, "waltham-abbey": 28, "high-beach": 125 };
 
 test("a preservation order says what a tree is only when it names one kind, and nothing else of it is kept", () => {
   const { readSpecies, snapshot } = require("../scripts/fetch-protected-trees.js");
@@ -604,12 +673,19 @@ test("a protected tree names the tree already there, or stands by itself, and is
     trees: [[...at([0, 0]), "Quercus"], [...at([100, 0]), "Pinus"], [...at([300, 0]), "Tilia"], [...at([300, 0]), "Tilia"]],
     groups: [["Carpinus betulus", flat]],
   });
+  assert.deepEqual([near.by, grouped.by, added[0].by], ["single", "group", "single"]);
   assert.equal(near.latin, "Quercus", "the one 5 m off is that tree");
   assert.equal(far.latin, "");
   assert.equal(grouped.latin, "Carpinus betulus", "inside a group of one kind");
   assert.equal(outside.latin, "");
   assert.deepEqual(added.map((t) => t.latin), ["Tilia"], "one lime, and no second pine where one is recorded");
   assert.ok(Math.hypot(added[0].p[0] - spot(300, 0)[0], added[0].p[1] - spot(300, 0)[1]) < METRE);
+
+  /* a crown of the map of trees is a tree of which only the position is known too */
+  const crown = (x, y) => ({ p: spot(x, y), tall: 9, wide: 6 });
+  const under = crown(3, 0), within = crown(415, 5), another = crown(30, 0);
+  assert.deepEqual(protect([under, within, another], [], { trees: [[...at([0, 0]), "Quercus"]], groups: [["Carpinus betulus", flat]] }), [], "the crown 3 m off is the oak: no second tree");
+  assert.deepEqual([under.latin, within.latin, another.latin], ["Quercus", "Carpinus betulus", undefined]);
 });
 
 test("the trees that the district protects stand in the Essex towns as what they are", async () => {
@@ -619,22 +695,25 @@ test("the trees that the district protects stand in the Essex towns as what they
   assert.ok(orders.trees.length > 500, `${orders.trees.length} single trees`);
   const at = ([lon, lat]) => xy(lon / 1e5, lat / 1e5);
   const spots = new Map(orders.trees.map(([lon, lat, latin]) => [`${at([lon, lat])}`, latin]));
-  // the trees of which OpenStreetMap says no kind, and have one in the towns all the same
+  // the trees of which only the position is known, OpenStreetMap's and the map's crowns, and have a kind in the towns all the same
   const unnamed = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/osm-trees.json"), "utf8")).filter((t) => !t[2]).map((t) => `${at(t)}`));
   const named = new Map(from.trees.filter((t) => t.latin && unnamed.has(`${t.p}`)).map((t) => [`${t.p}`, t.latin]));
+  const crowns = new Map(from.lidar.filter((c) => c.latin).map((c) => [`${c.p}`, c.latin]));
   let taken = 0;
   for (const slug of ESSEX) {
     const made = await town(slug, from);
-    let added = 0;
-    for (const q of made.trees) {
+    let added = 0, crowned = 0;
+    for (const q of [...made.trees, ...made.close]) {
       if (!q.at) continue;
-      const own = spots.get(`${q.at}`), latin = own || named.get(`${q.at}`);
+      const own = spots.get(`${q.at}`), crown = crowns.get(`${q.at}`), latin = own || crown || named.get(`${q.at}`);
       if (!latin) continue;
       if (own) added++;
+      else if (crown) crowned++;
       else taken++;
       if (kindOf(latin) !== null) assert.equal(q.kind, kindOf(latin), `${slug}: ${latin} at ${q.at} is drawn as ${TREES[q.kind]}`);
     }
     assert.ok(added >= ADDED[slug], `${slug}: ${added} trees stand where only an order has one, at least ${ADDED[slug]} expected`);
+    assert.ok(crowned >= CROWNED[slug], `${slug}: ${crowned} crowns are drawn as what an order says, at least ${CROWNED[slug]} expected`);
   }
-  assert.ok(taken >= 3, `${taken} trees that had no kind are drawn as what an order says, at least 3 expected`);
+  assert.ok(taken >= 2, `${taken} trees of OpenStreetMap that had no kind are drawn as what an order says, at least 2 expected`);
 });

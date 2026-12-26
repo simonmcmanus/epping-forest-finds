@@ -10,6 +10,9 @@ import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
 import { toLondon } from './ends.js';
 import { HALF, HIGH, WIDTHS } from './london.js';
 
+/* how far London keeps from the land, in pixels: the land is looked at in squares of 4, so it is between this and 8 more */
+const CLEAR = 10;
+
 const LIGHT = {
   pill: '#fffefa',
   edge: 'rgba(47,107,57,.55)',
@@ -34,11 +37,13 @@ const DARK = {
 
 /* how many more orders to try where every name has to have a place */
 const ORDERS = 8;
+/* what it costs to leave one out */
+const OUT = 1e7;
 
 export const font = (size, weight = 700) => `${weight} ${size}px "Roboto Slab",Georgia,serif`;
 export const inside = (x, y, b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
 
-export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed }) {
+export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, view, off, size, free, taken, perch, sees, phone, always, calm, dark, heightOf, trainNear, pointed, few, called = () => 1 }) {
   const hit = (a, b, p = 3) => a[0] < b[0] + b[2] + p && a[0] + a[2] + p > b[0] && a[1] < b[1] + b[3] + p && a[1] + a[3] + p > b[1];
   const spot = (t, c) => {
     const p = t.station ? t.station.p : t.c;
@@ -147,7 +152,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   }
   /* London's foot on the ground and how wide it is, or nothing where there is no room for it */
   let stands = null;
-  const end = toLondon(W);
+  const [end, back] = toLondon(W) || [];
   /* London takes its place beside the land first, and the names go round it. Where one of them then has none, or two pointers cross, it is
      tried smaller, and in the end left out */
   function* beside(w, h, area, bird) {
@@ -207,20 +212,20 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    /* as near under the end of its line as it is clear of the land, and not up beside the forest */
+    /* straight on from where the line leaves the land, the way it goes as seen: the first place that way that is just clear of the land */
     let seat = null;
     if (width) {
       const e = pr(end[0], 0, end[1], probe);
+      const q = pr(back[0], 0, back[1], probe);
+      const long = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
       const [bw, bh] = [2 * HALF * width, HIGH * width];
-      let near = 2.6 * width;
-      for (let y = Math.max(area.y + bh, e[1]); y <= Math.min(area.y + area.h, e[1] + bh + width); y += 4)
-        for (let x = area.x + bw / 2; x <= area.x + area.w - bw / 2; x += 4) {
-          const far = Math.hypot(x - e[0], y - bh / 2 - e[1] - width * 0.4);
-          const b = [x - bw / 2, y - bh, bw, bh];
-          if (far >= near || bare([b[0] - 6, b[1] - 6, bw + 12, bh + 12]) || (bird && hit(b, [bird.x, bird.y, bird.w, bird.h], 4))) continue;
-          near = far;
-          seat = { x, y, width, box: b };
-        }
+      for (let by = 0; by < h && !seat; by += 2) {
+        const at = [e[0] + ((e[0] - q[0]) / long) * by, e[1] + ((e[1] - q[1]) / long) * by];
+        const b = [at[0] - bw / 2, at[1] - bh / 2, bw, bh];
+        if (bare([b[0] - CLEAR, b[1] - CLEAR, bw + CLEAR * 2, bh + CLEAR * 2])) continue;
+        if (b[0] < area.x || b[0] + bw > area.x + area.w || b[1] < area.y || b[1] + bh > area.y + area.h || (bird && hit(b, [bird.x, bird.y, bird.w, bird.h], 4))) break;
+        seat = { x: at[0], y: at[1] + bh / 2, width, box: b };
+      }
       if (!seat) return {};
     }
     const fixed = [...(bird ? [[bird.x, bird.y, bird.w, bird.h]] : []), ...(seat ? [seat.box] : [])];
@@ -267,6 +272,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       ...(every ? Array.from({ length: ORDERS }, (_, n) => (i) => rnd(n + 3, i.t.i * 7 + 1)) : []),
     ];
     const reach = (d) => (every ? d + (d * d) / 70 : d);
+    /* the most a place may cost where a name with none better is left out: a pointer as long as this share of how far the towns are apart */
+    const most = few && reach(few * (Math.max(...all.map((i) => i.at[1])) - Math.min(...all.map((i) => i.at[1])))) + 60;
     const step = phone() ? 6 : 12;
     /* every place each name could have by itself, the best first */
     for (const it of all) {
@@ -287,6 +294,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       it.could.sort((a, b) => a.cost - b.cost);
       yield;
     }
+    /* what no place may cost */
+    const dear = every ? most || 1e6 : Infinity;
     /* the best place for one of them, with these already in theirs */
     const pickFor = (it, done) => {
       let pick = null;
@@ -298,11 +307,11 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
         for (const o of done) {
           if (crosses(c.e, it.at, o.e, o.at)) cost += every ? 3000 : 400;
           if (cuts(c.e, it.at, o.box, 0) || cuts(o.e, o.at, c.box, 0)) cost += every ? 1e6 : 600;
-          if (cost >= (pick ? pick.cost : every ? 1e6 : Infinity)) break;
+          if (cost >= (pick ? pick.cost : dear)) break;
         }
-        if (cost >= (pick ? pick.cost : every ? 1e6 : Infinity)) continue;
+        if (cost >= (pick ? pick.cost : dear)) continue;
         if (c.over === undefined) cost += c.over = along(c.e, it.at) + past(c.e, it.at);
-        if (!pick || cost < pick.cost) pick = { box: c.box, e: c.e, cost, own: c.cost + c.over };
+        if (cost < (pick ? pick.cost : dear)) pick = { box: c.box, e: c.e, cost, own: c.cost + c.over };
       }
       return pick;
     };
@@ -314,9 +323,9 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       }
       return done;
     };
-    /* what a whole set costs. One left out is worse than anything */
+    /* What a whole set costs. One left out is worse than anything, unless only those with a good one are wanted (`few`) */
     const worth = (done) => {
-      let total = (all.length - done.length) * 1e7;
+      let total = (all.length - done.length) * (most || OUT);
       for (const a of done) {
         total += a.own ?? 1e7;
         for (const b of done) if (b !== a && crosses(a.e, a.at, b.e, b.at)) total += every ? 1500 : 200;
@@ -408,7 +417,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   const GAP = 5;
   /* how far apart two have to be, up or down: over 0 when they touch */
   const press = (a, x, y, w, h) => (Math.abs(a.x + a.w / 2 - x - w / 2) < (a.w + w) / 2 + GAP ? (a.h + h) / 2 + GAP - Math.abs(a.y + a.h / 2 - y - h / 2) : 0);
-  function where(framed, loose) {
+  function where(framed, loose, tilted) {
     const { h } = size();
     const area = free();
     const px = h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
@@ -433,7 +442,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       const r = q.t.reach * px;
       q.on = sees(q.t);
       q.near = Math.hypot(c[0] - mx, c[1] - my) - r * 0.5;
-      if (framed ? q.left || moved || Math.abs(q.x - x) + Math.abs(q.y - y) > 4 : view.dist > to.dist * 1.5) q.on = false;
+      if (framed ? q.left || moved || (!tilted && Math.abs(q.x - x) + Math.abs(q.y - y) > 4) : (few && q.left) || view.dist > to.dist * 1.5) q.on = false;
     }
     if (loose) return;
     /* two that meet at the edge of the screen make room for each other, and one that still has none goes */
@@ -595,7 +604,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     const half = (q.w * q.big) / 2 + 4;
     const mx = q.big > 1 ? clamp(q.x + q.w / 2, half, w - half) : q.x + q.w / 2;
     const my = q.y + q.h / 2;
-    const [wide, high] = [(q.w + EDGE * 2) * q.big, (q.h + EDGE * 2) * q.big];
+    const out = q.big * called(t);
+    const [wide, high] = [(q.w + EDGE * 2) * out, (q.h + EDGE * 2) * out];
     const there = smooth(0.35, 0.9, q.top) * going(q);
     for (const green of [false, true]) {
       g.globalAlpha = there * (green ? q.hot : q.hot < 1);
@@ -658,7 +668,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   /* `labels` is how much of them there is, from 0 in a town by itself to 1 over the whole forest. `framed`: that is what
      is being shown, so when it is still every name is given the best place there is. `loose`: on the way into a town or back,
      when they come and go where they are on the ground, whatever the edges of the screen */
-  function draw(now, { dpr, labels, moving, framed, loose, far = 0, grown = null }) {
+  function draw(now, { dpr, labels, moving, framed, loose, far = 0, grown = null, tilted = '' }) {
     frames = clamp(((now - before) * 60) / 1000, 0.25, 6);
     before = now;
     const { w, h } = size();
@@ -669,7 +679,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     /* the town that is pointed at, how high it stands by now and whether a train is where its station's dot goes */
     const town = pointed();
     const under = town ? `${town},${heightOf(W.towns.find((t) => t.slug === town))},${W.stations.reduce((n, s) => n + wanted(s), 0)}` : '';
-    const key = `${under},${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y},${far},${far && grown},${!!london?.box}`;
+    const key = `${under},${labels},${ready},${on},${dpr},${w},${h},${dark()},${view.x},${view.z},${view.dist},${view.yaw},${view.pitch},${view.free},${off.x},${off.y},${leaves.length},${held?.x},${held?.w},${bird?.x},${bird?.y},${far},${far && grown},${!!london?.box},${tilted}`;
     const waiting = labels > 0 && framed && (!!on || always()) && !moving && !ready;
     const rocking = !!london?.lively(now);
     if (key === drawn && !lively && !rocking && !leaves.length) {
@@ -699,20 +709,21 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       q.base = q.next;
       q.next = null;
     }
-    where(framed, loose);
+    where(framed, loose, tilted);
     for (const q of tags) {
-      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) ? 1 : 0;
+      const want = q.on && q.base && !q.next && (always() || on === q.t.slug) && called(q.t) ? 1 : 0;
       q.shown = calm() ? want : lerp(q.shown, want, part(want ? 0.3 : 0.14));
       if (Math.abs(q.shown - want) < 0.01) q.shown = want;
       /* a pointed one has grown to its size; where all of them stay, another has shrunk and turned back */
       const changing = want && on === q.t.slug ? q.big !== HOT : q.shown && (q.big !== 1 || q.hot) && always();
       if (q.shown !== want || q.next || changing) lively ||= !calm() || !!q.next;
+      if (called(q.t) !== 1) lively = true;
       q.a = q.shown * labels;
       q.top = always() || q.shown <= 0.02 ? q.a : Math.max(q.top, q.a);
       /* the next time it grows out of its place again */
       if (q.shown <= 0.02) Object.assign(q, { hot: 0, big: always() ? 1 : 0.8 });
     }
-    for (const q of tags) if (q.shown > 0.02) pointer(q, P);
+    for (const q of tags) if (q.shown > 0.02 && called(q.t) > 0.8) pointer(q, P);
     g.globalAlpha = labels;
     for (const q of tags) if (q.shown > 0.02) label(q, dpr);
     g.globalAlpha = 1;

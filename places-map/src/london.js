@@ -34,7 +34,7 @@ const LAYERS = [
 export const HALF = 0.55;
 export const HIGH = 0.92;
 /* how wide it is, in pixels of the page, on a phone and on a wider screen: the first that has room, and none where the last has none */
-export const WIDTHS = { phone: [104, 90, 76, 64], wide: [160, 136, 112, 90] };
+export const WIDTHS = { phone: [104, 90, 76, 64], wide: [160, 136, 112, 90, 76] };
 /* in the opening each comes up this long after the one behind it, and the first at this, in seconds of the opening */
 const FIRST = 0.8;
 const APART = 0.07;

@@ -64,19 +64,20 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
-  test("on first visit the banner leaves the hero's Open the map button visible and says the map asks separately", async ({ page }) => {
+  test("on first visit the banner leaves the opening's headline and the header's Ledger link visible, and says the map asks separately", async ({ page }) => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");
     await expect(banner).toBeVisible();
     await expect(banner).toContainText("If you accept, the map will still ask you separately.");
-    const cta = page.locator(".hero").getByRole("link", { name: "Open the map" });
+    const seen = [page.locator(".hero-stop h1"), page.locator(".site-head").getByRole("link", { name: "The Ledger" })];
     for (const size of [null, { width: 390, height: 664 }]) {
       if (size) await page.setViewportSize(size);
       await expect(banner).toBeVisible();
-      const [ctaBox, bannerBox] = await Promise.all([cta.boundingBox(), banner.boundingBox()]);
-      expect(ctaBox.y).toBeGreaterThanOrEqual(0);
-      expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(bannerBox.y);
-      // The note below it may sit under the banner and scrolls into view. Only the button must stay clear.
+      for (const part of seen) {
+        const [box, bannerBox] = await Promise.all([part.boundingBox(), banner.boundingBox()]);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(bannerBox.y);
+      }
     }
   });
 
@@ -84,7 +85,7 @@ test.describe("Cookie consent banner", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.locator("#cookieConsentBanner")).toBeVisible();
-    await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    await expect.poll(() => page.locator(".story-still img").evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     await expect(page).toHaveScreenshot("homepage-hero-first-visit-cookie-banner.png");
   });
 

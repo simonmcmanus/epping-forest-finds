@@ -61,7 +61,7 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
 });
 
 test("the consent wording is recorded so it survives later copy changes", () => {
-  assert.match(subscribe.CONSENT_WORDING, /you agree to receive emails .*news about the app, and weekly Epping Forest Ledger updates\./);
+  assert.match(subscribe.CONSENT_WORDING, /join the Epping Forest Finds beta waiting list .*news about the app, and the weekly Epping Forest Ledger\./);
   assert.doesNotMatch(subscribe.CONSENT_WORDING, /waitlist|launch news|early tester|when they launch/i);
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
   assert.ok(html.includes(`<p class="signup-intro" id="signupConsent">${subscribe.CONSENT_WORDING}</p>`));
@@ -74,7 +74,7 @@ test("the endpoint still requires affirmative consent from the signup action", a
       body: JSON.stringify({ email: "walker@example.com", consent })
     });
     assert.strictEqual(result.statusCode, 400);
-    assert.strictEqual(JSON.parse(result.body).error, "Please use the ‘Sign up for updates’ button to sign up.");
+    assert.strictEqual(JSON.parse(result.body).error, "Please use the ‘Join the waiting list’ button to sign up.");
   }
 });
 
@@ -339,7 +339,7 @@ test("Sign-up without JavaScript adds the address and answers with a readable co
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "" });
-    assertReadablePage(result, 200, "You’re signed up", "Thanks. You’ll get the weekly Epping Forest Ledger from");
+    assertReadablePage(result, 200, "You’re on the waiting list", "Thanks. We’ll email you when there’s a place in the beta. You’ll get the weekly Epping Forest Ledger from");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].body.email, EMAIL);
     assert.equal(calls[0].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
@@ -360,13 +360,13 @@ test("Sign-up without JavaScript explains each refusal on a readable page", asyn
   const sub = loadSubscribeWithUpstream();
   const cases = [
     [{ email: "nope", consent: "yes" }, 201, 400, "Please enter a valid email address."],
-    [{ email: EMAIL }, 201, 400, "Please use the ‘Sign up for updates’ button to sign up."],
+    [{ email: EMAIL }, 201, 400, "Please use the ‘Join the waiting list’ button to sign up."],
     [{ email: EMAIL, consent: "yes" }, { status: 400, body: { code: "invalid_parameter" } }, 400, "We could not add that address. Please check it and try again."],
     [{ email: EMAIL, consent: "yes" }, 500, 502, "Sign-up is temporarily unavailable. Please try again later."],
   ];
   for (const [fields, answer, status, message] of cases) {
     await withBrevo(answer, async () => {
-      assertReadablePage(await postForm(sub, fields), status, "Be in the know", message);
+      assertReadablePage(await postForm(sub, fields), status, "Be one of the first in", message);
     });
   }
 });
@@ -375,7 +375,7 @@ test("Sign-up without JavaScript silently accepts a honeypot submission", async 
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "x" });
-    assertReadablePage(result, 200, "You’re signed up", "Thanks.");
+    assertReadablePage(result, 200, "You’re on the waiting list", "Thanks.");
     assert.equal(calls.length, 0);
   });
 });
@@ -412,7 +412,7 @@ test("Sign-up refuses the twenty-first try in an hour from one network, on both 
     const over = await sub.handler(from("203.0.113.5"), {});
     assert.equal(over.statusCode, 429);
     assert.deepEqual(JSON.parse(over.body), { error: TOO_MANY });
-    assertReadablePage(await sub.handler(from("203.0.113.5", true), {}), 429, "Be in the know", TOO_MANY);
+    assertReadablePage(await sub.handler(from("203.0.113.5", true), {}), 429, "Be one of the first in", TOO_MANY);
     assert.equal(calls.length, 20);
     assert.equal((await sub.handler(from("198.51.100.7"), {})).statusCode, 200, "another network is unaffected");
     const kept = JSON.stringify([...store.data]) + output.join("\n");

@@ -708,9 +708,10 @@
         "lng": 0.0166425,
         "accuracy": "OSM mapped point"
       },
-      "folklore_summary": "A pub-history listing says the Forest Hotel near the Hunting Lodge was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria’s visit to Epping Forest. Whether the visit prompted the renaming, or the hotel marked it with celebrations, is not confirmed by a source found.",
-      "confidence": "low",
+      "folklore_summary": "This building opened in 1880 as the Forest Hotel and was renamed the Royal Forest Hotel in 1882, when Queen Victoria visited Chingford. A fire in 1912 led to it being rebuilt without its top storey. It is now the pub The Royal Forest, 4 Ranger’s Road.",
+      "confidence": "medium",
       "source_links": [
+        "https://chingfordhistory.org.uk/royal-forest-hotel",
         "https://www.pubology.co.uk/pubs/1327.html",
         "https://free-4883429.webadorsite.com/4-chingford-town-and-epping-forest",
         "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/"
@@ -12577,6 +12578,7 @@
     "https://www.openstreetmap.org/way/863515003": "Way: ‪Saint Margaret's Hospital‬ (‪863515003‬) | OpenStreetMap",
     "https://www.podpage.com/haunted-history-chronicles/blog/the-ghosts-of-epping-forest/": "The Ghosts of Epping Forest",
     "https://www.primetimer.com/features/where-was-wake-up-dead-man-a-knives-out-mystery-filmed-all-filming-locations-revealed": "Wake Up Dead Man: A Knives Out Mystery",
+    "https://chingfordhistory.org.uk/royal-forest-hotel": "Royal Forest Hotel: Chingford Historical Society",
     "https://www.pubology.co.uk/pubs/1327.html": "Royal Forest Hotel: London Pubology",
     "https://www.ramblers.org.uk/go-walking/group-walks/epping-forest-history-nature-views": "EPPING FOREST - HISTORY, NATURE & VIEWS - Ramblers",
     "https://www.remotelondon.com/centenary-walk-manor-park-to-chingford/": "Exploring the Centenary Walk, Manor Park to Chingford",
