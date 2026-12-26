@@ -91,7 +91,8 @@ const holdPerformances = (page) => page.evaluate(() => {
   }, true);
 });
 const heldPerformance = (page, name) => page.waitForFunction((wanted) => /** @type {any} */ (window).__robinHeld === wanted, name);
-const playPerformance = (page) => page.evaluate(() => window.__robinMoving.forEach((a) => a.play()));
+// Only what is still held is played on: playing an animation the app has dropped would bring it back for good.
+const playPerformance = (page) => page.evaluate(() => window.__robinMoving.filter((a) => a.playState === "paused").forEach((a) => a.play()));
 const birdBox = (page) => page.evaluate(() => document.querySelector(".christmas-robin svg").getBoundingClientRect().toJSON());
 // Where the bird's drawing is at each time of the held performance, and whether a tap on it there would reach the robin.
 const birdAt = (page, times) => page.evaluate((list) => list.map((time) => {
@@ -527,7 +528,22 @@ test.describe("with motion", () => {
     await page.click("#nearbyToggle");
     await heldPerformance(page, "christmas-robin-return");
 
+    // The panel turns into the bottom sheet at the side panel's height and slides down from there, near the top of the
+    // screen. It is held at the start of that slide, so the robin certainly looks while there is no room above it.
+    await recordMoves(page);
+    await page.evaluate(() => {
+      window.addEventListener("resize", () => {
+        window.__sheetSlide = document.getElementById("inspector").getAnimations();
+        window.__sheetSlide.forEach((a) => a.pause());
+      }, { once: true });
+    });
     await page.setViewportSize({ width: 390, height });
+    await page.waitForFunction(() => window.__sheetSlide?.length);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // Still swooping in: he has not taken off again.
+    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name === "christmas-robin-leave"))).toEqual([]);
+    await expect(robin(page)).toBeVisible();
+    await page.evaluate(() => window.__sheetSlide.forEach((a) => a.play()));
     await playPerformance(page);
     await expectAtRest(page);
     await expectPerched(page);

@@ -147,13 +147,28 @@ function christmasRobinObstacles(region, panel, skip = null) {
   return found;
 }
 
+// Whether the sheet is too high to stand on but on its way down to where there is room: a window narrowed to the bottom
+// sheet starts it at the side panel's height. Not true of a robin already sent away for want of room.
+function christmasRobinSheetComingDown(button, panel) {
+  if (panel.offsetTop >= button.offsetHeight || button.classList.contains("is-crowded")) return false;
+  const slide = panel.getAnimations?.().find((move) => /** @type {CSSTransition} */ (move).transitionProperty === "height");
+  if (!slide) return false;
+  // Its keyframes are unresolved calc(), so where it ends is read from the layout there, and it is put straight back.
+  const at = slide.currentTime;
+  slide.currentTime = Number(slide.effect.getComputedTiming().endTime) - 1;
+  const down = panel.offsetTop >= button.offsetHeight;
+  slide.currentTime = at;
+  return down;
+}
+
 // Keeps the robin on the panel's edge, as far along from its usual place as it last was, without looking around.
 // --robin-top and --robin-right are what css/map-ui.css positions it from.
 function christmasRobinFollow() {
   const { button, panel, shift } = christmasRobin;
   button.style.setProperty("--robin-top", `${panel.offsetTop}px`);
   button.style.setProperty("--robin-right", `${panel.offsetLeft + panel.offsetWidth - shift}px`);
-  button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight); // no room above a full-height sheet
+  // No room above a full-height sheet.
+  button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight && !christmasRobinSheetComingDown(button, panel));
 }
 
 // Plays one performance, or none, in place of whatever was playing. The classes go when its animations end.
@@ -221,6 +236,11 @@ function christmasRobinPlace() {
     christmasRobinPerform(null);
     christmasRobinFollow();
     christmasRobin.out = home && !button.classList.contains("is-crowded") && !button.classList.contains("is-blocked");
+    return;
+  }
+  // Up there for a moment only, it rides the sheet down and is looked at again once there is room (or the slide ends).
+  if (home && christmasRobin.out && christmasRobinSheetComingDown(button, panel)) {
+    christmasRobinFollow();
     return;
   }
   const perch = ["--robin-top", "--robin-right"].map((name) => [name, button.style.getPropertyValue(name)]);
