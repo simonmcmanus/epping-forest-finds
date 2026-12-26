@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Food & Drink",
-  "generatedAt": "2026-12-19T10:15:03.597144Z",
+  "generatedAt": "2026-12-26T09:42:52.427549Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -11902,7 +11902,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.000059,
+          5.9e-05,
           51.6085789
         ]
       },
@@ -11968,7 +11968,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0000656,
+          6.56e-05,
           51.6075671
         ]
       },
@@ -12001,7 +12001,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.0000699,
+          -6.99e-05,
           51.6072965
         ]
       },
@@ -25560,7 +25560,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.0000366,
+          -3.66e-05,
           51.6083649
         ]
       },
@@ -43783,7 +43783,7 @@
         "osmId": null,
         "name": "Coffee lane",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -44099,7 +44099,7 @@
         "osmId": null,
         "name": "Abbey Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -44134,7 +44134,7 @@
         "osmId": null,
         "name": "Apollo Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -44169,7 +44169,7 @@
         "osmId": null,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -44204,7 +44204,7 @@
         "osmId": null,
         "name": "Kalik Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -44239,7 +44239,7 @@
         "osmId": null,
         "name": "Pearlys",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -44464,6 +44464,286 @@
         "address": "46 Sun Street, Waltham Abbey, EN9 1EJ",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 1085.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/caffe-nero-loughton",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0555462,
+          51.6475304
+        ]
+      },
+      "properties": {
+        "id": "manual/caffe-nero-loughton",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Caffe Nero",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "233 High Road, Loughton, Essex, IG10 1AD",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 305.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/part-deux",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0008812,
+          51.6069015
+        ]
+      },
+      "properties": {
+        "id": "manual/part-deux",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Part Deux",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "483 Hale End Road, Chingford, London, E4 9PT",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 168.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/maison-miel-bakery",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0058541,
+          51.6319058
+        ]
+      },
+      "properties": {
+        "id": "manual/maison-miel-bakery",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Maison Miel Bakery",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "87 Station Road, Chingford, London, E4 7BU",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 216.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/le-bon-gout",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0081081,
+          51.5608445
+        ]
+      },
+      "properties": {
+        "id": "manual/le-bon-gout",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Le Bon Gout",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "563 High Road Leytonstone, Leytonstone, London, E11 4PB",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 276.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/flame-breakfast-cocktail-and-grill",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0054984,
+          51.631705
+        ]
+      },
+      "properties": {
+        "id": "manual/flame-breakfast-cocktail-and-grill",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Flame Breakfast Cocktail and Grill",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "77 - 79 Station Road, Chingford, London, E4 7BU",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 186.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/dooley-y-grill-and-bar",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0531895,
+          51.6452784
+        ]
+      },
+      "properties": {
+        "id": "manual/dooley-y-grill-and-bar",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Dooley'y Grill and Bar",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Dooley's Grill and Bar, 179-181 High Road, Loughton, Essex, IG10 4LF",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 20.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/northvale",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1247596,
+          51.7035208
+        ]
+      },
+      "properties": {
+        "id": "manual/northvale",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "NorthVale",
+        "category": "convenience",
+        "categoryLabel": "Convenience Store",
+        "amenity": null,
+        "shop": "convenience",
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "83 Kings Wood Park, Epping, Essex, CM16 6FA",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 243.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/caffe-nero-chingford",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0049438,
+          51.6315796
+        ]
+      },
+      "properties": {
+        "id": "manual/caffe-nero-chingford",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Caffe Nero",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "65 Station Road, Chingford, London, E4 7BU",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 145.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
