@@ -343,3 +343,19 @@ test.describe("the homepage's 3D forest", () => {
     }
   });
 });
+
+for (const [network, asked] of [["3g", false], ["4g", true]]) {
+  test(`the homepage ${asked ? "asks for" : "does not download"} the 3D forest on a ${network} connection @desktop`, async ({ page }) => {
+    await page.addInitScript((effectiveType) => {
+      /** @type {any} */ (window).__homeForest3dForce = true;
+      Object.defineProperty(navigator, "connection", { value: { saveData: false, effectiveType } });
+    }, network);
+    const requests = [];
+    page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+    await page.route("**/assets/home/forest-3d.js", (route) => route.abort());
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    expect(requests.includes("/assets/home/forest-3d.js")).toBe(asked);
+    await expect(page.locator(".story-still, .story picture img").first()).toBeVisible();
+  });
+}
