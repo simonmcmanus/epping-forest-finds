@@ -150,6 +150,13 @@ than name a business, so "The Bell Public House" and "The Bell" agree.
 `names_look_like_one_place()` accepts either, and `same_premises()` adds the
 distance bound.
 
+Accents never count: every name comparison folds them first (`fold_accents()`:
+NFKD, combining marks dropped), so "Caffè Nero" and "Caffe Nero" are one name,
+in both sources' diffs, the watchlist's agreement check and the changeset's
+duplicate and past-merge checks. Watchlist keys are source IDs, not names, so
+they are unaffected. A removal or enrichment that gives a name and no ID still
+needs the name exactly as mapped.
+
 **Every candidate is scope-checked before it reaches the watchlist**
 (`scripts/forest_boundary.py`). The sources are queried over a box about 22km
 by 12km, taking in Leytonstone, Walthamstow and most of Epping Forest
