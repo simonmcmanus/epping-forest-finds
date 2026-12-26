@@ -15,6 +15,7 @@ import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
+import { GONE } from './pace.js';
 import { trains } from './trains.js';
 import { busAt } from './buses.js';
 import { targetsFor, trainAt } from './live.js';
@@ -470,9 +471,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const grain = texture(await noise(256, 6, 21, 96, 160, turn), aniso);
     grain.wrapS = grain.wrapT = T.RepeatWrapping;
     grain.colorSpace = T.NoColorSpace;
-    const cliff = texture(cliffPaint(), aniso);
+    /* the painted cut edge: the land is not shown before it is there. Without it, plain bands of earth until there is signal */
+    const cliff = art.texture('edge/cliff');
+    cliff.colorSpace = T.NoColorSpace;
     cliff.wrapS = T.RepeatWrapping;
-    paints.push(grain, cliff);
+    await art.load(['edge/cliff']).catch((error) => {
+      if (error === GONE) throw error;
+      cliff.image = cliffPaint();
+      cliff.needsUpdate = true;
+      window.addEventListener('online', () => art.load(['edge/cliff']).then(changed, ignore), { once: true });
+    });
+    paints.push(grain);
     await turn();
     brush = await brushes(W, turn);
     const blocks = lands({ groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });

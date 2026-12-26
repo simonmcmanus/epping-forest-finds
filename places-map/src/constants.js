@@ -7,6 +7,12 @@ export const RED = '#dc241f',
 export const DEPTH = 5,
   BED = 0.12,
   YAW = -0.3;
+/* The painted cut edge of the land (data/places-map/edge/cliff.webp, scripts/build_places_edge.py): two strips, one above the
+   other, the second the rare one, one repeat in five. `long` is how far along the outline one repeat goes. `grass` is where, in
+   the height of a strip, the ground's level is: what is above it, the ferns and the flowers, stands `tufts` high over the rim */
+const GRASS = 0.155,
+  CONTENT = DEPTH / (1 - GRASS);
+export const EDGE = { long: (4096 / 920) * CONTENT, grass: GRASS, tufts: CONTENT * GRASS, row: 230, pad: 13, rare: 5 };
 /* one carriage: length, width, height, the gap to the next, how far its track is from the middle of the line, scale */
 export const CAR = { L: 4.5, W: 1.55, H: 1.75, gap: 0.26, lane: 0.6, K: 0.74 };
 CAR.S = (CAR.L + CAR.gap) * CAR.K;
