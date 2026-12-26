@@ -3479,7 +3479,9 @@ for (const theme of ["light", "dark"]) {
       await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
       await expect(panel.locator(".type")).toHaveText("To Debden");
       await expect(panel.locator(".departure-item", { hasText: "Colebrook Lane" })).toContainText("3 min");
-      expect(await panel.locator(".departure-item").count()).toBeGreaterThan(20);
+      // The stops the bus has been to are not listed: the first is the one it is due at.
+      await expect(panel.locator(".departure-item").first()).toContainText("Goldingham Avenue");
+      expect(await panel.locator(".departure-item").count()).toBeGreaterThan(5);
       await expect(panel.getByText(/Bus position estimated.*not GPS/)).toBeInViewport();
       await expect(page.getByText(/Bus position estimated/)).toHaveCount(1);
       await expect(page.locator(".map-wait-pill")).toHaveCount(0);
@@ -7917,7 +7919,7 @@ test("a stop on another town, picked from a bus on a raised town, raises that to
   await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
   const far = await page.evaluate(() => {
     const route = JSON.parse(JSON.stringify(placesMap3d.map.busStops("20", ["150042005006"], 0)));
-    return route.find((stop) => stop.town && stop.town !== "loughton" && route.filter((other) => other.name === stop.name).length === 1);
+    return route.slice(route.findIndex((stop) => stop.stop === "150042005006")).find((stop) => stop.town && stop.town !== "loughton" && route.filter((other) => other.name === stop.name).length === 1);
   });
   await panel.locator(".departure-go", { hasText: far.name }).evaluate((button) => button.click());
   await expect(page).toHaveURL(new RegExp(`/places/${far.town}/$`));

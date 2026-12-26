@@ -3642,6 +3642,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       changed();
     },
     /* picks a bus as a tap would, for the app's panel. False where there is no such bus to see */
+    /* how far along its way the bus `key` is, or undefined where it is not on the map */
+    busReached: (key) => kit?.buses.reached(key),
     pickBus(key) {
       const is = !!kit?.buses.take(key);
       if (is) changed();

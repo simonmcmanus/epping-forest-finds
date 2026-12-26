@@ -1396,6 +1396,7 @@ function placesMapPanel() {
     arrivals: (kind) => s.answers[kind],
     lost: (kind) => s.answersLost[kind],
     route: placesMapBusStops,
+    reached: ({ line, id }) => s.map?.busReached?.(`${line}:${id}`),
     go: placesMapToStop,
     pick: placesMapPick,
     changed: () => {

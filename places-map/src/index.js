@@ -383,6 +383,7 @@ export async function create(given) {
     hit: (x, y) => map.hit(x, y),
     /* the panel for a bus or a stop of its way (js/transit.js) */
     busStops: (line, stops, way) => stopsOf(line, stops, way),
+    busReached: (key) => map.busReached(key),
     pickBus: (key) => map.pickBus(key),
     letBusGo: () => map.letBusGo(),
     toStop(at, slug) {

@@ -51,12 +51,13 @@ const routeFor = (line, stops, way) => {
   return has.find((r) => r.way === way) || has[0] || null;
 };
 
-/* Every stop of that way, in order, as the panel lists them (js/transit.js): [{ stop, name, town, at, geo }], `town`, `at`
+/* Every stop of that way, in order, as the panel lists them (js/transit.js): [{ stop, name, town, at, geo, d }], `d` how
+   far along the way it is, `town`, `at`
    and `geo` (its [longitude, latitude], for the app's pin) null where the stop is off the land */
 export function stopsOf(line, stops, way) {
   return (routeFor(line, stops, way)?.stops || []).map(({ stop, d }) => {
     const spot = where(routeFor(line, stops, way), d);
-    return { stop, name: BUSES.names[stop] || '', town: spot ? spot[4] : null, at: spot ? [spot[0], spot[1]] : null, geo: spot ? lonLat(spot[0], spot[1]) : null };
+    return { stop, d, name: BUSES.names[stop] || '', town: spot ? spot[4] : null, at: spot ? [spot[0], spot[1]] : null, geo: spot ? lonLat(spot[0], spot[1]) : null };
   });
 }
 
