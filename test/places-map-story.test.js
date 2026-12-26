@@ -553,6 +553,45 @@ test("the page is told of each tree that pays a coin as the line comes to it, in
   assert.ok(when[4] - when[3] > 2.5 && when[5] - when[4] > 2.5);
 });
 
+test("the line waits at the first tree that pays a coin only, or at none, and goes by the others, which come up and are told of all the same", async (t) => {
+  const { list, told, stroll, after, go } = await strolling(t, SCREENS[0]);
+  for (const i of [list.findIndex((w) => /save the forest/i.test(w.name)), 2]) {
+    go(i);
+    const heard = (trees) => {
+      const secs = stroll(i, { reads: true, trees });
+      told.length = 0;
+      const all = [];
+      for (let at = 0; at < secs + 0.5; at += 0.05) {
+        after(0.05);
+        while (told.length) all.push([at, ...told.shift()]);
+      }
+      stroll(-1);
+      after(2);
+      told.length = 0;
+      return { secs, order: all.filter(([, id]) => id === i).map(([, , ...what]) => what), when: all.map(([at]) => at), trees: all.flatMap(([at, , , , , tree], n) => (tree === null || tree === undefined ? [] : [all[n + 1][0] - at])) };
+    };
+    const [all, first, none] = [heard(Infinity), heard(1), heard(0)];
+    assert.deepEqual(first.order, all.order);
+    assert.deepEqual(none.order, all.order);
+    assert.ok(first.trees[0] > 2.5, `there is time to read of the first: ${first.trees}`);
+    for (const wait of [...first.trees.slice(1), ...none.trees]) assert.ok(wait < 2.4, `it goes on: ${first.trees}, ${none.trees}`);
+    assert.ok(all.secs > first.secs + 2 && first.secs > none.secs + 2);
+  }
+});
+
+test("the page is told where the coin of a tree is once it has come up on the map, and not before", async (t) => {
+  const { list, told, stroll, after, go, strolls, clear } = await strolling(t, SCREENS[0]);
+  const i = list.findIndex((w) => /save the forest/i.test(w.name));
+  go(i);
+  stroll(i, { reads: true, trees: 1 });
+  assert.equal(strolls.coin(0), null);
+  for (let n = 0; n < 40 * 20 && !told.some(([, , , , tree]) => tree === 0); n++) after(0.05);
+  after(0.4);
+  const [x, y] = strolls.coin(0);
+  assert.ok(x > clear[0] && x < clear[2] && y > clear[1] && y < clear[3], `${x}, ${y}`);
+  assert.equal(strolls.coin(1), null);
+});
+
 test("the page is told how far the line is between a walk's stops and trees, so that its own line fills as that goes on", async (t) => {
   const { list, told, ways, stroll, after, go } = await strolling(t, SCREENS[0]);
   for (const [i, last] of [[0, 5], [1, 4], [2, 10]]) {

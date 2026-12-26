@@ -185,6 +185,11 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 .pilot .ring { position: absolute; top: var(--space-1); left: var(--space-1); width: calc(var(--press) - 2 * var(--space-1)); height: calc(var(--press) - 2 * var(--space-1)); stroke-width: 2.5; stroke-linecap: butt; transform: rotate(-90deg); }
 .ring circle { stroke: var(--line); }
 .ring circle + circle { stroke: var(--tree); stroke-dasharray: 100; stroke-dashoffset: calc(100 - 100 * var(--gone, 0)); transition: stroke-dashoffset var(--motion-fast) linear; }
+/* the coins that the reader has, beside the buttons from the first of them until the walks are over */
+.score { position: absolute; top: var(--space-1); right: calc(100% + var(--space-2)); display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; height: calc(var(--press) - 2 * var(--space-1)); margin: 0; border-radius: var(--radius-pill); padding: 0 var(--space-3) 0 var(--space-1); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); color: var(--ink); font: 800 1.05rem/1 "Public Sans", system-ui, sans-serif; opacity: 0; visibility: hidden; transition: opacity var(--motion-base), visibility 0s var(--motion-base); }
+.score.is-on { opacity: 1; visibility: visible; transition: opacity var(--motion-base); }
+.score img { width: 28px; height: 28px; }
+.score b { min-width: 1ch; font-variant-numeric: tabular-nums; text-align: center; }
 /* nothing moves by itself then, so there is nothing to stop */
 @media (prefers-reduced-motion: reduce) { .story :is(.halt, .play), .story:not(.is-away) .pilot { display: none; } }
 
@@ -551,13 +556,41 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .walk-stop { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); opacity: 0; transform: translateX(var(--space-5)); transition: opacity var(--motion-fast), transform 0s var(--motion-fast); }
 .walk-stop.here { opacity: 1; transform: none; transition: opacity var(--motion-slow) var(--motion-fast), transform var(--motion-entrance) var(--ease-out) var(--motion-fast); }
 .walk-stop > * { grid-column: 1; }
+/* What there is to tell goes on under the stamp, and at a pub the pint is there */
+.walk-stop:not(.pub, .tree) > strong ~ p { grid-column: 1 / -1; }
 .stop-card .walk-stop p { margin: var(--space-1) 0 0; color: inherit; font-size: 1.05rem; line-height: 1.35; }
 .stop-card .walk-stop .nth { display: flex; align-items: center; gap: var(--space-2); min-height: 26px; margin: 0; font-size: .92rem; font-weight: 700; }
 .nth b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--join-ink); color: var(--walk); font-weight: 800; }
 .here .nth b { animation: stop-reached var(--motion-entrance) var(--ease-out); }
 .walk-stop strong { margin-top: var(--space-1); font: 700 1.5rem/1.15 var(--heading-font); text-wrap: balance; }
-.walk-stop:is(.pub, .tree)::after { grid-area: 1 / 2 / span 3; align-self: center; width: 64px; height: 64px; background: url("map-icons/beer.png") 50% / contain no-repeat; content: ""; }
+.walk-stop:is(.pub, .tree)::after { grid-area: 3 / 2; align-self: center; justify-self: center; width: 48px; height: 48px; background: url("map-icons/beer.png") 50% / contain no-repeat; content: ""; }
+.walk-stop.tree::after { grid-area: 1 / 2 / span 3; width: 64px; height: 64px; }
 .walk-stop.tree::after { background-image: url("story/coin-front.webp"); }
+/* The app's own visit stamp ("Visit stamp" in its design system) in the ink of the box: a ring that is a little out of round, pressed on by hand, with a mask that thins its ink. It is
+   larger here, for its word to be read, and lies over the top of the box a little, so that no box is taller for it */
+.stop-card .walk-stop .walk-stamp { --ink-on: color-mix(in srgb, var(--join-ink) 88%, transparent); position: relative; contain: layout; grid-area: 1 / 2 / span 2; align-self: start; width: 68px; height: 68px; margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0; color: var(--ink-on); font-style: normal; opacity: 0; }
+.walk-stamp i { position: absolute; inset: 2px; display: grid; place-content: center; text-align: center; transform: rotate(-8deg); }
+.walk-stamp i::before { font: 700 12px/1.15 "Public Sans", system-ui, sans-serif; letter-spacing: .02em; text-transform: uppercase; content: "Visits"; }
+.walk-stamp i::after { font: 700 1.35rem/1 var(--heading-font); content: attr(data-visits); }
+.walk-stamp::before, .walk-stamp::after { position: absolute; inset: 2px; border: solid; border-width: 2px 2px 3px; border-radius: 50% 47% 51% 49% / 48% 52% 47% 51%; transform: rotate(-8deg); content: ""; }
+.walk-stamp::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E") 50% / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E") 50% / 100% 100% no-repeat; }
+.walk-stamp::after { opacity: 0; }
+.stop-card .walk-stop.is-stamped .walk-stamp { opacity: 1; }
+.is-stamped .walk-stamp::before, .is-stamped .walk-stamp i { animation: stamp-pressed calc(var(--motion-slow) * 3.4) var(--motion-slow) var(--ease-out) both; }
+.is-stamped .walk-stamp::after { animation: stamp-ripples calc(var(--motion-slow) * 3.2) calc(var(--motion-slow) * 2.3) ease-out; }
+.stop-card .walk-stop .stamp-says { margin-top: 0; font-size: .84rem; font-weight: 700; line-height: 1.2; opacity: 0; }
+.stop-card .is-stamped .stamp-says { opacity: 1; transition: opacity var(--motion-slow) calc(var(--motion-slow) * 3); }
+/* the list of all the stops at once has the stamp's ring round the number of each */
+.story-3d.story-js .story:not(.is-plain) :is(.is-whole, .is-both .walk-out) .walk-list ol li::before { outline: 2px solid var(--walk); outline-offset: 2px; }
+@media screen and (prefers-reduced-motion: reduce) { .story-3d.story-js .story:not(.is-plain) .walk-list ol li::before { outline: 2px solid var(--walk); outline-offset: 2px; } }
+@keyframes stamp-pressed {
+  0% { opacity: 0; transform: rotate(-14deg) scale(1.9); filter: blur(3px); }
+  38% { opacity: .55; transform: rotate(-10deg) scale(1.35); filter: blur(1px); }
+  58% { opacity: 1; transform: rotate(-8deg) scale(.88); filter: none; }
+  78% { transform: rotate(-8deg) scale(1.04); }
+  100% { opacity: 1; transform: rotate(-8deg); }
+}
+@keyframes stamp-ripples { 0% { opacity: .55; transform: rotate(-8deg); } 100% { opacity: 0; transform: rotate(-8deg) scale(1.55); } }
 @keyframes stop-reached { 45% { transform: scale(1.24); } 75% { transform: scale(.98); } }
 /* where nothing moves the list has what there is to tell of each stop with its name, if the screen has the room, and on Loughton's card the map has the names */
 @media screen and (prefers-reduced-motion: reduce) and (min-height: 700px) {

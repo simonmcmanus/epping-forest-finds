@@ -340,7 +340,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and on the card the figures give way to it. Its line waits at each stop and tree as on the walks card, and the town stays until the map has told it and 2.5 seconds more |
 | Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 12 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), about 3 seconds at each (below), and then on to the tagged tree, which stands near by. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
-| Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
+| Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid and flies into the score, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
 | Longhorns | “cows” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
 | Walks | The three walks, one after another, each until the map has told it and 2.5 seconds more, and then the journey goes on. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop and tree for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3 (`paced` in `walk-lines.js`), and 1.8 at a stop with nothing told, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
 
@@ -548,6 +548,21 @@ to win”, and “Beta” after it. The whole list of the trees is in the page u
 the number of stops that the walk has come to before it (`data-after`): for a screen reader only while the forest plays the
 walks, and to be seen without the forest, on paper and with reduced motion.
 
+**The coins and the score.** The first tree that pays a coin, on whichever walk the reader comes to first, stops the line
+and opens its box, which says what coins are for. After that no tree has a box or stops the line, on any walk or again on the same
+one (`stroll(n, { trees })`: at how many of its trees the line waits, 1 or 0); the box of the last stop stays. As the line
+comes to a tree a coin springs up from its “+1” on the map (`api.coin(i)`) and flies into the score. The score is a coin and a number
+beside the journey's buttons (`.score`), at the top of a phone and at the foot of a wider screen. It is one score for the visit to the page: the
+tagged tree's coin is its first, which flies there too, and each tree by each walk adds one, once. It counts, with a small pop, as each coin lands, and
+is there from the first coin until the walks are over (not at the filters, the sign-up or the stops before the towns). It is not kept for another visit.
+A reader who goes on while a coin is in the air, or stops the movement, has it at once. With reduced motion, or with the
+movement stopped, no coin flies and the number is right at once. It is `aria-hidden`: the lists say what each walk earns.
+
+**The visit stamp.** As the map comes to a stop, the app's own visit stamp (“Visits 1”, `js/visit-log.js`) is pressed onto the stop's box with
+the app's movement, drawn in the homepage's own CSS (`.walk-stamp`) in the ink of the box and large enough for its word to be read. The first box of the visit
+says what it is: “Your visit is stamped.” Where a round comes back to its first stop the stamp has 2, as in the app. A tree's box has its coin and no stamp. It adds no time to the walk and
+no height to the card. In the list of all the stops at once (reduced motion, or the movement stopped) each number has the stamp's ring round it.
+
 **A walk's panel** is the same on the walks card and on Loughton's (`wayOf` in the script,
 `panel` in `story.js`). It has one walk and one stop at a time, from the top down:
 
@@ -560,8 +575,8 @@ walks, and to be seen without the forest, on paper and with reduced motion.
   walking order. A round has its first stop at both ends. It fills as the line on the map goes on
   (`onWalk`: how far that is among the marks), and the mark that is on is large, a stop with its number.
 - The stop that is on, in a box of the walk's colour, the largest thing there: “Stop 2 of 5”, its name and what there is to
-  tell of it. A pub has a pint and “Time for a pint.”; a tree has its coin, “By the way”, “English oak, tag 7163” and “Check it and
-  win a coin.”; a first stop with nothing told has “The walk sets out here.” As the map comes to the next, that comes
+  tell of it. A pub has a pint and “Time for a pint.”; the first tree has its coin, “By the way”, “English oak, tag 7163” and “Check trees along the way
+  and earn a coin for each.” (below); a first stop with nothing told has “The walk sets out here.” As the map comes to the next, that comes
   in from the side while the one before goes, and its number beats with the pin.
 
 All of a walk's stops lie over one another in the box, and all the walks on the card, so it has the
