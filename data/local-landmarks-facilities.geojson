@@ -52752,7 +52752,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 40.3,
+        "distanceToForestBoundaryMetres": 40.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     }

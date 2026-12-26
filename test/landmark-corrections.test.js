@@ -53,6 +53,8 @@ test("every merged duplicate is gone from the landmark data and points at a plac
 });
 
 test("places left out on review are not on the map", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", name), "utf8"));
   const excluded = Object.entries(read("landmark-corrections.json").excluded || {});
   assert.ok(excluded.length > 0);
   const onMap = new Set(fs.readdirSync(path.join(__dirname, "..", "data")).filter((n) => /^local-landmarks-.*\.geojson$/.test(n)).flatMap((n) => read(n).features.map((f) => f.properties.id)));
