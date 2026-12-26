@@ -133,6 +133,13 @@ function placesMapSupported() {
   return placesMap3d.supported;
 }
 
+// Whether the 3D map is what this device shows: switched on, not failed and supported.
+function placesMapShows() { return map3dPreferenceOn() && !placesMap3d.failed && placesMapSupported(); }
+// The Explore tab then leads to the forest (js/nav.js), and its address says where it leads, for a new tab. Not while the
+// engine could not be fetched.
+function placesMapExplores() { return placesMapShows() && !placesMapNoEngine(); }
+function placesMapExploreLink() { els.nearbyToggle?.setAttribute("href", placesMapExplores() ? "/places/" : NEARBY_PATH); }
+
 function placesMapScreen() {
   if (!state.dataLoaded || !loadedTowns() || walkScreen()) return "none";
   if (state.townChoosing && placesMapBehind()) return "forest";
@@ -336,6 +343,7 @@ function placesMapSync({ rising = false } = {}) {
   s.scheduled = false;
   const tap = s.tap;
   s.tap = null;
+  placesMapExploreLink();
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
   // The reader leaves the screen that was lost: it is tried again the next time it is opened.
@@ -1469,6 +1477,7 @@ async function placesMapBuild() {
     }
   }
   s.loading = false;
+  placesMapExploreLink();
   if (s.map || s.still) placesMapSync();
 }
 
@@ -1599,7 +1608,7 @@ function wirePlacesMap3d() {
 // before the 3D map has come, and stays so if it never does: nothing moves by itself later. The reader can pull it up, and
 // it is as they left it when they come back from a town.
 function placesMapFullScreen() {
-  return isBottomSheetLayout() && map3dPreferenceOn() && !placesMap3d.failed && placesMapSupported();
+  return isBottomSheetLayout() && placesMapShows();
 }
 // True while Places has its own sheet: the app's usual "a new screen opens the sheet" does not apply.
 function placesMapHoldsSheet() { return Boolean(placesMap3d.before) && isBottomSheetLayout(); }

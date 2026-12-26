@@ -1653,6 +1653,43 @@ function shakeInspectorSheet() {
   inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
+// The Explore tab with the 3D map: the forest, from every screen. On the forest it stays, with the map back to all of it
+// and the list as a re-tap leaves it.
+function exploreForest() {
+  if (!townsPageMapShowing() || !isOverviewScreenActive()) {
+    navigateInApp("/places/");
+    return;
+  }
+  placesMap3d.map?.home({ whole: true });
+  nearbyRetap();
+}
+
+// To Nearby: the Explore tab without the 3D map, and the panel's own Nearby tab.
+function goToNearby() {
+  // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
+  if (leaveTownForNearby()) return;
+  // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
+  // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
+  // take the full return, which restores the saved filters and clears the view state.
+  // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
+  // tap leaves it, so it takes the full return rather than the refit.
+  // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
+  if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
+    if (!isNearbyCategoryLandingPath()) {
+      nearbyRetap();
+      return;
+    }
+    // A landing re-tap on the open sheet still takes the full return, but without the slide.
+    if (!els.inspector.classList.contains("minimized")) {
+      shakeInspectorSheet();
+      goToInitialView(true, { enterAnimated: false, closeCard: true });
+      return;
+    }
+  }
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
+  goToInitialView(true, { closeCard: true });
+}
+
 // The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
 function leaveTownForNearby() {
   if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
@@ -1677,28 +1714,8 @@ function setupFilterPanelHandlers() {
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
-      // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
-      if (leaveTownForNearby()) return;
-      // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
-      // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
-      // take the full return, which restores the saved filters and clears the view state.
-      // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
-      // tap leaves it, so it takes the full return rather than the refit.
-      // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
-      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
-        if (!isNearbyCategoryLandingPath()) {
-          nearbyRetap();
-          return;
-        }
-        // A landing re-tap on the open sheet still takes the full return, but without the slide.
-        if (!els.inspector.classList.contains("minimized")) {
-          shakeInspectorSheet();
-          goToInitialView(true, { enterAnimated: false, closeCard: true });
-          return;
-        }
-      }
-      if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
-      goToInitialView(true, { closeCard: true });
+      if (typeof placesMapExplores === "function" && placesMapExplores()) exploreForest();
+      else goToNearby();
     });
   }
 
