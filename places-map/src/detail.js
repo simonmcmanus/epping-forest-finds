@@ -2,10 +2,10 @@
    scripts/build-places-towns.js). It is fetched when the town is gone into, and comes up out of the ground in place of the
    few houses and large trees that stand for it from far off. streets.js paints its ground. */
 import * as T from 'three';
-import { cutouts, high, inView } from './cutouts.js';
+import { cutouts, GONE_GLSL, high, inView } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
-import { PLOTS, plotsOf } from './plots.js';
+import { PLOTS, cleared, plotsOf } from './plots.js';
 import { S } from './settings.js';
 import { TREE_CELLS } from './constants.js';
 import { METRE, homesOf, treesOf } from './plan.js';
@@ -128,7 +128,7 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;attribute float gone;uniform float stood[${PLOTS}];uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
+        attribute vec4 spot,how,look;attribute float gone;uniform float stood[${2 * PLOTS}];uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
         varying vec3 tint;varying vec3 face;varying float roofed;varying vec3 front,kindly;
         ${STRIP}
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}${list('overOf', OVER)}${list('largeOf', LARGE)}
@@ -152,7 +152,7 @@ function homesMaterial(uniforms) {
         on+=vec2(cos(how.z),sin(how.z))*max(0.,edge[int(look.w)-1]+room-how.w);
         stretched=vec3(spot.x+on.x,(up-(over>1.05&&position.y<1.5?ridge*.16:0.))*there,spot.y+on.y);
         /* none on a plot whose pub or church stands: all its corners in one place */
-        if(gone>.5&&stood[int(gone-.5)]>.5)stretched=vec3(spot.x,0.,spot.y);
+        ${GONE_GLSL}stretched=vec3(spot.x,0.,spot.y);
         vec3 wayOut=roofed>.75?normalize(vec3(0.,D*.5,normal.z*ridge)):normal;
         vec3 objectNormal=vec3(turned*wayOut.xz,wayOut.y).xzy;
         /* from far off a row is its roofs, all of a kind, and its pale walls are held back until it is come nearer to */
@@ -260,13 +260,17 @@ function streetBy(near, a, b, n) {
 export async function larger(shapes, ways, turn, plots) {
   const [at, way, tint, how, own, gone] = [[], [], [], [], [], []];
   const streets = ways.filter((w) => w.kind > 0 && w.kind < 5);
+  const parts = [];
   const c = new T.Color();
   const pick = (all, k) => c.set(all[Math.floor(k * all.length) % all.length]).toArray();
   for (const o of shapes) {
     const first = at.length;
     const is = plots?.get(o.p) || 0;
     /* which plot each of its corners is on */
-    const marked = () => { for (let i = first; i < at.length; i += 3) gone.push(is); };
+    const marked = () => {
+      parts.push([o.p, first / 3, (at.length - first) / 3]);
+      for (let i = first; i < at.length; i += 3) gone.push(is);
+    };
     const p = o.p.map(([x, y]) => new T.Vector2(x, y));
     if (T.ShapeUtils.area(p) < 0) p.reverse();
     const k = rnd(o.p[0][0], o.p[0][1]);
@@ -377,13 +381,14 @@ export async function larger(shapes, ways, turn, plots) {
   g.setAttribute('how', new T.Float32BufferAttribute(how, 4));
   g.setAttribute('own', new T.Float32BufferAttribute(own, 3));
   g.setAttribute('gone', new T.Float32BufferAttribute(gone, 1));
+  g.userData.parts = parts;
   return g;
 }
 function largeMaterial(uniforms) {
   const m = new T.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how;attribute vec3 own;attribute float gone;uniform float stood[${PLOTS}];uniform float close;varying vec4 lies;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;if(gone>.5&&stood[int(gone-.5)]>.5)transformed=vec3(0.);').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how;attribute vec3 own;attribute float gone;uniform float stood[${2 * PLOTS}];uniform float close;varying vec4 lies;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nlies=how;${GONE_GLSL}transformed=vec3(0.);').replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float dusk;varying vec4 lies;float lit;${PAINTED}${list('terraceOf', TERRACE)}
@@ -519,7 +524,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
   }));
   /* the plots of its pubs and churches, and which of them stand */
   const plots = (t) => (t.plots ||= plotsOf(locals.filter((m) => m.town === t)));
-  const stood = (t) => (t.stood ||= { value: new Array(PLOTS).fill(0) });
+  const stood = (t) => (t.stood ||= { value: new Array(2 * PLOTS).fill(0) });
   const asked = new Map();
   /* when a town's file last could not be had */
   const failed = new Map();
@@ -617,6 +622,24 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     Object.assign(trees.userData, { near, at });
     return trees;
   }
+  /* marks a town's things again, for a pub that has turned out to be drawn off its spot: only then, and never each frame */
+  function remark(t) {
+    const set = (attribute, from, n, mark) => {
+      attribute.array.fill(mark, from, from + n);
+      attribute.needsUpdate = true;
+    };
+    for (const trees of [t.far?.trees, t.fine?.trees]) {
+      for (const part of trees ? [trees, ...trees.children] : []) {
+        const { at, gone } = part.geometry.attributes;
+        for (let i = 0; i < gone.count; i++) set(gone, i, 1, plots(t).at(at.getX(i), at.getZ(i)));
+      }
+    }
+    if (!t.fine) return;
+    const { homes, large } = plots(t).made(t.plan);
+    const { gone } = t.fine.homes.geometry.attributes;
+    homes.forEach((mark, i) => set(gone, i, 1, mark));
+    for (const [p, from, n] of t.fine.large.geometry.userData.parts) set(t.fine.large.geometry.attributes.gone, from, n, large.get(p) || 0);
+  }
   const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, stood: stood(t), dusk, ...fronts });
   function add(t, parts) {
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
@@ -662,6 +685,12 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
   }
   return {
     load,
+    /* a pub or church is at `at`, from near or not (`near`, 0 or 1): which of the spots of its town it takes now, and clears */
+    stands(m, near, at, on) {
+      const t = m.town;
+      if (on && at && plots(t).moved(m, near, at)) remark(t);
+      for (const k of [0, 1]) stood(t).value[2 * m.plot + k] = on && near === k ? 1 : 0;
+    },
     again: () => failed.clear(),
     far,
     build,
@@ -676,19 +705,18 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const lift = () => groups[t.i].position.y;
       const seen = (part) => t.fine === fine && fine[part].visible;
       const { gone } = fine.homes.geometry.attributes;
-      const cleared = (is) => is > 0 && t.stood.value[is - 1] > 0;
+      const taken = (mark) => cleared(mark, t.stood.value);
       for (let i = 0; i < h.n; i++) {
         if (!near(h.x[i], h.y[i])) continue;
         const tall = (h.levels[i] || STOREYS[h.kind[i]]) * STOREY;
-        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && !cleared(gone.getX(i)) && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
+        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && !taken(gone.getX(i)) && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
       }
       for (let i = 0; i < w.n; i++) {
         if (near(w.x[i], w.y[i])) out.push({ x: w.x[i], z: w.y[i], lift, h: () => (seen('trees') ? high(fine.trees, i) : 0), w: () => high(fine.trees, i) * 0.75 });
       }
       for (const o of shapes) {
         const tall = (o.levels || STOREYS[o.kind]) * STOREY;
-        const is = plots(t).made(plan).large.get(o.p) || 0;
-        const post = { stiff: true, lift, h: () => (seen('large') && !cleared(is) ? tall * fine.large.scale.y : 0), w: () => 0.16 };
+        const post = { stiff: true, lift, h: () => (seen('large') && !taken(plots(t).made(plan).large.get(o.p) || 0) ? tall * fine.large.scale.y : 0), w: () => 0.16 };
         o.p.forEach((a, i) => {
           const b = o.p[(i + 1) % o.p.length];
           const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1);
@@ -768,7 +796,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const { homes: h, shapes } = plan;
       const out = this.woods(t).map((q) => [q.x, q.y]);
       const { gone } = fine.homes.geometry.attributes;
-      const stands = (is) => !(is > 0 && t.stood.value[is - 1] > 0);
+      const stands = (mark = 0) => !cleared(mark, t.stood.value);
       if (fine.homes.visible) for (let i = 0; i < h.n; i++) if (h.gap[i] >= t.shared.gap.value && stands(gone.getX(i))) out.push([h.x[i], h.y[i]]);
       if (fine.large.visible) for (const o of shapes) if (stands(plots(t).made(plan).large.get(o.p))) for (const q of o.p) out.push(q);
       return out;

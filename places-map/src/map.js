@@ -2429,7 +2429,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.away.value = e;
       show(m.mesh, m.pop > 0.003);
       /* the houses and trees of its plot make way while it stands there */
-      if (m.local && m.town.stood) m.town.stood.value[m.plot] = m.pop > 0.003 && !dive.clear ? 1 : 0;
+      if (m.local) {
+        /* at one end of its way, and over the rails if it is going: where it is drawn is its spot */
+        const at = (home === 0 || home === 1) && (!m.over || m.over === 1) ? m.rest : null;
+        close1.stands(m, home < 0.5 ? 0 : 1, at, m.pop > 0.003 && !dive.clear);
+      }
       m.town.feet?.[m.order].set(m.q[0], m.q[1], m.W * 0.95 * m.size * Math.max(m.pop, 0.01), Math.min(1, m.pop) * (1 - e) * SHADE);
     }
   }
