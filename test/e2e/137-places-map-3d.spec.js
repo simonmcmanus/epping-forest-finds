@@ -629,7 +629,7 @@ test.describe("The 3D Places map, real engine", () => {
   // How much of a small box at each of these places is a railway as it is seen from far off: a warm grey, neither the green of the land nor the white of
   // a road nor the red of a roof.
   const railway = async (page, places) => (await pixelsRound(page, places, 3)).map((box) => box.filter(({ rgb: [r, g, b] }) => r >= g - 1 && r - b > 6 && r - b < 60 && r > 60 && r < 185).length / box.length);
-  test("where a line leaves the map it fades out on the land, with nothing of it over the edge and no cloud, and no words are written there but the towns' names @desktop", async ({ page, isMobile }) => {
+  test("where a line leaves the map it is whole to the edge of the land, with no cloud, and no words are written there but the towns' names @desktop", async ({ page, isMobile }) => {
     // Every word that is written on a canvas of the page's map.
     await page.addInitScript(() => {
       window.__written = [];
@@ -647,10 +647,9 @@ test.describe("The 3D Places map, real engine", () => {
     const edges = await overTheEdge(page);
     expect(edges).toHaveLength(6);
     expect(edges.reduce((sum, { clear }) => sum + clear, 0)).toBeGreaterThan(400);
-    for (const { over } of edges) expect(over).toBe(0);
   });
 
-  test("where the land of a raised town cuts a line it is whole a few units before and gone at the edge @desktop", async ({ page }) => {
+  test("where the land of a raised town cuts a line it is whole up to the edge and gone just past it @desktop", async ({ page }) => {
     await openReal(page, "/places/epping/", { drawn: true });
     // At Epping's own station, where the line begins, it stops as it is: it leaves the land once.
     for (const [slug, cuts] of [["epping", 1], ["theydon-bois", 2]]) {
@@ -658,8 +657,10 @@ test.describe("The 3D Places map, real engine", () => {
       const { ends } = await page.evaluate(() => placesMap3d.map.state);
       expect(ends, slug).toHaveLength(cuts);
       for (const { clear, over } of await overTheEdge(page, { straightOn: true })) { expect(clear, slug).toBeGreaterThan(200); expect(over, slug).toBe(0); }
-      for (const share of await railway(page, ends.map(([, whole]) => whole))) expect(share, `${slug}, a few units before`).toBeGreaterThan(0.5);
-      for (const share of await railway(page, ends.map(([gone]) => gone))) expect(share, `${slug}, at the edge`).toBeLessThan(0.2);
+      // A little way inside the edge, and as far past it as the line takes to go three times over.
+      const along = (share) => ends.map(([gone, edge]) => [0, 1].map((k) => edge[k] + (gone[k] - edge[k]) * share));
+      for (const share of await railway(page, along(-1.5))) expect(share, `${slug}, just inside the edge`).toBeGreaterThan(0.5);
+      for (const share of await railway(page, along(3))) expect(share, `${slug}, past the edge`).toBeLessThan(0.2);
     }
   });
 

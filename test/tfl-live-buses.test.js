@@ -229,3 +229,23 @@ test("a bus away from the station building stays on its road", async () => {
   for (const p of [[x + 30, y + 30], [x - building.off[0] * 20, y - building.off[1] * 20], [x + building.off[0] * 15, y + building.off[1] * 15]])
     assert.deepEqual(m.behind(p, building, [0.5, 0.5]), p);
 });
+
+test("a bus that goes off the edge of the land is whole until its nose is there and fades as it crosses it", async () => {
+  const m = await map();
+  let seen = 0;
+  for (const route of m.ROUTES) {
+    const last = route.stops[route.stops.length - 1].d;
+    const end = Math.max(...route.pieces.map(({ points }) => points[points.length - 1][2]));
+    if (end > last - 0.3) continue;
+    for (const long of [0.2, 0.6]) {
+      const at = (inside) => m.crossing(route, end - inside * long, long);
+      assert.equal(at(1).there, 1, `${route.line}: inside`);
+      assert.ok(Math.abs(at(-0.35).there - 0.5) < 0.01, `${route.line}: half way ${at(-0.35).there}`);
+      assert.equal(at(-1.05), null, `${route.line}: past`);
+      // It goes on the way it was going.
+      assert.ok(Math.abs(Math.hypot(at(-0.5).at[0] - at(0).at[0], at(-0.5).at[1] - at(0).at[1]) - 0.5 * long) < 1e-6, route.line);
+      seen++;
+    }
+  }
+  assert.ok(seen > 4, `${seen}`);
+});

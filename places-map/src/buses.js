@@ -63,6 +63,38 @@ export function where({ pieces }, d) {
   return null;
 }
 
+/* Where the way goes off a stretch of land that it is on, as [d, which way off, the town it goes on in or null]: not where it begins or ends
+   at its first or last stop, and a gap at a border is no edge of the land */
+const cutsOf = ({ stops, pieces }) =>
+  pieces.flatMap(({ town, points }) =>
+    [[points[0][2], -1], [points[points.length - 1][2], 1]]
+      .filter(([d, way]) => (way > 0 ? d < stops[stops.length - 1].d - 0.3 : d > stops[0].d + 0.3))
+      .map(([d, way]) => {
+        const next = pieces.find((o) => o.town !== town && [0.3, 1, 2].some((more) => d + way * more >= o.points[0][2] && d + way * more <= o.points[o.points.length - 1][2]));
+        return [d, way, next?.town || null];
+      }),
+  );
+const CUTS = new WeakMap();
+/* A bus `long` whose middle is `d` along its way, as { at: as `where` has it, there: how much of it there is, 0 to 1 }, or null where there is
+   nothing of it. It is whole until its nose is over the edge of the land, and fades from there until it is its own length past (as a carriage
+   does, ends.js). `stands(town)`: how much of a town is, as one that goes on into a town that is away leaves the land there too */
+export function crossing(route, d, long, stands = () => 1) {
+  if (!CUTS.has(route)) CUTS.set(route, cutsOf(route));
+  let cut = null;
+  for (const c of CUTS.get(route)) if (!cut || Math.abs(c[0] - d) < Math.abs(cut[0] - d)) cut = c;
+  let at = where(route, d);
+  if (!cut) return at && { at, there: 1 };
+  const [end, way, next] = cut;
+  const inside = (end - d) * way;
+  const share = next ? 1 - stands(next) : 1;
+  const there = 1 - share * (1 - clamp((inside / long + 1) / 1.3, 0, 1));
+  if (!at) {
+    const last = where(route, end);
+    at = last && inside > -long && [last[0] - last[2] * inside * way, last[1] - last[3] * inside * way, last[2], last[3], last[4]];
+  }
+  return at && there ? { at, there } : null;
+}
+
 /* What is left of a bus's way from `d` along it to its last stop, as the stretches of it that are on the land:
    [{ town, points }], with points as in ROUTES */
 export function ahead({ stops, pieces }, d) {

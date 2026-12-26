@@ -2,8 +2,9 @@
    show. Each town has its own stretches of line, which rise and sink with its land. A bus that is picked (map.js) is larger,
    with a ring round it, and the way it has still to go is drawn bold over its route. */
 import * as T from 'three';
-import { ROUTES, ahead, behind, busAt, busTargets, drive, picking, steer, where } from './buses.js';
+import { ROUTES, ahead, behind, busAt, busTargets, crossing, drive, picking, steer } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
+import { fading } from './ends.js';
 import { clamp, cnv, lerp, texture } from './util.js';
 
 /* length, width and height of a bus, in map units, before `big` (stature.js) */
@@ -50,6 +51,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   const cars = new T.InstancedMesh(body, [faces.side, faces.side, faces.roof, faces.roof, faces.end, faces.end], MOST);
   const shade = new T.InstancedMesh(body, new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MOST);
   shade.renderOrder = 2;
+  /* each fades as it crosses the edge of the land (buses.js) */
+  const there = fading(MOST, [body], [...Object.values(faces), shade.material]);
   for (const m of [cars, shade]) {
     m.frustumCulled = m.visible = false;
     m.count = 0;
@@ -170,7 +173,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     let n = 0;
     shown.length = 0;
     for (const [key, bus] of fleet) {
-      const p = where(bus.route, bus.d);
+      const found = crossing(bus.route, bus.d, L * big, (slug) => stands(towns.get(slug)));
+      const p = found?.at;
       const town = p && towns.get(p[4]);
       const z = town ? grown * stands(town) : 0;
       if (!z || n === MOST) continue;
@@ -190,6 +194,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
         ring.position.copy(spot);
         ring.scale.setScalar(large);
       }
+      there.setX(n, found.there);
       cars.setMatrixAt(n, at);
       at.setPosition(0, 0, 0);
       lay.multiplyMatrices(FLAT, at).setPosition(spot.x, spot.y - 0.02, spot.z);
@@ -197,6 +202,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * large) / 2 });
       n++;
     }
+    there.needsUpdate = true;
     for (const m of [cars, shade]) {
       m.count = n;
       m.visible = n > 0;

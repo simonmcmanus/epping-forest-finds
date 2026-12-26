@@ -110,17 +110,16 @@ test("every town with a station has its name point to its own, and the trains go
   assert.deepEqual(along, [...along].sort((a, b) => a - b));
 });
 
-test("a line is gone where all of its width is still on the land, at every edge of the map and of a town raised by itself, and whole a few units before", async () => {
-  const [{ shapes }, { fades, leaving }, { inPoly, distLine }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
+test("a line is whole right to the edge of the land and gone a very short piece past it, at every edge of the map and of a town raised by itself", async () => {
+  const [{ shapes }, { fades, leaving }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
   const W = shapes();
   // Two lines that have become one by then leave the map at one place: six ends, at five places.
   fades(W, null, 0, 0);
   assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 5);
   // Each town's lines, and how often they leave its own land: not where one begins, at Epping and at Chingford.
-  const away = ([x, y], [[a, b], [c, d]]) => Math.hypot(x - (a + c) / 2, y - (b + d) / 2);
   const cuts = { epping: 1, chingford: 1, "waltham-abbey": 0, "high-beach": 0 };
   for (const up of [null, ...W.towns]) {
-    for (const [close, half, long] of [[0, 1.7, 4.4], [1, 0.5, 1.1]]) {
+    for (const close of [0, 1]) {
       fades(W, up, up ? 1 : 0, close);
       const ends = leaving(W);
       const where = `${up ? up.slug : "the map"}, ${close ? "near" : "far"}`;
@@ -128,23 +127,51 @@ test("a line is gone where all of its width is still on the land, at every edge 
       else if (up.slug in cuts) assert.equal(ends.length, cuts[up.slug], where);
       const land = (p) => (up ? [up] : W.towns).some((t) => inPoly(...p, t.poly));
       for (const [gone, whole] of ends) {
-        const far = Math.hypot(gone[0] - whole[0], gone[1] - whole[1]);
-        assert.ok(far > long * 0.8 && far <= long + 0.01, `${where}: whole ${far} before`);
-        // The way the line goes there, off the land: that line, where another one crosses it.
-        const own = W.routes.filter(({ p }) => [gone, whole].every((at) => distLine(...at, p, false) < 0.01));
-        assert.ok(own.length, `${where}: on no line at ${gone}`);
-        const [a, b] = own.flatMap(({ p }) => p.slice(1).map((q, i) => [p[i], q])).sort((one, two) => away(gone, one) - away(gone, two))[0];
-        const way = Math.sign((b[0] - a[0]) * (gone[0] - whole[0]) + (b[1] - a[1]) * (gone[1] - whole[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const [x, y] = [(b[0] - a[0]) * way, (b[1] - a[1]) * way];
-        // The viaduct in Leytonstone goes along near its edge, where it is on the land as wide as it is with a town in view.
-        const wide = up && up.slug === "leytonstone" && !close ? half * 0.45 : half * 0.7;
-        for (const side of [-wide, 0, wide]) assert.ok(land([gone[0] - y * side, gone[1] + x * side]), `${where}: over the edge at ${gone}`);
-        // And it goes as far as it can: a little further on some of its width is off the land.
-        const off = (on) => [-1, -0.7, -0.4, 0, 0.4, 0.7, 1].some((side) => !land([gone[0] + x * on - y * side * half, gone[1] + y * on + x * side * half]));
-        assert.ok([0.2, 0.5, 1, 1.5, 2].some(off), `${where}: stops short at ${gone}`);
+        const past = Math.hypot(gone[0] - whole[0], gone[1] - whole[1]);
+        assert.ok(past > 0.1 && past < 1, `${where}: gone ${past} past`);
+        assert.ok(land(whole), `${where}: whole on the land at ${whole}`);
+        // A line that runs along the edge of its town leaves it where its side goes over, before its middle does.
+        const on = [(whole[0] * 4 - gone[0]) / 3, (whole[1] * 4 - gone[1]) / 3];
+        assert.ok(land(on), `${where}: and before that at ${on}`);
+        const along = up && up.slug === "leytonstone";
+        if (!along) assert.ok(!land(gone), `${where}: stops short of the edge at ${whole}`);
       }
     }
   }
+});
+
+test("a carriage is whole until its nose is at the edge of the land, and fades evenly as it crosses it, at every end of a line and every size", async () => {
+  const [{ shapes }, { fades, leaving, thereOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
+  const W = shapes();
+  let seen = 0;
+  for (const up of [null, ...W.towns]) {
+    for (const close of [0, 1]) {
+      fades(W, up, up ? 1 : 0, close);
+      for (const [, edge] of leaving(W)) {
+        // How far along which line the edge is, and which way it is off the land.
+        for (const r of W.routes.filter((r) => r.trains)) {
+          let d = 0, best = 1e9;
+          for (const [step, span] of [[0.01, r.len], [0.0001, 0.02]]) for (let at = Math.max(0, d - span), to = span < r.len ? d + span : r.len; at <= to; at += step) { const [x, y] = W.where(r, at), off = Math.hypot(x - edge[0], y - edge[1]); if (off < best) [best, d] = [off, at]; }
+          const way = [-1, 1].find((way) => thereOf(W, r, d + way * 2, 1) === 0 && thereOf(W, r, d - way * 2, 1) === 1);
+          if (best > 0.02 || !way) continue;
+          // Its own edge there, to a hair: two lines that are one there have each their own, a step apart at most.
+          let [on, off] = [d - way * 2, d + way * 2];
+          for (let i = 0; i < 30; i++) { const mid = (on + off) / 2; if (thereOf(W, r, mid, 1) > 1 / 1.3) on = mid; else off = mid; }
+          assert.ok(Math.abs(on - d) < 0.1, `${r.n}: at the edge, ${on} and ${d}`);
+          d = on;
+          for (const long of [0.3, 1, 2]) {
+            const at = (inside) => thereOf(W, r, d - way * inside * long, long);
+            const where = `${up ? up.slug : "the map"} ${r.n} at ${d.toFixed(1)}, ${long} long`;
+            for (const inside of [3, 1, 0.5, 0.31]) assert.ok(at(inside) > 0.99, `${where}: ${inside} inside ${at(inside)}`);
+            for (const inside of [-1.01, -1.5]) assert.ok(at(inside) < 0.01, `${where}: ${inside} inside ${at(inside)}`);
+            for (const share of [0.25, 0.5, 0.75]) assert.ok(Math.abs(at(0.3 - share * 1.3) - (1 - share)) < 0.03, `${where}: ${share} of the way ${at(0.3 - share * 1.3)}`);
+          }
+          seen++;
+        }
+      }
+    }
+  }
+  assert.ok(seen > 30, `${seen} ends`);
 });
 
 test("a place is in the town whose outline goes round it, also right at a corner of that, and in none beside the land", async () => {
