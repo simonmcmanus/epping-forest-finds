@@ -228,6 +228,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
 
   /* the real streets, houses and trees of the towns that are seen from near */
   const close1 = details({ art, groups, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed });
+  /* back online: what could not be had is asked for again at once */
+  window.addEventListener('online', close1.again);
 
   /* ---------- the cows: where they are now, and the pastures they stand in ---------- */
   const { clearing, stands: fits, chart } = meadows(W);
@@ -3175,6 +3177,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       clearTimeout(herdsDue);
       for (const [n, f] of hears) canvas.removeEventListener(n, f);
       finish(false);
+      window.removeEventListener('online', close1.again);
       dive.dispose();
       clearTimeout(asking);
       const gone = new Set(paints);

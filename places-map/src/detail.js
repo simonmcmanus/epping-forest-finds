@@ -460,6 +460,7 @@ const COMING = [170, 290];
 const ASKED = 130;
 /* and over this long when they arrive later than that, in ms */
 const FADE = 450;
+const RETRY = 10000;
 
 export function details({ art, groups, routes, base, night, dusk, turn, changed }) {
   const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
@@ -488,9 +489,13 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
     return out;
   }));
   const asked = new Map();
-  /* the file, or null when it cannot be had: the town then stays as it is from far off, and is asked for again the next time */
+  /* when a town's file last could not be had */
+  const failed = new Map();
+  /* the file, or null when it cannot be had: the town then stays as it is from far off, and is asked for again the next time that it
+     is wanted, RETRY ms later at the soonest */
   function load(t) {
     if (t.plan) return Promise.resolve(t.plan);
+    if (performance.now() - failed.get(t) < RETRY) return Promise.resolve(null);
     if (!asked.has(t))
       asked.set(
         t,
@@ -503,6 +508,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
         })()
           .catch((error) => {
             if (error === GONE) throw error;
+            failed.set(t, performance.now());
             return null;
           })
           .finally(() => asked.delete(t)),
@@ -593,6 +599,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed 
   }
   return {
     load,
+    again: () => failed.clear(),
     far,
     build,
     /* What of a town stands within `r` of here, each as tall as it is drawn just then (0 while it is not): "You" comes up from behind it. The walls

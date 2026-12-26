@@ -401,3 +401,26 @@ test("the turf of a town is whole up to its outline, so nothing of the earth und
     assert.ok(Math.abs(turf - whole) < 0.1, `${slug}: ${turf.toFixed(2)} of ${whole.toFixed(2)} square units have turf`);
   }
 });
+
+test("a town whose file could not be had is not asked for again for ten seconds, or until the browser is back online", async () => {
+  const { details } = await import("../places-map/src/detail.js");
+  const [fetched, now, clock] = [global.fetch, performance.now, { at: 1000 }];
+  let asked = 0;
+  global.fetch = async () => { asked += 1; throw new TypeError("no signal"); };
+  performance.now = () => clock.at;
+  try {
+    const towns = details({ art: { texture: () => ({}) }, groups: [], routes: [], base: "", night: { value: 0 }, dusk: { value: 0 }, turn: { along: async () => {} }, changed: () => {} });
+    const town = { slug: "loughton" };
+    for (let i = 0; i < 20; i += 1) { assert.equal(await towns.load(town), null); clock.at += 100; }
+    assert.equal(asked, 1);
+    clock.at += 9000;
+    await towns.load(town);
+    assert.equal(asked, 2);
+    towns.again();
+    await towns.load(town);
+    assert.equal(asked, 3);
+  } finally {
+    global.fetch = fetched;
+    performance.now = now;
+  }
+});
