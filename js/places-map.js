@@ -1291,6 +1291,7 @@ function placesMapHost() {
     assetBase: PLACES_MAP_PICTURES,
     ahead: placesMapTake,
     spare: (name) => placesMapSpare(PLACES_MAP_PICTURES + name),
+    order: placesMapTownOrder,
     // The reader looks at a still picture: the map is made without a pause.
     waiting: () => placesMapStanding() && document.visibilityState === "visible",
     insets: () => placesMap3d.insets,
@@ -1531,11 +1532,17 @@ function placesMapLeadsTo(event) {
   if (link) return link.origin === window.location.origin ? (/^\/places\/([a-z0-9-]+)\//.exec(link.pathname) || [])[1] || null : null;
   return event.type === "pointerdown" && target.closest(".places-map-still") ? placesMapStillTownAt(event) : null;
 }
+// The towns in the order in which the list on Places shows them.
+function placesMapTownOrder() {
+  const rows = [...document.querySelectorAll(".forest-about [data-forest-town]")].map((row) => row.dataset.forestTown);
+  return rows.length ? rows : (loadedTowns() || []).map((town) => town.slug);
+}
 // Its page is about to be opened: its still picture is on its way, and the engine, if it is there, makes the town.
 function placesMapAheadTown(slug) {
   const s = placesMap3d;
   if (!slug || !PLACES_MAP_STILLS.town[slug] || s.failed || s.supported === false || !map3dPreferenceOn() || !placesMapSupported()) return;
   const screen = `town:${slug}`;
+  s.map?.named(slug);
   if (s.map && s.map.has(screen)) return;
   placesMapStillAhead(slug);
   if (s.map) s.map.prepare(screen).catch(() => {});
@@ -2277,7 +2284,8 @@ const PLACES_MAP_STILLS = {
     },
   },
   // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
-  town: PLACES_TOWN_STILLS,
+  // Without that file the app starts all the same, with no picture of a town to show while it loads.
+  town: typeof PLACES_TOWN_STILLS === "undefined" ? {} : PLACES_TOWN_STILLS,
 };
 // stills:end
 

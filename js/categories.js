@@ -468,7 +468,6 @@ const ICON_PATHS = {
   "turpins-trail": "data/icons/turpins-trail.png",
   "walks-walking": "data/icons/walks-walking.png",
   "walks-waymarked": "data/icons/walks-waymarked.png",
-  "map-you-are-here": "data/icons/map-you-are-here.png",
   "external-link": "data/icons/external-link.png",
   "difficulty-mountain": "data/icons/difficulty-mountain.png",
   "walk-stat-stops": "data/icons/walk-stat-stops.png",

@@ -2,13 +2,15 @@
    with its badge and its name where it sets out, and a numbered pin at each of its stops as it comes by, out of which springs the name
    of that. At each tree by it that pays a coin that comes up. The trees that stand in its way make room for it (story.js) */
 import * as T from 'three';
-import { COLOURS, READ, badgeOver, broken, footed, laid, onLand, paced, parted, over as crossed, passing, poured, signed, stretches, strewn, under } from './walk-lines.js';
+import { COLOURS, badgeOver, broken, footed, laid, onLand, paced, parted, over as crossed, passing, poured, signed, stretches, strewn, under } from './walk-lines.js';
 import { LOOK, picture as load } from './signs.js';
 import { clamp, smooth, xy } from '../util.js';
 
 /* the badges' sheet: this many across, each this large */
-const ACROSS = 11;
+const ACROSS = 6;
 const BADGE = 96;
+/* and as large in the picture that has them all beside each other */
+const CELL = 192;
 /* how large the badge is on the screen, and a pin on a wide one and on a phone, and the beer that stands over a pub's */
 export const SIGN = 56;
 export const PIN = [32, 37];
@@ -79,8 +81,8 @@ const bounce = (s) => (s >= SETTLES ? 1 : Math.max(1e-4, 1 - Math.exp(-4.6 * s) 
 const pulse = (s) => (s > 0 && s < 2 * BEAT ? PULSE * Math.sin((s / BEAT) * Math.PI) ** 2 : 0);
 /* `s`: seconds since the line came to the pin */
 const shine = (s) => (s > SETTLES && s < SETTLES + BEAT ? SHINE * Math.sin(((s - SETTLES) / BEAT) * Math.PI) ** 2 : 0);
-const breath = (s) => {
-  const k = (s - UP - 2 * BEAT) / (READ - UP - 2 * BEAT);
+const breath = (s, reads) => {
+  const k = (s - UP - 2 * BEAT) / (reads - UP - 2 * BEAT);
   return k > 0 && k < 1 ? BREATH * Math.sin(k * BREATHS * Math.PI) ** 2 : 0;
 };
 
@@ -247,13 +249,13 @@ export const DASHES = { long: 10, apart: 18, ink: [2.5, 1.5], edge: [4.5, 3] };
 
 /* `settled(id)`: where that walk will be on the screen (story.js). `reached(id, n, been)` is told which stop the line of walk `id` has come to, by its place
    among the walk's stops, and all those where it has `been`, and then by which of its trees that pay a coin, and the one that it is at just now, or null.
-   `n` is null too as it sets out and once all of it is told */
-export function walks({ W, scene, base, night, changed, cam, size, phone, settled = () => null, reached = () => {} }) {
+   `n` is null too as it sets out and once all of it is told. `comes(id, far)`: how far the line is among all of these, 1.5 half way from the second to the third */
+export function walks({ W, scene, base, night, changed, cam, size, phone, settled = () => null, reached = () => {}, comes = () => {} }) {
   let list = [];
   const extra = {};
   const routes = new Map();
   let picked = -1;
-  /* the page shows a line about each stop of it that has something to tell (`paced`) */
+  /* the page shows each stop of it as the line comes there (`paced`) */
   let reads = false;
   /* that, or the one that the camera goes along */
   let want = -1;
@@ -323,7 +325,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const n = list[id].badge ?? id;
     const draw = () => {
       const [c, g] = canvas(BADGE + 8);
-      g.drawImage(sheet, (n % ACROSS) * BADGE, Math.floor(n / ACROSS) * BADGE, BADGE, BADGE, 4, 2, BADGE, BADGE);
+      g.drawImage(sheet, (n % ACROSS) * CELL, 0, CELL, CELL, 4, 2, BADGE, BADGE);
       return c;
     };
     now.marks.push({ at: start, t: 0, order: 40, what: 'badge', draw, age: 0 });
@@ -334,7 +336,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, plates: [], plan: null, seen: null, head: 0 };
     it.reads = reads && !trail;
     it.pace = paced(it.route, it.reads);
-    it.marks = it.route.pins.map(({ at, n, tells }, i) => ({ at, t: OFF + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0, tells }));
+    it.marks = it.route.pins.map(({ at, n, reads: secs }, i) => ({ at, t: OFF + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0, secs }));
     it.beers = it.route.pins.flatMap(({ at, n, pub }, i) => (pub ? [{ i, at, order: 62, what: `beer ${n}`, draw: pint }] : []));
     it.coins = it.route.trees.map(({ at, i }, n) => ({ at, t: OFF + it.pace.trees[n], order: 63, what: `coin ${i + 1}`, draw: () => purse(coin, colour, it.dusk) }));
     now = it;
@@ -433,6 +435,16 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     if (badge) now.plates.push(Object.assign(put(now.plan.title, badge, title, 1, list[now.id].name, plates[pins.length]?.k), { own: true }));
   }
 
+  function along(d) {
+    const { marks } = now.pace;
+    const k = Math.max(0, marks.findLastIndex((at) => at <= d + 1e-6));
+    const next = marks[k + 1] - marks[k];
+    const far = k + (next > 0 ? clamp((d - marks[k]) / next, 0, 1) : 0);
+    if (Math.abs(far - (now.far || 0)) < 0.004 && (far === now.far || d < marks.at(-1))) return;
+    now.far = far;
+    comes(now.id, far);
+  }
+
   /* `px`: a pixel of the page, for what keeps its size on the screen */
   function stand(dt, there, px) {
     const { w, h } = size();
@@ -493,13 +505,13 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       }
       const goal = i === newest ? 1 : 0;
       m.beat = goal ? m.beat + dt : 0;
-      busy ||= goal && m.beat < (now.reads ? READ : UP + 2 * BEAT);
+      busy ||= goal && m.beat < Math.max(now.reads ? m.secs : 0, UP + 2 * BEAT);
       m.near += Math.max(-dt / BACK, Math.min(dt / BACK, goal - m.near));
       busy ||= m.near !== goal;
       m.o.renderOrder = goal ? 61 : m.order;
       const near = smooth(0, 1, m.near);
       m.big = 1 + NEWEST * near;
-      const big = m.big + (pulse(m.beat - UP) + (now.reads && m.tells ? breath(m.beat) : 0)) * near;
+      const big = m.big + (pulse(m.beat - UP) + (now.reads && m.secs ? breath(m.beat, m.secs) : 0)) * near;
       const full = (wide * SHEET) / DISC;
       const [x, y] = aside(i);
       /* it grows from its own middle */
@@ -595,14 +607,16 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
        (`halted`), a walk is all there and told to its end at once. `trail`: the walk that the camera goes along, { id, head }, and how far along that its line is. That one
        is as far as the camera has it whatever the clock says, and all there only with no movement wanted */
     step(dt, there, dist, calm, halted = false, trail = null) {
-      const t = calm || halted ? 99 : dt;
       const id = trail ? trail.id : picked;
+      /* one that is stopped on its way stays where it is, and goes on from there */
+      const held = halted && !calm && !trail && now?.id === id && now.age > 0 && now.age < OFF + now.pace.ends + TOLD;
+      const t = held ? 0 : calm || halted ? 99 : dt;
       if (id !== want) {
         want = id;
         asked = 0;
       }
       asked += t;
-      if (now) now.on = Math.max(0, Math.min(1, now.on + ((now.id === want ? 1 : -1) * t) / GOING));
+      if (now) now.on = Math.max(0, Math.min(1, now.on + ((now.id === want ? 1 : -1) * (held ? dt : t)) / GOING));
       const led = trail && !calm && now?.id === trail.id;
       if (now) now.led = !!trail;
       /* back where it set out from it begins again */
@@ -631,7 +645,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       u.unit.value = dist * px * (phone() ? SLIM : 1);
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
-      return stand(t, there, px) || now.id !== want || now.on < 1 || (trail && !calm ? now.age < OFF : age < ends + TOLD);
+      if (!trail) along(drawn * long);
+      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && !calm ? now.age < OFF : !held && age < ends + TOLD);
     },
     objects: () => [...lines, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
     dispose() {

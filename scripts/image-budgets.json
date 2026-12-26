@@ -21,7 +21,7 @@
     { "match": "^data/icons/detail/", "max": 108, "why": "36px --row-field-icon" },
     { "match": "^data/icons/community/warning-v1\\.png$", "max": 108, "why": "36px problem chip" },
     { "match": "^data/icons/walk-(share|open-in-maps)\\.png$", "max": 96, "why": "32px .detail-map-icon-glyph" },
-    { "match": "^data/icons/(walk-stat-[a-z]+|difficulty-mountain|map-you-are-here)\\.png$", "max": 84, "why": "28px walk stat, difficulty and map arrow icons" },
+    { "match": "^data/icons/(walk-stat-[a-z]+|difficulty-mountain)\\.png$", "max": 84, "why": "28px walk stat and difficulty icons" },
     { "match": "^data/icons/walk-stops/waymark-ground-grass\\.png$", "max": 240, "why": "grass under a 96px stop plaque, about 80px wide" },
     { "match": "^data/icons/did-you-know\\.png$", "max": 120, "why": "40px .walk-fact-icon" },
     { "match": "^data/icons/(icon-512|icon-maskable-512)\\.png$", "max": 512, "why": "web manifest size" },

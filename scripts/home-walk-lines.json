@@ -1,102 +1,12 @@
 [
-  {
-    "fact": "The Loughton Town Council plaque says the Lopping Hall was built in 1883 out of compensation for the loss of lopping rights in Epping Forest.",
-    "line": "Built in 1883 out of compensation for lost lopping rights, its plaque says."
-  },
-  {
-    "fact": "The blue plaque on the wall of St John's churchyard says Thomas Willingale (1799-1870), a lopper who helped save the forest, is buried in this churchyard.",
-    "line": "Thomas Willingale, a lopper who helped save the forest, is buried here."
-  },
-  {
-    "fact": "This building opened in 1880 as the Forest Hotel and was renamed the Royal Forest Hotel in 1882, when Queen Victoria visited Chingford. A fire in 1912 led to it being rebuilt without its top storey.",
-    "line": "Opened in 1880 as the Forest Hotel. Queen Victoria visited Chingford in 1882."
-  },
-  {
-    "fact": "Connaught Water is one of the best-known Forest ponds and is frequently used as a gateway story for Victorian recreation, named landscapes and waterside wildlife in the Forest.",
-    "line": "One of the best-known ponds in the forest."
-  },
-  {
-    "fact": "Often used as a start point or landmark in Epping Forest ghost-story retellings.",
-    "line": "A landmark that turns up in the forest's ghost stories."
-  },
-  {
-    "fact": "Visitor sources link this area with Dick Turpin's final act in Epping Forest: the fatal shooting of Thomas Morris, a servant of a Forest keeper, after Morris recognised him near High Beach.",
-    "line": "Near here Dick Turpin shot Thomas Morris, a keeper's servant."
-  },
-  {
-    "fact": "An Iron Age hillfort. Modern visitor sources link it to Dick Turpin legend, while archaeological sources describe it as one of Epping Forest's ancient earthworks.",
-    "line": "An Iron Age hillfort, linked by legend to Dick Turpin."
-  },
-  {
-    "fact": "Local legend says cars left in neutral appear to roll uphill, sometimes attributed to a hangman or spirits. This is usually treated as an optical illusion or gravity-hill story.",
-    "line": "Legend says cars in neutral roll uphill. It is usually put down to an illusion."
-  },
-  {
-    "fact": "Some ghost-story sources mention rumours of satanic rites around the Church of the Holy Innocents / High Beach area. This is included only as local folklore and rumour, not as an established historical fact. The church itself is a listed historic building.",
-    "line": "A listed historic building. Some ghost stories tell rumours about it."
-  },
-  {
-    "fact": "Paranormal retellings link the King's Oak area with a headless horseman and the ghost of a little girl said to have drowned nearby.",
-    "line": "Told here: a headless horseman, and the ghost of a girl said to have drowned."
-  },
-  {
-    "fact": "Several ghost-story sources associate Wake Arms with a headless biker apparition and reports of a horse-drawn coach.",
-    "line": "Ghost stories tell of a headless biker and a horse-drawn coach."
-  },
-  {
-    "fact": "An Iron Age hillfort. Legend links it to Boudica's last stand against the Romans, but sources explicitly note there is no supporting evidence for that claim.",
-    "line": "An Iron Age hillfort. Boudica's last stand here is a legend, without evidence."
-  },
-  {
-    "fact": "Concrete floors of wartime Nissen huts survive in the High Beach area, associated with housing German and Italian prisoners of war.",
-    "line": "Concrete floors survive of wartime huts linked with prisoners of war."
-  },
-  {
-    "fact": "A cluster of ponds in this part of the Forest are described as bomb ponds or bomb-crater ponds, likely formed by wartime bombing and later naturalised as woodland ponds.",
-    "line": "A cluster of ponds, likely formed by wartime bombing."
-  },
-  {
-    "fact": "A small circular pond known locally as 'The Bomb Crater', said to have been caused by the explosion of a V2 rocket.",
-    "line": "A small round pond, said to have been made by a V2 rocket."
-  },
-  {
-    "fact": "Rushey Plain Pond is associated with notable veteran oak pollards and is referenced by walkers as a place where remarkable old trees can still be discovered.",
-    "line": "Walkers write of a fine old oak pollard by the pond."
-  },
-  {
-    "fact": "A dedicated trail introduces ancient and veteran trees in Epping Forest and explains the Forest as ancient wood pasture shaped by common rights, grazing, pannage and lopping.",
-    "line": "A trail that introduces the forest's ancient and veteran trees."
-  },
-  {
-    "fact": "Barn Hoppitt is noted for very ancient trees and sits on the approach to Queen Elizabeth's Hunting Lodge, making it a good place to tell the story of pollards, wood pasture and the long human relationship with the Forest.",
-    "line": "Noted for its very ancient trees, on the way to the Hunting Lodge."
-  },
-  {
-    "fact": "Butler's Retreat is part of the Forest's shift from royal hunting landscape to popular public recreation, remembered as one of the retreats and refreshment places serving visitors and day-trippers.",
-    "line": "Remembered as one of the refreshment places that served day-trippers."
-  },
-  {
-    "fact": "Epping Forest ghost-story sources often group the Forest's ponds with drowning or water-spirit stories.",
-    "line": "Ghost stories often tell of drownings and water spirits at the forest's ponds."
-  },
-  {
-    "fact": "The Big Walk begins across Wanstead Flats, passing the Bandstand and Jubilee Ponds, tying the southern Forest to public access, cattle grazing and open-landscape heritage.",
-    "line": "The Big Walk begins here, across Wanstead Flats."
-  },
-  {
-    "fact": "The Big Walk route passes Hollow Pond before Gilbert's Slade and the beginning of the high Forest, making this a key southern gateway into Epping Forest.",
-    "line": "The Big Walk passes here before the high forest begins."
-  },
-  {
-    "fact": "EFHT describes Highams Park Lake as an ornamental lake beside Highams Park, formerly part of the Highams estate extending up to Woodford New Road.",
-    "line": "An ornamental lake that was once part of the Highams estate."
-  },
-  {
-    "fact": "Wanstead Flats retains local memories and possible physical traces of Second World War air defences, including barrage-balloon posts or tethers.",
-    "line": "Local memories tell of barrage balloons here in the Second World War."
-  },
-  {
-    "fact": "A deep dip in the grass at the Blake Hall Road / Aldersbrook Road junction is identified in local history as a Second World War bomb crater.",
-    "line": "A deep dip in the grass that local history calls a wartime bomb crater."
-  }
+  {"fact": "The Loughton Town Council plaque says the Lopping Hall was built in 1883 out of compensation for the loss of lopping rights in Epping Forest.", "line": "Built in 1883 out of compensation for lost lopping rights, its plaque says."},
+  {"fact": "The blue plaque on the wall of St John's churchyard says Thomas Willingale (1799-1870), a lopper who helped save the forest, is buried in this churchyard.", "line": "Thomas Willingale, a lopper who helped save the forest, is buried here."},
+  {"fact": "This building opened in 1880 as the Forest Hotel and was renamed the Royal Forest Hotel in 1882, when Queen Victoria visited Chingford. A fire in 1912 led to it being rebuilt without its top storey.", "line": "Opened in 1880 as the Forest Hotel. Queen Victoria visited Chingford in 1882."},
+  {"fact": "Connaught Water is one of the best-known Forest ponds and is frequently used as a gateway story for Victorian recreation, named landscapes and waterside wildlife in the Forest.", "line": "One of the best-known ponds in the forest."},
+  {"fact": "Often used as a start point or landmark in Epping Forest ghost-story retellings.", "line": "A landmark that turns up in the forest's ghost stories."},
+  {"fact": "Visitor sources link this area with Dick Turpin's final act in Epping Forest: the fatal shooting of Thomas Morris, a servant of a Forest keeper, after Morris recognised him near High Beach.", "line": "Near here Dick Turpin shot Thomas Morris, a keeper's servant."},
+  {"fact": "An Iron Age hillfort. Modern visitor sources link it to Dick Turpin legend, while archaeological sources describe it as one of Epping Forest's ancient earthworks.", "line": "An Iron Age hillfort, linked by legend to Dick Turpin."},
+  {"fact": "Rushey Plain Pond is associated with notable veteran oak pollards and is referenced by walkers as a place where remarkable old trees can still be discovered.", "line": "Walkers write of a fine old oak pollard by the pond."},
+  {"fact": "A dedicated trail introduces ancient and veteran trees in Epping Forest and explains the Forest as ancient wood pasture shaped by common rights, grazing, pannage and lopping.", "line": "A trail that introduces the forest's ancient and veteran trees."},
+  {"fact": "Barn Hoppitt is noted for very ancient trees and sits on the approach to Queen Elizabeth's Hunting Lodge, making it a good place to tell the story of pollards, wood pasture and the long human relationship with the Forest.", "line": "Noted for its very ancient trees, on the way to the Hunting Lodge."}
 ]

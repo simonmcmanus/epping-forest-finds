@@ -4,7 +4,8 @@
 import * as T from 'three';
 import { cutouts } from '../cutouts.js';
 import { CAR, TAGGED } from '../constants.js';
-import { clamp, lerp, smooth, xy } from '../util.js';
+import { METRE } from '../plan.js';
+import { clamp, distLine, lerp, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
@@ -91,6 +92,7 @@ export const storyApi = (tale, touched) => ({
     touched();
   },
   way: () => tale.way(),
+  far: (at) => tale.far(at),
   tag: () => tale.tag(),
   point(slug) {
     tale.point(slug);
@@ -263,7 +265,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
     return set.seen;
   }
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a) });
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
   /* The way to the herd that the camera goes to, once the page has handed over the ways: worked out anew only when the herds have been laid out again */
   let ways = null;
   let sought = null;
@@ -635,6 +637,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const herd = ways && view.herd();
       const found = herd && hunt(herd);
       return found && { from: found.from, metres: found.metres, own: found.own, seen: found.seen };
+    },
+    /* how far { lon, lat } is from this land, in metres, and 0 on it or so near that "You" stands there (`standHere`, map.js) */
+    far({ lon, lat }) {
+      const p = xy(lon, lat);
+      const off = W.townOf(p) ? 0 : Math.min(...W.towns.map(({ poly }) => distLine(...p, poly, true)));
+      return off < 6 ? 0 : off / METRE;
     },
     /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
     tag() {

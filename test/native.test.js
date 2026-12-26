@@ -2081,11 +2081,79 @@ test("the Watch is told only when the destination changes, and that there is non
   context.watchDestinationSync();
   assert.equal(destinations[4].latitude, 51.651, "a cow that has moved");
   assert.equal(destinations[4].at, destinations[3].at, "is the same destination, not a new one");
-  select({ type: "settings" });
-  assert.equal(destinations[5], "");
   select({ type: "walk", walkId: "royal" });
+  assert.equal(destinations[5], "");
+  select({ type: "settings" });
   select(null);
   assert.equal(destinations.length, 6);
+});
+
+test("a place being headed to outlasts Settings, Feedback and Community, and is the same pick on coming back", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { ForestWatch, select, context, changes } = loadGuideApp();
+  context.Date = Date; // the app's clock is the mocked one
+  select({ type: "landmark", item: PUB });
+  for (const type of ["settings", "report", "community"]) {
+    t.mock.timers.tick(60000);
+    select({ type, item: null });
+    assert.equal(context.guideDestination()?.name, "The Owl", type);
+  }
+  t.mock.timers.tick(60000);
+  select({ type: "landmark", item: PUB });
+  assert.equal(ForestWatch.destinations.length, 1, "the Watch was told once");
+  assert.equal(changes.length, 1, "and so were the widget and lock screen");
+  assert.equal(context.guideDestination().at, 1000);
+  select({ type: "settings", item: null });
+  select(null);
+  assert.equal(ForestWatch.destinations.at(-1), "", "Nearby ends it");
+  select({ type: "settings", item: null });
+  assert.equal(context.guideDestination(), null, "and it stays ended");
+  select({ type: "landmark", item: PUB });
+  context.canGuideToPlaces = () => false;
+  select({ type: "water", item: { name: "Connaught Water", latitude: 51.642, longitude: 0.023 } });
+  context.canGuideToPlaces = () => true;
+  select({ type: "settings", item: null });
+  assert.equal(context.guideDestination(), null, "nor does the last one return after opening something else");
+});
+
+test("tapping the same place again is a new pick, so a card stopped, swiped away or timed out comes back", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { context, select, ForestWatch } = loadGuideApp();
+  context.Date = Date;
+  select({ type: "landmark", item: PUB });
+  t.mock.timers.tick(60000);
+  select({ type: "landmark", item: PUB });
+  assert.equal(context.guideDestination().at, 61000);
+  assert.equal(ForestWatch.destinations.at(-1).at, 61000);
+  t.mock.timers.tick(3 * 3600000);
+  select({ type: "landmark", item: PUB });
+  assert.equal(context.guideDestination().at, 61000 + 3 * 3600000);
+});
+
+test("a place never headed to is not picked up later from Settings", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { context, select } = loadGuideApp();
+  context.Date = Date;
+  context.state.userLocation = null;
+  select({ type: "landmark", item: PUB });
+  t.mock.timers.tick(5 * 3600000);
+  context.state.userLocation = { latitude: 51.66, longitude: 0.05 };
+  select({ type: "settings", item: null });
+  assert.equal(context.guideDestination(), null);
+});
+
+test("a place held through Settings is dropped three hours after it was picked", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { ForestWatch, select, context } = loadGuideApp();
+  context.Date = Date;
+  select({ type: "landmark", item: PUB });
+  select({ type: "settings", item: null });
+  t.mock.timers.tick(3 * 3600000 - 1);
+  context.watchDestinationSync();
+  assert.equal(ForestWatch.destinations.at(-1).name, "The Owl");
+  t.mock.timers.tick(1);
+  context.watchDestinationSync();
+  assert.equal(ForestWatch.destinations.at(-1), "");
 });
 
 test("nothing is sent as a destination without a real location, or for a place that cannot be guided to", () => {
@@ -2182,6 +2250,87 @@ test("the iPhone leaves the next stop of a walk its Watch follows to the walk", 
   assert.equal(guideFirstStop("ios"), null);
 });
 
+test("a tree checkpoint opened on the way to a walk stop, and the way back to it, keep the stop as the destination", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { context, select, ForestWatch } = loadGuideApp();
+  context.Date = Date;
+  const walk = { id: "royal", title: "Royal", stops: [{}, {}] };
+  const reached = [];
+  Object.assign(context, {
+    WATCH_STALE_MS: 12 * 3600000,
+    loadedWalkById: () => walk,
+    walkProgressOf: () => ({ reached }),
+    walkNextStopIndex: () => 1,
+  });
+  const lodge = () => ({ name: "Lodge", latitude: 51.66, longitude: 0.05 });
+  select({ type: "walk", walkId: walk.id, stopIndex: 0, navTarget: lodge() });
+  t.mock.timers.tick(60000);
+  select({ type: "walk", walkId: walk.id, stopIndex: null, checkpoint: 2 });
+  assert.equal(context.guideDestination()?.name, "Lodge");
+  // Back on the stop: its screen is drawn before its target is made again.
+  select({ type: "walk", walkId: walk.id, stopIndex: 0 });
+  assert.equal(context.guideDestination()?.name, "Lodge");
+  select({ type: "walk", walkId: walk.id, stopIndex: 0, navTarget: lodge() });
+  assert.equal(context.guideDestination().at, 1000);
+  assert.equal(ForestWatch.destinations.length, 1);
+  select({ type: "walk", walkId: walk.id, stopIndex: null, checkpoint: 2 });
+  reached.push(0);
+  context.watchDestinationSync();
+  assert.equal(ForestWatch.destinations.at(-1), "", "a stop checked in meanwhile is no longer headed to");
+});
+
+// A two-stop walk on screen, moved about by the walk screen's own setWalkView.
+function loadWalkGuideApp() {
+  const app = loadGuideApp();
+  const { context } = app;
+  const walk = { id: "royal", title: "Royal", stops: [{ name: "Lodge", lat: 51.66, lon: 0.05 }, { name: "Pond", lat: 51.65, lon: 0.04 }] };
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "walk-screen.js"), "utf8"), context, { filename: "walk-screen.js" });
+  Object.assign(context, {
+    WATCH_STALE_MS: 12 * 3600000,
+    routeApplyDepth: 0,
+    walkCheckpointsData: null,
+    loadedWalkById: () => walk,
+    walkProgressOf: () => ({ reached: [], status: "active" }),
+    walkNextStopIndex: () => 1,
+    walkScreen: () => (context.state.selected?.type === "walk" ? context.state.selected : null),
+    walkNavigateToStop: () => {
+      context.state.selected.navTarget = context.walkStopNavTarget(walk.stops[context.state.selected.stopIndex]);
+      context.watchDestinationSync();
+    },
+    ...Object.fromEntries(["renderWalkScreen", "syncHashFromSelection", "replaceUrlWithCurrentScreenRoute", "clearWalkBanner",
+      "ensureRoutingGraph", "frameWalk", "updateCompassOverlay", "requestDraw"].map((name) => [name, () => {}])),
+  });
+  app.select({ type: "walk", walkId: walk.id, stopIndex: null });
+  return app;
+}
+
+test("closing a tree checkpoint opened on the way to a walk stop keeps the stop as the destination", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { context, ForestWatch } = loadWalkGuideApp();
+  context.Date = Date;
+  context.setWalkView({ stopIndex: 0 });
+  t.mock.timers.tick(60000);
+  context.setWalkView({ checkpoint: 2 });
+  context.setWalkView({ checkpoint: null });
+  assert.equal(context.guideDestination()?.name, "Lodge");
+  assert.equal(ForestWatch.destinations.at(-1).name, "Lodge");
+  context.setWalkView({ stopIndex: 0 });
+  assert.equal(context.guideDestination().at, 1000);
+});
+
+test("Back to the walk from the stop itself ends the heading, and the stop opened again is a new pick", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const { context, ForestWatch } = loadWalkGuideApp();
+  context.Date = Date;
+  context.setWalkView({ stopIndex: 0 });
+  context.setWalkView({});
+  assert.equal(context.guideDestination(), null);
+  assert.equal(ForestWatch.destinations.at(-1), "");
+  t.mock.timers.tick(60000);
+  context.setWalkView({ stopIndex: 0 });
+  assert.equal(context.guideDestination().at, 61000);
+});
+
 // The same walk with the lock screen's own code, stop 0 its next: what setDestination is given while a stop is navigated to.
 async function lockStops({ followed }) {
   const app = loadGuideApp();
@@ -2215,6 +2364,32 @@ async function lockStops({ followed }) {
   };
   return { next: await stop(0, "Foresters Arms"), other: await stop(1, "Lodge") };
 }
+
+test("the lock screen card keeps the picked place's own details while Settings is open", async () => {
+  const app = loadGuideApp();
+  const { context, select } = app;
+  const told = [];
+  context.localStorage.setItem("ff-nearby-lockscreen-v1", JSON.stringify({ choice: "on", since: null }));
+  for (const file of ["walk-lockscreen.js", "nearby-lockscreen.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context, { filename: file });
+  }
+  Object.assign(context, {
+    walkLockPlugin: () => ({
+      setDestination: async ({ destination }) => told.push(destination),
+      clearDestination: async () => told.push(null),
+    }),
+    nearbyLockList: () => ({}),
+    nearbyLockWatch: () => {},
+    nearbyLockRedraw: () => {},
+  });
+  vm.runInContext("nearbyLockSupported = true; destinationLockReady = true", context);
+  select({ type: "landmark", item: PUB });
+  await vm.runInContext("nearbyLockQueue", context);
+  select({ type: "settings", item: null });
+  context.destinationLockSync();
+  await vm.runInContext("nearbyLockQueue", context);
+  assert.deepEqual(told.map((destination) => destination?.name), ["The Owl"]);
+});
 
 test("a stop of a walk that is under way but not on the lock screen is shown there, while the widget keeps the next stop as the walk", async () => {
   const { next, other } = await lockStops({ followed: false });
