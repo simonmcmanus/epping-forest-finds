@@ -8824,3 +8824,102 @@ test.describe("An engine of another release than the app's script", () => {
     await expect.poll(() => elementAt(page, onTheMap(page))).toBe("mapCanvas");
   });
 });
+
+test.describe("A place's own page is the 2D map, however the reader came to it", () => {
+  const mode = (page, is) => expect(stage(page)).toHaveAttribute("data-mode", is);
+  const KINDS = {
+    place: { list: "/places/loughton/pubs/", chip: null, row: "landmark", search: "Gunmakers", key: () => placePagePath(state.landmarks.find((place) => /gunmakers/i.test(place.findSlug || ""))) },
+    tree: { list: null, chip: "trees", row: "tree", search: null, key: () => `/nearby#tree=${treeHashKey(townVeterans(loadedTownBySlug("loughton"))[0])}` },
+    cow: { list: null, chip: "cows", row: "cow", search: "E2E-001", key: () => "/nearby#cow=E2E-001" },
+  };
+  const flat = async (page) => {
+    await mode(page, "hidden");
+    expect(await page.evaluate(() => Boolean(state.selected))).toBe(true);
+  };
+
+  for (const [kind, { list, chip, row, search, key }] of Object.entries(KINDS)) {
+    test(`a ${kind} is flat from a raised town's pin, its list, ${search ? "Search, " : ""}a link and a refresh, and Back is the raised town @desktop`, async ({ page }) => {
+      await open(page, "/places/loughton/");
+      await expectTownPage(page, "loughton");
+      await page.waitForFunction(() => state.trees?.length && state.cows.length);
+      const path = await page.evaluate(key);
+      const town = async (url) => {
+        await mode(page, "town");
+        await expect(page).toHaveURL(url);
+      };
+      // Its pin on the raised town.
+      await page.evaluate((link) => placesMap3d.map && window.__fake3d.host.onOpen({ kind: link.includes("#cow=") ? "cow" : "place", serial: "E2E-001", slug: "loughton", link }), path);
+      await flat(page);
+      await back(page);
+      await town(/\/places\/loughton\/$/);
+      // Its row in the town's list.
+      if (chip) await page.evaluate((name) => openTownChip(townTabPathFor("loughton", "nearby"), name), chip);
+      else await goTo(page, list);
+      await mode(page, "town");
+      const from = page.url();
+      await page.locator(`#inspectorBody [data-overview-type="${row}"]`).first().evaluate((button) => button.click());
+      await flat(page);
+      await back(page);
+      await town(from);
+      // Search, opened over the town.
+      if (search) {
+        await page.locator("#searchToggle").click();
+        await page.locator("#mapSearchInput").fill(search);
+        await page.locator(`#mapSearchResults [data-search-type="${row}"]`).first().click();
+        await flat(page);
+        await back(page);
+        await back(page);
+        await town(from);
+      }
+      // A link.
+      await goTo(page, path);
+      await flat(page);
+      await back(page);
+      await town(from);
+      // A refresh of its page.
+      await goTo(page, path);
+      await flat(page);
+      await page.reload();
+      await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false && state.selected);
+      await waitForUiToSettle(page);
+      await flat(page);
+      await back(page);
+      await town(from);
+    });
+  }
+
+  // The camera in every frame of the way down, and of the way back.
+  test("one move takes the raised town into the flat map at the place, and Back the same way to the view that was left @desktop", async ({ page, context, isMobile }) => {
+    await smallWindow(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6465, longitude: 0.0555 });
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await settle(page);
+    const town = await look(page);
+    const pub = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.link === "/find/gunmakers-arms/" && spot.seen));
+    const [x, y] = middle(pub.at, pub.top);
+    if (isMobile) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    const camera = () => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round).join());
+    const frames = [];
+    const cameras = [];
+    for (let i = 0; i < 40 && !(frames.length && gone(frames.at(-1))); i += 1) {
+      await page.clock.fastForward(FRAME);
+      frames.push(await look(page));
+      cameras.push(await camera());
+    }
+    expect(frames.length * FRAME, "down in about a second").toBeLessThanOrEqual(1400);
+    for (const at of frames) expect(["falling", "hidden"]).toContain(at.mode);
+    frames.slice(1).forEach((now, i) => expect(now.dist, `never back up: ${frames.map((at) => Math.round(at.dist))}`).toBeLessThanOrEqual(frames[i].dist + 0.01));
+    // And nothing moves after it: the 2D camera was where it lands from the first frame on.
+    for (let i = 0; i < 40; i += 1) { await page.clock.fastForward(FRAME); cameras.push(await camera()); }
+    expect([...new Set(cameras)]).toHaveLength(1);
+    await mode(page, "hidden");
+    await back(page);
+    const up = await film(page, raised("loughton"));
+    up.slice(1).forEach((now, i) => expect(now.dist).toBeGreaterThanOrEqual(up[i].dist - 0.01));
+    for (const at of up) expect(at.mode).toBe("town:loughton");
+    expect([up.at(-1).at, up.at(-1).dist, up.at(-1).yaw, up.at(-1).pitch].flat().map((n) => Math.round(n * 100))).toEqual([town.at, town.dist, town.yaw, town.pitch].flat().map((n) => Math.round(n * 100)));
+    expect(errors).toEqual([]);
+  });
+});
