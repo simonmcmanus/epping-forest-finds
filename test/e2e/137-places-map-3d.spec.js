@@ -6946,15 +6946,18 @@ test.describe("The 3D Places map's recorded trees", () => {
   test("on raised Walthamstow from close to, the pin of each single tree has a drawn tree at its foot @desktop", async ({ page, isMobile }) => {
     await openMoving(page, "/places/walthamstow/nearby/?show=trees");
     await rest(page, (at) => at.mode === "town:walthamstow" && !at.moving);
-    // Nearer and nearer to the middle of it, until a few trees stand by themselves.
+    // Nearer and nearer to the middle of it, until a few trees stand by themselves and it is close to: all of its recorded trees are there from
+    // 140 pixels to a map unit ("3D Places map").
     const { width, height } = page.viewportSize();
-    let lone = 0;
-    for (let turns = 0; turns < 14 && lone < 3; turns += 1) {
+    let [lone, ppu] = [0, 0];
+    for (let turns = 0; turns < 14 && (lone < 3 || ppu < 140); turns += 1) {
       await page.mouse.move(width / 2, height * 0.3);
       await page.mouse.wheel(0, -400);
       await rest(page, (at) => !at.moving);
       lone = (await pinsOf(page)).filter((pin) => pin.count === 1).length;
+      ppu = await page.evaluate(() => placesMap3d.map.state.ppu);
     }
+    expect(ppu).toBeGreaterThanOrEqual(140);
     // where each single tree with a pin is, and the drawn tree nearest to it: how far off, in metres, and how tall it is drawn
     const feet = await page.evaluate(() => {
       const drawn = placesMap3d.map.woods("walthamstow");
