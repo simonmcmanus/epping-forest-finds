@@ -846,7 +846,7 @@ test.describe("The 3D Places map's names on a touch screen", () => {
 
 // The same page by day and at night, nothing in it having moved: so what is painted in a place does not count, only the light on it.
 test.describe("The 3D Places map by day and at night", () => {
-  // Of each box of the page: how light it is, the lightest grey or white in it (its three colours, the least of them first), and the share of it that is red.
+  // Of each box of the page: how light it is, how light the middle one of its dots is (its walls, with no lit window), the lightest grey or white in it (its three colours, the least of them first), and the share of it that is red.
   async function light(page, boxes) {
     const shot = await page.screenshot();
     return page.evaluate(async ([png, list]) => {
@@ -860,9 +860,10 @@ test.describe("The 3D Places map by day and at night", () => {
         const { data } = context.getImageData(...box.map((v) => Math.round(v * scale)));
         const all = [];
         for (let i = 0; i < data.length; i += 4) all.push([...data.slice(i, i + 3)]);
-        const sum = all.reduce((total, [r, g, b]) => total + 0.2126 * r + 0.7152 * g + 0.0722 * b, 0);
+        const lights = all.map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b).sort((a, b) => a - b);
+        const sum = lights.reduce((total, one) => total + one, 0);
         const pale = all.map((rgb) => rgb.toSorted((a, b) => a - b)).sort((a, b) => b[0] - a[0]);
-        return { much: sum / all.length, white: pale[Math.floor(pale.length * 0.05)], red: all.filter(([r, g]) => r > 90 && r > g * 1.6).length / all.length };
+        return { much: sum / all.length, walls: lights[lights.length >> 1], white: pale[Math.floor(pale.length * 0.05)], red: all.filter(([r, g]) => r > 90 && r > g * 1.6).length / all.length };
       });
     }, [shot.toString("base64"), boxes]);
   }
@@ -899,7 +900,8 @@ test.describe("The 3D Places map by day and at night", () => {
     const [buildings, feet, others] = [seen.slice(0, spots.length), seen.slice(spots.length, spots.length * 2), seen.slice(spots.length * 2)];
     expect(kept(buildings)).toBeGreaterThan(0.6);
     expect(kept(buildings)).toBeLessThan(0.74);
-    buildings.forEach(({ day, night }, i) => expect(night.much / day.much, spots[i].id).toBeLessThan(0.95));
+    // Each of them, but for a window with a light in it: Loughton station has a large one.
+    buildings.forEach(({ day, night }, i) => expect(night.walls / day.walls, spots[i].id).toBeLessThan(0.9));
     const over = mean(buildings.map(({ night }) => night.much)) / mean(others.map(({ night }) => night.much));
     expect(over).toBeGreaterThan(1.15);
     expect(over).toBeLessThan(1.5);
@@ -4641,7 +4643,8 @@ test.describe("The 3D Places map, rows of trees", () => {
       return { long, onRoad: beside.filter((q) => Math.abs(q.off) < 0.06).length, against: near.filter((q) => Math.abs(q.off) >= 0.2 && Math.abs(q.off) < 0.45).length, sides: [-1, 1].map((side) => beside.filter((q) => Math.sign(q.off) === side)) };
     }, ends);
     const ppu = () => page.evaluate(() => placesMap3d.map.state.ppu);
-    const expectRows = async (least) => {
+    // `apart`: how much of the way to the next tree a crown may take at most.
+    const expectRows = async (least, apart) => {
       const { long, onRoad, against, sides } = await rows();
       expect(onRoad).toBe(0);
       expect(against).toBe(0);
@@ -4652,12 +4655,13 @@ test.describe("The 3D Places map, rows of trees", () => {
         expect(side.at(-1).along - side[0].along).toBeGreaterThan(long / 2);
         const tall = side.map((q) => q.high);
         expect(Math.max(...tall)).toBeLessThan(Math.min(...tall) * 1.2);
-        // A crown is three quarters as wide as its tree is tall: there is a gap between each and the next.
-        expect(Math.max(...tall) * 0.75).toBeLessThan(Math.min(...steps));
+        // A crown is three quarters as wide as its tree is tall.
+        expect(Math.max(...tall) * 0.75).toBeLessThan(Math.min(...steps) * apart);
       }
-      return Math.min(...sides.map((side) => side.length));
+      return { trees: Math.min(...sides.map((side) => side.length)), tall: Math.min(...sides.flat().map((q) => q.high)) };
     };
-    const whole = await expectRows(4);
+    // From far off they are few and large, so that the avenue is noticed: the crowns may just touch, and each is still told from the next.
+    const whole = await expectRows(4, 1.15);
     const from = await ppu();
     for (let i = 0; i < 40 && (await ppu()) < Math.max(150, from * 4); i += 1) {
       const [x, y] = await page.evaluate((spot) => placesMap3d.map.lies([spot]).at[0], [0.0979, 51.6714]);
@@ -4666,7 +4670,10 @@ test.describe("The 3D Places map, rows of trees", () => {
       await settled(page, "/places/theydon-bois/");
     }
     expect(await ppu()).toBeGreaterThan(from * 3);
-    expect(await expectRows(8)).toBeGreaterThan(whole);
+    // From near all of them are there, smaller, with a gap between each and the next.
+    const near = await expectRows(8, 1);
+    expect(near.trees).toBeGreaterThan(whole.trees);
+    expect(near.tall).toBeLessThan(whole.tall * 0.75);
   });
 });
 
@@ -4775,6 +4782,41 @@ test.describe("The 3D Places map, the name of a town that is left", () => {
     await send("touchEnd", []);
     expect(looks.at(-1)).toBeLessThan(0.1);
     looks.slice(1).forEach((look, i) => expect(looks[i] - look, `frame ${i + 1} of the way back`).toBeLessThan(0.4));
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("The 3D Places map, straight from the homepage's forest", () => {
+  // This device's own graphics are not forced here, so by itself it gets the 2D map. The homepage's note that its 3D forest was up counts instead.
+  test("a town chosen there comes up in 3D with no 2D map first, once: the next visit finds out about the device by itself @desktop", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // How often the 2D map is painted where it can be seen.
+    await page.addInitScript(() => {
+      window.__shown = 0;
+      const wait = () => {
+        if (typeof placesMap3d === "undefined" || typeof state === "undefined" || !els.canvas) { requestAnimationFrame(wait); return; }
+        const drew = window.placesMapDrew;
+        window.placesMapDrew = () => { if (!placesMapCovering()) window.__shown += 1; drew(); };
+      };
+      requestAnimationFrame(wait);
+    });
+    const shown = () => page.evaluate(() => window.__shown);
+    await page.goto("/css/base.css");
+    await page.evaluate(() => sessionStorage.setItem("ff-from-forest", "loughton"));
+    await open(page, "/places/loughton/", { force: false, motion: true, hold: true });
+    await expect(page.locator(".places-map-still.is-up img")).toHaveAttribute("src", /\/town-loughton-/);
+    await page.evaluate(() => window.__fake3d.finish());
+    await expectTownPage(page, "loughton");
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+    expect((await calls(page)).filter((call) => /^(open|enter)/.test(call))).toEqual(["enter:loughton"]);
+    expect(await shown()).toBe(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("ff-from-forest"))).toBeNull();
+    await page.reload();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
+    await expect.poll(shown).toBeGreaterThan(0);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
