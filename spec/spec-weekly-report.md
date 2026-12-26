@@ -438,6 +438,14 @@ correct result (good service, no disrupted stops), not a gap to research
 around. The bus stop check batches its stop ids: `/StopPoint/{ids}/Disruption`
 rejects a request past 22 comma-joined ids regardless of which ones.
 
+**Central line: only the forest end into Tottenham Court Road.** A planned
+Central line closure is left out when its text clearly closes stretches wholly
+west of there: every "no service between X and Y [/ Z]" clause names only
+Tottenham Court Road or stations west of it. Replacement-bus sentences are
+ignored. Everything else is kept: whole-line closures, any stretch reaching or
+crossing east, the eastern branches and Hainault loop, unrecognised stations or
+wording, and every strike. The Weaver line is not filtered.
+
 **One card per line.** When two or more road findings carry `line` `central` or
 `weaver`, the renderer (`group_line_closures`) merges them, before numbering, so
 the stat strip, map pins, side list, meta description and email all count one

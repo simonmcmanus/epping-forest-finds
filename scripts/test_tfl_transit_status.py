@@ -394,6 +394,66 @@ def run_main(urlopen, env=None):
     return json.loads(out.getvalue()), err.getvalue()
 
 
+class CentralLineStretchTests(unittest.TestCase):
+    """Only Central closures reaching the forest end into Tottenham Court Road are reported."""
+
+    def reported(self, text, severity=4, line_id="central"):
+        lines_json = [disrupted_line(line_id, line_id, severity, "Planned Closure", description=text)]
+        return len(line_status_findings(lines_json, TEST_LINES)) == 1
+
+    def test_closures_wholly_west_of_tottenham_court_road_are_left_out(self):
+        bus = (" Replacement bus service CL1 operates between Marble Arch and Ealing Broadway via "
+               "Lancaster Gate, Queensway, Notting Hill Gate, Holland Park, Shepherds Bush and White City.")
+        for text in (
+            "CENTRAL LINE: Boxing Day, 26 December, no service between White City and Ealing Broadway / "
+            "Northolt. Replacement bus services operate.",
+            "LONDON UNDERGROUND: Sunday 3 January, between 0215 and 0445, no service between Marble Arch "
+            "and Ealing Broadway." + bus,
+            "Sunday 31 January, from 0445, no service between White City and Ealing Broadway / West Ruislip. "
+            "Replacement bus services operate.",
+            "Saturday 30 January, all day, and until 0215 Sunday 31 January, no service between Northolt and "
+            "West Ruislip. Replacement bus service CL2 operates between Northolt and Hillingdon (for "
+            "Metropolitan line) via South Ruislip, Ruislip Gardens, West Ruislip and Ickenham (Long Lane, "
+            "for Metropolitan line).",
+            "Bank Holiday Monday 31 May, no service between Northolt and West Ruislip.",
+            "No service between Tottenham Court Road and Shepherd\u2019s Bush due to engineering works.",
+            "No service between Shepherd's Bush and Oxford Circus.",
+            "No service between Bond Street and Notting Hill Gate. No service between North Acton and "
+            "West Ruislip. Replacement buses operate between White City and Liverpool Street.",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(self.reported(text))
+
+    def test_closures_that_can_affect_the_forest_end_are_kept(self):
+        for text in (
+            "CENTRAL LINE: Christmas Day, 25 December, no service on any line. Services resume on Boxing Day.",
+            "No service between Liverpool Street and White City. Replacement buses operate.",
+            "No service between Leytonstone and Epping. Replacement buses operate.",
+            "No service between Leytonstone and Newbury Park / Woodford via Hainault.",
+            "No service between Woodford and Hainault. Replacement buses operate.",
+            "No service between Holborn and Marble Arch.",
+            "No service between Bank and Marble Arch.",
+            "No service between White City and Ealing Broadway, and between Stratford and Epping.",
+            "No service between White City and Ealing Broadway and between Stratford and Epping.",
+            "No service between White City and Ealing Broadway. No service between Debden and Epping.",
+            "No service between White City and Ealing Broadway. Also no trains between Debden and Epping.",
+            "No service between White City and Ealing Broadway. Leytonstone to Epping is also closed.",
+            "No service between White City and Ealing Broadway / Epping.",
+            "No service between White City and Somewhere New.",
+            "No service from White City to Ealing Broadway.",
+            "Replacement buses operate, with no service between White City and Ealing Broadway and Epping.",
+            "Part closure for engineering works.",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(self.reported(text))
+
+    def test_west_london_strikes_are_kept(self):
+        self.assertTrue(self.reported("No service between White City and Ealing Broadway due to strike action.", 3))
+
+    def test_the_weaver_line_is_not_filtered(self):
+        self.assertTrue(self.reported("No service between White City and Ealing Broadway.", line_id="weaver"))
+
+
 class FailSoftTests(unittest.TestCase):
     def test_line_status_403_still_returns_bus_stop_findings_and_reports_failure(self):
         findings, stderr = run_main(fake_network(line=http_403("https://api.tfl.gov.uk/Line/x")))

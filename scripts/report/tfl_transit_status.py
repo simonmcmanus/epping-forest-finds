@@ -8,7 +8,8 @@ settlements. For the rail lines it reports planned engineering works and
 strikes in the next LOOKAHEAD_DAYS days, each with its dates, rather than
 whatever the live status board says this minute: the report is published as a
 static page and read days later, so a "Minor Delays" reading would already be
-wrong. Turns the result into report-data.json "findings", the same shape
+wrong. A planned Central line closure that only affects
+stations from Tottenham Court Road westwards is left out. Turns the result into report-data.json "findings", the same shape
 scripts/report/structured_findings.py produces.
 
 Unlike data/road-closures.json, data/forest-notices.json and
@@ -260,6 +261,55 @@ def classify_status(status):
     return None
 
 
+# The Central line is reported only where it can affect the journey from the
+# forest end into Tottenham Court Road. These are that station and every one
+# west of it, spelt without apostrophes (see _plain).
+CENTRAL_WEST = (
+    "tottenham court road", "oxford circus", "bond street", "marble arch",
+    "lancaster gate", "queensway", "notting hill gate", "holland park",
+    "shepherds bush", "white city", "east acton", "north acton", "west acton",
+    "ealing broadway", "hanger lane", "perivale", "greenford", "northolt",
+    "south ruislip", "ruislip gardens", "west ruislip",
+)
+# Stations east of it. Naming one outside a replacement-bus sentence keeps the closure.
+CENTRAL_EAST = (
+    "holborn", "chancery lane", "st pauls", "bank(?! holiday)", "liverpool street",
+    "bethnal green", "mile end", "stratford", "leyton", "leytonstone",
+    "snaresbrook", "south woodford", "woodford", "buckhurst hill", "loughton",
+    "debden", "theydon bois", "epping", "roding valley", "chigwell",
+    "grange hill", "hainault", "fairlop", "barkingside", "newbury park",
+    "gants hill", "redbridge", "wanstead",
+)
+_WEST = "(?:" + "|".join(CENTRAL_WEST) + r")\b"
+_WEST_ENDS = rf"{_WEST}(?: ?/ ?{_WEST})*"
+# A whole "no service between X and Y / Z" clause. It must end the sentence
+# (optionally after its cause), so "..., and between ..." is not accepted.
+WEST_CLOSURE = re.compile(
+    rf"\bno service between {_WEST_ENDS} and {_WEST_ENDS}"
+    r"(?: (?:due to|for|because of) (?:planned )?(?:engineering|track|signalling)[^.;,]*)?"
+    r"(?= ?(?:[.;]|$))"
+)
+TIME_RANGE = re.compile(r"\bbetween \d{4} and \d{4}\b")
+
+
+def _plain(text):
+    return " ".join(re.sub("['\u2018\u2019`]", "", str(text)).lower().split())
+
+
+def closes_only_west_of_tcr(text):
+    """True only if the wording clearly closes stretches wholly between
+    Tottenham Court Road and the western ends of the Central line. Anything
+    else, including wording not recognised here, is False."""
+    sentences = re.split(r"(?<=\.) ", _plain(text))
+    # Where the replacement buses run says nothing about where trains do not.
+    rest = " ".join(s for s in sentences if not s.startswith("replacement bus") or "no service" in s)
+    rest, clauses = WEST_CLOSURE.subn("", rest)
+    rest = TIME_RANGE.sub("", rest)
+    if not clauses or "no service" in rest or re.search(r"\bbetween\b", rest):
+        return False
+    return not re.search(r"\b(?:" + "|".join(CENTRAL_EAST) + r")\b", rest)
+
+
 def _day(value):
     """A TfL timestamp ("2027-01-09T00:30:00Z") as its London calendar date, or
     None. A timestamp with no zone is read as London time already."""
@@ -329,6 +379,9 @@ def line_status_findings(lines_json, lines=LINES, today=None):
         for status in line.get("lineStatuses", []):
             kind = classify_status(status)
             if kind is None:
+                continue
+            if (kind == "planned" and line.get("id") == "central"
+                    and closes_only_west_of_tcr(_status_text(status))):
                 continue
             severity_label = "Strike" if kind == "strike" else (
                 status.get("statusSeverityDescription") or "Planned works")
