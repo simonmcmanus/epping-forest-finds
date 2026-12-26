@@ -585,7 +585,7 @@ test("a recorded tree is painted as the kind it is, or the one that looks most l
   const { KINDS } = await import("../places-map/src/constants.js");
   const plan = await read(served("walthamstow"));
   const near = nearTrees(plan);
-  const looks = { Quercus: "oak", Betula: "birch", Tilia: "lime", Platanus: "plane", Sorbus: "birch", Crataegus: "hornbeam", Alnus: "hornbeam", Chamaecyparis: "holly", Liquidambar: "plane", Malus: "hornbeam" };
+  const looks = { Quercus: "oak", Betula: "birch", Tilia: "lime", Platanus: "plane", Fraxinus: "ash", Prunus: "cherry", Crataegus: "hawthorn", Acer: "maple", Sorbus: "rowan", Alnus: "hornbeam", Chamaecyparis: "holly", Liquidambar: "plane", Malus: "hornbeam" };
   for (const [genus, kind] of Object.entries(looks)) {
     const of = recordedTrees().filter((q) => q.latin.startsWith(`${genus} `)).map((q) => near(q.p)).filter((q) => q.d < 0.01);
     assert.ok(of.length >= 10, `${genus}: ${of.length} stand where they are recorded`);

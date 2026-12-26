@@ -369,6 +369,19 @@ export async function create(given) {
       map.hop(links);
       touched();
     },
+    /* The painted London below the land (london.js). `show(false)` sinks it away and `show(true)` brings it back; `host.london: false`
+       starts without it. `burst()` springs its landmarks out and back; `burst({ from: [lon, lat] })` brings them out of that point to
+       their places, and `burst({ from, back: true })` takes them into it, where they stay until the next */
+    london: {
+      show(on) {
+        map.londons.show(on);
+        run();
+      },
+      burst(how) {
+        map.londons.burst(how);
+        run();
+      },
+    },
     /* the real Central line trains, [{ id, station, seconds, east }] (js/tfl-live-trains.js) */
     live(list) {
       map.live(list);

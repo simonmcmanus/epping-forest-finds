@@ -63,7 +63,7 @@ const OSM_TREES = path.join(ROOT, "places-map/data/osm-trees.json");
 const PROTECTED = path.join(ROOT, "places-map/data/protected-trees.json");
 // OpenStreetMap's rows of trees and its needle-leaved woods, each as [lon, lat, dlon, dlat, ...]
 const OSM_LINES = path.join(ROOT, "places-map/data/osm-tree-lines.json");
-const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
+const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane", "ash", "cherry", "hawthorn", "maple", "rowan"];
 // How far a tree of a row stands from the middle of the road beside it at least, by the kind of road
 const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.105, 0.05];
 const FRONT = [2.4, 1.5];
@@ -363,11 +363,16 @@ function pairs(flat) {
 const LOOKS = {
   beech: "fagus nothofagus",
   oak: "quercus castanea juglans",
-  hornbeam: "carpinus corylus ostrya alnus ulmus zelkova celtis amelanchier crataegus sambucus malus pyrus mespilus morus parrotia",
+  hornbeam: "carpinus corylus ostrya alnus ulmus zelkova celtis amelanchier sambucus malus pyrus mespilus morus parrotia",
   holly: "ilex taxus chamaecyparis pinus cedrus thuja cupressus cuprocyparis hesperocyparis juniperus picea abies larix sequoia sequoiadendron metasequoia taxodium cryptomeria calocedrus pseudotsuga platycladus araucaria laurus ligustrum arbutus olea buxus",
-  birch: "betula fraxinus sorbus prunus robinia gleditsia salix populus laburnum eucalyptus ailanthus koelreuteria syringa",
+  birch: "betula robinia gleditsia salix populus laburnum eucalyptus ailanthus koelreuteria syringa",
   lime: "tilia aesculus catalpa paulownia davidia cercidiphyllum cercis",
-  plane: "platanus acer liquidambar liriodendron",
+  plane: "platanus liquidambar liriodendron",
+  ash: "fraxinus",
+  cherry: "prunus",
+  hawthorn: "crataegus",
+  maple: "acer",
+  rowan: "sorbus",
 };
 const GENUS = new Map(Object.entries(LOOKS).flatMap(([kind, all]) => all.split(" ").map((g) => [g, TREES.indexOf(kind)])));
 const kindOf = (latin) => GENUS.get(latin.toLowerCase().split(/\s+/)[0]) ?? null;
@@ -629,9 +634,9 @@ async function town(slug) {
     const [x, y] = stoodAt(p);
     const why = before(x, y) || !land.at(x, y) ? "house" : line.at(x, y) ? "rail" : wet.at(x, y) ? "water" : outOfDoors([x, y]) || Math.hypot(x - p[0], y - p[1]) > 12 * METRE ? "house" : offRoad([x, y]) ? "road" : "";
     if (why) return void lost[why]++;
-    /* a small one is a hawthorn or a cherry to look at, whatever is painted of those */
+    /* a small one of no known kind is a hawthorn or a cherry to look at */
     const k = rnd(x, y);
-    const kind = kindOf(latin || "") ?? (needled(x, y) ? TREES.indexOf("holly") : tall < 6 ? [2, 4, 4, 2, 5][Math.floor(k * 5)] : like(x, y, k));
+    const kind = kindOf(latin || "") ?? (needled(x, y) ? TREES.indexOf("holly") : tall < 6 ? ["hawthorn", "cherry", "cherry", "hawthorn", "lime"].map((v) => TREES.indexOf(v))[Math.floor(k * 5)] : like(x, y, k));
     if (kindOf(latin || "") !== null) mix.add(x, y, { x, y, kind });
     known.push({ x, y, at: p, by, kind, size: sizeOf({ tall }), tall, wood: !!wood.at(x, y), real: true });
   };
@@ -697,7 +702,7 @@ function sports(areas, said) {
 const drawnTo = (p, k) => { const [x, y] = [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; return p.map((q) => [x + (q[0] - x) * k, y + (q[1] - y) * k]); };
 
 // ---- the file: a header, then two-byte numbers, then one-byte ones ----
-const MAGIC = 0x31544650; // "PFT1"
+const MAGIC = 0x32544650; // "PFT2"
 function pack(d) {
   const [x0, y0, x1, y1] = d.box;
   const unit = Math.max(x1 - x0, y1 - y0) / 65535;
@@ -710,7 +715,7 @@ function pack(d) {
   ];
   const turn = (an, whole) => Math.round((((an % whole) + whole) % whole) / whole * 256) & 255;
   const metres = (v, k) => Math.max(1, Math.min(255, Math.round(v / METRE / k)));
-  const is = (q) => q.kind | (q.wood ? 8 : 0) | (q.row ? 16 : 0) | (q.real && !q.row ? 32 | (q.size << 6) : 0);
+  const is = (q) => q.kind | (q.wood ? 16 : 0) | (q.row ? 32 : q.real ? 128 | (q.size << 5) : 0);
   const thin = [
     ...d.homes.flatMap((h) => [metres(h.long, 0.5), metres(h.short, 0.5), turn(h.an, Math.PI), gapByte(h.gap), turn(h.from, Math.PI * 2), Math.min(255, Math.round(h.off * 400)), h.kind | (Math.min(7, h.levels || 0) << 2) | ((h.road - 1) << 5)]),
     ...d.trees.flatMap((q) => [is(q), gapByte(q.gap)]),

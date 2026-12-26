@@ -8,6 +8,7 @@
 //   tree-kinds.json       how many trees of each kind the app knows, for each square of 220 m
 //
 //   node scripts/build-places-land.js walthamstow leyton waltham-abbey
+//   node scripts/build-places-land.js --kinds    only tree-kinds.json, all of it, for when the kinds that are painted change
 //
 // Water, woods and railways are asked of OpenStreetMap (Overpass), which the app credits. What lies on the towns that are not
 // named stays exactly as it is. Then run npm run build:places-map and node scripts/build-places-towns.js.
@@ -68,8 +69,8 @@ function shapesOf(e) {
 const boxQuery = ([w, s, e, n]) => `(${[s, w, n, e].map((v) => v.toFixed(5))})`;
 
 // the trees that the app knows by kind, for each square of two map units
-const GENUS = { Fagus: 0, Quercus: 1, Carpinus: 2, Ilex: 3, Betula: 4, Tilia: 5, Platanus: 6 };
-const ENGLISH = { beech: 0, oak: 1, hornbeam: 2, holly: 3, birch: 4, lime: 5, plane: 6 };
+const GENUS = { Fagus: 0, Quercus: 1, Carpinus: 2, Ilex: 3, Betula: 4, Tilia: 5, Platanus: 6, Fraxinus: 7, Prunus: 8, Crataegus: 9, Acer: 10, Sorbus: 11 };
+const ENGLISH = { beech: 0, oak: 1, hornbeam: 2, holly: 3, birch: 4, lime: 5, plane: 6, ash: 7, cherry: 8, hawthorn: 9, maple: 10, sycamore: 10, rowan: 11 };
 function treeKinds(wanted) {
   const cells = {};
   const data = (dir) => fs.readdirSync(path.join(ROOT, "data", dir)).filter((f) => /^chunk-/.test(f)).flatMap((f) => JSON.parse(fs.readFileSync(path.join(ROOT, "data", dir, f), "utf8")).trees);
@@ -78,7 +79,7 @@ function treeKinds(wanted) {
     if (kind === undefined || !lon) return;
     const [x, y] = xy([lon, lat]);
     if (!wanted(x, y)) return;
-    (cells[`${Math.floor(x / 2)},${Math.floor(y / 2)}`] ||= Array(7).fill(0))[kind]++;
+    (cells[`${Math.floor(x / 2)},${Math.floor(y / 2)}`] ||= Array(Object.keys(GENUS).length).fill(0))[kind]++;
   };
   for (const t of data("trees")) add(t.location.wgs84.longitude, t.location.wgs84.latitude, t.latinName || "", t.commonName || "");
   for (const t of data("town-trees")) add(t.lon, t.lat, t.species?.latin || "", t.species?.common || "");
@@ -140,6 +141,8 @@ function remade(old, fresh, boxes) {
 }
 
 async function main(only) {
+  // only the kinds of trees, every square again from the app's own tree data: nothing is asked of OpenStreetMap
+  if (only.includes("--kinds")) return write("tree-kinds.json", { cells: treeKinds(() => true) });
   // the towns' outlines as the map draws them (places-map/src/shapes.js)
   const { borders } = await engine("borders.js");
   const { towns } = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8"));
