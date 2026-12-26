@@ -222,13 +222,20 @@ function placesMapAsOpen(run) {
   s.behind = under;
   try { run(); } finally { state.selected = selected; }
 }
-// A place's page, or a tree's or a real cow's, keeps the raised town it was opened from, if it is on that town's land. What the 3D map shows now says
+// A place's own page, a tree's or a cow's, is always the 2D map, however the reader came to it: the owner found it confusing that the
+// same page was 3D from a raised town and 2D from anywhere else (26 December 2026). The 3D map can still keep the raised town and go
+// down to the place (its camera, the way there, a cow followed): that is kept, switched off, for navigation in 3D, which is to be built
+// on it. Its tests switch it on with window.__placesMap3dNavigate.
+const PLACES_MAP_PLACES_IN_3D = false;
+function placesMapNavigates() { return PLACES_MAP_PLACES_IN_3D || Boolean(window.__placesMap3dNavigate); }
+// Switched on, that keeps the raised town a page was opened from, if the place is on that town's land. What the 3D map shows now says
 // where it was opened from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
 // A cow that the town draws keeps it too: her pasture may reach over a border, and the collar with it.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
 function placesMapPlace(picked = state.selected) {
+  if (!placesMapNavigates()) return null;
   const { mode } = placesMap3d;
   const slug = placesMapTown(mode) ? placesMapSlug(mode) : mode === "forest" ? placesMap3d.visited.get(window.location.href) : null;
   if (!slug || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
@@ -1398,6 +1405,7 @@ function placesMapPanel() {
     arrivals: (kind) => s.answers[kind],
     lost: (kind) => s.answersLost[kind],
     route: placesMapBusStops,
+    reached: ({ line, id }) => s.map?.busReached?.(`${line}:${id}`),
     go: placesMapToStop,
     pick: placesMapPick,
     changed: () => {

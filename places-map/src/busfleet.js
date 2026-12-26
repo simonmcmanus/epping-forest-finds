@@ -243,6 +243,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       tell();
     },
     place,
+    /* how far along its way the bus `key` is, or undefined where there is no such bus */
+    reached: (key) => fleet.get(key)?.d,
     /* the bus within `reach` pixels of a point of the screen, or null; `screen(x, y, z)` is where a point of the scene is */
     at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
     /* a tap on the bus `key`, or on none (null) */

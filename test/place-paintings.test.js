@@ -60,6 +60,12 @@ test("a painted place's icon is its painting, with its kind's icon in the box un
   assert.match(html, /loading="lazy"/, "asked for only where it is shown");
 });
 
+test("the Prince of Wales, The Owl, The Theydon Oak and the Railway Tavern have their paintings as their icons", () => {
+  for (const [name, id] of [["Prince of Wales", "pub-prince-of-wales-leyton"], ["The Owl", "pub-the-owl"], ["The Theydon Oak", "pub-theydon-oak"], ["Railway Tavern", "pub-railway-tavern"]]) {
+    assert.equal(app.placePainting(places.find((place) => place.name === name))?.id, id, name);
+  }
+});
+
 test("the pictures are there for each of them, and small", () => {
   const files = fs.readdirSync(path.join(ROOT, root)).sort();
   assert.deepEqual(files, painted.map((id) => `${id}.webp`).sort(), RUN);
