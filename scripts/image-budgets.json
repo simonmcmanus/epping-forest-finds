@@ -37,7 +37,7 @@
     { "match": "^assets/home/badges/", "max": 240, "why": "80px badge card" },
     { "match": "^assets/home/coins/coin-simple\\.png$", "max": 66, "why": "22px .coin-mini" },
     { "match": "^assets/home/(register|two-people|review-place|next-to-tree|tree-tag)\\.png$", "max": 144, "why": "48px .info-icon" },
-    { "match": "^assets/home/(faq|offline)\\.png$", "max": 132, "why": "72px tall on the edge of a homepage card" },
+    { "match": "^assets/home/(faq|offline)\\.png$", "max": 216, "why": "72px tall on the edge of a homepage card" },
     { "match": "^assets/home/mail\\.png$", "max": 216, "why": "72px .inbox-emblem" },
     { "match": "^assets/home/apple-touch-icon\\.png$", "max": 180, "why": "iOS home-screen size" },
     { "match": "^assets/home/", "max": 256, "why": "80px pillar and Ledger illustrations" }
