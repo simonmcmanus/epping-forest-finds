@@ -227,7 +227,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.waitForFunction(
         () => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; },
-        { timeout: 30_000 }
+        undefined, { timeout: 30_000 }
       );
       await expect(page.locator("#mapCanvas")).toBeVisible();
     });
@@ -242,7 +242,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.waitForFunction(
         () => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; },
-        { timeout: 30_000 }
+        undefined, { timeout: 30_000 }
       );
       await expect(page.locator("#consentBanner")).toBeHidden();
       await expect(page.locator("#consentBannerTitle")).not.toHaveText("Choose what you see");

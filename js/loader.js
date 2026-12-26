@@ -588,8 +588,9 @@ async function loadMapData() {
       (typeof walkScreen === "function" && walkScreen())) notifyInteractiveDataChange();
     else { refreshOpenSearchResults(); requestDraw(); }
   };
+  const walkLinkWaiting = () => walkLinkPending() && state.dataLoaded && !state.selected && !state.searchScreenOpen && launchRouteStillToApply();
   const applyWalks = (doc) => {
-    const linkWaiting = walkLinkPending() && state.dataLoaded && !state.selected && !state.searchScreenOpen && launchRouteStillToApply();
+    const linkWaiting = walkLinkWaiting();
     setLoadedWalks(doc);
     // A waiting /walks/<id> opens now, not on the batched refresh: once the walk is loaded nothing holds its address,
     // and a Nearby render in between (a location fix, the cattle) would write /nearby over it.
@@ -630,8 +631,11 @@ async function loadMapData() {
         applyWalks(doc);
         return;
       }
+      const linkWaiting = walkLinkWaiting();
       setLoadedWalks(null);
       walksStarted = false; // a later gate reopening tries again
+      // As when the walks arrive: the waiting link takes its couldn't-load notice now, not on the batched refresh.
+      if (linkWaiting) applySelectionFromHash(false);
       notifyInteractiveDataChange();
       retryWalks(60000);
       // Once, however many times the gate reopens and the first attempt fails again.

@@ -73,48 +73,81 @@ test.describe("walking up to a selected tree", () => {
     await expect(page.locator(PILL)).toHaveText(HERE);
   });
 
-  test("no gold banner repeats 'Here' under the pill, but the slot stays in the page and the announcer still says it", async ({ page, context }) => {
+  test("arriving at a tree announces itself once, with no banner under 'Here', and does not carry it to a place", async ({ page, context }) => {
     await setup(page, TREE_HASH);
-    await walkTo(page, context, 6);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
-    await expect(page.locator(LINE)).toHaveCount(1);
-    await expect(page.locator(LINE)).toBeHidden();
-    await expect(page.locator(LINE)).toHaveText("");
-    expect(await page.evaluate(() => document.getElementById("arrivalAnnounce").textContent)).toBe("You've arrived");
-  });
-
-  test("the announcer is in the page, empty, before arrival; it is written once on arrival and not rewritten by a later fix or a re-render", async ({ page, context }) => {
-    await setup(page, TREE_HASH);
-    await expect(page.locator(LINE)).toHaveCount(1);
-    await expect(page.locator(LINE)).not.toHaveAttribute("role", /.*/);
-    await expect(page.locator(ANNOUNCER)).toHaveAttribute("role", "status");
-    await expect(page.locator(ANNOUNCER)).toHaveAttribute("aria-live", "polite");
-    await expect(page.locator(ANNOUNCER)).toHaveText("");
-    await expect(page.locator(ANNOUNCER)).not.toHaveCSS("display", "none");
-    await page.evaluate(() => {
-      window.__announceWrites = [];
-      new MutationObserver(() => window.__announceWrites.push(document.getElementById("arrivalAnnounce").textContent))
-        .observe(document.getElementById("arrivalAnnounce"), { childList: true, characterData: true, subtree: true });
+    await test.step("the announcer is in the page, empty, before arrival; it is written once on arrival and not rewritten by a later fix or a re-render", async () => {
+      await expect(page.locator(LINE)).toHaveCount(1);
+      await expect(page.locator(LINE)).not.toHaveAttribute("role", /.*/);
+      await expect(page.locator(ANNOUNCER)).toHaveAttribute("role", "status");
+      await expect(page.locator(ANNOUNCER)).toHaveAttribute("aria-live", "polite");
+      await expect(page.locator(ANNOUNCER)).toHaveText("");
+      await expect(page.locator(ANNOUNCER)).not.toHaveCSS("display", "none");
+      await page.evaluate(() => {
+        window.__announceWrites = [];
+        new MutationObserver(() => window.__announceWrites.push(document.getElementById("arrivalAnnounce").textContent))
+          .observe(document.getElementById("arrivalAnnounce"), { childList: true, characterData: true, subtree: true });
+      });
+      await walkTo(page, context, 6);
+      await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
+      await walkTo(page, context, 5);
+      await page.evaluate(() => showTreeDetails(state.selected.item, null, "Tree record")); // a re-render of the same selection
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await walkTo(page, context, 4);
+      await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
+      expect(await page.evaluate(() => window.__announceWrites)).toEqual(["You've arrived"]);
     });
-    await walkTo(page, context, 6);
-    await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
-    await walkTo(page, context, 5);
-    await page.evaluate(() => showTreeDetails(state.selected.item, null, "Tree record")); // a re-render of the same selection
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await walkTo(page, context, 4);
-    await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
-    expect(await page.evaluate(() => window.__announceWrites)).toEqual(["You've arrived"]);
+    await test.step("no gold banner repeats 'Here' under the pill, but the slot stays in the page and the announcer still says it", async () => {
+      await walkTo(page, context, 6);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
+      await expect(page.locator(LINE)).toHaveCount(1);
+      await expect(page.locator(LINE)).toBeHidden();
+      await expect(page.locator(LINE)).toHaveText("");
+      expect(await page.evaluate(() => document.getElementById("arrivalAnnounce").textContent)).toBe("You've arrived");
+    });
+    await test.step("painting the card again while arrived keeps the pill on 'Here' with its accessible name", async () => {
+      await walkTo(page, context, 6);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await expect(page.getByRole("img", { name: "You are here" })).toHaveCount(1);
+      await expect(page.locator(`${PILL} [aria-live], ${PILL} [role='status']`)).toHaveCount(0);
+      // Tapping the same pin paints the card again; the first paint must already agree with the line.
+      await page.evaluate(() => {
+        const t = state.selected.item;
+        window.__firstPaintPill = null;
+        new MutationObserver(() => {
+          const el = document.querySelector("#inspectorBody [data-live-field='distance']");
+          if (el && window.__firstPaintPill === null) window.__firstPaintPill = el.textContent.trim();
+        }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true });
+        showTreeDetails(t, null, "Tree record");
+      });
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      expect(await page.evaluate(() => window.__firstPaintPill)).toMatch(HERE);
+    });
+    await test.step("selecting something else while arrived does not carry 'Here' over", async () => {
+      await walkTo(page, context, 6);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await page.evaluate((p) => { window.location.hash = `#place=id:${p}`; }, PLACE.id);
+      await expect(page.locator(".place-detail")).toBeVisible();
+      await expect(page.locator(PILL)).not.toHaveText(HERE);
+    });
   });
 
-  test("the check card is ready to verify at that moment without repeating 'you're near' beneath the line", async ({ page, context }) => {
+  test("far from a tree the card says what a check is worth, and arriving readies the check", async ({ page, context }) => {
     await setup(page, TREE_HASH);
-    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "approaching");
-    await walkTo(page, context, 6);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
-    await expect(page.locator("#inspectorBody .community-range")).not.toContainText(/within 10m of this tree|Within 10m/);
-    await expect(page.locator("#inspectorBody .community-verify:visible")).toBeVisible();
+    await test.step("a tree you are still far from says what the check is worth, never 0 coins", async () => {
+      const range = page.locator("#inspectorBody .community-range");
+      await expect(range).toContainText("Worth +2 when you're within 10m");
+      await expect(range).not.toContainText("0 coins");
+      await expect(range).toContainText("Walk within 10m to verify");
+    });
+    await test.step("the check card is ready to verify at that moment without repeating 'you're near' beneath the line", async () => {
+      await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "approaching");
+      await walkTo(page, context, 6);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
+      await expect(page.locator("#inspectorBody .community-range")).not.toContainText(/within 10m of this tree|Within 10m/);
+      await expect(page.locator("#inspectorBody .community-verify:visible")).toBeVisible();
+    });
   });
 
   test("the line stays through GPS wobble and goes once you walk well away", async ({ page, context }) => {
@@ -142,35 +175,6 @@ test.describe("walking up to a selected tree", () => {
     await expect(pill).not.toContainText("Here");
   });
 
-  test("painting the card again while arrived keeps the pill on 'Here' with its accessible name", async ({ page, context }) => {
-    await setup(page, TREE_HASH);
-    await walkTo(page, context, 6);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(page.getByRole("img", { name: "You are here" })).toHaveCount(1);
-    await expect(page.locator(`${PILL} [aria-live], ${PILL} [role='status']`)).toHaveCount(0);
-    // Tapping the same pin paints the card again; the first paint must already agree with the line.
-    await page.evaluate(() => {
-      const t = state.selected.item;
-      window.__firstPaintPill = null;
-      new MutationObserver(() => {
-        const el = document.querySelector("#inspectorBody [data-live-field='distance']");
-        if (el && window.__firstPaintPill === null) window.__firstPaintPill = el.textContent.trim();
-      }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true });
-      showTreeDetails(t, null, "Tree record");
-    });
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    expect(await page.evaluate(() => window.__firstPaintPill)).toMatch(HERE);
-  });
-
-  test("selecting something else while arrived does not carry 'Here' over", async ({ page, context }) => {
-    await setup(page, TREE_HASH);
-    await walkTo(page, context, 6);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await page.evaluate((p) => { window.location.hash = `#place=id:${p}`; }, PLACE.id);
-    await expect(page.locator(".place-detail")).toBeVisible();
-    await expect(page.locator(PILL)).not.toHaveText(HERE);
-  });
-
   test("the top row refits as the pill swaps between a distance and 'Here' on a 320px screen", async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await setup(page, TREE_HASH);
@@ -189,14 +193,6 @@ test.describe("walking up to a selected tree", () => {
     await walkTo(page, context, 20);
     await expect(page.locator(PILL)).toContainText(/\d\s*m\b/);
     await expect.poll(async () => { const f = await fits(); return f.overflow || (f.wrapped && !f.compact); }).toBe(false);
-  });
-
-  test("a tree you are still far from says what the check is worth, never 0 coins", async ({ page }) => {
-    await setup(page, TREE_HASH);
-    const range = page.locator("#inspectorBody .community-range");
-    await expect(range).toContainText("Worth +2 when you're within 10m");
-    await expect(range).not.toContainText("0 coins");
-    await expect(range).toContainText("Walk within 10m to verify");
   });
 
   test("snapshot: tree check card, far state says what arriving is worth", async ({ page }) => {
@@ -258,6 +254,11 @@ test.describe("selecting a tree you already stand at", () => {
 async function openTreeStartedAround(page, year) {
   await freezeForSnapshot(page);
   await setup(page, TREE_HASH);
+  await showTreeStartedAround(page, year);
+}
+
+// Redraws the open fixture tree with the girth whose estimate starts nearest the given year.
+async function showTreeStartedAround(page, year) {
   const start = await page.evaluate((target) => {
     let best = null;
     for (let girth = 0.3; girth <= 80; girth += 0.05) {
@@ -356,46 +357,42 @@ test.describe("a tree old enough for a line of history", () => {
     await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 8.9 }, null, "Tree record"));
   }
 
-  test("names the nearest event after it began growing", async ({ page }) => {
-    await openOldTree(page);
-    await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably took root in Charles II's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
-  });
-
-  test("shows Charles II's portrait on the right of the line for a tree that took root under him", async ({ page }) => {
-    await openOldTree(page);
-    await expectHistoryIcon(page, "monarch-charles-ii");
-  });
-
-  test("shows James I's own portrait beside a tree that took root in his reign", async ({ page }) => {
-    await openTreeStartedAround(page, 1610);
-    await expect(page.locator("#inspectorBody .tree-history")).toContainText("James I's reign");
-    await expectHistoryIcon(page, "monarch-james-i");
-  });
-
-  test("shows William IV's portrait, not his successor's, beside a tree that took root under him", async ({ page }) => {
-    await openTreeStartedAround(page, 1831);
-    await expect(page.locator("#inspectorBody .tree-history")).toContainText("William IV's reign");
-    await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria came to the throne in 1837");
-    await expectHistoryIcon(page, "monarch-william-iv");
-  });
-
-  test("shows Queen Victoria beside a tree that took root in her reign, with the line fully readable", async ({ page }) => {
-    await openTreeStartedAround(page, 1863);
-    await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria's reign");
-    await expectHistoryIcon(page, "monarch-queen-victoria");
-    await page.setViewportSize({ width: 320, height: 640 });
-    await expectHistoryStoryLayout(page);
-    const fits = await page.locator("#inspectorBody .tree-measurement-story").evaluate((story) => [...story.querySelectorAll(".tree-measurements .row, .tree-history, .tree-history p")]
-      .every((el) => el.scrollWidth <= el.clientWidth + 1));
-    expect(fits).toBe(true);
-  });
-
-  test("a tree with no age estimate has no history line", async ({ page }) => {
+  test("the line of history names its event and shows the portrait of the reign the tree took root in", async ({ page }) => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
-    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
-    await expect(page.locator("#inspectorBody .tree-history")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .tree-history-icon")).toHaveCount(0);
+    await test.step("a tree with no age estimate has no history line", async () => {
+      await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+      await expect(page.locator("#inspectorBody .tree-history")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .tree-history-icon")).toHaveCount(0);
+    });
+    await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 8.9 }, null, "Tree record"));
+    await test.step("names the nearest event after it began growing", async () => {
+      await expect(page.locator("#inspectorBody .tree-history")).toHaveText("Probably took root in Charles II's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
+    });
+    await test.step("shows Charles II's portrait on the right of the line for a tree that took root under him", async () => {
+      await expectHistoryIcon(page, "monarch-charles-ii");
+    });
+    await test.step("shows James I's own portrait beside a tree that took root in his reign", async () => {
+      await showTreeStartedAround(page, 1610);
+      await expect(page.locator("#inspectorBody .tree-history")).toContainText("James I's reign");
+      await expectHistoryIcon(page, "monarch-james-i");
+    });
+    await test.step("shows William IV's portrait, not his successor's, beside a tree that took root under him", async () => {
+      await showTreeStartedAround(page, 1831);
+      await expect(page.locator("#inspectorBody .tree-history")).toContainText("William IV's reign");
+      await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria came to the throne in 1837");
+      await expectHistoryIcon(page, "monarch-william-iv");
+    });
+    await test.step("shows Queen Victoria beside a tree that took root in her reign, with the line fully readable", async () => {
+      await showTreeStartedAround(page, 1863);
+      await expect(page.locator("#inspectorBody .tree-history")).toContainText("Queen Victoria's reign");
+      await expectHistoryIcon(page, "monarch-queen-victoria");
+      await page.setViewportSize({ width: 320, height: 640 });
+      await expectHistoryStoryLayout(page);
+      const fits = await page.locator("#inspectorBody .tree-measurement-story").evaluate((story) => [...story.querySelectorAll(".tree-measurements .row, .tree-history, .tree-history p")]
+        .every((el) => el.scrollWidth <= el.clientWidth + 1));
+      expect(fits).toBe(true);
+    });
   });
 
   test("snapshot: tree detail, with a line of history", async ({ page }) => {
@@ -488,38 +485,34 @@ test.describe("the monarch badge arrives once, and only with motion allowed", ()
     expect(badgeOnly(await animationLog(page))).toEqual(badgeOnly(before));
   });
 
-  test("with reduced motion the card has no animation at all, so the badge is simply there", async ({ page }) => {
+  test("under reduced motion the badge is simply there, ringed behind the portrait in light and dark", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTreeStartedAround(page, 1863);
-    expect(await page.evaluate((story) => document.querySelector(story).getAnimations({ subtree: true }).length, STORY)).toBe(0);
-    await expectHistoryIcon(page, "monarch-queen-victoria");
-  });
-
-  test("the badge ring is visible against the disc and the card, in light and in dark mode", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await openTreeStartedAround(page, 1863);
-    const looks = () => page.evaluate((story) => {
-      const ring = getComputedStyle(document.querySelector("#inspectorBody .tree-history-ring"));
-      const disc = getComputedStyle(document.querySelector("#inspectorBody .tree-history-disc"));
-      return { ring: ring.borderTopColor, ringWidth: ring.borderTopWidth, disc: disc.backgroundImage + disc.backgroundColor, card: getComputedStyle(document.querySelector(story)).backgroundColor };
-    }, STORY);
-    const light = await looks();
-    expect(Number.parseFloat(light.ringWidth)).toBeGreaterThan(0);
-    expect(light.ring).not.toBe(light.card);
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-    const dark = await looks();
-    expect(Number.parseFloat(dark.ringWidth)).toBeGreaterThan(0);
-    expect(dark.ring).not.toBe(dark.card);
-    expect(dark.ring).not.toBe(light.ring);
-    expect(dark.disc).not.toBe(light.disc);
-  });
-
-  test("the ring and shine are painted behind the portrait, so they never cross a face or crown", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await openTreeStartedAround(page, 1863);
-    const order = await page.evaluate(() => [...document.querySelector("#inspectorBody .tree-history-badge").children].map((el) => el.className));
-    expect(order.indexOf("tree-history-ring")).toBeLessThan(order.indexOf("tree-history-clip"));
-    expect(order.indexOf("tree-history-shine")).toBeLessThan(order.indexOf("tree-history-clip"));
+    await test.step("with reduced motion the card has no animation at all, so the badge is simply there", async () => {
+      expect(await page.evaluate((story) => document.querySelector(story).getAnimations({ subtree: true }).length, STORY)).toBe(0);
+      await expectHistoryIcon(page, "monarch-queen-victoria");
+    });
+    await test.step("the ring and shine are painted behind the portrait, so they never cross a face or crown", async () => {
+      const order = await page.evaluate(() => [...document.querySelector("#inspectorBody .tree-history-badge").children].map((el) => el.className));
+      expect(order.indexOf("tree-history-ring")).toBeLessThan(order.indexOf("tree-history-clip"));
+      expect(order.indexOf("tree-history-shine")).toBeLessThan(order.indexOf("tree-history-clip"));
+    });
+    await test.step("the badge ring is visible against the disc and the card, in light and in dark mode", async () => {
+      const looks = () => page.evaluate((story) => {
+        const ring = getComputedStyle(document.querySelector("#inspectorBody .tree-history-ring"));
+        const disc = getComputedStyle(document.querySelector("#inspectorBody .tree-history-disc"));
+        return { ring: ring.borderTopColor, ringWidth: ring.borderTopWidth, disc: disc.backgroundImage + disc.backgroundColor, card: getComputedStyle(document.querySelector(story)).backgroundColor };
+      }, STORY);
+      const light = await looks();
+      expect(Number.parseFloat(light.ringWidth)).toBeGreaterThan(0);
+      expect(light.ring).not.toBe(light.card);
+      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+      const dark = await looks();
+      expect(Number.parseFloat(dark.ringWidth)).toBeGreaterThan(0);
+      expect(dark.ring).not.toBe(dark.card);
+      expect(dark.ring).not.toBe(light.ring);
+      expect(dark.disc).not.toBe(light.disc);
+    });
   });
 });
 
@@ -544,33 +537,31 @@ test.describe("arriving at a tree with Community off", () => {
 test.describe("walking up to a selected place", () => {
   test.use({ geolocation: { latitude: PLACE.lat + 150 / 111320, longitude: PLACE.lon, accuracy: 5 }, permissions: ["geolocation"] });
 
-  test("a place's pill turns to 'Here' within its 40m reach, not before", async ({ page, context }) => {
+  test("a place's pill says 'Here' within its reach, with no banner under it, and stays through the leave band", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
-    await expect(page.locator(PILL)).not.toHaveText(HERE);
-    await walkToPlace(page, context, 45);
-    await expect(page.locator(PILL)).not.toHaveText(HERE);
-    await walkToPlace(page, context, 35);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-  });
-
-  test("a place's distance pill says 'Here' while the line shows, including in the leave band", async ({ page, context }) => {
-    await setup(page, PLACE_HASH);
-    await walkToPlace(page, context, 30);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await walkToPlace(page, context, 55);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await walkToPlace(page, context, 80);
-    await expect(page.locator(PILL)).not.toHaveText(HERE);
-  });
-
-  test("no banner repeats 'Here' under a place's pill, the slot stays empty and collapsed, and the announcer still speaks", async ({ page, context }) => {
-    await setup(page, PLACE_HASH);
-    await walkToPlace(page, context, 30);
-    await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
-    await expect(page.locator(LINE)).toHaveCount(1);
-    await expect(page.locator(LINE)).toBeHidden();
-    await expect(page.locator(LINE)).toHaveText("");
+    await test.step("a place's pill turns to 'Here' within its 40m reach, not before", async () => {
+      await expect(page.locator(PILL)).not.toHaveText(HERE);
+      await walkToPlace(page, context, 45);
+      await expect(page.locator(PILL)).not.toHaveText(HERE);
+      await walkToPlace(page, context, 35);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+    });
+    await test.step("no banner repeats 'Here' under a place's pill, the slot stays empty and collapsed, and the announcer still speaks", async () => {
+      await walkToPlace(page, context, 30);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
+      await expect(page.locator(LINE)).toHaveCount(1);
+      await expect(page.locator(LINE)).toBeHidden();
+      await expect(page.locator(LINE)).toHaveText("");
+    });
+    await test.step("a place's distance pill says 'Here' while the line shows, including in the leave band", async () => {
+      await walkToPlace(page, context, 30);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await walkToPlace(page, context, 55);
+      await expect(page.locator(PILL)).toHaveText(HERE);
+      await walkToPlace(page, context, 80);
+      await expect(page.locator(PILL)).not.toHaveText(HERE);
+    });
   });
 
   test("snapshot: place detail, you've arrived", async ({ page, context }) => {
