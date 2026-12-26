@@ -327,8 +327,9 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
     // Where its foot is on the screen.
     const stands = () => page.evaluate(() => /** @type {any} */ (window).api.state.you?.foot.map(Math.round));
-    await atRest(page).catch(() => {});
-    const at = await stands();
+    // The trains and the cows go on, but that holds still once the camera does: three equal readings in a row.
+    let [at, held] = [null, 0];
+    await expect.poll(async () => { const now = await stands(); held = now && String(now) === String(at) ? held + 1 : 0; at = now; return held; }, { intervals: [700], timeout: 30_000 }).toBe(2);
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
     const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
     await go(page, hunt);
