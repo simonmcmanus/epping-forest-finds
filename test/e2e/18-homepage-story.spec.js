@@ -4335,6 +4335,44 @@ test.describe("the homepage story", () => {
     });
   }
 
+  /* the page answers, and goes where it is scrolled to: a question that has no room must not be put up over and over */
+  const consentSpace = (page) => page.evaluate(() => document.documentElement.style.getPropertyValue("--consent-space"));
+  const goesDown = async (page) => {
+    await scrollToBeat(page, "nature");
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("#nature");
+  };
+  for (const [width, height] of [[667, 331], [640, 300]]) {
+    test(`on a first visit at ${width}x${height}, where the question has no room, there is none, and the page goes on as ever`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await visit(page, { first: true });
+      await banner(page).getByRole("button", { name: "Decline" }).click();
+      await waitForFrames(page, 20);
+      await expect(question(page)).toHaveCount(0);
+      expect(await consentSpace(page)).toBe("");
+      expect([await askedTimes(page), await stored(page)]).toEqual([0, null]);
+      await goesDown(page);
+    });
+  }
+
+  test("a phone that is turned while the question is up has it only as long as there is room, and again once it is turned back", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await visit(page);
+    await expect(question(page)).toBeVisible();
+    await page.setViewportSize({ width: 667, height: 331 });
+    await expect(question(page)).toHaveCount(0);
+    await waitForFrames(page, 20);
+    await expect(question(page)).toHaveCount(0);
+    expect(await consentSpace(page)).toBe("");
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(question(page)).toBeVisible();
+    await page.setViewportSize({ width: 667, height: 331 });
+    await expect(question(page)).toHaveCount(0);
+    await goesDown(page);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await waitForFrames(page, 20);
+    await expect(question(page), "who has set off is asked no more").toHaveCount(0);
+  });
+
   for (const colorScheme of ["light", "dark"]) {
     test(`snapshot: homepage story, the opening asks whether to show where the reader is, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });

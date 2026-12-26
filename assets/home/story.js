@@ -1731,6 +1731,9 @@
   let strip = null;
   const answered = (is) => { try { localStorage.setItem(WHERE_KEY, is); } catch { /* it is asked again next time */ } };
   const opening = () => live && grown && !step && !bound && !document.getElementById("cookieConsentBanner");
+  /* the size of the screen that had no room for it: it is not put up there again, but on another it may be, as once a phone has been turned */
+  let cramped = "";
+  const screenIs = () => `${back.clientWidth}x${back.clientHeight}`;
   /* It has its room as the banner has. `spare` is what is free under the cue as it is. Where that would leave no room for the cue and Play it goes */
   function makeRoom() {
     if (!strip) return;
@@ -1742,7 +1745,9 @@
       else html.style.removeProperty("--consent-space");
       settle();
     }
-    if (story.classList.contains("no-cue")) clearAway();
+    if (!story.classList.contains("no-cue")) return;
+    cramped = screenIs();
+    clearAway();
   }
   function putUp(el, spare = 0) {
     clearAway();
@@ -1767,7 +1772,7 @@
     clearAway();
   }
   function ask() {
-    if (!asks || strip || !opening()) return;
+    if (!asks || strip || cramped === screenIs() || !opening()) return;
     const el = document.createElement("div");
     el.className = "where";
     el.setAttribute("role", "group");
@@ -2040,7 +2045,13 @@
       const cards = new ResizeObserver(resettle);
       beats.forEach(({ card }) => cards.observe(card));
       cards.observe(foot);
-      new ResizeObserver(() => { settle(); reaim(); refit(); }).observe(back);
+      new ResizeObserver(() => {
+        settle();
+        reaim();
+        refit();
+        makeRoom();
+        ask();
+      }).observe(back);
     }
     dark.addEventListener?.("change", refit);
     /* with an own list: Chrome does not tell one that has been read since of the change */
