@@ -2194,7 +2194,7 @@ test.describe("The 3D Places map, moving", () => {
     expect((await look(page)).fine).toBe(0);
   });
 
-  test("a picked bus keeps going however long nothing is touched, while its tab is in view, and otherwise the map still sleeps", async ({ page, isMobile }) => {
+  test("live buses keep going however long nothing is touched, while their tab is in view, and the rest of the map still sleeps", async ({ page, isMobile }) => {
     await openMoving(page, "/places/");
     const frames = async (n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(100); };
     const places = () => page.evaluate(() => placesMap3d.map.state.buses);
@@ -2210,7 +2210,8 @@ test.describe("The 3D Places map, moving", () => {
     // Live arrivals, due far enough off that they are still on their way at the end.
     await page.evaluate(() => placesMap3d.map.buses(["150042005002", "150042005006", "150042005010", "150042006003"].map((stop, i) => ({ id: `LX${i}`, line: "20", stop, seconds: 300, way: 0 }))));
     await frames(10);
-    expect(await movesAfterAWhile(), "with no bus picked").toBe(false);
+    expect(await movesAfterAWhile(), "with no bus picked").toBe(true);
+    expect(await movesAfterAWhile(trains), "the made-up trains, asleep").toBe(false);
     // A touch wakes it.
     await page.keyboard.press("Shift");
     await frames(10);
