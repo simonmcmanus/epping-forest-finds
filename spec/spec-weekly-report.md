@@ -448,7 +448,8 @@ item in start-date order (undated last): the body without its "CENTRAL LINE:",
 "WEAVER LINE:" or "LONDON UNDERGROUND:" prefix. Its "Dates:" sentence is left out
 only when it gives one date or one range (no ";" list, no "and N more") and the
 text already names that start day with its month or a weekday ("26 December",
-"Sunday 3"); anything written after that sentence always stays.
+"Sunday 3"); a range ending more than one day after it starts also stays unless
+the text names the end day in the same way. Anything written after that sentence always stays.
 Pins and sources are combined. A single closure and bus cards are unchanged.
 
 ## Files

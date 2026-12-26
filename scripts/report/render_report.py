@@ -218,6 +218,14 @@ def _closure_start(finding):
     return datetime.max
 
 
+def _period_end(period):
+    """The last day of one date or range; None if it is not a real date."""
+    try:
+        return datetime.strptime(period.split(" to ")[-1], "%d %b %Y")
+    except ValueError:
+        return None
+
+
 def _names_day(text, date):
     """True if the text names this day number with its month ("26 December") or a weekday ("Sunday 3")."""
     month = MONTHS[date.month - 1]
@@ -234,11 +242,14 @@ def _names_day(text, date):
 def _closure_text(finding):
     text = LINE_PREFIX.sub("", finding.get("body", ""), count=1).strip()
     dates = DATES_SENTENCE.search(text)
-    # The sentence goes only when it says no more than one date or range that the text already names.
+    # The sentence goes only when it says no more than one date or range that the text already names:
+    # its start day, and its end day too unless it ends the next day (an overnight closure).
     if dates and not dates["more"] and ";" not in dates["periods"]:
         rest = (text[:dates.start()] + text[dates.end():]).strip()
         start = _closure_start(finding)
-        if start != datetime.max and _names_day(rest, start):
+        end = _period_end(dates["periods"])
+        if (start != datetime.max and end and _names_day(rest, start)
+                and ((end - start).days <= 1 or _names_day(rest, end))):
             text = rest
     return f"Strike: {text}" if finding.get("status_label") == "Strike" else text
 

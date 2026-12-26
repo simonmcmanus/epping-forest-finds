@@ -952,6 +952,14 @@ class GroupedClosureTests(unittest.TestCase):
             "Boxing Day, 26 December, no service. Dates: 26 Dec 2026 to 27 Dec 2026.",
         ), ["Boxing Day, 26 December, no service.", "Sunday 3, no service."])
 
+    def test_a_long_ranges_end_date_stays_unless_the_text_names_the_end_day(self):
+        weeks = "Sunday 3 January, no service at weekends. Dates: 3 Jan 2027 to 20 Feb 2027."
+        two_days = "Monday 21 and Tuesday 22 December, no late trains. Dates: 21 Dec 2026 to 23 Dec 2026."
+        named = "Sunday 24 January to Tuesday 26 January, no service. Dates: 24 Jan 2027 to 26 Jan 2027."
+        self.assertEqual(self.grouped_items(weeks, named, two_days), [
+            two_days, weeks, "Sunday 24 January to Tuesday 26 January, no service.",
+        ])
+
     def test_words_after_the_dates_sentence_are_never_lost(self):
         self.assertEqual(self.grouped_items(
             "Sunday 3 January, no service. Dates: 3 Jan 2027. Buses replace trains.",
