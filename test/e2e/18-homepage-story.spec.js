@@ -715,12 +715,16 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(2500);
     await expect(stop(page, "loughton")).toHaveCSS("opacity", "1");
     expect(await trainAt(page)).toBe("Loughton");
-    await expect(page.locator("#storyStatus")).toHaveText("");
+    await expect(page.locator("#storyStatus")).toHaveText(GOES_ON);
   });
 
   test("the line under Woodford's tab fills over the time that the train waits", async ({ page }) => {
     await atWoodford(page);
-    const filled = () => tab(page, "woodford").evaluate((el) => new DOMMatrix(getComputedStyle(el, "::after").transform).a);
+    const filled = () => tab(page, "woodford").evaluate((el) => {
+      /* the line is where the time is a tenth of a second later */
+      el.getAnimations({ subtree: true }).forEach((a) => a.finish());
+      return new DOMMatrix(getComputedStyle(el, "::after").transform).a;
+    });
     const at = [];
     for (let i = 0; i < 4; i++) {
       at.push(await filled());
@@ -1087,7 +1091,7 @@ test.describe("the homepage story", () => {
     expect([...heights], "one height for all three").toHaveLength(1);
     await page.clock.runFor(1500);
     await expect(stop(page, "filters"), "and the journey goes on").toHaveClass(/\bhere\b/);
-    await expect(page.locator("#storyStatus")).toHaveText("");
+    await expect(page.locator("#storyStatus")).toHaveText(GOES_ON);
     expect(await drawnWalk(page), "none is drawn anywhere else").toBe(-1);
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
   });
@@ -2910,7 +2914,7 @@ test.describe("the homepage story", () => {
 
   test("the train waits for a reader whose keyboard is on Woodford's card, and one more key takes them along", async ({ page }) => {
     await atWoodford(page);
-    await stop(page, "woodford").locator("h2").evaluate((h) => { h.tabIndex = -1; h.focus(); });
+    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).focus();
     await page.keyboard.press("Shift");
     await page.clock.runFor(30000);
     expect(await trainAt(page)).toBe("Woodford");

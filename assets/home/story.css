@@ -122,8 +122,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --left-over: calc(var(--story-screen) - var(--card-high, 0px) - var(--consent-space, 0px) - var(--space-4)); --room: min(24vh, var(--left-over)); position: sticky; top: var(--room); margin-top: 0; transition: top var(--motion-slow) var(--ease-out), bottom var(--motion-slow) var(--ease-out), opacity var(--motion-slow); }
 .story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; transition: opacity var(--motion-slow); }
 /* once the next beat is reached, what has been read makes way for the forest, unless the keyboard is still at something in it */
-.story-3d .story-stops > .past:not(:has(:focus-visible:not(h1, h2))) > * { opacity: 0; }
-.story-3d .past:not(:has(:focus-visible:not(h1, h2))) * { pointer-events: none; }
+.story-3d .story-stops > .past:not(:has(:focus-visible:not(:where(h1, h2)))) > * { opacity: 0; }
+.story-3d .past:not(:has(:focus-visible:not(:where(h1, h2)))) * { pointer-events: none; }
 /* a forest that has given up holds nothing back: neither what has been read, nor the pictures and bars that wait for their stop */
 .story-3d .is-plain :is(.story-stops > .past > *, .stand) { opacity: 1; }
 .story-3d .is-plain :is(.stand, .bar b) { transform: none; }
@@ -165,7 +165,7 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 .story .knob:focus-visible { border-radius: 50%; outline-offset: -5px; }
 /* The journey's buttons: back, pause and on, in the same place at every stop, over the map and over the cards that go by. The line round the one in the
    middle fills with the time until the next stop (--gone) */
-.pilot { position: sticky; z-index: 4; top: calc(var(--story-screen) - var(--press) - var(--space-5) - var(--consent-space, 0px)); display: flex; width: max-content; height: var(--press); margin: 0 var(--story-gutter) calc(-1 * var(--press)) auto; border-radius: var(--radius-pill); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); transition: opacity var(--motion-slow) var(--ease-out), top var(--motion-slow) var(--ease-out); }
+.pilot { position: sticky; z-index: 4; top: calc(var(--story-screen) - var(--press) - var(--space-5) - var(--consent-space, 0px)); display: flex; width: max-content; height: var(--press); margin: 0 var(--story-gutter) calc(-1 * var(--press)) auto; border-radius: var(--radius-pill); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); transition: opacity var(--motion-slow) var(--ease-out); }
 /* there is nothing to go through before the forest is there */
 .story:not(.is-live) .pilot { opacity: 0; visibility: hidden; }
 /* In the opening there is only what moves in the forest, so it is one round button, which stops that. It is where the one in the middle will be. Where
