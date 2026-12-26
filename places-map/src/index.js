@@ -429,6 +429,7 @@ export async function create(given) {
     spots: () => map.markSpots(),
     woods: (slug) => map.woodSpots(slug),
     built: (slug) => map.built(slug),
+    cleared: (slug, layer) => map.cleared(slug, layer),
     lies: (places) => map.lies(places),
     /* from now on without its trains and cows, for that picture */
     plain: () => map.plain(),

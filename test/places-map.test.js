@@ -1721,3 +1721,34 @@ test("a tilt is taken as the screen is looked at, whichever way up it is", () =>
   const at = (angle) => Array.from(placesMapSwayAxes(30, 10, angle));
   assert.deepEqual([at(0), at(90), at(180), at(-90)], [[10, 30], [30, -10], [-10, -30], [-30, 10]]);
 });
+
+test("You comes up from behind a painted pub that is put up while it stands there", async () => {
+  const T = await import("three");
+  const { youMarker } = await import("../places-map/src/you.js");
+  // A page that paints nothing: the marker's pictures are of no account here.
+  const paint = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
+  const was = [globalThis.document, globalThis.Path2D];
+  globalThis.document = { createElement: () => ({ getContext: () => paint }) };
+  globalThis.Path2D = class { moveTo() {} bezierCurveTo() {} arcTo() {} lineTo() {} closePath() {} };
+  try {
+    const cam = new T.PerspectiveCamera(30, 0.5, 0.1, 100);
+    cam.position.set(0, 10, 10);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    const [w, h] = [400, 800];
+    const pr = (x, y, z) => { const v = new T.Vector3(x, y, z).project(cam); return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h]; };
+    let standing = [];
+    const you = youMarker({ aniso: 1, calm: () => true, font: () => "", pr, cam, size: () => ({ w, h }), things: () => standing, lean: () => 0.55, facing: () => null, dark: () => false, opened: () => null });
+    you.place([0, 0], new T.Group(), 0);
+    let built = [];
+    const frames = () => { for (let i = 0; i < 50; i += 1) you.step(0.016, i * 16, { px: 100, raised: 1, shown: 1, still: true, town: null, built }); };
+    frames();
+    assert.equal(you.spot().rise, 0, "nothing in front of it yet");
+    standing = [{ x: 0, z: 0.3, h: () => 2, w: () => 2, lift: () => 0 }];
+    built = [...standing];
+    frames();
+    assert.ok(you.spot().rise > 20, "up, to be seen over it");
+  } finally {
+    [globalThis.document, globalThis.Path2D] = was;
+  }
+});

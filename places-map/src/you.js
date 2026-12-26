@@ -133,6 +133,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     near = [],
     near0 = null,
     made = null,
+    stood = null,
     ground = null,
     floor = 0;
   const flat = new T.PlaneGeometry(1, 1);
@@ -276,8 +277,9 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       };
     },
     /* `px`: pixels to a map unit on the open ground. `raised`, 0 to 1: how far it is a town that is seen, and not the whole forest.
-       `still`: nothing near it has moved, so what hides it has not changed either. `town`: the one it stands on */
-    step(dt, now, { px: open, raised, shown, still, town }) {
+       `still`: nothing near it has moved, so what hides it has not changed either. `town`: the one it stands on. `built`: the list of
+       all the buildings there are, another one once some are put up or given back */
+    step(dt, now, { px: open, raised, shown, still, town, built }) {
       if (night !== !!dark()) {
         night = !!dark();
         tone = toneNow();
@@ -291,10 +293,11 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
         rest = 0;
         return;
       }
-      if (!near0 || made !== (town?.fine || null) || Math.hypot(on[0] - near0[0], on[1] - near0[1]) > 0.5) {
+      if (!near0 || made !== (town?.fine || null) || stood !== built || Math.hypot(on[0] - near0[0], on[1] - near0[1]) > 0.5) {
         near = things(on, town);
         near0 = [...on];
         made = town?.fine || null;
+        stood = built;
         rest = 0;
       }
       const px = here(),
