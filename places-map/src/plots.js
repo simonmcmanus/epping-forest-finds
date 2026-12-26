@@ -24,10 +24,32 @@ export function plotsOf(locals) {
       return { p, X, Y, wide: SIDE * high * m.shape, back: BACK * high, front: FRONT * high, is: m.plot + 1 };
     });
   });
+  /* some of the side from `a` to `b`, both as seen, is on the plot: what is left of it within the plot's four sides */
+  const crosses = (a, b, q) => {
+    let [from, to] = [0, 1];
+    for (const [k, low, high] of [[0, q.X - q.wide, q.X + q.wide], [1, q.Y - q.back, q.Y + q.front]]) {
+      const run = b[k] - a[k];
+      if (!run) {
+        if (a[k] < low || a[k] > high) return false;
+        continue;
+      }
+      const [u, v] = [(low - a[k]) / run, (high - a[k]) / run];
+      [from, to] = [Math.max(from, Math.min(u, v)), Math.min(to, Math.max(u, v))];
+    }
+    return from <= to;
+  };
   const at = (x, y, pad = 0) => {
     const [X, Y] = view(x, y);
     return all.find((q) => Math.abs(X - q.X) <= q.wide + pad && Y - q.Y >= -q.back - pad && Y - q.Y <= q.front + pad)?.is || 0;
   };
-  const under = (outline) => outline.reduce((is, q) => is || at(...q), 0) || all.find((q) => inPoly(...q.p, outline))?.is || 0;
+  /* a side of it crosses the plot, or else the whole plot is inside it. Worked out once for each outline */
+  const known = new WeakMap();
+  const under = (outline) => {
+    if (!known.has(outline)) {
+      const seen = outline.map((q) => view(...q));
+      known.set(outline, all.find((q) => seen.some((a, i) => crosses(a, seen[(i + 1) % seen.length], q)) || inPoly(...q.p, outline))?.is || 0);
+    }
+    return known.get(outline);
+  };
   return { at, under };
 }

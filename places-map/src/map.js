@@ -2673,7 +2673,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
       walking();
       const here = youOn ? stands(youOn) : 1 - alone;
-      kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn });
+      kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn, built: every });
     }
     render(whole);
     if (host.onMoved) {
@@ -3724,6 +3724,33 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }),
     /* where on the screen each house, large building's corner and tree of a town's own that is drawn now stands */
     built: (slug) => close1.standing(townBy(slug)).map(([x, y]) => pr(x, heightOf(townBy(slug)), y)),
+    /* For tests: one layer of a town's own things (`homes`, `large` or `trees`) is drawn by itself, as it is and again with no plot
+       cleared, and this is how many pixels of the two pictures differ: what the graphics card leaves out for its pubs and churches */
+    cleared(slug, layer) {
+      const t = townBy(slug),
+        part = t.fine[layer],
+        was = [],
+        kept = [...t.stood.value];
+      const set = (o, on) => { was.push([o, o.visible]); o.visible = on; };
+      for (const o of scene.children) if (!o.isLight) set(o, o === groups[t.i]);
+      for (const o of groups[t.i].children) set(o, o === part);
+      const gl = R.getContext();
+      const draw = () => {
+        R.render(scene, cam);
+        const px = new Uint32Array(gl.drawingBufferWidth * gl.drawingBufferHeight);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer));
+        return px;
+      };
+      try {
+        const as = draw();
+        t.stood.value.fill(0);
+        return draw().reduce((n, px, i) => n + (px !== as[i]), 0);
+      } finally {
+        t.stood.value.splice(0, kept.length, ...kept);
+        for (const [o, on] of was.reverse()) o.visible = on;
+        wake(true);
+      }
+    },
     /* the pubs and churches of this raised town that are there to stand in for their pins */
     locals: (slug) => W.locals.filter((m) => m.t === slug && m.town.furnished && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */

@@ -742,3 +742,16 @@ test("Loughton's cricket ground is there as cricket, and every pitch's markings 
     }
   for (const sport of ["cricket", "football", "rugby", "tennis", "basketball", "netball", "multi", "bowls", "hockey", "athletics"]) assert.ok(sports.has(sport), `there is ${sport}`);
 });
+
+test("a large building is cleared from a pub's plot that only its wall or wing crosses", async () => {
+  const { plotsOf } = await import("../places-map/src/plots.js");
+  const { YAW } = await import("../places-map/src/constants.js");
+  // From across and towards us, as the pub is seen, to the land.
+  const land = (X, Y) => [X * Math.cos(YAW) + Y * Math.sin(YAW), Y * Math.cos(YAW) - X * Math.sin(YAW)];
+  const plots = plotsOf([{ stand: [0, 0], p: [0, 0], H: 1, shape: 1, plot: 0 }]);
+  const block = (x0, y0, x1, y1) => [land(x0, y0), land(x1, y0), land(x1, y1), land(x0, y1)];
+  assert.equal(plots.under(block(-3, 0.05, 3, 0.08)), 1, "a wing right across it, with no corner on it and clear of its foot");
+  assert.equal(plots.under(block(0.15, -3, 0.17, 3)), 1, "a wall that runs through it from back to front");
+  assert.equal(plots.under(block(-3, -3, 3, 3)), 1, "one that the whole plot is inside");
+  assert.equal(plots.under(block(-3, 0.5, 3, 0.8)), 0, "one that passes in front of it");
+});

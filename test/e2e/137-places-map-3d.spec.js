@@ -793,7 +793,7 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("painted pubs and churches of a raised town stand clear of its houses and trees", async ({ page }) => {
-    await openReal(page, "/places/loughton/");
+    await openReal(page, "/places/loughton/", { drawn: true });
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
@@ -806,6 +806,10 @@ test.describe("The 3D Places map, real engine", () => {
       }).map((spot) => spot.id);
     }, own);
     await expect.poll(crowded).toEqual([]);
+    // And so it is in the picture: each of the three, drawn by itself, has less of it than it would with no room made.
+    for (const layer of ["homes", "large", "trees"]) {
+      expect(await page.evaluate((part) => placesMap3d.map.cleared("loughton", part), layer), `${layer} left out of the picture`).toBeGreaterThan(50);
+    }
   });
 
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
