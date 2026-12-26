@@ -812,7 +812,7 @@ test.describe("The 3D Places map's names on a touch screen", () => {
     .some((at) => signs.some((sign) => over([...at, 0, 0], sign)))).map(({ slug }) => slug);
 
   // `room`: whether there is enough of it for every pointer to go round the signs as well.
-  for (const [device, viewport, room] of [["a phone", { width: 390, height: 844 }, true], ["a small phone", { width: 375, height: 667 }, true], ["a tablet", { width: 820, height: 1180 }]]) {
+  for (const [device, viewport, room] of [["a phone", { width: 390, height: 844 }, true], ["a small phone", { width: 375, height: 667 }, true], ["a narrow phone", { width: 360, height: 740 }, true], ["a tablet", { width: 820, height: 1180 }]]) {
     test.describe(device, () => {
       test.use({ viewport });
       test(`all twelve are beside the land, clear of each other and of the panel, and no pointer crosses another, on ${device}`, async ({ page }) => {
@@ -1969,7 +1969,7 @@ test.describe("The 3D Places map, moving", () => {
     const seen = [];
     for (let i = 0; i < 90 && !(seen.at(-1)?.mode === "town:chingford" && !seen.at(-1).picture); i += 1) {
       await page.clock.fastForward(FRAME);
-      seen.push(await page.evaluate(() => ({ covers: placesMapCovering(), mode: placesMap3d.mode, picture: /town-([a-z-]+)-(?:phone|wide)/.exec(document.querySelector(".places-map-still:last-of-type img")?.src || "")?.[1] || null })));
+      seen.push(await page.evaluate(() => ({ covers: placesMapCovering(), mode: placesMap3d.mode, picture: /town-([a-z-]+)-(?:phone|wide)/.exec([...document.querySelectorAll(".places-map-still img")].at(-1)?.src || "")?.[1] || null })));
     }
     expect(seen.every((at) => at.covers), JSON.stringify(seen)).toBe(true);
     expect(seen[0]).toMatchObject({ mode: "hidden", picture: "chingford" });
