@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const SOURCE = fs.readFileSync(path.join(__dirname, "..", "js", "places-map.js"), "utf8");
+const SOURCE = ["places-town-still.js", "places-map.js"].map((file) => fs.readFileSync(path.join(__dirname, "..", "js", file), "utf8")).join("\n");
 // Bounds on a flat land where the 2D map is one pixel a unit.
 const TOWNS = [{ slug: "loughton", name: "Loughton", bounds: [100, 200, 140, 240] }, { slug: "epping", name: "Epping", bounds: [300, 60, 340, 100] }];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -141,6 +141,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
       mapStage: stage,
     },
     document: {
+      body: { dataset: {} },
       currentScript: null,
       visibilityState: "visible",
       baseURI: "https://app.test/",
