@@ -65,5 +65,5 @@ export function rise(m, goal, dt) {
     m.speed += (((goal - m.pop) * UP.stiff - m.speed * DAMP) * dt) / 4;
     m.pop = Math.max(0, m.pop + (m.speed * dt) / 4);
   }
-  if (Math.abs(goal - m.pop) + Math.abs(m.speed) * 0.05 < 0.01) m.hop = null;
+  if (Math.abs(goal - m.pop) + Math.abs(m.speed) * 0.05 < 0.008) Object.assign(m, { hop: null, pop: goal, speed: 0 });
 }
