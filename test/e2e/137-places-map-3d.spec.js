@@ -5773,3 +5773,24 @@ test.describe("The 3D Places map left alone", () => {
     expect(await trains(page)).not.toEqual(stopped);
   });
 });
+
+test.describe("The 3D Places map off the screen", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("keeps its canvases at one pixel through a turn of the screen, and has them in full when it is shown again", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const widths = () => page.evaluate(() => [...document.querySelectorAll("#placesMapStage canvas")].map((canvas) => canvas.width));
+    const [full] = await widths();
+    await goTo(page, "/settings/");
+    await expect.poll(async () => { await second(page); return (await look(page)).stage; }).toBe("hidden");
+    await page.evaluate(() => placesMap3d.map.slim());
+    expect(await widths()).toEqual([1, 1]);
+    const { width, height } = page.viewportSize();
+    await page.setViewportSize({ width: width - 20, height });
+    await second(page);
+    await page.evaluate(() => placesMap3d.map.resize());
+    expect(await widths()).toEqual([1, 1]);
+    await goTo(page, "/places/");
+    await expect.poll(async () => { await second(page); return Math.min(...(await widths())); }).toBeGreaterThan(full / 2);
+  });
+});

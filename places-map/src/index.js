@@ -324,7 +324,8 @@ export async function create(host) {
     },
     resize() {
       const { w, h } = box;
-      measure();
+      /* off the screen its canvases stay at one pixel: they are measured by the move that shows them again */
+      if (!slender || map.visible) measure();
       map.touch();
       map.resized(w !== box.w || h !== box.h);
       now();
