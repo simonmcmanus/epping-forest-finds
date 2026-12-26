@@ -22,8 +22,6 @@ const SINK = [0.03, 0.32];
 const GLIDE = 3.4;
 const LINES = [0.3, 0.62];
 const TONES = [0.42, 0.88];
-/* with the town's small things staying on over the app's map it is there a little sooner, less than a pixel short: its pins come up behind those */
-const STAY = 0.88;
 /* its picture covers only what the app's camera will show: none of it is seen while the view is this many times as wide as that, and all of it from */
 const COVER = [1.22, 1.06];
 /* up into one town: how long it takes, how hard the camera brakes, by when it has leaned down, and the picture of the app's map goes between
@@ -153,15 +151,15 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
 
   /* ---------- the move ---------- */
   let going = null;
-  /* `stay`: the town's trees, buildings and cows stay on, small, over the app's map. `mark` is the building whose page is opening */
-  function go({ slug, stay = false, mark = null }) {
-    going = { slug, mark, stay, p: 0, dir: 1, start: { ...view }, ready: same(drawn, here()), asked: performance.now() };
+  /* `mark` is the building whose page is opening */
+  function go({ slug, mark = null }) {
+    going = { slug, mark, p: 0, dir: 1, start: { ...view }, ready: same(drawn, here()), asked: performance.now() };
     /* the app has just painted where this goes: take it now, before anything moves */
     if (going.ready) copy();
   }
   /* straight onto the app's map, with no move */
-  function stand(slug, { stay = true } = {}) {
-    going = { slug, mark: null, stay, p: 1, dir: 1, start: { ...view }, ready: true };
+  function stand(slug) {
+    going = { slug, mark: null, p: 1, dir: 1, start: { ...view }, ready: true };
     sheet.visible = false;
   }
   /* back up: `start` is where the camera ends. `rise`: into one town, from the app's map whatever that shows */
@@ -201,7 +199,6 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     else {
       o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
       if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, LINES[0]);
-      if (o.dir > 0 && o.stay && o.p >= STAY) o.p = 1;
     }
     if (o.dir < 0 && o.p <= 0) {
       Object.assign(view, o.start);
@@ -312,10 +309,6 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     get p() {
       return going ? going.p : 0;
     },
-    /* its things are small over the app's map at the far end of this move; if not, there is nothing of them there */
-    get stay() {
-      return !!going?.stay;
-    },
     /* the app's map is not over it yet, or any more */
     get bare() {
       return !going || (going.out ? 1 - going.p > GONE : going.p < LINES[0]);
@@ -333,9 +326,9 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     get gone() {
       return going?.out ? 1 - smooth(0, 0.3, 1 - going.p) : smooth(...SINK, this.p);
     },
-    /* how much of the town's own things is left where they do not stay */
+    /* how much of the town's own things is left */
     get remains() {
-      return !going || going.stay ? 1 : going.out ? 0 : 1 - smooth(...SINK, going.p);
+      return !going ? 1 : going.out ? 0 : 1 - smooth(...SINK, going.p);
     },
     /* the app's pixels to a map unit, now or where this move is going */
     get k() {

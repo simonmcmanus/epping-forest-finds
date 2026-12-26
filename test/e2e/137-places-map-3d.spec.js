@@ -18,7 +18,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
   let made;
   const making = new Promise((done) => { made = done; });
   let ready = !window.__fake3dHold;
-  const fake = window.__fake3d = { calls: [], host, monuments: [], hit: null, tapped: null, finish() { ready = true; made(true); } };
+  const fake = window.__fake3d = { calls: [], host, monuments: [], tapped: null, finish() { ready = true; made(true); } };
   let town = null;
   const show = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on; };
   canvas.addEventListener("click", () => (town ? host.onOpen({ slug: town, ...fake.tapped }) : host.onTown("loughton", { x: 1, y: 1 })));
@@ -30,17 +30,15 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     monuments: () => fake.monuments,
     async open({ animate }) { fake.calls.push("open:" + animate); town = null; show(true); return true; },
     async enter(where) { fake.calls.push("enter:" + where.slug); town = where.slug; show(true); return true; },
-    async drop({ stay, link }) { fake.calls.push("drop:" + (stay ? "stay" : link || "")); town = null; show(false); return true; },
+    async drop({ link }) { fake.calls.push("drop:" + (link || "")); town = null; show(false); return true; },
     async visit({ links }) { fake.calls.push("visit:" + links[0]); show(true); return true; },
     async leave() { fake.calls.push("leave"); town = null; show(true); return true; },
-    companion(slug) { fake.calls.push("companion:" + slug); town = null; show(false); },
     async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
     place: () => [180, 160], nearer: () => false, hop() {},
     flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), ahead: null,
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
-    hit: () => fake.hit,
-    hover() {}, point() {}, mapDrawn() {}, fresh() {}, resize() {},
+    point() {}, mapDrawn() {}, fresh() {}, resize() {},
     destroy() { fake.calls.push("destroy"); canvas.remove(); },
   };
   return map;

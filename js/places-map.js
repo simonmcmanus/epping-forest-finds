@@ -9,8 +9,6 @@
 //   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or on its Nearby tab, the
 //                   same town with the app's own pins on it ("pinned")
 //   place:<slug>:<key>  a place's own page, opened from that raised town: the camera goes down to it in the streets
-//   near:<slug>     the live 2D map, with the town's buildings, trees and cows standing small over it (the "companion"). No
-//                   screen is this any more
 //                   Settings, Feedback and an empty Search opened over a raised town or such a place leave it there behind them
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
 //                   opened is a view of the map; otherwise it fades off
@@ -295,24 +293,6 @@ function placesMapSync({ rising = false } = {}) {
     if (opens) placesMapPrepare("forest");
     return;
   }
-  if (screen.startsWith("near:")) {
-    if (placesMapRaised(s.mode) || s.mode === "falling") {
-      placesMapShow(screen);
-      placesMapPaintLanding();
-      const landed = s.map.drop({ slug, stay: true });
-      placesMapMove(landed);
-      const { move } = s;
-      const there = () => { if (move === s.move) placesMapLanded({ there: true }); };
-      Promise.resolve(landed).then(there, there);
-      return;
-    }
-    // Arriving some other way than from 3D: wait for the map to be flat and north-up, as a town's page is.
-    if (!placesMapFlat()) return;
-    placesMapShow(screen);
-    s.map.companion(slug);
-    requestDraw();
-    return;
-  }
   // A place in the town that is raised already: the camera goes down to it, or along the ground from the last one.
   if (screen.startsWith("place:")) {
     const { item } = state.selected;
@@ -474,7 +454,7 @@ function placesMapPinTown(standing) {
   const s = placesMap3d;
   const town = s.mode.startsWith("town:");
   const on = town && placesMapChosen();
-  s.marks = on || s.mode.startsWith("near:") ? new Set(s.map.monuments(placesMapSlug(s.mode)).map((mark) => mark.link)) : null;
+  s.marks = on ? new Set(s.map.monuments(placesMapSlug(s.mode)).map((mark) => mark.link)) : null;
   const choice = on ? placesMapChoice() : "";
   // The place that is open has its pin there, in the app's look for the one that is selected. Not one with a building of its own.
   const at = s.mode.startsWith("place:");
@@ -1014,7 +994,6 @@ function placesMapHost() {
     // The reader looks at a still picture: the map is made without a pause.
     waiting: () => placesMapStanding() && document.visibilityState === "visible",
     insets: () => placesMap3d.insets,
-    pins: placesMapPinBoxes,
     pin: placesMapPin,
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
@@ -1281,19 +1260,6 @@ function placesMapLoad() {
   requestAnimationFrame(() => idle(placesMapBuild));
 }
 
-// A tap on a town's 2D map: a monument or a cow standing over it is what was tapped.
-function placesMapTap(screen) {
-  const s = placesMap3d;
-  if (!s.map || !s.mode.startsWith("near:")) return false;
-  const dpr = pixelRatio();
-  const hit = s.map.hit(screen.x / dpr, screen.y / dpr);
-  if (!hit) return false;
-  appHaptic("select");
-  s.tap = { link: hit.link };
-  navigateInApp(hit.kind === "cow" ? `/nearby#cow=${encodeURIComponent(hit.serial)}` : hit.link);
-  return true;
-}
-
 // Where the 2D map last painted its pins and clusters, as boxes in CSS pixels.
 function placesMapPinBoxes() {
   const dpr = pixelRatio();
@@ -1309,7 +1275,7 @@ function placesMapPinBoxes() {
   });
 }
 
-// The pins without those of places whose monument the companion is showing.
+// The pins without those of places whose monument stands on the raised town.
 function placesMapPins(markers) {
   const { marks, pinned } = placesMap3d;
   if (!pinned) placesMap3d.flat = placesMapChoice();
@@ -1333,18 +1299,6 @@ function placesMapPoint(slug) {
 }
 
 function wirePlacesMap3d() {
-  const hover = (event) => {
-    const s = placesMap3d;
-    if (!s.map || !s.mode.startsWith("near:") || event.pointerType !== "mouse") return;
-    const rect = placesMapStage().getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    const over = event.type !== "pointerleave";
-    s.map.hover(over ? x : null, over ? y : undefined);
-    els.canvas.style.cursor = over && s.map.hit(x, y) ? "pointer" : "";
-  };
-  els.canvas.addEventListener("pointermove", hover);
-  els.canvas.addEventListener("pointerleave", hover);
   // A finger or the mouse has gone down on what leads to a town's page, or the keyboard has come to it.
   const ahead = (event) => placesMapAheadTown(placesMapLeadsTo(event));
   document.addEventListener("pointerdown", ahead, { capture: true, passive: true });

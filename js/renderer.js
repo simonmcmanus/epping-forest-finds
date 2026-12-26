@@ -4772,7 +4772,7 @@ function mapMarkersToPaint(toScreen, tilted) {
   // They are on the raised 3D town, not on the 2D map that it comes up out of.
   if (typeof placesMapPinned === "function" && (placesMapPinned() || placesMapBare()) && toScreen !== placesMapToScreen) return [];
   const markers = builtMarkersToPaint(toScreen, tilted);
-  // A place whose monument the 3D companion shows has no pin under it (js/places-map.js).
+  // A place whose monument stands on the raised 3D town has no pin under it (js/places-map.js).
   return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;
 }
 
