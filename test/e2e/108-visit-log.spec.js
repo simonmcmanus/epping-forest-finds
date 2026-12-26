@@ -1,4 +1,4 @@
-// "You've been here": the passive, local-only visit history (spec/spec.md "Visit history"). Standing within 10 metres of a
+// "You've been here": the passive, local-only visit history (spec/spec.md "Visit history"). Standing at or close to a
 // place logs one visit; the place's screen says so in one quiet line; the count rises only for a new stay; Settings → Privacy
 // switches it off and clears it. Nothing is verified and no coins are involved.
 // @ts-check
@@ -220,13 +220,23 @@ test.describe("standing at a place", () => {
     });
   }
 
-  test("a fix less accurate than 25 m logs nothing until a good one arrives", async ({ page, context }) => {
+  test("indoors, 20 m from a place on a 35 m fix, its screen is stamped", async ({ page, context }) => {
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
+    // South of the pin, where this place is much nearer than any neighbour.
+    await moveTo(page, context, -20, 35);
+    await expect(page.locator(LINE)).toContainText("First visit here");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
+  });
+
+  test("a fix less accurate than 40 m logs nothing until a good one arrives", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
     await expect(page.locator(LINE)).toBeVisible();
     await page.evaluate((k) => localStorage.removeItem(k), LOG_KEY);
     await moveTo(page, context, 100);
     await page.evaluate(() => { document.querySelector("[data-live-field='visit-log']").hidden = true; });
-    await moveTo(page, context, 3, 60);
+    await moveTo(page, context, 3, 45);
     await expect(page.locator(LINE)).toBeHidden();
     expect(await storedLog(page)).toEqual({});
     await moveTo(page, context, 3, 12);

@@ -3,11 +3,12 @@ import Foundation
 /// Builds the widget's content. `AroundYou.model(...)` is the whole public entry point.
 public enum AroundYou {
     // Matching the app.
-    /// A visit is within 10 m (js/visit-log.js VISIT_RADIUS_METRES); also how near a tree must be to verify it.
+    /// The widget checks in within 10 m, for places and trees alike; also how near a tree must be to verify it. This is the
+    /// app's tree visit rule (js/visit-log.js VISIT_RADIUS_METRES). The app's history is looser for places; the widget is not.
     static let visitRadius = 10.0
-    /// A check-in still holds until this far away (VISIT_LEAVE_METRES).
+    /// A check-in still holds until this far away (the app's tree value, VISIT_LEAVE_METRES).
     static let leaveRadius = 30.0
-    /// A fix less accurate than this checks nothing in (VISIT_MAX_ACCURACY_METRES).
+    /// A fix less accurate than this checks nothing in (the app's tree value, VISIT_MAX_ACCURACY_METRES).
     static let maxAccuracy = 25.0
     /// A verify pays up to 2 (docs/community-points.md: verify plus first check or confirmation).
     static let treeCoins = 2
@@ -21,6 +22,8 @@ public enum AroundYou {
     static let oldFixAge = 30.0 * 60_000
     /// A walk left unfinished longer than this is no longer under way.
     static let walkLifetime = 24.0 * 3_600_000
+    /// A destination picked this long ago is forgotten, as on the Watch.
+    static let destinationLifetime = 3.0 * 3_600_000
     /// Outside every town and this far from the Forest is "away".
     static let nearForest = 500.0
     static let farAway = 50_000.0
@@ -48,6 +51,7 @@ public enum AroundYou {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let builder = Builder(data: data, state: state, settings: settings, now: (now.timeIntervalSince1970 * 1000).rounded(), calendar: calendar)
+        if authorisation == .approximate { return builder.approximateLocation() }
         guard authorisation == .allowed else { return builder.noLocation(off: true) }
         guard let fix = fix else { return builder.noLocation(off: false) }
         return builder.located(fix)

@@ -20,11 +20,15 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getNearbyState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getNearbyVerified", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ackNearbyVerified", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareNearby", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setDestination", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearDestination", returnType: CAPPluginReturnPromise),
     ]
 
     // Counts stops, so a start still waiting for the location answer does not outlive one. Main thread only.
     private var stops = 0
     private var nearbyStops = 0
+    private var destinationStops = 0
 
     override public func load() {
         DispatchQueue.main.async {
@@ -60,17 +64,24 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("Location is off", "denied")
                     return
                 }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
                 if asked != self.stops {
                     call.resolve(["started": false])
                     return
                 }
                 // One card at a time: the walk replaces the nearby card.
                 self.nearbyStops += 1
-                ForestNearbyController.shared.stop()
+                ForestNearbyController.shared.walkStarting()
                 do {
                     try ForestWalkController.shared.start(snapshot: snapshot, session: session, metresPerMinute: pace)
+                    ForestNearbyController.shared.walkStarted(session: session)
                     call.resolve(["started": true])
                 } catch {
+                    ForestNearbyController.shared.walkEnded(dismissed: false)
                     call.reject("The walk could not be shown", "failed")
                 }
             }
@@ -118,6 +129,11 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("Location is off", "denied")
                     return
                 }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
                 if asked != self.nearbyStops {
                     call.resolve(["started": false])
                     return
@@ -147,6 +163,60 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.nearbyStops += 1
             ForestNearbyController.shared.stop()
+            call.resolve()
+        }
+    }
+
+    @objc func shareNearby(_ call: CAPPluginCall) {
+        guard let list = decode(ForestNearbyList.self, "list", call), let session = call.getDouble("session") else {
+            call.reject("Invalid list", "invalid")
+            return
+        }
+        DispatchQueue.main.async {
+            ForestNearbyController.shared.share(list: list, session: session)
+            call.resolve()
+        }
+    }
+
+    @objc func setDestination(_ call: CAPPluginCall) {
+        guard #available(iOS 16.1, *), ActivityAuthorizationInfo().areActivitiesEnabled else {
+            call.reject("Live Activities are off", "disabled")
+            return
+        }
+        guard let destination = decode(ForestDestination.self, "destination", call), let list = decode(ForestNearbyList.self, "list", call) else {
+            call.reject("Invalid place", "invalid")
+            return
+        }
+        DispatchQueue.main.async {
+            let asked = self.destinationStops
+            ForestWalkLocation.shared.requestAuthorization { status in
+                if status == .denied || status == .restricted {
+                    call.reject("Location is off", "denied")
+                    return
+                }
+                // Kilometres wide: nothing on a card could be measured from it.
+                if !ForestWalkLocation.shared.hasPreciseAccuracy {
+                    call.reject("Precise Location is off", "precise")
+                    return
+                }
+                if asked != self.destinationStops {
+                    call.resolve(["started": false])
+                    return
+                }
+                do {
+                    try ForestNearbyController.shared.setDestination(destination, list: list)
+                    call.resolve(["started": true])
+                } catch {
+                    call.reject("The place could not be shown", "failed")
+                }
+            }
+        }
+    }
+
+    @objc func clearDestination(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.destinationStops += 1
+            ForestNearbyController.shared.clearDestination()
             call.resolve()
         }
     }

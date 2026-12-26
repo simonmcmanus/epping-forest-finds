@@ -78,9 +78,9 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Shows where you are on the forest map, points you toward trees and places nearby, records or follows a walk when you ask it to and, if you turn on tree alerts, tells you when you are near a tree or a plaque.</string>
+	<string>Shows where you are on the forest map, points you toward trees and places nearby, records or follows a walk when you ask it to, shows a walk, a place you picked or what is near you on your lock screen if you turn that on and, if you turn on tree alerts, tells you when you are near a tree or a plaque.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or what is near you on your lock screen, or have tree alerts on.</string>
+	<string>Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk, a place you are heading to or what is near you on your lock screen, or have tree alerts on.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Epping Forest Finds does not read your Health data. It only saves walks you record.</string>
 	<key>NSHealthUpdateUsageDescription</key>
