@@ -271,43 +271,53 @@ CENTRAL_WEST = (
     "ealing broadway", "hanger lane", "perivale", "greenford", "northolt",
     "south ruislip", "ruislip gardens", "west ruislip",
 )
-# Stations east of it. Naming one outside a replacement-bus sentence keeps the closure.
-CENTRAL_EAST = (
-    "holborn", "chancery lane", "st pauls", "bank(?! holiday)", "liverpool street",
-    "bethnal green", "mile end", "stratford", "leyton", "leytonstone",
-    "snaresbrook", "south woodford", "woodford", "buckhurst hill", "loughton",
-    "debden", "theydon bois", "epping", "roding valley", "chigwell",
-    "grange hill", "hainault", "fairlop", "barkingside", "newbury park",
-    "gants hill", "redbridge", "wanstead",
-)
 _WEST = "(?:" + "|".join(CENTRAL_WEST) + r")\b"
 _WEST_ENDS = rf"{_WEST}(?: ?/ ?{_WEST})*"
-# A whole "no service between X and Y / Z" clause. It must end the sentence
-# (optionally after its cause), so "..., and between ..." is not accepted.
-WEST_CLOSURE = re.compile(
-    rf"\bno service between {_WEST_ENDS} and {_WEST_ENDS}"
-    r"(?: (?:due to|for|because of) (?:planned )?(?:engineering|track|signalling)[^.;,]*)?"
-    r"(?= ?(?:[.;]|$))"
+# An allow-list: a closure is dropped only when every sentence of its text is
+# one of the two shapes below. Anything else keeps it.
+# Each repeated part must end in a space, so matching cannot backtrack badly.
+_LEAD_WORD = (
+    r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+    r"|january|february|march|april|may|june|july|august|september|october|november|december"
+    r"|christmas (?:day|eve)|boxing day|new years (?:day|eve)|bank holiday"
+    r"|all day|each (?:day|evening|night)|and|until|from|between|after|before"
+    r"|\d{4}|\d{1,2}(?:st|nd|rd|th)?)"
 )
-TIME_RANGE = re.compile(r"\bbetween \d{4} and \d{4}\b")
+# "[date and times,] no service between X and Y / Z [due to engineering works]."
+WEST_CLOSURE = re.compile(
+    r"(?:(?:central line|london underground): )?"
+    rf"(?:{_LEAD_WORD},? )*"
+    rf"no service between {_WEST_ENDS} and {_WEST_ENDS}"
+    r"(?: (?:due to|for|because of) (?:planned )?(?:engineering|track|trackwork|signalling)"
+    r"(?: (?:works?|improvements?|replacement|renewal|upgrades?))*)?"
+    r" ?\.?"
+)
+# "Replacement bus service CL1 operates [between X and Y via ...]." Where the
+# buses run says nothing about where trains do not.
+REPLACEMENT_BUS = re.compile(
+    r"replacement bus(?:es| services?(?: [a-z]{0,3}\d+)?) operates?"
+    r"(?: (?:between|via|from) [^.;:!?]*)?\.?"
+)
+NOT_JUST_BUSES = re.compile(r"\b(?:no|not|nor|none|trains?|clos\w*|shut|suspend\w*|whole|entire)\b")
 
 
 def _plain(text):
-    return " ".join(re.sub("['\u2018\u2019`]", "", str(text)).lower().split())
+    text = " ".join(re.sub("['\u2018\u2019`]", "", str(text)).lower().split())
+    # The full stop in "St. Paul's" does not end a sentence.
+    return re.sub(r"\bst\. ", "st ", text)
 
 
 def closes_only_west_of_tcr(text):
     """True only if the wording clearly closes stretches wholly between
     Tottenham Court Road and the western ends of the Central line. Anything
     else, including wording not recognised here, is False."""
-    sentences = re.split(r"(?<=\.) ", _plain(text))
-    # Where the replacement buses run says nothing about where trains do not.
-    rest = " ".join(s for s in sentences if not s.startswith("replacement bus") or "no service" in s)
-    rest, clauses = WEST_CLOSURE.subn("", rest)
-    rest = TIME_RANGE.sub("", rest)
-    if not clauses or "no service" in rest or re.search(r"\bbetween\b", rest):
-        return False
-    return not re.search(r"\b(?:" + "|".join(CENTRAL_EAST) + r")\b", rest)
+    closures = 0
+    for sentence in re.split(r"(?<=\.) ", _plain(text)):
+        if WEST_CLOSURE.fullmatch(sentence):
+            closures += 1
+        elif not REPLACEMENT_BUS.fullmatch(sentence) or NOT_JUST_BUSES.search(sentence):
+            return False
+    return closures > 0
 
 
 def _day(value):

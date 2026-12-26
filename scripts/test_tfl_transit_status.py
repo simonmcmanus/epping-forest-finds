@@ -442,6 +442,13 @@ class CentralLineStretchTests(unittest.TestCase):
             "No service between White City and Somewhere New.",
             "No service from White City to Ealing Broadway.",
             "Replacement buses operate, with no service between White City and Ealing Broadway and Epping.",
+            "No service between White City and West Ruislip. A reduced service operates on the rest of the line.",
+            "No service between White City and West Ruislip. The rest of the line is closed from 2200.",
+            "No service between White City and West Ruislip. No trains east of Tottenham Court Road.",
+            "No service between White City and West Ruislip. St. Paul's station is closed.",
+            "Replacement buses operate as trains will not run on the whole line.",
+            "No service between White City and West Ruislip. Replacement buses operate as trains will not "
+            "run on the whole line.",
             "Part closure for engineering works.",
         ):
             with self.subTest(text=text):
