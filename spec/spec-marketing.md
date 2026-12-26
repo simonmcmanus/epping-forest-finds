@@ -473,8 +473,8 @@ the script, `reached` and `light` in `story.js`). The town's figures are there f
 with the walk named on one line under them. As the map draws the walk they fade over to it in
 280 ms, in the same room, so that the card stays as high and its two buttons where they
 are, and they are there again when the reader next comes. With reduced motion, where the movement was stopped before (`is-told`),
-without the forest and on paper the figures and the walk are one under the other. With reduced motion
-and the forest the names of its stops are on the map, and in the card for a screen reader.
+without the forest and on paper the figures and the walk are one under the other. Where the forest is up
+then, the names of its stops are on the map, and in the card for a screen reader.
 
 **The walks card.** It follows on from Loughton. The Turpin walk and the Loughton pub trail, in that
 order, are on two tiles that are shown one after another. With the forest the card's title is the question
