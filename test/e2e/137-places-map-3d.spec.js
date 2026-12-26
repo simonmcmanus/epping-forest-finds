@@ -8872,6 +8872,8 @@ test.describe("The 3D Places map's bridges over the railway", () => {
       const off = ([x, y]) => Math.hypot(buses[0][0] - x, buses[0][1] - y);
       return road.track[1] - road.deck[1] > 3 && off(road.deck) < off(road.track);
     }).toBe(true);
+  });
+});
 
 test.describe("A place's own page is the 2D map, however the reader came to it", () => {
   const mode = (page, is) => expect(stage(page)).toHaveAttribute("data-mode", is);
