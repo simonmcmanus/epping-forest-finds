@@ -514,6 +514,12 @@ const chooseReal = async (page, slug) => {
   await settled(page, `/places/${slug}/`);
 };
 
+// On a phone a town comes closer, with some of its land's rim and of the country beside it off the sides and under the sheet, where no pixel of them
+// can be looked at. A screen this wide has the town as a laptop does, all of it in the clear part.
+const seeAllRound = async (page) => {
+  if (page.viewportSize().width < 600) await page.setViewportSize({ width: 600, height: 960 });
+};
+
 // One pixel to a CSS pixel here and wherever what is looked at is a place, a size or an address: the app's own 2D map is painted in software too. The
 // snapshots, day and night and the sharp displays have the device's own.
 test.describe("The 3D Places map, real engine", () => {
@@ -650,6 +656,7 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("where the land of a raised town cuts a line it is whole up to the edge and gone just past it @desktop", async ({ page }) => {
+    await seeAllRound(page);
     await openReal(page, "/places/epping/", { drawn: true });
     // At Epping's own station, where the line begins, it stops as it is: it leaves the land once.
     for (const [slug, cuts] of [["epping", 1], ["theydon-bois", 2]]) {
@@ -5494,6 +5501,7 @@ test.describe("Round a raised town, and beside its railway", () => {
   const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
   test("the country is empty: nothing is left of the borders between the towns that are gone, and they come back with them", async ({ page }) => {
+    await seeAllRound(page);
     await openReal(page, "/places/theydon-bois/", { drawn: true });
     // Along the border of Loughton and High Beach, which have sunk away beside Theydon Bois.
     const border = [[0.06423, 51.67546], [0.06491, 51.67574], [0.06559, 51.67601], [0.06629, 51.67625], [0.06703, 51.67646], [0.06782, 51.6766]];
