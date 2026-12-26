@@ -107,10 +107,12 @@
   const HALTS = [0, 0.56, 1];
   const HALT_LOOKS = [STOPS.woodford.look, STOPS.tag.halt, STOPS.loughton.look];
   const LAST = HALTS.length - 1;
-  /* The stretch that the train is on now: from the station behind it to the one that it goes to, past any between them */
+  /* The stretch that the train is on: from the station that was behind it as it set out to the one that it goes to, past any between them */
+  let leg = null;
   function stretch() {
     const to = journey.on;
-    return rode < HALTS[to] ? [HALTS.findLastIndex((at) => at <= rode), to] : [to, HALTS.findIndex((at) => at >= rode)];
+    if (leg?.to !== to) leg = { to, ends: rode < HALTS[to] ? [HALTS.findLastIndex((at) => at <= rode), to] : [to, HALTS.findIndex((at) => at >= rode)] };
+    return leg.ends;
   }
   const along = ([a, b]) => (rode - HALTS[a]) / (HALTS[b] - HALTS[a]);
   function onRails() {
@@ -1079,6 +1081,7 @@
     const beat = beats[step];
     const s = now();
     if (calm.matches || stopped) rode = HALTS[journey.on];
+    if (!riding()) leg = null;
     lit = s.light || null;
     sub = s.sub || null;
     [left, leant] = [from, lean];

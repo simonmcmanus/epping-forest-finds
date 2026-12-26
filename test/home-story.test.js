@@ -95,7 +95,7 @@ test("ages are the app's own estimate, and move on only with the year they are r
   assert.equal(story.ageEstimator(2026)({ latinName: "Quercus robur", girthMetres: 0 }), null);
 });
 
-test("the tagged oak at Buckhurst Hill is the same tree on the card, on the map and in the register, a living one in Knighton Wood and under a mile from the station on foot", async () => {
+test("the tagged oak at Buckhurst Hill is the same tree on the card, on the map and in the register, a living one in Knighton Wood", async () => {
   const { TAGGED } = await import("../places-map/src/constants.js");
   const card = stop("tag");
   assert.match(card, new RegExp(`data-fig="tag-number">${TAGGED.number}<`));
@@ -105,11 +105,7 @@ test("the tagged oak at Buckhurst Hill is the same tree on the card, on the map 
   const [{ status, commonName, treeForm, compartmentNumber, location: { wgs84: { longitude, latitude } } }] = found;
   assert.deepEqual([status, commonName, treeForm, compartmentNumber], ["Alive", "English Oak", "Veteran Pollard", "32"]);
   assert.ok(Math.abs(TAGGED.lon - longitude) < 1e-6 && Math.abs(TAGGED.lat - latitude) < 1e-6, "it stands where the register has it");
-  assert.match(card, /<p class="lead">In Knighton Wood, under a mile from Buckhurst Hill station\.<\/p>/);
-  const { loadNetwork, routeWalk } = require("../scripts/compute-walk-routes.js");
-  const { route } = routeWalk({ stops: [{ lon: 0.0468161, lat: 51.6259439 }, { lon: longitude, lat: latitude }] }, loadNetwork());
-  const metres = route.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - route[i][0]) * 111320 * Math.cos((51.62 * Math.PI) / 180), (lat - route[i][1]) * 111320), 0);
-  assert.ok(metres > 900 && metres < 1609, `${metres} metres`);
+  assert.match(card, /<p class="lead">In Knighton Wood, Buckhurst Hill\.<\/p>/);
 });
 
 test("a page that is built in a later year agrees with itself about how old the trees are", () => {

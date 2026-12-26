@@ -4417,6 +4417,13 @@ test.describe("the homepage story", () => {
       await expect(page).toHaveScreenshot(`homepage-story-tag-typing-${colorScheme}.png`, { caret: "hide" });
     });
   }
+  test("snapshot: homepage story, the tag card while the train is on its way to Buckhurst Hill", async ({ page }) => {
+    await atOnce(page, "woodford", 1500);
+    await scrollToBeat(page, "tag");
+    await page.clock.runFor(2000);
+    await expect(stop(page, "tag").locator(".typed")).toHaveText("Tag number");
+    await expect(page).toHaveScreenshot("homepage-story-tag-riding.png", { caret: "hide" });
+  });
   test("snapshot: homepage story, the tagged tree's record with its coin won", async ({ page }) => {
     await atOnce(page, "tag", 12000);
     /* the forest here has no tag to be seen, so the page looks for it 25 times before the coin is paid */
