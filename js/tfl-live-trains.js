@@ -10,13 +10,13 @@
   // A prediction older than this says nothing about where a train is now.
   const STALE_S = 120;
 
-  // [{ id, station, seconds, east }]: for each train the next station it is due at, and in how many seconds. `east` is
-  // undefined where the platform does not say.
+  // [{ id, station, seconds, east, location }]: for each train the next station it is due at, and in how many seconds.
+  // `east` is undefined where the platform does not say; `location` is TfL's words for where the train is now.
   function estimate(arrivals, now) {
     if (!Array.isArray(arrivals)) return [];
     const next = new Map();
     for (const item of arrivals) {
-      const { vehicleId, stationName, timeToStation, platformName, timestamp } = item || {};
+      const { vehicleId, stationName, timeToStation, platformName, timestamp, currentLocation } = item || {};
       if (!vehicleId || typeof stationName !== "string" || !Number.isFinite(timeToStation)) continue;
       const age = Math.max(0, (now - Date.parse(timestamp)) / 1000) || 0;
       if (age > STALE_S) continue;
@@ -29,6 +29,7 @@
         station: stationName.replace(/ Underground Station$/, ""),
         seconds,
         east: way ? way[1].toLowerCase() === "east" : undefined,
+        location: typeof currentLocation === "string" ? currentLocation : "",
       });
     }
     return [...next.values()];

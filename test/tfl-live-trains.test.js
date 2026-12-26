@@ -194,7 +194,7 @@ test("a train coming to a station is drawn short of it, on the side it comes fro
   const { W, targetsFor } = await map();
   const at = station(W, "Leytonstone").dist.main;
   const [west, east, due] = targetsFor(W, [
-    { id: "a", station: "Leytonstone", seconds: 45, east: false },
+    { id: "a", station: "Leytonstone", seconds: 45, east: false, location: "Left Snaresbrook" },
     { id: "b", station: "Leytonstone", seconds: 900, east: true },
     { id: "c", station: "Leytonstone", seconds: 0 },
   ]);
@@ -204,6 +204,25 @@ test("a train coming to a station is drawn short of it, on the side it comes fro
   assert.equal(due.d, at);
   // Towards London is up the line, so Epping is at its start.
   assert.ok(station(W, "Epping").dist.main < station(W, "Leyton").dist.main);
+});
+
+test("a westbound train off the Wanstead branch stays on it at Leytonstone, and is left out when its branch cannot be told", async () => {
+  const { W, targetsFor } = await map();
+  // As TfL answers: the next station, and in words where the train is now.
+  const heard = (vehicleId, stationName, timeToStation, currentLocation) =>
+    targetsFor(W, tfl().estimate([{ ...arrival(vehicleId, stationName, timeToStation, undefined, 0), currentLocation }], NOW)).map((t) => t.line);
+  assert.deepEqual(heard("w1", "Leytonstone", 60, "Between Wanstead and Leytonstone"), ["wanstead"]);
+  assert.deepEqual(heard("m1", "Leytonstone", 60, "Between Snaresbrook and Leytonstone"), ["main"]);
+  // Seen coming to Wanstead before, so it is known from then on, also south of the junction.
+  assert.deepEqual(heard("w2", "Wanstead", 30, ""), ["wanstead"]);
+  assert.deepEqual(heard("w2", "Leytonstone", 60, "Approaching Leytonstone"), ["wanstead"]);
+  assert.deepEqual(heard("w2", "Leyton", 60, "Between Leytonstone and Leyton"), ["wanstead"]);
+  // Nothing says which way it came: not drawn on the main line by guesswork.
+  assert.deepEqual(heard("u1", "Leytonstone", 60, "Approaching Leytonstone"), []);
+  assert.deepEqual(heard("u2", "Leytonstone", 60, undefined), []);
+  // Standing at the junction, or on the track that both branches share, it can be either.
+  assert.deepEqual(heard("u3", "Leytonstone", 0, "At Leytonstone"), ["main"]);
+  assert.deepEqual(heard("u4", "Leyton", 60, "Between Leytonstone and Leyton"), ["main"]);
 });
 
 test("trains on the Wanstead branch run there, and stations off the map are left out", async () => {
