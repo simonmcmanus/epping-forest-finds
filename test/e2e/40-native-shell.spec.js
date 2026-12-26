@@ -268,27 +268,65 @@ test.describe("the native app shell", () => {
     expect(result.acceptedAt, "an invalid sample must not refresh compass freshness").toBe(result.goodAcceptedAt);
   });
 
-  test("a native compass that stays unreliable asks for a figure-8, and the ask goes once it recovers", async ({ page }) => {
+  const openWithNativeCompass = async (page) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
     await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
     await gotoAndWaitForMap(page);
-    const banner = page.locator("#compassCalibrationBanner");
-    const emit = (accuracy) => page.evaluate((accuracy) => window.__emitHeading({ trueHeading: 90, magneticHeading: 90, accuracy }), accuracy);
-
-    await emit(-1);
-    await expect(banner, "one bad reading is not yet worth asking about").toBeHidden();
+  };
+  const emitAccuracy = (page, accuracy) => page.evaluate((accuracy) => window.__emitHeading({ trueHeading: 90, magneticHeading: 90, accuracy }), accuracy);
+  const stayUnreliableUntilAsked = async (page) => {
     await expect(async () => {
-      await emit(-1);
-      await expect(banner).toBeVisible({ timeout: 100 });
+      await emitAccuracy(page, -1);
+      await expect(page.locator("#compassCalibrationBanner")).toBeVisible({ timeout: 100 });
     }).toPass({ timeout: 10_000 });
+  };
+
+  test("a native compass that stays unreliable asks for a figure-8, and the ask goes once it recovers", async ({ page }) => {
+    await openWithNativeCompass(page);
+    const banner = page.locator("#compassCalibrationBanner");
+
+    // A good heading first, so that recovery below is not the calibration gate finishing.
+    await emitAccuracy(page, 10);
+    await emitAccuracy(page, -1);
+    await expect(banner, "one bad reading is not yet worth asking about").toBeHidden();
+    await stayUnreliableUntilAsked(page);
     await expect(banner).toContainText("Move your phone in a figure-8");
 
-    await emit(10);
+    await emitAccuracy(page, 10);
     await expect(banner).toBeHidden();
-    await emit(-1);
+    await emitAccuracy(page, -1);
     await expect(banner, "a new bad spell is timed from its own start").toBeHidden();
+  });
+
+  test("the figure-8 ask does not outlast a trip to the background", async ({ page }) => {
+    await openWithNativeCompass(page);
+    const banner = page.locator("#compassCalibrationBanner");
+    const setVisibility = (value) => page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, value);
+
+    await emitAccuracy(page, 10);
+    await stayUnreliableUntilAsked(page);
+    await setVisibility("hidden");
+    await setVisibility("visible");
+    await expect(banner).toBeHidden();
+    await emitAccuracy(page, 10);
+    await expect(banner).toBeHidden();
+    await stayUnreliableUntilAsked(page);
+  });
+
+  test("a figure-8 ask shown again while the last one is still fading stays on screen", async ({ page }) => {
+    await openWithNativeCompass(page);
+    const banner = page.locator("#compassCalibrationBanner");
+
+    await stayUnreliableUntilAsked(page);
+    await page.evaluate(() => { hideCompassCalibrationPrompt(); showCompassCalibrationPrompt(); });
+    // Past the fade's 420ms fallback timer.
+    await page.waitForTimeout(700);
+    await expect(banner).toBeVisible();
   });
 
   test("an imprecise native magnetic fallback can still calibrate when true north is unavailable", async ({ page }) => {

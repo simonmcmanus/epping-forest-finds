@@ -27,6 +27,8 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
     // At most one reading per 50ms, and only when it has moved: SENSOR_DELAY_GAME delivers ~50
     // a second, far more than the map can draw and each one is a message across the bridge.
     private static final long MIN_INTERVAL_MS = 50;
+    // Unreliable readings only need to show that the run is still going.
+    private static final long MIN_UNRELIABLE_INTERVAL_MS = 500;
     private static final float MIN_CHANGE_DEG = 0.5f;
     private static final float UPRIGHT_THRESHOLD = 0.5f;
 
@@ -39,6 +41,7 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
     private Float declination = null;
     private long lastSentAt = 0;
     private float lastSentHeading = Float.NaN;
+    private long lastUnreliableSentAt = 0;
     // JS has asked for readings and not stopped them: a pause only borrows the sensor back.
     private boolean wanted = false;
 
@@ -93,6 +96,7 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
         // A still phone would otherwise send nothing until it moves.
         lastSentHeading = Float.NaN;
         lastSentAt = 0;
+        lastUnreliableSentAt = 0;
         sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
     }
 
@@ -132,6 +136,10 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
         // how long they last, and a still phone must send its heading again once the sensor improves.
         if (accuracy >= 0 && !Float.isNaN(lastSentHeading)
                 && Math.abs(shortestDelta(lastSentHeading, heading)) < MIN_CHANGE_DEG) return;
+        if (accuracy < 0) {
+            if (lastUnreliableSentAt != 0 && now - lastUnreliableSentAt < MIN_UNRELIABLE_INTERVAL_MS) return;
+            lastUnreliableSentAt = now;
+        }
         lastSentAt = now;
         lastSentHeading = accuracy < 0 ? Float.NaN : heading;
 

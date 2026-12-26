@@ -180,19 +180,18 @@ public class ForestHeadingPluginTest {
         plugin.start(call("start"));
         holdStill();
         holdStillUnreliable();
-        holdStillUnreliable();
-        holdStillUnreliable();
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500));
+        sendUnreliable();
 
-        assertEquals(4, plugin.readings.size());
-        assertTrue(accuracyOfReading(3) < 0);
+        assertEquals(3, plugin.readings.size());
+        assertTrue(accuracyOfReading(2) < 0);
     }
 
     @Test
-    public void unreliableReadingsAreStillThrottled() {
+    public void unreliableReadingsAreSentAtMostTwiceASecond() {
         plugin.start(call("start"));
-        holdStillUnreliable();
-        sendUnreliable();
+        for (int i = 0; i < 10; i++) holdStillUnreliable();
 
-        assertEquals(1, plugin.readings.size());
+        assertEquals(2, plugin.readings.size());
     }
 }
