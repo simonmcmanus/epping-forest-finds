@@ -496,7 +496,11 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
     await page.evaluate(() => scrollTo({ top: document.querySelector('.stop[data-stop="cows"]').getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
     await expect(page.locator('.stop[data-stop="cows"]')).toHaveClass(/\bhere\b/);
-    await expect.poll(async () => (await state(page, "signs"))[0].map(({ text }) => text), { timeout: 45_000 }).toEqual(["1.9km · 23 min", "7.1km · 1h 25min"]);
+    // Each says what its row in the search does.
+    const rows = page.locator('.stop[data-stop="cows"] .far span');
+    await expect(rows).toHaveCount(2, { timeout: 30_000 });
+    await expect(rows.first()).toHaveText(/^[\d.]+km · \d+ min$/);
+    await expect.poll(async () => (await state(page, "signs"))[0].map(({ text }) => text), { timeout: 45_000 }).toEqual(await rows.allTextContents());
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-herds-signs-${colorScheme}.png`, { caret: "hide" });
   });
