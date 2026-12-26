@@ -3879,7 +3879,6 @@ function openCommunityOrFeedback() {
   if (communityEnabled()) openCommunity(); else openReportModal();
 }
 
-// Declared inside: boot() calls this mid-script, before top-level constants further down have initialised.
 function applyFeatureGates() {
   const tab = els.reportToggle;
   if (!tab) return;
