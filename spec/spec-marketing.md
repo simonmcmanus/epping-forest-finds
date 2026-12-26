@@ -218,7 +218,7 @@ the story, and the map does the rest by itself.
 
 | Stop | What the card holds | Button goes to |
 | --- | --- | --- |
-| Hero | Headline (§3.1), sub-line (§3.2) and a “Scroll to explore” cue, over the whole forest with its towns' names. No button (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
+| Hero | Headline (§3.1), sub-line (§3.2), a “Scroll to explore” cue and, with the 3D and movement wanted, a “Play” button, over the whole forest with its towns' names. No button into the map (owner's decision, 25 Dec 2026): the header has “The Ledger” | none |
 | Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
@@ -297,9 +297,9 @@ card keeps its two landmarks. On a phone the map then leaves them to the card.
 
 **The keyboard.** With the 3D up, Down, Space and Page Down go to the next
 stage, and Up, Shift with Space and Page Up to the one before. The stages are
-the stops in their order. The page glides to where the stage's card waits (at
-once with reduced motion), and where stops share a card its tab is picked as
-well. A press on the way goes one further, and a key that is held down goes on a
+the stops in their order. The page glides to where the stage's card waits in 1.1
+seconds, gently at both ends (`glide()` in `story.js`; at once with reduced motion), and where stops share a card its tab is picked as
+well. Any other key, a touch or a turn of the wheel ends the glide where it is. A press on the way goes one further, and a key that is held down goes on a
 stage every 0.7 seconds. From between two stages the card that is on comes into
 view first, and a card taller than the screen is read to its end before the next
 stage. From the sign-up on the keys are the browser's own, and Up from just
@@ -315,7 +315,7 @@ sign-up's field, it stays where it is, and the status line gives the heading.
 
 **The camera goes by itself.** A beat is reached when its top has come above a
 line 70% down the screen where the card is under the forest, and 55% down where
-it is beside it. The camera then flies there in about 1.2 seconds, however the
+it is beside it. The camera then flies there in about 1.5 seconds, however the
 reader scrolls on or stops. Before that, scrolling towards a beat only leans the
 camera that way, by up to 12% of the way. A card that has been read fades out as
 the next beat is reached, so that no card covers the forest while the camera
@@ -327,14 +327,31 @@ not by scrolling, and it plays again when the reader comes back:
 
 | Beat | By itself |
 | --- | --- |
-| Nature, food, history | Take turns, 5 seconds each, and light their kind on the map |
+| Nature, food, history | 6 seconds each, and each lights its kind on the map |
 | Train | Rides from Leytonstone to Woodford in 8 seconds, naming the next stop, and stands there |
-| Woodford | The train waits at the station for 20 seconds, while Churchill's statue and All Saints' Church are shown one after the other |
-| Loughton | The train takes the reader there from Woodford in about 5 seconds and stays |
-| Veteran trees | The camera glides low over the woods between High Beach and Loughton Camp for 14 seconds, at one pace until it comes to rest at the end: single trees from side to side, with no edge of the land and no sky in view |
+| Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
+| Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and the card's line about it lights up |
+| Veteran trees | The camera goes along the walk “Veteran pollard trees” for 9 seconds, low and at one pace, on its way to the tagged tree. Until the forest has the walks it goes over the woods between High Beach and Loughton Camp |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
-| Longhorns | The camera goes slowly round the herd for 9 seconds |
-| Walks | The three walks on the tiles take turns, 10 to 13 seconds each, longer with more stops. Only the walk that is on is drawn |
+| Longhorns | The camera goes slowly round the herd for 8 seconds |
+| Walks | The three walks on the tiles, one after another, each until the map has told it and 2.5 seconds more. Only the walk that is on is drawn |
+
+**The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
+the reader has set off, by scrolling, a key, the cue or “Play”, each stop plays and
+the page then glides on to the next stage, through to the sign-up, where it ends:
+never into the page below. A stop stays for as long as the table says, the tagged
+tree until its coin is paid and 3 seconds more, and the filters 10 seconds. A card
+with more words has longer: a quarter of a second for each word, and 1.5 seconds
+(`time()` in `story.js`). What the map does in its own time is waited for by 4
+seconds more at most. It holds (`holds()`) while it is paused; with reduced motion,
+always; in a hidden tab; while the pointer moves over the card and for 4 seconds
+after; while the keyboard is on the card; once a tile, a walk or a town in the
+filters is picked, until it is put away, “Play” is pressed or the reader goes on;
+with a dialog open, or the pointer or keyboard on the cookie banner; under a finger;
+on a page that is pinched larger; and wherever the page is not at rest with the
+card whole in view. After a scroll by hand the stop has all of its time again.
+A page that is come back to waits until the reader does something. These steps
+move no focus and are not announced.
 
 **A walk on the map.** Its name is on a sign in its colour beside its badge, where it
 sets out. It ends where the land does, but the narrow gap between two towns, where
@@ -349,22 +366,19 @@ map and in the list, and it does not draw itself again when the movement is star
 The signs are not announced: the list has the same names.
 
 **The journey from Woodford to Loughton.** The view of Woodford has the station
-with the waiting train, the statue and the church in it. After 5 seconds the
-camera goes near to the statue, and 7 seconds later to the church. Each grows on
+with the waiting train, the statue and the church in it. After 2.5 seconds the
+camera goes near to the statue, and 6 seconds later to the church. Each grows on
 the map until it fills the room over its caption, a small card with its name and
 a fact that points at its foot, and is itself again as the camera leaves. Then
 the train leaves by itself, with the camera behind it all the way to Loughton
 station, where both stop. No other train of its line comes to stand beside it
-while it waits at a station. The journey does not go back or begin again by
-itself. A reader who scrolls past the middle of the beat's two screens, or
+while it waits at a station. A reader who scrolls past the middle of the beat's two screens, or
 presses Loughton's tab, sends the train off at once, and scrolling back up past
 the middle, or Woodford's tab, brings them back with it. In the middle of a ride
-it turns round where it is. Whoever the clock has taken to Loughton stays there
-as they scroll on. Who comes from above finds the train at Woodford, and who
+it turns round where it is. Who comes from above finds the train at Woodford, and who
 comes from below at Loughton. The line under Woodford's tab fills over the whole
-wait, and the one under Loughton's as the train rides. A pressed tab does not
-hold the train here, and the button that stops the movement does: with the
-landmark that is on, or on its way. While it is stopped a tab goes to its town
+wait, and the one under Loughton's as the train rides. Pause holds the train:
+with the landmark that is on, or on its way. While it is paused a tab goes to its town
 at once. Another train that is ahead of it on its track turns back. A card
 taller than the screen has no second screen, and goes by the clock and the tabs.
 
@@ -375,8 +389,8 @@ itself the list is for screen readers only and the card keeps its height, but a
 reader who has stopped the movement before the map shows either has both rows on
 the card, and so has one who comes to it before the forest is there, on a screen
 at least 600px high; the caption on the map is `aria-hidden`. On a lower screen
-the card with both is taller than the screen. It then grows downwards from the
-button that was pressed, which stays where it is. On a phone the painting on
+the card with both is taller than the screen. It then grows downwards, and its
+head stays where it is. On a phone the painting on
 the card's edge makes way for the caption, and with next to no room the caption
 has the name only. The facts:
 
@@ -387,42 +401,44 @@ has the name only. The facts:
   Victoria County History of Essex, volume 6. Churchill was born on 30 November 1874:
   Hansard.
 
-**Turns.** A line under the tab or tile that is on fills as its time runs, then
-the next takes its turn. The tab, the card's words and the signs change in the
-same frame. Large letters take the tabs to more lines, beside the button. A tab or a walk that is pressed stays on, and a tile
-that is pressed stops the turns too, until the reader goes to another beat. The
-turns wait while the pointer moves over the card and for 4 seconds after it last
-moved there, and while the keyboard is in the card. A page scrolled under a
-mouse that lies still does not hold them up, nor does a mouse left lying on the
+**Stops that share a card.** A line under the tab or tile that is on fills as its
+time runs. The tab, the card's words and the signs change in the same frame, and
+the words go out sideways as the next come in, the way that the reader goes, in
+350 ms, while the card stands still (at once with reduced motion). Large letters
+take the tabs to more lines. From a tab that is pressed the journey goes on. A card
+that is scrolled down to begins with its first stop. A page scrolled under a mouse
+that lies still does not hold the journey up, nor does a mouse left lying on the
 card. The clock (`play()` in `story.js`) runs only while something is moving,
 the story is on the screen and the 3D is up.
 
-**The button that stops the movement** (WCAG 2.2.2) is a small round one, 44px
-to press, level with the first line of every card's heading, or in the row of its
-tabs, with its edge in line with the right edge of what the card holds, and in the
-lower right corner of the opening. A long heading goes on on a second line, never
-under it. It is there once the 3D is up, and stops all that moves by
-itself, at every stop: the turns, the train, the camera's own way along a stop
-and the coin, and in the forest the trains, the cows and the trees
-(`stopped()`). The camera still goes where the reader scrolls. It shows two
-bars, “Stop the movement”, and once it is pressed an arrow, “Start the
-movement”, on every card until it is pressed again. A stop that is come to
-meanwhile is at its end, with the tagged tree's record whole and paid. Pressed
-again, what stood goes on, turns that a pressed tab had stopped go on too, and a
-stop that was at its end plays from its beginning. With reduced motion nothing
-moves by itself, so the button is not there. The arrow of “Scroll to explore”
-nods three times and rests.
+**The journey's buttons** are one set for all the stops, each 44px to press, on a
+cream pill that is always in the same place: “Previous stop”, “Pause” or “Play”, and
+“Next stop”. Where the card is under the forest it is at the top right over the
+map, and beside it at the foot right, and no name, pin or sign of the map is put
+behind it (`clear()`). It is there once the 3D is up, from the first stop on: the
+opening has “Play” beside its cue, which sets the journey going. A line round the
+middle button fills with the time until the next stop. Previous and next go by
+stage, as the arrow keys do, and the last stop has no next (`aria-disabled`, so that
+the keyboard keeps its place). Pause (WCAG 2.2.2) stops all that moves by itself, at
+every stop: the journey, the train, the camera's own way along a stop and the coin,
+and in the forest the trains, the cows and the trees (`stopped()`). The camera still
+goes where the reader goes. A stop that is come to meanwhile is at its end, with the
+tagged tree's record whole and paid. Play goes on from where it was, and a stop that
+was come to at its end plays from its beginning. Where something that is picked holds
+the journey the button says “Play”. With reduced motion nothing moves by itself, so
+there are only the buttons for the stops before and after. The arrow of “Scroll to
+explore” nods three times and rests.
 
 **The walks card.** The Turpin walk, the forest history and a pub crawl, in that
-order, are on three tiles that take turns. A tile's line is in the colour that
+order, are on three tiles that are shown one after another. A tile's line is in the colour that
 the map draws its walk in, and so are the numbered stops under the tiles, which
 are the map's pins in words. The three lists lie over one another, so the card
-keeps its height as they turn. The other walks are a row of small badges that
+keeps its height. The other walks are a row of small badges that
 scrolls sideways, with a round button at each end to the walk before or after,
 past those that the map has nothing of. Picking one draws it alone on the map
 and puts its name, length and stops in place of the lists. One with only a start
 says where it starts, and that only its start is on the map or that it starts
-beyond it. Looking along the row stops the turns, and only the keys and its two
+beyond it. Looking along the row holds the journey, and only the keys and its two
 buttons move it. A walk without a tile has its stops in `walks.json`, which the
 card fetches when one is picked without the 3D. On screens lower than 700px “See
 the other 52”, beside the number of walks, shows the row in the place of the
@@ -435,7 +451,7 @@ not. The one that is pressed has a tint and a line along its foot, and only its
 kind is lit. The tree types and ages pull the camera back over the whole forest.
 What is pressed on a card that is still coming up is for its own stop: the page
 goes there first.
-The walks' tiles alone have a line all the time, which their turns fill. Signs say
+The walks' tiles alone have a line all the time, which their time fills. Signs say
 what is where. The longhorns are placed where the cow feed (`/api/cows`) last
 reported them, or on the engine's own pastures.
 
@@ -455,7 +471,7 @@ the same words. They are a little smaller than on the other cards, so that at
 **The towns' names.** With a mouse, pointing at a town shows its name wherever
 the whole forest is in view, on a window of any size: in the opening, with
 nature, food and history, with a kind of tree picked, on the filters stop and at
-the sign-up. The name stays while the card's turns go on, and goes as the camera
+the sign-up. The name stays from nature to food, and goes as the camera
 leaves. With nothing to point with all twelve names are up, so they are only in
 the opening, and only where there is room for them. Where the camera is near
 there are no names, and the map does not answer to pointing.
@@ -481,6 +497,10 @@ leaves the town's slug (empty for `/places/`) in `sessionStorage` as
 `ff-from-forest`, with reduced motion too. It tells the app that this device
 draws the forest and had it on the screen, so that the app can begin with its
 own 3D map and not with the flat one. Leaving for any other page takes it away.
+Next to it `ff-from-forest-still` has the still picture that the app begins the
+town with, as JSON: `src`, its address in the app (`data/places-map/still/…`), and
+`data`, the file as a `data:` URL. The page has fetched it ahead (`pictureAhead()`);
+where it is not there yet, or storage has no room for it, there is no such key.
 
 **The one exception to “marketing never imports app code”** (owner approved):
 the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
@@ -507,7 +527,7 @@ others.
 ### Accessibility and motion in the story
 
 Headings run h1, then an h2 per stop. Controls are at least 44px. A polite live
-line speaks only after the reader presses something; what takes turns is not
+line speaks only after the reader presses something; what goes by itself is not
 announced. A walk that is picked is announced with its length and stops. The
 tabs of a shared card are buttons with `aria-pressed` in a named group. The row
 of walks is a named toolbar with one tab stop: the arrow keys, Home and End go
@@ -516,7 +536,7 @@ on the other tiles, are only out of sight: a screen reader reads all of them, as
 on the plain page, and keyboard focus that moves into one of them turns the card
 to it. A card that has been read is shown again while the keyboard is in it.
 With reduced motion the camera jumps between stops, each stop is at its end at
-once, nothing takes turns by itself (the tabs, tiles and badges still work), the
+once, the journey does not go on by itself (the tabs, tiles and badges still work), the
 coin does not fly and nothing pulses or slides.
 
 **On paper** every stop is printed whole, one under another and in the light
