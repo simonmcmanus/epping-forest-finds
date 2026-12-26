@@ -93,8 +93,8 @@ async function drag(page, isMobile) {
 // The walker's mark has finished gliding to its fix.
 const glided = (page) => page.waitForFunction(() => !state.locationGlide);
 // All that the 3D picture is going to show is painted, and it is at rest.
-const painted = async (page) => {
-  await rested(page);
+const painted = async (page, { led = true } = {}) => {
+  if (led) await rested(page);
   await page.waitForFunction(() => placesMap3d.map.state.detailed && !placesMap3d.map.state.moving, null, { timeout: 60_000, polling: 100 });
 };
 // The compass bearing at the top of the flat map.
@@ -555,7 +555,8 @@ test.describe("3D navigation screens", () => {
     await drawnPlace(page);
     await drag(page, isMobile);
     await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
-    await painted(page);
+    // A map that a hand has moved is no longer led.
+    await painted(page, { led: false });
     await expect(page).toHaveScreenshot("3d-nav-moved-away.png");
   });
   test("snapshot: navigating in 3D to a walk stop", async ({ page, context }) => {
