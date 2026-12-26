@@ -51,6 +51,7 @@ const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
 // How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
 const CLEAR = [0.22, 0.165, 0.14, 0.12, 0.105, 0.05];
 const AGAINST = 0.42;
+const FRONT = [2.4, 1.5];
 // from the nearest all of a row's trees are there: the page asks for this much between them then (rowGap, stature.js), and a little more
 const LINED = 0.188;
 
@@ -240,6 +241,8 @@ async function sources() {
   const map = await layout();
   const { MARKS } = await engine("monuments.js");
   map.spots = MARKS.map((m) => xy([m.x, m.y]));
+  // one that is wide and low has its front clear of trees: this far to either side of its middle and before it, as it is seen (YAW)
+  map.fronts = MARKS.filter((m) => m.wide).map((m) => xy([m.x, m.y]));
   map.water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
   map.rivers = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/rivers.json"), "utf8"));
   const ways = [];
@@ -262,7 +265,9 @@ async function sources() {
   for (const [kind, name, flat] of extra.ways || []) add(kind, name, pairs(flat));
   const trees = fs.readdirSync(path.join(ROOT, "data/trees")).filter((f) => /^chunk-/.test(f)).flatMap((f) => read(`trees/${f}`).trees.map((t) => ({ p: xy([t.location.wgs84.longitude, t.location.wgs84.latitude]), latin: t.latinName || "" })))
     .concat(fs.readdirSync(path.join(ROOT, "data/town-trees")).flatMap((f) => read(`town-trees/${f}`).trees || []).map((t) => ({ p: xy([t.lon, t.lat]), latin: t.species?.latin || "", street: true })));
-  const rows = JSON.parse(fs.readFileSync(ROWS, "utf8")).rows.map((r) => ({ kind: TREES.indexOf(r.kind), p: r.at.map(xy) }));
+  const { rows: lined, single } = JSON.parse(fs.readFileSync(ROWS, "utf8"));
+  trees.push(...single.at.map((at) => ({ p: xy(at), latin: "", kind: TREES.indexOf(single.kind) })));
+  const rows = lined.map((r) => ({ kind: TREES.indexOf(r.kind), p: r.at.map(xy) }));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
   shared = { map, ways, areas, trees, rows, sells, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
@@ -435,17 +440,21 @@ async function town(slug) {
   for (const b of shapes) built.fill(b.p);
   for (const h of spaced) built.line([[-0.5, 0], [0.5, 0]].map(([u]) => [h.x + Math.cos(h.an) * h.long * u, h.y + Math.sin(h.an) * h.long * u]), h.short / 2 + 0.03);
   const rowed = rows.flatMap(({ p, kind }) => {
+    const stood = (x, y) => land.at(x, y) && !edge.at(x, y) && !street(x, y, 0.06, WAYS.service) && !built.at(x, y);
     const placed = p.map(([x, y]) => {
       const s = street(x, y, 0.3, WAYS.service);
       const clear = s ? CLEAR[s.kind] : 0;
-      return s && s.d < clear ? [s.q[0] + ((x - s.q[0]) * clear) / s.d, s.q[1] + ((y - s.q[1]) * clear) / s.d] : [x, y];
+      if (!s || s.d >= clear) return [x, y];
+      /* where a house or a lane is in its way there, it stands a little nearer to the road, between the two */
+      const at = [1, 0.9, 0.8, 0.72].map((k) => Math.max(s.d, clear * k)).map((d) => [s.q[0] + ((x - s.q[0]) * d) / s.d, s.q[1] + ((y - s.q[1]) * d) / s.d]);
+      return at.find((q) => stood(...q)) || at[0];
     });
     const [a, b] = [placed[0], placed.at(-1)];
     const far = Math.hypot(b[0] - a[0], b[1] - a[1]);
     /* those of a row that runs away from us stand further apart (scripts/build-tree-rows.js), and are no larger for it */
     const apart = Math.max(LINED, far / (placed.length - 1) / (1 + (AWAY * Math.abs(b[1] - a[1])) / far));
     const middle = placed.length >> 1;
-    const stands = placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ((k - middle) % 2 ? 1 : 2) })).map((q) => land.at(q.x, q.y) && !edge.at(q.x, q.y) && !street(q.x, q.y, 0.06, WAYS.service) && !built.at(q.x, q.y) && q);
+    const stands = placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ((k - middle) % 2 ? 1 : 2) })).map((q) => stood(q.x, q.y) && q);
     /* one or two by themselves are no row */
     return stands.filter((q, k) => q && [0, 1, 2].some((n) => [0, 1, 2].every((m) => stands[k - n + m])));
   });
@@ -454,8 +463,13 @@ async function town(slug) {
   for (const q of rowed) beside.add(q.x, q.y, q);
   const bare = new Mask(reach);
   for (const a of fields) if (a.kind === AREAS.green && rowed.some((q) => inPoly(q.x, q.y, a.p))) bare.fill(a.p);
-  const free = (x, y) => land.at(x, y) && !edge.at(x, y) && !taken.at(x, y) && ![...beside.by(x, y, AGAINST)].some((q) => Math.hypot(q.x - x, q.y - y) < AGAINST);
-  const known = trees.filter((q) => free(...q.p)).map((q) => ({ x: q.p[0], y: q.p[1], kind: kindOf(q.latin) ?? 1, wood: !!wood.at(...q.p), real: true }));
+  const { YAW } = await engine("constants.js");
+  const before = (x, y) => map.fronts.some(([a, b]) => { const [u, v] = [x - a, y - b], [X, Y] = [u * Math.cos(YAW) - v * Math.sin(YAW), u * Math.sin(YAW) + v * Math.cos(YAW)]; return Math.abs(X) < FRONT[0] && Y > -0.1 && Y < FRONT[1]; });
+  const free = (x, y) => !before(x, y) && land.at(x, y) && !edge.at(x, y) && !taken.at(x, y) && ![...beside.by(x, y, AGAINST)].some((q) => Math.hypot(q.x - x, q.y - y) < AGAINST);
+  /* and one that stands by itself on a green leaves the pond beside it in view */
+  const pond = new Mask(reach);
+  for (const v of map.water) pond.line([...v, v[0]], 0.45);
+  const known = trees.filter((q) => free(...q.p) && !(q.kind !== undefined && pond.at(...q.p))).map((q) => ({ x: q.p[0], y: q.p[1], kind: q.kind ?? kindOf(q.latin) ?? 1, wood: !!wood.at(...q.p), real: true }));
   const planted = [];
   const mix = new Near(2);
   for (const q of known) mix.add(q.x, q.y, q);

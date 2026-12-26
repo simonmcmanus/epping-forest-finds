@@ -52,8 +52,9 @@ export const houseGap = (px, ppu) => clamp(6.6 / px, 0.043, clamp(3.3 / ppu, 0.5
 export const treeGap = (px, ppu) => clamp(8.2 / px, 0.25, clamp(4.1 / ppu, 0.7, 1.25));
 
 /* The trees of a row along a road stand closer together than others do from near, and are as much smaller, so that it is a row at
-   every distance. Every second one of them is there from however far off */
-export const rowGap = (ppu) => clamp(6 / ppu, 0.158, 0.318);
+   every distance. Every second one of them is there from however far off, and by itself until there are 50 pixels or so to a map unit:
+   with a town at rest a few large trees are seen to be a row, where twice as many small ones are not */
+export const rowGap = (ppu) => clamp(9 / ppu, 0.158, 0.318);
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
@@ -63,6 +64,8 @@ export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PI
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
 /* how large a tree is from far off and from near, for how far apart they are */
 export const treeSize = (apart) => Math.max(0.3, apart * (1.95 + 0.6 * smooth(0.7, 1.1, apart)));
+/* those of a row are a quarter larger than that from far off, or a village's avenue is lost on a phone */
+export const rowSize = (apart) => treeSize(apart) * (1 + 0.25 * smooth(0.2, 0.318, apart));
 /* From far off, 1, the houses of a street are one row of warm roofs along it; from near, 0, each is by itself. By their gap */
 export const rows = (gap) => smooth(0.1, 0.34, gap);
 /* how long and how deep a house is at least, for its gap */
