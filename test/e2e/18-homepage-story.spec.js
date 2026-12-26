@@ -551,6 +551,28 @@ test.describe("the homepage story", () => {
     });
   }
 
+  test("a town's card ends as far under its last words as the others do under their button, and a finger has all of the link to itself", async ({ page }) => {
+    await withForest(page);
+    /* how far the card goes on under what is last on it: the button's own edge, or the words of a link */
+    const under = (name) => stop(page, name).locator(".stop-card").evaluate((card) => {
+      const last = [...card.querySelectorAll(".cta-btn, .more")].filter((el) => el.getClientRects().length).at(-1);
+      const words = document.createRange();
+      words.selectNodeContents(last);
+      return card.getBoundingClientRect().bottom - (last.matches(".more") ? words : last).getBoundingClientRect().bottom;
+    });
+    const usual = await under("filters");
+    for (const name of ["woodford", "loughton"]) {
+      await scrollToStop(page, name);
+      expect(Math.abs(await under(name) - usual), name).toBeLessThan(3);
+      const target = await stop(page, name).getByRole("link", { name: /^Go into/ }).evaluate((link) => {
+        const { left, width, top, bottom, height } = link.getBoundingClientRect();
+        const its = (y) => [0.05, 0.5, 0.95].every((x) => document.elementFromPoint(left + x * width, y) === link);
+        return { high: Math.round(height), whole: its(top + 1) && its((top + bottom) / 2) && its(bottom - 1), inside: bottom <= link.closest(".stop-card").getBoundingClientRect().bottom };
+      });
+      expect(target, name).toEqual({ high: 44, whole: true, inside: true });
+    }
+  });
+
   test("with a town chosen the button on the filters stop goes into that town, whatever kind of place is pressed, and the camera goes there first", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await emptyApp(page);

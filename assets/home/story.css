@@ -216,6 +216,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .go:hover::after { transform: translateX(2px) rotate(45deg); }
 .two { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
 .more { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-underline-offset: 4px; }
+/* the last thing on its card, whose foot is as far from the words as from a button: the rest of what a finger needs reaches into the card's edge */
+.two .more { margin-bottom: calc((1.2em - var(--press)) / 2); }
 button.more { border: 0; padding: 0; background: none; color: var(--tree-deep); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
 /* what there is, by kind, in one box with a cell for each, --n across or fewer when the text is large. Those that can be
