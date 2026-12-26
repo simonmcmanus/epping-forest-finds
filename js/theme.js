@@ -99,9 +99,10 @@
   }, true);
 })();
 
-// The last tab of the bar: Community for a member of the beta, Feedback for everybody else. The answer is the server's and is kept on the
-// device (COMMUNITY_FEATURES_KEY, js/community.js); js/app.js applyFeatureGates draws the tab whenever it changes. The page is served with
-// Community, so for a reader whose device does not say that they are a member it is put right here as soon as it is parsed, before it is painted.
+// What a member of the beta has and everybody else has not: Community as the last tab of the bar (Feedback without it), and the Walks tab of a
+// town and of the forest. The answer is the server's and is kept on the device (COMMUNITY_FEATURES_KEY, js/community.js); the app draws both
+// whenever it changes (js/app.js applyFeatureGates). The page is served with Community and without Walks, so what is not right for this reader is
+// put right here as soon as it is parsed, before it is painted.
 var drawCommunityTab = function (tab, on) {
   var icon = tab.querySelector("svg");
   var label = tab.querySelector(".nav-label");
@@ -115,12 +116,17 @@ var drawCommunityTab = function (tab, on) {
   if (typeof MutationObserver !== "function") return;
   var kept = null;
   try { kept = JSON.parse(window.localStorage.getItem("ff-features-v1")); } catch (e) {}
-  if (kept && kept.community && (!kept.at || kept.v === 2)) return;
+  var member = Boolean(kept && kept.community && (!kept.at || kept.v === 2));
   var parsed = new MutationObserver(function () {
-    // What comes after the tab is there, so the tab is whole.
-    if (!document.getElementById("navPoints")) return;
+    var served = member ? document.querySelector("#inspectorBody > .town-tabs") : document.getElementById("reportToggle");
+    // It is whole once there is something after it. Not every page has tabs.
+    if (served ? !served.nextElementSibling : !document.querySelector(".app + *")) return;
     parsed.disconnect();
-    drawCommunityTab(document.getElementById("reportToggle"), false);
+    if (served && !member) drawCommunityTab(served, false);
+    else if (served && !served.querySelector("[data-town-tab=walks]")) {
+      var places = served.querySelector("[data-town-tab=places]").getAttribute("href");
+      served.insertAdjacentHTML("beforeend", '<a class="town-tab" href="' + (places === "/places/" ? "/walks" : places + "walks/") + '" data-town-tab="walks">Walks</a>');
+    }
   });
   parsed.observe(document.documentElement, { childList: true, subtree: true });
 })();

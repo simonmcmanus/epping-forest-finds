@@ -5469,3 +5469,118 @@ test.describe("The 3D Places map answers a tap at once", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("A town's page when the app takes it over", () => {
+  // Looks at the panel and the bar in every frame from the first that has them whole, and writes down whatever is not as it was in that one:
+  // another word or number, a place more than a pixel away, something faded.
+  const watchThePage = () => {
+    window.__placesMap3dForce = true;
+    const first = {};
+    const page = window.__page = { first, frames: 0, changed: [] };
+    const things = {
+      title: () => document.querySelector("#inspectorTitle .town-sheet-name") || document.querySelector("#inspectorTitle"),
+      line: () => document.querySelector("#inspectorType"),
+      sign: () => document.querySelector("#inspectorTitleEmoji img"),
+      "way back": () => document.querySelector(".town-crumb-link"),
+      tabs: () => document.querySelector(".town-tabs"),
+      "open tab": () => document.querySelector(".town-tabs [aria-current]"),
+      numbers: () => document.querySelector(".town-stats-list"),
+      "first number": () => document.querySelector(".town-stats-list > li"),
+      rail: () => document.querySelector(".filter-rail .rail-summary"),
+      "first row": () => document.querySelector(".overview-list .nearest-name, .nearby-category-results .nearest-name"),
+      bar: () => document.querySelector(".inspector-actions"),
+      "last in the bar": () => document.querySelector("#reportToggle"),
+      "box in the bar": () => document.querySelector(".nav-has-highlight > .nav-highlight") || document.querySelector(".inspector-actions > .screen-active .nav-content")?.parentElement,
+    };
+    const look = (name, el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      let opacity = 1;
+      for (let on = el; on; on = on.parentElement) opacity *= Number(getComputedStyle(on).opacity);
+      // Of the bar the words that can be seen; the box has none of its own.
+      const says = name === "box in the bar" ? "" : name === "bar" ? el.innerText : el.textContent;
+      return { says: says.trim().replace(/\s+/g, " "), at: [left, top, width, height].map((v) => Math.round(v * 10) / 10), opacity };
+    };
+    const same = (a, b) => a.says === b.says && Math.abs(a.opacity - b.opacity) < 0.02 && a.at.every((v, i) => Math.abs(v - b.at[i]) <= 1);
+    const each = () => {
+      requestAnimationFrame(each);
+      if (!document.querySelector(".app + *")) return;
+      page.frames += 1;
+      for (const [name, find] of Object.entries(things)) {
+        const el = find();
+        const now = el ? look(name, el) : null;
+        if (page.frames === 1) first[name] = now;
+        else if (Boolean(now) !== Boolean(first[name]) || (now && !same(first[name], now))) page.changed.push({ frame: page.frames, name, was: first[name], now });
+      }
+    };
+    requestAnimationFrame(each);
+  };
+
+  // The page as served stands for a few frames before the first of the app's own scripts comes, as on a phone.
+  async function takeOver(page, path, { member = false } = {}) {
+    // The answer that the server gave last time, which is what it gives now.
+    await page.addInitScript((community) => {
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community, at: Date.now(), v: 2 }));
+      window.__ffFirstVisitRail = true;
+    }, member);
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: member }) }));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+    let release;
+    const released = new Promise((done) => { release = done; });
+    await page.route(/\/js\/shared\.js/, async (route) => { await released; await route.continue(); });
+    await page.addInitScript(watchThePage);
+    await page.goto(path, { waitUntil: "commit" });
+    await page.waitForFunction(() => window.__page?.frames >= 5);
+    release();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false && Boolean(loadedTowns()));
+    return () => page.evaluate(() => window.__page);
+  }
+
+  test("the town's page is as it was served in every frame: header, tabs, numbers and the bar @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/");
+    // The live name is a button, which opens the map of the places.
+    await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(first.tabs.says).toBe("AboutNearby");
+    expect(first["open tab"].says).toBe("About");
+    expect(first.numbers.says).toMatch(/^[1-9][\d,]* notable trees[1-9]\d* pubs/);
+    expect(first.bar.says).toBe("Explore Search Settings Feedback");
+    expect(changed).toEqual([]);
+  });
+
+  test("a member of the beta has Community in the bar and the Walks tab from the first frame, too @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/", { member: true });
+    await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(first.tabs.says).toBe("AboutNearbyWalks");
+    expect(first.bar.says).toBe("Explore Search Settings Community");
+    // Among the numbers a member has that of the walks too, and it comes with the walks.
+    expect(changed.filter((at) => at.name !== "numbers")).toEqual([]);
+    await expect(page.getByRole("link", { name: "Walks", exact: true })).toHaveAttribute("href", "/places/loughton/walks/");
+  });
+
+  test("the town's Nearby tab is as it was served in every frame, with the town's own header @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/nearby/");
+    await expect(page.locator("#inspectorTitle button")).toHaveText("Loughton");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(first.tabs.says).toBe("AboutNearby");
+    expect(first["open tab"].says).toBe("Nearby");
+    expect(first.title.says).toBe("Loughton");
+    expect(first.rail.says).toBe("Everything");
+    expect(first["first row"].says).not.toBe("");
+    expect(changed).toEqual([]);
+  });
+
+  test("a town's pubs are as they were served in every frame @desktop", async ({ page }) => {
+    const seen = await takeOver(page, "/places/loughton/pubs/");
+    await waitForFrames(page, 20);
+    const { first, changed } = await seen();
+    expect(first.title.says).toBe("Pubs in Loughton");
+    expect(first.tabs.says).toBe("AboutNearby");
+    expect(changed).toEqual([]);
+  });
+});
