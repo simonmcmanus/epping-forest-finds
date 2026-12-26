@@ -930,10 +930,10 @@ test("from near a wood has a tree wherever there is room for one, none of them i
   const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
   const ways = all1.filter((way) => way.box[0] < ox + 6 && way.box[2] > ox - 6 && way.box[1] < oy + 6 && way.box[3] > oy - 6);
   const all = Array.from({ length: trees.n }, (_, i) => [trees.x[i], trees.y[i]]);
-  const more = all.slice(trees.first);
+  const more = all.slice(trees.first, trees.near);
   const here = all.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 6);
   assert.ok(more.length > 3000, `${more.length} more, besides those with a real place`);
-  for (let i = trees.first; i < trees.n; i++) assert.ok(trees.wood[i] && trees.gap[i] < treeGap(60 * 3, 60) && trees.gap[i] > treeGap(400, 400) * 1.18, "one that is there from further off, or not even from near");
+  for (let i = trees.first; i < trees.near; i++) assert.ok(trees.wood[i] && trees.gap[i] < treeGap(60 * 3, 60) && trees.gap[i] > treeGap(400, 400) * 1.18, "one that is there from further off, or not even from near");
   const round = more.filter(([x, y]) => Math.hypot(x - ox, y - oy) < 5);
   for (const [x, y] of round) {
     assert.ok(!W.inWater(x, y, 0.03), `${x},${y} is in a pond`);
@@ -961,10 +961,22 @@ test("none of the trees that come up in a wood from near stands against a row of
     const rows = all.filter((_, i) => trees.row[i]);
     rowed += rows.length ? 1 : 0;
     /* no other tree of a town's file is nearer than this to one of a row: 47 m, so that it is seen to be a row */
-    const against = all.slice(trees.first).filter(([x, y]) => rows.some(([a, b]) => Math.hypot(a - x, b - y) < 0.42));
-    assert.equal(against.length, 0, `${slug}: ${against.length} of ${trees.n - trees.first} more trees stand against a row`);
+    const against = all.slice(trees.first, trees.near).filter(([x, y]) => rows.some(([a, b]) => Math.hypot(a - x, b - y) < 0.42));
+    assert.equal(against.length, 0, `${slug}: ${against.length} of ${trees.near - trees.first} more trees stand against a row`);
   }
   assert.ok(rowed > 2, `${rowed} towns with a row`);
+});
+
+test("with a wood filled out, every recorded tree keeps its size and those there from close to only still come after all the others", async () => {
+  const { unpack } = await engine("detail.js");
+  const file = unpack(Uint8Array.from(fs.readFileSync(path.join(ROOT, "data/places-map/towns/walthamstow.bin"))).buffer).trees;
+  const { trees } = await streetsOf("walthamstow");
+  const added = trees.n - file.n;
+  assert.ok(added > 0 && file.near < file.n, `${added} added, ${file.n - file.near} from close to only`);
+  assert.equal(trees.near, file.near + added);
+  const kept = (w, from, to) => ["x", "y", "gap", "own", "kind"].map((name) => Array.from(w[name].slice(from, to)));
+  assert.deepEqual(kept(trees, 0, file.near), kept(file, 0, file.near));
+  assert.deepEqual(kept(trees, trees.near, trees.n), kept(file, file.near, file.n));
 });
 
 // The two pastures that lie on the land, with this many collars in one of them or in none.

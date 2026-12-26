@@ -528,6 +528,12 @@ const chooseReal = async (page, slug) => {
   await settled(page, `/places/${slug}/`);
 };
 
+// On a phone a town comes closer, with some of its land's rim and of the country beside it off the sides and under the sheet, where no pixel of them
+// can be looked at. A screen this wide has the town as a laptop does, all of it in the clear part.
+const seeAllRound = async (page) => {
+  if (page.viewportSize().width < 600) await page.setViewportSize({ width: 600, height: 960 });
+};
+
 // One pixel to a CSS pixel here and wherever what is looked at is a place, a size or an address: the app's own 2D map is painted in software too. The
 // snapshots, day and night and the sharp displays have the device's own.
 test.describe("The 3D Places map, real engine", () => {
@@ -664,6 +670,7 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("where the land of a raised town cuts a line it is whole up to the edge and gone just past it @desktop", async ({ page }) => {
+    await seeAllRound(page);
     await openReal(page, "/places/epping/", { drawn: true });
     // At Epping's own station, where the line begins, it stops as it is: it leaves the land once.
     for (const [slug, cuts] of [["epping", 1], ["theydon-bois", 2]]) {
@@ -2017,7 +2024,7 @@ test.describe("The 3D Places map, moving", () => {
     frames.slice(1).forEach((at, i) => expect(at.scale / frames[i].scale, frames.map((f) => f.scale).join()).toBeLessThan(2));
   });
 
-  test("the trains of a raised town fade out with their line at the edge of its land, and stop at the station where it begins", async ({ page }) => {
+  test("the trains of a raised town fade as they cross the edge of its land, and stop at the station where it begins", async ({ page }) => {
     await openMoving(page, "/places/epping/");
     let [seen, crossed] = [0, 0];
     for (let i = 0; i < 150; i += 1) {
@@ -2029,12 +2036,14 @@ test.describe("The 3D Places map, moving", () => {
       const long = Math.hypot(whole[0] - gone[0], whole[1] - gone[1]);
       const out = [(gone[0] - whole[0]) / long, (gone[1] - whole[1]) / long];
       for (const [x, y] of carriages) {
-        const past = (x - gone[0]) * out[0] + (y - gone[1]) * out[1];
+        const [past, over] = [gone, whole].map((end) => (x - end[0]) * out[0] + (y - end[1]) * out[1]);
         // One that is on its way over the edge goes as soon as all of it is past where its line is gone, half a carriage on.
         expect(past / ppu, `carriage at ${Math.round(x)},${Math.round(y)}`).toBeLessThan(3.2);
-        if (past > 0) crossed += 1;
-        // Anywhere else it is on the land.
-        else expect(within([x, y], land[0]), `carriage at ${Math.round(x)},${Math.round(y)}`).toBe(true);
+        if (within([x, y], land[0])) continue;
+        crossed += 1;
+        // Off the land it is only past the edge that its line crosses, where it fades as it goes: never short of it, nor off to one side.
+        expect(over, `carriage at ${Math.round(x)},${Math.round(y)} is past the edge`).toBeGreaterThan(0);
+        expect(Math.abs((x - whole[0]) * out[1] - (y - whole[1]) * out[0]) / ppu, `carriage at ${Math.round(x)},${Math.round(y)} is on the line's way`).toBeLessThan(1.5);
       }
     }
     expect(seen).toBeGreaterThan(20);
@@ -5511,6 +5520,7 @@ test.describe("Round a raised town, and beside its railway", () => {
   const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
   test("the country is empty: nothing is left of the borders between the towns that are gone, and they come back with them", async ({ page }) => {
+    await seeAllRound(page);
     await openReal(page, "/places/theydon-bois/", { drawn: true });
     // Along the border of Loughton and High Beach, which have sunk away beside Theydon Bois.
     const border = [[0.06423, 51.67546], [0.06491, 51.67574], [0.06559, 51.67601], [0.06629, 51.67625], [0.06703, 51.67646], [0.06782, 51.6766]];
@@ -6953,15 +6963,18 @@ test.describe("The 3D Places map's recorded trees", () => {
   test("on raised Walthamstow from close to, the pin of each single tree has a drawn tree at its foot @desktop", async ({ page, isMobile }) => {
     await openMoving(page, "/places/walthamstow/nearby/?show=trees");
     await rest(page, (at) => at.mode === "town:walthamstow" && !at.moving);
-    // Nearer and nearer to the middle of it, until a few trees stand by themselves.
+    // Nearer and nearer to the middle of it, until a few trees stand by themselves and it is close to: all of its recorded trees are there from
+    // 140 pixels to a map unit ("3D Places map").
     const { width, height } = page.viewportSize();
-    let lone = 0;
-    for (let turns = 0; turns < 14 && lone < 3; turns += 1) {
+    let [lone, ppu] = [0, 0];
+    for (let turns = 0; turns < 14 && (lone < 3 || ppu < 140); turns += 1) {
       await page.mouse.move(width / 2, height * 0.3);
       await page.mouse.wheel(0, -400);
       await rest(page, (at) => !at.moving);
       lone = (await pinsOf(page)).filter((pin) => pin.count === 1).length;
+      ppu = await page.evaluate(() => placesMap3d.map.state.ppu);
     }
+    expect(ppu).toBeGreaterThanOrEqual(140);
     // where each single tree with a pin is, and the drawn tree nearest to it: how far off, in metres, and how tall it is drawn
     const feet = await page.evaluate(() => {
       const drawn = placesMap3d.map.woods("walthamstow");
