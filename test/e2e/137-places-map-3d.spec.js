@@ -8175,6 +8175,34 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(page.locator("#inspector")).toHaveScreenshot(name);
   }
 
+  test("snapshot: a tapped bus's panel while live times are loading", async ({ page }) => {
+    await openPanels(page, { answer: "never" });
+    await tapped(page);
+    await expect(panel(page)).toContainText("Loading live times…");
+    await shot(page, "transit-panel-loading.png");
+  });
+
+  test("snapshot: a tapped bus's panel when live times are not available", async ({ page }) => {
+    await openPanels(page, { answer: "fail" });
+    await tapped(page);
+    await expect(panel(page)).toContainText(unavailable);
+    await shot(page, "transit-panel-unavailable.png");
+  });
+
+  test("snapshot: a bus stop's panel with no buses due", async ({ page }) => {
+    await openPanels(page, { answer: () => [] });
+    await openStop(page);
+    await expect(panel(page)).toContainText("No buses due in the next few minutes.");
+    await shot(page, "transit-panel-empty-stop.png");
+  });
+
+  test("snapshot: a tapped bus's panel when TfL no longer lists it", async ({ page }) => {
+    await openPanels(page, { answer: () => tflArrivals("OTHER", "20", BUS_20, { destinationName: "Debden" }) });
+    await tapped(page);
+    await expect(panel(page)).toContainText("This bus is no longer listed.");
+    await shot(page, "transit-panel-not-listed.png");
+  });
+
   for (const [what, show] of [["a bus", tapped], ["a bus stop", openStop]]) {
     test(`the panel for ${what} says live times are not available once TfL has been lost for two minutes @desktop`, async ({ page }) => {
       const tfl = await openPanels(page, { answer: buses, clock: true });

@@ -1433,6 +1433,11 @@ test.describe("Bus stop departures board", () => {
     await expect(page).toHaveScreenshot(file, { fullPage: false });
   }
 
+  test("snapshot: bus stop page, departures that lead to their bus", async ({ page }) => {
+    await openStop(page);
+    await shoot(page, page.locator(".departure-go").first(), "bus-stop-departures-buttons.png");
+  });
+
   test("snapshot: bus stop page, live times lost", async ({ page }) => {
     const board = await openStop(page);
     board.answer = null;
