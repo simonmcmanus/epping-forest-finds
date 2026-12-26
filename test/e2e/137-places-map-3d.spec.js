@@ -6845,6 +6845,8 @@ test.describe("A town chosen in the homepage's forest", () => {
 
   for (const [how, note] of [["chosen on the homepage", true], ["reached by its address", false]]) {
     test(`the panel of a town ${how} reads the same from its first frame while the app boots @desktop`, async ({ page }) => {
+      // A summer morning: near sunset the panel ends with how much light is left, which only the app can know.
+      await page.clock.setFixedTime(new Date("2026-06-15T09:00:00Z"));
       const release = await arrive(page, { slug: "chingford", note, data: note });
       await expect.poll(async () => (await painted(page)).length).toBeGreaterThan(0);
       release();
