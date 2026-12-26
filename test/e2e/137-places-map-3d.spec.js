@@ -2917,7 +2917,10 @@ test.describe("The 3D Places map with a category's pins", () => {
     test.skip(isMobile, "a phone has no pointer to rest on a pin");
     await openMoving(page, "/places/loughton/pubs/");
     const hand = () => page.evaluate(() => document.querySelector(".places-map-3d-scene").style.cursor);
+    // The buildings spring up with their town, and are still a hair off their size when it has stopped.
+    await settle(page);
     const { marks } = await look(page);
+    expect(Math.max(...Object.values(marks)), "no building is grown").toBeLessThanOrEqual(1.12);
     const pin = (await pinsOf(page)).find((one) => one.free);
     await page.mouse.move(...pin.face);
     await settle(page);
