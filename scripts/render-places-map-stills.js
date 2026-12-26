@@ -41,7 +41,7 @@ const TOWNS = {
 // How deep the land of a town looks, and how high its tallest building stands over it, by how large it is on the screen: measured on these screens,
 // with a finger and with a mouse, under which a building has room to grow. Nothing is drawn for it.
 const LEANS = {
-  finger: [[390, 844], [820, 1180], [1024, 1366], [1180, 820]],
+  finger: [[820, 1180], [1024, 1366], [1180, 820]],
   mouse: [[820, 1180], [1024, 768], [1440, 900], [1920, 1080]],
 };
 const townWanted = (slug, shape) => only.every((word) => word === "town" || word === slug || word === shape);

@@ -62,7 +62,8 @@ const INTO = 0.95;
 /* How much of the clear part of the map a raised town takes across and down. On a phone (narrower than this) it comes closer: the rim of
    its land may go a little off the sides, never its painted buildings, which keep within so much of it. js/places-town-still.js has the same */
 const TOWN_FILLS = [0.95, 0.94];
-const PHONE_TOWN = { under: 600, fills: [1.14, 1.12], painted: [0.96, 0.96] };
+/* `head`: the room for its pins at the top stays in the part, this much of it down */
+const PHONE_TOWN = { under: 600, fills: [1.14, 1.12], painted: [0.96, 0.96], head: 0.03 };
 const BACK = 0.76;
 const SINK = 0.42;
 const RISE = 0.2;
@@ -1192,7 +1193,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         return least > most ? (least + most) / 2 : clamp(by, least, most);
       };
       const dx = move(0, a.x, a.w, share[2] || 0) * per;
-      const dy = (move(1, a.y, a.h, 0) * per) / Math.sin(pitch);
+      const down = move(1, a.y, a.h, 0);
+      const dy = ((keep ? Math.min(down, b[1] - a.y - a.h * PHONE_TOWN.head) : down) * per) / Math.sin(pitch);
       v.x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
       v.z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
       v.dist *= lerp(1, k, 0.9);

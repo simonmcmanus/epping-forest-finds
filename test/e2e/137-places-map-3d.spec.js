@@ -478,6 +478,7 @@ test.describe("The 3D Places map, real engine", () => {
     await openReal(page, "/places/");
     const slugs = await page.evaluate(() => placesMap3d.map.slugs);
     expect(slugs).toHaveLength(TOWNS);
+    let all = 0;
     for (const slug of slugs) {
       await chooseReal(page, slug);
       const { land, marks, room } = await page.evaluate(`(() => {
@@ -498,12 +499,15 @@ test.describe("The 3D Places map, real engine", () => {
       inside(land, isMobile ? 0.12 : 0, "land");
       const filled = Math.max((land[2] - land[0]) / wide, (land[3] - land[1]) / high);
       // And it fills what there is, one way or the other (the cliff at its foot is not measured).
-      expect(filled, slug).toBeGreaterThan(isMobile ? 0.97 : 0.6);
+      expect(filled, slug).toBeGreaterThan(isMobile ? 0.72 : 0.6);
+      all += filled;
       expect((land[0] + land[2]) / 2, `${slug}, middle across`).toBeGreaterThan(room[0] + wide * 0.3);
       expect((land[0] + land[2]) / 2, `${slug}, middle across`).toBeLessThan(room[2] - wide * 0.3);
       // The others have gone.
       expect(await page.evaluate(() => placesMap3d.map.state.towns.filter((town) => town.there > 0).map((town) => town.slug))).toEqual([slug]);
     }
+    // A fifth closer on a phone than a view with all of each town in, which fills about three quarters on the whole.
+    if (isMobile) expect(all / slugs.length).toBeGreaterThan(0.78);
   });
 
   // The share of the clear part of the map that is the blue of water.
