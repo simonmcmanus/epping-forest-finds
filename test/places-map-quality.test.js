@@ -131,3 +131,42 @@ test("a map that is taken down leaves no channel open behind it, and what waited
     global.MessageChannel = Channel;
   }
 });
+
+test("the painted edge of the land runs on round a town by the distance along it, in whole repeats, with no stretch or jump at a corner", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const { land } = await engine("land.js");
+  const { EDGE, DEPTH } = await engine("constants.js");
+  // Sides of very different lengths, none along x or z, so that a paint laid by x or z would smear.
+  const poly = [[0, 0], [40, 11], [52, 44], [31, 71], [9, 63], [-6, 30]];
+  const g = await land({ i: 1, poly, beside: poly.map(() => -1) }, async () => {});
+  const side = g.groups.find((x) => x.materialIndex === 1);
+  const [p, uv] = [g.attributes.position, g.attributes.uv];
+  // The stretches of the wall itself: two points at the foot of the ground's level that are furthest out.
+  const pieces = [];
+  for (let i = side.start; i < side.start + side.count; i += 3) {
+    const corners = [i, i + 1, i + 2].map((k) => ({ x: p.getX(k), y: p.getY(k), z: p.getZ(k), u: uv.getX(k) }));
+    for (const [a, b] of [[0, 1], [1, 2], [2, 0]].map(([m, n]) => [corners[m], corners[n]])) {
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      if (Math.abs(a.y - b.y) < 1e-4 && length > 5) pieces.push({ length, rate: Math.abs(b.u - a.u) / length, ends: [a.u, b.u] });
+    }
+  }
+  assert.ok(pieces.length > poly.length, "the walls were found");
+  // Every long stretch, on every side and at every height, has the paint as close as every other.
+  const rates = pieces.filter((q) => q.length > 20).map((q) => q.rate);
+  assert.ok(Math.max(...rates) / Math.min(...rates) < 1.08, `as close on every side: ${Math.min(...rates)} to ${Math.max(...rates)}`);
+  assert.ok(Math.abs(rates[0] * EDGE.long - 1) < 0.1, "about as close as it was painted to lie");
+  // Once round is a whole number of repeats, so there is no join.
+  const all = Array.from({ length: side.count }, (_, k) => uv.getX(side.start + k));
+  const round = Math.max(...all) - Math.min(...all);
+  assert.ok(Math.abs(round - Math.round(round)) < 1e-3 && round >= 1, `whole repeats, not ${round}`);
+  // Where two stretches meet, one paint: each value inside the run is the end of two stretches.
+  const ys = Array.from({ length: side.count }, (_, k) => p.getY(side.start + k));
+  assert.ok(Math.max(...ys) > 0.5 && Math.min(...ys) < -DEPTH + 0.01, "the ferns stand over the rim of a wall as deep as the land");
+  const points = new Map();
+  for (let k = side.start; k < side.start + side.count; k++) {
+    const key = [p.getX(k), p.getY(k), p.getZ(k)].map((v) => v.toFixed(3)).join();
+    points.set(key, [...(points.get(key) || []), uv.getX(k)]);
+  }
+  const jumps = [...points.values()].filter((us) => Math.max(...us) - Math.min(...us) > 1e-3 && Math.abs(Math.max(...us) - Math.min(...us) - round) > 1e-3);
+  assert.deepEqual(jumps, []);
+});

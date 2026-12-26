@@ -15,6 +15,7 @@ import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
+import { GONE } from './pace.js';
 import { trains } from './trains.js';
 import { busAt } from './buses.js';
 import { targetsFor, trainAt } from './live.js';
@@ -161,6 +162,8 @@ const COME = 0.75;
 /* while the forest rests, so many towns are made ready before they are asked for (phone, wider), this many ms after it has come to rest */
 const READY = [3, 4];
 const SOON = 1500;
+/* and this long before it is asked again, where the connection or the device said no, or a town's file could not be had */
+const LATER = 10000;
 /* and the live trees that a wood has from far off take at least this long to draw in to the size of the town's own */
 const LINGER = 1.3;
 /* A town that comes up out of the app's map leaps up this long after the camera has set off, in milliseconds, so that it is seen from the side by
@@ -470,9 +473,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const grain = texture(await noise(256, 6, 21, 96, 160, turn), aniso);
     grain.wrapS = grain.wrapT = T.RepeatWrapping;
     grain.colorSpace = T.NoColorSpace;
-    const cliff = texture(cliffPaint(), aniso);
+    /* the painted cut edge: the land is not shown before it is there. Without it, plain bands of earth until there is signal */
+    const cliff = art.texture('edge/cliff');
+    cliff.colorSpace = T.NoColorSpace;
     cliff.wrapS = T.RepeatWrapping;
-    paints.push(grain, cliff);
+    await art.load(['edge/cliff']).catch((error) => {
+      if (error === GONE) throw error;
+      cliff.image = cliffPaint();
+      cliff.needsUpdate = true;
+      window.addEventListener('online', () => art.load(['edge/cliff']).then(changed, ignore), { once: true });
+    });
+    paints.push(grain);
     await turn();
     brush = await brushes(W, turn);
     const blocks = lands({ groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
@@ -1109,22 +1120,29 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     making = true;
     owed = false;
     let broken = false;
+    /* nothing in the view will tell of a better connection, or of a file that can be had by now: it is asked again by the clock */
+    let later = false;
     try {
       const order = likeliest();
       /* the first few as they will stand, then of all the others their houses and trees, which is the longest part of the making */
       for (const [i, t] of order.entries()) {
-        if ((broken = !spare()) || !(await host.spare(`towns/${t.slug}.bin`))) break;
-        if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
-        else await close1.load(t, paced(t, true));
+        if ((broken = !spare())) break;
+        if (!(await host.spare(`towns/${t.slug}.bin`))) {
+          later = true;
+          break;
+        }
+        if (!(await close1.load(t, paced(t, true)))) later = true;
+        else if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
       }
     } finally {
       making = false;
-      owed ||= broken;
+      owed ||= broken || later;
+      if (later) arm(LATER);
     }
   }
   /* by a timer of its own, so that it needs no more frames than the one that asks for it */
-  const arm = () => {
-    if (owed && !readying && !making && spare()) readying = setTimeout(() => getReady().catch(ignore), SOON);
+  const arm = (wait = SOON) => {
+    if (owed && !readying && !making && spare()) readying = setTimeout(() => getReady().catch(ignore), wait);
   };
   /* on the way into a town that has its streets: what one looks at there is painted as the camera goes */
   const inbound = () => !!flight && !!up && !visit && !dive.on && !!up.fine && !!up.own?.full;
@@ -2429,7 +2447,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.away.value = e;
       show(m.mesh, m.pop > 0.003);
       /* the houses and trees of its plot make way while it stands there */
-      if (m.local && m.town.stood) m.town.stood.value[m.plot] = m.pop > 0.003 && !dive.clear ? 1 : 0;
+      if (m.local) {
+        /* at one end of its way, and over the rails if it is going: where it is drawn is its spot */
+        const at = (home === 0 || home === 1) && (!m.over || m.over === 1) ? m.rest : null;
+        close1.stands(m, home < 0.5 ? 0 : 1, at, m.pop > 0.003 && !dive.clear);
+      }
       m.town.feet?.[m.order].set(m.q[0], m.q[1], m.W * 0.95 * m.size * Math.max(m.pop, 0.01), Math.min(1, m.pop) * (1 - e) * SHADE);
     }
   }
@@ -2673,7 +2695,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const px = size().h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360));
       walking();
       const here = youOn ? stands(youOn) : 1 - alone;
-      kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn });
+      kit.you.step(dt, beat, { px, raised: Math.max(alone, smooth(1.15, 1.9, ppuNow() / far)), shown: here * (dive.on ? 1 - dive.gone : 1), still, town: youOn, built: every });
     }
     render(whole);
     if (host.onMoved) {
@@ -3730,6 +3752,35 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     }),
     /* where on the screen each house, large building's corner and tree of a town's own that is drawn now stands */
     built: (slug) => close1.standing(townBy(slug)).map(([x, y]) => pr(x, heightOf(townBy(slug)), y)),
+    /* For tests: how much of a town makes way for its pubs and churches */
+    taken: (slug) => close1.taken(townBy(slug)),
+    /* For tests: one layer of a town's own things (`homes`, `large` or `trees`) is drawn by itself, as it is and again with no plot
+       cleared, and this is how many pixels of the two pictures differ: what the graphics card leaves out for its pubs and churches */
+    cleared(slug, layer) {
+      const t = townBy(slug),
+        part = t.fine[layer],
+        was = [],
+        kept = [...t.stood.value];
+      const set = (o, on) => { was.push([o, o.visible]); o.visible = on; };
+      for (const o of scene.children) if (!o.isLight) set(o, o === groups[t.i]);
+      for (const o of groups[t.i].children) set(o, o === part);
+      const gl = R.getContext();
+      const draw = () => {
+        R.render(scene, cam);
+        const px = new Uint32Array(gl.drawingBufferWidth * gl.drawingBufferHeight);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer));
+        return px;
+      };
+      try {
+        const as = draw();
+        t.stood.value.fill(0);
+        return draw().reduce((n, px, i) => n + (px !== as[i]), 0);
+      } finally {
+        t.stood.value.splice(0, kept.length, ...kept);
+        for (const [o, on] of was.reverse()) o.visible = on;
+        wake(true);
+      }
+    },
     /* the pubs and churches of this raised town that are there to stand in for their pins */
     locals: (slug) => W.locals.filter((m) => m.t === slug && m.town.furnished && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */

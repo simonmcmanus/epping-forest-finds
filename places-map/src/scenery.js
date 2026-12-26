@@ -1,6 +1,6 @@
 /* Everything that stands still: the light, the country beyond, and each town with its trees, houses, buildings and cows. */
 import * as T from 'three';
-import { DEPTH, GW, GH, LIT, PAD, SUN } from './constants.js';
+import { DEPTH, GW, GH, LIT, PAD, SUN, EDGE } from './constants.js';
 import { bushesOf, FOOT, SHAPES } from './bushes.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
@@ -166,19 +166,37 @@ const DRAWN_IN = (n) => `attribute vec2 rim,beside;uniform vec2 lip;uniform floa
 float shut(){return beside.x<0.?0.:1.-max(apart[int(beside.x)],beside.y<0.?0.:apart[int(beside.y)]);}
 float drawn(){return max(1.-lip.x,shut());}`;
 const DRAW_IN = '#include <begin_vertex>\ntransformed.xz+=rim*drawn();transformed.y*=lip.x;';
+/* The strip of the painting that a point of the edge shows. `down`: how far down the cut earth, 0 at the ground and 1 at its foot,
+   and under 0 for what stands over the rim. The colours are multiplied by the transparency. How fine to read it is worked out from
+   the place along and down, which does not jump where one strip gives way to the other */
+const PAINTED = `float down=1.-vMapUv.y;
+{float q=${EDGE.grass}+down*${1 - EDGE.grass};
+  float row=step(${EDGE.rare - 1.5},mod(floor(vMapUv.x),${EDGE.rare.toFixed(1)}));
+  vec2 st=vec2(vMapUv.x,(row*256.+${EDGE.pad.toFixed(1)}+q*${EDGE.row.toFixed(1)})/512.);
+  vec2 flow=vec2(vMapUv.x,vMapUv.y*${((1 - EDGE.grass) * EDGE.row) / 512});
+  vec4 c=textureGrad(map,st,dFdx(flow),dFdy(flow));
+  diffuseColor=vec4(diffuse*pow(min(c.rgb/max(c.a,.004),vec3(1.)),vec3(2.2)),opacity*c.a);}`;
 export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, lip, turn }) {
+  /* what stands over the rim throws no shadow: it would be a hard dark line on the turf */
+  const casts = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
+  casts.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y=min(transformed.y,0.);');
+  };
   const edge = (apart) => {
     const m = new T.MeshLambertMaterial({ map: cliff, transparent: true });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { lip, apart, grain: { value: grain } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}`).replace('#include <begin_vertex>', DRAW_IN);
+      /* at a border with a town that lies level there is nothing over the rim */
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}`)
+        .replace('#include <begin_vertex>', `${DRAW_IN}\nif(position.y>0.)transformed.y*=1.-shut();`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 lip;uniform sampler2D grain;').replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `${PAINTED}
         float close=smoothstep(.12,.62,lip.y);
         if(close>0.){
           /* along the wall and down it, in map units, and how far down the lip that is, 0 to 1 */
-          vec2 at=vec2(vMapUv.x*17.,(1.-vMapUv.y)*${DEPTH.toFixed(1)}*lip.x);float down=1.-vMapUv.y;
+          vec2 at=vec2(vMapUv.x*${EDGE.long.toFixed(3)},down*${DEPTH.toFixed(1)}*lip.x);
           float wave=texture2D(grain,vec2(at.x*.9,.37)).r-.5,fine=texture2D(grain,at*3.1).r-.5,seam=texture2D(grain,vec2(at.x*.22,down*.21+.1)).r-.5;
           float turf=smoothstep(.055,-.055,down-.25-wave*.09);
           vec3 grass=mix(vec3(.42,.545,.2),vec3(.2,.325,.082),smoothstep(0.,.27,down))*(1.+fine*.35);
@@ -187,7 +205,8 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
           /* its foot: a soft shade that goes over into the country beyond */
           float foot=smoothstep(.56,.74,down);
           c=mix(c,vec3(.035,.045,.03),foot*.75);
-          diffuseColor=vec4(mix(diffuseColor.rgb,c,close),mix(1.,mix(1.,.42*smoothstep(1.,.62,down),foot),close));}`,
+          diffuseColor=vec4(mix(diffuseColor.rgb,c,close),mix(diffuseColor.a,down<0.?0.:mix(1.,.42*smoothstep(1.,.62,down),foot),close));}
+        if(diffuseColor.a<.02)discard;`,
       );
     };
     return m;
@@ -226,7 +245,9 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.uniforms.foreShare = fore.share;
       Object.assign(s.uniforms, { lip, apart: t.apart });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}`)
+        .replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}\nvarying float vUnder;`)
+        /* the lid under the land, which is there for its shadow: seen through the ragged foot of the cut earth it would be turf */
+        .replace('#include <project_vertex>', `#include <project_vertex>\nvUnder=step(position.y,${(0.01 - DEPTH).toFixed(2)});`)
         /* the turf is flat up to a border that is shut */
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=mix(objectNormal,vec3(0.,1.,0.),shut());')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv+=rim*vec2(${(1 / GW).toFixed(8)},${(-1 / GH).toFixed(8)})*drawn();`)
@@ -234,12 +255,12 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform sampler2D grain,sharp,own,near,fore,grazed;uniform float share,ownShare,nearShare,nearEdge,foreShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,foreBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];uniform int shod;
+          `#include <common>\nvarying float vUnder;\nuniform sampler2D grain,sharp,own,near,fore,grazed;uniform float share,ownShare,nearShare,nearEdge,foreShare,grazedNear,dusk;float lamps;uniform vec4 ownBox,nearBox,foreBox,grazedBox,foot[${FEET}];uniform vec2 lies[${FEET}];uniform int shod;
           /* The painting of all the land is made smaller as it is, and only then turned into light, as the live houses and trees are. Of two sizes of
              it the larger is taken for longer, or its roofs would run into the streets */
           vec4 painted(sampler2D from,vec2 at){vec4 c=texture2D(from,at,-.6);return vec4(mix(pow(c.rgb*.9478672986+.0521327014,vec3(2.4)),c.rgb*.0773993808,vec3(lessThanEqual(c.rgb,vec3(.04045)))),1.);}`,
         )
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(!gl_FrontFacing)normal=-normal;')
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(!gl_FrontFacing){if(vUnder>.99)discard;normal=-normal;}')
         .replace(
           '#include <emissivemap_fragment>',
           'totalEmissiveRadiance+=lamps*vec3(.33,.28,.14);',
@@ -276,6 +297,7 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
     };
     t.mesh = new T.Mesh(await land(t, turn), [turf, edge(t.apart)]);
     t.mesh.castShadow = t.mesh.receiveShadow = true;
+    t.mesh.customDepthMaterial = casts;
     t.mesh.userData.town = t;
     t.mesh.visible = false;
     groups[t.i].add(t.mesh);

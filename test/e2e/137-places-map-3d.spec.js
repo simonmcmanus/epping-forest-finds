@@ -792,20 +792,18 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(everywhere).toEqual([]);
   });
 
-  test("painted pubs and churches of a raised town stand clear of its houses and trees", async ({ page }) => {
-    await openReal(page, "/places/loughton/");
+  test("painted pubs and churches of a raised town stand clear by taking the place of only one building each", async ({ page }) => {
+    await openReal(page, "/places/loughton/", { drawn: true });
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
-    // What stands on each one's plot: on the ground it is painted on, or just in front of it.
-    const crowded = () => page.evaluate((ids) => {
-      const built = placesMap3d.map.built("loughton");
-      return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).filter(({ at, top }) => {
-        const high = at[1] - top[1];
-        return built.some(([x, y]) => Math.abs(x - at[0]) < 0.35 * high && y - at[1] > -0.15 * high && y - at[1] < 0.2 * high);
-      }).map((spot) => spot.id);
-    }, own);
-    await expect.poll(crowded).toEqual([]);
+    // Each has two spots, where it stands with the town in view and its real place: one building goes at each, and hardly a tree.
+    const { homes, large, trees } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
+    expect(homes + large).toBeLessThanOrEqual(2 * own.length);
+    expect(homes + large).toBeGreaterThanOrEqual(own.length);
+    expect(trees).toBeLessThanOrEqual(2 * own.length);
+    // And so it is in the picture: drawn by themselves, the houses have less of them than they would with no room made.
+    expect(await page.evaluate(() => placesMap3d.map.cleared("loughton", "homes")), "houses left out of the picture").toBeGreaterThan(0);
   });
 
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
@@ -8319,5 +8317,36 @@ test.describe("The panel for a bus or a stop", () => {
     await tapBus(page, isMobile);
     // Whichever of the buses on that spot by then: one tap picks it, as none is picked already.
     await expect.poll(picked).toMatch(/^20:LX/);
+    });
+  });
+
+test.describe("The 3D Places map's making ahead, asked again with nobody touching the map", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const streets = (page) => page.evaluate(() => placesMap3d.map.state.streets.map(({ slug }) => slug));
+
+  test("towns are made ready once a slow connection has turned good", async ({ page, isMobile }) => {
+    await page.addInitScript(() => {
+      window.__net = "3g";
+      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, get effectiveType() { return window.__net; }, addEventListener: () => {} }) });
+    });
+    await openReal(page, "/places/");
+    // Well past the time that the forest has to rest before anything is made.
+    await page.waitForTimeout(5000);
+    expect(await streets(page)).toEqual([]);
+    await page.evaluate(() => { window.__net = "4g"; });
+    await expect.poll(async () => (await streets(page)).length, { timeout: 30000 }).toBe(isMobile ? 3 : 4);
+  });
+
+  test("a town whose file could not be had at first is made ready later", async ({ page, isMobile }) => {
+    let first;
+    await page.route("**/places-map/towns/*.bin", (route) => {
+      if (first) return route.continue();
+      first = /\/towns\/([a-z-]+)\.bin/.exec(route.request().url())[1];
+      return route.abort();
+    });
+    await openReal(page, "/places/");
+    await expect.poll(() => first, { timeout: 20000 }).toBeTruthy();
+    await expect.poll(async () => (await streets(page)).length, { timeout: 30000 }).toBe(isMobile ? 3 : 4);
+    expect(await streets(page)).toContain(first);
   });
 });
