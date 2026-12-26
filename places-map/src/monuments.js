@@ -2,6 +2,7 @@
    St Mary's in Woodford has no page of its own, so it opens its town. One whose painting is not there yet is left out: it
    comes by itself once that is and the bundle and the town's file have been made again. */
 import PAINTED from 'places-map:pictures';
+import PUBS_AND_CHURCHES from '../data/locals.json';
 
 export const LANDMARKS = [
   {
@@ -246,6 +247,12 @@ export const LANDMARKS = [
   },
 ];
 export const MARKS = LANDMARKS.filter((m) => PAINTED[m.id]);
+/* The other painted pubs and churches (data/locals.json). They are never part of the whole forest: one with a town (`t`) is put on that town's
+   land while it stands raised by itself, and its picture is fetched only then. One without, on no town or a second record of the building
+   beside it (`twin`), has its painting only as its icon in the app. `pic`: where its pictures are, in data/places-map/ and in close/ */
+export const LOCALS = PUBS_AND_CHURCHES.map((m) => ({ ...m, local: true, pic: `local/${m.id}` }));
+/* those that can be drawn: the ones with a town whose picture is there */
+export const STOOD = LOCALS.filter((m) => m.t && PAINTED[m.pic]);
 /* open grass at Woodford, from the app's map data */
 export const GREENS = [
   {

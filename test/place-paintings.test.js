@@ -22,7 +22,9 @@ const { places } = JSON.parse(fs.readFileSync(path.join(ROOT, "data/boot-places.
 const painted = Object.values(app.PLACE_PAINTINGS).map(([id]) => id);
 
 test("the app's table of painted places is the 3D Places map's landmarks", async () => {
-  const { MARKS } = await engine("monuments.js");
+  const { MARKS: forest, LOCALS } = await engine("monuments.js");
+  // Those of the whole forest, and the pubs and churches, those of a raised town and those that only have an icon.
+  const MARKS = [...forest, ...LOCALS];
   assert.equal(withTable(SOURCE, MARKS), SOURCE, RUN);
   // Every landmark but the one that opens its town, which is no place.
   assert.deepEqual([...painted].sort(), MARKS.filter(({ link }) => !link.startsWith("/places/")).map(({ id }) => id).sort());
@@ -49,6 +51,8 @@ test("each painting is the icon of one place in the app, and no other place has 
 
 test("a painted place's icon is its painting, with its kind's icon in the box until that has come", () => {
   const church = places.find((place) => app.placePainting(place)?.id === "church-loughton");
+  // A pub that only its raised town has on the map, and one that is on no town at all, have theirs too.
+  for (const id of ["pub-gunmakers-arms", "pub-golden-fleece"]) assert.ok(places.some((place) => app.placePainting(place)?.id === id), id);
   const html = app.placePaintingHtml(church, app.iconPath(app.placeIconSlug(church)));
   assert.match(html, /^<img [^>]*src="data\/icons\/places\/church-loughton\.webp"/);
   assert.match(html, /background-image:url\(data\/icons\/church\.png\)/);
