@@ -38,6 +38,7 @@ const TOWNS = {
   phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.6, fine: 1.5, round: 0.12, by: 0 },
   wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, wider: 1, fine: 0.9, round: 0.12, by: 0.2 },
 };
+const LARGE_PHONE = { width: 430, height: 932 };
 // How deep the land of a town looks, and how high its tallest building stands over it, by how large it is on the screen: measured on these screens,
 // with a finger and with a mouse, under which a building has room to grow. Nothing is drawn for it.
 const LEANS = {
@@ -215,9 +216,25 @@ async function towns(browser, shape, slugs) {
   const enter = (page, slug) => page.evaluate(async (slug) => { await placesMap3d.map.prepare(`town:${slug}`); placesMap3d.map.enter({ slug, animate: false }); }, slug);
   const model = await open(browser, { viewport: like, touch, theme: "light", path: from });
   const far = {};
+  // How the town leans as that screen itself sees it: its depth and its tallest building, for its width. There the camera looks past the
+  // middle of the screen to the clear part, which the picture, drawn in its own middle, does not show.
+  const lean = {};
   for (const slug of slugs) {
     await enter(model, slug);
     far[slug] = await model.evaluate(() => ({ dist: placesMap3d.map.lies([]).rests, insets: placesMap3d.insets }));
+  }
+  // It leans a little differently on a larger phone, so what is kept is between the two.
+  for (const viewport of shape === "phone" ? [like, LARGE_PHONE] : []) {
+    await model.setViewportSize(viewport);
+    for (const slug of slugs) {
+      await enter(model, slug);
+      const measured = await model.evaluate(async () => {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const { town: [x0, top, x1, y1, land] } = placesMap3d.map.lies([]);
+        return [y1 - land, land - top].map((v) => v / (x1 - x0));
+      });
+      lean[slug] = measured.map((v, i) => Math.round((lean[slug] ? (lean[slug][i] + v) / 2 : v) * 1e4) / 1e4);
+    }
   }
   await model.context().close();
   const size = { width: Math.round(like.width * larger * wider), height: Math.round(like.height * larger) };
@@ -272,7 +289,7 @@ async function towns(browser, shape, slugs) {
     }
   }
   await page.context().close();
-  return made;
+  return { made, lean };
 }
 
 // For every town that is wanted: its width as a share of the screen's height, and its depth and that building as shares of its width.
@@ -316,7 +333,9 @@ async function main() {
     await Promise.all(Object.keys(TOWNS).map(async (shape) => {
       const mine = slugs.filter((slug) => townWanted(slug, shape));
       if (!mine.length) return;
-      for (const [slug, row] of Object.entries(await towns(browser, shape, mine))) ((all.town ||= {})[slug] ||= {})[shape] = row;
+      const { made, lean } = await towns(browser, shape, mine);
+      for (const [slug, row] of Object.entries(made)) ((all.town ||= {})[slug] ||= {})[shape] = row;
+      for (const [slug, of] of Object.entries(lean)) all.town[slug].lean = of;
     }));
     await Promise.all(Object.keys(LEANS).map(async (hand) => {
       const mine = slugs.filter((slug) => townWanted(slug, hand));
@@ -335,6 +354,7 @@ async function main() {
     write(APP, `const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // The towns' are in js/places-town-still.js, which has one of them up before the rest of the app is there.
   town: PLACES_TOWN_STILLS,\n};\n`);
     write(HEAD, `// width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night.
+// lean: its depth and its tallest building as shares of its width, as a phone sees it.
 // finger, mouse: its width as a share of the screen's height, and its depth and its tallest building as shares of its width, on four screens
 const PLACES_TOWN_STILLS = {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `  ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}};\n`);
   } finally {
