@@ -123,12 +123,36 @@ async function ride() {
   throw new Error("no stretch of any route is drawn");
 }
 
-test("a bus is drawn on its way to the stop it is due at, and never back past the one before", async () => {
-  const { m, route, a, b } = await ride();
-  const list = (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]);
+// A stop far enough along its way that a bus a quarter of an hour from it has not reached the start of the way.
+async function farStop() {
+  const m = await map();
+  for (const route of m.ROUTES)
+    for (let i = 1; i < route.stops.length; i++) {
+      const [a, b] = [route.stops[i - 1], route.stops[i]];
+      if (b.d > 960 * m.SPEED && b.d - a.d < 800 * m.SPEED) return { m, route, a, b, list: (seconds) => m.busTargets([{ id: "LX1", line: route.line, stop: b.stop, seconds, way: route.way }]) };
+    }
+  throw new Error("no route is long enough");
+}
+
+test("a bus a long way from its stop is not parked at the one before: it moves from one reading to the next", async () => {
+  const { m, list } = await farStop();
+  assert.ok(Math.abs(m.along(list(840)[0]) - m.along(list(900)[0]) - 60 * m.SPEED) < 1e-9);
+  const fleet = new Map();
+  m.steer(fleet, list(900));
+  const [one] = fleet.values();
+  const start = one.d;
+  for (let i = 0; i < 600; i++) m.drive(fleet, 0.1);
+  assert.ok(Math.abs(one.d - start - 60 * m.SPEED) < 0.01, `${one.d - start}`);
+});
+
+test("a bus is drawn as far back from the stop it is due at as it has still to go, and never before the start of its way", async () => {
+  const { m, route, a, b, list } = await farStop();
   assert.equal(m.along(list(0)[0]), b.d);
   assert.ok(Math.abs(m.along(list(20)[0]) - (b.d - 20 * m.SPEED)) < 1e-9);
-  assert.equal(m.along(list(900)[0]), a.d);
+  const long = m.along(list(900)[0]);
+  assert.ok(long < a.d, "further back than the stop before");
+  assert.ok(Math.abs(long - (b.d - 900 * m.SPEED)) < 1e-9);
+  assert.equal(m.along(list(1e6)[0]), 0);
   assert.deepEqual(m.busTargets([{ id: "x", line: "999", stop: b.stop, seconds: 1 }, { id: "y", line: route.line, stop: "nowhere", seconds: 1 }]), []);
 });
 

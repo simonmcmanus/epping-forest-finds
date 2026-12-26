@@ -2,7 +2,7 @@
    TfL predicts arrivals, it does not give positions. The routes and where their stops are along them come from
    scripts/build-places-buses.js, in tenths of a map unit. Nothing here draws (busfleet.js). */
 import BUSES from '../data/bus-routes.json';
-import { clamp, smooth } from './util.js';
+import { smooth } from './util.js';
 
 /* how far a bus goes in a second, in map units: about 18 km an hour */
 export const SPEED = 0.045;
@@ -31,8 +31,8 @@ export const ROUTES = BUSES.order.flatMap((id) =>
   })),
 );
 
-/* [{ id, line, stop, seconds, way }] as [{ key, route, at, from, seconds }]: the stop it is coming to and the one before,
-   as distances along its way. Routes and stops that the map does not have are left out */
+/* [{ id, line, stop, seconds, way }] as [{ key, route, at, seconds }]: the stop it is coming to, as a distance along its
+   way. Routes and stops that the map does not have are left out */
 export function busTargets(list) {
   const out = [];
   for (const { id, line, stop, seconds, way } of list) {
@@ -40,13 +40,14 @@ export function busTargets(list) {
     const route = ways.find((r) => r.way === way) || ways[0];
     if (!route) continue;
     const i = route.stops.findIndex((s) => s.stop === stop);
-    out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, from: route.stops[Math.max(0, i - 1)].d, seconds });
+    out.push({ key: `${line}:${id}`, route, at: route.stops[i].d, seconds });
   }
   return out;
 }
 
-/* how far along its way a bus is that is due in `seconds`: no further back than the stop before */
-export const along = ({ at, from, seconds }) => at - clamp(seconds * SPEED, 0, at - from);
+/* how far along its way a bus is that is due in `seconds`: as far back from that stop as it would go in that time at SPEED,
+   however many stops that is, so it keeps moving, but never before the start of its way */
+export const along = ({ at, seconds }) => Math.max(0, at - Math.max(0, seconds) * SPEED);
 
 /* [x, y, dx, dy, town] at `d` along a way, or null where the way is off the land */
 export function where({ pieces }, d) {
