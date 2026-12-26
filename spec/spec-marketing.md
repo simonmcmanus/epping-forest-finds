@@ -508,7 +508,8 @@ page changes, on the view that the app's own 3D map begins with, in what the
 app's panel leaves clear (`lands()`): 404px on the right from 768px wide, and
 below that 172px at the foot, or half the height and 96px for a town. The land
 is then in the same place on both pages. The engine works that view out for both
-of them (`whole`, `places-map/src/map.js`; the look `{ app: slug }`), but the
+of them (`whole`, `places-map/src/map.js`; the look `{ app: slug }`, which sees a town
+from as much lower down as the app has it raised), but the
 panel's sizes are copied from the app, so a change of those there needs one here
 (the story's tests measure them in the app). On the homepage the other towns
 still stand round the one that was chosen, and in the app it stands by itself. So
