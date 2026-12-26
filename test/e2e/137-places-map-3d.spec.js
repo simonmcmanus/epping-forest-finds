@@ -5790,3 +5790,25 @@ test.describe("The back pill of a served town page", () => {
     await expect(page.locator(".panel-header .town-crumb-link")).toBeVisible();
   });
 });
+
+test.describe("The 3D map's files and the offline worker", () => {
+  test.use({ serviceWorkers: "allow" });
+  const kept = (page) => page.evaluate(async () => {
+    const found = [];
+    for (const name of await caches.keys()) for (const { url } of await (await caches.open(name)).keys()) found.push(new URL(url).pathname);
+    return found;
+  });
+
+  test("a first visit that begins at /places/ keeps them for a return with no signal, and 3D view off lets the engine go @desktop", async ({ page }) => {
+    await page.addInitScript(() => { window.__ENABLE_LOCAL_SERVICE_WORKER__ = true; });
+    await open(page, "/places/", { engine: "real" });
+    await expect.poll(async () => {
+      const files = await kept(page);
+      return ["/js/places-map-3d.js", "/data/places-map/trees.webp", "/data/places-map/cows.webp"].filter((file) => !files.includes(file));
+    }, { timeout: 30_000 }).toEqual([]);
+    expect((await kept(page)).some((file) => file.startsWith("/data/places-map/still/"))).toBe(true);
+    await page.goto("/settings");
+    await page.locator("#settingsMap3dToggle").uncheck({ force: true });
+    await expect.poll(async () => (await kept(page)).includes("/js/places-map-3d.js")).toBe(false);
+  });
+});

@@ -1114,6 +1114,29 @@ function cacheVersionLabel(keys) {
   };
 }
 
+// The 3D map's files of a first visit are asked for before there is a worker to keep them. When it takes over they are asked
+// for again, and it keeps them; the browser's own cache answers. The function returned does that.
+function placesFilesToKeep() {
+  if (typeof PerformanceObserver !== "function") return () => {};
+  const asked = new Set();
+  const note = (entries) => { for (const { name } of entries) if (/\/(js\/places-map-3d\.js|data\/places-map\/)/.test(name)) asked.add(name); };
+  const observer = new PerformanceObserver((list) => note(list.getEntries()));
+  observer.observe({ type: "resource", buffered: true });
+  return () => {
+    note(observer.takeRecords());
+    observer.disconnect();
+    for (const url of asked) fetch(url).catch(() => {});
+  };
+}
+
+// 3D view turned off: the copy of the engine goes, so that a release does not renew it (keepOptionalCode, sw.js).
+async function forgetKeptPlacesEngine() {
+  if (!("caches" in window)) return;
+  for (const name of await caches.keys()) {
+    if (/^forest-finds-(dev-)?app-/.test(name)) await (await caches.open(name)).delete("./js/places-map-3d.js", { ignoreSearch: true });
+  }
+}
+
 function setupPwa() {
   // Inside the native shell the app and its data are bundled files: a cache-first worker in front
   // of them would be a second, stale copy with an update prompt that has nothing to wait on.
@@ -1127,6 +1150,7 @@ function setupPwa() {
   }
   if (canUseServiceWorker && !isLocalDevelopmentHost()) {
     let _firstChange = !navigator.serviceWorker.controller;
+    const keepPlacesFiles = _firstChange ? placesFilesToKeep() : null;
 
     navigator.serviceWorker.addEventListener("message", (event) => {
       if (event.data?.type === "DATA_UPDATED") _markDataUpdateAvailable();
@@ -1134,7 +1158,7 @@ function setupPwa() {
     });
 
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (_firstChange) { _firstChange = false; return; }
+      if (_firstChange) { _firstChange = false; keepPlacesFiles(); return; }
       if (state.swPendingReload) { location.reload(); return; }
       // Our own quiet activation is expected; consume the marker. A controller that reports a
       // different release is still news (another tab can activate one inside the window).
