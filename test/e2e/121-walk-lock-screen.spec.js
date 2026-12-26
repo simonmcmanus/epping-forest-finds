@@ -116,7 +116,7 @@ test.describe("a walk on the iPhone lock screen", () => {
   test("the Android app's question says the home screen widget keeps the last position", async ({ page }) => {
     await openWalkPage(page, { platform: "android" });
     await startButton(page).click();
-    await expect(sheet(page)).toContainText("Your location is used only on your phone, while a walk or a place you picked is on your lock screen. It isn't sent. If you use the home screen widget, it keeps your last position.");
+    await expect(sheet(page)).toContainText("Your location is used only on your phone, while a walk or a place you picked is on your lock screen. The card doesn't send it. If you use the home screen widget, it keeps your last position.");
     await expect(sheet(page)).not.toContainText("saved");
   });
 

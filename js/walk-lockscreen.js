@@ -132,7 +132,7 @@ function openWalkLockSheet(answer) {
     // Android's card never sends the position, and its home screen widget keeps the last one.
     small: lockScreenPrivacyText(
       "Your location is used only on your phone, while a walk or a place you picked is on your lock screen. It isn't saved, and is sent only if you verify a tree.",
-      "Your location is used only on your phone, while a walk or a place you picked is on your lock screen. It isn't sent.",
+      "Your location is used only on your phone, while a walk or a place you picked is on your lock screen. The card doesn't send it.",
     ),
   }, answer);
 }
