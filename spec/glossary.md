@@ -35,7 +35,7 @@ Inspector collapsed to a header strip only. Auto-reposition is paused; user can 
 When a user has selected a location and is being shown directions to it. A route line is drawn and the compass arrow appears in the inspector title row.
 
 **Expanded cluster**
-Nearby mode after tapping a multi-item cluster pin (`state.clusterExpanded` set to the tapped group). Not a separate screen — the inspector still reads "Nearby" — but the walking-radius ring moves to cover the group and both the map and the Nearby list narrow to exactly that group's own members, not a fresh within-radius scan (see "Cluster tap interaction", spec-data-rendering.md). Tapping a member opens full selected-detail, and Back from it returns to the same expanded group; tapping open map ground, dragging/zooming the map, or going back past the tap clears `state.clusterExpanded` and returns to plain nearby mode.
+Nearby mode after tapping a multi-item cluster pin (`state.clusterExpanded` set to the tapped group). Not a separate screen — the inspector still reads "Nearby" — but the walking radius moves to cover the group and both the map and the Nearby list narrow to exactly that group's own members, not a fresh within-radius scan (see "Cluster tap interaction", spec-data-rendering.md). Tapping a member opens full selected-detail, and Back from it returns to the same expanded group; dragging/zooming the map, a long press on open ground, or going back past the tap clears `state.clusterExpanded` and returns to plain nearby mode.
 
 **Hidden cluster member**
 Another member of the expanded group a selected place was picked from. It is not drawn or tappable while that place is selected (`state.selectionCluster` only records the group so Back and the camera work); the group returns with Back.
@@ -118,7 +118,7 @@ When no items of a given type exist within the walking radius, the nearest item 
 The state of the Nearby map, a selected place's map, or the map behind the Search, Settings and Community panels, after the user has dragged it (`state.freePan`): it stays where it was left, passive camera follow stands down and the "Recentre map" button is shown ("Back to route" on a selected place). Once it settles, its pins are scanned around what is on screen (`state.panReach`, up to `PAN_REACH_MAX_METRES`) rather than only inside the walking radius; the ring and the list are unchanged (a selected place keeps its own marks and route, which travel with the map, and nothing is scanned). On a tilted view the scan covers the farthest drawn ground on screen (towards the horizon) with no cap; the zoom-out floor does not depend on the tilt, so a tilted map zooms out as far as a flat one. Changing the tilt after a pan has settled rescans the reach once the tilt has stopped moving, and a corner with no ground (looking at the sky) is skipped rather than dropping the scan to the fallback.
 
 **Browse anchor / nearby anchor**
-A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previewing that spot's nearby items and radius without moving the real GPS "You" dot. Any open-ground tap sets it, at any distance, from any screen that draws the walking-radius ring — Nearby, Map setup, Settings and Report alike. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and so stays reachable from all four. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
+A map point (`state.nearbyAnchor`) the user has long-pressed on open ground on Nearby (or Map setup), previewing that spot's nearby items without moving the real GPS "You" dot. A single tap on open ground does nothing. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and stays reachable from the screens behind it. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 
 **Coins**
 What a person earns for checking trees and places, themed as Dick Turpin's hidden loot and other stashes in the forest (internally still `points`). The name and the one coin image (gold, oak leaf and acorn, PNGs in `data/icons/coin/`) are defined only in `js/points-currency.js`; see `spec-community.md`.
@@ -133,8 +133,8 @@ The one-time card that celebrates a newly earned community badge or a newly reac
 **Route line**
 A dashed line from the user's position to a navigation target. Orange in selected-detail mode; category-coloured in nearby mode. In selected-detail mode the line follows the mapped road/path network when a walkable route can be found (see "Route Lines" in spec-data-rendering.md), falling back to a straight line when it can't; nearby-mode lines are always straight.
 
-**Walking radius ring**
-The dashed circle drawn on the map centred on the user, showing the walking radius boundary. Not drawn in the ahead view.
+**Walking radius**
+The distance, set in Settings, that the Nearby list and pins are filtered to and that the camera frames. It is not drawn on the map (the dashed ring and the wash outside it were removed).
 
 **Radar cone**
 The directional indicator around the user location puck. Points in the direction the device is facing, using a soft blue fade, three curved range bands and a quiet centreline. The outer edge represents roughly 80 metres in front of the user at the current zoom level.
@@ -158,19 +158,19 @@ The smaller card shown when a tree verified from nearby completes every tree wit
 The small count label (e.g. "4", "999" or "12k+": exact to 999, then thousands) drawn in the top-right of a cluster pin.
 
 **Nearest area**
-The walking-radius ring on the Nearby screen, and everything inside it — the nearby list and the highlighted locations. On the Nearby screen a tap beyond it on open ground, a street, or a trail, water or environment hit moves the nearest area to the tapped spot (`isOutsideNearestArea`), but a tap on a location pin beyond it selects that pin and opens its detail without moving the area to the tapped spot (selecting clears any browse anchor, as for in-ring pins); path, water and environment hits beyond it also select when far from the forest (every location is selectable there) or when the hit is a pan-reach pin the visitor has panned to.
+The walking radius around the Nearby view's origin, and everything inside it: the nearby list and the highlighted locations. A location pin beyond it still opens when tapped.
 
 **Open ground**
-Any map tap that resolves to neither a highlighted location nor a street. Background polygons (forest, nature designations, water bodies) are not hit-tested, so a tap inside the forest counts as open ground. An open-ground tap moves the browse anchor rather than selecting anything.
+Any point on the map that is not a location pin, a waymarked trail, a water or environment hit or a label (roads and railways count as open ground). Background polygons (forest, nature designations, water bodies) are not hit-tested. A tap there does nothing; a long press there sets the browse anchor on Nearby.
 
 **Off-ring user pointer (retired)**
 A former ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge while browsing had taken the "You" dot off screen. It was removed along with `drawUserDirectionFromAnchor` and `hitUserDirectionPointer`; the current design uses the real location puck, the user cone and the persistent "Use my location" control instead.
 
-**User cone**
-The wedge drawn from the "You" dot out to the walking-radius ring while browsing a spot the user is standing outside of (`nearbyUserCone`). Its edges are the tangents from the user to the ring, so it lands exactly on the circle. Shaded as a third tier of the walking-radius wash — the circle clear, the cone lightly dimmed, everything else fully dimmed — so where you are and what the circle is around read as one shape. Not the same thing as the **Radar cone** above, which is the small facing-direction indicator on the dot itself.
+**User cone (retired)**
+The wedge once drawn from the "You" dot to the walking-radius ring. Removed with the ring. Not the **Radar cone** above, which is the facing-direction indicator on the dot and remains.
 
 **Browse-origin slide**
-The animation between two Nearby origins (`state.nearbyOriginTransition`): the origin is interpolated over ~520ms while the camera keeps it pinned at the focus, so the walking-radius circle holds still on screen and the map moves behind it. Rendering follows the interpolated origin; the nearby list and hit testing use the destination immediately.
+The animation between two Nearby origins (`state.nearbyOriginTransition`): the origin is interpolated over ~520ms while the camera keeps it pinned at the focus, so the framed area holds still on screen and the map moves behind it. Rendering follows the interpolated origin; the nearby list and hit testing use the destination immediately.
 
 **Camera origin** (`cameraOriginPoint()`)
 The single world point the camera anchors at its focus — and therefore the point the scale fit measures from, the heading-up rotation pivots about, and the 3D perspective projects around. The real GPS fix while navigating to a selected destination; `nearbyOrigin()` otherwise, so a browse anchor moves framing, fit and perspective together.
