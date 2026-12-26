@@ -5019,3 +5019,145 @@ test.describe("The 3D Places map, straight from the homepage's forest", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("A town's page from its first paint", () => {
+  // The page as it is before the first of the app's own scripts has come: what the reader looks at until then. `note`: they chose the town in the
+  // homepage's 3D forest. Every frame from the page's first on is looked at: which town has its picture whole on the screen, and where, and whether the live town is there.
+  async function openHeld(page, path, { note = false, force = !note } = {}) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+    let release;
+    const released = new Promise((done) => { release = done; });
+    await page.route(/\/js\/native\.js/, async (route) => { await released; await route.continue(); });
+    await page.goto("/css/base.css");
+    if (note) await page.evaluate(() => sessionStorage.setItem("ff-from-forest", "loughton"));
+    await page.addInitScript((force) => {
+      if (force) window.__placesMap3dForce = true;
+      window.__fake3dHold = true;
+      window.__frames = [];
+      const watch = () => {
+        requestAnimationFrame(watch);
+        const panel = document.getElementById("inspector");
+        if (!panel) return;
+        const img = document.querySelector("#placesMapStage .places-map-still img");
+        const shows = Boolean(img) && img.complete && img.naturalWidth > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && Number(getComputedStyle(img).opacity) === 1;
+        const { left, top, width, height } = shows ? img.getBoundingClientRect() : {};
+        const card = document.getElementById("consentBanner");
+        const canvas = document.querySelector("#placesMapStage canvas");
+        window.__frames.push({
+          town: shows ? /town-([a-z-]+)-(phone|wide)-light\.webp$/.exec(img.src)?.[1] : null, box: shows ? [left, top, width, height] : null,
+          live: Boolean(canvas) && canvas.style.opacity === "1", card: Boolean(card) && card.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        });
+      };
+      requestAnimationFrame(watch);
+    }, force);
+    await page.goto(path, { waitUntil: "commit" });
+    await expect(page.locator("#inspector")).toBeVisible();
+    return release;
+  }
+  const frames = (page) => page.evaluate(() => window.__frames.slice());
+  const booted = (page) => page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+  const phone = (page) => page.viewportSize().width < 800;
+
+  test("a town chosen in the homepage's forest is on the map before the app has come, whole, and it never moves or goes until the live town is there @desktop", async ({ page }) => {
+    const release = await openHeld(page, "/places/loughton/", { note: true });
+    const picture = page.locator(".places-map-still img");
+    await expect.poll(async () => (await frames(page)).at(-1).town).toBe("loughton");
+    // In the part of the map that the panel leaves clear.
+    const [box, panel] = [await picture.boundingBox(), await page.locator("#inspector").boundingBox()];
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    if (phone(page)) expect(box.y + box.height).toBeLessThan(panel.y + 12);
+    else expect(box.x + box.width).toBeLessThan(panel.x + 12);
+    expect(middle.x).toBeCloseTo(phone(page) ? page.viewportSize().width / 2 : panel.x / 2, -1);
+    release();
+    await booted(page);
+    await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
+    await page.evaluate(() => window.__fake3d.finish());
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+    const seen = await frames(page);
+    const first = seen.findIndex((at) => at.town);
+    const last = seen.findIndex((at) => at.live);
+    expect(last).toBeGreaterThan(first);
+    const stood = seen.slice(first, last);
+    expect(stood.filter((at) => at.town !== "loughton" || at.box.some((v, i) => Math.abs(v - stood[0].box[i]) > 1))).toEqual([]);
+    expect(seen.slice(last).every((at) => at.live)).toBe(true);
+  });
+
+  test("a link to a town's page has the town on the map before the app has come, too @desktop", async ({ page }) => {
+    const release = await openHeld(page, "/places/loughton/");
+    await expect.poll(async () => (await frames(page)).at(-1).town).toBe("loughton");
+    const [{ box }] = (await frames(page)).slice(-1);
+    release();
+    await booted(page);
+    await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
+    expect((await frames(page)).at(-1)).toMatchObject({ town: "loughton", live: false });
+    (await frames(page)).at(-1).box.forEach((v, i) => expect(Math.abs(v - box[i])).toBeLessThan(1));
+  });
+
+  // Where the 2D map is going to be nothing of the 3D one is shown first.
+  for (const [why, { path = "/places/loughton/", note = false, force = true, before = () => {} }] of Object.entries({
+    "3D view off in Settings": { note: true, before: () => localStorage.setItem("ff-3d-off-v1", "1") },
+    "a phone that saves data": { note: true, force: false, before: () => Object.defineProperty(navigator, "connection", { value: { saveData: true, effectiveType: "4g", addEventListener() {} } }) },
+    "a device that cannot draw it": { force: false },
+    "a town's walks": { path: "/places/loughton/walks/", note: true },
+  })) {
+    test(`with ${why} there is the 2D map alone, and no picture of the town before it @desktop`, async ({ page }) => {
+      await page.addInitScript(before);
+      const release = await openHeld(page, path, { note, force });
+      await waitForFrames(page, 10);
+      release();
+      await booted(page);
+      await waitForFrames(page, 10);
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      expect((await frames(page)).filter((at) => at.town || at.live)).toEqual([]);
+    });
+  }
+
+  // Nothing has been asked of the reader yet.
+  const newcomer = () => {
+    for (const key of ["ff-cookie-consent", "ff-track-v1", "ff-location-v1"]) localStorage.removeItem(key);
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (what) => (what && what.name === "geolocation" ? Promise.resolve({ state: "prompt", onchange: null }) : query(what));
+  };
+
+  test("the question about location comes once the town has stood for a moment, and on a phone it leaves all of the town in sight @desktop", async ({ page }) => {
+    await page.addInitScript(newcomer);
+    const release = await openHeld(page, "/places/loughton/", { note: true });
+    release();
+    await booted(page);
+    const card = page.locator("#consentBanner");
+    await expect(card).not.toHaveAttribute("hidden", /.*/);
+    await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
+    await expect(card).toBeHidden();
+    const { x, y, width, height } = await page.locator(".places-map-still img").boundingBox();
+    await page.evaluate(() => window.__fake3d.finish());
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+    await expect(card).toBeVisible();
+    const seen = await frames(page);
+    const live = seen.findIndex((at) => at.live);
+    expect(live).toBeGreaterThan(0);
+    expect(seen.slice(0, live + 5).some((at) => at.card), "not before the town").toBe(false);
+    await waitForUiToSettle(page);
+    const at = await card.boundingBox();
+    const bar = await page.locator(".inspector-actions").boundingBox();
+    if (phone(page)) {
+      expect(at.y).toBeGreaterThanOrEqual(y + height);
+      expect(at.y + at.height).toBeLessThanOrEqual(bar.y);
+    } else expect(at.y + at.height).toBeLessThan(y + height / 2);
+    expect(x + width).toBeGreaterThan(0);
+    // It is answered there as anywhere else.
+    await card.getByRole("button", { name: "Not now" }).click();
+    await expect(page.locator("#consentBannerTitle")).not.toHaveText(/Allow location|See what's near you/);
+  });
+
+  test("the question about location comes over the town's picture if the live town takes long @desktop", async ({ page }) => {
+    await page.addInitScript(newcomer);
+    const release = await openHeld(page, "/places/loughton/", { note: true });
+    release();
+    await booted(page);
+    await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing Loughton");
+    await expect(page.locator("#consentBanner")).toBeVisible({ timeout: 15000 });
+    expect((await frames(page)).at(-1)).toMatchObject({ town: "loughton", live: false });
+  });
+});
