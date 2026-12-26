@@ -684,6 +684,15 @@ function placesMapArrowAngle({ latitude, longitude }) {
   if (from && to && Math.hypot(to[0] - from[0], to[1] - from[1]) > 1) return normalizeDegrees((Math.atan2(to[0] - from[0], from[1] - to[1]) * 180) / Math.PI);
   return normalizeDegrees(bearingDegrees(here.latitude, here.longitude, latitude, longitude) + (map.lens.yaw * 180) / Math.PI);
 }
+// Where the reader is on the raised town, in the 2D canvases' pixels (`at` null: behind the camera), and how far round it is turned, in
+// degrees: for the arrow towards them on the town (updateTownUserArrow, js/app.js). Null while the 2D map is what shows.
+function placesMapReader({ latitude, longitude }) {
+  if (!placesMapTurnsArrows()) return null;
+  const { map } = placesMap3d;
+  const at = map.place(longitude, latitude);
+  const dpr = pixelRatio();
+  return { at: at && { x: at[0] * dpr, y: at[1] * dpr }, turn: (map.lens.yaw * 180) / Math.PI };
+}
 // Whether they go by that camera, and so are turned with it and not with the compass (startCompassSmoothing, js/app.js).
 function placesMapTurnsArrows() {
   const { map, mode } = placesMap3d;
@@ -1150,6 +1159,7 @@ function placesMapHost() {
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
       placesMapArrowsTurn();
+      updateTownUserArrow();
       const { landing, pinned, held, old, dropAt, map } = placesMap3d;
       if (placesMapPinsOver() && (!landing || pinned || held || old || dropAt || map.melted >= PLACES_MAP_LANDING_AT)) drawOverlay();
     },

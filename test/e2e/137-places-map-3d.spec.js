@@ -5818,3 +5818,37 @@ test.describe("When something does not come or comes late", () => {
     });
   }
 });
+
+test.describe("The arrow towards a reader outside a raised town", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // How many degrees the arrow is off the way from the middle of the clear part of the screen to where the reader is on the town.
+  const off = (page) => page.evaluate(() => {
+    const arrow = document.getElementById("townUserArrow");
+    if (arrow.hidden) return 999;
+    const at = placesMap3d.map.place(state.userLocation.longitude, state.userLocation.latitude);
+    const rect = bestVisibleCanvasRect();
+    const dpr = pixelRatio();
+    const wanted = (Math.atan2(at[0] - (rect.x + rect.width / 2) / dpr, (rect.y + rect.height / 2) / dpr - at[1]) * 180) / Math.PI;
+    const drawn = Number(/rotate\(([-\d.]+)deg\)/.exec(arrow.style.transform)[1]);
+    return Math.abs(((drawn - wanted + 540) % 360) - 180);
+  });
+
+  for (const [side, longitude] of [["east", 0.2], ["west", -0.09]]) {
+    test(`points at where they are, ${side} of the town, also after two fingers have turned it`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "two fingers");
+      const errors = await openMoving(page, "/places/loughton/");
+      await page.evaluate((lon) => { applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.646, longitude: lon } }, { preserveSelection: true }); requestDraw(); }, longitude);
+      await film(page, (at) => !at.moving, 200);
+      await page.clock.runFor(500);
+      expect(await off(page)).toBeLessThan(3);
+      const start = await look(page);
+      await fingers(page, Array.from({ length: 13 }, (_, i) => [[0, 1], [Math.PI, 1]].map(([turn]) => [195 + Math.cos(turn + i * 0.07) * 90, 250 + Math.sin(turn + i * 0.07) * 90])));
+      await film(page, (at) => !at.moving, 200);
+      expect(Math.abs((await look(page)).yaw - start.yaw)).toBeGreaterThan(0.4);
+      await page.clock.runFor(100);
+      expect(await off(page)).toBeLessThan(3);
+      expect(errors).toEqual([]);
+    });
+  }
+});
