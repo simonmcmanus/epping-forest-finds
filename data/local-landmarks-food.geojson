@@ -25182,40 +25182,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/caffe-nero",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.113469,
-          51.700897
-        ]
-      },
-      "properties": {
-        "id": "manual/caffe-nero",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Caffe Nero",
-        "category": "cafe",
-        "categoryLabel": "Café",
-        "amenity": "cafe",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "271 High Street, Epping, Essex, CM16 4DA",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 72.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/cascais-deli",
       "geometry": {
         "type": "Point",

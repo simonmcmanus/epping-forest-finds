@@ -100,7 +100,7 @@ It says “one”, because some of the trees on the register have no tag number.
 **Coverage line** (for reuse; the homepage does not show it)
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,322 pubs, cafés and shops. 1,597 car parks,
+> 9,162 paths and bridleways. 1,321 pubs, cafés and shops. 1,597 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
@@ -140,7 +140,7 @@ The figures on the homepage, in its `<head>`, and in §2 to §3.5 are real value
 | 24,906 veteran trees | `recordCount`, `data/trees/index.json`: the opening, the trees stop and both descriptions in `<head>` |
 | 72,115 notable trees | the veteran trees plus the public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js`. Only §2 quotes it: the homepage does not |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,322 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,321 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
