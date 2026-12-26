@@ -843,7 +843,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const CHANGED = new Error('Another town, or none, is gone into');
   const sought = (t) => up === t || going === t || press === t.slug || hover === t.slug;
   /* for its file: nothing is made of it while something else moves, unless it is the one gone into */
-  const paced = (t) => () => (sought(t) ? turn.along() : turn(false, () => sought(t)));
+  const paced = (t, ahead) => async () => {
+    if (ahead) await aside(t);
+    await (sought(t) ? turn.along() : turn(false, () => sought(t)));
+  };
+  /* what is made ahead stands aside while a town is raised, so that all of the time is that one's, until it is the one gone into */
+  const aside = async (t) => {
+    while (up && !sought(t)) {
+      await new Promise((done) => setTimeout(done, 100));
+      await turn(false, () => sought(t));
+    }
+  };
   const hasten = (t) => void (t.own && detail(t, true, true).catch(ignore));
   /* pixels of the page to a map unit where it stands raised */
   const landing1 = (t) => {
@@ -852,8 +862,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   };
   /* `raised`: it stands by itself, or is about to. `early`: it has only been pressed yet, and all of this is let go again
      if nothing comes of that */
-  async function detail(t, raised = up === t, early = false) {
+  async function detail(t, raised = up === t, early = false, ahead = false) {
     const on = async (whole) => {
+      if (ahead) await aside(t);
       await (sought(t) ? turn.along(whole, flight ? undefined : 8) : turn(whole, () => sought(t)));
       if (early && !sought(t)) throw CHANGED;
     };
@@ -867,7 +878,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     try {
       const [a, b, c, d] = [t.box[0] - 1, t.box[1] - 1, t.box[2] + 1, t.box[3] + 1];
       /* one whose file cannot be had stays as it is painted from far off */
-      if (!(await close1.load(t, paced(t)))) {
+      if (!(await close1.load(t, paced(t, ahead)))) {
         land.wanted = true;
         await under3d();
         await sharpen();
@@ -1055,8 +1066,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       /* the first few as they will stand, then of all the others their houses and trees, which is the longest part of the making */
       for (const [i, t] of order.entries()) {
         if (!spare() || !(await host.spare(`towns/${t.slug}.bin`))) break;
-        if (i < READY[phone() ? 0 : 1]) await detail(t, true);
-        else await close1.load(t, paced(t));
+        if (i < READY[phone() ? 0 : 1]) await detail(t, true, false, true);
+        else await close1.load(t, paced(t, true));
       }
     } finally {
       making = false;
