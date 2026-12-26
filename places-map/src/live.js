@@ -21,6 +21,21 @@ export function targetsFor(W, list) {
   return out;
 }
 
+/* further than this from where any real train is said to be, a carriage is a made-up one */
+const REAL = 6;
+
+/* The id of the real train that a carriage at [x, y] is, of those `targetsFor` gave: the nearest, or null */
+export function trainAt(W, targets, [x, y]) {
+  let best = null;
+  let near = REAL;
+  for (const { id, line, d } of targets) {
+    const p = W.where(W.routes.find((r) => r.n === line), d);
+    const far = Math.hypot(p[0] - x, p[1] - y);
+    if (far < near) [best, near] = [id, far];
+  }
+  return best;
+}
+
 /* Gives each train on the map a real one to be: the one it had, or else the nearest on its line. One with none has
    `live` null, and goes on pretending */
 export function pair(fleet, targets) {
