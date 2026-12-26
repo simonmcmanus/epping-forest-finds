@@ -24,7 +24,7 @@ import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
-import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
+import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted } from './opening.js';
 import { font, inside, names } from './names.js';
 import { grown, sides, turned, away } from './beside.js';
 import { details } from './detail.js';
@@ -1272,6 +1272,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     V.set(x, y, z).project(c);
     return [((V.x + 1) / 2) * w, ((1 - V.y) / 2) * h];
   };
+  /* whether that is in view, for what springs up as it comes there (opening.js) */
+  const sees = (x, y, z, inside) => {
+    const at = pr(x, y, z);
+    return sighted(V.z < 1 ? at : null, size(), inside);
+  };
   /* where a place is on the screen, on the land as high as the town that is raised, or on its way down, stands now: the app
      puts its pins there. `low`: beside the land, on the country round it. Null for one behind the camera */
   const pinned = () => up || visit?.town || (dive.on && !dive.clear ? townBy(dive.slug) : null);
@@ -2078,7 +2083,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    buses.place(out, stands, big, slim, ppu, stationed());
+    buses.place(out, stands, big, slim, ppu, stationed(), sees);
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
@@ -2106,6 +2111,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       const on = scale > 0.01;
       show(h.mesh, on);
       show(h.shade, on);
+      h.life.sight(on && sees(h.q[0], heightOf(h.town), h.q[1], 0.2));
       if (!on) continue;
       if (calm()) h.life.draw(tale.loose(real));
       else h.life.step(living, view.yaw, tale.loose(real));

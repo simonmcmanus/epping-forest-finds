@@ -82,7 +82,7 @@ export function rounded(p) {
 const HALL = 0.3;
 const ALONE = 2.5;
 /* what the page says at each of its trees (story.js) */
-const WINS = 'Check it and win a coin.';
+const WINS = 'Check trees along the way and earn a coin for each.';
 /* a tree that is further from what there is of the walk than this is by a part of it that is not on the land */
 const BY = 0.4;
 /* How many seconds it takes to read all of these */
@@ -131,13 +131,13 @@ export function laid(W, { line, at, stops = [], trees = [] }) {
 /* How a walk goes along: easily from one stop to the next, so that it slows down at each, and with time at every one to read its name.
    `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, `calls` when it comes to each of its stops, `trees` when to each of those that
    pay a coin, and `ends` when it is all there. `reads`: a reader has the page beside it, which shows each stop and each such tree as it comes to them, so it goes on from there
-   only once that can have been read. `marks` are all of these in the order that it comes to them, as how far along they are */
+   only once that can have been read, but it waits at no more than `most` of the trees, and goes by the others. `marks` are all of these in the order that it comes to them, as how far along they are */
 const LEG = 1.1;
 const ROUTE = 2.2;
 const SHORT = 0.1;
 /* a stop with nothing told of it has its name to be read */
 const GLANCE = 1.8;
-export function paced({ long, calls, pins, trees = [] }, reads = false) {
+export function paced({ long, calls, pins, trees = [] }, reads = false, most = Infinity) {
   const legs = [];
   let [d, t, wait] = [0, 0, 0];
   const go = (to) => {
@@ -147,7 +147,7 @@ export function paced({ long, calls, pins, trees = [] }, reads = false) {
     [d, t] = [to, t + secs];
   };
   /* where nothing is read the line goes by the trees as it goes */
-  const halts = [...calls.map(([k, to], i) => ({ to, i, stay: pins[k].reads || GLANCE })), ...(reads ? trees.map(({ d: to, reads: stay }, i) => ({ to, i, tree: true, stay })) : [])].sort((a, b) => a.to - b.to);
+  const halts = [...calls.map(([k, to], i) => ({ to, i, stay: pins[k].reads || GLANCE })), ...(reads ? trees.slice(0, most).map(({ d: to, reads: stay }, i) => ({ to, i, tree: true, stay })) : [])].sort((a, b) => a.to - b.to);
   const [times, won] = [[], []];
   halts.forEach(({ to, i, tree, stay }, n) => {
     if (n || to > SHORT) go(to);
@@ -167,7 +167,8 @@ export function paced({ long, calls, pins, trees = [] }, reads = false) {
     for (let i = 0; i < 24; i++) [a, b] = at((a + b) / 2) < d ? [(a + b) / 2, b] : [a, (a + b) / 2];
     return b;
   };
-  return { calls: times, trees: reads ? won : trees.map(({ d }) => when(d)), ends: t, at, when, marks: halts.map(({ to }) => to) };
+  const marks = [...halts.map(({ to }) => to), ...(reads ? trees.slice(most).map(({ d: by }) => by) : [])].sort((a, b) => a - b);
+  return { calls: times, trees: trees.map(({ d: by }, i) => won[i] ?? when(by)), ends: t, at, when, marks };
 }
 /* Where the middle of the badge is from where it sets out, on the screen: on the ground there, or over the pin of the first stop. A landmark that it sets
    out from stands there itself, so the pin is at its feet (`footed`) and the badge beside that */

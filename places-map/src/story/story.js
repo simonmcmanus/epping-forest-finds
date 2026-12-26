@@ -95,6 +95,7 @@ export const storyApi = (tale, touched) => ({
   way: () => tale.way(),
   far: (at) => tale.far(at),
   tag: () => tale.tag(),
+  coin: (i) => tale.coin(i),
   met: () => tale.met(),
   point(slug) {
     tale.point(slug);
@@ -652,6 +653,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (looking) reframe();
     },
     stroll: strolls.pick,
+    coin: strolls.coin,
     ways(list) {
       ways = list;
       sought = null;
