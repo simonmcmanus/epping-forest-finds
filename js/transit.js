@@ -290,7 +290,8 @@
       panel = root.document.createElement("div");
       panel.className = "transit-screen";
       panel.addEventListener("click", press);
-      root.document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented && isOpen()) close(); });
+      // The press is taken, so that it does nothing else to the screen under the panel.
+      root.document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented && isOpen()) { event.preventDefault(); close(); } });
     }
     if (panel.parentNode !== scroller) scroller.append(panel);
     inspector.classList.add("is-transit");

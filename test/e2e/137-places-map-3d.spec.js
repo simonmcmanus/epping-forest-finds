@@ -8486,6 +8486,31 @@ test.describe("The panel for a bus or a stop", () => {
     // Whichever of the buses on that spot by then: one tap picks it, as none is picked already.
     await expect.poll(picked).toMatch(/^20:LX/);
     });
+
+  // Everything that an Escape could move: the address, the steps of history, and whether the towns map is still being chosen from.
+  const whereNow = (page) => page.evaluate(() => ({ path: location.pathname, steps: history.length, choosing: state.townChoosing, mode: placesMap3d.mode }));
+
+  for (const how of ["loaded by its own address", "come to by a link"]) {
+    test(`on Places ${how} Escape closes an open panel and does nothing else @desktop`, async ({ page }) => {
+      await openPanels(page, { answer: buses, path: how === "come to by a link" ? "/nearby" : "/places/" });
+      if (how === "come to by a link") {
+        // A panel has been open before the towns map is.
+        await openStop(page);
+        await page.keyboard.press("Escape");
+        await expect(panel(page)).toHaveCount(0);
+        await page.evaluate(() => navigateInApp("/places/"));
+      }
+      await expectForest(page);
+      await openStop(page);
+      const before = await whereNow(page);
+      expect(before.choosing).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(panel(page)).toHaveCount(0);
+      // A step back would have been taken by now.
+      await page.waitForTimeout(500);
+      expect(await whereNow(page)).toEqual(before);
+    });
+  }
   });
 
 test.describe("The 3D Places map's making ahead, asked again with nobody touching the map", () => {
