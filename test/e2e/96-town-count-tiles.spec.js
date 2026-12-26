@@ -24,16 +24,20 @@ async function switchTown(page, slug) {
   await waitForUiToSettle(page);
 }
 
-async function tileBoxes(page, slug) {
-  await page.locator("#inspectorBody .town-stats-list > li").first().waitFor();
-  return page.evaluate(() => {
-    const box = (el) => { const r = el && el.getBoundingClientRect(); return r ? { left: r.left, right: r.right, width: r.width } : null; };
+// The tiles' boxes and labels, read in one page step once the town's tree counts are in: until then the tree tile reads
+// "veteran trees" (spec/spec-data-rendering.md "Counts not available"), which the next town reached in the app can still show.
+async function readTiles(page) {
+  const handle = await page.waitForFunction(() => {
     const list = document.querySelector("#inspectorBody .town-stats-list");
+    if (!list || document.querySelector('#inspectorBody [data-town-trees-note="counts-loading"]')) return null;
+    const box = (el) => { const r = el && el.getBoundingClientRect(); return r ? { left: r.left, right: r.right, width: r.width } : null; };
     return {
       list: box(list),
       tiles: [...list.children].map((li) => ({ tile: box(li.querySelector(".town-stat")), count: box(li.querySelector(".town-stat-count")), label: box(li.querySelector(".town-stat-label")), icon: box(li.querySelector(".town-stat-icon")) })),
+      labels: [...list.querySelectorAll(".town-stat-label")].map((label) => label.textContent),
     };
   });
+  return handle.jsonValue();
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -66,11 +70,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
           await test.step(`${slug} shows an even number of tiles in two equal columns, led by notable trees, pubs, walks and history sites`, async () => {
             if (index > 0) await switchTown(page, slug);
             const order = ["notable tree", "pub", "walk", "history site"];
-            const { list, tiles } = await tileBoxes(page, slug);
+            const { list, tiles, labels } = await readTiles(page);
             expect(tiles.length % 2, `${slug}: an even number of tiles`).toBe(0);
             expect(tiles.length, `${slug}: at most six tiles`).toBeLessThanOrEqual(6);
             for (const t of tiles) expect(Math.abs(t.tile.width - (list.width - 8) / 2), `${slug}: two equal columns`).toBeLessThanOrEqual(1);
-            const labels = await page.locator("#inspectorBody .town-stats-list .town-stat-label").allTextContents();
             const fixed = labels.map((label) => order.findIndex((word) => label.startsWith(word)));
             // The fixed tiles come first and in order: once an "other" category (-1) appears, no fixed tile follows it.
             const firstOther = fixed.indexOf(-1) === -1 ? fixed.length : fixed.indexOf(-1);
