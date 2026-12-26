@@ -837,21 +837,19 @@ test.describe("town About tab entrance", () => {
 
   test("under reduced motion the About tab shows at once with no animation", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "/places/loughton/");
+    await openLoughtonFromPlaces(page);
     await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest && a.effect.target.closest(".town-about")).length)).toBe(0);
     expect(await page.locator(".town-stats-list > li").first().evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
   });
 
-  test("with motion on the same page does animate the About tab", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
+  test("with motion on the same way in does animate the About tab", async ({ page }) => {
     await page.addInitScript(() => {
       window.__sawAbout = false;
       const tick = () => { if (document.getAnimations().some((a) => /^town-about-/.test(a.animationName || ""))) window.__sawAbout = true; requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });
-    await gotoAndWaitForMap(page, "/places/loughton/");
+    await openLoughtonFromPlaces(page);
     await page.waitForFunction(() => window.__sawAbout);
   });
 });
