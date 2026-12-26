@@ -1407,8 +1407,9 @@ test.describe("Bus stop departures board", () => {
     stopName: "Southend Road",
     stopDirection: "Debden",
     departures: [
-      { line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false },
-      { line: "20", lineId: "20", vehicleId: "LX2", direction: "Walthamstow", minutesAway: 9, due: false },
+      // `expected` holds the time of day in the picture still, however long the page takes to load.
+      { line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false, expected: "2026-06-13T11:03:00Z" },
+      { line: "20", lineId: "20", vehicleId: "LX2", direction: "Walthamstow", minutesAway: 9, due: false, expected: "2026-06-13T11:09:00Z" },
     ],
   };
 
@@ -1421,6 +1422,7 @@ test.describe("Bus stop departures board", () => {
       route.fulfill(board.answer ? { json: board.answer } : { status: 502, json: { error: "Departures lookup failed" } }));
     await setup(page, STOP);
     await expect(page.locator(".departure-go")).toHaveCount(2);
+    await expect(page.locator(".departure-time").first()).toHaveText(/^\d{2}:03 · 3 min$/);
     return board;
   }
 

@@ -12370,10 +12370,12 @@ function departuresBoardHtml(data, type, now, failed = false) {
     <ul class="departures-list">
       ${rows.map((d) => {
         const goes = type === "bus" && d.vehicleId && window.TflLiveBuses?.ROUTES.includes(d.lineId);
+        // At a bus stop the time of day the bus is expected goes before the minutes (js/transit.js).
+        const time = type === "bus" && d.clock ? window.Transit.timeText(d) : d.time ?? (d.due ? "Due" : `${d.minutesAway} min`);
         const cells = `
           <span class="departure-line">${escapeHtml(d.line)}</span>
           <span class="departure-direction">${escapeHtml(d.direction)}</span>
-          <span class="departure-time${d.due ? ' due' : ''}">${escapeHtml(d.time ?? (d.due ? "Due" : `${d.minutesAway} min`))}</span>`;
+          <span class="departure-time${d.due ? ' due' : ''}">${escapeHtml(time)}</span>`;
         return goes
           ? `<li class="departure-item has-go"><button class="departure-go" type="button" data-line="${escapeHtml(d.lineId)}" data-bus="${escapeHtml(d.vehicleId)}">${cells}<span class="town-row-chevron" aria-hidden="true">\u203a</span></button></li>`
           : `<li class="departure-item">${cells}</li>`;
