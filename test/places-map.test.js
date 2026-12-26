@@ -1170,7 +1170,7 @@ test("the 3D map is kept for ten minutes away, its large pictures given back whe
 test("what the forest begins on is asked for at once, each thing once, and the engine is given those files", async () => {
   const app = harness({ forest: "later" });
   await app.show("/places/");
-  const pictures = ["ground/phone", "trees", "cows"].map((name) => `./data/places-map/${name}.webp`);
+  const pictures = ["ground/phone", "trees", "cows", "edge/cliff"].map((name) => `./data/places-map/${name}.webp`);
   assert.deepEqual(app.context.downloads.map(({ url }) => url), pictures);
   for (const url of pictures) assert.deepEqual({ ...(await app.host().ahead(url)) }, { of: url });
   // Once: from then on, and for any other, the engine fetches it itself.
@@ -1236,7 +1236,7 @@ test("on another screen at rest it is fetched ahead once, with little urgency, a
   await app.wait();
   for (let i = 0; i < 60; i += 1) await new Promise((resolve) => setImmediate(resolve));
   const urls = app.context.downloads.map(({ url }) => url);
-  assert.deepEqual(urls, ["js/places-map-3d.js", "./data/places-map/still/land-phone-light.webp", "./data/places-map/ground/phone.webp", "./data/places-map/cows.webp"]);
+  assert.deepEqual(urls, ["js/places-map-3d.js", "./data/places-map/still/land-phone-light.webp", "./data/places-map/ground/phone.webp", "./data/places-map/cows.webp", "./data/places-map/edge/cliff.webp"]);
   assert.ok(app.context.downloads.every(({ priority }) => priority === "low"));
   await app.wait();
   for (let i = 0; i < 60; i += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -1418,7 +1418,7 @@ for (const [why, set, passes, others = 0] of [
     assert.deepEqual([...app.timers.values()].map(({ ms }) => ms), Array(1 + others).fill(5000));
     await app.wait();
     for (let i = 0; i < 60; i += 1) await tick();
-    assert.equal(app.context.downloads.length, 5);
+    assert.equal(app.context.downloads.length, 6);
   });
 }
 
