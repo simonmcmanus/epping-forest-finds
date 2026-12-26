@@ -576,6 +576,8 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .cue { left: 50%; width: max-content; max-width: calc(100% - 2 * (44px + var(--space-2))); white-space: normal; transform: translateX(-50%); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--story-cell); box-shadow: var(--story-lift); }
   .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --room: calc(var(--left-over) - var(--space-2)); top: auto; bottom: calc(var(--space-2) + var(--consent-space, 0px)); margin-bottom: var(--space-2); }
   .ending { width: 480px; }
+  /* closer together on a narrow card, clear of the button in its corner */
+  .story-3d .join-art > * { margin-inline: min(-7px, calc((100vw - 488px) / 8)); }
 }
 
 /* ---------- below the story, on a narrow screen: one under the other, and every link as tall as a finger needs ---------- */
