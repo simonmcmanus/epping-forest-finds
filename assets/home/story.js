@@ -1290,7 +1290,7 @@
           off = true;
           if (live && beat !== beats[step]) goTo(stages.findIndex((stage) => stage.beat === beat && stage.n === i));
           else {
-            if (!live) reach();
+            reach();
             turnTo(beat, i);
           }
         });

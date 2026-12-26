@@ -1753,7 +1753,7 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "cows");
     await page.clock.runFor(2500);
     expect(await lookedAt(page)).toMatchObject({ herd: true });
-    await expect(card(page, "tag")).toHaveCSS("opacity", "0");
+    await expect(card(page, "trees")).toHaveCSS("opacity", "0");
     await expect(card(page, "cows")).toHaveCSS("opacity", "1");
     await expect(card(page, "walks"), "a card still to come is there").toHaveCSS("opacity", "1");
   });
@@ -2813,8 +2813,8 @@ test.describe("the homepage story", () => {
   /* the tagged tree, with two figures of its number typed in, on a clock that stands */
   async function withHalfTheNumber(page) {
     await withMotion(page);
-    await scrollToBeat(page, "tag");
     await pause(page);
+    await scrollToBeat(page, "tag", 100);
     await expect(async () => {
       await page.clock.runFor(60);
       await expect(stop(page, "tag").locator(".typed")).toHaveText("10", { timeout: 50 });
@@ -2954,7 +2954,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "nature").locator("h2")).toBeInViewport({ ratio: 1 });
     await expect.poll(() => reach(page, "nature"), "its button can be pressed").toBe(true);
     const seen = (what) => page.locator(what).evaluateAll((all) => all.map((el) => Number(getComputedStyle(el).opacity)));
-    expect(await seen(".turns-card > .stop")).toEqual([1, 0, 0, 1, 0]);
+    expect(await seen(".turns-card > .stop")).toEqual([1, 0, 0, 1, 0, 0]);
     expect(await seen('[data-stop="walks"] .walk-ways > *')).toEqual([1, 0, 0]);
     come();
     await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
