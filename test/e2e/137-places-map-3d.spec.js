@@ -7279,8 +7279,7 @@ test.describe("The question about location on /places/", () => {
     await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
     await waitForUiToSettle(page);
     await expect(page).toHaveScreenshot("places-3d-forest-location-card.png");
-});
-
+  });
 });
 
 test.describe("3D Places map, the pitches' markings", () => {
