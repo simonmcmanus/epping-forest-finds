@@ -5,7 +5,7 @@
  * `forest`, all of it standing, and `land`, flat and from straight above, which is the first frame of the opening. `town` is each
  * town raised by itself, as its own page has it, for a phone and for a wider screen.
  *
- *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall] [-- town] [-- town loughton phone]   (all of them, or only those)
+ *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall] [-- town] [-- town loughton phone] [-- town mouse]   (all of them, or only those)
  *
  * Run it after anything that changes how the whole forest looks or lies: places-map/, its pictures, a town's outline. It opens
  * the app itself with the real engine, so the pictures are the live map's own first frame, wider than any screen shows it.
@@ -36,6 +36,12 @@ const TOWNS = {
   phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.3, fine: 1.7, round: 0.12, by: 0 },
   wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, wider: 1, fine: 0.9, round: 0.12, by: 0.2 },
 };
+// How deep the land of a town looks, and how high its tallest building stands over it, by how large it is on the screen: measured on these screens,
+// with a finger and with a mouse, under which a building has room to grow. Nothing is drawn for it.
+const LEANS = {
+  finger: [[390, 844], [820, 1180], [1024, 1366], [1180, 820]],
+  mouse: [[820, 1180], [1024, 768], [1440, 900], [1920, 1080]],
+};
 const townWanted = (slug, shape) => only.every((word) => word === "town" || word === slug || word === shape);
 // `like`: the screen whose view of the forest this is, seen from as far off. `size`: the screen it is drawn on, `centre` where
 // on that its middle is (shares), and `fine` its pixels to a CSS pixel. `crop` is the part of it that is
@@ -59,9 +65,10 @@ function bare(url) {
   throw new Error("not the WebP that was expected");
 }
 
-async function open(browser, { viewport, touch, theme, fine = 1, path = "/places/" }) {
+async function open(browser, { viewport, touch, theme, fine = 1, path = "/places/", drawn = true }) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: fine, colorScheme: theme, reducedMotion: "reduce", serviceWorkers: "block" });
   await context.addInitScript(() => { window.__placesMap3dForce = true; });
+  if (!drawn) await context.addInitScript(() => { for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {}; });
   const page = await context.newPage();
   await page.route("**/api/cows*", (route) => route.fulfill({ contentType: "application/json", body: "[]" }));
   await page.goto(`http://localhost:${PORT}${path}`);
@@ -256,6 +263,27 @@ async function towns(browser, shape, slugs) {
   return made;
 }
 
+// For every town that is wanted: its width as a share of the screen's height, and its depth and that building as shares of its width.
+async function leans(browser, hand, slugs) {
+  const made = Object.fromEntries(slugs.map((slug) => [slug, []]));
+  for (const [width, height] of LEANS[hand]) {
+    const page = await open(browser, { viewport: { width, height }, touch: hand === "finger", theme: "light", path: `/places/${slugs[0]}/`, drawn: false });
+    for (const slug of slugs) {
+      made[slug].push(await page.evaluate(async (slug) => {
+        const { map } = placesMap3d;
+        await map.prepare(`town:${slug}`);
+        map.enter({ slug, animate: false });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const { town: [x0, top, x1, y1, land] } = map.lies([]);
+        return [(x1 - x0) / placesMapStage().clientHeight, (y1 - land) / (x1 - x0), (land - top) / (x1 - x0)].map((v) => Math.round(v * 1e4) / 1e4);
+      }, slug));
+    }
+    await page.context().close();
+  }
+  for (const rows of Object.values(made)) rows.sort((a, b) => a[0] - b[0]);
+  return made;
+}
+
 async function main() {
   const server = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: "ignore" });
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
@@ -277,6 +305,11 @@ async function main() {
       if (!mine.length) return;
       for (const [slug, row] of Object.entries(await towns(browser, shape, mine))) ((all.town ||= {})[slug] ||= {})[shape] = row;
     }));
+    await Promise.all(Object.keys(LEANS).map(async (hand) => {
+      const mine = slugs.filter((slug) => townWanted(slug, hand));
+      if (!mine.length) return;
+      for (const [slug, rows] of Object.entries(await leans(browser, hand, mine))) ((all.town ||= {})[slug] ||= {})[hand] = rows;
+    }));
     const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, towns, light, dark }]) => [
       `    ${name}: {`,
       `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},`,
@@ -285,7 +318,8 @@ async function main() {
       `      dark: ${JSON.stringify(dark)},`,
       "    },",
     ].join("\n"));
-    fs.writeFileSync(APP, fs.readFileSync(APP, "utf8").replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
+    fs.writeFileSync(APP, fs.readFileSync(APP, "utf8").replace(table, (_, a, was, b) => `${a}const PLACES_MAP_STILLS = {\n${KINDS.map((of) => `  ${of}: {\n${lines(of).join("\n")}\n  },\n`).join("")}  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night.
+  // finger, mouse: its width as a share of the screen's height, and its depth and its tallest building as shares of its width, on four screens
   town: {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `    ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}  },\n};\n${b}`));
   } finally {
     await browser.close();

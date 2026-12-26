@@ -2929,7 +2929,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         else far = half;
       }
       grip.clear();
-      Object.assign(to, over(far).v);
+      const { v } = over(far);
+      /* a group by the edge of the land: to where it may rest, or the next touch would push the land aside */
+      const { x, z } = bounds(v, { x: 0, z: 0 });
+      Object.assign(to, v, { x, z });
       fly(crowd ? CROWD_TIME : NEARER);
       return true;
     },

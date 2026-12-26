@@ -1540,8 +1540,6 @@ const PLACES_MAP_STILL_FROM = [0.2, 1.4];
 // height, as the engine frames it (`frame` and `PINS`, places-map/src/map.js).
 const PLACES_MAP_STILL_TOWN = [0.95, 0.94];
 const PLACES_MAP_STILL_PINS = [43, 0.17];
-// The height of the screens that their pictures were drawn on (`TOWNS`, scripts/render-places-map-stills.js).
-const PLACES_MAP_STILL_DRAWN = { phone: 844 * 1.4, wide: 800 * 1.3 };
 // The nearest its zoom out begins and its zoom in ends.
 const PLACES_MAP_STILL_ZOOM = 7;
 // A screen this many times as high as the forest on it sees it from as far off as a tablet does.
@@ -1601,31 +1599,33 @@ function placesMapStillArea() {
   const { insets } = s;
   return { stage, area: { x: insets.left + 8, y: insets.top + 8, w: Math.max(80, stage.width - insets.left - insets.right - 16), h: Math.max(80, stage.height - insets.top - insets.bottom - 16) } };
 }
-// How deep the land of a town looks for its width where it is so wide (a share of the screen's height): the wider, the nearer the camera is, and
-// the more the land draws together towards the back. It is known for the two screens that the pictures were drawn for.
-function placesMapStillDepth(slug, wide) {
-  const [[a, deepA], [b, deepB]] = Object.entries(PLACES_MAP_STILL_DRAWN).map(([kind, tall]) => { const [,, x0,, x1, y1, land] = PLACES_MAP_STILLS.town[slug][kind]; return [(x1 - x0) / tall, (y1 - land) / (x1 - x0)]; });
-  return deepA + ((deepB - deepA) * (wide - a)) / (b - a);
+// How deep the land of a town looks, and how high its tallest building stands over it, both for its width, where it is so wide (a share of the
+// screen's height): the wider, the nearer the camera is, and the more the land draws together towards the back. It was measured on a few screens.
+function placesMapStillLean(slug, wide) {
+  const { finger, mouse } = PLACES_MAP_STILLS.town[slug];
+  // Under a mouse the building has room to grow.
+  const rows = window.matchMedia("(hover: hover) and (pointer: fine)").matches ? mouse : finger;
+  const next = Math.max(1, rows.findIndex(([at], i) => at >= wide || i === rows.length - 1));
+  const [[a, ...from], [b, ...to]] = [rows[next - 1], rows[next]];
+  return from.map((v, i) => v + ((to[i] - v) * (wide - a)) / (b - a || 1));
 }
 // A town by itself fills the width or the height, whichever it comes to first. `land`: where its land is, across and down.
 function placesMapStillTownBox(slug) {
   const { stage, area } = placesMapStillArea();
   const kind = stage.width < 800 ? "phone" : "wide";
   const [w, h, x0,, x1, y1, land] = PLACES_MAP_STILLS.town[slug][kind];
-  // Its tallest building has room to grow under a mouse, which a finger does not need: a phone's picture tells how high it stands there.
-  const [,, a0, aTop, a1,, aLand] = PLACES_MAP_STILLS.town[slug][window.matchMedia("(hover: hover) and (pointer: fine)").matches ? "wide" : "phone"];
-  const top = land - ((aLand - aTop) / (a1 - a0)) * (x1 - x0);
   const pins = Math.min(PLACES_MAP_STILL_PINS[0], area.h * PLACES_MAP_STILL_PINS[1]);
   const tall = area.h * PLACES_MAP_STILL_TOWN[1];
-  // `k` across, and `d` down
-  let [k, d] = [0, 0];
-  let lean = 1;
+  const most = area.w * PLACES_MAP_STILL_TOWN[0];
+  let [wide, deep, over] = [most, 0, 0];
   for (let i = 0; i < 4; i += 1) {
-    k = Math.min((area.w * PLACES_MAP_STILL_TOWN[0]) / (x1 - x0), tall / (y1 - top) / lean, (tall - pins) / (y1 - land) / lean);
-    lean = (placesMapStillDepth(slug, (k * (x1 - x0)) / stage.height) * (x1 - x0)) / (y1 - land);
-    d = k * lean;
+    [deep, over] = placesMapStillLean(slug, wide / stage.height);
+    wide = Math.min(most, tall / (deep + over), (tall - pins) / deep);
   }
-  const head = Math.min(top * d, land * d - pins);
+  // `k` across, and `d` down
+  const k = wide / (x1 - x0);
+  const d = (wide * deep) / (y1 - land);
+  const head = land * d - Math.max(over * wide, pins);
   return { of: "town", kind, x: area.x + area.w / 2 - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - (head + y1 * d) / 2, w: w * k, h: h * d, area, land: [x0 * k, land * d, x1 * k, y1 * d] };
 }
 function placesMapStillBox(of) {
@@ -1907,20 +1907,21 @@ const PLACES_MAP_STILLS = {
       dark: {"tone":"#263038","seed":"data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAACwBQCdASokACoAPtFcpEyoLiuiKrqsAcAaCWcA0UQPBAMWDx5n9kaoCq7sKoOzNNR0esaJdcAA/u6EAETbll25pCTD4Yzhzs5XO1kQ5fapAoVHEH7BOxbCweuDmw0guxXxAOulcBA4AA=="},
     },
   },
-  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night
+  // width, height, and in that the town: left, top, right, bottom, the top of its land; the tones by day and at night.
+  // finger, mouse: its width as a share of the screen's height, and its depth and its tallest building as shares of its width, on four screens
   town: {
-    "loughton": {"phone":[502,464,48.3,48.8,453.7,415.4,69.6,"#dae3c9","#3b4a59"],"wide":[1316,1154,127.5,127.5,1188.5,1026.5,179.4,"#dbe4cc","#364452"]},
-    "epping": {"phone":[546,483,52.7,53.3,493.3,430.5,84.5,"#dbe3cd","#364351"],"wide":[1316,1154,127,127.7,1189,1026.3,203.7,"#dfe7d2","#323f4b"]},
-    "buckhurst-hill": {"phone":[566,500,54.5,55.1,511.5,444.9,98.7,"#d6dfc6","#3a4958"],"wide":[1316,1168,127,127.5,1189,1040.5,257.6,"#dbe4cd","#354350"]},
-    "theydon-bois": {"phone":[608,489,59,58.5,549,430.4,84.6,"#dbe4cb","#3a4857"],"wide":[1316,1038,127,127.5,1189,910.5,183.3,"#dee6cf","#374452"]},
-    "chingford": {"phone":[380,441,36.8,36.9,343.2,404.4,58.6,"#d9e0c8","#3b4a59"],"wide":[1036,1158,100.6,100,935.4,1058,178.3,"#dde4cd","#384553"]},
-    "woodford": {"phone":[360,438,34.8,34.7,325.2,403.5,57.5,"#d8e0c8","#3b4a59"],"wide":[980,1148,95,95.1,885,1052.9,155.7,"#dee5cd","#384653"]},
-    "wanstead": {"phone":[616,482,60,59.7,556,422.6,88.4,"#dbe3c8","#3c4b59"],"wide":[1316,1030,127,127.5,1189,902.5,190.1,"#dce4cb","#384653"]},
-    "leytonstone": {"phone":[296,430,29,28.8,267,401.5,55.5,"#dae1c8","#3b4958"],"wide":[820,1116,79.7,79,740.3,1037,149.2,"#dce4cc","#364350"]},
-    "walthamstow": {"phone":[570,479,54.8,55,515.2,423.5,77.5,"#e0e6cc","#3d4c5b"],"wide":[1316,1078,127.5,127.3,1188.5,950.7,178.7,"#dfe7cd","#384654"]},
-    "leyton": {"phone":[592,490,57.2,57.1,534.8,432.5,86.5,"#dfe5cc","#3c4a59"],"wide":[1316,1074,127.1,127.6,1188.9,946.4,193.1,"#e1e8d0","#384552"]},
-    "waltham-abbey": {"phone":[484,457,47,46.6,437,410.4,64.6,"#dde5cd","#374553"],"wide":[1216,1182,117.3,117.6,1098.7,1064.4,165.2,"#dde6d0","#33404d"]},
-    "high-beach": {"phone":[412,439,40.2,40,371.8,399.4,53.6,"#dee6cd","#3a4957"],"wide":[1070,1141,103.6,103.8,966.4,1037.4,139.6,"#dee6cf","#364451"]},
+    "loughton": {"phone":[502,464,48.3,48.8,453.7,415.4,69.6,"#dae3c9","#3b4a59"],"wide":[1316,1154,127.5,127.5,1188.5,1026.5,179.4,"#dbe4cc","#364452"],"finger":[[0.322,0.8552,0.0514],[0.3441,0.8554,0.0512],[0.4201,0.8457,0.0511],[0.8805,0.8098,0.0494]],"mouse":[[0.322,0.8552,0.0514],[0.7471,0.8212,0.0498],[1.0767,0.7943,0.0487],[1.101,0.7925,0.0486]]},
+    "epping": {"phone":[546,483,52.7,53.3,493.3,430.5,84.5,"#dbe3cd","#364351"],"wide":[1316,1154,127,127.7,1189,1026.3,203.7,"#dfe7d2","#323f4b"],"finger":[[0.322,0.7865,0.0707],[0.3739,0.7872,0.0706],[0.4201,0.784,0.071],[0.8805,0.777,0.0715]],"mouse":[[0.322,0.7865,0.0707],[0.7471,0.7795,0.0714],[1.0767,0.7737,0.0716],[1.0959,0.7734,0.0716]]},
+    "buckhurst-hill": {"phone":[566,500,54.5,55.1,511.5,444.9,98.7,"#d6dfc6","#3a4958"],"wide":[1316,1168,127,127.5,1189,1040.5,257.6,"#dbe4cd","#354350"],"finger":[[0.322,0.7605,0.0952],[0.3878,0.7589,0.0951],[0.4201,0.7563,0.0954],[0.8805,0.7395,0.0954]],"mouse":[[0.322,0.7605,0.0952],[0.7471,0.7453,0.1105],[1.073,0.7357,0.1247],[1.0762,0.7357,0.1248]]},
+    "theydon-bois": {"phone":[608,489,59,58.5,549,430.4,84.6,"#dbe4cb","#3a4857"],"wide":[1316,1038,127,127.5,1189,910.5,183.3,"#dee6cf","#374452"],"finger":[[0.322,0.7097,0.0532],[0.4159,0.7076,0.053],[0.4201,0.7052,0.0532],[0.8805,0.6899,0.0527]],"mouse":[[0.322,0.7097,0.0532],[0.7471,0.6953,0.0527],[1.0767,0.683,0.0525],[1.2699,0.6771,0.0522]]},
+    "chingford": {"phone":[380,441,36.8,36.9,343.2,404.4,58.6,"#d9e0c8","#3b4a59"],"wide":[1036,1158,100.6,100,935.4,1058,178.3,"#dde4cd","#384553"],"finger":[[0.2601,1.1314,0.0703],[0.322,1.1223,0.0704],[0.4201,1.1063,0.0698],[0.828,1.0463,0.0667]],"mouse":[[0.322,1.1223,0.0859],[0.7471,1.0612,0.0931],[0.8047,1.0535,0.0938],[0.8074,1.0532,0.0938]]},
+    "woodford": {"phone":[360,438,34.8,34.7,325.2,403.5,57.5,"#d8e0c8","#3b4a59"],"wide":[980,1148,95,95.1,885,1052.9,155.7,"#dee5cd","#384653"],"finger":[[0.2465,1.1941,0.0786],[0.322,1.182,0.0786],[0.4201,1.1695,0.0783],[0.7602,1.1356,0.0768]],"mouse":[[0.322,1.182,0.0786],[0.7471,1.1369,0.0768],[0.7616,1.1354,0.0768],[0.7641,1.1352,0.0768]]},
+    "wanstead": {"phone":[616,482,60,59.7,556,422.6,88.4,"#dbe3c8","#3c4b59"],"wide":[1316,1030,127,127.5,1189,902.5,190.1,"#dce4cb","#384653"],"finger":[[0.322,0.6747,0.0577],[0.4201,0.6733,0.058],[0.421,0.6753,0.0578],[0.8805,0.6713,0.0587]],"mouse":[[0.322,0.6747,0.0577],[0.7471,0.6729,0.0584],[1.0767,0.6707,0.059],[1.2697,0.6701,0.0592]]},
+    "leytonstone": {"phone":[296,430,29,28.8,267,401.5,55.5,"#dae1c8","#3b4958"],"wide":[820,1116,79.7,79,740.3,1037,149.2,"#dce4cc","#364350"],"finger":[[0.202,1.4567,0.1118],[0.322,1.4305,0.1116],[0.4201,1.413,0.1107],[0.6356,1.3439,0.1062]],"mouse":[[0.322,1.4305,0.1116],[0.6346,1.3442,0.1062],[0.6369,1.3435,0.1062],[0.6391,1.3428,0.1061]]},
+    "walthamstow": {"phone":[570,479,54.8,55,515.2,423.5,77.5,"#e0e6cc","#3d4c5b"],"wide":[1316,1078,127.5,127.3,1188.5,950.7,178.7,"#dfe7cd","#384654"],"finger":[[0.322,0.754,0.0491],[0.3908,0.753,0.0489],[0.4201,0.7493,0.0491],[0.8805,0.7337,0.0485]],"mouse":[[0.322,0.7513,0.0489],[0.7471,0.7394,0.0486],[1.0767,0.7256,0.0483],[1.2041,0.721,0.0481]]},
+    "leyton": {"phone":[592,490,57.2,57.1,534.8,432.5,86.5,"#dfe5cc","#3c4a59"],"wide":[1316,1074,127.1,127.6,1188.9,946.4,193.1,"#e1e8d0","#384552"],"finger":[[0.322,0.7256,0.0615],[0.4053,0.7261,0.0615],[0.4201,0.7236,0.0617],[0.8805,0.7167,0.0621]],"mouse":[[0.322,0.7256,0.0615],[0.7471,0.7218,0.0621],[1.0767,0.7066,0.0615],[1.2178,0.6994,0.0611]]},
+    "waltham-abbey": {"phone":[484,457,47,46.6,437,410.4,64.6,"#dde5cd","#374553"],"wide":[1216,1182,117.3,117.6,1098.7,1064.4,165.2,"#dde6d0","#33404d"],"finger":[[0.322,0.8864,0.0461],[0.331,0.8892,0.046],[0.4201,0.8912,0.0466],[0.8805,0.9172,0.0484]],"mouse":[[0.322,0.8864,0.0461],[0.7471,0.9127,0.0479],[0.9551,0.9167,0.0486],[0.9596,0.9165,0.0486]]},
+    "high-beach": {"phone":[412,439,40.2,40,371.8,399.4,53.6,"#dee6cd","#3a4957"],"wide":[1070,1141,103.6,103.8,966.4,1037.4,139.6,"#dee6cf","#364451"],"finger":[[0.2814,1.0458,0.041],[0.322,1.0427,0.0411],[0.4201,1.0411,0.0413],[0.8336,1.0427,0.0415]],"mouse":[[0.322,1.0427,0.0411],[0.7471,1.0439,0.0414],[0.8405,1.0417,0.0415],[0.8521,1.0401,0.0416]]},
   },
 };
 // stills:end
