@@ -1667,6 +1667,7 @@ test("Loughton station is small beside the trains on its raised town, and at its
   // What stands behind it is told where its foot is, how large it is and which side is away from the line.
   const rails = { near: [{ n: "main", off: [1, 0] }] };
   assert.deepEqual(footing({ q: [2, 3], W: 4, H: 2, size: 0.5, pop: 1, along: "main", rails }), { at: [2, 3], half: 1, high: 1, away: [1, 0] });
+});
 
 /* ---------- tilting the phone, a trial (js/places-map-sway.js) ---------- */
 const sway = () => {
