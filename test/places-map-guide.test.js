@@ -441,3 +441,10 @@ test("London's landmarks come out of a point to their places, go back into it an
   assert.deepEqual(paint(9500), [], "left out");
   assert.equal(london.box, null);
 });
+
+test("the reader is the same blue in the engine's own colours as in the app's token, by day and at night", async () => {
+  const { YOU_BLUE } = await engine("you.js");
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../css/base.css"), "utf8");
+  const [light, dark] = css.split(':root[data-theme="dark"] {').map((part) => /--you-blue-rgb: ([\d, ]+);/.exec(part)[1]);
+  assert.deepEqual(YOU_BLUE, { day: light, night: dark });
+});

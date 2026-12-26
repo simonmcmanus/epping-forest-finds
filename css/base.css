@@ -104,6 +104,10 @@
      as the verified green, so the two rings read as a pair. */
   --reported-amber-rgb: 214, 138, 12;
   --reported-amber: rgb(var(--reported-amber-rgb));
+  /* The blue of the reader: their dot on the 2D map, "You" on the 3D town and the arrow towards them when they are off the view.
+     The canvases read the channels (youBlueRgb, js/renderer.js). */
+  --you-blue-rgb: 31, 94, 255;
+  --you-blue: rgb(var(--you-blue-rgb));
   /* Deliberately separate from --c-reward (the reward gold): this one mirrors the map's "Reported wrong" marker, so
      retuning the reward colour must never shift it. */
   /* The row tile: a Nearby row (.nearest-item) and a Your Finds row (.community-log-item) share these, so
@@ -241,6 +245,8 @@
    dark-only rules sit at the end of each stylesheet. */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --you-blue-rgb: 112, 163, 255;
+  --you-blue: rgb(var(--you-blue-rgb));
   --ink: #e9ecef;
   --muted: #a9b0b8;
   --line: #3b434c;

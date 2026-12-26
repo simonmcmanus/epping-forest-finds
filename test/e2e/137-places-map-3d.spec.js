@@ -7409,3 +7409,74 @@ test.describe("London is solid and bursts when it is touched", () => {
     expect((await painted(page, [x, y, w, h])) === rest).toBe(true);
   });
 });
+
+test.describe("The reader is one blue, on the map and off it", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // The pixels of the page as drawn, in a square `size` wide about [x, y].
+  const drawnAbout = async (page, [x, y], size) => {
+    const png = (await page.screenshot({ clip: { x: Math.round(x - size / 2), y: Math.round(y - size / 2), width: size, height: size } })).toString("base64");
+    return page.evaluate(async (data) => {
+      const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+      g.drawImage(picture, 0, 0);
+      const bytes = g.getImageData(0, 0, picture.width, picture.height).data;
+      return Array.from({ length: bytes.length / 4 }, (_, i) => [...bytes.slice(i * 4, i * 4 + 3)]);
+    }, png);
+  };
+  const apart = (a, b) => Math.max(...a.map((part, i) => Math.abs(part - b[i])));
+  const put = (page, longitude) => page.evaluate((lon) => { applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.646, longitude: lon } }, { preserveSelection: true }); requestDraw(); }, longitude);
+  const arrowColour = async (page) => {
+    const arrow = page.locator("#townUserArrow");
+    await expect(arrow).toBeVisible();
+    const box = await arrow.boundingBox();
+    return (await drawnAbout(page, [box.x + box.width / 2, box.y + box.height / 2], 1))[0];
+  };
+
+  for (const theme of ["light", "dark"]) {
+    test(`the arrow towards You is the blue of the dot on the 3D town, ${theme}`, async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await openMoving(page, "/places/loughton/", { drawn: true });
+      await put(page, 0.055);
+      await film(page, (at) => !at.moving, 200);
+      await second(page);
+      const foot = await page.evaluate(() => {
+        const stage = placesMapStage().getBoundingClientRect();
+        const [x, y] = placesMap3d.map.you().foot;
+        return [stage.left + x, stage.top + y];
+      });
+      const dot = await drawnAbout(page, foot, 40);
+      await put(page, 0.2);
+      await film(page, (at) => !at.moving, 200);
+      await page.clock.runFor(500);
+      const arrow = await arrowColour(page);
+      expect(arrow[2] - arrow[0], "the arrow is blue").toBeGreaterThan(100);
+      expect(dot.filter((pixel) => apart(pixel, arrow) < 20).length, `pixels of the arrow's colour ${arrow} on the dot`).toBeGreaterThan(5);
+    });
+
+    test(`the arrow towards You is the blue of the dot on the flat town, ${theme}`, async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await open(page, "/places/loughton/", { force: false });
+      await page.waitForTimeout(2000);
+      // They stand on a bare part of the town, where no pin lies over their dot.
+      const at = [215, 128];
+      await page.evaluate(([x, y]) => {
+        const stage = els.canvas.getBoundingClientRect();
+        const toCss = stage.width / state.canvasVisibleWidth;
+        const seen = (lon, lat) => { const p = worldToScreen(projectLonLat(lon, lat)); return [stage.left + p.x * toCss, stage.top + p.y * toCss]; };
+        const [x0, y0] = seen(0.06, 51.65);
+        const lon = 0.06 + ((x - x0) / (seen(0.07, 51.65)[0] - x0)) * 0.01;
+        const lat = 51.65 + ((y - y0) / (seen(0.06, 51.66)[1] - y0)) * 0.01;
+        applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: lat, longitude: lon } }, { preserveSelection: true });
+        requestDraw();
+      }, at);
+      await page.waitForTimeout(2000);
+      const dot = await drawnAbout(page, at, 40);
+      await put(page, 0.2);
+      await page.waitForTimeout(2000);
+      const arrow = await arrowColour(page);
+      expect(arrow[2] - arrow[0], "the arrow is blue").toBeGreaterThan(100);
+      expect(dot.filter((pixel) => apart(pixel, arrow) < 20).length, `pixels of the arrow's colour ${arrow} on the dot`).toBeGreaterThan(5);
+    });
+  }
+});
