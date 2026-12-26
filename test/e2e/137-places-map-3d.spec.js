@@ -7485,7 +7485,6 @@ test.describe("The reader is one blue, on the map and off it", () => {
     });
   }
 });
-});
 
 test.describe("The 3D Places map makes the likeliest towns ready", () => {
   test.use({ deviceScaleFactor: 1 });
