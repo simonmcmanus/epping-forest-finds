@@ -498,7 +498,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         if (!mesh) continue;
         if (!mesh.userData.story) dress(mesh, near, trod, glade, facing, met);
         const { story: s } = mesh.userData;
-        if (s.yaw !== facing || s.turned !== met.yaw) turnGlade(mesh, facing, met);
+        /* there are thousands of trees, and only those of the towns with a glade in them know its side */
+        if ((s.yaw !== facing || s.turned !== met.yaw) && (glades[t.i] ??= hasGlade(t.box, others.places))) turnGlade(mesh, facing, met);
         if (!by || s.by === by) continue;
         if (!s.open && !by.meets(t.box)) s.by = by;
         else {
@@ -665,10 +666,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       sought = null;
       if (looking) reframe();
     },
+    /* the same one for as long as neither the herds nor the ways change */
     way() {
       const herd = ways && view.herd();
-      const found = herd && hunt(herd);
-      return found && { from: found.from, metres: found.metres, own: found.own, seen: found.seen };
+      return (herd && hunt(herd) && sought.told) || null;
     },
     /* how far { lon, lat } is from this land, in metres, and 0 on it or so near that "You" stands there (`standHere`, map.js) */
     far({ lon, lat }) {

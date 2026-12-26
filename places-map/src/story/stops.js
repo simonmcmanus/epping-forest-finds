@@ -172,8 +172,18 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   const framings = new Map();
   const met = placesOf(veterans);
   /* The herd with the most collars, and with no collars the one with the most cows and the largest field. One that stands where its collars are comes before one
-     whose pasture is off this land */
-  const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => !!a.field?.at - !!b.field?.at || b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
+     whose pasture is off this land. Every frame asks for it, so it is only looked for again once other herds are there */
+  let grazing = null;
+  let first = null;
+  function herd() {
+    const there = W.herds;
+    if (!grazing || grazing.length !== there.length || grazing.some(([h, going], i) => h !== there[i] || going !== !!h.going)) {
+      grazing = there.map((h) => [h, !!h.going]);
+      first = foremost();
+    }
+    return first;
+  }
+  const foremost = () => W.herds.filter((h) => !h.going).sort((a, b) => !!a.field?.at - !!b.field?.at || b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
 
   /* a pixel of the screen from as far off as 1, and the corners of a mark that is so many of them large, whose middle is so many to the right of a place and below it */
   const pixel = () => (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;

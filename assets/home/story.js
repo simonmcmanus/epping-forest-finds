@@ -777,22 +777,34 @@
     const [h, m] = [Math.floor(mins / 60), Math.round(mins % 60)];
     return `${far} · ${mins < 1 ? "< 1 min" : mins < 60 ? `${Math.round(mins)} min` : m ? `${h}h ${m}min` : `${h}h`}`;
   }
-  let huntedAt = "";
-  function hunt(u) {
-    const word = "cows".slice(0, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
-    const known = u >= HUNT.known;
+  /* what the search finds, which stays the same until the herds or the ways to them change. A screen reader has it at the end of the card's own sentence */
+  const herdSaid = put("span");
+  $(".visually-hidden", cowCard).append(herdSaid);
+  let result = null;
+  function finds() {
+    const way = api?.way?.() || null;
+    if (result && result.way === way && result.cows === cows) return result;
     /* a herd that is shown on another field than its own is as far as the map says only on the map, and with no answer of the collars it is their pasture that is found */
-    const way = known ? api?.way?.() : null;
     const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : cows.length ? "Last reported near here" : "Grazing in the forest";
     const name = way?.own && !way.seen ? "The longhorns’ pasture" : "English longhorns";
-    const key = [word, known && far + name, u >= HUNT.found].join();
-    if (huntedAt === key) return;
-    huntedAt = key;
+    const [off, takes] = way?.own ? onFoot(way.metres).split(" · ") : [];
+    herdSaid.textContent = way?.own ? ` ${way.seen ? "They are" : "Their pasture is"} ${off} from ${way.from}, ${takes} on foot.` : "";
+    return (result = { way, cows, far, name });
+  }
+  let hunted = {};
+  function hunt(u) {
+    const typed = Math.min(4, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
+    const [known, there] = [u >= HUNT.known, u >= HUNT.found];
+    const found = finds();
+    if (hunted.typed === typed && hunted.known === known && hunted.there === there && (!known || hunted.found === found)) return;
+    hunted = { typed, known, there, found };
+    const word = "cows".slice(0, typed);
+    const { far, name } = found;
     $(".typed", cowCard).textContent = word || "Search the forest";
     $(".ask", cowCard).classList.toggle("some", !!word);
     if (known) [$(".find strong", cowCard).textContent, $(".far", cowCard).textContent] = [name, far];
     cowCard.classList.add("is-driven");
-    for (const [name, on] of [["asked", !!word], ["known", known], ["found", u >= HUNT.found]]) cowCard.classList.toggle(name, on);
+    for (const [name, on] of [["asked", !!word], ["known", known], ["found", there]]) cowCard.classList.toggle(name, on);
   }
   const wantWays = () => want("cow-routes.json", (list) => {
     api?.ways?.(list);
@@ -1859,7 +1871,9 @@
     story.classList.remove("is-live", "is-covered", "is-showing");
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
+    treeCard.classList.remove("is-still");
     cowCard.classList.remove("is-driven", "asked", "known", "found");
+    herdSaid.textContent = "";
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");
     over = lit = sub = null;

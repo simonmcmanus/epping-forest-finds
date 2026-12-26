@@ -446,7 +446,9 @@ near here”. With no answer from the collars it is “The longhorns’ pasture�
 found. With no collar in any pasture on this land the forest has cows of its own.
 
 On small and low screens the photograph gives way to the search as that begins, and
-the card stays as high. The search is `aria-hidden`, and is not there without the 3D or on paper.
+the card stays as high. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+finds is once in the card's visually hidden sentence too, as soon as it is known: “They are 1.9km from Loughton
+station, 23 min on foot.”, or “Their pasture is …” where no collar has said that they are there. It is not announced.
 
 **The journey from Woodford to Loughton.** The view of Woodford has the station
 with the waiting train, the statue and the church in it. After 2.5 seconds the

@@ -2100,6 +2100,8 @@ test.describe("the homepage story", () => {
       await expect(typed).toHaveText("cows");
       await page.clock.runFor(1500);
       await expect(far).toHaveText("1.9km · 23 min from Loughton station");
+      await expect(cowCard(page).locator("p.visually-hidden"), "a screen reader has it too").toHaveText("Search for them in the app and it plots a walking route to where they were last reported. They are 1.9km from Loughton station, 23 min on foot.");
+      await expect(page.locator("#storyStatus"), "and nothing is announced").not.toContainText("1.9km");
       await expect.poll(() => shownIn(page, ".far")).toBe(1);
       expect(await shownIn(page, ".find b"), "not found yet").toBe(0);
       await page.clock.runFor(9500);
