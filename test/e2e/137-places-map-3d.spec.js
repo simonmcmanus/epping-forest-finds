@@ -8384,3 +8384,46 @@ test.describe("The 3D Places map's shadow under the land", () => {
     expect(light.filter((v) => v > 205).length / light.length, `the share of lit country in ${light}`).toBeLessThan(0.1);
   });
 });
+
+test.describe("The 3D Places map's work for each frame", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // How many painted buildings the graphics card is asked to draw in half a second of a still view. Only a building's picture has
+  // windows to light (`panes`), and each has its own shape in memory.
+  const buildingsDrawn = (page) => page.evaluate(async () => {
+    const proto = WebGL2RenderingContext.prototype;
+    const real = proto.drawElementsInstanced;
+    const seen = new Set();
+    proto.drawElementsInstanced = function counted(...what) {
+      const program = this.getParameter(this.CURRENT_PROGRAM);
+      if (program && this.getUniformLocation(program, "panes[0]")) seen.add(this.getParameter(this.VERTEX_ARRAY_BINDING));
+      real.apply(this, what);
+    };
+    await new Promise((done) => { setTimeout(done, 500); });
+    proto.drawElementsInstanced = real;
+    return seen.size;
+  });
+  // Those there are, and those of them with their foot and top on the screen.
+  const buildings = (page) => page.evaluate(() => {
+    const { width, height } = placesMapStage().getBoundingClientRect();
+    const there = placesMap3d.map.spots().filter((spot) => spot.seen && spot.pop > 0.95);
+    const on = ([x, y]) => x > 0 && y > 0 && x < width && y < height;
+    return { there: there.length, onScreen: there.filter((spot) => on(spot.at) && on(spot.top)).length };
+  });
+
+  test("a building off the screen is not drawn, and every one on it is", async ({ page }) => {
+    await openReal(page, "/places/", { drawn: false });
+    // A breeze draws the view again and again.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await chooseReal(page, "loughton");
+    const [x, y, w, h] = await page.evaluate(clearPart);
+    await comeIn(page, [x + w / 2, y + h / 2], 8);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving), { timeout: 20000 }).toBe(false);
+    const { there, onScreen } = await buildings(page);
+    expect(onScreen, "Loughton's own buildings are on the screen").toBeGreaterThan(0);
+    expect(there, "and others are off it").toBeGreaterThan(onScreen + 3);
+    const drawn = await buildingsDrawn(page);
+    expect(drawn).toBeGreaterThanOrEqual(onScreen);
+    expect(drawn).toBeLessThan(there - 3);
+  });
+});
