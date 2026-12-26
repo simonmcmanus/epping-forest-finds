@@ -867,12 +867,14 @@ test.describe("The 3D Places map, real engine", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     const bull = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-bull-cm16"));
     const there = () => expect.poll(async () => { const spot = await bull(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
+    const turnedBy = (turnDegrees) => page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees }] } }));
+    await turnedBy(0);
     await openReal(page, "/places/theydon-bois/");
     await there();
     const { shape } = await bull();
     expect(shape, "drawn as a shape").not.toBeNull();
     // Turned by the owner's line, it stands that much further round, and a tap on it still opens its page.
-    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees: 90 }] } }));
+    await turnedBy(90);
     await openReal(page, "/places/theydon-bois/");
     await there();
     const turned = await bull();
