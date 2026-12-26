@@ -1471,3 +1471,49 @@ test("the engine is given the pastures next to the cows, and a cow with no seria
   assert.deepEqual(JSON.parse(JSON.stringify(app.host().cows())), [{ lon: 0.0737, lat: 51.6393, serial: "12" }, { lon: 0.07505572, lat: 51.69089874, serial: "@51.69090,0.07506" }]);
   assert.deepEqual(app.host().pastures(), FEED.pastures);
 });
+
+test("what a tap on a town and on its trees asks for is worked out ahead, a little at a time: not under a finger or a moving map, and once for each screen", async () => {
+  const app = harness();
+  const asked = [];
+  // Every look at the clock is a ms later, so that a piece is a few steps long.
+  let ms = 0;
+  app.context.performance = { now: () => (ms += 1) };
+  app.map.lens = { moving: false };
+  Object.assign(app.context.state, { trees: Array.from({ length: 30 }, (_, i) => ({ tree: i })), landmarks: Array.from({ length: 30 }, (_, i) => ({ place: i })) });
+  Object.assign(app.context, {
+    placeLabelFilterKey: ({ place }) => { asked.push(`place ${place}`); },
+    townForPoint: () => null,
+    townPlacesIndex: () => { asked.push("index"); },
+    townVeteranWork: function* work({ slug }) { yield; asked.push(`trees of ${slug}`); },
+    townVeterans: () => app.context.state.trees,
+    communityTreeHighValue: ({ tree }) => { asked.push(`tree ${tree}`); },
+  });
+  const places = [...Array.from({ length: 30 }, (_, i) => `place ${i}`), "index"];
+  // One piece of it, and nothing else that waits.
+  const piece = () => {
+    const [id, timer] = [...app.timers].find(([, { ms: after }]) => after === 30);
+    app.timers.delete(id);
+    const before = asked.length;
+    timer.run();
+    return asked.length - before;
+  };
+  const all = () => { while ([...app.timers.values()].some(({ ms: after }) => after === 30)) assert.ok(piece() <= 6); return asked.splice(0); };
+  await app.show("/places/");
+  await app.land();
+  app.run("placesMapSync()");
+  assert.ok(piece() > 0);
+  app.run("placesMap3d.fingers.add(1)");
+  assert.equal(piece(), 0, "under a finger");
+  app.run("placesMap3d.fingers.clear()");
+  app.map.lens.moving = true;
+  assert.equal(piece(), 0, "while the map moves");
+  app.map.lens.moving = false;
+  assert.deepEqual(all(), places);
+  app.run("placesMapSync()");
+  assert.deepEqual(all(), [], "once");
+  app.context.chooseTown("loughton");
+  await app.settle();
+  await app.land();
+  app.run("placesMapSync()");
+  assert.deepEqual(all(), [...places, "trees of loughton", ...Array.from({ length: 30 }, (_, i) => `tree ${i}`)]);
+});

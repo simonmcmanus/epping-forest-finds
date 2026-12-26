@@ -5324,3 +5324,72 @@ test.describe("A town's page from its first paint", () => {
     await expect(page).toHaveScreenshot("places-3d-town-location-card.png");
   });
 });
+
+// A tap on a place of a raised town. The page's clock stands still between the looks, so that what is there after no frame at all, and after
+// each one, can be told apart.
+test.describe("The 3D Places map answers a tap at once", () => {
+  const PUB = { page: "/find/the-plume-of-feathers/", name: "The Plume of Feathers" };
+  const OTHER = { page: "/find/gardeners-arms/", name: "Gardeners Arms" };
+  const panel = (page) => page.evaluate(() => ({
+    title: document.getElementById("inspectorTitle").textContent.trim(),
+    scrolled: Math.round(document.querySelector(".inspector-scroll").scrollTop),
+    headings: [...document.querySelectorAll("#inspectorBody .detail-section-heading")].map((one) => one.textContent.trim()),
+    // The page of a place, or the list with that pub in it.
+    place: Boolean(document.querySelector("#inspectorBody .place-detail")),
+    listed: [...document.querySelectorAll("#inspectorBody .nearest-item")].some((row) => row.textContent.includes("The Plume of Feathers")),
+  }));
+  const frames = async (page, n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(FRAME); };
+
+  test("the camera is on its way in the tap itself, the list stays as it was until the place's page is there, and that comes whole", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    const list = await page.evaluate(() => { const scroll = document.querySelector(".inspector-scroll"); scroll.scrollTop = 60; return Math.round(scroll.scrollTop); });
+    const before = { ...(await panel(page)), ...(await look(page)) };
+    await goTo(page, PUB.page);
+    const tapped = { ...(await panel(page)), ...(await look(page)) };
+    expect(tapped).toMatchObject({ stage: "place", moving: true, title: before.title, listed: true, place: false, scrolled: list });
+    await page.clock.fastForward(FRAME);
+    await page.clock.fastForward(FRAME);
+    expect((await look(page)).dist).toBeLessThan(before.dist);
+    await frames(page, 6);
+    const there = await panel(page);
+    expect(there).toMatchObject({ title: PUB.name, place: true, scrolled: 0 });
+    expect(there.headings).toEqual(expect.arrayContaining(["Located in", "Places close by", "Nearest"]));
+    // The camera has gone on through all of that.
+    expect((await look(page)).moving).toBe(true);
+    await film(page, atPlace("loughton"));
+    expect(await panel(page)).toEqual(there);
+    expect(errors).toEqual([]);
+  });
+
+  test("Back, or another place, in the same moment as the tap: only the last of them is on the panel", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    const before = await panel(page);
+    await goTo(page, PUB.page);
+    await back(page);
+    await frames(page, 12);
+    expect(await panel(page)).toMatchObject({ title: before.title, listed: true, place: false });
+    await film(page, raised("loughton"));
+    await goTo(page, PUB.page);
+    await goTo(page, OTHER.page);
+    await frames(page, 12);
+    const there = await panel(page);
+    expect(there.title).toBe(OTHER.name);
+    expect(there.headings).toContain("Nearest");
+    await film(page, atPlace("loughton"));
+    expect(errors).toEqual([]);
+  });
+
+  test("Settings opened in the same moment as a place is Settings, and Back from it is that place's whole page", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/pubs/");
+    await goTo(page, PUB.page);
+    await goTo(page, "/settings");
+    await frames(page, 12);
+    expect((await panel(page)).title).toBe("Settings");
+    await back(page);
+    await frames(page, 12);
+    const there = await panel(page);
+    expect(there.title).toBe(PUB.name);
+    expect(there.headings).toContain("Nearest");
+    expect(errors).toEqual([]);
+  });
+});
