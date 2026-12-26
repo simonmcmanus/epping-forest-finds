@@ -323,9 +323,10 @@ test.describe("the native app shell", () => {
     const banner = page.locator("#compassCalibrationBanner");
 
     await stayUnreliableUntilAsked(page);
+    // Fake timers from here, so the fade's fallback timer can be run past without waiting for it.
+    await page.clock.install();
     await page.evaluate(() => { hideCompassCalibrationPrompt(); showCompassCalibrationPrompt(); });
-    // Past the fade's 420ms fallback timer.
-    await page.waitForTimeout(700);
+    await page.clock.runFor(700);
     await expect(banner).toBeVisible();
   });
 
