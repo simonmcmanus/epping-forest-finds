@@ -46,14 +46,19 @@ function scrap(r, i) {
     return v && v.t === s.t && v.b - v.a > WHOLE[0] && (way > 0 ? v.a - s.a : s.b - v.b) < BEYOND - WHOLE[0] / 2;
   });
 }
-/* A line that runs along the edge of the land for long, with a part of its width over it, leaves the land where that begins: here the first place
-   on this stretch of it that has more than `LONG` like that before it, or null. From there on all of it is gone */
+/* A line that runs along the edge of the land for more than `LONG`, with a part of its width over it, leaves the land where that begins: the last
+   place before it, or null where this stretch of it has none. From there on all of it is gone. It is looked at a unit at a time, as this is in the
+   first frame of a town that rises */
 const LONG = 6;
 function edged(W, on, r, s, half) {
-  let from = null;
-  for (let d = s.a + WHOLE[0]; d < s.b - WHOLE[0]; d += 0.1) {
-    if (whole(W, on, r, d, half)) from = null;
-    else if (d - (from ??= d) > LONG) return from;
+  const over = (d) => !whole(W, on, r, d, half, [-1, 1]);
+  let n = 0;
+  for (let d = s.a + WHOLE[0]; d < s.b - WHOLE[0]; d++) {
+    n = over(d) ? n + 1 : 0;
+    if (n <= LONG) continue;
+    d -= LONG;
+    while (over(d)) d -= 0.1;
+    return d;
   }
   return null;
 }
@@ -66,9 +71,8 @@ function endsOf(W, on, wanted, alone) {
       for (const way of [-1, 1]) {
         const next = r.runs[i + way];
         if (!next || !wanted(s, next, r.runs[i + way * 2])) continue;
-        const along = alone && way > 0 ? HALF.map((half) => edged(W, on, r, s, half)) : [];
-        const rest = along.length > 0 && !along.includes(null);
-        const at = rest ? along : HALF.map((half) => last(W, on, r, way > 0 ? s.b : s.a, way, half, next.t && !alone ? 40 : 64));
+        const rest = alone && way > 0 && edged(W, on, r, s, HALF[0]) !== null;
+        const at = HALF.map((half) => (rest && edged(W, on, r, s, half)) || last(W, on, r, way > 0 ? s.b : s.a, way, half, next.t && !alone ? 40 : 64));
         list.push({ r, way, at, rest, p: W.where(r, at[0]) });
       }
     }
