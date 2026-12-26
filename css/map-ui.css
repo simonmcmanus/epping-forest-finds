@@ -593,6 +593,17 @@ a.nearest-item {
   cursor: pointer;
 }
 
+/* The north button is the same round control, stacked with the pointer button. */
+.north-button {
+  bottom: calc(24px + 44px + var(--space-2) + var(--safe-bottom));
+}
+
+.north-arrow {
+  display: block;
+  font-size: 22px;
+  line-height: 1;
+}
+
 .recentre-map-icon {
   width: 22px;
   height: 22px;
@@ -816,6 +827,11 @@ a.nearest-item {
     right: 14px;
     bottom: auto;
     left: auto;
+  }
+
+  .north-button {
+    top: calc(14px + var(--safe-top) + 44px + var(--space-2));
+    bottom: auto;
   }
 }
 

@@ -7,6 +7,7 @@ const els = {
   overlayCanvas: document.getElementById("overlayCanvas"),
   mapStage: document.querySelector(".map-stage"),
   recentreMapButton: document.getElementById("recentreMapButton"),
+  northButton: document.getElementById("northButton"),
   aheadHint: document.getElementById("aheadHint"),
   aheadHintStatus: document.getElementById("aheadHintStatus"),
   walkBackButton: document.getElementById("walkBackButton"),

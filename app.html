@@ -113,6 +113,9 @@
         <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
 
+      <!-- Shown while the map is not north-up (js/nav.js syncNorthButton): its arrow points north. -->
+      <button type="button" id="northButton" class="recentre-map-button north-button" aria-label="Face north" title="Face north" hidden><span class="north-arrow" aria-hidden="true">&uarr;</span></button>
+
       <!-- With a live compass on Nearby: something close is behind or beside the reader, who sees only what is ahead
            (js/ahead-hint.js). Opens that place, as its row in the list does. -->
       <button type="button" id="aheadHint" class="ahead-hint">

@@ -3663,6 +3663,9 @@ function startFreePanPinch(kind, point, distance) {
     kind,
     waiting,
     baseDistance: distance,
+    baseAngle: kind === "pointers" ? pinchAngle() : null,
+    twistSlop: null,
+    baseHeading: null,
     span: kind === "pointers" ? distance : GESTURE_PINCH_SPAN_PX,
     from: point,
     // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
@@ -3718,15 +3721,21 @@ function spendPinchSlop(pinch, ratio, point) {
   else pinch.from = { x: pinch.from.x + (dx / carried) * reach, y: pinch.from.y + (dy / carried) * reach };
 }
 
-function applyFreePanPinch(ratio, point) {
+function applyFreePanPinch(ratio, point, twisted = 0) {
   const pinch = state.freePanPinch;
   if (!pinch || !(ratio > 0) || !Number.isFinite(ratio)) return;
+  const turn = pinchTurn(pinch, twisted);
   if (pinch.waiting) {
-    if (!freePanPinchMoved(pinch, ratio, point)) return;
+    if (!turn && !freePanPinchMoved(pinch, ratio, point)) return;
     spendPinchSlop(pinch, ratio, point);
     takeCameraForPinch();
   }
   const scale = clamp(pinch.baseScale * (ratio / (pinch.ratioBase || 1)), freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
+  if (turn) {
+    stopNorthEase();
+    if (pinch.baseHeading == null) pinch.baseHeading = mapHeadingNow();
+    setUserHeading(pinch.baseHeading - turn);
+  }
   const to = viewportTranslationFor(pinch.world, { x: point.x + pinch.offset.x, y: point.y + pinch.offset.y }, scale);
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
@@ -3746,7 +3755,8 @@ function updateFreePanPinch() {
   const distance = currentPinchDistance();
   const mid = currentPinchMidpoint();
   if (!pinch || pinch.kind !== "pointers" || distance == null || !mid || !pinch.baseDistance) return;
-  applyFreePanPinch(distance / pinch.baseDistance, mid);
+  const twisted = pinch.baseAngle == null ? 0 : shortestCompassDelta(pinch.baseAngle, pinchAngle());
+  applyFreePanPinch(distance / pinch.baseDistance, mid, twisted);
 }
 
 // The pinch is the first two fingers down. When one of them lifts with a third still on the map, it is measured afresh
@@ -3759,6 +3769,9 @@ function rebaseFreePanPinch() {
   pinch.baseDistance = distance;
   pinch.span = distance;
   pinch.from = mid;
+  pinch.baseAngle = pinchAngle();
+  pinch.twistSlop = null;
+  pinch.baseHeading = null;
   if (pinch.waiting) return;
   // A pinch already zooming carries on from the view it has reached, about the new pair's middle.
   const focus = freePanZoomFocus(mid);
@@ -4040,7 +4053,6 @@ function beginFreePan() {
     state.headingUpEntryAnim = null;
     setRecentreMapButtonLabel(recentreShowsRoute());
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
-    if (followsWalkerHeadingUp()) _walkOnNudge = newWalkOnNudge();
     _freePanFadedRing = !selectedCompassTarget();
     if (_freePanFadedRing) fadeWalkingRingTo(0);
   }
@@ -4210,7 +4222,6 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   const heldHeading = state.freePanHeading;
   const heldPivot = state.freePanPivot;
   state.freePan = false;
-  cancelWalkOnRecentre();
   state.freePanPivot = null;
   state.freePanPivotRelease = heldPivot && !prefersReducedMotion() && durationMs > 0
     ? { from: heldPivot, startedAt: performance.now(), durationMs }
@@ -4250,6 +4261,12 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
 // Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
 function reconcileFreePan() {
   syncWalkBackButton();
+  // A screen opened over a hand-turned map frames itself north-up; compass heading stays off.
+  if (state.userHeading != null && state.userHeadingScreen !== freePanScreenKey()) {
+    stopNorthEase();
+    setUserHeading(0);
+  }
+  if (state.userHeading != null && !state.freePan && els.recentreMapButton && freePanEligible()) els.recentreMapButton.hidden = false;
   if (state.freePan) setRecentreMapButtonLabel(recentreShowsRoute());
   // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
   // changes, and would go on writing the viewport against the new screen's refit.
@@ -4270,8 +4287,16 @@ function reconcileFreePan() {
 
 function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
-  if (!state.freePan || state.dragging || state.activePointers.size) return;
-  endFreePan({ fade: true });
+  if (state.dragging || state.activePointers.size) return;
+  const turned = state.userHeading;
+  if (!state.freePan && turned == null) return;
+  stopNorthEase();
+  state.userHeading = null;
+  if (state.freePan) {
+    if (turned != null) state.freePanHeading = turned;
+    endFreePan({ fade: true });
+  } else hideRecentreMapButton();
+  if (turned != null) leaveUserHeading(turned);
   if (navigationAnchorActive()) {
     if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
   }
@@ -4281,71 +4306,6 @@ function recentreMap() {
     force: true,
     durationMs: ANCHORED_DRAG_RETURN_MS,
     deliberate: true,
-  });
-}
-
-// -- Going back to the walker by itself ------------------------------------------------------------
-//
-// A nudge while the map follows the walker heading-up stops the following, and the You dot walks off the map. Once
-// they have left the screen alone (WALK_ON_QUIET_MS) and walked on (walkedOnSinceNudge, js/map-gestures.js), the map
-// recentres as if they had tapped Recentre. It is judged only as a GPS fix arrives: there is no timer to leave running,
-// and nobody standing still is pulled away. Held from the nudge until the pan ends or it is cancelled, never re-armed
-// within the same pan.
-let _walkOnNudge = null;
-let _touchesDown = 0;
-
-// The map is following the walker, heading-up, on a screen whose Recentre returns to them: their own real position
-// near the forest, not the High Beach stand-in or a spot they are browsing.
-function followsWalkerHeadingUp() {
-  return Boolean(mapGesturePolicyNow().resumes && nearbyHeadingUpActive()
-    && hasRealLocation() && !isFarFromForest() && !state.nearbyAnchor);
-}
-
-// Measured from the drawn position, which GPS wander is already smoothed out of.
-function newWalkOnNudge() {
-  const { latitude, longitude, accuracy } = state.userLocation;
-  return { at: performance.now(), latitude, longitude, accuracy, fixes: 0 };
-}
-
-function cancelWalkOnRecentre() {
-  _walkOnNudge = null;
-}
-
-// Any touch, wheel or key, on the map or the sheet: the reader is using the screen, so the wait and the walk start again.
-function restartWalkOnWait(event) {
-  if (event.touches) {
-    _touchesDown = event.touches.length;
-    // A row rebuilt under the finger leaves the page, and the end of the touch then reaches that row alone: hear it there.
-    const heard = event.type === "touchstart" ? "addEventListener" : event.targetTouches.length ? null : "removeEventListener";
-    if (heard) for (const type of ["touchend", "touchcancel"]) event.target[heard](type, restartWalkOnWait);
-  }
-  if (!_walkOnNudge || (event.type === "pointermove" && !event.buttons)) return;
-  _walkOnNudge = state.userLocation ? newWalkOnNudge() : null;
-}
-
-// Called with each fix the location watch delivers, after the fix has moved the You dot.
-function recentreIfWalkedOn({ latitude, longitude, accuracy }) {
-  const nudge = _walkOnNudge;
-  if (!nudge) return;
-  if (!followsWalkerHeadingUp() || !freePanEligible() || state.freePanScreen !== freePanScreenKey()) {
-    cancelWalkOnRecentre();
-    return;
-  }
-  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
-  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
-  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS) return;
-  // A finger resting on the map or the sheet has moved nothing lately but is still a touch.
-  if (_touchesDown || state.inspectorDragging) return;
-  recentreMap();
-}
-
-function setupWalkOnRecentre() {
-  const types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "touchcancel", "wheel", "gesturechange", "keydown"];
-  for (const type of types) document.addEventListener(type, restartWalkOnWait, { capture: true, passive: true });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "hidden") return;
-    cancelWalkOnRecentre();
-    _touchesDown = 0; // a finger lifted while the page is away is never heard
   });
 }
 
@@ -4364,18 +4324,114 @@ function communityTakesGestures() {
   return Boolean(communityScreenOpen() && mapTakesGesturesAsFreePan());
 }
 
-// Whether a two-finger pinch or Safari gesture zooms the camera (the free-pan path) instead of resizing the
-// radius. Community always does: far from the forest (or with a cluster open) it zooms in place with no free pan.
-// A free pan the screen has just lost eligibility for is ended first, so the zoom never starts under a pan that
-// reconcileFreePan would end next frame.
-function mapGestureZoomsCamera() {
-  const policy = mapGesturePolicyNow();
-  // Community far from the forest zooms in place (no free pan): a free pan the screen has just lost eligibility for is ended first.
-  if (policy.screen === "community" && state.freePan && !freePanEligible()) endFreePan();
-  // Every other row of the table zooms the map whatever the fix: a town, a walk, a selected place, a survey.
-  if (policy.zoom === "camera") return true;
-  // Nearby and the screens that keep its ring: the radius, unless the map is panned away (the pan is what the pinch zooms).
-  return Boolean(state.freePan && freePanEligible());
+// Community far from the forest zooms in place (no free pan): a free pan the screen has just lost eligibility for is
+// ended first, so the zoom never starts under a pan that reconcileFreePan would end next frame.
+function endIneligibleFreePan() {
+  if (state.freePan && !freePanEligible()) endFreePan();
+}
+
+// -- Rotating the map by hand ---------------------------------------------------------------------------------
+//
+// state.userHeading is the bearing at the top of the screen once the reader has chosen it (a two-finger twist, a
+// ctrl or right drag, or the north button). While set, the compass does not turn the map; the pointer button
+// (recentreMap) clears it. It survives screen changes as north-up (a new screen frames itself north-up).
+let _northEase = null;
+
+function mapHeadingNow() {
+  return normalizeDegrees(-navigationMapRotationDegrees());
+}
+
+function stopNorthEase() {
+  if (_northEase != null) cancelAnimationFrame(_northEase);
+  _northEase = null;
+}
+
+// The point a hand-turned map rotates about when there is no position to rotate about.
+function mapRotationPivot() {
+  return cameraOriginPoint() || state.userHeadingPivot;
+}
+
+function setUserHeading(degrees) {
+  if (state.userHeading == null) {
+    state.userHeadingPivot = screenToWorld(state.canvasLogicalWidth / 2, state.canvasLogicalHeight / 2);
+    if (state.compassCalibrationPromptVisible && els.compassCalibrationBanner) {
+      state.compassCalibrationPromptVisible = false;
+      els.compassCalibrationBanner.hidden = true;
+    }
+  }
+  state.userHeading = normalizeDegrees(degrees);
+  state.userHeadingScreen = freePanScreenKey();
+  state.renderedNavigationHeading = state.userHeading;
+  state.headingUpEntryAnim = null;
+  clearHeadingUpCanvasTransform();
+  requestDraw();
+}
+
+// Turns to `degrees` keeping the ground under the canvas point `at` where it is.
+function turnMapAbout(degrees, at) {
+  const { world } = freePanZoomFocus(at);
+  const drawnAt = worldToScreen(world);
+  setUserHeading(degrees);
+  Object.assign(state.viewport, viewportTranslationFor(world, drawnAt, state.viewport.scale));
+}
+
+// The north button: eases to north-up where the map is, and leaves compass heading off.
+function faceNorth() {
+  stopNorthEase();
+  const from = mapHeadingNow();
+  const delta = shortestCompassDelta(from, 0);
+  const duration = prefersReducedMotion() ? 0 : ANCHORED_DRAG_RETURN_MS;
+  const startedAt = performance.now();
+  const step = () => {
+    const progress = duration ? Math.min(1, (performance.now() - startedAt) / duration) : 1;
+    const heading = from + delta * headingUpEntryEase(progress);
+    // A panned map turns about the middle of the view; a following one about the reader, who stays put.
+    if (state.freePan) turnMapAbout(heading, { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 });
+    else setUserHeading(heading);
+    _northEase = progress < 1 ? requestAnimationFrame(step) : null;
+  };
+  step();
+  if (!state.freePan && state.userLocation && els.recentreMapButton) els.recentreMapButton.hidden = false;
+}
+
+// The north button shows whenever the map is not north-up, its arrow pointing north.
+function syncNorthButton() {
+  const button = els.northButton;
+  if (!button) return;
+  const rotation = headingUpActive() && state.headingUpEntryAnim == null
+    ? currentNavigationMapRotationDegrees() : navigationMapRotationDegrees();
+  const off = Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5;
+  if (button.hidden === off) button.hidden = !off;
+  if (off) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
+}
+
+// The hand-chosen heading has been dropped: turn from it to the compass, or to north with none. (endFreePan already
+// does the compass turn for a panned map.)
+function leaveUserHeading(from) {
+  if (headingUpActive()) {
+    if (state.headingUpEntryAnim == null && !prefersReducedMotion()) {
+      state.renderedNavigationHeading = from;
+      beginHeadingUpEntry(from, normalizeDegrees(state.compassHeading));
+    }
+  } else if (!prefersReducedMotion() && Math.abs(shortestCompassDelta(from, 0)) > 0.5) {
+    beginHeadingUpExit(from, false);
+  } else state.renderedNavigationHeading = null;
+  requestDraw();
+}
+
+function pinchAngle() {
+  const [a, b] = Array.from(state.activePointers.values());
+  return b ? Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI : null;
+}
+
+// How far (clockwise degrees) the fingers have turned the map this pinch: 0 until past the slop.
+function pinchTurn(pinch, twisted) {
+  if (!Number.isFinite(twisted)) return 0;
+  if (pinch.twistSlop == null) {
+    if (Math.abs(twisted) <= MAP_TWIST_SLOP_DEG) return 0;
+    pinch.twistSlop = Math.sign(twisted) * MAP_TWIST_SLOP_DEG;
+  }
+  return twisted - pinch.twistSlop;
 }
 
 // The crosshair comes from the shared icon registry (communityIcon, js/community.js); app.html holds no SVG.
@@ -4388,6 +4444,7 @@ function renderRecentreMapIcon() {
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
+  if (els.northButton) els.northButton.addEventListener("click", faceNorth);
   setupAheadHint();
   if (els.walkBackButton) {
     els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
@@ -4398,7 +4455,36 @@ function setupMapCanvasHandlers() {
   document.addEventListener("pointerdown", (event) => {
     if (event.isPrimary) endStaleMapPointers(event.pointerType);
   }, { capture: true });
+  // Desktop: ctrl-drag or right-drag turns the map, sideways movement setting the heading.
+  let turnDrag = null;
+  const startsTurnDrag = (event) => event.pointerType === "mouse" && (event.button === 2 || (event.button === 0 && event.ctrlKey));
+  els.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  els.canvas.addEventListener("pointermove", (event) => {
+    if (!turnDrag || event.pointerId !== turnDrag.id) return;
+    const dx = event.clientX - turnDrag.x;
+    if (!turnDrag.turning) {
+      if (Math.abs(dx) <= TOUCH_TAP_SLOP_PX) return;
+      turnDrag.turning = true;
+      stopNorthEase();
+      stopViewportAnimation();
+      cancelZoomChase();
+      if (freePanEligible() && !townMapShowing()) beginFreePan();
+      markMapMovedAway();
+    }
+    const rect = panVisibleRect();
+    turnMapAbout(turnDrag.heading - dx * 0.5, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) els.canvas.addEventListener(type, (event) => {
+    if (!turnDrag || event.pointerId !== turnDrag.id) return;
+    turnDrag = null;
+    if (state.freePan) schedulePanSettle();
+  });
   els.canvas.addEventListener("pointerdown", (event) => {
+    if (startsTurnDrag(event)) {
+      turnDrag = { id: event.pointerId, x: event.clientX, heading: mapHeadingNow(), turning: false };
+      capturePointerSafely(els.canvas, event.pointerId);
+      return;
+    }
     if (tapDebug) tapDebug.press(event);
     // A map that has stopped painting after a dropped frame starts again under this finger.
     checkForWedgedAnimationFrames();
@@ -4420,7 +4506,7 @@ function setupMapCanvasHandlers() {
 
     if (state.activePointers.size >= 2) {
       // A second (or third+) touch point arrived -- stop any single-finger drag in progress
-      // and, if the Nearby overview is active, start treating the gesture as a radius pinch.
+      // and start a pinch.
       // Either way the gesture is now multi-touch and must never end up firing handleMapClick
       // (see the pointerup handler): that holds even where the radius pinch itself is ignored
       // -- a two-finger gesture over a selected location used to release as a tap on the map
@@ -4430,23 +4516,11 @@ function setupMapCanvasHandlers() {
       state.anchoredDragHold = false;
       state.pinchHandover = null;
       els.canvas.classList.remove("dragging");
-      // Filters/Settings/Report keep drawing the same walking-radius circle behind them, so the
-      // pinch that resizes it works there too -- refreshNearbyRadiusView already knows not to
-      // blow those screens' own content away when it re-derives the view.
-      if (mapGestureZoomsCamera()) {
-        // A panned map (or a selected place, or Community): the pinch zooms the map about the fingers, and free
-        // pan carries on.
-        if (state.activePointers.size === 2) {
-          startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
-        }
-        return;
+      endIneligibleFreePan();
+      // The pinch zooms (and a twist turns) the map about the fingers.
+      if (state.activePointers.size === 2) {
+        startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
       }
-      if (state.activePointers.size === 2 && (state.userLocation || state.dataLoaded)
-        && (isOverviewScreenActive() || secondaryScreenActive())) {
-        startNearbyRadiusPinch();
-      }
-      // Resizing the radius is a deliberate move: the pinch (already hiding the pins) takes over.
-      endFreePan();
       return;
     }
 
@@ -4629,6 +4703,7 @@ function setupMapCanvasHandlers() {
   }
 
   els.canvas.addEventListener("pointerup", (event) => {
+    if (!state.activePointers.has(event.pointerId)) return;
     // A multi-touch gesture ending (either finger lifting first, one at a time) must never
     // register as a tap -- state.moved only tracks single-finger drag distance, so it stays
     // false throughout one and would otherwise fire handleMapClick once the last finger lifts.
@@ -4696,7 +4771,8 @@ function setupMapCanvasHandlers() {
   // from zooming the page itself; here they resize the ring instead, on the same screens the
   // wheel does. Safari alone fires them, so on every other browser these never run.
   els.canvas.addEventListener("gesturestart", (event) => {
-    if (!state.anchoredDragHold && mapGestureZoomsCamera()) {
+    if (!state.anchoredDragHold) {
+      endIneligibleFreePan();
       event.preventDefault();
       startFreePanPinch("gesture", canvasPoint(event), 1);
       // iOS fires these for the same two fingers that already started a "pointers" pinch: that pinch keeps
@@ -4709,18 +4785,14 @@ function setupMapCanvasHandlers() {
         live.gestureBaseScale = state.viewport.scale;
         live.gestureRatioBase = 1;
       }
-      return;
     }
-    if (!zoomInputResizesNearbyRadius()) return;
-    event.preventDefault();
-    startNearbyRadiusGesture();
   }, { passive: false });
 
   els.canvas.addEventListener("gesturechange", (event) => {
     if (state.freePanPinch && state.freePanPinch.kind === "gesture") {
       event.preventDefault();
       const scale = Number(event.scale);
-      if (Number.isFinite(scale) && scale > 0) applyFreePanPinch(scale, canvasPoint(event));
+      if (Number.isFinite(scale) && scale > 0) applyFreePanPinch(scale, canvasPoint(event), Number(event.rotation));
       armFreePanGestureWatchdog();
       return;
     }
@@ -4737,7 +4809,7 @@ function setupMapCanvasHandlers() {
       endFreePanPinch();
       // Two fingers are still down (they pressed during the gesture, or it began before them): the pointers take
       // the pinch over, so the zoom does not wait for them to lift and press again.
-      if (state.activePointers.size === 2 && mapGestureZoomsCamera()) {
+      if (state.activePointers.size === 2) {
         startFreePanPinch("pointers", currentPinchMidpoint(), currentPinchDistance());
       }
       return;
@@ -4761,7 +4833,6 @@ function setupMapCanvasHandlers() {
   window.addEventListener("blur", () => endAllZoomGestures({ dropPointers: true }));
   window.addEventListener("pagehide", () => endAllZoomGestures({ dropPointers: true }));
 
-  setupWalkOnRecentre();
   setupMapHoverHandlers();
   if (typeof setupTownHoverRows === "function") setupTownHoverRows();
 }

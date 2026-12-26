@@ -7749,7 +7749,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
     ? toRadians(ease.heading - drawn - 90)
     : isHeadingUp
       ? toRadians(-90)
-      : toRadians(normalizeDegrees(state.compassHeading) - 90);
+      : toRadians(normalizeDegrees(state.compassHeading + navigationMapRotationDegrees()) - 90);
   // Remembered for the fade when the heading is lost: the bearing the cone points along and how strongly.
   state.radarConeHeading = ease ? ease.heading
     : isHeadingUp && Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading

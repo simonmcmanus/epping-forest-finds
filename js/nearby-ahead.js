@@ -206,7 +206,7 @@ function aheadViewWanted() {
   return Boolean(
     state.dataLoaded
     && state.aheadHeldUp
-    && hasRealLocation() && !visitorOffMap() && !isFarFromForest()
+    && state.userHeading == null && hasRealLocation() && !visitorOffMap() && !isFarFromForest()
     && (nearbyHeadingUpActive() || aheadGraceActive())
     && !state.selected && !state.nearbyAnchor && !state.clusterExpanded && !state.clusterZoomed
     && !secondaryScreenActive() && !walkingRadiusOff()

@@ -407,6 +407,10 @@ const state = {
   // once the map has settled.
   freePan: false,
   freePanHeading: null,
+  // The bearing at the top of the map once the reader has turned it by hand or faced north; null while automatic.
+  userHeading: null,
+  userHeadingScreen: null,
+  userHeadingPivot: null,
   freePanScreen: null,
   // The perspective pivot's screen point ({x, y}, canvas px) held while a free-panned map is tilted, and the
   // ease back to the camera origin once free pan ends (js/tilt.js, tiltPivotScreenPoint).
@@ -3502,7 +3506,7 @@ function extentFillScale(rect) {
 // rotation turns the map about the camera, so a translation is no longer a plain shift of the ground: that view is
 // anchored to the walker and is left to its own reach.
 function clampViewportToPanBounds() {
-  if (state.userLocation && navigationMapRotationDegrees()) return;
+  if (navigationMapRotationDegrees() && mapRotationPivot()) return;
   const g = panLimitGeometry();
   if (!g) return;
   // The visible map changed since the gesture began (the sheet was raised or lowered): the view is judged against
@@ -3530,8 +3534,8 @@ function viewportTranslationFor(world, drawnPoint, scale) {
   // The viewport moves the flat map, which the tilt then projects, so the ground is pinned at the flat position
   // that the tilt draws at the requested point (the point itself when 3D is off).
   const screenPoint = tiltUnprojectCanvasPoint(drawnPoint.x, drawnPoint.y);
-  const rotation = state.freePan && state.userLocation ? navigationMapRotationDegrees() : 0;
-  const origin = rotation ? cameraOriginPoint() : null;
+  const rotation = state.freePan || state.userHeading != null ? navigationMapRotationDegrees() : 0;
+  const origin = rotation ? mapRotationPivot() : null;
   if (!rotation || !origin) {
     return { tx: screenPoint.x - world.x * scale, ty: screenPoint.y - world.y * scale };
   }
@@ -7606,7 +7610,7 @@ function resetCompassCalibration() {
 }
 
 function showCompassCalibrationPrompt() {
-  if (state.compassCalibrationPromptDismissed) return;
+  if (state.compassCalibrationPromptDismissed || state.userHeading != null) return;
   if (state.compassCalibrationPromptVisible) return;
   if (!els.compassCalibrationBanner) return;
   state.compassCalibrationPromptVisible = true;
@@ -7977,7 +7981,6 @@ function ensureLocationWatch() {
         updateCompassOverlay();
         requestDraw();
       }
-      recentreIfWalkedOn(position.coords);
     },
     (error) => {
       if (error && error.code === 1) {
@@ -8224,7 +8227,8 @@ const HEADING_UP_ANCHOR_ACROSS = { value: "headingUpAcrossFractionSmoothed", tar
 // offered there (canGuideToPlaces) and the map does not turn with the compass.
 function selectedNavigationHeadingUpActive() {
   return Boolean(
-    state.userLocation
+    state.userHeading == null
+    && state.userLocation
     && !visitorOffMap()
     && selectedCompassTarget()
     && Number.isFinite(state.compassHeading)
@@ -8239,7 +8243,8 @@ function navigationOriginPoint() {
 
 function nearbyHeadingUpActive() {
   return Boolean(
-    state.userLocation
+    state.userHeading == null
+    && state.userLocation
     && !cameraHeldOffReader()
     && !selectedCompassTarget()
     && !radiusOffSurvey()
@@ -8693,6 +8698,7 @@ function selectedNavigationTargetBearingOffsetRadians() {
 }
 
 function navigationMapRotationDegrees() {
+  if (state.userHeading != null) return -state.userHeading;
   // Easing back to north-up after the heading was lost: the map is still drawn at the heading it had.
   if (headingUpEasingOut()) return -normalizeDegrees(state.renderedNavigationHeading);
   if (!headingUpActive()) return 0;
@@ -8703,6 +8709,7 @@ function navigationMapRotationDegrees() {
 }
 
 function currentNavigationMapRotationDegrees() {
+  if (state.userHeading != null) return -state.userHeading;
   // Easing back to north-up after the heading was lost: the rotation is the drawn one, not the (gone) live one.
   if (headingUpEasingOut() && !state.freePan) return navigationMapRotationDegrees();
   if (!headingUpActive()) return 0;
@@ -10540,7 +10547,7 @@ function advanceSelectedBasis() {
 
 // The map is drawn heading-up: the live heading is trusted, or the map is still easing back from it.
 function headingUpRendered() {
-  return headingUpActive() || headingUpEasingOut();
+  return headingUpActive() || headingUpEasingOut() || Boolean(state.userHeading != null && state.userLocation);
 }
 
 // Drops the trusted compass heading. When the map is on screen at a heading it eases back to north-up over the
@@ -10557,7 +10564,6 @@ function dropCompassHeading() {
     && Number.isFinite(state.compassHeading);
   const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
   beginAheadGrace();
-  cancelWalkOnRecentre();
   state.compassHeading = null;
   state.compassHeadingTarget = null;
   state.nearbyListHeading = null;
@@ -10685,7 +10691,11 @@ function prepareCanvasForDraw() {
   advanceHeadingUpScaleEase();
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
-  if (headingUpActive()) {
+  if (state.userHeading != null) {
+    state.renderedNavigationHeading = state.userHeading;
+    state.headingUpEntryAnim = null;
+    state.headingUpEntryFitPending = false;
+  } else if (headingUpActive()) {
     if (headingUpEasingOut()) {
       // The heading came back while the map was easing to north: carry on from the heading it is drawn at to
       // the new live one (a fresh entry ease from there), so nothing steps.
@@ -10781,6 +10791,7 @@ function prepareCanvasForDraw() {
 }
 
 function updateHeadingUpCanvasRotationTransform() {
+  syncNorthButton();
   if (state.headingUpEntryAnim != null) return false; // entry animation loop interpolates renderedNavigationHeading each frame
   if (!headingUpActive()) {
     clearHeadingUpCanvasTransform();
@@ -12402,13 +12413,14 @@ function flatProjectionFrame() {
     && cached.selected === state.selected
     && cached.compassHeading === state.compassHeading
     && cached.renderedHeading === state.renderedNavigationHeading
+    && cached.userHeading === state.userHeading
     && cached.nearbyAnchor === state.nearbyAnchor
     && cached.slide === state.nearbyOriginTransition
     && cached.cameraSlide === state.cameraOriginTransition) {
     return cached;
   }
   const rotation = navigationMapRotationDegrees();
-  const rotating = Boolean(rotation) && Boolean(state.userLocation);
+  const rotating = Boolean(rotation) && Boolean(mapRotationPivot());
   const radians = rotating ? toRadians(rotation) : 0;
   _flatProjectionFrame = {
     epoch: _flatProjectionEpoch,
@@ -12417,11 +12429,12 @@ function flatProjectionFrame() {
     selected: state.selected,
     compassHeading: state.compassHeading,
     renderedHeading: state.renderedNavigationHeading,
+    userHeading: state.userHeading,
     nearbyAnchor: state.nearbyAnchor,
     slide: state.nearbyOriginTransition,
     cameraSlide: state.cameraOriginTransition,
     rotating,
-    pivot: rotating ? rawWorldToScreen(cameraOriginPoint()) : null,
+    pivot: rotating ? rawWorldToScreen(mapRotationPivot()) : null,
     cos: Math.cos(radians),
     sin: Math.sin(radians),
   };
@@ -12441,8 +12454,8 @@ function worldToScreenForOverlay(point) {
   if (state.headingUpEntryAnim != null) return worldToScreen(point);
   const raw = rawWorldToScreen(point);
   const rotation = currentNavigationMapRotationDegrees();
-  if (!rotation || !state.userLocation) return raw;
-  return rotateScreenPoint(raw, rawWorldToScreen(cameraOriginPoint()), rotation);
+  if (!rotation || !mapRotationPivot()) return raw;
+  return rotateScreenPoint(raw, rawWorldToScreen(mapRotationPivot()), rotation);
 }
 
 // Projects an overlay canvas position through the active tilt perspective so pins
@@ -12526,8 +12539,8 @@ function screenToWorld(x, y) {
 
   // Handle rotation (heading-up mode)
   const rotation = navigationMapRotationDegrees();
-  if (!rotation || !state.userLocation) return rawScreenToWorld(screenX, screenY);
-  const unrotated = rotateScreenPoint({ x: screenX, y: screenY }, rawWorldToScreen(cameraOriginPoint()), -rotation);
+  if (!rotation || !mapRotationPivot()) return rawScreenToWorld(screenX, screenY);
+  const unrotated = rotateScreenPoint({ x: screenX, y: screenY }, rawWorldToScreen(mapRotationPivot()), -rotation);
   return rawScreenToWorld(unrotated.x, unrotated.y);
 }
 
@@ -12558,6 +12571,7 @@ function requestDraw() {
 }
 
 function postDraw() {
+  syncNorthButton();
   if (headingUpActive()) updateHeadingUpCanvasRotationTransform();
 }
 
