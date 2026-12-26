@@ -1334,6 +1334,8 @@
        browser's own stop, they have the cards again */
     clearTimeout(going);
     const go = () => {
+      /* on a slow device it began late, and what stays on the screen until the next page is there is to be all of it */
+      alone?.getAnimations().forEach((rise) => rise.finish());
       tellPicture(href);
       location.assign(href);
       going = setTimeout(stay, STAY_MS);
