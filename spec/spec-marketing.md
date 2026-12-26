@@ -333,10 +333,10 @@ not by scrolling, and it plays again when the reader comes back:
 | Train | Rides from Leytonstone to Woodford in 8 seconds, naming the next stop, and stands there |
 | Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and the card's line about it lights up |
-| Veteran trees | The camera goes along the walk “Veteran pollard trees” for 9 seconds, low and at one pace, on its way to the tagged tree. Until the forest has the walks it goes over the woods between High Beach and Loughton Camp |
+| Veteran trees | The camera goes along the walk “Veteran pollard trees” for 9 seconds, low and evenly, on its way to the tagged tree. On a phone it sets out slowly, with the walk's name and that of its first stop whole between the buttons and the card, and they fade out before they come to the buttons or an edge. Until the forest has the walks it goes over the woods between High Beach and Loughton Camp |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
 | Longhorns | The camera goes slowly round the herd for 8 seconds |
-| Walks | The three walks on the tiles, one after another, each until the map has told it and 2.5 seconds more. Only the walk that is on is drawn |
+| Walks | The three walks on the tiles, one after another, each until the map has told it and 2.5 seconds more. The line waits at each stop that the card shows a line about until 3.6 seconds after it came there, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
 
 **The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
 the reader has set off, by scrolling, a key, the cue or “Play”, each stop plays and

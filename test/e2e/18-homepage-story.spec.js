@@ -22,7 +22,7 @@ const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { nam
 // A forest that records what it is asked (`lit`: which kinds, and how many places their signs count), and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, looks: 0, lit: [], names: [], pointed: null, walked: 0, strolled: [], streets: [], resized: 0, destroyed: false, look: null });
+  const log = (window.__forest = { host, looks: 0, lit: [], names: [], pointed: null, walked: 0, strolled: [], reads: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async (how) => { Object.assign(log, { how, first: log.look }); host.stage.append(document.createElement("canvas")); return true; },
@@ -35,7 +35,7 @@ window.HomeForest3d = { create: async (host) => {
     },
     light: (key, points) => log.lit.push([key, points.reduce((all, [, , n]) => all + n, 0)]),
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
-    stroll: (i) => log.strolled.push(i),
+    stroll: (i, how) => { log.strolled.push(i); log.reads.push(!!how?.reads); return log.secs; },
     tag: () => null, streets: (slugs) => log.streets.push(...slugs), point: (slug) => { log.pointed = slug; },
     resize: () => log.resized++,
     destroy: () => { log.destroyed = true; },
@@ -1088,6 +1088,25 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
   });
 
+  test("a walk's turn is as long as the map takes for it, with its line waiting where there is something to read about a stop", async ({ page }) => {
+    await page.setViewportSize(TALL);
+    await withMotion(page);
+    await page.evaluate(() => { window.__forest.secs = 25; });
+    await scrollToStop(page, "walks");
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    await pause(page);
+    const gone = () => page.locator(".pilot").evaluate((el) => Number(el.style.getPropertyValue("--gone")));
+    await page.clock.runFor(12000);
+    expect(await gone()).toBeGreaterThan(0.3);
+    expect(await gone(), "half of the time has gone by").toBeLessThan(0.6);
+    await page.clock.runFor(10000);
+    await expect(walkTile(page, 0), "it is not taken from a reader who still reads").toHaveAttribute("aria-pressed", "true");
+    await page.evaluate(() => window.__forest.host.onStop(0, null, [0, 1]));
+    await page.clock.runFor(4000);
+    await expect(walkTile(page, 1)).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => window.__forest.strolled.map((n, i) => [n, window.__forest.reads[i]]).filter(([n]) => n >= 0))).toEqual([[0, true], [1, true]]);
+  });
+
   test("the walks card is Go for a walk until the first walk is on, and then has that walk's name and length for its title, with one heading and nothing said to a screen reader", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
     await withForest(page);
@@ -1514,6 +1533,7 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(4000);
     expect(await lookedAt(page)).toMatchObject({ walk: SAVE, train: ["main", "Loughton"] });
     expect(await drawnWalk(page)).toBe(SAVE);
+    expect(await page.evaluate(() => window.__forest.reads.at(-1)), "there is nothing to read of its stops here, so its line does not wait").toBe(false);
     await page.evaluate((n) => window.__forest.host.onStop(n, null, [0, 1, 2]), SAVE);
     await page.clock.runFor(1500);
     expect(await stageOn(page), "there is time to look at all of it").toBe("loughton");

@@ -396,6 +396,44 @@ test("the pin that the line has come to is clearly larger than the others for as
   }
 });
 
+test("at the walks card the line waits at each stop that has something to tell until that can be read, with a calm pulse on its pin, and the page knows how long the walk takes", async (t) => {
+  const { list, told, take, strolls, stroll, after, drawn, go } = await strolling(t, SCREENS[0], true);
+  /* what the page has to tell of each stop */
+  const tells = new Map(JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8")).flatMap((walk) => (walk.stops || []).map((stop) => [stop[2], stop[3]?.tells])));
+  for (const { stops = [] } of list) for (const stop of stops) if (tells.get(stop[2])) stop[3] = { ...stop[3], tells: tells.get(stop[2]) };
+  take();
+  const played = (i, how) => {
+    stroll(-1);
+    after(0.5);
+    told.length = 0;
+    go(i);
+    const secs = stroll(i, how);
+    const [calls, frames] = [[], []];
+    for (let n = 0; n < 40 * 50; n++) {
+      after(0.02);
+      frames.push({ far: strolls.trod.x, sizes: drawn().sizes });
+      while (calls.length < told.length) calls.push(n / 50);
+      if (calls.length > 1 && told.at(-1)[1] === null) break;
+    }
+    return { secs, calls, frames, stops: calls.slice(1, -1), all: calls.at(-1) };
+  };
+  for (const i of [0, 1, 2]) {
+    const [read, quick] = [played(i, { reads: true }), played(i)];
+    const { name, stops } = list[i];
+    for (const it of [read, quick]) assert.ok(Math.abs(it.secs - it.all) < 0.15, `${name}: the page is told ${it.secs} seconds, and it takes ${it.all}`);
+    read.stops.slice(1).forEach((at, n) => {
+      const [here, as] = [at - read.stops[n], quick.stops[n + 1] - quick.stops[n]];
+      if (!stops[n][3]?.tells) return assert.ok(Math.abs(here - as) < 0.1, `${name}: it is ${here} seconds from stop ${n + 1}, which has nothing to tell, and was ${as}`);
+      assert.ok(here > 3.6 && Math.abs(here - as - 3.45) < 0.2, `${name}: it goes on from stop ${n + 1} to the next in ${here} seconds, and with nothing to read in ${as}`);
+      const waits = read.frames.slice(Math.round((read.stops[n] + 0.3) * 50), Math.round((read.stops[n] + 3.5) * 50));
+      assert.ok(waits.at(-1).far - waits[0].far < 0.02, `${name}: the line goes on while the reader reads`);
+      const big = waits.slice(50).map(({ sizes }) => sizes[`pin ${n + 1}`]);
+      assert.ok(Math.max(...big) > Math.min(...big) * 1.06 && Math.max(...big) < Math.min(...big) * 1.15, `${name}: its pin is from ${Math.min(...big)} to ${Math.max(...big)} large`);
+    });
+  }
+  assert.equal(stroll(list.length - 1, { reads: true }), null, "a walk that is nowhere on the land takes no time");
+});
+
 test("on a pub crawl a beer comes up over each pub's pin once that is there, stays by it, and lies over no name, no other pin and not over the badge", async (t) => {
   for (const screen of SCREENS) {
     const { list, stroll, after, drawn, go } = await strolling(t, screen);
@@ -692,7 +730,7 @@ test("the look at a town as the app begins with it is the app's own view, worked
   }
 });
 
-for (const [name, walked] of [["before the walks are there", false], ["along the walk of the veteran pollard trees", true]]) test(`the flight over the veteran trees, ${name}, is low over the woods at one pace and turns no corner, with no edge of the land and no sky`, async () => {
+for (const [name, walked] of [["before the walks are there", false], ["along the walk of the veteran pollard trees", true]]) test(`the flight over the veteran trees, ${name}, is low over the woods without a jerk and turns no corner, with no edge of the land and no sky`, async () => {
   const [W, { inPoly }, { laid }] = await Promise.all([forest(), engine("util.js"), engine("story/walk-lines.js")]);
   const route = walked && laid(W, trailed());
   const areas = (await Promise.all(["high-beach", "loughton", "theydon-bois"].map(streetsOf))).flatMap((plan) => plan.areas.filter((area) => area.kind === 10).map((area) => area.p));
@@ -723,7 +761,10 @@ for (const [name, walked] of [["before the walks are there", false], ["along the
     const turns = steps.slice(2).map((p, i) => Math.abs(Math.sin(Math.atan2(p[1] - steps[i + 1][1], p[0] - steps[i + 1][0]) - Math.atan2(steps[i + 1][1] - steps[i][1], steps[i + 1][0] - steps[i][0]))));
     assert.ok(Math.max(...turns) < 0.75, `${w}px: a corner of ${turns.map((v) => v.toFixed(2))}`);
     const paces = steps.slice(1).map((p, i) => Math.hypot(p[0] - steps[i][0], p[1] - steps[i][1]));
-    assert.ok(Math.max(...paces) < Math.min(...paces) * (walked ? 1.12 : 1.01) && paces.reduce((a, b) => a + b, 0) > (walked ? 6 : 12), `${w}px: ${paces.map((v) => v.toFixed(2))}`);
+    /* on a phone it gathers pace on the first half of a walk, while the reader reads where that sets out */
+    const [sets, even] = walked && w < 800 ? [paces.slice(0, 5), paces.slice(4)] : [[], paces];
+    assert.ok(sets.every((v, i) => !i || v >= sets[i - 1] - 0.05), `${w}px: it slows down, ${paces.map((v) => v.toFixed(2))}`);
+    assert.ok(Math.max(...even) < Math.min(...even) * (walked ? 1.12 : 1.01) && paces.reduce((a, b) => a + b, 0) > (walked ? 6 : 12), `${w}px: ${paces.map((v) => v.toFixed(2))}`);
   }
 });
 
@@ -757,6 +798,49 @@ test("the line of the walk that the camera goes along starts at its badge, keeps
     aim(to);
     const [x, y] = pr(route.start[0], 0, route.start[1]);
     assert.ok(x > clear[0] && x < clear[2] && y > clear[1] && y < clear[3] && view, `${w}x${h}: the start is at ${x},${y}`);
+  }
+});
+
+test("on a phone the walk among the trees sets out whole between the page's buttons and its card, is there to be read, and has faded out softly before it comes to the buttons or an edge", async (t) => {
+  const W = await forest();
+  const title = trailed().name;
+  for (const screen of [[390, 664, { left: 0, right: 0, top: 60, bottom: 436 }], [360, 664, { left: 0, right: 0, top: 60, bottom: 436 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 436 }]]) {
+    const [w, h, insets] = screen;
+    const { tale, scene, seen } = await telling(t, W, screen, false);
+    tale.ready({ fleet: [] });
+    tale.walks([trailed()]);
+    const named = trailed().stops[0][2];
+    const step = (k) => {
+      const [to, look] = [{}, [LOOKS.trail, k, insets]];
+      tale.look({ mix: [look, look, 0], names: 0 });
+      tale.aim(to);
+      seen.aim(to);
+      tale.step(0.05, 1, to.dist);
+      const pixel = (2 * Math.tan((seen.cam.fov * Math.PI) / 360)) / h;
+      return scene.children.filter((o) => o.isSprite && o.visible).map((o) => {
+        const [x, y] = seen.pr(o.position.x, o.position.y, o.position.z);
+        const [wide, high] = [o.scale.x / pixel, o.scale.y / pixel];
+        const [mx, my] = [x + (0.5 - o.center.x) * wide, y - (0.5 - o.center.y) * high];
+        /* six pixels of a name's picture are its shadow */
+        return { name: o.name, there: o.material.opacity, high, box: [mx - wide / 2 + 6, my - high / 2 + 6, mx + wide / 2 - 6, my + high / 2 - 6] };
+      });
+    };
+    step(0);
+    await new Promise(setImmediate);
+    /* the camera comes to the stop, and then goes along for nine seconds */
+    const frames = Array.from({ length: 30 + 180 }, (_, n) => step(Math.max(0, n - 29) / 180));
+    const has = (all, name) => all.find((o) => o.name === name)?.there || 0;
+    for (const [n, all] of frames.entries()) {
+      const what = `${w}x${h}, after ${((n - 29) / 20).toFixed(1)} s`;
+      for (const { name, there, box } of all) if (there > 0.02) assert.ok(box[0] >= 0 && box[1] >= insets.top - 1 && box[2] <= w && (n > 90 || box[3] <= h - insets.bottom + 1), `${what}: ${name} is cut off, ${box.map(Math.round)}`);
+      for (const name of [title, "badge", "pin 1", named]) if (n > 30) assert.ok(has(frames[n - 1], name) - has(all, name) < 0.2, `${what}: ${name} is gone at once`);
+    }
+    for (const [name, least] of [[title, 2.5], ["badge", 2.5], ["pin 1", 3], [named, 2]]) {
+      const secs = frames.filter((all) => has(all, name) > 0.98).length / 20;
+      assert.ok(secs > least, `${w}x${h}: ${name} is there for ${secs} seconds`);
+    }
+    assert.ok(frames[60].find((o) => o.name === named).high > 48, `${w}x${h}: the stop's long name is over more than one line`);
+    if (h < 800) assert.equal(has(frames.at(-1), "pin 1") + has(frames.at(-1), "badge"), 0, `${w}x${h}: they are gone by the end`);
   }
 });
 

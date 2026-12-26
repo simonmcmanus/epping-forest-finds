@@ -42,6 +42,8 @@
   /* how long the camera is on its way to a stop, and how much of that way it leans over while the page is still being
      scrolled there */
   const FLY_MS = 1500;
+  /* a stop starts to play once the camera has gone this much of its way there */
+  const NEARLY = 0.8;
   const LEAN = 0.12;
   const TAG = "6664";
   /* what the twelve towns' name signs need of the screen */
@@ -361,8 +363,6 @@
     [...lists, other].forEach((way, i) => way.classList.toggle("here", i === Math.min(n, lists.length)));
     light();
     if (begun || n) entitle(n);
-    /* a turn is as long as the line takes to its last stop, and then some more to look at all of it */
-    STOPS.walks.ms = 5600 + 1200 * $$("li", lists[n] || other).length;
     if (lists[n]) return other.replaceChildren();
     other.style.cssText = badges[n].parentElement.style.cssText;
     stopAt(badges[n]);
@@ -453,7 +453,11 @@
     drawn = n;
     whole = false;
     $("[data-walk-here]")?.classList.toggle("on", strolling());
-    api.stroll(n);
+    /* A turn of the walks is as long as the map takes for the walk, whose line waits while there is something to read about a stop, and then there is
+       `rest`. Its time runs from when the camera is nearly there */
+    const at = beats[step] === walkBeat;
+    const secs = api.stroll(n, { reads: at });
+    if (at) STOPS.walks.ms = secs ? secs * 1000 + STOPS.walks.rest - NEARLY * FLY_MS : 7000;
   }
 
   /* ---------- the sign-up panel's own button, and pictures that wait for their stop ---------- */
@@ -539,7 +543,7 @@
 
   /* ---------- the camera ---------- */
   const ease = (u) => u * u * (3 - 2 * u);
-  /* stacked, the opening's overview leaves room for the "To London" sign above the "Scroll to explore" cue */
+  /* stacked, the land in the opening is a little smaller than its room, clear of the words above it and of the "Scroll to explore" cue below */
   function seen(i) {
     const s = now(beats[i]);
     if (beats[i] === journey && riding()) return { ...RIDE, back: !journey.on, aboard };
@@ -1078,7 +1082,7 @@
     if (riding()) ride(ms / 1000);
     /* a stop starts once the camera is nearly there, and those that share a card wait for a reader who is on it */
     const shown = sight();
-    const comes = (flown < 0.8 && !shown && !strolling()) || (beat === journey && riding());
+    const comes = (flown < NEARLY && !shown && !strolling()) || (beat === journey && riding());
     const waits = comes || rests(beat) || (beat.tabs.length > 0 && attends(beat));
     if (done < 1 && !waits) {
       const from = beat === journey && view(step, done);

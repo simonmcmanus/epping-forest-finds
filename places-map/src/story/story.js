@@ -10,7 +10,7 @@ import { TREE } from '../stature.js';
 import { SIGNS, clear, gather, signs, spaced } from './signs.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
 import { NEVER } from './walk-lines.js';
-import { HIGH, walks } from './walks.js';
+import { FADE, HIGH, SIGN, walks } from './walks.js';
 import { NAME, wave } from './wave.js';
 
 const BASE = '/assets/home/story/';
@@ -61,9 +61,10 @@ export const storyApi = (tale, touched) => ({
     tale.walks(list);
     touched();
   },
-  stroll(id) {
-    tale.stroll(id);
+  stroll(id, how) {
+    const secs = tale.stroll(id, how);
     touched();
+    return secs;
   },
   tag: () => tale.tag(),
   point(slug) {
@@ -217,20 +218,22 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
   const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
   const stands = lens(HIGH, (id) => at(id, 'walk'));
-  /* The camera goes on along a trail while the names where it sets out are read, so they have the room that is clear at both ends of that */
-  const [sets, goes] = [0, 0.3].map((k) => lens(HIGH, (id) => at(id, 'trail', k)));
-  let both = {};
+  /* The camera goes on along a trail while the names where it sets out are read, so they have the room that is clear of the fading edges (`FADE`, walks.js) for as long
+     as those are there. `clear` is all that the page leaves clear, to its very edges */
+  const [sets, ...goes] = [0, 0.15, 0.3, 0.45, 0.6, 0.8, 1].map((k) => lens(HIGH, (id) => at(id, 'trail', k)));
+  let set = {};
   function settled(id) {
     const from = sets(id);
-    const to = from && goes(id);
     const start = strolls.route(id)?.start;
-    if (!to || !start) return from || stands(id);
-    if (both.from !== from || both.to !== to) {
-      const by = to.on(...start)[0] - from.on(...start)[0];
+    if (!from || !start) return from || stands(id);
+    if (set.from !== from) {
+      const [x] = from.on(...start);
       const [l, t, r, b] = from.room;
-      both = { from, to, seen: { ...from, room: [l + Math.max(0, -by), t, r - Math.max(0, by), b] } };
+      const by = goes.map((go) => go(id).on(...start)).flatMap(([u, v]) => (v > t + SIGN ? u - x : []));
+      const clear = [l - 8, t - 8, r + 8, b + 8];
+      set = { from, seen: { ...from, clear, room: [clear[0] + FADE - Math.min(0, ...by), clear[1] + FADE, clear[2] - FADE - Math.max(0, ...by), b] } };
     }
-    return both.seen;
+    return set.seen;
   }
   const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled, reached: (...a) => host.onStop?.(...a) });
   const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, arrived: () => home.arrive, calm });

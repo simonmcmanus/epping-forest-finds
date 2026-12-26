@@ -76,7 +76,7 @@ export function rounded(p) {
 }
 
 /* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, the `pins` of its stops
-   as { at, d, n, name, pub }, the `calls` it makes at them on its way, [which pin, how far along], where it sets out, and to which side its
+   as { at, d, n, name, pub, tells }, the `calls` it makes at them on its way, [which pin, how far along], where it sets out, and to which side its
    badge leans there. Those of its stops that are off the land have no pin, and one that a walk comes back to has the one it has already.
    `hall` is the painted landmark that it sets out from, if there is one with no other stop near it. Null with no route on the land */
 const HALL = 0.3;
@@ -88,7 +88,7 @@ export function laid(W, { line, at, stops = [] }) {
   const way = runs.flat();
   const pins = [];
   const calls = [];
-  stops.forEach(([lon, lat, name, { pub = false } = {}], i) => {
+  stops.forEach(([lon, lat, name, { pub = false, tells } = {}], i) => {
     const p = xy(lon, lat);
     if (!onLand(W, p)) return;
     /* a walk may come by a stop again on its way back, and they are in the order they are walked */
@@ -97,7 +97,7 @@ export function laid(W, { line, at, stops = [] }) {
     /* where two parts of the way are as near to it, as at the end of a round, it is the last of them for a stop that is come back to */
     const q = way.filter((v) => v[2] >= from).reduce((a, b) => (gone(b, p) < gone(a, p) + (known < 0 ? 0 : 1e-3) ? b : a));
     calls.push([known < 0 ? pins.length : known, q[2]]);
-    if (known < 0) pins.push({ at: p, d: q[2], n: i + 1, name, pub });
+    if (known < 0) pins.push({ at: p, d: q[2], n: i + 1, name, pub, tells: !!tells });
   });
   const start = at && onLand(W, xy(...at)) ? xy(...at) : null;
   /* the badge stands over the way that a walk sets out on, if that is away from us: it leans to the other side */
@@ -113,22 +113,27 @@ export function laid(W, { line, at, stops = [] }) {
 }
 
 /* How a walk goes along: easily from one stop to the next, so that it slows down at each, and with time at every one to read its name.
-   `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, `calls` when it comes to each of its stops, and `ends` when it is all there */
+   `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, `calls` when it comes to each of its stops, and `ends` when it is all there.
+   `reads`: a reader has a line to read about each stop that `tells` something, so it goes on from there only so long after it came */
 const LEG = 1.1;
 const ROUTE = 2.2;
 const SHORT = 0.1;
-export function paced({ long, calls }) {
+export const READ = 3.6;
+export function paced({ long, calls, pins }, reads = false) {
   const legs = [];
-  let [d, t] = [0, 0];
+  let [d, t, wait] = [0, 0, 0];
   const go = (to) => {
+    t = Math.max(t, wait);
     const secs = LEG + (ROUTE * (to - d)) / long;
     legs.push({ d, to, t, secs });
     [d, t] = [to, t + secs];
   };
-  const times = calls.map(([, to], i) => {
+  const times = calls.map(([k, to], i) => {
     if (i || to > SHORT) go(to);
     /* it all but stands by then */
-    return Math.max(0, t - 0.15);
+    const comes = Math.max(0, t - 0.15);
+    if (reads && pins[k].tells) wait = comes + READ;
+    return comes;
   });
   if (long - d > SHORT) go(long);
   else if (legs.length) legs.at(-1).to = long;

@@ -103,7 +103,7 @@ const SMALL = 500;
 const STATION = [44, 96];
 /* until a walk is there the camera goes over the same woods by itself, and for a reader who wants no movement it stands where the walk has set out */
 const WOODS = { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] };
-const STANDS = 0.3;
+const STANDS = [0.3, 0];
 
 export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
@@ -140,7 +140,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return lines.get(n);
   }
   const framings = new Map();
-  const ways = new Map();
+  const ways = [new Map(), new Map()];
   /* the herd with the most collars, and with no collars the one with the most cows and the largest field */
   const herd = () => W.herds.filter((h) => !h.going).sort((a, b) => b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length)[0];
 
@@ -264,11 +264,13 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     }
     if ('trail' in o) {
       const route = walk(o.trail);
-      const way = route && (ways.has(route) ? ways : ways.set(route, along(route))).get(route);
+      const small = phone() ? 1 : 0;
+      const known = ways[small];
+      const way = route && (known.has(route) ? known : known.set(route, along(route, phone()))).get(route);
       if (!way) return view(WOODS, k, insets);
-      const s = calm() ? STANDS : k;
+      const s = calm() ? STANDS[small] : k;
       const [x, z] = way.at(s);
-      const [yaw, dist] = [Array.isArray(o.yaw) ? lerp(...o.yaw, s) : o.yaw, Array.isArray(o.dist) ? o.dist[phone() ? 0 : 1] : o.dist];
+      const [yaw, dist] = [Array.isArray(o.yaw) ? lerp(...o.yaw, s) : o.yaw, Array.isArray(o.dist) ? o.dist[1 - small] : o.dist];
       return eye(x, z, { yaw: yaw ?? YAW, dist, trail: { id: o.trail, head: way.head(s) } });
     }
     if (o.path) {

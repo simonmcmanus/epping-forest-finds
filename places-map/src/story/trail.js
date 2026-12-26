@@ -6,6 +6,11 @@ import { clamp, lerp, smooth, xy } from '../util.js';
    middle once the camera is on its way. In map units, as all here */
 const FROM = 1.2;
 const AHEAD = 1.5;
+/* A phone has so little room between the page's buttons and its card that the camera comes from this much further back there: the badge, the first pin
+   and their names set out at the foot of it. It also gathers pace only slowly there, for so much of the way, so that they are all to be read before they
+   have gone up to the buttons */
+const BEFORE = 2.6;
+const GATHERS = 0.5;
 /* it goes to where the walk comes by the tagged tree, if it does so within this, and otherwise so far */
 const NEAR = 5;
 const FAR = 16;
@@ -15,7 +20,7 @@ const STEPS = 96;
 
 const gone = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 /* `at(k)`: the place on the land in the middle of the picture, and `head(k)`: how far along the walk its line is there. Null for a walk with next to nothing of it on the land */
-export function along({ runs: [run] }) {
+export function along({ runs: [run] }, phone = false) {
   const long = run.at(-1)[2];
   const tree = xy(TAGGED.lon, TAGGED.lat);
   const by = run.reduce((a, b) => (gone(b, tree) < gone(a, tree) ? b : a));
@@ -34,9 +39,16 @@ export function along({ runs: [run] }) {
     const at = [x / all, y / all];
     way.push({ at, d, s: way.length ? way.at(-1).s + gone(way.at(-1).at, at) : 0 });
   }
+  if (phone) {
+    const [x, y] = way[0].at;
+    const { at: next, s } = way[8];
+    for (const o of way) o.s += BEFORE;
+    way.unshift({ at: [x - ((next[0] - x) / s) * BEFORE, y - ((next[1] - y) / s) * BEFORE], d: FROM - BEFORE, s: 0 });
+  }
+  const share = (k) => (!phone ? k : (k < GATHERS ? k ** 2 / 2 / GATHERS : k - GATHERS / 2) / (1 - GATHERS / 2));
   const place = (k) => {
-    const s = clamp(k, 0, 1) * way.at(-1).s;
-    const i = clamp(way.findIndex((o) => o.s >= s), 1, STEPS);
+    const s = share(clamp(k, 0, 1)) * way.at(-1).s;
+    const i = clamp(way.findIndex((o) => o.s >= s), 1, way.length - 1);
     const [a, b] = [way[i - 1], way[i]];
     return [a, b, (s - a.s) / (b.s - a.s)];
   };
@@ -47,7 +59,7 @@ export function along({ runs: [run] }) {
     },
     head(k) {
       const [a, b, t] = place(k);
-      return Math.min(long, lerp(a.d, b.d, t) + lerp(-FROM, AHEAD, smooth(0, 0.2, k)));
+      return Math.min(long, lerp(a.d, b.d, t) + lerp(-way[0].d, AHEAD, smooth(0, 0.2, k)));
     },
   };
 }
