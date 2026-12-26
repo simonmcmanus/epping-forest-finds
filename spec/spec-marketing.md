@@ -239,6 +239,11 @@ card, and so do Woodford and Loughton: a row of tabs across the top of the card
 names them, and one of them is on at a time. A card taller than the screen scrolls past
 whole. Without the 3D every stop keeps a card of its own, one under another.
 
+**The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
+small painted piece of the forest standing on the top edge of their card. The train,
+the veteran trees, the tagged tree, the longhorns and the walks have none, as their
+stop shows the thing itself on the map, and neither has the filters stop.
+
 ### The 3D forest
 
 **Without it** (no JavaScript, data saving on, no WebGL2, software drawing, or
@@ -426,10 +431,21 @@ Every box of figures has the same hairlines, whether its tiles can be pressed or
 not. The one that is pressed has a tint and a line along its foot, and only its
 kind is lit. The tree types and ages pull the camera back over the whole forest.
 The walks' tiles alone have a line all the time, which their turns fill. Signs say
-what is where. On the filters stop, pointing at a town gives
-that town's figures, and so does choosing it from the list “Figures for” over
-the tiles, by keyboard or touch. The button then goes into that town. The longhorns are placed where the cow feed
-(`/api/cows`) last reported them, or on the engine's own pastures.
+what is where. The longhorns are placed where the cow feed (`/api/cows`) last
+reported them, or on the engine's own pastures.
+
+**A town's figures.** The filters stop gives the figures of the town that a mouse
+points at, for as long as it does, or of the one chosen from the list “Figures
+for” over the tiles, by mouse, keyboard or touch. The button goes into a town only
+when it was chosen from the list: a mouse on its way to the button has left the
+town that it pointed at. A press on the town itself goes into it as well. The
+sentence over the list counts what the tiles count. With nothing pressed, or with
+Nature, it goes on to say how many street and park trees the town has besides, or
+“street, park and protected trees” where it has some of those too. The town's own
+page counts all of them as its notable trees, and they are in none of the whole
+forest's figures. A town with neither has the plain sentence. The status line says
+the same words. They are a little smaller than on the other cards, so that at
+390px they never take more than two lines.
 
 **The towns' names.** With a mouse, pointing at a town shows its name wherever
 the whole forest is in view, on a window of any size: in the opening, with
