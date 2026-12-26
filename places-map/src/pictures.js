@@ -60,10 +60,11 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
     return p.asked;
   }
   /* Another size of it in place of the one there is, all in one step: it is never without a picture. `is`: still wanted */
-  async function swap(p, url, is) {
+  async function swap(id, p, url, is) {
     const image = await fetched(url);
     await turn(true);
-    if (is()) {
+    /* one that has been given back since (`drop`) is not put on the graphics card again */
+    if (held.get(id) === p && is()) {
       p.texture.dispose();
       p.texture.image = image;
       p.texture.needsUpdate = true;
@@ -80,7 +81,7 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
       if (!p.ready || p.large) return false;
       const mine = (p.large = {});
       try {
-        await swap(p, `${base}close/${id}.webp`, () => p.large === mine);
+        await swap(id, p, `${base}close/${id}.webp`, () => p.large === mine);
       } catch (error) {
         if (p.large === mine) p.large = null;
         if (error === GONE) throw error;
@@ -93,7 +94,7 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
       const p = held.get(id);
       if (!p?.large) return;
       p.large = null;
-      swap(p, `${base}${id}.webp`, () => !p.large).catch(() => {});
+      swap(id, p, `${base}${id}.webp`, () => !p.large).catch(() => {});
     },
     /* one that is not going to be shown for now: all of it goes, and it is asked for again when it is wanted */
     drop(id) {

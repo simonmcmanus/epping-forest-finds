@@ -742,7 +742,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const things = () => [
     ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
     ...W.towns.flatMap((t) => Array.from(t.sketch.trees.x, (x, i) => ({ x, z: t.sketch.trees.y[i], h: () => crownOf(t, i), w: () => crownOf(t, i) * 0.75, lift: () => heightOf(t) }))),
-    ...W.marks.filter((m) => m.mesh).map((m) => ({
+    ...every.filter((m) => m.mesh).map((m) => ({
       x: m.stand[0],
       z: m.stand[1],
       h: () => m.H * m.size * Math.max(m.pop, 0.01),
@@ -2745,7 +2745,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      only where that one lies at rest and this one does not: so under a still pointer nothing goes to and fro */
   function markAt(x, y, room = true) {
     const found = markOn(x, y, room);
-    const held = one?.mesh?.visible && W.marks.includes(one) && (!up || one.town === up) ? one : null;
+    const held = one?.mesh?.visible && every.includes(one) && (!up || one.town === up) ? one : null;
     if (!held || found === held) return found;
     const rest = atRest(held, x, y);
     if (!rest && !markOn(x, y, false, held)) return found;
