@@ -10,6 +10,9 @@ import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
 import { toLondon } from './ends.js';
 import { HALF, HIGH, WIDTHS } from './london.js';
 
+/* how far London keeps from the land, in pixels: the land is looked at in squares of 4, so it is between this and 8 more */
+const CLEAR = 10;
+
 const LIGHT = {
   pill: '#fffefa',
   edge: 'rgba(47,107,57,.55)',
@@ -147,7 +150,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   }
   /* London's foot on the ground and how wide it is, or nothing where there is no room for it */
   let stands = null;
-  const end = toLondon(W);
+  const [end, back] = toLondon(W) || [];
   /* London takes its place beside the land first, and the names go round it. Where one of them then has none, or two pointers cross, it is
      tried smaller, and in the end left out */
   function* beside(w, h, area, bird) {
@@ -207,20 +210,20 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
     };
 
     const fs = phone() ? 12 : area.w < 560 ? 13 : 15;
-    /* as near under the end of its line as it is clear of the land, and not up beside the forest */
+    /* straight on from where the line leaves the land, the way it goes as seen: the first place that way that is just clear of the land */
     let seat = null;
     if (width) {
       const e = pr(end[0], 0, end[1], probe);
+      const q = pr(back[0], 0, back[1], probe);
+      const long = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
       const [bw, bh] = [2 * HALF * width, HIGH * width];
-      let near = 2.6 * width;
-      for (let y = Math.max(area.y + bh, e[1]); y <= Math.min(area.y + area.h, e[1] + bh + width); y += 4)
-        for (let x = area.x + bw / 2; x <= area.x + area.w - bw / 2; x += 4) {
-          const far = Math.hypot(x - e[0], y - bh / 2 - e[1] - width * 0.4);
-          const b = [x - bw / 2, y - bh, bw, bh];
-          if (far >= near || bare([b[0] - 6, b[1] - 6, bw + 12, bh + 12]) || (bird && hit(b, [bird.x, bird.y, bird.w, bird.h], 4))) continue;
-          near = far;
-          seat = { x, y, width, box: b };
-        }
+      for (let by = 0; by < h && !seat; by += 2) {
+        const at = [e[0] + ((e[0] - q[0]) / long) * by, e[1] + ((e[1] - q[1]) / long) * by];
+        const b = [at[0] - bw / 2, at[1] - bh / 2, bw, bh];
+        if (bare([b[0] - CLEAR, b[1] - CLEAR, bw + CLEAR * 2, bh + CLEAR * 2])) continue;
+        if (b[0] < area.x || b[0] + bw > area.x + area.w || b[1] < area.y || b[1] + bh > area.y + area.h || (bird && hit(b, [bird.x, bird.y, bird.w, bird.h], 4))) break;
+        seat = { x: at[0], y: at[1] + bh / 2, width, box: b };
+      }
       if (!seat) return {};
     }
     const fixed = [...(bird ? [[bird.x, bird.y, bird.w, bird.h]] : []), ...(seat ? [seat.box] : [])];

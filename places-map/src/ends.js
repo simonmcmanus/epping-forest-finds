@@ -82,8 +82,11 @@ function stateOf(W) {
   }
   return kept.get(W);
 }
-/* Where the Central line leaves the map to the south, for London */
-export const toLondon = (W) => stateOf(W).map.find((e) => e.way > 0 && e.r.n === 'main')?.p || null;
+/* Where the Central line leaves the map to the south, for London, and a place some way back up it: the way it goes there */
+export const toLondon = (W) => {
+  const e = stateOf(W).map.find((e) => e.way > 0 && e.r.n === 'main');
+  return e ? [e.p, W.where(e.r, e.at[0] - 6)] : null;
+};
 /* Where they fade now: at the ends of the map, and at the cut edges of the town `up` that stands by itself, or did until now, as far as it does
    (`alone`, 0 to 1). `close`: how near that is seen from, 0 to 1. A line is narrower then, so it goes on a little further, and is gone in a
    shorter way */

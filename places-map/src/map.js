@@ -11,7 +11,7 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
-import { fades, leaving } from './ends.js';
+import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
@@ -1163,7 +1163,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     return out;
   }
   /* the view that puts all these points in the clear part of the screen, each with as many pixels above it as its fourth number says, filling this
-     share of it and as far to the right of its middle */
+     share of it and as far to the right of its middle. A fifth number: as many pixels below it */
   function fit(points, yaw, pitch, share, keep = null) {
     const { h } = size();
     const a = area();
@@ -1173,7 +1173,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       let b = [1e9, 1e9, -1e9, -1e9];
       for (const p of of) {
         const q = pr(p[0], p[1], p[2], probe);
-        b = [Math.min(b[0], q[0]), Math.min(b[1], q[1] - (p[3] || 0)), Math.max(b[2], q[0]), Math.max(b[3], q[1])];
+        b = [Math.min(b[0], q[0]), Math.min(b[1], q[1] - (p[3] || 0)), Math.max(b[2], q[0]), Math.max(b[3], q[1] + (p[4] || 0))];
       }
       return b;
     };
@@ -1249,10 +1249,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!always()) return [0.98, 0.97];
     return [clamp((phone() ? 2.61 : 2.35) - 666 / w, 0.4, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
   };
+  /* The whole forest. Where it is wide it rests that much higher, for London under the end of the Central line (names.js) */
+  function forestView() {
+    const end = area().w >= 560 && toLondon(W)?.[0];
+    const under = end ? [[end[0], 0, end[1], 0, 16 + clamp(area().h * 0.13, 83, 125)]] : [];
+    return fit([...edges(), ...under], YAW, S.tilt + (phone() ? 0.08 : 0), share());
+  }
   function frame() {
-    Object.assign(rests, up ? townView(up) : fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()));
+    Object.assign(rests, up ? townView(up) : forestView());
     room = rests.dist;
-    farOff = up ? fit(edges(), YAW, S.tilt + (phone() ? 0.08 : 0), share()).dist : room;
+    farOff = up ? forestView().dist : room;
     /* the land of a raised town is that much nearer the camera */
     nearest0 = Math.min(room * 0.8, (up ? S.lift / Math.sin(LEAN) : 0) + size().h / (2 * TAN * NEAREST[phone() ? 0 : 1]));
     if (visit) {
@@ -3278,6 +3284,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         names: kit ? kit.label.placed : [],
         /* London's box on the screen, or null where it is not drawn (london.js) */
         london: london.box,
+        /* where the Central line leaves the map for it, and a place back up the line (ends.js) */
+        toLondon: toLondon(W)?.map((p) => pr(p[0], 0, p[1])) || null,
         /* how many borders between two towns have their line now (seams.js) */
         seams: kit ? kit.between.there : 0,
         /* where the lines leave the land, of the map or of a raised town: where each is gone, and where it is still whole */
