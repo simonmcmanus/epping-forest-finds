@@ -5775,3 +5775,18 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
     expect(between(tops), tops.join()).toBe(0);
   });
 });
+
+test.describe("The back pill of a served town page", () => {
+  test("is not shown before the title beside it has been measured, and is there after", async ({ page }) => {
+    // A script straight after the pill stands for a paint between the pill and the title.
+    await page.route(/\/places\/loughton\/$/, async (route) => {
+      const response = await route.fetch();
+      const probe = `<script>window.__pillBeforeTitle = [getComputedStyle(document.querySelector(".town-crumb")).visibility, Boolean(document.getElementById("inspectorTitle"))];</script>`;
+      await route.fulfill({ response, body: (await response.text()).replace('<span aria-hidden="true">‹ Epping Forest</span></a></div>', (pill) => pill + probe) });
+    });
+    await page.route(/\/js\/shared\.js/, () => {});
+    await page.goto("/places/loughton/", { waitUntil: "commit" });
+    await expect.poll(() => page.evaluate(() => window.__pillBeforeTitle)).toEqual(["hidden", false]);
+    await expect(page.locator(".panel-header .town-crumb-link")).toBeVisible();
+  });
+});
