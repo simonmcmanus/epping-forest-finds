@@ -7691,3 +7691,32 @@ test("a bus stop's departures count down while its page is open, and are asked f
   await page.clock.runFor(290000);
   await expect(time).toHaveText("2 min");
 });
+
+test("a bus on a stop's departures opens that bus, with where it is going and its stops", async ({ page }) => {
+  await answerBuses(page);
+  await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: {
+    stopName: "Loughton Station", departures: [{ line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false }],
+  } }));
+  await open(page, "/nearby#place=id:node/474892584", { force: false });
+  await page.locator("#inspectorBody .departure-go").evaluate((button) => button.click());
+  const panel = page.locator(".transit-screen");
+  await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
+  await expect(panel.locator(".type")).toHaveText("To Debden");
+  await expect(panel.locator(".departure-item", { hasText: "Colebrook Lane" })).toContainText("3 min");
+});
+
+test("a stop on another town, picked from a bus on a raised town, raises that town and shows the stop", async ({ page, isMobile }) => {
+  await answerBuses(page);
+  await openReal(page, "/places/loughton/", { drawn: true });
+  await tapBus(page, isMobile);
+  const panel = page.locator(".transit-screen");
+  await expect(panel.locator(".transit-title")).toHaveText("Bus 20");
+  const far = await page.evaluate(() => {
+    const route = JSON.parse(JSON.stringify(placesMap3d.map.busStops("20", ["150042005006"], 0)));
+    return route.find((stop) => stop.town && stop.town !== "loughton" && route.filter((other) => other.name === stop.name).length === 1);
+  });
+  await panel.locator(".departure-go", { hasText: far.name }).evaluate((button) => button.click());
+  await expect(page).toHaveURL(new RegExp(`/places/${far.town}/$`));
+  await expect(panel.locator(".transit-title")).toHaveText(far.name);
+  await expect.poll(() => page.evaluate(() => placesMap3d.map.state.picked), { timeout: 20000 }).toBe("20:LX1");
+});
