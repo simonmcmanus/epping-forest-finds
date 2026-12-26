@@ -475,7 +475,8 @@ function handleRequest(req, res) {
 if (require.main === module) {
   // Deliberately all interfaces: phone testing over the LAN relies on it; the dotfile denylist removes the exposure.
   server.listen(PORT, () => {
-    console.log(`Forest Finds server running at http://localhost:${PORT}`);
+    // PORT=0 asks the system for a free port (the unit tests do), so say which one it gave.
+    console.log(`Forest Finds server running at http://localhost:${server.address().port}`);
     if (process.env.ADMIN_SUBJECTS) {
       console.log(`Admin dashboard: http://localhost:${PORT}/admin  (Auth0 sign-in for ADMIN_SUBJECTS ✓)`);
     } else if (ADMIN_PASSWORD) {

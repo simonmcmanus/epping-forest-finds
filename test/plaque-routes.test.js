@@ -28,11 +28,15 @@ test("netlify.toml falls back to the app shell for a plaque with no generated pa
 });
 
 async function startServer(cwd) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const child = spawn(process.execPath, [path.join(root, "server.js")], { cwd, env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
-  await new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, [path.join(root, "server.js")], { cwd, env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "pipe"] });
+  // Port 0: the server takes a free port and prints it, so two test files never collide.
+  const port = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("server did not start")), 10_000);
-    child.stdout.on("data", (chunk) => { if (String(chunk).includes("running at")) { clearTimeout(timer); resolve(); } });
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      const running = /running at http:\/\/localhost:(\d+)\n/.exec(output += chunk);
+      if (running) { clearTimeout(timer); resolve(running[1]); }
+    });
     child.on("exit", (code) => reject(new Error(`server exited ${code}`)));
   });
   return { base: `http://localhost:${port}`, stop: () => child.kill() };
