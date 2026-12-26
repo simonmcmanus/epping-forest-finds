@@ -4174,6 +4174,40 @@ test.describe("the homepage story", () => {
       await expect(page).toHaveScreenshot(`homepage-story-cows-found-${colorScheme}.png`, { caret: "hide" });
     });
   }
+  // The search on its way: the word is being typed in, and then the way is there and the camera goes along it.
+  for (const [what, name, ms, typed, known] of [["while its search is typed in", "typing", 2500, /^cow?$/, false], ["on the way to the herd", "way", 7000, "cows", true]]) {
+    test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
+      await withMotion(page);
+      await wayIs(page, 1912);
+      await pause(page);
+      await scrollToBeat(page, "cows", ms);
+      await expect(cowCard(page)).toHaveClass(/\basked\b/);
+      await expect(cowCard(page).locator(".typed")).toHaveText(typed);
+      await expect(cowCard(page).locator(".find strong")).toHaveCSS("opacity", known ? "1" : "0");
+      expect(await shownIn(page, ".find b"), "not found yet").toBe(0);
+      await picturesIn(stop(page, "cows"));
+      await expect(page).toHaveScreenshot(`homepage-story-cows-${name}.png`, { caret: "hide" });
+    });
+  }
+  // What it finds without a distance to a reported herd: no answer from the collars and no way to their pasture, that pasture, and a herd that is off the map.
+  for (const [what, file, cows, way, name, far] of [
+    ["with no answer from the collars", "unanswered", undefined, null, "English longhorns", "Grazing in the forest"],
+    ["with the pasture found in place of the herd", "pasture", undefined, { seen: false }, "The longhorns’ pasture", "1.9km · 23 min from Loughton station"],
+    ["with the herd off the map", "off-map", LIVE, { own: false }, "English longhorns", "Last reported near here"],
+  ]) {
+    test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
+      await withForest(page, STAND_IN, cows);
+      if (cows) await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(1);
+      if (way) await wayIs(page, 1912, way);
+      await scrollToBeat(page, "cows");
+      await page.mouse.move(1, 1);
+      await expect(cowCard(page).locator(".find strong")).toHaveText(name);
+      await expect(cowCard(page).locator(".far")).toHaveText(far);
+      await expect(cowCard(page).locator(".far")).toHaveCSS("opacity", "1");
+      await picturesIn(stop(page, "cows"));
+      await expect(page).toHaveScreenshot(`homepage-story-cows-${file}.png`, { caret: "hide" });
+    });
+  }
   test("snapshot: homepage story, a card and the journey's buttons beside the forest on a phone held sideways", async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await atOnce(page, "cows", 3000);
@@ -4521,6 +4555,37 @@ test.describe("the homepage story", () => {
     });
   }
 
+  for (const [where, far, words] of [["is on the map", 0, "You are on the map."], ["is a long way off", 19400, "You’re about 12 miles from the forest"]]) for (const said of ["granted", null]) {
+    test(`a reader who ${where} is told so once, ${said ? "without" : "after"} a press, and not again as they go on and come back or turn their phone`, async ({ page, context }) => {
+      await context.setGeolocation(LOUGHTON);
+      if (said) await context.grantPermissions(["geolocation"]);
+      /* all that a screen reader is given to say, the same words twice too */
+      await page.addInitScript(() => addEventListener("DOMContentLoaded", () => {
+        const line = document.querySelector("#storyStatus");
+        window.heard = [];
+        new MutationObserver(() => { if (line.textContent) window.heard.push(line.textContent); }).observe(line, { childList: true });
+      }));
+      const heard = () => page.evaluate(() => window.heard);
+      await visit(page, { said, far });
+      if (!said) {
+        await expect(question(page)).toBeVisible();
+        await context.grantPermissions(["geolocation"]);
+        await question(page).getByRole("button", { name: "Show me" }).click();
+      }
+      const all = [...(said ? [] : ["Show where you are on the map? Your position stays on this device."]), words];
+      await expect.poll(heard).toEqual(all);
+      if (far) await expect(farLine(page)).toHaveCount(0, { timeout: 9000 });
+      const { width, height } = page.viewportSize();
+      await page.setViewportSize({ width: height, height: width });
+      await waitForFrames(page, 20);
+      await page.setViewportSize({ width, height });
+      await scrollToBeat(page, "nature");
+      await scrollToBeat(page, "start");
+      await waitForFrames(page, 30);
+      expect((await heard()).filter((text) => all.includes(text))).toEqual(all);
+    });
+  }
+
   test("a place that is known only to some miles is not shown", async ({ page, context }) => {
     await context.setGeolocation({ ...LOUGHTON, accuracy: 20000 });
     await context.grantPermissions(["geolocation"]);
@@ -4629,6 +4694,21 @@ test.describe("the homepage story", () => {
     test(`snapshot: homepage story, ${name} stop, dark colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: "dark" });
       await shot(page, name, `homepage-story-${name}-dark.png`);
+    });
+  }
+  // A device that could have the forest, which does not arrive: the page has been laid out for it, and is read plain from then on.
+  for (const [name, colorScheme] of [["start", "light"], ["trees", "light"], ["trees", "dark"], ["cows", "light"]]) {
+    test(`snapshot: homepage story, ${name} stop once the forest has failed to arrive, ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.addInitScript(() => { window.__homeForest3dForce = true; });
+      await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ status: 404, body: "" }));
+      await page.goto("/");
+      await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
+      await expect(page.locator("html")).toHaveClass(/\bstory-3d\b/);
+      await scrollFallback(page, name);
+      await picturesIn(page.locator(".story-still"));
+      await picturesIn(stop(page, name));
+      await expect(page).toHaveScreenshot(`homepage-story-${name}-plain-${colorScheme}.png`, { caret: "hide" });
     });
   }
   // The short screen of a phone held sideways, as a device without 3D shows it.
