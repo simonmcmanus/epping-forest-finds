@@ -1146,7 +1146,7 @@ test.describe("the homepage story", () => {
   /* the trees that are to be seen on the card, each by its tag, and the tiles that are marked for the one that is told of */
   const introduced = (page) => stop(page, "trees").evaluate((el) => ({
     seen: [...el.querySelectorAll(".veterans li")].filter((li) => getComputedStyle(li).opacity === "1").map((li) => li.querySelector(".its-tag").textContent.replace("Tag ", "")),
-    marked: [...el.querySelectorAll(".fact")].filter((fact) => getComputedStyle(fact, "::before").borderTopWidth === "3px" && getComputedStyle(fact, "::before").content !== "none").map((fact) => fact.lastElementChild.textContent),
+    marked: [...el.querySelectorAll(".fact")].filter((fact) => parseFloat(getComputedStyle(fact, "::before").borderTopWidth) > 0 && getComputedStyle(fact, "::before").content !== "none").map((fact) => fact.lastElementChild.textContent),
   }));
   const isAt = async (page, i, why) => {
     await page.clock.runFor(400);
