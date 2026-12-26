@@ -1320,11 +1320,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (!always()) return [0.98, 0.97];
     return [clamp((phone() ? 2.61 : 2.35) - 666 / w, 0.4, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
   };
-  /* The whole forest. Where it is wide it rests that much higher, for London under the end of the Central line (names.js) */
+  /* The whole forest. Where it is wide, or a phone's screen is short (an iPhone in its browser), it rests that much higher, for London under
+     the end of the Central line (names.js) */
   function forestView() {
-    const end = area().w >= 560 && toLondon(W)?.[0];
-    const under = end ? [[end[0], 0, end[1], 0, 16 + clamp(area().h * 0.13, 83, 125)]] : [];
-    return fit([...edges(), ...under], YAW, S.tilt + (phone() ? 0.08 : 0), share());
+    const { w, h } = area();
+    const under = w >= 560 ? 16 + clamp(h * 0.13, 83, 125) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
+    const end = under && toLondon(W)?.[0];
+    return fit([...edges(), ...(end ? [[end[0], 0, end[1], 0, under]] : [])], YAW, S.tilt + (phone() ? 0.08 : 0), share());
   }
   /* the view that town `t` rests in once it stands raised, or without one all of the forest */
   const whole = (t) => (t ? townView(t) : forestView());

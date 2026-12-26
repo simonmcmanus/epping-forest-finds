@@ -209,3 +209,62 @@ test("a train goes to its real place no faster than it is allowed, and stays the
   follow(f, 4);
   assert.equal(f.d, 11);
 });
+
+// The trains themselves, as trains.js runs them on the real lines, with canvases that take any painting and keep none of it.
+async function running() {
+  const { engine } = require("../scripts/build-places-map.js");
+  const T = require("three");
+  const paint = () => new Proxy(function () {}, { get: (_, name) => (name === Symbol.toPrimitive ? () => 0 : name === "data" ? new Uint8ClampedArray(4) : paint()), apply: () => paint(), set: () => true });
+  globalThis.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => paint() }) };
+  const [{ buildWorld }, { trains }, { S }] = await Promise.all(["world.js", "trains.js", "settings.js"].map(engine));
+  const W = buildWorld();
+  const fleet = async () => {
+    const it = await trains({ W, scene: new T.Scene(), aniso: 1, night: { value: 0 }, liftAt: () => 0, heightOf: () => 0, turn: async () => {} });
+    it.place(() => 1, () => 1);
+    const cars = it.running;
+    // Where every carriage is after this long, and the furthest any of them went in one step of it.
+    const run = (seconds) => {
+      let most = 0;
+      for (let t = 0; t < seconds; t += 0.05) {
+        const was = cars.map((c) => [c.x, c.z]);
+        it.drive(0.05);
+        it.place(() => 1, () => 1);
+        cars.forEach((c, i) => (most = Math.max(most, Math.hypot(c.x - was[i][0], c.z - was[i][1]))));
+      }
+      return { most, at: cars.map((c) => [c.x, c.z]) };
+    };
+    return { ...it, cars, run };
+  };
+  const targets = (share) => W.routes.flatMap((r) => Array.from({ length: r.trains || 0 }, (_, i) => ({ id: `${r.n}-${i}`, line: r.n, dir: i ? -1 : 1, d: r.len * (share + i * 0.3) })));
+  return { fleet, targets, pace: 2 * S.trainSpeed * 0.05 };
+}
+const apart = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+
+test("while the trains are made-up ones they run on from where they are, whatever comes from TfL, and then go to where the real ones are by now at a train's pace", async () => {
+  const { fleet, targets, pace } = await running();
+  const [ours, alone] = [await fleet(), await fleet()];
+  const jump = pace * 1.2 + 0.2;
+  for (const it of [ours, alone]) it.steer(targets(0.3));
+  const held = ours.run(60).at;
+  alone.run(60);
+  assert.ok(apart(ours.run(3).at, held) < 1e-6, "a real train stands where it is told to");
+  alone.run(3);
+  for (const it of [ours, alone]) it.scripted(true);
+  ours.steer(targets(0.55));
+  for (let n = 0; n < 8; n++) {
+    const [a, b] = [ours.run(1), alone.run(1)];
+    assert.ok(a.most < jump, `no jump: ${a.most}`);
+    assert.ok(apart(a.at, b.at) < 1e-9, "what TfL says meanwhile moves none of them");
+  }
+  assert.ok(apart(ours.run(1).at, held) > 3, "they run on");
+  ours.scripted(false);
+  const back = ours.run(90);
+  assert.ok(back.most < jump, `at a train's pace: ${back.most}`);
+  // where a fleet is that only ever heard the newest
+  const fresh = await fleet();
+  fresh.steer(targets(0.55));
+  const there = fresh.run(90).at;
+  // whichever of them took which real one
+  const off = Math.max(...back.at.map((p) => Math.min(...there.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])))));
+  assert.ok(off < 0.5, `they are where the real ones are by now: ${off}`);
+});

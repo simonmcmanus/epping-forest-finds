@@ -1914,8 +1914,10 @@ function placesMapStillBox(of) {
   const fit = (kind) => {
     const { size, boxes } = PLACES_MAP_STILLS[of][kind];
     const [x0, y0, x1, y1] = boxes[mouse ? 1 : 0].map((v, i) => v * size[i % 2]);
-    const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * share[1]) / (y1 - y0));
-    return { of, kind, x: area.x + area.w * (0.5 + share[2]) - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - ((y0 + y1) / 2) * k, w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
+    // On a phone whose clear part is short, the live forest rests higher, to leave London its room (map.js).
+    const under = of === "forest" && !mouse && area.w >= 330 && area.w < 560 && area.h >= 420 && area.h < 640 ? 16 : 0;
+    const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * share[1] - under) / (y1 - y0));
+    return { of, kind, x: area.x + area.w * (0.5 + share[2]) - ((x0 + x1) / 2) * k, y: area.y + (area.h - under) / 2 - ((y0 + y1) / 2) * k, w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
   };
   if (phone) return fit("phone");
   // The less of the screen's height it has, the further off it is seen from, as above a tablet's panel.
