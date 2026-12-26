@@ -2170,3 +2170,21 @@ test("a next stop in a town that is not ready yet keeps the old view until it is
   await app.settle();
   assert.equal(app.run("placesMap3d.mode"), "place:epping:walkstop:w:1");
 });
+
+test("navigation turned on while the 3D map is still going waits for it to be gone, then comes as from the flat map", async () => {
+  const app = await navigating();
+  await app.land();
+  const told = [];
+  app.context.els.aheadHintStatus = { set textContent(words) { told.push(words); } };
+  app.run("nav3dStop()");
+  await app.settle();
+  const before = app.moved().length;
+  await app.navigate();
+  await app.wait();
+  assert.equal(app.moved().length, before, "nothing is entered while it goes");
+  assert.equal(app.run("nav3dButtonState()"), "nav-wait");
+  assert.ok(!told.includes("Loading the 3D map"));
+  await app.land();
+  await app.settle();
+  assert.deepEqual(app.moved().slice(before).map(([name]) => name), ["enter", "visit"]);
+});

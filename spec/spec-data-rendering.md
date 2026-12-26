@@ -2413,7 +2413,9 @@ by default. It is offered to beta members (`communityEnabled()`) and on deploy p
   URL, so a reload is flat. Choosing another place, leaving the page or walk, finishing the walk, or switching 3D navigation or
   3D view off ends it. Within a walk it stays on from stop to stop. Settings and Search opened over it leave it as it was.
 - **Getting there.** From the flat map, that map stays up and usable while the engine and the town are made ready, then the 3D
-  map comes in one move down, with no still picture. Choosing something else meanwhile cancels it. If it cannot be had the map
+  map comes in one move down, with no still picture. Turned on again while the 3D map is still falling or fading off (or a walk's
+  next stop or a walker back in range asks for it then), the button waits, that map goes all the way, and the same one move
+  follows. Choosing something else meanwhile cancels it. If it cannot be had the map
   stays flat and a notice says so once ("The 3D map didn't load, so the map is staying flat. Tap 3D to try again.", without the
   last sentence where it cannot be made at all), with Dismiss. A failure behind Settings, Search or a walk's list of stops is
   said on return to the way. The notice goes with the page it was about. On a phone it sits under the pointer and north

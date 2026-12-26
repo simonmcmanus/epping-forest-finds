@@ -395,6 +395,9 @@ function placesMapSync({ rising = false } = {}) {
   const stands = placesMapStanding() && Boolean(s.still.slug) && screen === `town:${s.still.slug}`;
   if (screen !== s.mode) placesMapStillCovered();
   if (!s.map || (s.still && screen !== "forest" && s.mode === "hidden" && !stands)) return;
+  // 3D navigation that is turned on again while the 3D map is on its way out waits for it to be gone, and comes as it does from
+  // the flat map: going in part-way would blink, or rise only to dive again. It is asked again when it has gone.
+  if (screen.startsWith("place:") && placesMapNavigationOn() && placesMapGoingOff()) return;
   if (screen === "none") {
     // Out of 3D navigation, on the place or walk it was for: the flat map is framed and following before it shows.
     if (s.mode.startsWith("place:") && s.navKey === nav3dKeyOf()) nav3dSettleFlat();
@@ -1132,10 +1135,17 @@ function placesMapHide(tap) {
   // What it covered has not been painted since: that has to be there before anything shows through.
   if (wasCovered && !placesMapStanding()) placesMapPaint();
   placesMapMark("leaving");
-  const gone = () => { if (move === s.move) placesMapMark("hidden"); };
+  const gone = () => {
+    if (move !== s.move) return;
+    placesMapMark("hidden");
+    if (placesMapNavigationOn()) placesMapSchedule();
+  };
   Promise.resolve(s.map.hide({ link: tap ? tap.link : undefined })).then(gone, gone);
   requestDraw();
 }
+
+// Falling into the 2D map, or fading off it.
+function placesMapGoingOff() { return placesMap3d.mode === "falling" || (placesMap3d.mode === "hidden" && placesMapStage().dataset.mode === "leaving"); }
 
 function placesMapRemove() {
   const s = placesMap3d;

@@ -413,45 +413,72 @@ test.describe("3D navigation on the real 3D map", () => {
     expect(Math.hypot(later.tx - framed.tx, later.ty - framed.ty)).toBeLessThan(12);
   });
 
-  test("with motion it comes in one move, and leaving and coming straight back shows no blank", async ({ page }) => {
+  // Every frame from here on: when it was, what the app has on the 3D map, its picture's fade and how far off its camera is.
+  const watch = (page) => page.evaluate(() => {
+    window.__frames = [];
+    const step = (t) => {
+      const seen = placesMap3d.map?.state;
+      if (seen) window.__frames.push({ t, app: placesMap3d.mode, fade: seen.fade, dist: seen.dist });
+      if (window.__watch) requestAnimationFrame(step);
+    };
+    window.__watch = true;
+    requestAnimationFrame(step);
+  });
+  const watched = (page) => page.evaluate(() => { window.__watch = false; return window.__frames; });
+  // The engine fades in 0.3 s: the most that one frame can take off, or put on.
+  const step = (now, was) => (now.t - was.t) / 300 + 0.05;
+
+  for (const compass of [false, true]) {
+    test(`with motion, leaving and coming straight back goes out once and comes in once, ${compass ? "turned to the compass" : "north up"} @desktop`, async ({ page }) => {
+      await openPub(page, { engine: "real" });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      if (compass) await face(page, 90);
+      await offer(page).click();
+      await rested(page);
+      const there = await page.evaluate(() => placesMap3d.map.state.dist);
+      await watch(page);
+      const busy = await page.evaluate(() => new Promise((done) => {
+        els.recentreMapButton.click();
+        let n = 0;
+        const frame = () => {
+          if ((n += 1) < 3) requestAnimationFrame(frame);
+          else { els.recentreMapButton.click(); done(els.recentreMapButton.getAttribute("aria-busy")); }
+        };
+        requestAnimationFrame(frame);
+      }));
+      expect(busy).toBe("true");
+      await navigating3d(page);
+      await rested(page);
+      const frames = await watched(page);
+      // Out of the place, then into it again.
+      const left = frames.findIndex((frame) => !frame.app.startsWith("place:"));
+      const back = frames.findIndex((frame, i) => i > left && frame.app.startsWith("place:"));
+      expect(left, "it leaves").toBeGreaterThanOrEqual(0);
+      expect(back).toBeGreaterThan(left);
+      const [out, within] = [frames.slice(left, back), frames.slice(back)];
+      expect(within.filter((frame) => !frame.app.startsWith("place:")), "and comes in once").toEqual([]);
+      const pairs = (list) => list.slice(1).map((now, i) => [now, list[i]]);
+      expect(pairs(out).filter(([now, was]) => now.fade > was.fade || was.fade - now.fade > step(now, was)), "no blink on the way out").toEqual([]);
+      expect(pairs(out).filter(([now, was]) => now.dist > was.dist * 1.01), "no rise on the way out").toEqual([]);
+      // One that fades off does so to the end; one that falls into the flat map ends as that map.
+      if (out.at(-1).app === "hidden") expect(out.at(-1).fade, "faded right off").toBeLessThanOrEqual(step(within[0], out.at(-1)));
+      expect(within[0].fade, "from the flat map").toBeLessThan(0.5);
+      expect(pairs(within).filter(([now, was]) => now.fade < was.fade), "it only fades in").toEqual([]);
+      expect(pairs(within).filter(([now, was]) => now.dist > was.dist * 1.01), "the camera only comes nearer").toEqual([]);
+      expect(await page.evaluate(() => placesMap3d.map.state.dist) / there).toBeCloseTo(1, 1);
+    });
+  }
+
+  test("a tap on the button while the 3D map is still going leaves the flat map", async ({ page }) => {
     await openPub(page, { engine: "real" });
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // Every frame's [fade, how far off the camera is, whether the stage shows the 3D map].
-    const watch = () => page.evaluate(() => {
-      window.__frames = [];
-      const step = () => {
-        const seen = placesMap3d.map?.state;
-        if (seen && placesMap3d.mode !== "hidden") window.__frames.push([seen.fade, seen.dist]);
-        if (window.__watch) requestAnimationFrame(step);
-      };
-      window.__watch = true;
-      step();
-    });
-    const watched = () => page.evaluate(() => { window.__watch = false; return window.__frames; });
-    const never = (values, worse) => values.every((value, i) => !i || !worse(value, values[i - 1]));
-    await watch();
     await offer(page).click();
     await rested(page);
-    const entry = await watched();
-    expect(entry.length).toBeGreaterThan(5);
-    expect(never(entry.map(([fade]) => fade), (now, was) => now < was - 0.01), "it only fades in").toBe(true);
-    expect(never(entry.map(([, dist]) => dist), (now, was) => now > was * 1.01), "the camera only comes nearer").toBe(true);
-
-    const there = await page.evaluate(() => placesMap3d.map.state.dist);
-    await watch();
-    await page.evaluate(() => new Promise((done) => {
-      els.recentreMapButton.click();
-      let n = 0;
-      const step = () => {
-        if ((n += 1) < 3) requestAnimationFrame(step);
-        else { els.recentreMapButton.click(); done(); }
-      };
-      requestAnimationFrame(step);
-    }));
-    await rested(page);
-    const again = await watched();
-    expect(Math.min(...again.map(([fade]) => fade))).toBe(1);
-    expect(Math.max(...again.map(([, dist]) => dist)), "no rise to dive again").toBeLessThan(there * 1.05);
+    await page.evaluate(() => { for (let i = 0; i < 3; i += 1) els.recentreMapButton.click(); });
+    await isFlat(page);
+    await waitForUiToSettle(page);
+    await isFlat(page);
+    await expect(offer(page)).toBeVisible();
   });
 
   test("after a check-in it goes on following the walker and the phone", async ({ page, context }) => {

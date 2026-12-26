@@ -179,7 +179,11 @@ function nav3dTell() {
   const s = placesMap3d;
   if (nav3d.key && s.navKey === nav3d.key && s.mode.startsWith("place:")) nav3dSaid("showing", "3D map showing");
   else if (nav3dButtonState() === "nav-wait") {
-    if (nav3dTold === "flat" && !nav3dTellTimer) nav3dTellTimer = setTimeout(() => { nav3dTellTimer = 0; if (nav3dButtonState() === "nav-wait") nav3dSaid("loading", "Loading the 3D map"); }, NAV_3D_WAIT_SAY_MS);
+    if (nav3dTold === "flat" && !nav3dTellTimer) nav3dTellTimer = setTimeout(() => {
+      nav3dTellTimer = 0;
+      // The moment that the 3D map takes to go, before it comes again, is no wait to tell of.
+      if (nav3dButtonState() === "nav-wait" && !placesMapGoingOff()) nav3dSaid("loading", "Loading the 3D map");
+    }, NAV_3D_WAIT_SAY_MS);
   } else nav3dSaid("flat", nav3d.failed ? "" : "Flat map");
 }
 
