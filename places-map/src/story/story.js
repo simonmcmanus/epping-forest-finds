@@ -576,7 +576,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       list = read = null;
       away();
     },
-    /* `list`: [{ name, at: [lon, lat], line: [[lon, lat, gap]], badge, stops: [[lon, lat, name]] }]. Each is given `near`, `shown` and
+    /* `list`: [{ name, at: [lon, lat], line: [[lon, lat, gap]], badge, stops: [[lon, lat, name]], trees: [[lon, lat]] }]. Each is given `near`, `shown` and
        `colour`, and none is drawn before it is picked: one at a time, or -1 for none */
     walks(list) {
       strolls.take(list);
