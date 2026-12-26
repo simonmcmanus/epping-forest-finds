@@ -229,6 +229,22 @@ function setupSettingsSiriRow() {
   Native.siri.available().then((available) => { section.hidden = !available; });
 }
 
+// How to add the "Nearby" widget, in the iPhone app only (spec/spec-native.md "iPhone widgets").
+function widgetSettingsHtml() {
+  return `<section class="settings-section">
+      <h3 class="settings-section-title">Widget</h3>
+      <p class="settings-description">See what is around you without opening the app.</p>
+      <details class="settings-troubleshooting">
+        <summary>Add the widget</summary>
+        <div class="settings-refresh">
+        <p class="settings-description"><strong>Home Screen</strong>. Touch and hold an empty space until the icons jiggle. Tap Edit, then Add Widget (on some iPhones, the + button). Choose Epping Forest Finds, pick small, medium or large, then tap Add Widget.</p>
+        <p class="settings-description"><strong>Lock Screen</strong>. Touch and hold the Lock Screen, tap Customise, then Lock Screen. Tap the space below the time, choose Epping Forest Finds and add Nearby.</p>
+        <p class="settings-description">The widget needs iOS 17 or later.</p>
+        </div>
+      </details>
+    </section>`;
+}
+
 // --- Keep screen on (spec/spec-native.md "Walking aids") ----------------------------------------------------------------
 // The whole app holds the screen awake while it is in front, unless the Settings switch is off. The app holds it through
 // Native.keepAwake; the website through the Screen Wake Lock API.
@@ -340,6 +356,7 @@ function settingsFormHtml() {
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your account</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
+      <p id="settingsAccountStatus" class="sr-only" role="status"></p>
       <p id="settingsAccountOfflineNote" class="report-note" role="status" hidden></p>
       ${settingsDeleteHtml()}
     </section>
@@ -364,6 +381,7 @@ function settingsFormHtml() {
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
       <button id="settingsMapSetupButton" class="button button-ghost button-small settings-btn" type="button">Map setup</button>
     </section>
+    ${Native.widget ? widgetSettingsHtml() : ""}
     ${Native.siri ? siriSettingsHtml() : ""}
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>
@@ -615,6 +633,23 @@ function settingsSetAccountNote(text) {
   if (text) note.scrollIntoView({ block: "nearest" });
 }
 
+// Puts focus lost to a repaint on the new account control, unless the person has moved on, and says how signing in or
+// out ended. While sign-in is still under way the wish is kept for the repaint that ends it.
+function settingsFollowAccountFocus(body) {
+  const active = document.activeElement;
+  if (active && active !== document.body && !body.contains(active)) { body.focusDue = false; return; }
+  const control = body.querySelector("#settingsSignOut, #settingsSignIn:not([disabled]), .community-signin-cancel");
+  if (!control) return;
+  control.focus({ preventScroll: true });
+  if (control.classList.contains("community-signin-cancel")) return;
+  body.focusDue = false;
+  const account = Native.auth && Native.auth.account;
+  const status = document.getElementById("settingsAccountStatus");
+  // The web has no Native.auth, so its name is the remembered account's; with no name there is nothing to announce.
+  const name = (Native.auth ? account : communityReadAccount())?.name;
+  if (status) status.textContent = control.id !== "settingsSignOut" ? (!account && body.wasSignedIn ? "Signed out" : "") : name ? `Signed in as ${name}` : "";
+}
+
 function settingsClearOfflineNote() {
   settingsSetAccountNote("");
 }
@@ -623,8 +658,13 @@ function settingsClearOfflineNote() {
 function settingsSetAccountBody(body, html) {
   settingsSyncDelete();
   if (body.innerHTML === html) return;
+  // A repaint replaces the button the person pressed, so the focus goes on to the control that took its place.
+  if (body.contains(document.activeElement)) body.focusDue = true;
+  // "Signed out" is only news to someone who was signed in, including across the repaints of a sign-out.
+  body.wasSignedIn = Boolean(body.querySelector("#settingsSignOut") || (body.focusDue && body.wasSignedIn));
   body.innerHTML = html;
   settingsClearOfflineNote();
+  if (body.focusDue) settingsFollowAccountFocus(body);
 }
 
 // On the web Sign in, Sign out and Merge leave the app, which offline would end on a browser error page.

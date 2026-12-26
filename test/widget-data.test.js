@@ -150,6 +150,27 @@ test("every picture the lock screen card can name for a place is in the folder",
   assert.ok(chips.every((key) => app.filterKindIconSlug(key)), "a find always names a picture");
 });
 
+// The app lists a place under every filter it matches (matchesPlaceFilter), so the widget is told all of them.
+test("each place carries every filter chip the app would list it under", () => {
+  const vm = require("vm");
+  const context = { console, window: { addEventListener() {} }, document: { addEventListener() {} } };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "categories.js"), "utf8"), context);
+  const app = vm.runInContext("({ FILTER_SUBFILTERS, matchesPlaceFilter })", context);
+  const chips = app.FILTER_SUBFILTERS.map((filter) => filter.key).filter((key) => !["trees", "walks", "cows", "events"].includes(key));
+  const boot = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "boot-places.json"), "utf8")).places;
+  const byKey = new Map(data.items.map((entry) => [entry.key, entry]));
+  let several = 0;
+  for (const place of boot) {
+    const entry = byKey.get(`id:${place.id}`);
+    if (!entry) continue;
+    const listed = [entry.filter, ...(entry.also || [])];
+    assert.deepEqual([...listed].sort(), [...chips].filter((key) => app.matchesPlaceFilter(place, key)).sort(), entry.name);
+    if (entry.also) several += 1;
+  }
+  assert.ok(several > 0);
+});
+
 // The destination states draw the picture the app names for the place picked (js/watch-destination.js watchIconKey).
 test("every picture a picked place can be drawn with is in the folder", () => {
   const vm = require("vm");

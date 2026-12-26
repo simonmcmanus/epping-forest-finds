@@ -37,7 +37,7 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
     private struct Target {
         let id: String
         let isPlaque: Bool
-        /// A tree's tag number, or a plaque's name.
+        /// A tree as the cards and widget name it ("Beech, tag 9931"), or a plaque's name.
         let label: String
         /// What to tell on arriving; empty for a tree with nothing to say.
         let story: String
@@ -94,7 +94,7 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
     @objc func start(_ call: CAPPluginCall) {
         let targets: [Target] = (call.getArray("targets", JSObject.self) ?? []).compactMap { item in
             let isPlaque = item["kind"] as? String == "plaque"
-            guard let id = item["id"] as? String, let label = item[isPlaque ? "title" : "tag"] as? String,
+            guard let id = item["id"] as? String, let label = item[isPlaque ? "title" : "name"] as? String,
                   let lat = (item["lat"] as? NSNumber)?.doubleValue, let lon = (item["lon"] as? NSNumber)?.doubleValue else { return nil }
             return Target(id: id, isPlaque: isPlaque, label: label, story: item["story"] as? String ?? "",
                           location: CLLocation(latitude: lat, longitude: lon))
@@ -302,7 +302,7 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
     // MARK: - Notifications
 
     private func registerCategory() {
-        let verify = UNNotificationAction(identifier: Self.verifyAction, title: "Verify tree", options: [.foreground],
+        let verify = UNNotificationAction(identifier: Self.verifyAction, title: "Verify the tree to earn a coin", options: [.foreground],
                                           icon: UNNotificationActionIcon(systemImageName: "checkmark.seal.fill"))
         let beside = UNNotificationCategory(identifier: Self.besideCategory, actions: [verify], intentIdentifiers: [], options: [])
         let center = UNUserNotificationCenter.current()
@@ -316,14 +316,14 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
         let content = UNMutableNotificationContent()
         switch stage {
         case .walk:
-            content.title = "Tree \(target.label) is a \(minutes) min walk away"
+            content.title = "\(target.label) is a \(minutes) min walk away"
             content.body = "Verify the tree to earn a coin."
         case .beside:
             if target.isPlaque {
                 content.title = target.label
                 content.body = target.story
             } else {
-                content.title = "Find tree tag \(target.label)"
+                content.title = "Find \(target.label)"
                 let detail = target.story.isEmpty ? "You’re beside it." : target.story
                 let button = "Verify the tree to earn a coin"
                 content.body = "\(detail) \(button)."

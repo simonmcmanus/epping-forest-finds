@@ -589,11 +589,22 @@ function showSignWelcome(walk) {
   endSignWelcome();
   try { sessionStorage.setItem(SIGN_WELCOME_PENDING_KEY, walk.id); } catch {}
   const card = signWelcomeBannerEl(walk.start.name);
-  card.querySelector("button").addEventListener("click", endSignWelcome);
+  card.querySelector("button").addEventListener("click", () => {
+    endSignWelcome();
+    els.inspectorBody?.querySelector("[data-walk-start], .walk-btn-primary")?.focus({ preventScroll: true });
+  });
+  // The words go in once the card is on screen (syncSignWelcome): a status that arrives already filled is not announced.
+  const text = card.querySelector(".update-banner-text");
+  let words = text.innerHTML;
+  text.innerHTML = "";
   document.body.appendChild(card);
   const observer = new MutationObserver(syncSignWelcome);
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class"] });
-  signWelcome = { walkId: walk.id, card, observer };
+  signWelcome = { walkId: walk.id, card, observer, say: () => {
+    const now = words;
+    words = "";
+    if (now) requestAnimationFrame(() => { text.innerHTML = now; });
+  } };
   requestAnimationFrame(syncSignWelcome);
 }
 
@@ -608,7 +619,7 @@ function syncSignWelcome() {
     || Boolean(document.querySelector("#updateBanner, #offlineSavedBanner, .onboarding-overlay:not([hidden])"));
   // Written only on a change: a class write is itself a mutation this observer would hear.
   if (signWelcome.card.classList.contains("is-visible") === taken) signWelcome.card.classList.toggle("is-visible", !taken);
-  if (!taken) forgetPendingSignWelcome();
+  if (!taken) { signWelcome.say(); forgetPendingSignWelcome(); }
 }
 
 function forgetPendingSignWelcome() {
@@ -691,8 +702,10 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
   if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
   if (navigates) walkNavigateToStop();
+  // A finished walk has nowhere to guide to, so the last stop's direction arrow goes with it.
+  else if (screen.complete) updateCompassOverlay();
   // Leaving a stop redraws no arrow, so the Watch is told here that it is no longer the destination.
-  else if (typeof watchDestinationSync === "function") watchDestinationSync();
+  if (!navigates && typeof watchDestinationSync === "function") watchDestinationSync();
   requestDraw();
 }
 
@@ -914,8 +927,8 @@ function walkAskRestart(button) {
   ask.setAttribute("aria-label", "Start this walk again?");
   ask.setAttribute("aria-describedby", "walkConfirmText");
   ask.innerHTML = `<p class="walk-confirm-text" id="walkConfirmText">Start again? This clears the stops and trees you have ticked on this walk. Coins you have earned stay yours.</p>` +
-    `<button class="button button-ghost walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
-    `<button class="button walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
+    `<button class="button walk-btn walk-btn-primary" type="button" data-walk-restart-cancel>Keep my progress</button>` +
+    `<button class="button button-ghost walk-btn" type="button" data-walk-restart-confirm>Yes, start again</button>`;
   actions.appendChild(ask);
   ask.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -1003,6 +1016,13 @@ function walkStepJourney(direction) {
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
   const journey = walkJourneyFor(walk);
+  // A trail walk steps between its checkpoints.
+  if (!journey && !Number.isInteger(screen.stopIndex)) {
+    const list = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] });
+    const target = list[list.findIndex((item) => item.order === walkHighlightedCheckpoint) + direction];
+    if (target) walkOpenCheckpoint(target.order);
+    return;
+  }
   if (!journey) { walkSelectStop(screen.stopIndex + direction); return; }
   const here = journey.findIndex((item) => (Number.isInteger(screen.stopIndex) ? item.kind === "stop" && item.stopIndex === screen.stopIndex : item.kind === "checkpoint" && item.cp.order === walkHighlightedCheckpoint));
   const target = journey[here + direction];

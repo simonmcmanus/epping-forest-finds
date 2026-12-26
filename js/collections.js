@@ -18,7 +18,7 @@ const PATCH_MIN_TREES = 5;
 const COLLECTIONS = [
   { id: "loughton-plaque-hunter", art: true, area: "loughton", name: "Loughton plaque hunter", how: "You've checked every plaque in Loughton.", icon: "check" },
   { id: "epping-plaque-hunter", art: true, area: "epping", name: "Epping plaque hunter", how: "You've checked every plaque in Epping.", icon: "check" },
-  { id: "plaque-completist", art: true, area: null, name: "Plaque completist", how: "You've checked every plaque in the Forest.", icon: "shield" },
+  { id: "plaque-completist", art: true, area: null, name: "Plaque completist", how: "You've checked every plaque on the map.", icon: "shield" },
 ];
 
 // --- Pure helpers (no DOM, no storage) ---

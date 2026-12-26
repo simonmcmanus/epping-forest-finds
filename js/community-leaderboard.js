@@ -34,7 +34,7 @@ function communityLeaderboardBodyHtml(state) {
   const retry = `<button type="button" class="button button-ghost button-small" data-action="community-leaderboard-retry">Try again</button>`;
   if (state === "offline") return `<p class="community-account-note">${data ? "You're offline. This is the last list loaded." : "You're offline. The leaderboard shows when you're back online."}</p>${list}`;
   if (state === "error") return `<p class="community-account-note">Couldn't ${data ? "update" : "load"} the leaderboard just now. ${retry}</p>${list}`;
-  if (state === "loading") return `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div><p class="sr-only">Loading the leaderboard</p>`;
+  if (state === "loading") return `<div class="community-skel-rows" aria-hidden="true"><span></span><span></span></div>`;
   return list;
 }
 
@@ -54,11 +54,27 @@ function communityRepaintIfSignedOut() {
 function communityLeaderboardHtml() {
   if (!communityEnabled()) return "";
   const kept = communityIdentityConfirmed && communityLeaderboardKept && communityLeaderboardKept.account === communityLeaderboardAccount();
-  return `<section class="settings-section community-reports community-leaderboard" id="communityLeaderboard" aria-labelledby="communityLeaderboardHeading"${kept ? "" : " hidden"}>
+  // The status is outside the section (which is hidden until there is something to show) and drawn empty, so what is
+  // written into it later is announced. Only it is live: a whole list read out on every redraw would bury the screen.
+  return `<p class="sr-only" role="status" data-leaderboard="status"></p>
+    <section class="settings-section community-reports community-leaderboard" id="communityLeaderboard" aria-labelledby="communityLeaderboardHeading"${kept ? "" : " hidden"}>
       <h3 class="settings-section-title" id="communityLeaderboardHeading" tabindex="-1">Leaderboard</h3>
       <p class="community-board-about">Only beta testers can see this. Updated about every hour. <button type="button" class="inline-text-button" data-action="community-name-edit">Change your name</button></p>
-      <div data-leaderboard="body" aria-live="polite">${kept ? communityLeaderboardBodyHtml("ready") : ""}</div>
+      <div data-leaderboard="body">${kept ? communityLeaderboardBodyHtml("ready") : ""}</div>
     </section>`;
+}
+
+// What a screen reader is told about the list: one short line for each state.
+function communityLeaderboardStatusText(state) {
+  if (state === "loading") return "Loading the leaderboard";
+  if (state === "offline") return "You're offline.";
+  if (state === "error") return `Couldn't ${communityLeaderboardKept ? "update" : "load"} the leaderboard just now.`;
+  return "Leaderboard loaded";
+}
+
+function communityLeaderboardAnnounce(text) {
+  const status = document.querySelector('[data-leaderboard="status"]');
+  if (status && status.textContent !== text) status.textContent = text;
 }
 
 function communityLeaderboardPaint(state) {
@@ -70,6 +86,7 @@ function communityLeaderboardPaint(state) {
   const html = communityLeaderboardBodyHtml(state);
   // An unchanged answer rewrites nothing.
   if (body.communityPainted !== html) { body.innerHTML = html; body.communityPainted = html; }
+  communityLeaderboardAnnounce(communityLeaderboardStatusText(state));
 }
 
 // Signed out, another account, or no longer a member: nothing of the list or the name stays in memory or on screen.
@@ -85,6 +102,7 @@ function communityLeaderboardHide() {
   const host = document.getElementById("communityLeaderboard");
   if (!host) return;
   host.hidden = true;
+  communityLeaderboardAnnounce("");
   const body = host.querySelector('[data-leaderboard="body"]');
   if (!body) return;
   body.innerHTML = "";
@@ -138,7 +156,7 @@ function settingsBoardNameHtml() {
         <p class="settings-description" id="settingsBoardNameHint">Up to 30 letters. Leave it blank to use <span data-name="fallback"></span>.</p>
         <button class="button button-ghost button-small settings-btn" type="submit">Save name</button>
       </form>
-      <p id="settingsBoardNameStatus" class="report-note" role="status" aria-live="polite" hidden></p>
+      <p id="settingsBoardNameStatus" class="report-note" role="status" aria-live="polite"></p>
       <button type="button" class="button button-ghost button-small settings-btn" data-action="community-name-retry" hidden>Try again</button>
     </section>`;
 }
@@ -166,7 +184,6 @@ function communityNamePaint() {
   if (busy === "saving") save.setAttribute("aria-disabled", "true"); else save.removeAttribute("aria-disabled");
   const status = section.querySelector("#settingsBoardNameStatus");
   if (status.textContent !== note) status.textContent = note;
-  status.hidden = !note;
   // Only a save that did not go through leaves something typed beside a note.
   status.classList.toggle("is-error", Boolean(note) && draft !== null);
   section.querySelector('[data-action="community-name-retry"]').hidden = Boolean(data) || busy === "loading" || !navigator.onLine || !note;

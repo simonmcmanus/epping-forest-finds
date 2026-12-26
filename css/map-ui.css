@@ -16,7 +16,7 @@
   padding: var(--tile-padding);
   font: inherit;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   column-gap: var(--space-2);
   transition: var(--tile-transition);
@@ -378,7 +378,9 @@ a.nearest-item {
   gap: 4px;
   color: var(--nearest-walk-ink);
   font-weight: 600;
-  white-space: nowrap;
+  /* The distance and time wrap at large text sizes rather than pushing the direction arrow off the card. */
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .nearest-walk .walk-icon {

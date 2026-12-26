@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// "Around you": home screen (small, medium, large) and lock screen (rectangular).
+/// "Nearby": home screen (small, medium, large) and lock screen (rectangular).
 struct AroundYouWidget: Widget {
     static let kind = "AroundYou"
 
@@ -9,7 +9,7 @@ struct AroundYouWidget: Widget {
         AppIntentConfiguration(kind: Self.kind, intent: AroundYouIntent.self, provider: AroundYouProvider()) { entry in
             AroundYouView(entry: entry)
         }
-        .configurationDisplayName("Around you")
+        .configurationDisplayName("Nearby")
         .description("Places, trees and walks near you in and around Epping Forest.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
         // The views pad themselves with the app's spacing tokens.
