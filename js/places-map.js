@@ -1509,7 +1509,9 @@ function wirePlacesMap3d() {
   };
   for (const type of ["pointerdown", "wheel"]) document.addEventListener(type, land, { capture: true, passive: true });
   const { fingers } = placesMap3d;
-  document.addEventListener("pointerdown", (event) => fingers.add(event.pointerId), { capture: true, passive: true });
+  // A finger may never say that it is up: the app loses them all when it is left, and a first touch means that no other is down.
+  document.addEventListener("pointerdown", (event) => { if (event.isPrimary) fingers.clear(); fingers.add(event.pointerId); }, { capture: true, passive: true });
+  for (const type of ["blur", "pagehide"]) window.addEventListener(type, () => fingers.clear());
   // Any use of the screen starts the wait for a reader who walks on again (placesMapWalkedOn).
   for (const type of ["pointerdown", "pointerup", "pointercancel", "wheel", "keydown"]) document.addEventListener(type, () => { if (placesMap3d.nudge && state.userLocation) placesMap3d.nudge = newWalkOnNudge(); }, { capture: true, passive: true });
   for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, (event) => { fingers.delete(event.pointerId); placesMapAheadAgain(); }, { capture: true, passive: true });
@@ -1533,6 +1535,7 @@ function wirePlacesMap3d() {
       setTimeout(() => { if (s.map && s.map.covering) placesMapStillGone(); }, PLACES_MAP_BACK_MS);
       return;
     }
+    fingers.clear();
     // A phone may take the 3D picture away meanwhile. Under the forest its still picture waits, so there is no gap to come back to;
     // when it is not on the screen at all, its large pictures go now.
     if (s.mode === "forest") placesMapStillUp({ at: true });
