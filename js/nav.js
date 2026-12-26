@@ -1523,6 +1523,17 @@ function refitStageCamera(widthChanged) {
   syncWalkBackButton();
 }
 
+// The place page's "Use my location". It answers the location card too, if that is still asking.
+function walkFromMyLocation() {
+  const banner = els.consentBanner;
+  if (banner && !banner.hidden && banner.dataset.question === "location") {
+    tearDownConsentCard();
+    hideNoticeCard(banner);
+  }
+  rememberLocationChoice("granted");
+  locateUser({ initial: false, preserveSelection: true });
+}
+
 // The sheet has taken a new height: what the screen frames (the walk, the selected place and its route, a town or
 // category, the search matches, the walking ring) is framed again in the map now visible, as one move. A map the reader
 // has moved by hand stays exactly where it is. A screen that frames nothing of its own keeps its zoom, and what was in the
@@ -2064,6 +2075,7 @@ function setupSearchAndNavHandlers() {
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
       return;
     }
+    if (event.target.closest("[data-action='walk-from-my-location']")) { walkFromMyLocation(); return; }
     if (event.target.closest("[data-action='locating-retry']")) { retryNearbyLocation(); return; }
     if (event.target.closest("[data-action='locating-skip']")) { continueWithoutLocation(); return; }
     const shareBtn = event.target.closest("[data-action='share-location']");

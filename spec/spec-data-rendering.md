@@ -2646,3 +2646,13 @@ The first open of a visit to the bare Nearby screen (`/nearby`, or the native en
 - In the native app, a link, trail sign or tapped tree alert that opens a screen finishes the entrance first, so it never plays over the target.
 - `<html data-entrance>` is `full` or `short` while it runs and `done` afterwards.
 - The "Turn on the 3D view" offer is not shown while an entrance runs: it appears just after the entrance ends, however it ended.
+
+## A card over the map and an open place (phone)
+
+While a place with directions is open, the route, You and the destination are framed below any notice card
+(`#consentBanner`, `#locationInviteBanner`) and above the panel. When the card goes, the map takes the space in one
+eased move, unless the reader has moved the map. The "Turn on the 3D view" offer is optional: where it would leave
+less than 160 px above the panel, it waits and comes back when the place is closed.
+
+A place opened with no shared location shows a "Use my location" button where the walking time goes. One tap asks
+for the location (and closes the location card) and draws the route from You.

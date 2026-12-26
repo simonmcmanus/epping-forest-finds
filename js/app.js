@@ -2066,6 +2066,7 @@ function resizeCanvas() {
   _overlapRectCache = undefined;
   _gestureSettledOverlapRect = undefined;
   forgetAheadSafeTop();
+  _noticeCardBottom = undefined;
   _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
@@ -2794,7 +2795,77 @@ function bestVisibleCanvasRect({ assumeInspectorOpen = false } = {}) {
   // Prefer candidates >= 80x80; if none exist, use the largest available region
   const candidates = allRegions.filter((rect) => rect.width >= 80 && rect.height >= 80);
   const selected = candidates.length > 0 ? candidates : allRegions;
-  return selected.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0] || full;
+  return belowNoticeCard(selected.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0] || full);
+}
+
+// A phone's notice card (#consentBanner, #locationInviteBanner) floats over the top of the map. While a place with
+// directions is open, what the map frames starts below it (spec-navigation.md "A card over the map").
+// (var: boot frames the map before this line has run, which a let or const would reject.)
+var NOTICE_CARD_MIN_STRIP_PX = 60;
+var MOTION_OFFER_MIN_ROOM_PX = 160;
+var _noticeCardBottom; // canvas px; undefined until measured
+
+function noticeCardElements() {
+  return [els.consentBanner, els.locationInviteBanner].filter(Boolean);
+}
+
+function placeDirectionsOpen() {
+  return hasRealSelection() && Boolean(selectedCompassTarget()) && Boolean(window.matchMedia?.("(max-width: 760px)").matches);
+}
+
+function noticeCardBottom() {
+  if (_noticeCardBottom === undefined) {
+    const up = noticeCardElements().filter((el) => !el.hidden && !el.classList.contains("fading-out"));
+    const stageTop = up.length ? (els.mapStage || els.canvas).getBoundingClientRect().top : 0;
+    _noticeCardBottom = Math.max(0, ...up.map((el) => {
+      const box = el.getBoundingClientRect();
+      return box.height ? (box.bottom - stageTop) * pixelRatio() : 0;
+    }));
+  }
+  return _noticeCardBottom;
+}
+
+function belowNoticeCard(rect) {
+  if (!placeDirectionsOpen()) return rect;
+  const cut = noticeCardBottom() - rect.y;
+  if (cut <= 0 || rect.height - cut < NOTICE_CARD_MIN_STRIP_PX * pixelRatio()) return rect;
+  return { x: rect.x, y: rect.y + cut, width: rect.width, height: rect.height - cut };
+}
+
+// The 3D view offer is optional: where it would leave a route less than MOTION_OFFER_MIN_ROOM_PX above the panel it
+// waits until the place is closed. Then the place is framed in the room there is now, unless the reader moved the map.
+var _noticeCardRoomKey;
+var _noticeCardObserver;
+function syncNoticeCardRoom() {
+  const banner = els.consentBanner;
+  if (!banner) return;
+  if (!_noticeCardObserver && typeof MutationObserver === "function") {
+    _noticeCardObserver = new MutationObserver(() => {
+      _noticeCardRoomKey = "";
+      syncNoticeCardRoom();
+    });
+    for (const el of noticeCardElements()) _noticeCardObserver.observe(el, { attributes: true, attributeFilter: ["hidden", "class", "aria-label"], childList: true, subtree: true });
+  }
+  const open = placeDirectionsOpen();
+  const key = open ? `${state.selected.type}:${selectedCompassTarget().latitude},${selectedCompassTarget().longitude}` : "";
+  if (key === (_noticeCardRoomKey || "")) return;
+  _noticeCardRoomKey = key;
+  let waits = false;
+  if (open && !banner.hidden && banner.getAttribute("aria-label") === "Turn on 3D view" && !els.inspector.classList.contains("minimized")) {
+    banner.classList.remove("is-waiting");
+    waits = settledExpandedInspectorRect().top - banner.getBoundingClientRect().bottom < MOTION_OFFER_MIN_ROOM_PX;
+  }
+  banner.classList.toggle("is-waiting", waits);
+  _noticeCardObserver?.takeRecords(); // that class is this function's own change, not a card coming or going
+  const before = _noticeCardBottom;
+  _noticeCardBottom = undefined;
+  const after = noticeCardBottom();
+  // Only a card that came, went or changed its size under an open place moves the map: a pick frames itself.
+  if (open && before !== undefined && Math.abs(after - before) >= 1) {
+    _panVisibleRectMemo = null;
+    _tiltProjectionCache = undefined;
+    reframeForSheet(null, { animate: !prefersReducedMotion(), durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+  }
 }
 
 // The panel's box where it rests: without the slide that brings it in on an arrival (css/map-ui.css).
@@ -11441,6 +11512,7 @@ function setLocationRequestPending(pending) {
   // its button or note when one fails, whichever code started or ended the request.
   if (typeof syncSettingsLocationRow === "function") syncSettingsLocationRow();
   updateCompassOverlay();
+  if (!hasRealLocation() && state.selected?.type === "landmark") updateSelectedDetailFields();
 }
 
 // The walking aids, re-evaluated on every fix and selection change (updateCompassOverlay): the screen stays awake
@@ -12682,8 +12754,8 @@ function updateSelectedDetailFields() {
   const distancePill = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="distance"]');
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
-  // No shared location: there is no walking figure to show, so the slot stays empty.
-  if (distancePill && !hasRealLocation()) setLiveWalkFigure(distancePill, "");
+  // No shared location: there is no walking figure to show, so a place's slot offers to share it.
+  if (distancePill && !hasRealLocation()) setLiveWalkFigure(distancePill, state.selected.type === "landmark" ? walkAskHtml() : "");
   // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
   if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
     setLiveWalkFigure(distancePill, walkInfoExpandableHtml(metres));
