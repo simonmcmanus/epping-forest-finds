@@ -438,6 +438,16 @@
       "verifiedOn": "2026-12-13",
       "reason": "Records the sourced era (year or ancient) for this historic feature."
     },
+    "way/240484337": {
+      "properties": {
+        "aliasIds": [
+          "all-saints-woodford-wells"
+        ]
+      },
+      "source": "https://en.wikipedia.org/wiki/All_Saints_Church,_Woodford_Wells",
+      "verifiedOn": "2026-12-26",
+      "reason": "Links the church to its history record, so the map shows one place."
+    },
     "node/4461738405": {
       "properties": {
         "era": {
