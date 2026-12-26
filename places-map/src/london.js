@@ -42,7 +42,7 @@ const FIRST = 0.8;
 const APART = 0.07;
 /* the burst, in ms: each picture leaves this long after the one before it, is held out this long, and has settled this long after it is let
    go. A new one may begin this long after the last. They are the springs of the monuments (opening.js) */
-const EACH = 40;
+const EACH = 30;
 const HELD = 320;
 const SETTLES = 1100;
 const BURSTS = LAYERS.length * EACH + HELD + SETTLES;
@@ -119,12 +119,15 @@ export function skyline(base, ready = () => {}, screenOf = null) {
     return true;
   }
   const over = (px, py) => !!box && px >= box[0] && px <= box[0] + box[2] && py >= box[1] && py <= box[1] + box[3];
-  /* how far out picture `i` is by now: 0 at rest, past 1 and back */
-  const out = (i, now) =>
-    starts.reduce((sum, at) => {
+  /* how far out picture `i` is by now: 0 at rest, past 1 and back. It goes past its place coming home by less than it went out, or they
+     would land in a heap */
+  const out = (i, now) => {
+    const far = starts.reduce((sum, at) => {
       const t = now - at - i * EACH;
       return t > 0 && t < HELD + SETTLES ? sum + MARK.at(t / 1000) - MARK.at((t - HELD) / 1000) : sum;
     }, 0);
+    return far < 0 ? far * 0.45 : far;
+  };
   return {
     load,
     show,
@@ -181,8 +184,8 @@ export function skyline(base, ready = () => {}, screenOf = null) {
           size *= 0.15 + 0.85 * p;
           turn += (1 - q) * (cx - 0.5) * 40;
         }
-        /* the bushes stir, the buildings leap */
-        const v = out(i, now) * (name.startsWith('bush') ? 0.4 : 1);
+        /* the bushes and the low bridge only stir, the buildings leap */
+        const v = out(i, now) * (name.startsWith('bush') || name === 'tower-bridge' ? 0.4 : 1);
         px += v * (cx - 0.5) * width;
         py -= v * high * 0.55 * width;
         turn += v * (cx - 0.5) * 24;

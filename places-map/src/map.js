@@ -429,12 +429,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* shown, left out or burst as the page asks */
   const londons = {
     show(on) {
-      london.show(on, performance.now(), calm());
+      london.show(on, now, calm());
       kit?.label.forget();
       changed();
     },
     burst(how = {}) {
-      london.burst({ ...how, calm: calm() });
+      /* by the forest's own time, which is what it is painted by */
+      london.burst({ ...how, now, calm: calm() });
       kit?.label.forget();
       changed();
     },
@@ -2565,7 +2566,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   }
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
   function gap() {
-    if (moving() || (!dive.clear && (london.lively() || (kit?.you.lively && !calm())))) return 0;
+    if (moving() || (!dive.clear && (london.lively(now) || (kit?.you.lively && !calm())))) return 0;
     if (covered()) return null;
     if (tilting) return 0;
     const settling =
@@ -2931,7 +2932,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       }
       if (e.pointerType !== 'mouse' || grip.size || opening) return;
       listed = null;
-      const onLondon = london.point(x, y, performance.now(), calm());
+      const onLondon = london.point(x, y, now, calm());
       if (onLondon) changed();
       /* a building that has just grown keeps hold until the pointer has really moved */
       if (one && caught && Math.hypot(x - caught[0], y - caught[1]) < 14) return;
