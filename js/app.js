@@ -775,6 +775,8 @@ let compassRequestInFlight = false;
 const townRoyalPlays = new Map(); // town slug -> when the play the reader saw began, on the document timeline
 let townRoyalObserver = null;
 let townRoyalFrame = 0; // the frame that will start the observer
+// The towns whose page has made its entrance (townEntranceAttrs), up here for the same reason: a generated page needs none.
+const townEntered = { sign: new Set(), tabs: new Set(), about: new Set(), pulse: new Set() };
 boot();
 
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
@@ -893,6 +895,11 @@ async function boot() {
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
   if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage);
+  // What a generated page has of its town has been there since the first paint: it makes no entrance when the app takes over, and its counts stay.
+  const townRoute = townWalksRoute(window.location.pathname) || townCategoryRoute(window.location.pathname);
+  for (const [part, onPage] of [["sign", "#inspectorTitleEmoji .town-sheet-icon"], ["tabs", "#inspectorBody .town-tabs"], ["about", "#inspectorBody .town-about"]]) {
+    if (townRoute && document.querySelector(onPage)) townEntered[part].add(townRoute.townSlug);
+  }
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   // Where /places/ will be a phone's whole screen its sheet goes down now, not when the towns or the 3D map have come.
@@ -4992,7 +4999,6 @@ function townTabsHtml() {
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
 // `pulse` is the Walks page's badge pulse: it plays once per page open (openWalksPage clears it), until its last badge has finished.
-const townEntered = { sign: new Set(), tabs: new Set(), about: new Set(), pulse: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -5091,6 +5097,8 @@ function armTownRoyal(slug) {
 function syncTownTabsStrip() {
   const strip = els.inspectorBody && els.inspectorBody.querySelector(".town-tabs");
   if (!strip) return;
+  // At a town's address the generated page has the town's own strip, which the app cannot draw before the towns have come.
+  if (!loadedTowns() && (townWalksRoute(window.location.pathname) || townCategoryRoute(window.location.pathname))) return;
   let html = "";
   // The towns can arrive before the script has finished declaring its town state: nothing to redraw yet, the first render draws the strip.
   try { html = townTabsHtml(); } catch { return; }

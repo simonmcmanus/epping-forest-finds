@@ -42,7 +42,7 @@ const { townCategories, townCategoryLinks } = require("./lib/town-categories.js"
 const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, fitCrumbPill, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -95,11 +95,14 @@ const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h1 id="inspectorTitle">Epping Forest Finds</h1>';
 const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-header">';
-// The header that carries a back chip. A short title can sit beside the chip ("inline"), a long one goes below it ("stacked").
-// The static page has no script to measure the real line, so it always starts "stacked", which never overlaps the chip;
-// js/inspector.js fitTownCrumb measures once the app boots and may switch to "inline".
-function crumbSection() {
-  return APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="stacked">`);
+// The header that carries a back pill. Without script the pill has a row of its own ("stacked"), which never covers the title. With it the
+// page measures the title as soon as the header is parsed, so before it is painted, by the app's own function (js/towns.js fitCrumbPill), and
+// again once the fonts are there: a short title has the pill beside it from the start, and nothing moves when the app takes over. It watches
+// from the head, behind the stylesheets: a script in the panel itself would have the browser paint the header without what is under it.
+const CRUMB_FIT_SCRIPT = `<script>{const fit=()=>(${fitCrumbPill})(document.querySelector(".panel-header")),parsed=new MutationObserver(()=>{if(!document.getElementById("inspectorBody"))return;parsed.disconnect();fit();if(document.fonts)document.fonts.ready.then(fit)});parsed.observe(document.documentElement,{childList:true,subtree:true})}</script>`;
+function withCrumb(html, crumb) {
+  const header = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="stacked">`)}${crumb}`, "inspector title section");
+  return replaceOnce(header, "</head>", `  ${CRUMB_FIT_SCRIPT}\n</head>`, "</head>");
 }
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
@@ -900,9 +903,10 @@ function renderTownCategoryPage(appHtml, context) {
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
   if (!nearby) html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon title-sign"), "town category header icon");
   // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection()}${townCrumbHtml(town, rules)}`, "inspector title section");
+  html = withCrumb(html, townCrumbHtml(town, rules));
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
-  return titleAsH1(html);
+  // The Nearby page is a tab of the town page, so the app keeps it as it does the town page itself, not behind placeholders.
+  return titleAsH1(nearby ? markServerRenderedTown(html, town) : html);
 }
 
 /**
@@ -1070,7 +1074,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, `<h1 id="inspectorTitle">${escapeHtml(heading)}</h1>`, `<h1 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h1>`, "town sheet name");
   html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
   // The town page's back pill to the whole forest, in the header's top-right corner as the live app draws it (syncTownCrumb).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection()}${forestCrumbMarkup()}`, "town page forest crumb");
+  html = withCrumb(html, forestCrumbMarkup());
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
   return titleAsH1(markServerRenderedTown(html, town));
 }
