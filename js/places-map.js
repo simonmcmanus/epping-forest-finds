@@ -422,8 +422,9 @@ function placesMapDrop(tap) {
 // Paints the 2D map that 3D is about to turn into, without its pins, and says which those are.
 function placesMapPaintLanding() {
   const s = placesMap3d;
-  // Filters that were changed while it was hidden have no fade left to show on it.
+  // Filters that were changed while it was hidden have no fade left to show on it, and neither has what shades it round a town.
   forgetFilterPins();
+  settleRingFades();
   if (prefersReducedMotion()) { placesMapPaint(); return; }
   s.landing = { markers: [] };
   s.dropAt = 0;
@@ -805,7 +806,7 @@ function placesMapHide(tap) {
   const s = placesMap3d;
   if (!s.map) return;
   const wasCovered = placesMapCovering();
-  if (wasCovered) forgetFilterPins();
+  if (wasCovered) { forgetFilterPins(); settleRingFades(); }
   placesMapLanded();
   s.mode = "hidden";
   s.leaving = false;
