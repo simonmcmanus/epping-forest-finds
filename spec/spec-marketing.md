@@ -95,7 +95,7 @@ It says “one”, because some of the trees on the register have no tag number.
 ### 3.4 Longhorn and coverage wording
 
 **Longhorns card** (the longhorns stop, §5)
-> See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
+> Positions refresh while online from their GPS collars. Offline, you see the last saved positions, which may be out of date.
 
 **Coverage line** (for reuse; the homepage does not show it)
 
