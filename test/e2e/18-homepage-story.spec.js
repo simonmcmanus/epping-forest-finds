@@ -2385,7 +2385,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "cows").getByRole("link", { name: "See the cows on the map" })).toHaveAttribute("href", "/nearby/cows/");
   });
 
-  for (const [width, height] of [[320, 568], [390, 664], [390, 844], [1404, 749], [1710, 980]]) {
+  for (const [width, height] of [[320, 568], [390, 664], [390, 844], [844, 390], [820, 600], [1404, 749], [1710, 980]]) {
     test(`the cows' card stays as high at ${width}x${height} while they are searched for, with room for all of its words`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withMotion(page);

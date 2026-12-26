@@ -542,7 +542,10 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .far img { height: 16px; }
   .herd + p { font-size: .88rem; }
 }
-@media (max-height: 430px) { .stop-card .hunt .find { padding-block: var(--space-1); } }
+/* a phone on its side has no room for how many there are */
+@media (max-height: 430px) { .stop-card .hunt .find { padding-block: var(--space-1); } .stop-card .hunt .tally { display: none; } }
+/* and where a tile is narrow, where it is from may take a second line, which has its room from the start */
+@media (max-height: 559px), (min-width: 640px) and (max-width: 899px) and (min-aspect-ratio: 1/1) { .find .far { min-height: 2.7em; } }
 @media (max-width: 379px) { .find .far { min-height: 2.7em; } .find strong { font-size: .88rem; } }
 
 /* ---------- the walks, each on a panel of the same kind: what it asks, its badge with its name, length and what it earns, its way as one line with a mark for
