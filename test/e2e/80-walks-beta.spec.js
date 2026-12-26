@@ -126,6 +126,29 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
+  test("a walk link standing in on the Walks page still opens its walk when the list redraws as the walks arrive", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    let arrived = false;
+    await page.route("**/data/walks.json", (route) => (arrived ? route.continue() : route.abort()));
+    await gotoAndWaitForMap(page, "/walks/save-the-forest");
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await page.waitForFunction(() => !routerBooting);
+    // A location fix or the cattle can redraw the list the moment the walks land, before the batched refresh.
+    await page.evaluate(() => {
+      const land = window.setLoadedWalks;
+      window.setLoadedWalks = (walks) => {
+        land(walks);
+        queueMicrotask(() => { invalidateOverviewListKey(); selectOverview(); });
+      };
+    });
+    arrived = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+  });
+
   test("without the beta Nearby's Events group wears the event icon, has no Walks chip and loads no walks", async ({ page }) => {
     const requested = [];
     page.on("request", (request) => { if (/data\/walks/.test(request.url())) requested.push(request.url()); });
