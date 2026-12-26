@@ -439,18 +439,61 @@ test.describe("installing", () => {
     assert.equal(askedTowns(await withKeptTowns({ effectiveType: "4g" })), 12);
   });
 
-  test("a release brings the 3D Places map's pictures that this device has up to date as it installs", async () => {
-    const run = async (network) => {
-      const sw = loadServiceWorker({ update: true, network });
-      const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
-      await cache.put("./data/places-map/trees.webp", new Response("old trees", { headers: { ETag: '"v1"' } }));
-      await sw.dispatchLifecycle("install");
-      return body(await cache.match("./data/places-map/trees.webp"));
-    };
-    const trees = (answer) => (url) => (url.includes("places-map/trees") ? answer() : new Response("ok"));
-    assert.equal(await run(trees(() => new Response("new trees", { headers: { "content-type": "image/webp" } }))), "new trees");
-    assert.equal(await run(trees(() => new Response(null, { status: 304 }))), "old trees");
-    assert.equal(await run(trees(() => { throw new TypeError("offline"); })), "old trees");
+  // An update from a release whose picture of the trees is kept, up to the moment the new one takes over.
+  const TREES = "/data/places-map/trees.webp";
+  const updatedTrees = async (answer, options = {}) => {
+    const state = { answer };
+    const sw = loadServiceWorker({ update: true, ...options, network: (url, init) => (url.includes(TREES) ? state.answer(init) : new Response("ok")) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(`.${TREES}`, new Response("old trees", { headers: { ETag: '"v1"', "content-type": "image/webp" } }));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    const waiting = await body(await cache.match(`.${TREES}`));
+    await sw.dispatchLifecycle("activate");
+    const used = async () => { const { response } = await sw.request(TREES); await sw.settle(); return body(response); };
+    return { sw, state, waiting, used };
+  };
+  const newTrees = () => new Response("new trees", { headers: { "content-type": "image/webp", ETag: '"v2"' } });
+  const noSignal = () => { throw new TypeError("offline"); };
+
+  test("the old release goes on with its own 3D Places map files while the new one waits, which has the new ones once it takes over", async () => {
+    const { sw, state, waiting, used } = await updatedTrees(newTrees);
+    assert.equal(waiting, "old trees", "what the old page reads is as it was");
+    state.answer = noSignal;
+    assert.equal(await used(), "new trees");
+    assert.ok(!(await sw.cacheStorage.keys()).some((name) => name.includes("places-next")));
+  });
+
+  test("a 3D Places map file that the release could not ask about is used with no signal, and asked about when there is one", async () => {
+    for (const options of [{}, { effectiveType: "3g" }]) {
+      const { sw, state, used } = await updatedTrees(noSignal, options);
+      assert.equal(await used(), "old trees", "no signal: the map still works after the update");
+      sw.requested.length = 0;
+      state.answer = newTrees;
+      if (options.effectiveType) {
+        assert.equal(await used(), "old trees", "a slow connection is not asked");
+        assert.equal(sw.requested.length, 0);
+      } else {
+        assert.equal(await used(), "new trees");
+        assert.equal(sw.requested[0].init.headers.get("If-None-Match"), '"v1"');
+      }
+    }
+  });
+
+  test("an unchanged 3D Places map file is asked about once after a release that could not", async () => {
+    const { sw, state, used } = await updatedTrees(noSignal);
+    state.answer = () => new Response(null, { status: 304 });
+    sw.requested.length = 0;
+    assert.equal(await used(), "old trees");
+    assert.equal(await used(), "old trees");
+    assert.equal(sw.requested.length, 1);
+  });
+
+  test("an unchanged 3D Places map file is not asked about again after the release", async () => {
+    const { sw, used } = await updatedTrees(() => new Response(null, { status: 304 }));
+    sw.requested.length = 0;
+    assert.equal(await used(), "old trees");
+    assert.equal(sw.requested.length, 0);
   });
 
   test("the app and data caches are named from their independent version markers", () => {

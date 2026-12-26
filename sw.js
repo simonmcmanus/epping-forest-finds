@@ -839,23 +839,74 @@ async function missingFromCache(cache, urls) {
 const savingData = () => Boolean(self.navigator && self.navigator.connection && self.navigator.connection.saveData);
 
 // The 3D Places map's pictures and town files that this device has are asked about as a release installs: its code reads
-// numbers out of them, and the background sync replaces them only one at a time, after it has started. Unchanged ones cost
-// a conditional request each, a few at a time; with no signal the old ones stay, and on a connection that says it is
-// slower than 4G none is asked about.
+// numbers out of them. The old release still reads the data cache, so the answers wait in a cache of their own until this
+// release takes over (takePlacesFiles). Unchanged ones cost a conditional request each, a few at a time. With data saving on,
+// or on a connection that says it is slower than 4G, none is asked about.
+const PLACES_NEXT_NAME = `forest-finds-places-next-${APP_CACHE_VERSION}`;
 const PLACES_ASKED_AT_ONCE = 4;
 const slowerThan4g = () => /2g|3g/.test((self.navigator && self.navigator.connection && self.navigator.connection.effectiveType) || "");
+const isPlacesFile = (url) => new URL(url).pathname.includes("/data/places-map/");
+const usablePlacesFile = (response) => response.ok && !response.redirected && !/^text\/html/i.test(response.headers.get("content-type") || "");
+async function keptPlacesFiles(cache) { return (await cache.keys()).filter((request) => isPlacesFile(request.url)); }
+
 async function refreshPlacesFiles() {
-  if (savingData() || slowerThan4g() || !self.registration || !self.registration.active) return;
+  if (!self.registration || !self.registration.active) return;
+  // Opened even when nothing is asked: it is how activate knows that this is an update.
+  const next = await caches.open(PLACES_NEXT_NAME);
+  if (savingData() || slowerThan4g()) return;
   const cache = await caches.open(DATA_CACHE_NAME);
-  const kept = (await cache.keys()).filter((request) => new URL(request.url).pathname.includes("/data/places-map/"));
+  const kept = await keptPlacesFiles(cache);
   const ask = async (request) => {
-    const response = await fetch(request.url, { headers: conditionalHeaders(await cache.match(request)) });
-    const type = response.headers.get("content-type") || "";
-    if (response.ok && !response.redirected && !/^text\/html/i.test(type)) await cache.put(request.url, response);
+    const old = await cache.match(request);
+    const response = await fetch(request.url, { headers: conditionalHeaders(old) });
+    if (response.status === 304) await next.put(request.url, old);
+    else if (usablePlacesFile(response)) await next.put(request.url, response);
   };
   await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
     while (kept.length) await ask(kept.shift()).catch(() => {});
   }));
+}
+
+// As this release takes over, what was fetched for it replaces the old files. One that was not is kept, for no signal, and
+// marked as old, so that it is asked about when it is next used (oldPlacesFile).
+const PLACES_OLD = "X-Forest-Finds-Old";
+async function takePlacesFiles() {
+  if (!(await caches.keys()).includes(PLACES_NEXT_NAME)) return;
+  const [next, cache] = await Promise.all([caches.open(PLACES_NEXT_NAME), caches.open(DATA_CACHE_NAME)]);
+  for (const request of await keptPlacesFiles(cache)) {
+    let file = await next.match(request.url);
+    if (!file) {
+      const old = await cache.match(request);
+      const headers = new Headers(old.headers);
+      headers.set(PLACES_OLD, "1");
+      file = new Response(await old.arrayBuffer(), { status: old.status, headers });
+    }
+    await cache.put(request.url, file);
+  }
+}
+
+// A marked file that is used: the server is asked, on a good connection. No answer soon, or none, and the old one is used.
+async function oldPlacesFile(cache, request, old) {
+  if (savingData() || slowerThan4g()) return old;
+  const stop = new AbortController();
+  const late = setTimeout(() => stop.abort(), GENERATED_PAGE_TIMEOUT_MS);
+  try {
+    const response = await fetch(request.url, { headers: conditionalHeaders(old), signal: stop.signal });
+    if (response.status === 304) {
+      const headers = new Headers(old.headers);
+      headers.delete(PLACES_OLD);
+      const same = new Response(await old.arrayBuffer(), { status: old.status, headers });
+      await cache.put(request.url, same.clone()).catch(() => {});
+      return same;
+    }
+    if (!usablePlacesFile(response)) return old;
+    await cache.put(request.url, response.clone()).catch(() => {});
+    return response;
+  } catch (error) {
+    return old;
+  } finally {
+    clearTimeout(late);
+  }
 }
 
 // The 3D map's engine asked for by a page of an older release than this one, with no copy kept: the server has only the
@@ -1021,10 +1072,11 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  // Every request the page makes waits for this, so it only reads and deletes caches. What install could not fetch is
-  // looked up before the cache that says it was wanted goes, and asked for once more when the new release is serving.
+  // Every request the page makes waits for this, so it downloads nothing: it moves the 3D map's files over and deletes
+  // caches. What install could not fetch is looked up before the cache that says it was wanted goes, and asked for once
+  // more when the new release is serving.
   event.waitUntil(
-    wantedOptionalCode().catch(() => []).then(async (wanted) => {
+    takePlacesFiles().catch(() => {}).then(() => wantedOptionalCode()).catch(() => []).then(async (wanted) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
@@ -1472,7 +1524,7 @@ self.addEventListener("fetch", (event) => {
     caches.open(cacheName).then(async (cache) => {
       const cached = (await cache.match(event.request))
         || (cacheName === APP_CACHE_NAME ? await otherReleaseMatch(event.request, requestUrl) : undefined);
-      if (cached) return cached;
+      if (cached) return cached.headers.has(PLACES_OLD) ? oldPlacesFile(cache, event.request, cached) : cached;
       // The page shows the 2D map.
       if (cacheName === APP_CACHE_NAME && olderOptionalCode(requestUrl)) return Response.error();
       return fetch(event.request).then((response) => {

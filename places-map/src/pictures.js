@@ -11,13 +11,30 @@ function decodesAway() {
 }
 
 const AT_ONCE = 6;
+/* A request can hang for ever on a weak signal. A picture is given up once none has come for this long, and then it is as one
+   that failed. The first are about 1.6 MB together, so a slow 3G still brings one well within it */
+const STALL_MS = 60000;
 
 /* `base` holds them at the size they are mostly seen, and `base`close/ large, for when they are seen from close to.
    `ahead(url)`: the file of one that the app has asked for already, on its way or here, so that none is asked for twice */
 export function pictures({ R, base, aniso, turn, ahead = () => null }) {
   const held = new Map();
   const away = decodesAway();
-  async function fetched(url) {
+  let came = 0;
+  function fetched(url) {
+    const from = performance.now();
+    return new Promise((resolve, reject) => {
+      let timer = 0;
+      const look = () => {
+        const left = Math.max(from, came) + STALL_MS - performance.now();
+        if (left > 0) timer = setTimeout(look, left);
+        else reject(new Error(`A picture for the 3D map is too slow: ${url}`));
+      };
+      look();
+      read(url).then((image) => { came = performance.now(); resolve(image); }, reject).finally(() => clearTimeout(timer));
+    });
+  }
+  async function read(url) {
     let file = await ahead(url);
     if (!away) {
       const own = file && URL.createObjectURL(file);

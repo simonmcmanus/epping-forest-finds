@@ -6495,6 +6495,19 @@ test.describe("The 3D map's files and the offline worker", () => {
     await page.locator("#settingsMap3dToggle").uncheck({ force: true });
     await expect.poll(async () => (await kept(page)).includes("/js/places-map-3d.js")).toBe(false);
   });
+
+  test("a picture still on its way when the worker takes over is kept once it is there @desktop", async ({ page }) => {
+    await page.addInitScript(() => { window.__ENABLE_LOCAL_SERVICE_WORKER__ = true; });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/data\/places-map\/trees\.webp/, async (route) => { await held; await route.continue(); });
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await expect.poll(async () => (await kept(page)).includes("/data/places-map/cows.webp"), { timeout: 30_000 }).toBe(true);
+    expect(await kept(page)).not.toContain("/data/places-map/trees.webp");
+    release();
+    await expect.poll(() => kept(page), { timeout: 30_000 }).toContain("/data/places-map/trees.webp");
+  });
 });
 
 test.describe("The heading of a town's Nearby page", () => {
@@ -8685,5 +8698,26 @@ test.describe("The 3D Places map and a phone's memory", () => {
     const other = await context.newPage();
     await page.close();
     expect(await largest(other, { width: 844, height: 390 })).toBeLessThanOrEqual(upright);
+  });
+});
+
+test.describe("A first picture of the 3D map that never comes", () => {
+  test("leaves the 2D map, not the still picture for good @desktop", async ({ page }) => {
+    await page.clock.install();
+    await page.route(/\/data\/places-map\/ground\//, () => {});
+    await open(page, "/places/", { engine: "real", until: "domcontentloaded" });
+    await page.waitForFunction(() => placesMap3d.map);
+    await expect.poll(async () => {
+      await page.clock.fastForward(61_000);
+      return elementAt(page, onTheMap(page));
+    }, { timeout: 30_000 }).toBe("mapCanvas");
+  });
+});
+
+test.describe("An engine of another release than the app's script", () => {
+  test("leaves the 2D map @desktop", async ({ page }) => {
+    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: `${FAKE_ENGINE};window.PlacesMap3d.SPEAKS = 2;` }));
+    await open(page, "/places/", { engine: "newer" });
+    await expect.poll(() => elementAt(page, onTheMap(page))).toBe("mapCanvas");
   });
 });
