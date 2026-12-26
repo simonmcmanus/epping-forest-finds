@@ -3495,36 +3495,59 @@ const SELECTED_ROUTE_LOST_JOIN_SEARCHES = 3;
 // within ROUTE_OWN_BUILDING_METRES of its own house, a thin building blocked when both ends are that close) lives
 // in connectorBlockedByRings (js/routing.js), shared with scripts/compute-walk-routes.js. Buildings that have not
 // loaded yet block nothing. `fromWalker` is the stricter form for a connector that starts at a person, not a pin.
-// The buildings within about two kilometres of one end of a connector, by their first corner. Up to 40 connectors are tried from
-// the same end, and the shape of every building of the forest had to be worked out for the first of them.
+// The buildings that can stand between two points: those whose box, in longitude and latitude, touches the box between them. The boxes are
+// read once and need no projecting. Up to 40 connectors are tried from the same end, so what lies within two kilometres of it is kept.
+const _buildingBoxes = new WeakMap();
+function buildingBoxes(buildings) {
+  const kept = _buildingBoxes.get(buildings);
+  if (kept && kept.length === buildings.length * 4) return kept;
+  const boxes = new Float64Array(buildings.length * 4);
+  for (let i = 0; i < buildings.length; i += 1) {
+    let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+    for (const [outline] of polygonRingsFromGeometry(buildings[i].geometry)) {
+      for (const at of outline || []) {
+        const lon = at[0], lat = at[1];
+        if (lon < west) west = lon;
+        if (lon > east) east = lon;
+        if (lat < south) south = lat;
+        if (lat > north) north = lat;
+      }
+    }
+    boxes[i * 4] = west;
+    boxes[i * 4 + 1] = east;
+    boxes[i * 4 + 2] = south;
+    boxes[i * 4 + 3] = north;
+  }
+  _buildingBoxes.set(buildings, boxes);
+  return boxes;
+}
 let _buildingsAround = [];
-function buildingsAround(buildings, latitude, longitude, to) {
-  if (!(Math.abs(to.latitude - latitude) < 0.01 && Math.abs(to.longitude - longitude) < 0.015)) return buildings;
-  const kept = _buildingsAround.find((one) => one.of === buildings && one.count === buildings.length
-    && Math.abs(one.latitude - latitude) < 0.002 && Math.abs(one.longitude - longitude) < 0.003);
-  if (kept) return kept.near;
-  const near = buildings.filter(({ geometry }) => {
-    let corner = geometry && geometry.coordinates;
-    while (Array.isArray(corner) && Array.isArray(corner[0])) corner = corner[0];
-    return !corner || (Math.abs(corner[1] - latitude) < 0.02 && Math.abs(corner[0] - longitude) < 0.03);
-  });
-  // Both ends of a route are kept.
-  _buildingsAround = [{ of: buildings, count: buildings.length, latitude, longitude, near }, ..._buildingsAround].slice(0, 2);
-  return near;
+function buildingsBetween(buildings, a, b) {
+  const boxes = buildingBoxes(buildings);
+  const touching = (list, west, east, south, north) => list.filter((i) => boxes[i * 4] <= east && boxes[i * 4 + 1] >= west
+    && boxes[i * 4 + 2] <= north && boxes[i * 4 + 3] >= south);
+  let around = _buildingsAround.find((one) => one.boxes === boxes && Math.abs(one.latitude - a.latitude) < 0.002 && Math.abs(one.longitude - a.longitude) < 0.003);
+  if (!around) {
+    const { latitude, longitude } = a;
+    around = { boxes, latitude, longitude, near: touching([...buildings.keys()], longitude - 0.03, longitude + 0.03, latitude - 0.02, latitude + 0.02) };
+    // Both ends of a route are kept.
+    _buildingsAround = [around, ..._buildingsAround].slice(0, 2);
+  }
+  const near = Math.abs(b.latitude - a.latitude) < 0.01 && Math.abs(b.longitude - a.longitude) < 0.015 ? around.near : [...buildings.keys()];
+  // A hair wider than the two points, against the rounding of the projection.
+  const hair = 1e-6;
+  return touching(near, Math.min(a.longitude, b.longitude) - hair, Math.max(a.longitude, b.longitude) + hair,
+    Math.min(a.latitude, b.latitude) - hair, Math.max(a.latitude, b.latitude) + hair).map((i) => buildings[i]);
 }
 
 function routeConnectorBlocked(a, b, fromWalker = false) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
-  const view = {
-    minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
-    minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
-  };
   // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
-  const { latitude, longitude } = unprojectPoint(a);
-  const metresToWorld = 1 / (111320 * Math.cos(latitude * Math.PI / 180));
+  const from = unprojectPoint(a);
+  const metresToWorld = 1 / (111320 * Math.cos(from.latitude * Math.PI / 180));
   const rings = [];
-  for (const feature of environmentFeaturesInView(buildingsAround(buildings, latitude, longitude, unprojectPoint(b)), view)) {
+  for (const feature of buildingsBetween(buildings, from, unprojectPoint(b))) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) rings.push(polygon[0]);
   }
@@ -4233,8 +4256,10 @@ const CROWD_MERGE_ROUNDS = 8;
 // lands; pins that drop on to the town begin to this long before that.
 const CROWD_CHANGE_MS = 180;
 const CROWD_LAND_MS = 260;
-// What the working out may take of one frame.
+// What the working out may take of one frame: more of it while the town stands still and has none of its pins yet, which is all that the reader
+// waits for then.
 const CROWD_PIECE_MS = 4;
+const CROWD_AWAITED_MS = 16;
 
 function crowdedLookup(lookup) { return Boolean(lookup) && !lookup.ahead; }
 
@@ -4518,7 +4543,8 @@ function crowdMarkers(lookup) {
   } else if (isOf(crowd.set) && crowd.set.key === view.key) crowd.job = null;
   else if (!isOf(crowd.job) || crowd.job.more || (crowd.job.key !== view.key && !(busy && near(crowd.job.scale)))) begin(false);
   const { job } = crowd;
-  if (job && !job.set) job.set = crowdWorked(job.work, prefersReducedMotion() ? Infinity : performance.now() + CROWD_PIECE_MS) || null;
+  const piece = crowd.set || ahead || busy ? CROWD_PIECE_MS : CROWD_AWAITED_MS;
+  if (job && !job.set) job.set = crowdWorked(job.work, prefersReducedMotion() ? Infinity : performance.now() + piece) || null;
   if (job && job.set) {
     if (job.more) {
       crowd.set = moreCrowd(crowd.set, job.set);
