@@ -435,6 +435,30 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*6664/);
   });
 
+  test("the towns' names in Find your way have room between them on every phone", async ({ page }) => {
+    await page.goto("/");
+    for (const width of [320, 360, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const rooms = await page.locator(".index-towns li a").evaluateAll((links) => links.map((a) => a.getBoundingClientRect())
+        .flatMap((box, i, all) => (all[i + 1]?.top === box.top ? [all[i + 1].left - box.right] : [])));
+      expect(rooms.length, `${width}px`).toBeGreaterThan(5);
+      expect(Math.min(...rooms), `${width}px`).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  test("the way into the open map has its button under its words, and each of them on one line", async ({ page }) => {
+    await page.goto("/");
+    const seen = await page.locator(".open-now").evaluate((row) => {
+      const [title, words, button] = [...row.querySelectorAll("h2, p, .go")].map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return { lines: range.getClientRects().length, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom };
+      });
+      return { lines: [title.lines, words.lines, button.lines], under: button.top >= words.bottom };
+    });
+    expect(seen).toEqual({ lines: [1, 1, 1], under: true });
+  });
+
   test("Find your way links to every town and every kind of place, each tall enough for a finger on a phone", async ({ page }) => {
     await page.goto("/");
     const index = page.locator(".rest-index");

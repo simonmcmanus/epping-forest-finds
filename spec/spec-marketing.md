@@ -319,7 +319,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Woodford | The train waits at the station for 20 seconds, while Churchill's statue and All Saints' Church are shown one after the other |
 | Loughton | The train takes the reader there from Woodford in about 5 seconds and stays |
 | Veteran trees | The camera glides low over the woods between High Beach and Loughton Camp for 14 seconds, at one pace until it comes to rest at the end: single trees from side to side, with no edge of the land and no sky in view |
-| Tag 6664 | The number is typed in, the record fills in and the coin is paid, in 4.2 seconds |
+| Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds |
 | Longhorns | The camera goes slowly round the herd for 9 seconds |
 | Walks | The three walks on the tiles take turns, 10 to 13 seconds each, longer with more stops. Only the walk that is on is drawn |
 
@@ -380,8 +380,10 @@ card. The clock (`play()` in `story.js`) runs only while something is moving,
 the story is on the screen and the 3D is up.
 
 **The button that stops the movement** (WCAG 2.2.2) is a small round one, 44px
-to press, in the upper right corner of every card, and in the lower right corner
-of the opening. It is there once the 3D is up, and stops all that moves by
+to press, level with the first line of every card's heading, or in the row of its
+tabs, with its edge in line with the right edge of what the card holds, and in the
+lower right corner of the opening. A long heading goes on on a second line, never
+under it. It is there once the 3D is up, and stops all that moves by
 itself, at every stop: the turns, the train, the camera's own way along a stop
 and the coin, and in the forest the trains, the cows and the trees
 (`stopped()`). The camera still goes where the reader scrolls. It shows two

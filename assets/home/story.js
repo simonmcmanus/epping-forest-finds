@@ -220,7 +220,6 @@
      the forest ---------- */
   const walkStep = stopOf("walks");
   const walkBeat = beats.find(({ el }) => el === walkStep);
-  const worn = $(".worn", walkStep);
   const lists = $$(".walk-way", walkStep);
   const row = $(".walk-more ul", walkStep);
   const badges = $$("[data-walk] > *", walkStep).map((made, i) => {
@@ -290,10 +289,9 @@
     else routes().then((all) => { if (walkBeat.on === n) say(tell(n, all[n])); }, () => say(known));
   }
   let told = null;
-  /* walk `n` is on: its badge stands on the card, its stops are told and its way is what the camera looks at */
+  /* walk `n` is on: its stops are told and its way is what the camera looks at */
   function follow(n) {
     STOPS.walks.look = { ...STOPS.walks.look, walk: n };
-    worn.style.cssText = $(".walk-badge", badges[n]).style.cssText;
     [...lists, other].forEach((way, i) => way.classList.toggle("here", i === Math.min(n, lists.length)));
     light();
     /* a turn is as long as the line takes to its last stop, and then some more to look at all of it */

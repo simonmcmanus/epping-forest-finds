@@ -256,14 +256,15 @@ function tagRecord({ tagged, taggedAge }, year) {
   const species = tagged.commonName.replace(/ Oak$/, " oak");
   const girth = `${Number(tagged.girthMetres).toFixed(2)} m`;
   // A tree that was cut back again and again has put on girth more slowly than the estimate allows for.
-  const older = /pollard/i.test(tagged.treeForm) ? " A pollard can be far older." : "";
+  const older = /pollard/i.test(tagged.treeForm) ? "A pollard can be far older." : "";
   return {
     "tag-species": species,
     "tag-girth": girth,
     "tag-age": `about ${taggedAge}`,
     "tag-reign": `${reign.monarch} was on the throne`,
-    "tag-rooted": `By its girth it took root around ${rooted}.${older}`,
-    "tag-spoken": `Tag ${TAG} is an ${species}, a ${tagged.treeForm.toLowerCase()}, ${tagged.status.toLowerCase()}. It is ${Number(tagged.girthMetres).toFixed(2)} metres round and about ${taggedAge} years old. By its girth it took root around ${rooted}, when ${reign.monarch} was on the throne.${older}`,
+    "tag-rooted": `By its girth it took root around ${rooted}.`,
+    "tag-older": older,
+    "tag-spoken": `Tag ${TAG} is an ${species}, a ${tagged.treeForm.toLowerCase()}, ${tagged.status.toLowerCase()}. It is ${Number(tagged.girthMetres).toFixed(2)} metres round and about ${taggedAge} years old. By its girth it took root around ${rooted}, when ${reign.monarch} was on the throne. ${older}`.trim(),
   };
 }
 

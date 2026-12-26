@@ -373,7 +373,7 @@ test.describe("the homepage story", () => {
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px`).toBe(true);
-      const small = await page.evaluate(() => [...document.querySelectorAll(".site-head a, .story :is(.cta-btn, a.fact, .more, .walk-tiles button, .walk-more button, .knob, input#email)")]
+      const small = await page.evaluate(() => [...document.querySelectorAll(".site-head a, .story :is(.cta-btn, a.fact, .more, .perks a, .walk-tiles button, .walk-more button, .knob, input#email)")]
         .filter((el) => el.getClientRects().length && Math.round(el.getBoundingClientRect().height) < 44).map((el) => el.textContent.trim() || el.id));
       expect(small, `${width}px`).toEqual([]);
     }
@@ -966,17 +966,44 @@ test.describe("the homepage story", () => {
     await expect(caption(page)).toHaveText(FACTS.churchill);
   });
 
-  test("the same small button is in the same corner of every card, and in the opening, and stops all that moves by itself at every stop until it is pressed again", async ({ page }) => {
+  test("the button that stops the movement is in line with the right edge of what each card holds, level with its heading or its tabs, and clear of the words", async ({ page }) => {
     await withMotion(page);
-    const corners = new Set();
+    const { width: own, height } = page.viewportSize();
+    for (const width of [own, 320]) {
+      await page.setViewportSize({ width, height });
+      for (const name of STOPS.filter((name) => !["start", "food", "history", "loughton"].includes(name))) {
+        await scrollToBeat(page, name);
+        const seen = await page.locator(".story-stops > .here > *").first().evaluate((card) => {
+          const rect = (el) => el.getBoundingClientRect();
+          const middle = ({ top, bottom }) => (top + bottom) / 2;
+          const stop = card.querySelector(".stop.here") || card.closest(".stop");
+          const tabs = card.querySelector(".turn-tabs");
+          const words = document.createRange();
+          words.selectNodeContents(stop.querySelector("h2"));
+          const lines = [...words.getClientRects()];
+          /* it is 28px across in the 44px that can be pressed */
+          const button = rect(card.querySelector(".halt"));
+          const [left, right] = [button.left + 8, button.right - 8];
+          return {
+            edge: Math.abs(right - rect(stop.querySelector(".facts, .longhorns img, .ask, .signup-row")).right),
+            level: Math.abs(middle(button) - middle(tabs ? rect(tabs) : lines[0])),
+            clear: tabs ? 0 : left - Math.max(...lines.map((line) => line.right)),
+          };
+        });
+        expect(seen.edge, `${name}, ${width}px`).toBeLessThanOrEqual(1);
+        expect(seen.level, `${name}, ${width}px`).toBeLessThanOrEqual(2);
+        expect(seen.clear, `${name}, ${width}px`).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  test("the same small button is on every card, and in the opening, and stops all that moves by itself at every stop until it is pressed again", async ({ page }) => {
+    await withMotion(page);
     for (const name of STOPS.filter((name) => !["food", "history", "loughton"].includes(name))) {
       await scrollToBeat(page, name);
       const button = await box(stopTurns(page));
       expect([button.right - button.left, button.bottom - button.top], name).toEqual([44, 44]);
-      const { right, top } = await box(page.locator(".story-stops > .here > *").first());
-      if (name !== "start") corners.add([Math.round(right - button.right), Math.round(button.top - top)].join());
     }
-    expect([...corners]).toEqual(["0,0"]);
     const stopped = () => page.evaluate(() => window.__forest.host.stopped());
     const where = () => page.evaluate(() => JSON.stringify(window.__forest.look.mix));
     /* whether the camera goes anywhere in the next three seconds */
@@ -1153,11 +1180,31 @@ test.describe("the homepage story", () => {
     const tag = stop(page, "tag");
     await expect(tag.locator(".typed")).toHaveText("Tag number");
     await scrollToStop(page, "tag");
-    await expect(tag.locator(".check")).toHaveCSS("opacity", "0");
+    await expect(tag.locator(".said")).toHaveCSS("opacity", "0");
     await page.clock.runFor(9000);
     await expect(tag.locator(".typed")).toHaveText("6664");
     await expect(tag.locator("dd").first()).toHaveCSS("opacity", "1");
     await expect(tag.locator(".said")).toHaveText("It’s there. 1 coin for you");
+  });
+
+  test("while the tag's number is typed in, the record has a quiet bar in the place of each value that is still to come, and the card keeps its height", async ({ page }) => {
+    await withMotion(page);
+    await scrollToBeat(page, "tag");
+    await pause(page);
+    const tag = stop(page, "tag");
+    /* how much of its bar each row of the record has to be seen, and nothing where it has none */
+    const bars = () => tag.evaluate((el) => [...el.querySelectorAll("dl div, .reign, .check")].map((row) => {
+      const { content, width, opacity } = getComputedStyle(row, "::after");
+      return content !== "none" && parseFloat(width) > 30 ? Number(opacity) : 0;
+    }));
+    const high = async () => { const { top, bottom } = await box(tag.locator(".stop-card")); return bottom - top; };
+    const before = await high();
+    expect(await bars()).toEqual([1, 1, 1, 1, 1]);
+    await page.clock.runFor(9000);
+    await page.clock.resume();
+    await expect(tag.locator(".said")).toHaveCSS("opacity", "1");
+    await expect.poll(bars).toEqual([0, 0, 0, 0, 0]);
+    expect(await high()).toBe(before);
   });
 
   test("a reader who goes on to the map while the coin is in the air has it in the card as they come back", async ({ page }) => {
