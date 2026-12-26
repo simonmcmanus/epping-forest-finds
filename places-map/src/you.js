@@ -225,6 +225,10 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       floor = -depth;
       group.add(root);
     },
+    /* it stands somewhere on this map */
+    get placed() {
+      return !!at;
+    },
     /* it is still on its way somewhere, or turning */
     get lively() {
       return busy;

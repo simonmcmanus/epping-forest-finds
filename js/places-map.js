@@ -37,6 +37,14 @@ const PLACES_MAP_LANDING_AT = 0.45;
 const PLACES_MAP_LANDING_LATER_MS = 60;
 // How far up from its place, and how wide, the pin of an open place takes a tap.
 const PLACES_MAP_HELD_PX = 52;
+// A reader who walks over the border of the town whose place is open is in the other view of it once they are this far past it, and it is
+// looked at again when they have moved this far.
+const PLACES_MAP_BORDER_METRES = 60;
+const PLACES_MAP_MOVED_METRES = 8;
+// The way across the whole forest is drawn with no more points than show: at the most this many metres from where it really goes, for how
+// near it is seen, and never more than this many pixels.
+const PLACES_MAP_THIN_METRES = [2, 8, 30];
+const PLACES_MAP_THIN_PX = 0.8;
 const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render/i;
 
 const placesMap3d = {
@@ -84,6 +92,9 @@ const placesMap3d = {
   // The way to the place that is open, as the 3D map was last told it (placesMapGuide), and since when, and from where, the reader has left
   // alone a map that they had moved away from it (placesMapWalkedOn).
   guide: null, nudge: null,
+  // Whether the reader is outside the town that place is in, and where they were when that was last looked at: { slug, is, latitude, longitude }.
+  // `whole`: the map that the whole forest is being made on for them.
+  outside: null, whole: null,
   // A sensor has said how the phone is held (placesMapLean).
   lifts: false,
   // The address of what was opened straight from the forest: Back from it is to the forest as it was seen then.
@@ -253,6 +264,7 @@ function placesMapSync({ rising = false } = {}) {
     s.map.fresh();
     if (placesMapMeasure()) s.map.resize();
     if (!placesMapUnder()) placesMapPinTown(true);
+    placesMapWhole();
     return;
   }
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
@@ -374,6 +386,7 @@ function placesMapShow(mode) {
   const going = s.landing && s.dropAt && !prefersReducedMotion() ? { markers: s.landing.markers, at: performance.now() } : null;
   placesMapLanded();
   s.mode = mode;
+  if (!mode.startsWith("place:")) s.outside = null;
   s.move += 1;
   s.leaving = false;
   placesMapMark(mode.split(":")[0]);
@@ -519,7 +532,8 @@ function placesMapPinsOver() {
   return Boolean(map) && (pinned || held || Boolean(old) || (Boolean(landing) && mode === "falling") || placesMapGuides());
 }
 // With a place open on the raised town, a reader who is given directions has the walking route there too, on the town's own land:
-// beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back.
+// beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back. A reader who is outside that town
+// has the whole forest round it, and all of the way there.
 function placesMapGuides() { return placesMap3d.mode.startsWith("place:") && canGuideToPlaces(); }
 // "You" stands on the 3D map, which is under this canvas: the route begins at the edge of its dot and goes behind its bubble.
 function placesMapBehindYou(ctx) {
@@ -569,8 +583,81 @@ function placesMapArrows() {
   updateOverviewDirectionArrows({ snap: true });
   updateCompassOverlay({ snap: true });
 }
+// Whether they are outside it. Near the border it stays as it was until they are well past it, and while a hand has the map.
+function placesMapOutside(slug) {
+  const s = placesMap3d;
+  const { latitude, longitude } = state.userLocation;
+  const town = loadedTownBySlug(slug);
+  if (!town) return false;
+  if (!s.outside || s.outside.slug !== slug) s.outside = { slug, is: !pointInTown(town, longitude, latitude), latitude, longitude };
+  const was = s.outside;
+  if (was.latitude === latitude && was.longitude === longitude) return was.is;
+  if (s.away || s.fingers.size || distanceMetres(was.latitude, was.longitude, latitude, longitude) < PLACES_MAP_MOVED_METRES) return was.is;
+  const is = !pointInTown(town, longitude, latitude);
+  const past = is === was.is || placesMapToBorder(town, latitude, longitude) > PLACES_MAP_BORDER_METRES;
+  s.outside = { slug, is: past ? is : was.is, latitude, longitude };
+  return s.outside.is;
+}
+function placesMapToBorder({ border }, latitude, longitude) {
+  const wide = 111320 * Math.cos((latitude * Math.PI) / 180);
+  const at = border.map(([lon, lat]) => [(lon - longitude) * wide, (lat - latitude) * 111320]);
+  return Math.min(...at.map(([x, y], i) => {
+    const [a, b] = at[(i + 1) % at.length];
+    const long = (a - x) ** 2 + (b - y) ** 2;
+    const t = long ? Math.min(1, Math.max(0, -(x * (a - x) + y * (b - y)) / long)) : 0;
+    return Math.hypot(x + (a - x) * t, y + (b - y) * t);
+  }));
+}
+function placesMapWide() {
+  const { mode, map } = placesMap3d;
+  return placesMapGuides() && map.has("forest") && placesMapOutside(placesMapSlug(mode));
+}
+// A town that was opened by its own address has no forest behind it yet. For a reader who is given directions and is outside it that is made
+// while they look at the town. If it cannot be, a place there is seen with its own town alone.
+function placesMapWhole() {
+  const { map, mode, whole } = placesMap3d;
+  if (whole === map || !placesMapTown(mode) || !canGuideToPlaces() || map.has("forest")) return;
+  const town = loadedTownBySlug(placesMapSlug(mode));
+  if (!town || pointInTown(town, state.userLocation.longitude, state.userLocation.latitude)) return;
+  placesMap3d.whole = map;
+  map.prepare("forest").then(() => { if (placesMap3d.map === map) requestDraw(); }, () => {});
+}
+// The points of a line, without those that are no more than so far from the line that is left.
+function placesMapThinned(points, most) {
+  const keep = new Set([0, points.length - 1]);
+  const parts = [[0, points.length - 1]];
+  while (parts.length) {
+    const [from, to] = parts.pop();
+    const [a, b] = [points[from], points[to]];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const long = dx * dx + dy * dy;
+    let [far, at] = [most, 0];
+    for (let i = from + 1; i < to; i += 1) {
+      const { x, y } = points[i];
+      const t = long ? Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / long)) : 0;
+      const off = Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
+      if (off > far) [far, at] = [off, i];
+    }
+    if (at) { keep.add(at); parts.push([from, at], [at, to]); }
+  }
+  return points.filter((_, i) => keep.has(i));
+}
+// The route after the reader as it is drawn from as far off as `metres` a pixel, each worked out once for as long as it is the same route.
+const placesMapThins = { of: null, lines: [] };
+function placesMapThin(points, metres) {
+  const s = placesMapThins;
+  const of = [points.length, points[1], points.at(-1)];
+  if (!s.of || of.some((it, i) => s.of[i] !== it)) Object.assign(s, { of, lines: [] });
+  const level = Math.max(0, PLACES_MAP_THIN_METRES.findLastIndex((most) => most <= metres * PLACES_MAP_THIN_PX));
+  if (!s.lines[level]) {
+    const { latitude } = unprojectPoint(points.at(-1));
+    s.lines[level] = placesMapThinned(points.slice(1), PLACES_MAP_THIN_METRES[level] / (111320 * Math.cos((latitude * Math.PI) / 180)));
+  }
+  return s.lines[level];
+}
 const placesMapOnLand = new WeakMap();
 function placesMapRoute(points) {
+  if (placesMapWide()) return [[points[0], ...placesMapThin(points, 111.2 / placesMap3d.map.lens.scale)]];
   const slug = placesMapSlug(placesMap3d.mode);
   const town = loadedTownBySlug(slug);
   const here = (point) => {
@@ -598,7 +685,8 @@ function placesMapLean() {
   return Math.min(1, tiltRotateXDeg() / (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()));
 }
 // What the 3D map needs to show the reader the way to the place that is open, as the 2D map does; it asks once a frame. `you`: where
-// they are, null when that is not on this town's land. `way`: what is drawn of the route after them, up to the place, the same array for as
+// they are, null when that is not on this town's land. `wide`: they are outside it, and see it with the whole forest round it; then `you` is
+// where they are all the same. `way`: what is drawn of the route after them, up to the place, the same array for as
 // long as it is the same route. `heading`: what the map is turned to in degrees, as the 2D map would be just now, or null without a
 // trusted compass, and `lean`: how far back it leans (placesMapLean). Null with no directions to give. Behind Settings and the like it stays as it was.
 function placesMapGuide() {
@@ -609,14 +697,16 @@ function placesMapGuide() {
   const { point, longitude, latitude } = state.userLocation;
   const slug = placesMapSlug(s.mode);
   const points = selectedRoutePoints(target);
-  const now = { slug, n: points.length, next: points[1], last: points.at(-1) };
+  const wide = placesMapWide();
+  const now = { slug, wide, n: points.length, next: points[1], last: points.at(-1) };
   if (!s.guide || Object.keys(now).some((key) => s.guide.of[key] !== now[key])) {
-    const on = placesMapRoute(points.slice(1)).flat();
+    const on = wide ? placesMapThin(points, Infinity) : placesMapRoute(points.slice(1)).flat();
     s.guide = { of: now, way: (on.length ? on : [target.point]).map((at) => { const to = unprojectPoint(at); return [to.longitude, to.latitude]; }) };
   }
   s.guide = {
     ...s.guide,
-    you: point && pointInTown(loadedTownBySlug(slug), longitude, latitude) ? [longitude, latitude] : null,
+    wide,
+    you: point && (wide || pointInTown(loadedTownBySlug(slug), longitude, latitude)) ? [longitude, latitude] : null,
     heading: selectedNavigationHeadingUpActive() ? state.compassHeading : null,
     lean: placesMapLean(),
   };

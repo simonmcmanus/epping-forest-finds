@@ -1,7 +1,8 @@
 /* Where the camera is to be while a place is open in the raised town and the reader is given directions: "You", all of the way and the
    place in the clear part of the screen, turned as the reader is, and calm while they turn and walk. Only sums, no three.js: lengths are in
    map units, angles in radians, times in seconds, and pixels are the page's, counted from the middle of the clear part. What it is told is
-   where everything lies from the reader (or from the place, when they are not on this land), which stays in the middle across. */
+   where everything lies from the reader (or from the place, when they are not on this land), which stays in the middle across. Over the whole
+   forest (`wide`) it is the way itself that is in the middle, and not one end of it: that would make the land half as large. */
 import { lerp } from './util.js';
 
 /* how far the reader can turn to either side before anything but the heading changes: a phone in the hand is never still */
@@ -156,8 +157,8 @@ export function guide() {
     /* it is where it is going at once: the camera is on its way there itself */
     land: () => void (now = goal && { ...goal }),
     /* how it stands now: { far, x, y }, the camera's way to the land and where 0, 0 is on the screen. `points`: [x, z, up] of everything
-       from there, `at` where that is, `live`: `yaw` is the reader's own heading, and `calm` no movement but that */
-    step(dt, { points, at, yaw, live, lens, calm }) {
+       from there, `at` where that is, `live`: `yaw` is the reader's own heading, `wide`: over the whole forest, and `calm` no movement but that */
+    step(dt, { points, at, yaw, live, wide = false, lens, calm }) {
       if (!goal) faces = yaw;
       if (!stood || Math.hypot(at[0] - stood[0], at[1] - stood[1]) > STEP) {
         if (stood) walks = WALKS;
@@ -165,11 +166,12 @@ export function guide() {
       } else walks = Math.max(0, walks - dt);
       if (live && (round ? walks > 0 : Math.abs(turnOf(yaw - faces)) > SWAY)) {
         faces = yaw;
-        round = !(walks > 0);
+        /* a way across the forest is framed anew for every such turn: seen whichever way they turn, the land would be small */
+        round = !wide && !(walks > 0);
       }
       const all = turned(points, live ? faces : yaw, live ? (round ? ROUND : SWAYS) : [0]);
       const size = `${live}${lens.key}`;
-      const best = fit(all, lens, live);
+      const best = fit(all, lens, live && !wide);
       const moved = known && known !== size;
       if (moved) pull = PULL;
       if (!goal || known !== size || !holds(all, lens, goal, 1) || goal.far > best.far * (1 + HOLD[live ? 0 : 1]) || Math.abs(goal.y - best.y) > (lens.room.t + lens.room.b) * DRIFT * (live ? 1 : 2)) goal = best;
@@ -215,3 +217,16 @@ export function guide() {
 
 /* degrees the reader is turned by, clockwise from north, as the camera's own turn nearest to the one it has */
 export const headed = (heading, yaw) => yaw + turnOf((-heading * Math.PI) / 180 - yaw);
+
+/* What of a way lies on the land, for a reader who is not on it: from where it first comes in over the edge. `on([x, z])`: is that land? */
+export function landfall(from, way, on) {
+  const i = way.findIndex(on);
+  if (i < 0) return [];
+  let [a, b] = [i ? way[i - 1] : from, way[i]];
+  for (let k = 0; k < 12; k++) {
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (on(m)) b = m;
+    else a = m;
+  }
+  return [b, ...way.slice(i)];
+}
