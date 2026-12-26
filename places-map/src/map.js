@@ -3824,7 +3824,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
         /* the key of the bus whose way ahead is shown, or null */
         picked: kit?.buses.picked ?? null,
-        ringed: kit?.buses.ringed ?? null,
         names: kit ? kit.label.placed : [],
         /* London's box on the screen, or null where it is not drawn (london.js) */
         london: london.box,

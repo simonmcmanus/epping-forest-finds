@@ -260,10 +260,6 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     mark(at, town) {
       marked = at && { at, town };
     },
-    /* the town of the ringed stop, or null */
-    get ringed() {
-      return marked?.town ?? null;
-    },
     get picked() {
       return picked;
     },
