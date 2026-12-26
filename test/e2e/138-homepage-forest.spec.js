@@ -11,7 +11,8 @@ const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
 // `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
-async function forest(page, { drawn = false, quick = false, size = [390, 664], insets = INSETS } = {}) {
+// `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
+async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS } = {}) {
   const [width, height] = size;
   await page.setViewportSize({ width, height });
   if (quick) await page.addInitScript(() => {
@@ -19,6 +20,12 @@ async function forest(page, { drawn = false, quick = false, size = [390, 664], i
     let [clock, from, real] = [now(), now(), 0];
     performance.now = () => clock + Math.min(16, now() - from);
     window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; clock += 16.7; from = now(); } f(clock); });
+  });
+  if (late) await page.addInitScript(() => {
+    const frame = requestAnimationFrame.bind(window);
+    let [clock, began, real] = [performance.now(), 0, 0];
+    performance.now = () => clock;
+    window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; began = clock - 2; clock += 16.7; } f(began); });
   });
   await page.route("**/forest-alone", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><style>body{margin:0}</style><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script src="/assets/home/forest-3d.js"></script>` }));
   await page.goto("/forest-alone");
@@ -28,14 +35,17 @@ async function forest(page, { drawn = false, quick = false, size = [390, 664], i
     (function frames() { requestAnimationFrame(frames); })();
     const w = /** @type {any} */ (window);
     w.is = { unseen: false, stopped: false, errors: [] };
+    let fail = () => {};
+    const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
       stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, calm: () => false, busy: () => false, waiting: () => true,
-      free: () => false, unseen: () => w.is.unseen, stopped: () => w.is.stopped, onError: (error) => w.is.errors.push(String(error)),
+      free: () => false, unseen: () => w.is.unseen, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
     w.go = (look) => api.look({ mix: [[look, 0, insets], [look, 0, insets], 0], names: 0 });
     w.go({});
     await api.prepare("forest");
-    await api.open({ wakes: false });
+    // One that has failed is never there.
+    await Promise.race([api.open({ wakes: false }), failed]);
   }, [insets, drawn]);
 }
 const go = (page, look) => page.evaluate((look) => void window.go(look), look);
@@ -50,6 +60,30 @@ async function atRest(page) {
 
 test.describe("the homepage's 3D forest", () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "mobile", "one engine, the same on every screen"); });
+
+  test("comes up and is drawn on where a frame began a little before the last picture was drawn, and goes as fast as the clock does", async ({ page }) => {
+    test.setTimeout(60_000);
+    await forest(page, { late: true });
+    const errors = () => page.evaluate(() => window.is.errors);
+    expect(await errors()).toEqual([]);
+    await expect(page.locator(".places-map-3d-scene")).toHaveCSS("opacity", "1");
+    const before = await frames(page);
+    await expect.poll(() => frames(page), "its trains and cows go on").toBeGreaterThan(before + 5);
+    // It fades away in 0.3 s, also with a picture drawn at once in every frame, as while the page is resized: no time goes back, and none is counted twice.
+    const [took, faded] = await page.evaluate(() => new Promise((done) => {
+      const { api } = /** @type {any} */ (window);
+      let [n, from, full] = [0, 0, 0];
+      api.hide();
+      (function on() {
+        api.resize();
+        if (!n) [from, full] = [performance.now(), api.state.fade];
+        if (n++ < 10) requestAnimationFrame(on);
+        else done([performance.now() - from, full - api.state.fade]);
+      })();
+    }));
+    expect(faded * 300).toBeCloseTo(took, 0);
+    expect(await errors()).toEqual([]);
+  });
 
   test("draws nothing while the reader is further down the page, gives its canvas back after a while, and is whole as soon as it is in view again", async ({ page }) => {
     test.setTimeout(180_000);

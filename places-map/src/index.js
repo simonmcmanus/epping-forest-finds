@@ -91,7 +91,9 @@ export async function create(given) {
 
   /* nothing was on its way anywhere when the last frame was drawn */
   let rested = true;
-  function draw(t) {
+  function draw(at) {
+    /* the forest's time never goes back, so none of it is counted twice */
+    const t = Math.max(last, at);
     /* frames are far apart at rest, and a move does not begin with all of that time at once */
     const dt = Math.min(rested && map.moving ? 0.034 : 0.12, last ? (t - last) / 1000 : 0);
     last = t;
@@ -177,7 +179,10 @@ export async function create(given) {
       last = 0;
       if (host.stopped?.()) again(LOOKS);
       return;
-    } else if (last && t - last < gap - 4) return next(gap - (t - last));
+    } else if (last && (t <= last || t - last < gap - 4)) {
+      /* too soon, or it began before a picture that was drawn at once since then (`now`), and has nothing newer to show: a frame carries the time at which it began */
+      return next(gap - (t - last));
+    }
     if (draw(t)) next(map.gap() ?? 0);
   }
   const next = (wait) => {
@@ -222,7 +227,7 @@ export async function create(given) {
     if (dead || !map.visible) return;
     if (away || unseen()) return run();
     canvas.style.visibility = over.style.visibility = '';
-    draw(Math.max(last, performance.now()));
+    draw(performance.now());
     run();
   };
   /* something was touched or has changed: carry on from a rest */
