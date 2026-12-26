@@ -44470,41 +44470,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/caffe-nero-loughton",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0555462,
-          51.6475304
-        ]
-      },
-      "properties": {
-        "id": "manual/caffe-nero-loughton",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Caffe Nero",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "233 High Road, Loughton, Essex, IG10 1AD",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 305.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/part-deux",
       "geometry": {
         "type": "Point",
@@ -44709,41 +44674,6 @@
         "address": "83 Kings Wood Park, Epping, Essex, CM16 6FA",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 243.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/caffe-nero-chingford",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0049438,
-          51.6315796
-        ]
-      },
-      "properties": {
-        "id": "manual/caffe-nero-chingford",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Caffe Nero",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "65 Station Road, Chingford, London, E4 7BU",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 145.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }

@@ -2610,7 +2610,7 @@
       "id": "node/6604554006"
     },
     {
-      "slug": "caffe-nero-cm16",
+      "slug": "caffe-nero",
       "key": "cafes",
       "groupKey": "food",
       "name": "Caffe Nero",
@@ -2624,38 +2624,6 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/caffe-nero"
-    },
-    {
-      "slug": "caffe-nero-e4",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Caffe Nero",
-      "address": "65 Station Road, Chingford, London, E4 7BU",
-      "phone": null,
-      "website": null,
-      "lat": 51.6315796,
-      "lon": 0.0049438,
-      "distanceToForestBoundaryMetres": 145.9,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/caffe-nero-chingford"
-    },
-    {
-      "slug": "caffe-nero-ig10",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Caffe Nero",
-      "address": "233 High Road, Loughton, Essex, IG10 1AD",
-      "phone": null,
-      "website": null,
-      "lat": 51.6475304,
-      "lon": 0.0555462,
-      "distanceToForestBoundaryMetres": 305.8,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/caffe-nero-loughton"
     },
     {
       "slug": "cake-and-custard-factory-south-woodford",

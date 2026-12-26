@@ -477,7 +477,7 @@
       "source": "fsa"
     },
     "fsa/1518565": {
-      "confident": true,
+      "confident": false,
       "detail": {
         "address": "233 High Road, Loughton, Essex, IG10 1AD",
         "authority": "Epping Forest",
@@ -489,6 +489,8 @@
         "name": "Caffe Nero",
         "ratingDate": "2026-04-28T00:00:00"
       },
+      "dismissed": true,
+      "dismissedReason": "Already represented on the map by the canonical place (node/6604554006, Caff\u00e8 Nero Loughton); do not re-add a merged duplicate.",
       "firstSeen": "2026-12-26",
       "lastSeen": "2026-12-26",
       "name": "Caffe Nero",
@@ -1639,7 +1641,7 @@
       "source": "fsa"
     },
     "fsa/515440": {
-      "confident": true,
+      "confident": false,
       "detail": {
         "address": "65 Station Road, Chingford, London, E4 7BU",
         "authority": "Waltham Forest",
@@ -1651,6 +1653,8 @@
         "name": "Caffe Nero",
         "ratingDate": "2024-07-10T00:00:00"
       },
+      "dismissed": true,
+      "dismissedReason": "Already represented on the map by the canonical place (way/681099015, Caff\u00e8 Nero Chingford); do not re-add a merged duplicate.",
       "firstSeen": "2026-12-26",
       "lastSeen": "2026-12-26",
       "name": "Caffe Nero",
