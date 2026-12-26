@@ -36,7 +36,7 @@ function element(animations) {
   return el;
 }
 
-function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false } = {}) {
+function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forced = false, setting = true, calm = false, slugs = ["loughton", "epping"], fails = false, forest = "ready", town = "ready", missing = false, navigate = false } = {}) {
   const calls = [];
   const moves = [];
   const timers = new Map();
@@ -215,6 +215,8 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   context.addEventListener = (type, run) => listeners.push([type, run]);
   context.removeEventListener = () => {};
   context.__placesMap3dForce = forced;
+  // The visit to a place in 3D is kept for navigation and switched off (js/places-map.js).
+  context.__placesMap3dNavigate = navigate;
   context.PlacesMap3d = {
     create: async (given) => {
       host = given;
@@ -680,7 +682,7 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
 test("a place opened from a raised town keeps it, with its own pin alone, and Back is the town again", async () => {
   const inn = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
   const hall = { ...inn, id: "hall", findSlug: "hall" };
-  const app = harness();
+  const app = harness({ navigate: true });
   const open = async (item, url = `/find/${item.findSlug}/`) => {
     app.context.goTo(url);
     app.context.state.selected = { type: "landmark", item };
@@ -712,7 +714,7 @@ test("a place opened from a raised town keeps it, with its own pin alone, and Ba
 test("a tree opened from a raised town keeps it, with its own pin, whether it is of the register, the town's or one that was added", async () => {
   const at = { longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
   for (const [type, item, key] of [["tree", { ...at, recordNumber: 7 }, "tree:r7"], ["town-tree", { ...at, id: "l-3" }, "town-tree:l-3"], ["addedtree", { ...at, tag: "a9" }, "addedtree:a9"]]) {
-    const app = harness();
+    const app = harness({ navigate: true });
     await app.show("/places/loughton/");
     await app.land();
     app.context.goTo("/nearby#tree=r7");
@@ -743,7 +745,7 @@ test("a place, a tree or a cow opened from the 2D map stays on it", async () => 
 });
 
 test("a cow opened from a raised town keeps it, and the camera goes to the one with her serial number", async () => {
-  const app = harness();
+  const app = harness({ navigate: true });
   await app.show("/places/loughton/");
   await app.land();
   app.context.cowKey = (cow) => `cow:${cow.serialNo}`;
@@ -1040,7 +1042,7 @@ test("a town page left and come back to before the fade is over stays up", async
 });
 
 test("on a town's Nearby tab a place with a painted building has no pin of its own, only in a group, and a tap on that building goes down to it", async () => {
-  const app = harness();
+  const app = harness({ navigate: true });
   await app.show("/places/loughton/nearby/");
   await app.land();
   const markers = [{ items: [{ findSlug: "hall" }] }, { items: [{ findSlug: "other" }] }, { items: [{ findSlug: "hall" }, { findSlug: "other" }] }];
