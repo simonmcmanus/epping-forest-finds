@@ -966,7 +966,7 @@
     if (!at && pilot?.contains(document.activeElement)) focusOn(cue);
     /* a card that is scrolled down to begins with its first, and one that is scrolled up to with its last */
     const beat = beats[at];
-    if (!first && !bound && (shares(beat) || (down && beat === walkBeat)) && !beat.card.contains(document.activeElement)) turnTo(beat, down ? 0 : beat.stops.length - 1, false, null);
+    if (!first && !bound && (shares(beat) || (down && beat === walkBeat)) && !$(":focus-visible", beat.card)) turnTo(beat, down ? 0 : beat.stops.length - 1, false, null);
     signal();
     /* The train is at Woodford for whoever comes from above, and at Loughton for whoever comes from below. Who comes to the other of its screens is
        taken there by it. A tall card stays as it is: turning it would take away the button that the keyboard has just scrolled to */
@@ -1361,7 +1361,7 @@
   /* the reader takes over, but one more press on the journey's buttons is one more stage */
   for (const name of ["wheel", "touchstart", "pointerdown", "keydown"]) {
     addEventListener(name, ({ target, key }) => {
-      if (!pilot?.contains(target) && !KEYS[key]) bound = null;
+      if (!KEYS[key] && !(pilot?.contains(target) && (!key || key === "Enter"))) bound = null;
       if (name !== "keydown" || KEYS[key]) off = true;
     }, { passive: true });
   }

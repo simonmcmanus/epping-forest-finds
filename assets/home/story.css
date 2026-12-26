@@ -165,7 +165,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .ring circle { stroke: var(--line); }
 .ring circle + circle { stroke: var(--tree); stroke-dasharray: 100; stroke-dashoffset: calc(100 - 100 * var(--gone, 0)); }
 /* nothing moves by itself then, so there is nothing to stop */
-@media (prefers-reduced-motion: reduce) { .halt, .play { display: none; } }
+@media (prefers-reduced-motion: reduce) { .story :is(.halt, .play) { display: none; } }
 
 /* ---------- the hero ---------- */
 .story .stop.hero-stop { min-height: var(--story-screen); padding-block: min(8rem, 20vh) var(--space-4); }
