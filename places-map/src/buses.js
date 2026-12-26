@@ -2,7 +2,7 @@
    TfL predicts arrivals, it does not give positions. The routes and where their stops are along them come from
    scripts/build-places-buses.js, in tenths of a map unit. Nothing here draws (busfleet.js). */
 import BUSES from '../data/bus-routes.json';
-import { clamp } from './util.js';
+import { clamp, smooth } from './util.js';
 
 /* how far a bus goes in a second, in map units: about 18 km an hour */
 export const SPEED = 0.045;
@@ -126,4 +126,20 @@ export function drive(fleet, dt) {
     else if (gap > 0) bus.d += Math.min(gap, 4 * SPEED * dt);
     else if (gap < -BACK) bus.d -= Math.min(-gap, 4 * SPEED * dt);
   }
+}
+
+/* Where a bus at [x, y] is drawn by a station's building, which is painted far larger than life and pushed off its line
+   (beside.js): never between the building and the rails, or over them, but behind it, on the far side from them. `q` and
+   `foot` are the middle of the building's foot and which way that lies, `half` half its drawn width, `off` straight away
+   from its line and `rails` where that line is, as far that way from `q` (less than nothing). `reach` is how far the bus
+   itself reaches, [away from the line, along it]. It draws out as it comes to the building, so nothing jumps */
+export function behind([x, y], { q, foot, half, off, rails }, [deep, long]) {
+  const [dx, dy] = [x - q[0], y - q[1]];
+  const across = dx * off[0] + dy * off[1];
+  const push = Math.abs(foot[0] * off[0] + foot[1] * off[1]) * half + deep - across;
+  if (push <= 0) return [x, y];
+  const beside = Math.abs(dy * off[0] - dx * off[1]) - Math.abs(foot[1] * off[0] - foot[0] * off[1]) * half - long;
+  /* a road well over on the other side of the line stays where it is */
+  const by = push * (1 - smooth(0, Math.max(1.5, push), beside)) * smooth(rails - 2.5, rails - 1, across);
+  return [x + off[0] * by, y + off[1] * by];
 }

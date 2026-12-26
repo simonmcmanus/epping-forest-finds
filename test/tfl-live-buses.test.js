@@ -181,3 +181,51 @@ test("a second tap on the picked bus, or a tap elsewhere, clears its route", asy
   assert.equal(m.picking("20:LX1", "20:LX1"), null);
   assert.equal(m.picking("20:LX1", null), null);
 });
+
+// Loughton station as the map has it: its real place, the line it stands beside, and its building as large as it is drawn,
+// from its own painting's shape, pushed clear of the rails as map.js pushes it.
+async function loughton(big) {
+  const [m, { shapes }, { lines, clear, away }, { marks }] = await Promise.all([map(), engine("shapes.js"), engine("beside.js"), layout()]);
+  const W = shapes();
+  const mark = W.marks.find((k) => k.id === "station-loughton");
+  const line = lines(W, mark.p).find((l) => l.n === mark.along);
+  const picture = require("../scripts/lib/webp-size.js")(fs.readFileSync(path.join(__dirname, "../data/places-map/station-loughton.webp")));
+  const half = (marks[mark.id][2] * (picture.width / picture.height) * big) / 2;
+  const foot = [1, 0];
+  const q = clear([line], mark.p, foot, half, 0.45, big);
+  return { m, building: { q, foot, half, off: line.off, rails: -away(line, ...q) }, line };
+}
+
+test("a live bus at Loughton station waits behind the building, never between it and the tracks, and gets there smoothly", async () => {
+  for (const big of [0.35, 0.7, 1.2]) {
+    const { m, building } = await loughton(big);
+    const { q, foot, half, off } = building;
+    const reach = [0.5 * big, 0.5 * big];
+    const across = (p) => (p[0] - q[0]) * off[0] + (p[1] - q[1]) * off[1];
+    const along = (p) => (p[1] - q[1]) * off[0] - (p[0] - q[0]) * off[1];
+    const wide = Math.abs(foot[1] * off[0] - foot[0] * off[1]) * half;
+    let near = 0;
+    for (const route of m.ROUTES) {
+      let last = null;
+      for (let d = 0; d <= route.stops.at(-1).d; d += 0.05) {
+        const at = m.where(route, d);
+        if (!at) { last = null; continue; }
+        const drawn = m.behind(at, building, reach);
+        if (Math.abs(along(at)) <= wide && across(at) > building.rails - 1) {
+          near++;
+          assert.ok(across(drawn) >= -1e-9, `${route.line} is on the track side of the station at ${d.toFixed(2)}, ${across(drawn).toFixed(2)}`);
+        }
+        if (last) assert.ok(Math.hypot(drawn[0] - last[0], drawn[1] - last[1]) < 0.5, `${route.line} jumps at ${d.toFixed(2)}`);
+        last = drawn;
+      }
+    }
+    assert.ok(near > 0, `no route comes by the station building at size ${big}`);
+  }
+});
+
+test("a bus away from the station building stays on its road", async () => {
+  const { m, building } = await loughton(0.7);
+  const [x, y] = building.q;
+  for (const p of [[x + 30, y + 30], [x - building.off[0] * 20, y - building.off[1] * 20], [x + building.off[0] * 15, y + building.off[1] * 15]])
+    assert.deepEqual(m.behind(p, building, [0.5, 0.5]), p);
+});

@@ -23,7 +23,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS } from './opening.js';
 import { font, inside, names } from './names.js';
-import { clear, sides, turned } from './beside.js';
+import { clear, sides, turned, away } from './beside.js';
 import { details } from './detail.js';
 import * as stature from './stature.js';
 import { shore } from './shore.js';
@@ -1697,6 +1697,16 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
   /* how narrow the railway was as its shadow was last drawn */
   let cast = 0;
+  /* the station buildings that are there now, for the buses to wait behind (buses.js) */
+  function stationed() {
+    const out = [];
+    for (const m of W.marks) {
+      if (m.k !== 'station' || !m.mesh?.visible || !m.foot) continue;
+      const line = (m.over > 0.5 ? m.rails.far : m.rails.near).find((l) => l.n === m.along);
+      if (line) out.push({ q: m.q, foot: m.foot, half: (m.W * m.size * Math.min(1, m.pop)) / 2, off: line.off, rails: -Math.abs(away(line, ...m.q)) });
+    }
+    return out;
+  }
   /* the railway and the trains */
   function running(dt) {
     const { rails, fleet, buses } = kit;
@@ -1716,7 +1726,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = stature.train(ppu, far, framed);
     fleet.place(() => out, stands, slim, big);
-    buses.place(out, stands, big, slim, ppu);
+    buses.place(out, stands, big, slim, ppu, stationed());
     rails.narrow(slim, stature.mapped(ppu, far, framed));
     /* and its shadow goes with it, a step at a time */
     if (Math.abs(slim / cast - 1) > 0.06) {
@@ -2004,6 +2014,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       m.q[0] = lerp(q[0], m.p[0], e);
       m.q[1] = lerp(q[1], m.p[1], e);
       m.turn = turn * (1 - e);
+      m.foot = foot;
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       m.mesh.position.y = Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);

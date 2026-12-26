@@ -2,7 +2,7 @@
    show. Each town has its own stretches of line, which rise and sink with its land. A bus that is picked (map.js) is larger,
    with a ring round it, and the way it has still to go is drawn bold over its route. */
 import * as T from 'three';
-import { ROUTES, ahead, busAt, busTargets, drive, picking, steer, where } from './buses.js';
+import { ROUTES, ahead, behind, busAt, busTargets, drive, picking, steer, where } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
 import { clamp, cnv, lerp, texture } from './util.js';
 
@@ -156,8 +156,9 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   const up = new T.Vector3(0, 1, 0);
 
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
-     line is drawn (both stature.js), `ppu` how many pixels a map unit takes */
-  function place(grown, stands, big, wide, ppu) {
+     line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
+     (`behind`, buses.js) */
+  function place(grown, stands, big, wide, ppu, stations) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
     for (const m of [line, under, bold]) m.userData.widen();
     const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
@@ -176,9 +177,13 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       const [x, y, dx, dy] = p;
       /* on the left of the road, as buses here drive */
       const out = 0.5 * WIDE * big * wide;
-      spot.set(x + dy * out, heightOf(town) + BED * 0.5, y - dx * out);
-      spin.setFromAxisAngle(up, Math.atan2(dx, dy));
       const large = z * big * (key === picked ? PICKED : 1);
+      let road = [x + dy * out, y - dx * out];
+      /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
+      const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
+      for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
+      spot.set(road[0], heightOf(town) + BED * 0.5, road[1]);
+      spin.setFromAxisAngle(up, Math.atan2(dx, dy));
       at.compose(spot, spin, size.setScalar(large));
       if (key === picked) {
         ring.visible = true;

@@ -108,3 +108,5 @@ export function clear(all, [x, y], foot, half, slim, big) {
   }
   return [x, y];
 }
+/* how far a place is from a line, less than nothing on the other side of it from the building's real place */
+export const away = (line, x, y) => nearest(line, x, y).away;
