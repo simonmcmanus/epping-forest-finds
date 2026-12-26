@@ -548,6 +548,8 @@ test("no recorded tree stands in a street or inside a house as they are drawn fr
 
 // ---- the trees that the district protects (scripts/fetch-protected-trees.js) ----
 const ESSEX = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "waltham-abbey", "high-beach"];
+// a little under what each town has of the trees that only an order knows of
+const ADDED = { loughton: 190, epping: 190, "buckhurst-hill": 35, "theydon-bois": 100, "waltham-abbey": 85, "high-beach": 400 };
 
 test("a preservation order says what a tree is only when it names one kind, and nothing else of it is kept", () => {
   const { readSpecies, snapshot } = require("../scripts/fetch-protected-trees.js");
@@ -571,6 +573,22 @@ test("a preservation order says what a tree is only when it names one kind, and 
   assert.deepEqual(made.trees, [[20010, 20010, "Fraxinus excelsior"], [50010, 50010, "Quercus"]]);
   assert.deepEqual(made.groups, [["Tilia", [30000, 30000, 100, 0, 0, 100, -100, 0]]]);
   assert.doesNotMatch(JSON.stringify(made), /High Road|TPO/);
+});
+
+test("a group of protected trees is kept only as a rough outline, to about 10 m and without its corners and kinks", () => {
+  const { snapshot } = require("../scripts/fetch-protected-trees.js");
+  // a plot about 70 by 110 m, one side of it stepping 3 m in and out as a fence does
+  const fence = Array.from({ length: 9 }, (_, k) => [0.301013 + (k % 2) * 0.00004, 0.300013 + (k + 1) * 0.0001]);
+  const ring = [[0.300013, 0.300013], [0.301013, 0.300013], ...fence, [0.301013, 0.301013], [0.300013, 0.301013], [0.300013, 0.300013]].reverse();
+  const made = snapshot([{ attributes: { FIELD2: "4 LIME" }, geometry: { rings: [ring] } }], [{ border: [[0, 0], [1, 0], [1, 1], [0, 1]] }]);
+  const [[, flat]] = made.groups;
+  assert.equal(flat.length, 8, `${flat.length / 2} corners`);
+  assert.ok(flat.every((v) => v % 10 === 0), `${flat} is finer than 4 decimal places`);
+
+  // one no more than a few metres across is still there, as a box of that grid
+  const small = [[0.500013, 0.500013], [0.500013, 0.500053], [0.500053, 0.500053], [0.500053, 0.500033], [0.500033, 0.500013], [0.500013, 0.500013]];
+  const kept = snapshot([{ attributes: { FIELD2: "4 LIME" }, geometry: { rings: [small] } }], [{ border: [[0, 0], [1, 0], [1, 1], [0, 1]] }]);
+  assert.deepEqual(kept.groups, [["Tilia", [50000, 50000, 10, 0, 0, 10, -10, 0]]]);
 });
 
 test("a protected tree names the tree already there, or stands by itself, and is never drawn twice", () => {
@@ -599,12 +617,24 @@ test("the trees that the district protects stand in the Essex towns as what they
   const { protected: orders } = from;
   const { TREES, kindOf } = require("../scripts/build-places-towns.js");
   assert.ok(orders.trees.length > 500, `${orders.trees.length} single trees`);
+  const at = ([lon, lat]) => xy(lon / 1e5, lat / 1e5);
+  const spots = new Map(orders.trees.map(([lon, lat, latin]) => [`${at([lon, lat])}`, latin]));
+  // the trees of which OpenStreetMap says no kind, and have one in the towns all the same
+  const unnamed = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/osm-trees.json"), "utf8")).filter((t) => !t[2]).map((t) => `${at(t)}`));
+  const named = new Map(from.trees.filter((t) => t.latin && unnamed.has(`${t.p}`)).map((t) => [`${t.p}`, t.latin]));
+  let taken = 0;
   for (const slug of ESSEX) {
     const made = await town(slug, from);
-    const spots = new Map(orders.trees.map(([lon, lat, latin]) => [`${xy(lon / 1e5, lat / 1e5)}`, latin]));
+    let added = 0;
     for (const q of made.trees) {
-      const latin = q.at && spots.get(`${q.at}`);
-      if (latin && kindOf(latin) !== null) assert.equal(q.kind, kindOf(latin), `${slug}: ${latin} at ${q.at} is drawn as ${TREES[q.kind]}`);
+      if (!q.at) continue;
+      const own = spots.get(`${q.at}`), latin = own || named.get(`${q.at}`);
+      if (!latin) continue;
+      if (own) added++;
+      else taken++;
+      if (kindOf(latin) !== null) assert.equal(q.kind, kindOf(latin), `${slug}: ${latin} at ${q.at} is drawn as ${TREES[q.kind]}`);
     }
+    assert.ok(added >= ADDED[slug], `${slug}: ${added} trees stand where only an order has one, at least ${ADDED[slug]} expected`);
   }
+  assert.ok(taken >= 3, `${taken} trees that had no kind are drawn as what an order says, at least 3 expected`);
 });

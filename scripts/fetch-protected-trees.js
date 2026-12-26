@@ -6,10 +6,12 @@
 //
 //   node scripts/fetch-protected-trees.js
 //
-// Only the species and the place, rounded, are asked for and kept. No address, order reference or date.
+// Only the species and the place, rounded, are asked for and kept. No address, order reference or date. A group's outline is
+// kept roughened, to about 10 m, so that it does not trace anyone's boundary.
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { simplerRing } = require("./build-places-towns.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "places-map/data/protected-trees.json");
@@ -58,10 +60,23 @@ function middle(ring) {
   return [x0 + c[0] / (6 * a), y0 + c[1] / (6 * a)];
 }
 const fine = (q) => q.map((v) => Math.round(v * 1e5));
+/* An outline without what is finer than about 10 m, and its corners to 4 decimal places (still counted in hundred-thousandths).
+   One too small to have a shape left is the box of that grid round it, so that the group is not lost */
+function rough(ring) {
+  // about alike both ways: a step east is some 0.62 of one north, and 9 north are 10 m
+  const flat = ring.map(([x, y]) => [x * 1e5 * 0.62, y * 1e5]);
+  const kept = new Set(simplerRing(flat, 9));
+  const p = ring.filter((_, i) => kept.has(flat[i])).map((q) => q.map((v) => Math.round(v * 1e4) * 10))
+    .filter((q, i, all) => `${q}` !== `${all[(i || all.length) - 1]}`);
+  if (p.length > 2 && signed(p.map(([x, y]) => [x - p[0][0], y - p[0][1]]))) return p;
+  const [xs, ys] = [0, 1].map((k) => ring.map((q) => q[k] * 1e4));
+  const [w, s, e, n] = [Math.floor(Math.min(...xs)), Math.floor(Math.min(...ys)), Math.ceil(Math.max(...xs)), Math.ceil(Math.max(...ys))].map((v) => v * 10);
+  return [[w, s], [e, s], [e, n], [w, n]];
+}
 const byPlace = (a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0);
 
 /* `towns`: each with its `border`, [lon, lat] round it. One tree by itself is [lon, lat, latin] at the middle of its outline;
-   a group is [latin, [lon, lat, dlon, dlat, ...]], its outline; all in hundred-thousandths of a degree */
+   a group is [latin, [lon, lat, dlon, dlat, ...]], its rough outline; all in hundred-thousandths of a degree */
 function snapshot(features, towns) {
   const trees = [], groups = [];
   const onTowns = (q) => towns.some((t) => inside(q, t.border));
@@ -77,9 +92,9 @@ function snapshot(features, towns) {
       // clockwise is land, the other way round a hole in it
       if (signed(ring.map(([x, y]) => [x - ring[0][0], y - ring[0][1]])) > 0 && geometry.rings.length > 1) continue;
       if (!ring.some(onTowns) && !onTowns(middle(ring))) continue;
-      const p = ring.map(fine).filter((q, i, all) => !i || `${q}` !== `${all[i - 1]}`);
-      if (p.length > 1 && `${p[0]}` === `${p[p.length - 1]}`) p.pop();
-      if (p.length > 2) groups.push([read.latin, p.flatMap((q, i) => (i ? [q[0] - p[i - 1][0], q[1] - p[i - 1][1]] : q))]);
+      // the outline closes on its first corner, which is wanted once
+      const p = rough(ring.slice(0, -1));
+      groups.push([read.latin, p.flatMap((q, i) => (i ? [q[0] - p[i - 1][0], q[1] - p[i - 1][1]] : q))]);
     }
   }
   const unique = (list) => [...new Map(list.map((v) => [JSON.stringify(v), v])).values()];

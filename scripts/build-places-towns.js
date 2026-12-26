@@ -10,8 +10,8 @@
 //   node scripts/build-places-towns.js --fetch leyton    asks only for what lies on that town: the rest of the file stays as it is
 //   node scripts/build-places-towns.js --shops           takes where the app's own shops and cafés are from its places again first
 //
-// Streets, paths, streams, parks, woods and the recorded trees (with OpenStreetMap's own, where the borough data ends, and the kinds
-// that the district's preservation orders give, scripts/fetch-protected-trees.js) are the app's own data. Buildings, pitches, allotments,
+// Streets, paths, streams, parks, woods and the recorded trees (with OpenStreetMap's own, where the borough data ends, and the trees
+// and kinds that the district's preservation orders give, scripts/fetch-protected-trees.js) are the app's own data. Buildings, pitches, allotments,
 // churchyards, school grounds and car parks are OpenStreetMap's, which the app credits, and so is all of it west of where the
 // app's own maps stop, in Walthamstow and Leyton. Garden, hedge and street trees,
 // and those that fill the woods between the recorded ones, are made up, and so are the houses of the few residential
@@ -50,7 +50,7 @@ const SHOPS = path.join(ROOT, "places-map/data/shops.json");
 const SELLS = new Set(["restaurant", "convenience", "deli", "cafe", "pastry", "bakery", "supermarket", "bar", "butcher", "greengrocer", "confectionery", "chemist", "dry_cleaning"]);
 // OpenStreetMap's own trees on the Essex side: [lon, lat, latin name or ""], in hundred-thousandths of a degree
 const OSM_TREES = path.join(ROOT, "places-map/data/osm-trees.json");
-// The kinds of the trees that Epping Forest District Council protects on the Essex side (scripts/fetch-protected-trees.js)
+// The trees that Epping Forest District Council protects on the Essex side, and their kinds (scripts/fetch-protected-trees.js)
 const PROTECTED = path.join(ROOT, "places-map/data/protected-trees.json");
 const TREES = ["beech", "oak", "hornbeam", "holly", "birch", "lime", "plane"];
 // How far a tree of a row stands from the middle of the road beside it at least, by the kind of road, and how far from it any other tree does
@@ -242,7 +242,7 @@ const gapByte = (gap) => Math.max(0, Math.min(255, Math.round(Math.log(gap / 0.0
 const linesOf = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : g.type === "Polygon" ? g.coordinates.slice(0, 1) : []);
 const ringsOf = (g) => (g.type === "Polygon" ? [g.coordinates[0]] : g.type === "MultiPolygon" ? g.coordinates.map((p) => p[0]) : []);
 
-/* What a preservation order says of the trees that have no kind (`loose`, wherever they are from), and the trees it has that
+/* What a preservation order says of the trees of which only a position is known and no kind (`loose`: OpenStreetMap's), and the trees it has that
    nothing else does. A tree of an order by itself is a real one: a recorded tree within 6 m is that tree already, else a loose
    one within 8 m is it and takes its kind, else it is new. Then every loose tree inside a group of one kind takes that kind;
    where groups lie in one another the smallest says. No place is made up for a tree of a group */
@@ -318,7 +318,7 @@ async function sources() {
     trees.push(t);
     (latin ? recorded : loose).push(latin ? p : t);
   }
-  // every tree with no kind, from wherever it comes, goes by the orders
+  // OpenStreetMap's trees with no kind go by the orders; a recorded tree of another source is left as it is
   const orders = JSON.parse(fs.readFileSync(PROTECTED, "utf8"));
   trees.push(...protect(loose, recorded, orders));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
