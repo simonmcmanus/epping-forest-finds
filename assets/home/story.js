@@ -484,7 +484,7 @@
   function clear(i) {
     const h = back.clientHeight;
     /* no name or sign is behind the journey's buttons (.pilot) */
-    const pilots = i ? 52 : 0;
+    const pilots = !i ? 0 : stacked ? 52 : 56;
     const { card } = beats[i];
     if (!stacked) {
       const left = card.offsetLeft + card.offsetWidth + 24;
@@ -1014,7 +1014,11 @@
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
   /* what the map does in its own time has been done, or has been waited for long enough */
-  const seenAll = (s) => done === 1 && (late > 4000 || (s === STOPS.tag ? $(".check", tagCard).matches(".won") : beats[step] === walkBeat || strolling() ? whole || walks?.[drawn]?.shown === false : s !== STOPS.loughton || !handed));
+  function seenAll(s) {
+    if (late > 4000) return true;
+    if (beats[step] === walkBeat || strolling()) return whole || walks?.[drawn]?.shown === false;
+    return done === 1 && (s === STOPS.tag ? $(".check", tagCard).matches(".won") : s !== STOPS.loughton || !handed);
+  }
   /* the reader is at this card, or at something that lies over the page */
   const attends = (beat) => beat === held || !!$(":focus-visible", beat.card) || !!document.querySelector("dialog[open], #cookieConsentBanner :focus-visible") || (mouse.matches && !!document.querySelector("#cookieConsentBanner:hover"));
   const holds = (beat) => !off || !step || step === beats.length - 1 || !!bound || !placed || fingers > 0 || document.hidden || visualViewport?.scale > 1.01 || !!(over && now().free) || rests(beat) || attends(beat);
