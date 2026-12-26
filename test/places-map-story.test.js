@@ -719,10 +719,11 @@ test("none of the trees that come up in a wood from near stands against a row of
 // The two pastures that lie on the land, with this many collars in one of them or in none.
 const PASTURES = { loughton: [0.0759, 51.6399], north: [0.0768, 51.6916] };
 const collars = (name, many) => Array.from({ length: many }, (_, i) => ({ lon: PASTURES[name][0] + Math.cos(i) * 0.0003, lat: PASTURES[name][1] + Math.sin(i) * 0.0002, serial: i + 1 }));
+// The map works out the open ground of a pasture once, and so do these tests between them.
+let grazing;
 async function herdsAt(seen) {
   const W = await forest();
-  const [{ meadows }, { herds }, story] = await Promise.all(["meadows.js", "cows.js", "story/stops.js"].map(engine));
-  const { clearing } = meadows(W);
+  const [{ clearing }, { herds }, story] = await Promise.all([(grazing ||= engine("meadows.js").then(({ meadows }) => meadows(W))), ...["cows.js", "story/stops.js"].map(engine)]);
   return herds(seen).filter(clearing).map((herd) => story.apart(herd));
 }
 

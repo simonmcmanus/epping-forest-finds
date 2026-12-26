@@ -31,17 +31,25 @@ const townsPlugin = {
   },
 };
 
+// What is worked out from the data takes seconds and is the same every time, so it is kept for as long as this runs: both bundles want it, and so
+// does each of the engine's files that a test runs.
+const kept = new Map();
+const once = (name, make) => {
+  if (!kept.has(name)) kept.set(name, make().then(JSON.stringify));
+  return kept.get(name);
+};
+
 // What the engine asks for by name: the layout, the towns from far off, and the pictures there are.
 const mapPlugin = {
   name: "places-map",
   setup(build) {
     build.onResolve({ filter: /^places-map:(layout|pictures|forest|fields)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
     build.onLoad({ filter: /.*/, namespace: "places-map" }, async ({ path: name }) => {
-      if (name === "layout") return { contents: JSON.stringify(await layout()), loader: "json" };
+      if (name === "layout") return { contents: await once(name, layout), loader: "json" };
       // Every town from far off, cut from the files it has from near.
-      if (name === "forest") return { contents: JSON.stringify((await require("./build-places-towns.js").forest(slugs())).toString("base64")), loader: "json" };
+      if (name === "forest") return { contents: await once(name, async () => (await require("./build-places-towns.js").forest(slugs())).toString("base64")), loader: "json" };
       // The open ground of the pastures that are known, from the same files.
-      if (name === "fields") return { contents: JSON.stringify((await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
+      if (name === "fields") return { contents: await once(name, async () => (await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
       // is left out of the map (places-map/src/monuments.js).
       const sizes = fs.readdirSync(PICTURES).filter((file) => file.endsWith(".webp")).sort().map((file) => {
