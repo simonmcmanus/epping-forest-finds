@@ -173,13 +173,15 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     going.speed = half ? 1.3 : going.rise ? OUT / RISE : 1;
     going.back = above(held || drawn || here());
     if (!half) going.start = homeward();
+    /* turned round on the way into the app's map: it still ends where the map rests, so where it goes back to shifts there as it goes */
+    else going.shift = { from: going.start, to: homeward(), p: going.p };
     if (calm()) going.p = 0;
   }
   /* changed their mind on the way back: in again from here. From the way out that is a new move, from where the camera has
      got to, and what is left of the picture stays */
   function turn() {
     if (going.out) Object.assign(going, { start: { ...view }, p: 0, out: false, left: u.tones.value });
-    Object.assign(going, { dir: 1, ready: true, speed: 1 });
+    Object.assign(going, { dir: 1, ready: true, speed: 1, shift: null });
   }
   function stop() {
     going = null;
@@ -199,6 +201,14 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     else {
       o.p = clamp(o.p + (o.dir * dt * (o.speed || 1)) / (o.dir > 0 ? IN : OUT), 0, 1);
       if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, LINES[0]);
+    }
+    if (o.shift) {
+      const { from, to, p } = o.shift;
+      const f = o.p / p;
+      /* the shortest way round from however far it had been turned */
+      const turns = Math.round((from.yaw - to.yaw) / (2 * Math.PI)) * 2 * Math.PI;
+      o.start = { ...to };
+      for (const k of ['x', 'z', 'dist', 'yaw', 'pitch', 'free']) o.start[k] = lerp(k === 'yaw' ? to[k] + turns : to[k], from[k], f);
     }
     if (o.dir < 0 && o.p <= 0) {
       Object.assign(view, o.start);
@@ -300,7 +310,7 @@ export function dives({ scene, R, cam, view, size, host, calm, homeward, landed,
     },
     /* on the way back up: the view it ends in, and how many seconds away that is */
     get ends() {
-      return going && going.dir < 0 ? { view: going.start, left: (going.p * OUT) / (going.speed || 1) } : null;
+      return going && going.dir < 0 ? { view: going.shift?.to || going.start, left: (going.p * OUT) / (going.speed || 1) } : null;
     },
     /* on the way out: from 0 over the app's map to 1, and otherwise null */
     get out() {
