@@ -10,7 +10,7 @@ import { buildWorld } from './world.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { country, HAZE, lands, lights, nowhere, pasture, standing, building } from './scenery.js';
+import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle } from './scenery.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
@@ -2472,6 +2472,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;
+      if (m.bushes) stir = Math.max(stir, rustle(m, dt, calm()));
       show(m.mesh, m.pop > 0.003);
       /* the houses and trees of its plot make way while it stands there */
       if (m.local) {
