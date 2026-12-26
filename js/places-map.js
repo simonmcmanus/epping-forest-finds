@@ -1911,6 +1911,8 @@ function placesMapStillRise(still, was) {
     const zoom = from ? from.zoom : 0.86;
     picture.animate(Array.from({ length: steps + 1 }, (_, i) => {
       const t = i / steps;
+    // From when it is at rest it goes with the panel.
+    still.up = performance.now() + (prefersReducedMotion() ? 0 : PLACES_MAP_STILL_MS.town);
       const size = zoom + (1 - zoom) * placesMapSpring(t, 0.06);
       const height = PLACES_MAP_STILL_FLAT + (1 - PLACES_MAP_STILL_FLAT) * placesMapSpring(t, 0.2);
       return { transform: placesMapStillLies(still, from, { size, height, way: 1 - placesMapSpring(t, 0.04) }), opacity: Math.min(1, i / 4) };
