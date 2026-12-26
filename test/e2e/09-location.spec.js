@@ -66,7 +66,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(
         () => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; },
-        { timeout: 30_000 }
+        undefined, { timeout: 30_000 }
       );
       await page.evaluate(() => { const g = document.getElementById("locationGate"); if (g && !g.hidden) g.hidden = true; });
       const walkChip = page.locator("#inspectorBody .walk-chip").first();
@@ -1145,7 +1145,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       // compass-permission prompt while hasRealLocation() is false -- a default-location stand-in
       // is not a real fix to navigate from. The map and Nearby list behind it stay usable either way.
       await page.goto("/nearby#tree=11383");
-      await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, { timeout: 30_000 });
+      await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, undefined, { timeout: 30_000 });
 
       await expect(page.locator("#locationGate")).toBeHidden();
       await expect(page.locator("#mapCanvas")).toBeVisible();
@@ -1180,7 +1180,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       await page.goto("/nearby?show=pubs");
       await page.waitForFunction(
         () => document.getElementById("loadingOverlay")?.hidden === true,
-        { timeout: 30_000 }
+        undefined, { timeout: 30_000 }
       );
       const isDefault = await page.evaluate(() => state.userLocation?.isDefault);
       expect(isDefault).toBe(true);

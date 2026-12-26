@@ -814,8 +814,10 @@ async function revealMapCenteredOnUser() {
   cueEntranceMap();
   draw();
 
-  // Brief pause so the user sees the completed step list.
-  await new Promise((resolve) => setTimeout(resolve, 320));
+  // Brief pause so the user sees the completed step list. Under reduced motion there is no pause and the
+  // camera lands at once; the await stays (a microtask) so callers resume in the same order.
+  const reduced = prefersReducedMotion();
+  await (reduced ? null : new Promise((resolve) => setTimeout(resolve, 320)));
 
   // Apply the launch URL's own screen after the wait so it overrides the overview snap. A /find/
   // landing the loader has already selected keeps its panel rather than re-rendering the same one.
@@ -826,10 +828,10 @@ async function revealMapCenteredOnUser() {
   // to a wider viewport if a GPS update arrived during the 320 ms wait.
   // Settings and Feedback are pseudo-selections with nothing to frame but the ring.
   if (state.selected && !ringAloneScreenOpen()) {
-    ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
+    ensureUserAndSelectionVisible({ animate: true, deliberate: reduced, force: true, durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
   } else {
     // force on Settings and Feedback: the hold band would otherwise keep part of the opening snapshot's zoom.
-    ensureOverviewTargetsVisible({ animate: true, force: ringAloneScreenOpen(), durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
+    ensureOverviewTargetsVisible({ animate: true, deliberate: reduced, force: ringAloneScreenOpen(), durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
   }
   // Fades away the pre-reveal veil over the canvas (css/base.css, .map-stage::after) in the
   // same beat as the inspector's own entrance and the camera's animated pan/zoom above, so the
@@ -1249,6 +1251,8 @@ async function boot() {
             animate: !unseen,
             cinematic: !unseen,
             force: true,
+            // A new origin takes its own fit: a stand-in drawn a moment ago is within the zoom's settle band.
+            exact: true,
             durationMs: FIRST_LOCATION_FLY_TO_ANIMATION_MS,
           });
         }
@@ -8359,7 +8363,7 @@ function nearbyNavigationAnchorActive() {
   // eases it back to the walking ring, so the map stays flat and north-up where the reader left it.
   if (cameraHeldOffReader()) return false;
   // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
-  if (townFrameScope()) return false;
+  if (townFrameScope() || townsMapStillComing()) return false;
   return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey() && !state.townChoosing);
 }
 
@@ -9058,8 +9062,8 @@ function headingUpCompassSensorActive(now = performance.now()) {
 // fit (an app-driven framing, whose caller moves the camera itself), the target of a camera tween (animate) and a one-off framing
 // with the compass quiet take the fit outright. With reduced motion so do the ahead view and a changed frame (reframed: the map
 // area, or 3D on or off), but not a walk within the same frame, which would step the zoom past the hold band at once. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
-// exactly on the fit, so a forced fit afterwards finds nothing left to correct.
-function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false, reframed = false } = {}) {
+// exactly on the fit, so a forced fit afterwards finds nothing left to correct. exact: a forced fit that also leaves the settle band.
+function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false, reframed = false, exact = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
@@ -9093,7 +9097,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
     if (!force && held) return previousScale;
-    if (!glide && Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
+    if (!glide && !exact && Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
     return nextScale;
   }
 
@@ -10117,7 +10121,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   let targetScale = ahead
     ? resolveAheadTargetScale(maxScale, previousScale, { force: outright, animate: Boolean(options.animate) })
     // Easing out to the ring heads for its exact fit: no scale to hold (0), or the target becomes the drawn zoom once near it.
-    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow), reframed });
+    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow), reframed, exact: Boolean(options.exact) });
   // A browse-origin slide that started from a different zoom carries the zoom change with it, on the
   // slide's own curve, so the map zooms and pans as one move instead of snapping to the final scale and
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
@@ -11218,7 +11222,8 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   };
 
   if (options.animate) {
-    moveCamera(targetViewport, options.durationMs || 420);
+    // deliberate only so that it snaps under reduced motion; this pan never takes the deliberate arc.
+    moveCamera(targetViewport, options.durationMs || 420, undefined, { deliberate: Boolean(options.deliberate) && prefersReducedMotion() });
     return;
   }
 
@@ -11243,8 +11248,14 @@ function surveyFocusRect() {
   return { x: rect.x, y: rect.y + head, width: rect.width, height: rect.height - head };
 }
 
+// The address is the forest-wide places map but the towns it frames are not in yet: the camera stays on the whole forest
+// until they are, never on the reader.
+function townsMapStillComing() {
+  return onTownsPage() && !loadedTowns();
+}
+
 function ensureOverviewTargetsVisible(options = {}) {
-  if (!state.dataLoaded) return;
+  if (!state.dataLoaded || townsMapStillComing()) return;
   if (state.townChoosing) {
     // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
     if (options.deliberate) state.townsCameraMoved = false;
@@ -11278,6 +11289,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       force: Boolean(options.force),
+      exact: Boolean(options.exact),
       stagePanThenZoom: Boolean(options.stagePanThenZoom),
       assumeInspectorOpen: true,
     });

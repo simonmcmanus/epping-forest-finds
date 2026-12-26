@@ -200,6 +200,7 @@ async function settleMapIconsAndDraw(page, { pathsHeld = false } = {}) {
 async function waitForMapData(page, { timeout = 30_000 } = {}) {
   await page.waitForFunction(
     () => typeof state !== "undefined" && state.dataLoaded === true,
+    null,
     { timeout }
   );
   await page.waitForFunction(
@@ -207,6 +208,7 @@ async function waitForMapData(page, { timeout = 30_000 } = {}) {
       const step = document.querySelector('[data-load-step="' + key + '"]');
       return step && (step.classList.contains("done") || step.classList.contains("error"));
     }),
+    null,
     { timeout }
   );
   await page.waitForFunction(
@@ -214,9 +216,10 @@ async function waitForMapData(page, { timeout = 30_000 } = {}) {
       const step = document.querySelector("[data-load-step='location']");
       return step && (step.classList.contains("done") || step.classList.contains("error"));
     },
+    null,
     { timeout }
   );
-  await page.waitForFunction(() => state.viewportAnimationFrame == null, { timeout });
+  await page.waitForFunction(() => state.viewportAnimationFrame == null, null, { timeout });
 }
 
 /**
@@ -236,7 +239,7 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
   await gotoWithStallReport(page, path);
   await waitForMapData(page, { timeout });
   if (/[#&]tree=/.test(path)) {
-    await page.waitForFunction(() => state.selected?.type === "tree", { timeout });
+    await page.waitForFunction(() => state.selected?.type === "tree", null, { timeout });
   }
   // boot() is still running until its finally block clears routerBooting. Until then it can
   // re-apply the launch URL's selection (its own timed reveal, js/app.js) and overwrite whatever a
