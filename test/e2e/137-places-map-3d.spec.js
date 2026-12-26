@@ -37,6 +37,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     async visit({ links, cow }) { fake.calls.push("visit:" + (cow || links[0])); show(true); return true; },
     async leave() { fake.calls.push("leave"); town = null; show(true); return true; },
     async hide() { fake.calls.push("hide"); town = null; show(false); return true; },
+    home() { fake.calls.push("home"); return true; },
     place: () => [180, 160], cow: () => null, nearer: () => false, hop() {},
     flat: (places) => Float64Array.from(places.flat()), spread: (at, out) => out.fill(160), ahead: null,
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false, spread: (at, out) => out.fill(160) },
@@ -6678,4 +6679,103 @@ test.describe("A town chosen in the homepage's forest", () => {
       expect([...new Set(texts)]).toEqual([texts[0]]);
     });
   }
+});
+
+test.describe("The Explore tab with the 3D map", () => {
+  const explore = (page) => page.locator("#nearbyToggle");
+  const tapExplore = async (page) => {
+    await expect(explore(page)).toHaveAttribute("href", "/places/");
+    await explore(page).click();
+    await expectForest(page);
+    await expect(explore(page)).toHaveAttribute("aria-current", "page");
+  };
+
+  test("from a town it goes home to the forest in one move, and Back is the town @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await expectTownPage(page, "loughton");
+    await page.evaluate(() => { window.__samePage = true; });
+    await tapExplore(page);
+    expect((await calls(page)).at(-1)).toBe("leave");
+    expect(await page.evaluate(() => window.__samePage)).toBe(true);
+    await page.goBack();
+    await expectTownPage(page, "loughton");
+  });
+
+  test("from a place on the raised town it goes to the forest, and Back is the place @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await expectTownPage(page, "loughton");
+    const slug = await page.evaluate(() => placesOf("loughton")[0].findSlug);
+    await goTo(page, `/find/${slug}/`);
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    const title = await page.locator("#inspectorTitle").textContent();
+    await tapExplore(page);
+    expect((await calls(page)).at(-1)).toBe("leave");
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/find/${slug}/$`));
+    await expect(page.locator("#inspectorTitle")).toHaveText(title);
+  });
+
+  test("from Nearby it goes to the forest, and the Nearby tab on the panel is the way back @desktop", async ({ page }) => {
+    await open(page, "/nearby");
+    await tapExplore(page);
+    await placesList(page);
+    await tab(page, "Nearby").click();
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(explore(page)).toHaveAttribute("aria-current", "page");
+    await page.goBack();
+    await expectForest(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby$/);
+  });
+
+  test("from Settings over a town it goes to the forest, and Back is Settings @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await expectTownPage(page, "loughton");
+    await page.locator("#settingsToggle").click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await tapExplore(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
+  test("from a walk's page it goes to the forest, and Back is the walk @desktop", async ({ page }) => {
+    await open(page, "/walks/save-the-forest");
+    await expect(page.locator("#inspectorTitle")).toContainText("Save the forest");
+    await tapExplore(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+    await expect(page.locator("#inspectorTitle")).toContainText("Save the forest");
+  });
+
+  test("on the forest, zoomed in, it stays and shows the whole forest again with the list @desktop", async ({ page }) => {
+    await open(page, "/places/", { engine: "real" });
+    await expectForest(page);
+    const at = onTheMap(page);
+    await page.mouse.move(at.x, at.y);
+    await expect.poll(async () => {
+      await page.mouse.wheel(0, -200);
+      return pill(page).isVisible();
+    }).toBe(true);
+    await explore(page).click();
+    await expect(pill(page)).toBeHidden();
+    await expect(page.locator("[data-forest-panel]")).toBeVisible();
+    await expectForest(page);
+  });
+
+  test("turning 3D view off in Settings makes it Nearby again @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await expect(explore(page)).toHaveAttribute("href", "/places/");
+    await page.locator("#settingsToggle").click();
+    await page.locator("#settingsMap3dToggle").setChecked(false, { force: true });
+    await expect(explore(page)).toHaveAttribute("href", "/nearby");
+    await explore(page).click();
+    await expect(page).toHaveURL(/\/nearby$/);
+  });
+
+  test("where the device cannot draw it, it is Nearby as before @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/", { force: false });
+    await expect(explore(page)).toHaveAttribute("href", "/nearby");
+    await explore(page).click();
+    await expect(page).toHaveURL(/\/nearby$/);
+  });
 });
