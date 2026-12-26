@@ -2656,5 +2656,8 @@ While a place with directions is open, the route, You and the destination are fr
 eased move, unless the reader has moved the map. The "Turn on the 3D view" offer is optional: where it would leave
 less than 160 px above the panel, it waits and comes back when the place is closed.
 
+Without a route (no shared location, or a reader off the map), the place stays close in, about 1.2 km across, between
+the card and the panel, also after the card goes.
+
 A place opened with no shared location shows a "Use my location" button where the walking time goes. One tap asks
 for the location (and closes the location card) and draws the route from You.
