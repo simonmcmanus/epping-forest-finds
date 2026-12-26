@@ -1629,18 +1629,20 @@ test("what a tap on a town and on its trees asks for is worked out ahead, a litt
 });
 
 /* ---------- the bushes at the foot of the painted buildings (places-map/src/bushes.js) ---------- */
-test("some painted buildings stand in bushes, always the same ones, low and clear of the door", async () => {
+test("every painted building stands in bushes, no two alike, always the same, low and clear of the door", async () => {
   const { engine } = require("../scripts/build-places-map.js");
   const [{ bushesOf }, { MARKS }] = await Promise.all([engine("bushes.js"), engine("monuments.js")]);
   const painted = require("../places-map/data/bushes.json");
-  const all = MARKS.map((m) => ({ m, list: bushesOf(m) }));
-  assert.deepEqual(all.map(({ list }) => list), MARKS.map((m) => bushesOf(m)), "a building has other bushes the next time");
-  const buildings = all.filter(({ m }) => !["station", "statue", "obelisk"].includes(m.k) && m.id !== "walthamstow-town-hall");
-  const grown = buildings.filter(({ list }) => list.length);
-  assert.ok(grown.length >= buildings.length / 2 && grown.length < buildings.length, `${grown.length} of ${buildings.length} have bushes`);
-  assert.ok(new Set(grown.map(({ list }) => list.map((b) => `${b.kind}${Math.sign(b.x)}`).join())).size > 4, "they are all alike");
+  const all = MARKS.filter((m) => painted[m.id]).map((m) => ({ m, list: bushesOf(m) }));
+  assert.deepEqual(all.map(({ list }) => list), all.map(({ m }) => bushesOf(m)), "a building has other bushes the next time");
   for (const { m, list } of all) {
-    if (m.k === "station") assert.equal(list.length, 0, "bushes on the platform side");
+    const small = ["statue", "obelisk"].includes(m.k);
+    assert.ok(list.length >= (small || m.k === "station" ? 1 : 3) && list.length <= (small ? 2 : 5), `${m.id}: ${list.length} bushes`);
+    if (!small && m.k !== "station") assert.ok(list.some((b) => b.x < 0) && list.some((b) => b.x > 0) && list.some((b) => b.back), `${m.id}: not on both sides and behind`);
+  }
+  assert.equal(new Set(all.map(({ list }) => JSON.stringify(list))).size, all.length, "two look alike");
+  for (const { m, list } of all) {
+    if (m.k === "station") assert.ok(list.every((b) => b.back), "bushes on the platform side");
     if (["statue", "obelisk"].includes(m.k)) assert.ok(list.length <= 1 && list.every((b) => b.h <= 0.1), m.id);
     for (const b of list) {
       const [, , , , doorFrom, doorTo, shape] = painted[m.id];
