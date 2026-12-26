@@ -6,16 +6,19 @@ generator owns the design, layout and SVG map; the
 research and the written findings come from the weekly workflow
 (`.github/workflows/weekly-ledger.yml`).
 
-The workflow's first attempt is Saturday at 04:23 UTC (04:23 GMT / 05:23
-BST), during the UK overnight lull and away from the busy top of the hour.
-GitHub may delay scheduled jobs and Claude capacity is shared with other use;
-this time does not guarantee available credits. Retry opportunities follow at
-10:23, 16:23 and 22:23 Saturday, then 04:23 and 10:23 Sunday UTC. Six-hour
-spacing gives a five-hour usage window time to reset without keeping a runner
-waiting. No paid overage is enabled by this workflow.
+The edition should normally be out early on Saturday morning UK time. GitHub
+has been starting scheduled runs about six hours late, so the slots begin on
+Friday at 18:23 and 21:23 UTC, followed by 00:23, 02:23, 04:23, 10:23, 16:23
+and 22:23 Saturday, then 04:23 and 10:23 Sunday UTC. A scheduled run that
+actually starts before Saturday 00:00 UTC skips research, so the edition is
+never dated Friday. Claude capacity is shared with other use; no time
+guarantees available credits. The later slots are six hours apart, giving a
+five-hour usage window time to reset without keeping a runner waiting. No paid
+overage is enabled by this workflow.
 
 A read-only schedule gate checks the workflow's default-branch history since
-Saturday 00:00 UTC. Once an actual Ledger research job has completed
+Saturday 00:00 UTC (counting a run queued on Friday whose research job started
+after that). Once an actual Ledger research job has completed
 successfully, the remaining scheduled opportunities skip research (including
 Claude and dependency installation). A successful gate-only/skipped run does
 not count as a delivered edition. Failures remain visible and are eligible for
