@@ -8311,6 +8311,16 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(opener).toBeFocused();
   });
 
+  test("an Escape that something else has already taken leaves the panel open @desktop", async ({ page }) => {
+    await openPanels(page, { answer: buses });
+    await openStop(page);
+    await page.evaluate(() => window.addEventListener("keydown", (event) => event.preventDefault(), { capture: true, once: true }));
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+  });
+
   test("a change in the live times is said aloud @desktop", async ({ page }) => {
     const tfl = await openPanels(page, { answer: buses, clock: true });
     await tapped(page);
