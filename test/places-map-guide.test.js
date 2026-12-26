@@ -166,7 +166,7 @@ const TOUCH = [
   [1920, 1080, 404, 0, -7.62, 22.03, 370.7, 0.908],
 ];
 // How wide each word is for its size, in the bold Roboto Slab that the app has.
-const WIDE = { "To London": 5.02, Loughton: 4.53, Epping: 3.37, "Buckhurst Hill": 6.97, Buckhurst: 4.98, Hill: 1.74, "Theydon Bois": 6.53, Theydon: 4.23, Bois: 2.05, Chingford: 4.79, Woodford: 4.76, Wanstead: 4.79, Leytonstone: 5.85, Walthamstow: 6.73, Leyton: 3.28, "Waltham Abbey": 7.72, Waltham: 4.44, Abbey: 3.04, "High Beach": 5.48, High: 2.32, Beach: 2.91 };
+const WIDE = { Loughton: 4.53, Epping: 3.37, "Buckhurst Hill": 6.97, Buckhurst: 4.98, Hill: 1.74, "Theydon Bois": 6.53, Theydon: 4.23, Bois: 2.05, Chingford: 4.79, Woodford: 4.76, Wanstead: 4.79, Leytonstone: 5.85, Walthamstow: 6.73, Leyton: 3.28, "Waltham Abbey": 7.72, Waltham: 4.44, Abbey: 3.04, "High Beach": 5.48, High: 2.32, Beach: 2.91 };
 
 // As much of a canvas as the names' sum paints the land on: flat shapes, and which dots they cover.
 function flatCanvas() {
@@ -204,11 +204,11 @@ function flatCanvas() {
 }
 
 let forest = null;
-// Where the names, their pointers and the words "To London" are on a screen, and the land.
+// Where the names and their pointers are on a screen, the land, and any words written on the map besides the names (which are painted apart).
 async function named([w, h, right, foot, x, z, dist, pitch], more = {}) {
   globalThis.document ||= { createElement: flatCanvas };
-  forest ||= Promise.all([import("three"), ...["names.js", "world.js", "ends.js"].map(engine)]).then(([T, { names }, { buildWorld }, { mapEnds }]) => { const W = buildWorld(); return { T, names, W, ends: mapEnds(W) }; });
-  const { T, names, W, ends } = await forest;
+  forest ||= Promise.all([import("three"), ...["names.js", "world.js"].map(engine)]).then(([T, { names }, { buildWorld }]) => ({ T, names, W: buildWorld() }));
+  const { T, names, W } = await forest;
   const FOV = 24;
   const view = { x, z, dist, yaw: -0.3, pitch, free: 1 };
   const area = { x: 8, y: 8, w: w - right - 16, h: h - foot - 16 };
@@ -232,14 +232,15 @@ async function named([w, h, right, foot, x, z, dist, pitch], more = {}) {
   };
   let size = 0;
   let wiped = 0;
-  const g = new Proxy({}, { get: (_, name) => (name === "measureText" ? (text) => ({ width: WIDE[text] * size }) : name === "clearRect" ? () => (wiped += 1) : () => {}), set: (_, name, value) => { if (name === "font") size = Number(value.match(/([\d.]+)px/)[1]); return true; } });
+  const written = [];
+  const g = new Proxy({}, { get: (_, name) => (name === "measureText" ? (text) => ({ width: WIDE[text] * size }) : name === "clearRect" ? () => (wiped += 1) : name === "fillText" || name === "strokeText" ? (text) => written.push(text) : () => {}), set: (_, name, value) => { if (name === "font") size = Number(value.match(/([\d.]+)px/)[1]); return true; } });
   const label = names({
-    g, W, ends, cam, probe: cam.clone(), aim, pr, ground, to: view, view, off, size: () => ({ w, h }), free: () => area, taken: () => null, perch: () => null, sees: () => true,
+    g, W, cam, probe: cam.clone(), aim, pr, ground, to: view, view, off, size: () => ({ w, h }), free: () => area, taken: () => null, perch: () => null, sees: () => true,
     phone: () => w < 800, always: () => true, calm: () => true, dark: () => false, heightOf: () => 0, trainNear: () => false, pointed: () => null, ...more,
   });
   await label.prepare(async () => {});
   label.draw(0, { dpr: 1, labels: 1, moving: false, framed: true, loose: false });
-  return { label, wiped: () => wiped, names: label.placed, words: label.signs, area, land: W.towns.map((t) => t.poly.map((p) => pr(p[0], 0, p[1]))), ends: ends.filter((end) => end.sign).map(({ sign }) => pr(sign.x, sign.z0, sign.y)) };
+  return { label, wiped: () => wiped, names: label.placed, written, area, land: W.towns.map((t) => t.poly.map((p) => pr(p[0], 0, p[1]))) };
 }
 
 const over = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
@@ -251,10 +252,11 @@ const cross = ([a, b], [c, d]) => {
 };
 
 for (const screen of TOUCH) {
-  test(`every town has its name beside the forest on ${screen.slice(0, 2).join(" by ")}, and no pointer runs over another, a name or the words To London`, async () => {
-    const { names, words, area, land, ends } = await named(screen);
+  test(`every town has its name beside the forest on ${screen.slice(0, 2).join(" by ")}, and no pointer runs over another or a name`, async () => {
+    const { names, written, area, land } = await named(screen);
     assert.equal(names.length, 12);
-    const boxes = [...names.map(({ slug, box }) => [slug, box]), ...words.map((box, i) => [`To London ${i + 1}`, box])];
+    assert.deepEqual(written, [], "no words on the map but the towns' names");
+    const boxes = names.map(({ slug, box }) => [slug, box]);
     boxes.forEach(([name, box], i) => {
       assert.ok(box[0] >= area.x && box[1] >= area.y && box[0] + box[2] <= area.x + area.w && box[1] + box[3] <= area.y + area.h, `${name} is in the clear part of the screen: ${box}`);
       for (const [other, its] of boxes.slice(i + 1)) assert.ok(!over(box, its), `${name} is over ${other}`);
@@ -265,9 +267,6 @@ for (const screen of TOUCH) {
       for (const [name, box] of boxes) if (name !== slug) assert.ok(!along(line).some((at) => over([...at, 0, 0], box)), `the pointer of ${slug} runs over ${name}`);
       assert.ok(Math.hypot(line[0][0] - line[1][0], line[0][1] - line[1][1]) < 210, `the pointer of ${slug} is a long one`);
     });
-    // The words are there for both lines, close to where each leaves the land. Only the narrowest screen may have no clear place for one of them.
-    assert.ok(words.length === 2 || (words.length === 1 && screen[0] < 360), `the words To London are there ${words.length} times`);
-    for (const [x, y, w, h] of words) assert.ok(ends.some((end) => Math.abs(x + w / 2 - end[0]) <= w && Math.abs(y + h / 2 - end[1]) <= h * 2), `To London at ${x}, ${y} is far from the end of its line`);
   });
 }
 

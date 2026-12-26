@@ -11,7 +11,7 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing } from './scenery.js';
-import { fades, leaving, mapEnds } from './ends.js';
+import { fades, leaving } from './ends.js';
 import { railway } from './rails.js';
 import { seams } from './seams.js';
 import { trains } from './trains.js';
@@ -396,8 +396,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let kit = null;
   let kitting = null;
   let brush = null;
-  /* where the lines leave the map, and the words there */
-  const ends = mapEnds(W);
   async function basics() {
     const lamp = lights(scene, phone());
     lamp.set(night.value);
@@ -441,7 +439,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     const label = names({
       g,
       W,
-      ends,
       cam,
       /* one of its own: it is kept pointed at the resting view between pieces of work */
       probe: cam.clone(),
@@ -1170,7 +1167,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const edges = (still = always()) => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
     ...W.marks.map((m) => [m.stand[0], still ? m.H * S.hoverPop : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
-    ...ends.filter((e) => e.sign).map(({ sign }) => [sign.x, sign.z0, sign.y + 2]),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings at their full size */
   const outline = (t, yaw) => {
@@ -3193,7 +3189,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
         names: kit ? kit.label.placed : [],
-        signs: kit ? kit.label.signs : [],
         /* how many borders between two towns have their line now (seams.js) */
         seams: kit ? kit.between.there : 0,
         /* where the lines leave the land, of the map or of a raised town: where each is gone, and where it is still whole */

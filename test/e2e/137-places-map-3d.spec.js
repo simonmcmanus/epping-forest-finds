@@ -566,16 +566,21 @@ test.describe("The 3D Places map, real engine", () => {
   // How much of a small box at each of these places is a railway as it is seen from far off: a warm grey, neither the green of the land nor the white of
   // a road nor the red of a roof.
   const railway = async (page, places) => (await pixelsRound(page, places, 3)).map((box) => box.filter(({ rgb: [r, g, b] }) => r >= g - 1 && r - b > 6 && r - b < 60 && r > 60 && r < 185).length / box.length);
-  test("where a line leaves the map it fades out on the land, with nothing of it over the edge and no cloud, and the words To London stand clear of the land @desktop", async ({ page, isMobile }) => {
+  test("where a line leaves the map it fades out on the land, with nothing of it over the edge and no cloud, and no words are written there but the towns' names @desktop", async ({ page, isMobile }) => {
+    // Every word that is written on a canvas of the page's map.
+    await page.addInitScript(() => {
+      window.__written = [];
+      for (const how of ["fillText", "strokeText"]) {
+        const write = CanvasRenderingContext2D.prototype[how];
+        CanvasRenderingContext2D.prototype[how] = function (text, ...at) {
+          if (this.canvas.closest?.("#placesMapStage")) window.__written.push(text);
+          return write.call(this, text, ...at);
+        };
+      }
+    });
     await openReal(page, "/places/", { drawn: true });
     if (isMobile) await expect.poll(() => page.evaluate(() => placesMap3d.map.state.names.filter((name) => name.shown === 1).length)).toBe(12);
-    const { land, foot, names, signs } = await page.evaluate(() => placesMap3d.map.state);
-    expect(signs).toHaveLength(2);
-    for (const [x, y, w, h] of signs) {
-      const edge = [0, 0.25, 0.5, 0.75, 1].flatMap((u) => [0, 0.5, 1].map((v) => [x + w * u, y + h * v]));
-      for (const ring of [...land, ...foot]) expect(edge.some((point) => within(point, ring)), "To London on the land").toBe(false);
-      for (const { slug, box: [a, b, c, d] } of names) expect(x < a + c && a < x + w && y < b + d && b < y + h, `To London under ${slug}`).toBe(false);
-    }
+    expect(await page.evaluate(() => window.__written), "words on the map besides the names, which are painted apart").toEqual([]);
     const edges = await overTheEdge(page);
     expect(edges).toHaveLength(6);
     expect(edges.reduce((sum, { clear }) => sum + clear, 0)).toBeGreaterThan(400);
@@ -788,12 +793,12 @@ test.describe("The 3D Places map's names on a touch screen", () => {
   test.use({ deviceScaleFactor: 1 });
 
   const names = (page) => page.evaluate(`(() => {
-    const { names, signs, land } = placesMap3d.map.state;
-    return { names: names.filter((name) => name.shown > 0.98), coming: names.filter((name) => name.shown > 0 && name.shown <= 0.98).length, signs, land, room: (${clearPart})() };
+    const { names, land } = placesMap3d.map.state;
+    return { names: names.filter((name) => name.shown > 0.98), coming: names.filter((name) => name.shown > 0 && name.shown <= 0.98).length, land, room: (${clearPart})() };
   })()`);
   const over = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
   // Every name that is there is easy to read, on clear country, and by itself.
-  function expectClean({ names: placed, signs, land, room }) {
+  function expectClean({ names: placed, land, room }) {
     placed.forEach(({ slug, box, size }, i) => {
       expect(size, `${slug}, size`).toBeGreaterThanOrEqual(12);
       expect(box[0], `${slug}, left`).toBeGreaterThanOrEqual(room[0]);
@@ -801,7 +806,6 @@ test.describe("The 3D Places map's names on a touch screen", () => {
       expect(box[0] + box[2], `${slug}, right`).toBeLessThanOrEqual(room[2]);
       expect(box[1] + box[3], `${slug}, bottom`).toBeLessThanOrEqual(room[3]);
       for (const other of placed.slice(i + 1)) expect(over(box, other.box), `${slug} over ${other.slug}`).toBe(false);
-      for (const sign of signs) expect(over(box, sign), `${slug} over To London`).toBe(false);
       for (let u = 0; u <= 1; u += 0.1) for (let v = 0; v <= 1; v += 0.25) {
         const at = [box[0] + box[2] * u, box[1] + box[3] * v];
         expect(land.some((ring) => within(at, ring)), `${slug} on the land at ${at}`).toBe(false);
@@ -815,12 +819,7 @@ test.describe("The 3D Places map's names on a touch screen", () => {
     return placed.flatMap((a, i) => placed.slice(i + 1).filter((b) => turn(...a.line, b.line[0]) !== turn(...a.line, b.line[1]) && turn(...b.line, a.line[0]) !== turn(...b.line, a.line[1])).map((b) => `${a.slug} over ${b.slug}`));
   };
 
-  // Which pointers run over the words of a sign.
-  const overWords = ({ names: placed, signs }) => placed.filter(({ line: [from, to] }) => Array.from({ length: 101 }, (_, i) => [0, 1].map((k) => from[k] + (to[k] - from[k]) * (i / 100)))
-    .some((at) => signs.some((sign) => over([...at, 0, 0], sign)))).map(({ slug }) => slug);
-
-  // `room`: whether there is enough of it for every pointer to go round the signs as well.
-  for (const [device, viewport, room] of [["a phone", { width: 390, height: 844 }, true], ["a small phone", { width: 375, height: 667 }, true], ["a narrow phone", { width: 360, height: 740 }, true], ["a tablet", { width: 820, height: 1180 }]]) {
+  for (const [device, viewport] of [["a phone", { width: 390, height: 844 }], ["a small phone", { width: 375, height: 667 }], ["a narrow phone", { width: 360, height: 740 }], ["a tablet", { width: 820, height: 1180 }]]) {
     test.describe(device, () => {
       test.use({ viewport });
       test(`all twelve are beside the land, clear of each other and of the panel, and no pointer crosses another, on ${device}`, async ({ page }) => {
@@ -829,7 +828,6 @@ test.describe("The 3D Places map's names on a touch screen", () => {
         const now = await names(page);
         expectClean(now);
         expect(crossed(now.names)).toEqual([]);
-        if (room) expect(overWords(now), "over the words To London").toEqual([]);
       });
     });
   }
@@ -941,7 +939,7 @@ const look = (page) => page.evaluate(() => {
   const { map, mode } = placesMap3d;
   const canvas = document.querySelector(".places-map-3d-scene");
   const marks = map.spots().filter((spot) => spot.seen).map(({ id, pop }) => [id, pop]);
-  const { land, names, signs, carriages, ...now } = map.state;
+  const { land, names, carriages, ...now } = map.state;
   return {
     ...now,
     there: Object.fromEntries(now.towns.map((town) => [town.slug, town.there])),
@@ -2223,7 +2221,7 @@ test.describe("The 3D Places map, moving on a sharp display", () => {
       const scene = document.querySelector(".places-map-3d-scene");
       return { fine: placesMap3d.map.state.fine, width: scene.width, scene: share(scene), names: share(document.querySelector(".places-map-3d-names")) };
     });
-    // The signs at the ends of the lines come back once the forest is still.
+    // The names come back once the forest is still.
     const before = await painted();
     expect(before.fine).toBe(0);
     expect(before.names).toBeGreaterThan(0);

@@ -97,10 +97,11 @@ test("every town with a station has its name point to its own, and the trains go
 });
 
 test("a line is gone where all of its width is still on the land, at every edge of the map and of a town raised by itself, and whole a few units before", async () => {
-  const [{ shapes }, { fades, leaving, mapEnds }, { inPoly, distLine }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
+  const [{ shapes }, { fades, leaving }, { inPoly, distLine }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
   const W = shapes();
-  assert.equal(mapEnds(W).length, 5);
-  assert.equal(mapEnds(W).filter(({ sign }) => sign).length, 2);
+  // Two lines that have become one by then leave the map at one place: six ends, at five places.
+  fades(W, null, 0, 0);
+  assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 5);
   // Each town's lines, and how often they leave its own land: not where one begins, at Epping and at Chingford.
   const away = ([x, y], [[a, b], [c, d]]) => Math.hypot(x - (a + c) / 2, y - (b + d) / 2);
   const cuts = { epping: 1, chingford: 1, "waltham-abbey": 0, "high-beach": 0 };
