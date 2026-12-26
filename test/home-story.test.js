@@ -52,7 +52,8 @@ test("the trees by type add up to the register, and by age to the measured trunk
   assert.equal(sum(ages), number(/the girth of ([\d,]+) trunks/));
 });
 
-test("a town's card has the same six figures as the town's own page", (t) => {
+/* the figures on the towns' own pages, as the build writes those */
+function ownFigures(t) {
   const { generateTownHubPages } = require("../scripts/generate-find-pages.js");
   const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "story-"));
   t.after(() => {
@@ -62,12 +63,28 @@ test("a town's card has the same six figures as the town's own page", (t) => {
   fs.copyFileSync(path.join(ROOT, "app.html"), path.join(root, "app.html"));
   fs.symlinkSync(path.join(ROOT, "data"), path.join(root, "data"));
   generateTownHubPages(root);
-  for (const town of ["woodford", "loughton"]) {
+  return (town) => {
     const own = fs.readFileSync(path.join(root, "places", town, "index.html"), "utf8");
-    const figures = [...own.matchAll(/class="town-stat-count">([^<]+)<\/strong> <span class="town-stat-label">([^<]+)</g)].map(([, n, label]) => `${n} ${label}`);
+    return [...own.matchAll(/class="town-stat-count">([^<]+)<\/strong> <span class="town-stat-label">([^<]+)</g)].map(([, n, label]) => `${n} ${label}`);
+  };
+}
+
+test("a town's card has the same six figures as the town's own page", (t) => {
+  const figures = ownFigures(t);
+  for (const town of ["woodford", "loughton"]) {
     const card = [...stop(town).matchAll(/<strong data-fig="[\w-]+">([^<]+)<\/strong><span>([^<]+)</g)].map(([, n, label]) => `${n} ${label}`);
     assert.equal(card.length, 6, town);
-    assert.deepEqual(card.map((line) => line.replace("pubs and bars", "pubs")).sort(), figures.sort(), town);
+    assert.deepEqual(card.map((line) => line.replace("pubs and bars", "pubs")).sort(), figures(town).sort(), town);
+  }
+});
+
+test("the trees that the filters stop names for a town, the veteran ones and those of its streets and parks, are as many as on the town's own page", (t) => {
+  const figures = ownFigures(t);
+  const towns = Object.entries(json("assets/home/story/towns.json").towns);
+  assert.equal(towns.length, 12);
+  for (const [slug, town] of towns) {
+    const own = figures(slug).find((line) => / notable trees?$/.test(line)) || "0";
+    assert.equal(formatCount((town.keys.trees || 0) + (town.ordinary || 0) + (town.protected || 0)), own.split(" ")[0], slug);
   }
 });
 

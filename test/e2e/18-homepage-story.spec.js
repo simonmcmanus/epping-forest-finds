@@ -7,6 +7,7 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
 const WALKS = require("../../assets/home/story/walks.json");
+const TOWNS = require("../../assets/home/story/towns.json").towns;
 const { readReleaseVersion } = require("../../scripts/release-version");
 const { picturesIn } = require("./helpers");
 
@@ -468,6 +469,70 @@ test.describe("the homepage story", () => {
     await expect(list).toHaveValue("");
     await expect(lead).toHaveText(whole);
   });
+
+  /* the sentence of the filters stop for a town: its figures, and the trees that only its own page has besides */
+  const townWords = (slug, nature = false) => {
+    const { name, total, groups, ordinary = 0, protected: kept = 0 } = TOWNS[slug];
+    const n = nature ? groups.nature : total;
+    const what = !nature ? "places and features" : n === 1 ? "veteran tree, pond or stream" : "veteran trees, ponds and streams";
+    const more = ordinary + kept ? `, and ${(ordinary + kept).toLocaleString("en-GB")} ${kept ? "street, park and protected" : "street and park"} trees` : "";
+    return `${n.toLocaleString("en-GB")} ${what} in ${name}${more}`;
+  };
+  test("the filters stop says how many street, park and protected trees a town has besides, which the page its button opens counts too", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "filters");
+    const filters = stop(page, "filters");
+    const list = filters.getByRole("combobox", { name: "Figures for" });
+    const lead = filters.locator(".lead");
+    const heard = page.locator("#storyStatus");
+    expect(townWords("woodford")).toMatch(/^\d+ places and features in Woodford, and [\d,]+ street and park trees$/);
+    expect(townWords("chingford", true)).toMatch(/^\d+ veteran trees, ponds and streams in Chingford, and [\d,]+ street, park and protected trees$/);
+    expect(townWords("epping")).toMatch(/^\d+ places and features in Epping$/);
+    for (const slug of Object.keys(TOWNS)) {
+      await list.selectOption(slug);
+      await expect(lead).toHaveText(townWords(slug));
+      await expect(heard).toHaveText(townWords(slug));
+    }
+    await filters.getByRole("button", { name: /Nature/ }).click();
+    for (const slug of Object.keys(TOWNS)) {
+      await list.selectOption(slug);
+      await expect(lead).toHaveText(townWords(slug, true));
+      await expect(heard).toHaveText(townWords(slug, true));
+    }
+    /* they are no part of any other kind, nor of the whole forest's figures */
+    await list.selectOption("woodford");
+    await filters.getByRole("button", { name: /Food/ }).click();
+    await expect(lead).toHaveText(`${TOWNS.woodford.groups.food} places to eat, drink and shop in Woodford`);
+    await filters.getByRole("button", { name: /Nature/ }).click();
+    await list.selectOption("");
+    await expect(lead).toHaveText(/^[\d,]+ veteran trees, ponds and streams$/);
+  });
+
+  for (const [width, height] of [[390, 664], [390, 844], [1404, 749]]) {
+    test(`at ${width}x${height} the figures of a town take two lines at most, and nothing else on the filters card moves by more than one from town to town`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      await scrollToStop(page, "filters");
+      const filters = stop(page, "filters");
+      const seen = [];
+      for (const kind of [null, /Nature/]) {
+        if (kind) await filters.getByRole("button", { name: kind }).click();
+        for (const slug of ["", ...Object.keys(TOWNS)]) {
+          await filters.getByRole("combobox").selectOption(slug);
+          seen.push({ slug, ...await filters.locator(".stop-card").evaluate((card) => {
+            const lead = card.querySelector(".lead");
+            const line = parseFloat(getComputedStyle(lead).lineHeight);
+            return { line, lines: Math.round(lead.offsetHeight / line), high: card.offsetHeight, parts: [...card.children].filter((el) => el !== lead).map((el) => el.offsetHeight).join() };
+          }) });
+        }
+      }
+      for (const { slug, line, lines, high, parts } of seen) {
+        expect(lines, slug).toBeLessThanOrEqual(2);
+        expect(high - seen[0].high, slug).toBeLessThanOrEqual(line + 1);
+        expect(parts, slug).toBe(seen[0].parts);
+      }
+    });
+  }
 
   test("with a town chosen the button on the filters stop goes into that town, whatever kind of place is pressed, and the camera goes there first", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });

@@ -199,7 +199,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .stop-card .lead { color: var(--muted); font-size: 1rem; }
 .lead strong { color: var(--tree-deep); font-weight: 800; }
 .stop-card .fine { font-size: .8rem; line-height: 1.35; }
-/* a sentence that goes to the next line as a whole where the line has no room for it */
+/* words that go to the next line as a whole where the line has no room for them */
 .whole { display: inline-block; }
 /* a small piece of the forest stands on the card, and comes up when its stop is reached */
 :is(.stand, .rest-stand) { position: absolute; right: var(--card-pad); bottom: calc(100% - 7px); width: auto; height: var(--stand-high); filter: var(--story-drop); pointer-events: none; }
@@ -406,6 +406,8 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 
 /* ---------- the filters, and the list of whose figures they show ---------- */
 .cats { margin-top: var(--space-4); }
+/* a little smaller than on the other cards, so that all there is to say of a town takes two lines */
+.stop-card .lead:has(.lead-words) { font-size: .92rem; letter-spacing: -.01em; }
 .whose { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); color: var(--muted); font-size: .92rem; }
 .whose select { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 0 var(--space-3); background: var(--story-field); color: var(--ink); font: 600 1rem/1.3 "Public Sans", system-ui, sans-serif; }
 .whose select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -536,6 +538,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .hero-stop > .halt { bottom: calc(11px + var(--consent-space, 0px)); }
   .story-3d .turns-card .stop-card { padding-top: var(--space-3); }
   .stop-card .lead { margin-top: var(--space-1); font-size: .95rem; }
+  .stop-card .lead:has(.lead-words) { font-size: .88rem; }
   :is(.stand, .rest-stand) { bottom: calc(100% - 5px); }
   .stop-card .walk-way h3 { margin: 0 0 var(--space-1); font-size: 1.15rem; }
   .facts { margin-top: var(--space-3); }
