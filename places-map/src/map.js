@@ -40,6 +40,7 @@ const COW_TALL = 2.35;
    it has been left alone for a while */
 const REST = 33;
 const QUIET = 100;
+const SETTLED = 1500;
 const QUIET_AFTER = 4000;
 /* with no more than this many pixels of it showing, it stands still */
 const STRIP = 40;
@@ -651,9 +652,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
   const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put));
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put), { turn: on });
   };
-  async function laid(work, colorSpace = T.SRGBColorSpace) {
+  async function laid(work, { turn: on = turn, colorSpace = T.SRGBColorSpace } = {}) {
     let t = null;
     const at = new T.Vector2();
     const put = (strip, top, width, height) => {
@@ -670,15 +671,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
           needsUpdate: true,
         });
         R.initTexture(t);
+        t.generateMipmaps = false;
       }
-      /* the smaller copies of it are made once, when it is whole */
-      t.generateMipmaps = top + strip.height >= height;
       const part = new T.CanvasTexture(strip);
       part.colorSpace = colorSpace;
       R.copyTextureToTexture(part, t, null, at.set(0, height - top - strip.height));
     };
     try {
       await work(put);
+      /* the smaller copies of it are made once, when it is whole, in a frame of their own */
+      await on(true);
+      const gl = R.getContext();
+      R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(t).__webglTexture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      R.state.unbindTexture();
     } catch (error) {
       t?.dispose();
       throw error;
@@ -714,7 +720,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
         c.width = c.height = 0;
         await turn();
       }
-    }, T.NoColorSpace);
+    }, { colorSpace: T.NoColorSpace });
   }
   /* the part of the whole painting that a finer one covers, for the turf's shader */
   const cover = (box, [a, b, c, d]) => box.set((a - PAD[0]) / GW, 1 - (d - PAD[1]) / GH, GW / (c - a), GH / (d - b));
@@ -843,7 +849,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   const serves = (o, at, scale) => !!o.at && o.scale > scale * 0.9 && within(at, o.at) && o.plans === plans() && o.rim === !!up;
   /* the towns whose streets are known */
   const plans = () => W.towns.filter((t) => t.fine).map((t) => t.i).join();
-  const looking = () => shown === 1 && !dive.on && !!kit;
+  const looking = () => shown === 1 && !dive.on && !!kit && !host.unseen?.();
   function drop(o) {
     if (!o.at) return;
     o.map.value.dispose();
@@ -856,10 +862,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   async function lay(o, at, scale, seen) {
     o.painting = true;
     const [known, rimmed] = [plans(), !!up];
-    /* moved on from while it was being painted: there is no use for it any more */
+    /* Moved on from while it was being painted: there is no use for it any more. Nor for the one of what is looked at once the homepage's camera
+       goes on, by itself or with a train: what else is made during that has to go into the same frames (`turn`) */
     const watch = async (whole) => {
       await (goal() === view && !turning() ? turn(whole) : turn.along(whole));
-      if (!looking() || !seen()) throw STALE;
+      if (!looking() || !seen() || (o === fore && tale.on && (gliding || bound()))) throw STALE;
     };
     try {
       const full = await paint(at, scale, { on: watch, rim: rimmed });
@@ -1559,6 +1566,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let one = null;
   let now = 0;
   let wind = 0;
+  /* the homepage's reader has stopped all that moves by itself: it stands where it is, and goes on from there */
+  let halted = false;
   let finished = null;
   /* 0 hidden, 1 shown, heading for `shown` */
   let fade = 0;
@@ -1751,7 +1760,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (links.position.y !== down) land.stale = true;
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
-    if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt);
+    if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) fleet.drive(dt, halted);
     const slim = tale.rails(slimOf(ppu));
     fleet.place(() => plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1), stands, slim, tale.train(stature.train(ppu, far, framed)));
     rails.narrow(slim, stature.mapped(ppu, far, framed));
@@ -1783,7 +1792,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       show(h.shade, on);
       if (!on) continue;
       if (calm()) h.life.draw(tale.loose(real));
-      else h.life.step(dt, view.yaw, tale.loose(real));
+      else h.life.step(halted ? 0 : dt, view.yaw, tale.loose(real));
       h.dx = (h.c[0] - h.q[0]) * e;
       h.dy = (h.c[1] - h.q[1]) * e;
       h.scale = scale;
@@ -2259,7 +2268,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   function step(real) {
     const dt = real * S.speed;
     now += dt * 1000;
-    wind += dt;
+    halted = !!host.stopped?.();
+    if (!halted) wind += dt;
     stir = 0;
     if (after && !dive.on) onward();
     if (growth) grow(real);
@@ -2303,7 +2313,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     } else opacity(over, 0);
     graze(dt, k);
     aim(cam, view, off);
-    if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist)) stir = Math.max(stir, 0.03);
+    if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist, halted)) stir = Math.max(stir, 0.03);
     regrass(dt);
     const { share } = land.sharp;
     const finer = (q) => {
@@ -2390,6 +2400,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || [near, fore].some((o) => o.at && o.come.value < 1)));
     /* with no movement wanted, only until everything is in its place */
     if (calm()) return settling || !rested || !!told || (!dive.clear && kit.label.lively) ? REST : null;
+    /* stopped, no longer than what was on its way takes to get there */
+    if (host.stopped?.() && !settling && rested > SETTLED) return null;
     return dive.clear && !settling && !one && performance.now() - touched > QUIET_AFTER ? QUIET : REST;
   }
   let seenAt = '';
@@ -2862,6 +2874,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     },
     get visible() {
       return shown > 0 || fade > 0;
+    },
+    /* in view again after `release` */
+    back() {
+      attended = '';
+      refine();
+      changed();
     },
     get moving() {
       return (shown > 0 || fade > 0) && moving();

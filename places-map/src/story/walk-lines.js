@@ -19,7 +19,9 @@ const GAP = 1;
 const THROW = 0.15;
 export function onLand(W, p) {
   if (W.townOf(p)) return true;
-  const [a, b = 1e9] = W.towns.map((t) => distLine(...p, t.poly, true)).sort((m, n) => m - n);
+  /* one that is further off than the gap is wide has no say in it, and this is asked of every point of every walk at once */
+  const by = W.towns.filter(({ box: [l, t, r, u] }) => p[0] > l - GAP && p[0] < r + GAP && p[1] > t - GAP && p[1] < u + GAP);
+  const [a = 1e9, b = 1e9] = by.map((t) => distLine(...p, t.poly, true)).sort((m, n) => m - n);
   return a < THROW || a + b < GAP;
 }
 export function stretches(W, line) {

@@ -102,6 +102,8 @@ async function strolling(t, screen, late = false) {
   const list = handed();
   const take = () => strolls.take(list);
   if (!late) take();
+  /* the page has looked their way, and their badges have come */
+  strolls.near();
   await new Promise(setImmediate);
   const look = (i) => ({ walk: i, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] });
   const seen = (a, b = a, far = 0) => {
@@ -421,7 +423,7 @@ const LOOKS = {
   trees: { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] },
   tag: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
-  walks: { from: { pitch: 1.12, yaw: -0.45 }, into: { box: [-0.002, 51.612, 0.112, 51.708], pitch: 0.98, yaw: -0.45, share: [1, 1] } },
+  walks: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] },
   news: {},
 };
 
@@ -702,6 +704,8 @@ test("the app's stand-in for the story answers everything that the story does fo
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {
   const W = await forest();
   const { stops, PARTS } = await engine("story/stops.js");
+  const { laid } = await engine("story/walk-lines.js");
+  const [walked] = handed().map((walk) => laid(W, walk));
   for (const [w, h] of [[390, 800], [1440, 856]]) {
     let fitted = 0;
     const view = stops({
@@ -719,6 +723,8 @@ test("every stop of the story has a view to go to, on a phone and on a desktop",
       },
       within: (insets, work) => work(),
       everything: () => W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])),
+      walk: () => walked,
+      insets: () => null,
       arrived: () => 1,
     });
     const looks = Object.entries(LOOKS);
@@ -782,6 +788,54 @@ test("the forest wakes once it covers the still picture: town after town hops fr
     const { before, told, hops } = await morning(how);
     assert.ok(!before.asleep && before.names === W.towns.length && told[0] && !hops.size, JSON.stringify(how));
   }
+});
+
+test("the tagged oak and the walks' badges are asked for when they are first wanted, and again if they did not come, and the forest goes on without them", async (t) => {
+  const asked = [];
+  let signal = false;
+  // Pictures as a browser has them: for a texture an element that says when it has loaded, and for the badges one that is decoded.
+  globalThis.document = { createElement: paper, createElementNS: () => {
+    const hears = {};
+    return { width: 460, height: 597, addEventListener: (name, f) => { hears[name] = f; }, removeEventListener() {}, set src(url) { asked.push(path.basename(url)); const ok = signal; setImmediate(() => hears[ok ? "load" : "error"].call(this, new Error("no signal"))); } };
+  } };
+  globalThis.Image = class { set src(url) { asked.push(path.basename(url)); } decode() { return signal ? Promise.resolve() : Promise.reject(new Error("no signal")); } };
+  t.after(() => { delete globalThis.document; delete globalThis.Image; });
+  const W = await forest();
+  const { story } = await engine("story/story.js");
+  const errors = [];
+  const groups = W.towns.map(() => new T.Group());
+  const tale = story({
+    W, host: { within: (_, work) => work(), onError: (error) => errors.push(error) }, canvas: { style: {} }, groups, scene: new T.Scene(), night: { value: 0 }, changed() {}, reframe: () => false,
+    cam: lens(SCREENS[0]).cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => false, dive: { on: false }, covers: () => true, hop() {},
+  });
+  const planted = () => groups.some((group) => group.children.length > 0);
+  // `far`: how far the page is on its way from one stop to the next. Gives what has been asked for by then.
+  const go = async (from, to, far = 0) => {
+    asked.length = 0;
+    tale.look({ mix: [[LOOKS[from], 0], [LOOKS[to], 0], far] });
+    await new Promise((done) => setTimeout(done, 10));
+    return asked.sort().join();
+  };
+  const OAK = "oak-tagged.webp,tag-6664.webp,tag-ring.webp";
+  tale.wake(false);
+  tale.step(0.02, 1, 400);
+  await new Promise((done) => setTimeout(done, 10));
+  assert.equal(asked.sort().join(), OAK, "the oak comes once the forest is up, and no badges yet");
+  assert.equal(await go("news", "town"), "");
+  assert.equal(await go("town", "trees"), "");
+  assert.equal(await go("trees", "tag"), OAK, "it did not come, so it is asked for again on the way to it");
+  assert.equal(await go("trees", "tag", 0.1), "", "and not with every step of the page");
+  assert.deepEqual([errors, planted()], [[], false], "the forest is not given up for it");
+  signal = true;
+  assert.equal(await go("tag", "cows"), OAK);
+  assert.equal(planted(), true);
+  signal = false;
+  assert.equal(await go("cows", "walks"), "walk-badges.webp");
+  assert.equal(await go("cows", "walks", 0.1), "");
+  signal = true;
+  assert.equal(await go("walks", "news"), "walk-badges.webp");
+  assert.equal(await go("tag", "cows"), "");
+  assert.equal(await go("cows", "walks"), "", "what has come is not asked for again");
 });
 
 test("the followed train goes where the page has been scrolled to, at once for a reader who wants no movement", async () => {
