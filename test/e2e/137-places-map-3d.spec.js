@@ -8350,3 +8350,37 @@ test.describe("The 3D Places map's making ahead, asked again with nobody touchin
     expect(await streets(page)).toContain(first);
   });
 });
+
+test.describe("The 3D Places map's shadow under the land", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // From close to the edge is a thin lip, and the country under the land shows below it: the land's shadow there is whole, not only its rim.
+  test("from close to the country under the edge of the land is in its shadow all over @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "there is no wheel on a phone");
+    await openReal(page, "/places/", { drawn: true });
+    const south = () => page.evaluate(() => placesMap3d.map.state.foot.flat().reduce((a, b) => (b[1] > a[1] ? b : a)));
+    const [x, y] = await south();
+    await page.mouse.move(x, y - 6);
+    for (let i = 0; i < 12; i += 1) await page.mouse.wheel(0, -240);
+    await film(page, (now) => !now.moving, 200);
+    const foot = (await south())[1];
+    const height = page.viewportSize().height;
+    expect(height - foot, "there is country in view under the land").toBeGreaterThan(80);
+    const png = (await page.screenshot({ scale: "css" })).toString("base64");
+    // How light the country is, 0 to 255, at points in a grid under the land.
+    const light = await page.evaluate(async ({ png, x, from, to }) => {
+      const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+      g.drawImage(picture, 0, 0);
+      const out = [];
+      for (let dx = -200; dx <= 200; dx += 40)
+        for (let at = from; at < to; at += 20) {
+          const [r, gr, b] = g.getImageData(x + dx, at, 1, 1).data;
+          out.push(Math.round(0.2126 * r + 0.7152 * gr + 0.0722 * b));
+        }
+      return out;
+    }, { png, x: Math.round((await south())[0]), from: Math.round(foot + 30), to: height - 10 });
+    // The lit country by day is about 225.
+    expect(light.filter((v) => v > 205).length / light.length, `the share of lit country in ${light}`).toBeLessThan(0.1);
+  });
+});

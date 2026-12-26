@@ -13,6 +13,8 @@ import { cnv, lerp, noise, rnd, soft, texture, trace } from './util.js';
 export const HAZE = [new T.Color('#dfe9e2'), new T.Color('#12181a')];
 const FIELDS = [new T.Color('#c9d6bd'), new T.Color('#222e2c')];
 const COW = 2.35;
+/* how high over the country the lid under the land casts its shadow from: well over what the shadows' bias lets through */
+const LID = 0.6;
 
 const UP = new T.Vector3(0, 1, 0);
 
@@ -177,10 +179,11 @@ const PAINTED = `float down=1.-vMapUv.y;
   vec4 c=textureGrad(map,st,dFdx(flow),dFdy(flow));
   diffuseColor=vec4(diffuse*pow(min(c.rgb/max(c.a,.004),vec3(1.)),vec3(2.2)),opacity*c.a);}`;
 export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, lip, turn }) {
-  /* what stands over the rim throws no shadow: it would be a hard dark line on the turf */
+  /* What stands over the rim throws no shadow: it would be a hard dark line on the turf. And the lid under the land throws one from a little
+     higher than it is: it lies on the country, too near it to shade it, and the shadow would be only the walls', an outline of the land */
   const casts = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
   casts.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y=min(transformed.y,0.);');
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed.y=clamp(transformed.y,${(LID - DEPTH).toFixed(2)},0.);`);
   };
   const edge = (apart) => {
     const m = new T.MeshLambertMaterial({ map: cliff, transparent: true });
