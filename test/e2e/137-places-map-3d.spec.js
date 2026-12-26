@@ -8317,6 +8317,7 @@ test.describe("The panel for a bus or a stop", () => {
     await expect(page.locator(".bus-note")).toHaveText("");
     await page.waitForTimeout(400);
     await tapBus(page, isMobile);
-    await expect.poll(picked).toBe("20:LX1");
+    // Whichever of the buses on that spot by then: one tap picks it, as none is picked already.
+    await expect.poll(picked).toMatch(/^20:LX/);
   });
 });
