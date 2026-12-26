@@ -397,6 +397,7 @@ export async function create(given) {
     /* the panel for a bus or a stop of its way (js/transit.js) */
     busStops: (line, stops, way) => stopsOf(line, stops, way),
     pickBus: (key) => map.pickBus(key),
+    letBusGo: () => map.letBusGo(),
     toStop(at, slug) {
       const is = map.toStop(at, slug);
       if (is) touched();

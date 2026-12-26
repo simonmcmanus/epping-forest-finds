@@ -1391,7 +1391,11 @@ function placesMapPanel() {
       const open = window.Transit.isOpen();
       placesMapPanelSheet(open);
       if (open) s.panelHref = window.location.href;
-      else s.ways.clear();
+      else {
+        s.ways.clear();
+        // The bus that was looked at is let go, so that the next tap on it picks it.
+        s.map?.letBusGo?.();
+      }
       placesMapLive();
     },
     gone: () => !s.going && window.location.href !== s.panelHref,

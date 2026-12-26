@@ -8262,4 +8262,22 @@ test.describe("The panel for a bus or a stop", () => {
     await panel(page).getByRole("button", { name: "Close" }).click();
     await expect(sheet).toHaveClass(/minimized/);
   });
+
+  // With movement, where the map keeps its buses once the panel is closed.
+  test("after Close, one tap on the same bus picks it again", async ({ page, isMobile }) => {
+    await answerBuses(page);
+    await open(page, "/places/", { engine: "real", motion: true });
+    await settled(page, "/places/");
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+    const picked = () => page.evaluate(() => placesMap3d.map.state.picked);
+    await tapBus(page, isMobile);
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+    await panel(page).getByRole("button", { name: "Close" }).evaluate((button) => button.click());
+    await expect(panel(page)).toHaveCount(0);
+    await expect.poll(picked).toBeNull();
+    await expect(page.locator(".bus-note")).toHaveText("");
+    await page.waitForTimeout(400);
+    await tapBus(page, isMobile);
+    await expect.poll(picked).toBe("20:LX1");
+  });
 });

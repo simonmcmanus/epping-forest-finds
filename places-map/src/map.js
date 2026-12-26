@@ -3610,6 +3610,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
       if (id) return { kind: 'train', id };
       return up ? under(x, y) : null;
     },
+    /* the picked bus is let go, as the app's panel for it is closed */
+    letBusGo() {
+      if (!kit?.buses.picked) return;
+      kit.buses.pick(null);
+      changed();
+    },
     /* picks a bus as a tap would, for the app's panel. False where there is no such bus to see */
     pickBus(key) {
       const is = !!kit?.buses.take(key);
