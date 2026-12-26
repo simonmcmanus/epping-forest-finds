@@ -1790,7 +1790,7 @@ function communityCanEarnVerifyCoin(target, local) {
 function communityVisitEarnHtml(tree) {
   const target = communityTreeTarget(tree);
   if (!target) return "";
-  return `<span class="visit-stamp-note visit-stamp-earn" data-earn-target="${escapeHtml(target)}"${communityCanEarnVerifyCoin(target) ? "" : " hidden"}>Verify this to earn a ${POINTS_CURRENCY.singular}.</span>`;
+  return `<span class="visit-stamp-note visit-stamp-earn" data-earn-target="${escapeHtml(target)}"${communityCanEarnVerifyCoin(target) ? "" : " hidden"}>Verify this to earn ${pointsCurrencyEarnHtml(1, { prefix: false })}</span>`;
 }
 
 // "verified", "reported" (any other status: the same split as the clue's positive and problem variants) or "".

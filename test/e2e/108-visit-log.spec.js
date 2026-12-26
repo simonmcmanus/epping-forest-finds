@@ -15,7 +15,7 @@ const ENABLED_KEY = "ff-visit-log-enabled-v1";
 const LINE = "#inspectorBody [data-live-field='visit-log']";
 const WELCOME = `${LINE} .visit-stamp-welcome`;
 const EARN = `${LINE} .visit-stamp-earn`;
-const EARN_TEXT = "Verify this to earn a coin.";
+const EARN_TEXT = "Verify this to earn +1"; // the +1 follows the coin picture
 const FIRST_TODAY = /First visit today at \d\d:\d\d/;
 const AT_PLACE = { latitude: PLACE.lat + 3 / 111320, longitude: PLACE.lon, accuracy: 5 };
 const FAR = { latitude: PLACE.lat + 400 / 111320, longitude: PLACE.lon, accuracy: 5 };
@@ -457,6 +457,8 @@ test.describe("standing at a veteran tree", () => {
     await setup(page, TREE_HASH);
     await expect(page.locator(EARN)).toHaveText(EARN_TEXT);
     await expect(page.locator(EARN)).toBeVisible();
+    await expect(page.locator(EARN).getByRole("img", { name: "1 coin", exact: true })).toHaveText("+1");
+    await expect(page.locator(`${EARN} img.points-earn-coin`)).toBeVisible();
     await page.locator("#inspectorBody .community-check .community-verify").first().click();
     await expect(page.locator(EARN)).toBeHidden();
   });

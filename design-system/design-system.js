@@ -483,7 +483,7 @@
       title: "Once, 20 times, 100 times, with the coin line, and the arrival",
       html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
         + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
-        + `<div class="visit-stamp-slot">${visitStampHtml(1, Date.UTC(2026, 2, 14), { extraHtml: '<span class="visit-stamp-note visit-stamp-earn">Verify this to earn a coin.</span>' })}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(1, Date.UTC(2026, 2, 14), { extraHtml: `<span class="visit-stamp-note visit-stamp-earn">Verify this to earn ${pointsCurrencyEarnHtml(1, { prefix: false })}</span>` })}</div>`
         + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
       classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".visit-stamp-earn", ".is-arriving"],
       source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
