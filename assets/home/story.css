@@ -446,18 +446,18 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
 .told.of-tree { padding-left: calc(24px + var(--space-2)); background: url("story/coin-front.webp") 0 var(--space-2) / 24px no-repeat; font-weight: 600; }
 /* The trees by the way that pay a coin. Where the forest plays the walk it tells of each as it comes to it, and the list is for a screen reader. Everywhere else the list is there
    to be seen, in the place of the line */
-.stop-card .walk-ways .coin-say { padding-top: var(--space-2); color: var(--ink); font-size: .92rem; }
+.stop-card .walk-ways .trees-say { padding-top: var(--space-2); color: var(--ink); font-size: .92rem; }
 .coin-trees { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; padding: 0; color: var(--ink); font-size: .92rem; font-weight: 600; line-height: 1.5; list-style: none; }
 .stop-card .walk-ways .coin-trees li { display: block; max-width: none; border-radius: 0; padding-left: calc(18px + var(--space-1)); background: url("story/coin-front.webp") 0 50% / 18px no-repeat; counter-increment: none; }
 .coin-trees li::before { content: none !important; }
 .story:is(.is-plain, html:not(.story-3d) *) .told { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .told:has(+ .coin-say) { display: none; }
+  .told:has(+ .trees-say) { display: none; }
   /* the map has the names of the stops at Loughton, and little room beside the card */
-  .story-3d.story-js .story:not(.is-plain) :is(.coin-say, .walk-out ol) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .story-3d.story-js .story:not(.is-plain) :is(.trees-say, .walk-out ol) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
 }
 @media screen and (prefers-reduced-motion: no-preference) {
-  .story-3d.story-js .story:not(.is-plain) :is(.coin-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .story-3d.story-js .story:not(.is-plain) :is(.trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .told span { display: block; animation: story-shown var(--motion-slow) var(--ease-out); }
 /* The walk that sets out from a town, on the town's card, under its figures. Where the forest is up and moves, those are there first with the walk on one line, and
@@ -511,6 +511,8 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
   .turn-tabs [data-to]::before { --kind-high: 20px; }
   .turn-tabs [data-to] { font-size: .88rem; }
 }
+/* the trees that pay are for a screen reader only where the card would be taller than the screen with them */
+@media (max-height: 559px) { .story-3d [data-stop="walks"] .walk-ways .coin-trees { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } }
 /* on a phone on its side the names and the stops have the room, and the badge of the walk that is on is on the map */
 @media (max-height: 430px) {
   .walk-tiles .walk-badge { display: none; }
@@ -519,7 +521,6 @@ html:not(.js) :is([data-stop="walks"] .walk-ways, .walk-more) { display: none; }
   .is-walking .stop-card h2 { font-size: 1rem; }
   .walk-named .walk-badge { display: none; }
   .story .stop-card .walk-out h3 { font-size: .95rem; }
-  .story-3d .walk-ways .coin-trees { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   .walk-ways, .story .walk-out .walk-ways { --told: 2.7rem; }
   [data-stop="walks"] .walk-ways { margin-top: var(--space-1); }
   .walk-ways ol { column-gap: var(--space-2); font-size: .84rem; }

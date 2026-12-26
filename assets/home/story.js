@@ -334,7 +334,7 @@
     const [these, each] = trees.length === 1 ? ["this tree", "it"] : ["these trees", "each"];
     const many = trees.length > 6;
     return [
-      Object.assign(put("p", many ? `${trees.length} trees by the way have a coin for you.` : `Check ${these} by the way and win a coin for ${each}:`), { className: "coin-say" }),
+      Object.assign(put("p", many ? `${trees.length} trees by the way have a coin for you.` : `Check ${these} by the way and win a coin for ${each}:`), { className: "trees-say" }),
       Object.assign(put("ul", ...trees.map(([, , kind, tag]) => put("li", `${kind}, tag ${tag}`))), { className: many ? "coin-trees visually-hidden" : "coin-trees" }),
     ];
   }

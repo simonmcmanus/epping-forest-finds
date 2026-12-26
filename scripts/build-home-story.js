@@ -337,7 +337,7 @@ function treeList({ trees = [] }) {
   const [these, each] = trees.length === 1 ? ["this tree", "it"] : ["these trees", "each"];
   const many = trees.length > TREES_SEEN;
   return [
-    `    <p class="coin-say">${many ? `${trees.length} trees by the way have a coin for you.` : `Check ${these} by the way and win a coin for ${each}:`}</p>`,
+    `    <p class="trees-say">${many ? `${trees.length} trees by the way have a coin for you.` : `Check ${these} by the way and win a coin for ${each}:`}</p>`,
     `    <ul class="coin-trees${many ? " visually-hidden" : ""}">${trees.map(([, , kind, tag]) => `<li>${escapeHtml(kind)}, tag ${tag}</li>`).join(" ")}</ul>`,
   ];
 }
