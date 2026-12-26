@@ -102,6 +102,8 @@ final class LockScreenController {
     private Picked picked;
     /** Which pick has been arrived at, or null: arriving at one says nothing about the next. */
     private String arrivedAt;
+    /** The checked-in tree the walk card says the reader is at, or null. */
+    private String atTree;
     private boolean walkRunning;
     private boolean nearbyRunning;
     private Fix fix;
@@ -621,9 +623,16 @@ final class LockScreenController {
         GuideState.Destination to = picked != null ? picked.to : statePick(state);
         if (to != null) return destinationCard(to, state, recent, now);
         // A walk followed here is under way from the start, before the app's state says a stop was reached.
-        if (following()) return LockCards.walk(walk, fix, recent, now);
+        if (following()) return walkCard(recent, now);
         String town = fix == null ? null : towns().nameAt(fix.lat, fix.lon);
         return LockCards.nearby(list, nearbySession, fix, town, TimeZone.getDefault(), now);
+    }
+
+    private LockCard walkCard(NearbyList recent, long now) {
+        String tree = walk.session() + " " + walk.last();
+        LockCard card = LockCards.walk(walk, fix, recent, tree.equals(atTree), now);
+        atTree = card.arrived ? tree : null;
+        return card;
     }
 
     private LockCard destinationCard(GuideState.Destination to, GuideState state, NearbyList recent, long now) {
@@ -737,6 +746,7 @@ final class LockScreenController {
         StateStore.preferences(app).unregisterOnSharedPreferenceChangeListener(stateChanged);
         handler.removeCallbacks(tick);
         fix = null;
+        atTree = null;
         trend.reset();
     }
 

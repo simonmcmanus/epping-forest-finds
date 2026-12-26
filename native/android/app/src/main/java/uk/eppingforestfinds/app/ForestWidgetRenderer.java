@@ -29,6 +29,8 @@ final class ForestWidgetRenderer {
     private static final float LARGE_TEXT = 1.15f;
     private static final float HUGE_TEXT = 1.6f;
     private static final int LONG_WALK_NAME = 24;
+    /** A story this short fits two lines. */
+    private static final int SHORT_STORY = 70;
     private static final int CRAMPED_ROOM = 120;
     private static final int CRAMPED_LARGE_ROOM = 150;
     private static final int TWO_LINE_NAME_FROM_HEIGHT_DP = 170;
@@ -236,9 +238,12 @@ final class ForestWidgetRenderer {
             // The walk's progress bar takes the room "Also near" would need.
             if (walking && room(height) < 162) rows = 0;
         }
-        for (int i = 0; i < rows; i++) {
-            views.addView(R.id.widget_rows, row(model.rows.get(i), large, medium && target != null,
-                    width < ROOMY_WIDTH_DP));
+        for (int i = 0, added = 0; i < model.rows.size() && added < rows; i++) {
+            WidgetModel.Row each = model.rows.get(i);
+            // A medium size has two lines for a story: a longer one gives way to the row after it.
+            if (medium && each.whole && each.detail.length() > SHORT_STORY) continue;
+            views.addView(R.id.widget_rows, row(each, large, medium && target != null, width < ROOMY_WIDTH_DP));
+            added++;
         }
         return views;
     }
@@ -255,6 +260,7 @@ final class ForestWidgetRenderer {
         // With larger text a title wraps rather than lose its tag.
         if (!row.twoLines && largeText()) views.setInt(R.id.widget_row_title, "setMaxLines", 2);
         views.setTextViewText(R.id.widget_row_detail, row.detail);
+        if (row.whole) views.setInt(R.id.widget_row_detail, "setMaxLines", Integer.MAX_VALUE);
         if (!row.twoLines) {
             show(views, R.id.widget_row_verify, row.verify);
             // Still read out; "Verify" says there is something to do here.
@@ -308,12 +314,13 @@ final class ForestWidgetRenderer {
     private void coins(RemoteViews views, int chip, int icon, int label, int coins) {
         show(views, chip, coins > 0);
         if (coins <= 0) return;
+        // The coin alone: how many depends on who else has checked, which the widget cannot know.
         picture(views, icon, "icons/coin.png");
-        views.setTextViewText(label, "+" + coins);
+        show(views, label, false);
     }
 
     private static String coinWords(int coins) {
-        return coins <= 0 ? "" : coins == 1 ? "1 coin" : coins + " coins";
+        return coins <= 0 ? "" : "earns a coin";
     }
 
     private static String join(String... parts) {

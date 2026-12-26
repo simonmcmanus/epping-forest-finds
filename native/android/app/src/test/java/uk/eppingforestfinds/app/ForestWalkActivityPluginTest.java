@@ -1,5 +1,7 @@
 package uk.eppingforestfinds.app;
 
+import android.provider.Settings;
+import android.content.Intent;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
@@ -139,5 +141,14 @@ public class ForestWalkActivityPluginTest {
         assertNull(Shadows.shadowOf(app).getNextStartedService());
         NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
         assertNull(Shadows.shadowOf(manager).getNotification(LockNotifications.ID));
+    }
+
+    @Test
+    public void openSettingsShowsTheAppsPageInPhoneSettings() {
+        Call call = new Call("openSettings", new JSObject());
+        plugin.openSettings(call);
+        Intent opened = Shadows.shadowOf(app).getNextStartedActivity();
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened.getAction());
+        assertEquals("package:" + app.getPackageName(), opened.getData().toString());
     }
 }

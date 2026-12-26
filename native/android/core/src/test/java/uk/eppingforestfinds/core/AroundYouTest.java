@@ -119,7 +119,7 @@ public class AroundYouTest {
     public void inTownNotAtAPlaceReadsAroundYou() throws IOException {
         WidgetModel m = model(member(), north(HALL, 90));
         assertEquals("Loughton", m.title);
-        assertEquals("Around you", m.caption);
+        assertEquals("Nearby", m.caption);
         assertEquals("as of 10:42", m.shortCaptionEnd);
     }
 
@@ -161,9 +161,9 @@ public class AroundYouTest {
     public void aCheckInNeedsAnAccurateFixARecordedVisitAndThirtyMetres() throws IOException {
         String atHall = state(DEFAULT, true, visits(visit("id:hall", 3, NOW - MINUTE)));
         assertTrue(model(atHall, north(HALL, -29)).caption.startsWith("✓"));
-        assertEquals("Around you", model(atHall, north(HALL, -31)).caption);
-        assertEquals("Around you", model(member(), HALL).caption);
-        assertEquals("Around you", model(state(DEFAULT, true, visits(visit("id:hall", 3, NOW - 7 * HOUR))), HALL).caption);
+        assertEquals("Nearby", model(atHall, north(HALL, -31)).caption);
+        assertEquals("Nearby", model(member(), HALL).caption);
+        assertEquals("Nearby", model(state(DEFAULT, true, visits(visit("id:hall", 3, NOW - 7 * HOUR))), HALL).caption);
     }
 
     @Test
@@ -376,12 +376,21 @@ public class AroundYouTest {
 
     @Test
     public void farAwayAStoryAndAPlanToVisit() throws IOException {
-        WidgetModel m = model(state(DEFAULT, true, visits(visit("id:hall", 1, TUESDAY), visit("id:camp", 2, TUESDAY + MINUTE),
+        WidgetModel m = model(state(DEFAULT + ",\"plaques\"", true, visits(visit("id:hall", 1, TUESDAY), visit("id:camp", 2, TUESDAY + MINUTE),
                 visit("id:hobo", 1, TUESDAY - MINUTE))), new double[] {52.95, -1.15});
         assertEquals(WidgetModel.Kind.FAR_AWAY, m.kind);
         assertEquals("Over 50 km away", m.caption);
         assertEquals(Arrays.asList("A story from the Forest", "Plan a visit"), titles(m));
         assertEquals("Loughton Camp, Lopping Hall and 1 other place.", m.banner.text);
+    }
+
+    @Test
+    public void farAwayTheStoryIsFromTheFiltersAndToldWhole() throws IOException {
+        WidgetModel none = model(state("\"bus\"", true, ""), new double[] {52.95, -1.15});
+        assertEquals(Arrays.asList("Plan a visit"), titles(none));
+        WidgetModel m = model(state("\"plaques\"", true, ""), new double[] {52.95, -1.15});
+        assertTrue(m.rows.get(0).whole);
+        assertTrue(!m.rows.get(1).whole);
     }
 
     @Test

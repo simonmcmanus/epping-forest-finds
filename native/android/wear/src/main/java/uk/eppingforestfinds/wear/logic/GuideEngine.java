@@ -291,7 +291,7 @@ public final class GuideEngine {
 
     /** What the tile should show for the screen as it stands. */
     public TileInfo tile(Inputs in) {
-        String heading = screen.isNearby() ? "Near you" : "Heading to";
+        String heading = screen.isNearby() ? "Nearby" : "Heading to";
         String name = null;
         Double metres = null;
         Long until = null;

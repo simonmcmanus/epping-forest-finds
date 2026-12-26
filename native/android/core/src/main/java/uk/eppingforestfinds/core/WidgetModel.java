@@ -19,6 +19,8 @@ public final class WidgetModel {
         public String detail;
         /** Draw {@code detail} under the title rather than opposite it. */
         public boolean twoLines;
+        /** The detail is a story, shown whole or not at all: cut, it could lose the words that say it is a legend. */
+        public boolean whole;
         /** The "+N" coin chip; 0 for none. */
         public int coins;
         /** The reader is at a tree that can be verified. */

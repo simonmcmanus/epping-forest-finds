@@ -106,24 +106,24 @@ struct Hairline: View {
     }
 }
 
-/// The "+N" coin chip.
+/// The coin chip: the coin, then "+N" where the amount is known.
 struct CoinChip: View {
     @Environment(\.widgetRenderingMode) var mode
     @ScaledMetric(relativeTo: .footnote) var size: CGFloat = 14
-    let coins: Int
+    var coins: Int? = nil
     var asset: String? = nil
 
     var body: some View {
         HStack(spacing: Space.s1) {
             Picture(path: "icons/coin.png", asset: asset).frame(width: size, height: size)
-            Text("+\(coins)").font(Fonts.strong).foregroundStyle(Theme.rewardInk)
+            if let coins = coins { Text("+\(coins)").font(Fonts.strong).foregroundStyle(Theme.rewardInk) }
         }
         .padding(.horizontal, Space.s2)
         .background(RoundedRectangle(cornerRadius: Space.s2).fill(mode == .fullColor ? Theme.rewardTint : .clear))
         .overlay(RoundedRectangle(cornerRadius: Space.s2).strokeBorder(Theme.amberLine.opacity(0.6), lineWidth: 1))
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(coins == 1 ? "plus 1 coin" : "plus \(coins) coins")
+        .accessibilityLabel(coins.map { $0 == 1 ? "plus 1 coin" : "plus \($0) coins" } ?? "earns a coin")
     }
 }
 
@@ -234,14 +234,15 @@ struct RowView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                         HStack(spacing: Space.s1) {
-                            // A story runs to two lines; a distance stays on one.
+                            // A story is shown whole; a distance stays on one line.
                             Text(row.detail)
                                 .font(Fonts.detail)
                                 .foregroundStyle(Theme.muted)
-                                .lineLimit(row.walker ? 1 : 2)
+                                .lineLimit(row.walker ? 1 : row.whole ? nil : 2)
+                                .fixedSize(horizontal: false, vertical: row.whole)
                                 .accessibilityLabel(row.walker ? "\(row.detail) walk" : row.detail)
                             if row.walker { Walker() }
-                            if let coins = row.coins { CoinChip(coins: coins).padding(.leading, Space.s1) }
+                            if row.coin { CoinChip().padding(.leading, Space.s1) }
                         }
                     }
                     Spacer(minLength: 0)
@@ -279,7 +280,7 @@ struct LineRow: View {
                         if row.walker { Walker() }
                     }
                     .fixedSize()
-                    if let coins = row.coins, row.button == nil { CoinChip(coins: coins) }
+                    if row.coin, row.button == nil { CoinChip() }
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -334,7 +335,7 @@ struct GuideView: View {
                                     .foregroundStyle(Theme.forestInk)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
-                                Walker()
+                                if guide.walker { Walker() }
                             }
                         }
                         Spacer(minLength: 0)

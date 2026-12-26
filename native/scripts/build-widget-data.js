@@ -29,7 +29,7 @@ function loadAppRules() {
     "js/walk-checkpoints.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
   }
-  return vm.runInContext(`({ FILTER_SUBFILTERS, iconPath, placeLabelFilterKey, placeIconSlug, filterKindIconSlug, placeTitle, placeHashKey,
+  return vm.runInContext(`({ FILTER_SUBFILTERS, matchesPlaceFilter, iconPath, placeLabelFilterKey, placeIconSlug, filterKindIconSlug, placeTitle, placeHashKey,
     treeVisitKey, treeHashKey, treeDisplayName, treeTagLabel, treeSpeciesIconPath, extractWaterFeatures, waterHashKey, routeParam,
     TREE_SPECIES_ICON_TOKENS, TOWN_TREE_SPECIES_ICONS, distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, checkpointTitleText, ICON_PATHS,
     PLACE_FILTER_PRIORITY, PLACE_FILTER_TOPIC_PRIORITY, PLACE_FILTER_FALLBACK_PRIORITY, LANDMARK_TAG_ICONS })`, context);
@@ -116,6 +116,9 @@ function build({ out = OUT, androidOut = out === OUT ? ANDROID_OUT : null } = {}
 
   const lineOfStation = new Map(readJson("data/station-lines.json").lines.flatMap((line) => line.stations.map((station) => [station.id, line.name])));
 
+  // The chips a place can be listed under; the rest are trees and live layers.
+  const placeChips = rules.FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter((key) => !["trees", "walks", "cows", "events"].includes(key));
+
   for (const place of buildBootPlaces(ROOT).places) {
     // Gates, benches and the like are not listed, but can be picked.
     const own = rules.placeIconSlug(place);
@@ -124,8 +127,11 @@ function build({ out = OUT, androidOut = out === OUT ? ANDROID_OUT : null } = {}
     if (!filter) continue;
     const key = rules.placeHashKey(place);
     const story = shortStory(place);
+    // The app lists a place under every chip it matches, not only the one it is named after.
+    const also = placeChips.filter((chip) => chip !== filter && rules.matchesPlaceFilter(place, chip));
     add({
       key, kind: "place", name: rules.placeTitle(place), lat: round6(place.latitude), lon: round6(place.longitude), filter,
+      ...(also.length ? { also } : {}),
       icon: icon(rules.placeIconSlug(place) || rules.filterKindIconSlug(filter)), path: link("place", key),
       ...(story ? { story } : {}),
       ...(filter === "underground" || filter === "national_rail" ? { station: true } : {}),

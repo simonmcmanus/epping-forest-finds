@@ -240,7 +240,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         case let .following(_, _, name): return ScreenNews(kind: "following", text: "Walking to \(name)")
         case .nearby(.nothing): return ScreenNews(kind: "nothing", text: "Nothing close by")
         case .nearby(.locating): return ScreenNews(kind: "nearbyLocating", text: "Looking for your location")
-        case let .nearby(.find(item, _, _)): return ScreenNews(kind: "find", text: "Near you: \(item.name)")
+        case let .nearby(.find(item, _, _)): return ScreenNews(kind: "find", text: "Nearby: \(item.name)")
         case let .nearby(.arrived(item)): return ScreenNews(kind: "atFind", text: "You’ve arrived at \(item.name)")
         case let .destination(place, .locating):
             return ScreenNews(kind: "destinationLocating", text: "\(place.name). Looking for your location")

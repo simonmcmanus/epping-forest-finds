@@ -23,6 +23,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "shareNearby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setDestination", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearDestination", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
     // Counts stops, so a start still waiting for the location answer does not outlive one. Main thread only.
@@ -109,6 +110,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getState(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            if #available(iOS 16.1, *) { ForestWalkController.shared.noteSwipedAway() }
             call.resolve(ForestWalkController.shared.stateForClient)
         }
     }
@@ -237,7 +239,16 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getNearbyState(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            if #available(iOS 16.1, *) { ForestNearbyController.shared.noteSwipedAway() }
             call.resolve(ForestNearbyController.shared.stateForClient)
+        }
+    }
+
+    /// The app's page in iPhone Settings, where a refused or imprecise location is put right.
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            call.resolve()
         }
     }
 

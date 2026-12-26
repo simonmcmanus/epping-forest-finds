@@ -2,11 +2,14 @@ package uk.eppingforestfinds.app;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import androidx.core.content.ContextCompat;
 import androidx.core.location.LocationManagerCompat;
 import com.getcapacitor.JSArray;
@@ -276,6 +279,14 @@ public class ForestWalkActivityPlugin extends Plugin {
             if (controller.nearbySession() != 0) result.put("session", controller.nearbySession());
             call.resolve(result);
         });
+    }
+
+    /** The app's page in the phone's Settings, where location and notifications are put right. */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        getContext().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getContext().getPackageName(), null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        call.resolve();
     }
 
     @PluginMethod

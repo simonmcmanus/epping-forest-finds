@@ -54,6 +54,10 @@ struct AroundYouProvider: AppIntentTimelineProvider {
                 .map { Date(timeIntervalSince1970: (fix.timestamp + $0 + 1000) / 1000) }
                 .filter { $0 > now }
         }
+        // An old position reads "as of 10:42" today and "as of yesterday, 10:42" from midnight.
+        if fix != nil, let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) {
+            dates.append(midnight)
+        }
         if let at = state?.destination?.at {
             // The destination is dropped on time even if iOS is late with the reload.
             let expiry = Date(timeIntervalSince1970: (at + AroundYou.destinationLifetime) / 1000)

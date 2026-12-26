@@ -162,7 +162,7 @@ final class GuideView extends LinearLayout {
         } else if (screen.isDestination()) {
             add(page, muted("Heading to", 12));
         } else if (screen.isNearby()) {
-            add(page, muted("Near you", 12));
+            add(page, muted("Nearby", 12));
         }
 
         switch (screen.kind) {

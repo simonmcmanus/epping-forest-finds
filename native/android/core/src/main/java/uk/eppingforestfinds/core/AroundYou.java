@@ -304,7 +304,7 @@ public final class AroundYou {
         boolean off = !in.locationAllowed;
         model.kind = off ? WidgetModel.Kind.LOCATION_OFF : WidgetModel.Kind.NO_FIX;
         String subtitle = off ? "Location is off for this widget" : "Waiting for your location";
-        heading("Around you", subtitle, "");
+        heading("Nearby", subtitle, "");
         if (member()) model.rows.add(linkRow(WALK_ICON, "Walks", "Browse all walks", "/walks"));
         model.rows.add(linkRow(STORIES_ICON, "Stories", "Browse the Forest's stories", "/nearby"));
         for (WidgetModel.Row row : model.rows) row.twoLines = true;
@@ -313,7 +313,7 @@ public final class AroundYou {
             model.banner = banner(null, "See what's near you", "Allow location to get " + around + " around you.",
                     "Turn on", "/nearby");
         }
-        small("Around you", TREE_ICON, off ? "Location is off" : "Around you",
+        small("Nearby", TREE_ICON, off ? "Location is off" : "Nearby",
                 off ? "Tap to turn on location" : subtitle);
     }
 
@@ -394,7 +394,7 @@ public final class AroundYou {
             // The header's tap, and the small size with nothing else to list, open the place checked in at.
             model.path = checked.item.path;
         } else {
-            heading(title, "Around you", " · " + asOf);
+            heading(title, "Nearby", " · " + asOf);
             model.shortCaption = "";
             model.shortCaptionEnd = asOf;
         }
@@ -620,13 +620,15 @@ public final class AroundYou {
         model.shortCaptionEnd = model.captionEnd;
         List<WidgetData.Item> stories = new ArrayList<>();
         for (WidgetData.Item item : data.items) {
-            if (item.story != null && !item.story.isEmpty()) stories.add(item);
+            if (item.story != null && !item.story.isEmpty() && item.on(Nearby.filters(in.state)) != null) stories.add(item);
         }
         Collections.sort(stories, Comparator.comparing(item -> item.key));
         if (!stories.isEmpty()) {
             // A different story each day.
             WidgetData.Item story = stories.get((int) ((in.now / 86_400_000L) % stories.size()));
-            model.rows.add(linkRow(STORIES_ICON, "A story from the Forest", story.story, story.path));
+            WidgetModel.Row told = linkRow(STORIES_ICON, "A story from the Forest", story.story, story.path);
+            told.whole = true;
+            model.rows.add(told);
         }
         model.rows.add(member() ? linkRow(WALK_ICON, "Plan a visit", "Walks from Forest stations", "/walks")
                 : linkRow(STORIES_ICON, "Plan a visit", "Places to see in the Forest", "/nearby"));

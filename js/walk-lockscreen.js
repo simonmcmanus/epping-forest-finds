@@ -71,7 +71,8 @@ function walkLockRowHtml(walk) {
   const on = walkLockFollowing(walk);
   const problem = !on && walkLockProblem && walkLockProblem.walkId === walk.id ? WALK_LOCK_PROBLEMS[walkLockProblem.reason] : "";
   return `<div class="settings-switch walk-lock-row"><span><strong>On your lock screen</strong>` +
-    `<span class="settings-description">${escapeHtml(problem || "Location stays on while locked")}</span></span>` +
+    `<span class="settings-description">${escapeHtml(problem || "Location stays on while locked")}</span>` +
+    `${problem ? lockSettingsButtonHtml(problem) : ""}</span>` +
     `<button class="button button-ghost" type="button" data-walk-lock-toggle>${on ? "Turn off" : "Turn on"}</button></div>`;
 }
 
@@ -131,8 +132,8 @@ function openWalkLockSheet(answer) {
     body: "See your next stop, how far it is and your coins while your phone is locked.",
     // Android's card never sends the position, and its home screen widget keeps the last one.
     small: lockScreenPrivacyText(
-      "Your location is used only on your phone, while a walk or a place you picked is on your lock screen. It isn't saved, and is sent only if you verify a tree.",
-      "Your location is used only on your phone, while a walk or a place you picked is on your lock screen. The card doesn't send it.",
+      "While your phone is locked, your location is used only on your phone. It isn't saved, and is sent only if you verify a tree.",
+      "While your phone is locked, your location is used only on your phone. The card doesn't send it.",
     ),
   }, answer);
 }
@@ -340,7 +341,7 @@ function walkLockEnd(walkId) {
   const wasFollowed = Boolean(followed && followed.walkId === walkId);
   walkLockMarkEnded(walkId);
   walkLockWhenReady(() => {
-    if (!wasFollowed) { handleOpenPath(NEARBY_PATH); return; }
+    if (!wasFollowed) { walkLockShowNearby(); return; }
     // Merged first, so nothing checked in while locked is lost; then after any start the merge queued.
     walkLockMerge().then(() => walkLockQueue).then(async () => {
       const { following } = walkLockStored();
@@ -349,19 +350,35 @@ function walkLockEnd(walkId) {
       await walkLockStop();
       // Again, counting what was checked in while locked.
       walkLockMarkEnded(walkId);
-      handleOpenPath(NEARBY_PATH);
+      walkLockShowNearby();
       if (typeof nearbyLockResume === "function") nearbyLockResume();
     }).catch(() => {});
   });
 }
 
-// The card was tapped: the app opens at that stop or tree, or ends the walk.
-function walkLockOpen({ walkId, treeKey, endWalk, endDestination, stopIndex = null, checkpoint = null }) {
+// A card tap shows a page, so what would sit on top of it is closed first, as a tapped tree alert closes it.
+function walkLockClearThen(show) {
+  if (typeof entranceFinish === "function") entranceFinish();
+  document.querySelector(".badge-moment-overlay .onboarding-close")?.click();
+  if (typeof treeAlertsClearOverlays === "function" && treeAlertsClearOverlays()) {
+    window.addEventListener("popstate", () => walkLockClearThen(show), { once: true });
+    return;
+  }
+  show();
+}
+
+function walkLockShowNearby() {
+  walkLockClearThen(() => handleOpenPath(NEARBY_PATH));
+}
+
+// The card was tapped: the app opens at that stop or tree, or ends what the card shows.
+function walkLockOpen({ walkId, treeKey, endWalk, endNearby, endDestination, stopIndex = null, checkpoint = null }) {
   // "Stop" / "Done" on a picked place's card: the app leaves the place, and the card drops back.
-  if (endDestination) { handleOpenPath(NEARBY_PATH); return; }
+  if (endDestination) { walkLockShowNearby(); return; }
+  if (endNearby) { nearbyLockEnd(); walkLockShowNearby(); return; }
   if (endWalk) { walkLockEnd(walkId); return; }
-  if (treeKey) { nearbyLockOpenTree(treeKey); return; }
-  walkLockWhenReady(() => walkLockMerge().then(() => openWalk(walkId, { stopIndex, checkpoint })));
+  if (treeKey) { walkLockClearThen(() => nearbyLockOpenTree(treeKey)); return; }
+  walkLockWhenReady(() => walkLockMerge().then(() => walkLockClearThen(() => openWalk(walkId, { stopIndex, checkpoint }))));
 }
 
 function wireWalkLockScreen() {
@@ -372,6 +389,9 @@ function wireWalkLockScreen() {
     if (!walkLockSupported) return;
     walkLockWhenReady(() => { walkLockRedraw(); walkLockMerge(); });
     plugin.onCheckIn(() => walkLockMerge());
+    document.addEventListener("click", (event) => {
+      if (event.target.closest?.("[data-lock-settings]")) Promise.resolve(plugin.openSettings()).catch(() => {});
+    });
     plugin.onOpen(walkLockOpen);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") walkLockMerge(); });
   }).catch(() => {});

@@ -208,9 +208,11 @@ public class ForestWidgetTest {
         member("");
         at(LAT, LON, NOW, false);
         View[] views = draw("nearby");
-        says(views[0], "Loughton · 10:42", "English Oak, tag 15606", "470 m", "+2");
-        says(views[1], "Loughton", "as of 10:42", "English Oak, tag 15606", "Loughton station", "+2");
-        says(views[2], "Loughton", "Around you", " · as of 10:42", "The Hobo Club", "Save the forest walk", "3.1 km · 37 min", "Start");
+        says(views[0], "Loughton · 10:42", "English Oak, tag 15606", "470 m");
+        // How many coins depends on who else has checked, so the chip is the coin alone.
+        for (View view : views) doesNotSay(view, "+2");
+        says(views[1], "Loughton", "as of 10:42", "English Oak, tag 15606", "Loughton station");
+        says(views[2], "Loughton", "Nearby", " · as of 10:42", "The Hobo Club", "Save the forest walk", "3.1 km · 37 min", "Start");
         assertEquals("eppingforestfinds://open/nearby#place=id:hobo", tap(described(views[2], "The Hobo Club")));
         assertEquals("eppingforestfinds://open/walks/save-the-forest", tap(textView(views[2], "Start")));
         assertTrue(tap(described(views[1], "English Oak")).startsWith("eppingforestfinds://open/nearby#"));
@@ -218,7 +220,7 @@ public class ForestWidgetTest {
         assertTrue(refresh.getWidth() >= 96 && refresh.getHeight() >= 96);
         assertTrue(textView(views[2], "Start").getHeight() >= 96);
         assertEquals(RefreshActivity.class.getName(), tap(refresh));
-        assertNotNull(described(views[2], "English Oak, tag 15606, 2 coins, 470 m"));
+        assertNotNull(described(views[2], "English Oak, tag 15606, earns a coin, 470 m"));
     }
 
     @Test
@@ -254,7 +256,7 @@ public class ForestWidgetTest {
         Shadows.shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION);
         View[] views = draw("location-off");
         says(views[0], "Location is off", "Tap to turn on location");
-        says(views[1], "Around you", "Location is off for this widget", "Turn on");
+        says(views[1], "Nearby", "Location is off for this widget", "Turn on");
         says(views[2], "See what's near you", "Turn on", "Walks", "Stories");
         assertNull("A position is not kept once location is refused", StateStore.fix(app));
     }
@@ -263,7 +265,7 @@ public class ForestWidgetTest {
     public void noPositionYet() throws IOException {
         member("");
         View[] views = draw("no-fix");
-        says(views[1], "Around you", "Waiting for your location", "Walks");
+        says(views[1], "Nearby", "Waiting for your location", "Walks");
         says(views[2], "Waiting for your location", "Stories");
     }
 

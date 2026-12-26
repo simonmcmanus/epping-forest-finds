@@ -11,6 +11,8 @@ public final class LockCards {
     private static final String LOOKING = "Looking for your location";
     /** Once at a picked place, this far off before it is left, so GPS wobble does not flip the card. */
     private static final double LEAVE_METRES = 15;
+    /** The same for the walk card at a checked-in tree (ForestGuide.atCheckedTree). */
+    private static final double LEFT_TREE_METRES = 25;
 
     private LockCards() {}
 
@@ -65,7 +67,7 @@ public final class LockCards {
                 || (tree != null && verifiedTrees.contains(tree.target));
         if (tree != null && tree.tag != null) {
             card.lines.add("Look for tag " + tree.tag
-                    + (!verified && (nearby == null || nearby.earnsCoins()) && tree.coins > 0 ? " \u00b7 " + LockText.coins(tree.coins) : ""));
+                    + (!verified && (nearby == null || nearby.earnsCoins()) && tree.coins > 0 ? " \u00b7 " + (tree.unsure ? "a coin" : LockText.coins(tree.coins)) : ""));
         }
         if (treeKey != null && !verified && (nearby == null || nearby.earnsCoins())) {
             card.link = "eppingforestfinds://tree/" + treeKey;
@@ -89,12 +91,20 @@ public final class LockCards {
             if (Geo.metres(find.lat, find.lon, targetLat, targetLon) <= Fix.AT_METRES) continue;
             return "Also near: " + find.name + (find.tag == null ? "" : " " + find.tag) + " \u00b7 "
                     + LockText.distance(find.metres())
-                    + (nearby.earnsCoins() && find.coins > 0 ? " \u00b7 +" + find.coins : "");
+                    + (nearby.earnsCoins() && find.coins > 0 ? " \u00b7 " + (find.unsure ? "a coin" : "+" + find.coins) : "");
         }
         return null;
     }
 
     public static LockCard walk(WalkSession walk, Fix fix, NearbyList nearby, long now) {
+        return walk(walk, fix, nearby, false, now);
+    }
+
+    /**
+     * As above, for whether the card already said the reader is at the checked-in tree ({@link LockCard#arrived}): it
+     * then holds until {@link #LEFT_TREE_METRES}.
+     */
+    public static LockCard walk(WalkSession walk, Fix fix, NearbyList nearby, boolean wasAtTree, long now) {
         LockCard card = new LockCard();
         List<WalkSession.Item> items = walk.items();
         int total = items.size();
@@ -137,10 +147,11 @@ public final class LockCards {
         }
         if (here != null && reached != null) {
             // Standing at a tree that pays a coin.
-            atCoinTree = !reached.isStop() && reached.coin && here.metresTo(reached.lat, reached.lon) <= Fix.AT_METRES
+            atCoinTree = !reached.isStop() && reached.coin && here.metresTo(reached.lat, reached.lon) <= (wasAtTree ? LEFT_TREE_METRES : Fix.AT_METRES)
                     && (!reached.verified || walk.lastVerified());
+            card.arrived = atCoinTree;
             if (atCoinTree) {
-                card.title = walk.lastVerified() ? "Tree verified. 1 coin earned" : "You're at a veteran tree";
+                card.title = walk.lastVerified() ? "Tree verified. You earned a coin" : "You're at a veteran tree";
                 card.lines.clear();
                 card.lines.add("Checked in \u00b7 Stop " + (last + 1) + " of " + total);
                 if (reached.story != null && just) card.lines.add(reached.story);
@@ -174,7 +185,7 @@ public final class LockCards {
     /** What is near, when not on a walk. {@code town} and {@code fix} may be null. */
     public static LockCard nearby(NearbyList list, long session, Fix fix, String town, TimeZone zone, long now) {
         LockCard card = new LockCard();
-        card.subText = (town == null ? "Near you" : town + " \u00b7 near you") + " \u00b7 stops at "
+        card.subText = (town == null ? "Nearby" : town + " \u00b7 nearby") + " \u00b7 stops at "
                 + LockText.clock(session + NearbyList.MAX_MS, zone);
         card.icon = "tree";
         Fix here = fix != null && fix.usable(now) ? fix : null;
@@ -212,7 +223,7 @@ public final class LockCards {
             String name = "Veteran tree".equals(first.name) ? "veteran tree" : first.name;
             card.title = "You're at " + LockText.article(name) + " " + name;
             boolean pays = list.earnsCoins() && first.coins > 0;
-            if (first.tag != null) card.lines.add("Look for tag " + first.tag + (pays ? " \u00b7 " + LockText.coins(first.coins) : ""));
+            if (first.tag != null) card.lines.add("Look for tag " + first.tag + (pays ? " \u00b7 " + (first.unsure ? "a coin" : LockText.coins(first.coins)) : ""));
             if (first.story != null) card.lines.add(first.story);
             if (pays) {
                 card.actions.add(new LockCard.Action("Verify tree", LockCard.Press.OPEN, first.url));

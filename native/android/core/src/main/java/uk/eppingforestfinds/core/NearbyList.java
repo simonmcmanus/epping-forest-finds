@@ -29,6 +29,8 @@ public final class NearbyList {
         public final String key;
         public final String tag;
         public final int coins;
+        /** The app could not yet tell what a verify pays, so no number is said. */
+        public final boolean unsure;
         public final String story;
         /** A tree's report target ("tree:..."). */
         public final String target;
@@ -38,7 +40,7 @@ public final class NearbyList {
         private final double metres;
 
         private Find(String kind, String name, double lat, double lon, String icon, String url, String key, String tag,
-                int coins, String story, String target, boolean station, Long ends, double metres) {
+                int coins, boolean unsure, String story, String target, boolean station, Long ends, double metres) {
             this.kind = kind;
             this.name = name;
             this.lat = lat;
@@ -48,6 +50,7 @@ public final class NearbyList {
             this.key = key;
             this.tag = tag;
             this.coins = coins;
+            this.unsure = unsure;
             this.story = story;
             this.target = target;
             this.station = station;
@@ -56,7 +59,7 @@ public final class NearbyList {
         }
 
         private Find at(double away) {
-            return new Find(kind, name, lat, lon, icon, url, key, tag, coins, story, target, station, ends, away);
+            return new Find(kind, name, lat, lon, icon, url, key, tag, coins, unsure, story, target, station, ends, away);
         }
 
         public double metres() {
@@ -120,7 +123,8 @@ public final class NearbyList {
                     : "eppingforestfinds://open" + (path != null && path.startsWith("/") ? path : "/nearby");
             String icon = tree ? "tree" : "walk".equals(kind) ? "walk-start" : Values.text(entry.get("icon"));
             out.add(new Find(kind, name, lat, lon, icon, url, key, Values.text(entry.get("tag")),
-                    Values.count(entry.get("coins"), 0), Values.text(entry.get("story")), Values.text(entry.get("target")),
+                    Values.count(entry.get("coins"), 0), Values.yes(entry.get("unsure")),
+                    Values.text(entry.get("story")), Values.text(entry.get("target")),
                     Values.yes(entry.get("station")), Values.whole(entry.get("ends")), 0));
         }
         return out;

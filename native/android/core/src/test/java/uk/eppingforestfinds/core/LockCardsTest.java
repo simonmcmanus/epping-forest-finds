@@ -44,7 +44,7 @@ public class LockCardsTest {
     public void nearbyShowsTheClosestThenTwoMore() {
         LockCard card = LockCards.nearby(list(), START, at(51.600, START), "Loughton", TimeZone.getTimeZone("UTC"), START);
         // START is 11:20 UTC; the card stops three hours later.
-        assertEquals("Loughton \u00b7 near you \u00b7 stops at " + LockText.clock(START + 3 * 3_600_000L, TimeZone.getTimeZone("UTC")), card.subText);
+        assertEquals("Loughton \u00b7 nearby \u00b7 stops at " + LockText.clock(START + 3 * 3_600_000L, TimeZone.getTimeZone("UTC")), card.subText);
         assertEquals("Oak, tag 4021 \u00b7 40 m", card.title);
         assertEquals(Arrays.asList("The Tavern \u00b7 300 m", "Loughton station \u00b7 701 m"), card.lines);
         assertEquals(Arrays.asList("Open map", "Stop"), labels(card));
@@ -65,7 +65,7 @@ public class LockCardsTest {
     public void nearbySaysItIsLookingWithNoFix() {
         LockCard card = LockCards.nearby(list(), START, null, null, TimeZone.getTimeZone("UTC"), START);
         assertEquals("Looking for your location", card.title);
-        assertEquals("Near you", card.subText.split(" \u00b7 ")[0]);
+        assertEquals("Nearby", card.subText.split(" \u00b7 ")[0]);
     }
 
     /** One event 40 m from 51.600, over a minute after START, and a pub beyond it. */
@@ -184,6 +184,30 @@ public class LockCardsTest {
         LockCard card = LockCards.walk(walk, at(51.601, START), null, START);
         assertEquals("You're at a veteran tree", card.title);
         assertEquals(Arrays.asList("Verify tree", "End walk"), labels(card));
+    }
+
+    @Test
+    public void aGuessAtWhatAVerifyPaysNamesNoNumber() {
+        NearbyList guess = NearbyList.parse(LIST.replace("\"coins\":2,", "\"coins\":2,\"unsure\":true,"));
+        TimeZone utc = TimeZone.getTimeZone("UTC");
+        assertEquals("Look for tag 4021 \u00b7 a coin",
+                LockCards.nearby(guess, START, at(51.60036, START), null, utc, START).lines.get(0));
+        GuideState.Destination to = new GuideState.Destination("Loughton Camp", 51.60378, 0, "historic", "/nearby#place=id%3A9", 1L);
+        assertEquals("Also near: Oak 4021 \u00b7 40 m \u00b7 a coin",
+                LockCards.destination(to, at(51.600, START), guess, Collections.<String>emptyList(), PACE, new Trend(), START).lines.get(1));
+    }
+
+    @Test
+    public void atACheckedInCoinTreeGpsWobbleDoesNotFlipTheCard() {
+        WalkSession walk = WalkSessionTest.walk();
+        walk.onFix(at(51.600, START), START);
+        walk.onFix(at(51.601, START), START);
+        // 20 m from the tree: not enough to arrive, but not yet gone.
+        assertEquals(false, LockCards.walk(walk, at(51.60118, START), null, false, START).arrived);
+        LockCard held = LockCards.walk(walk, at(51.60118, START), null, true, START);
+        assertEquals("You're at a veteran tree", held.title);
+        assertEquals(true, held.arrived);
+        assertEquals(false, LockCards.walk(walk, at(51.60128, START), null, true, START).arrived);
     }
 
     @Test

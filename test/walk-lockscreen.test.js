@@ -202,6 +202,7 @@ async function rowAfterFailedStart(platform) {
     loadedWalks: () => [walkRow],
     walkProgressOf: () => ({ status: "active", reached: [] }),
     walkSnapshotFor: () => ({}),
+    lockSettingsButtonHtml: () => "",
     walkingDistanceToMetres: () => 83,
     Promise, Date, JSON,
   };
