@@ -385,3 +385,50 @@ test.describe("the generated /nearby page's High Beach line", () => {
     await expect(page.locator("#inspectorBody .nearby-summary-held")).toHaveAttribute("aria-hidden", "true");
   });
 });
+
+test.describe("A walking route when the download of the forest paths fails", () => {
+  // The only road is far off; the one way from the walker to the tree is a path, so without the paths there is no route.
+  const line = (coordinates, properties) => ({ type: "FeatureCollection", features: [{ type: "Feature", properties, geometry: { type: "LineString", coordinates } }] });
+  const ROADS = line([[0.045, 51.69], [0.046, 51.69]], { highway: "residential", name: "Distant fixture road" });
+  const PATHS = line([[FOREST_FIX.longitude, FOREST_FIX.latitude], [0.0236671, FOREST_FIX.latitude], [0.0236671, 51.6437884]], { highway: "footway" });
+
+  /** Opens the tree while the paths download fails for as long as `fails(asked)` says so. */
+  async function selectTree(page, fails) {
+    await prepare(page);
+    let asked = 0;
+    await page.route(/data\/local-roads\.geojson/, (route) => route.fulfill({ json: ROADS }));
+    await page.route(/data\/local-paths\.geojson/, (route) => (fails(++asked) ? route.abort() : route.fulfill({ json: PATHS })));
+    // Every text the chip ever shows, however briefly.
+    await page.addInitScript(() => {
+      window.__chipTexts = [];
+      new MutationObserver(() => {
+        const chip = document.querySelector('[data-live-field="distance"]');
+        if (chip) window.__chipTexts.push(chip.textContent);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await page.goto(`/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName, { timeout: 30_000 });
+    return page.locator('[data-live-field="distance"]').first();
+  }
+  const saidNoRoute = (page) => page.evaluate(() => window.__chipTexts.some((text) => text.includes("No walking route")));
+
+  test("one failed download is tried again and the chip gives the walk", async ({ page }) => {
+    const chip = await selectTree(page, (asked) => asked === 1);
+    await expect(chip).toContainText(/\bmin\b/, { timeout: 30_000 });
+    expect(await saidNoRoute(page)).toBe(false);
+  });
+
+  test("while the paths are missing the chip says it is working, and gives the walk once back online", async ({ page }) => {
+    let offline = true;
+    const chip = await selectTree(page, () => offline);
+    await expect.poll(() => stepStatus(page, "paths"), { timeout: 30_000 }).toMatch(/error/);
+    await page.waitForFunction(() => state.routingGraphReady === true);
+    await expect(chip).toContainText("Working out the walking route\u2026");
+    await expect(chip).not.toContainText(/\bmin\b/);
+    expect(await saidNoRoute(page)).toBe(false);
+    offline = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(chip).toContainText(/\bmin\b/, { timeout: 30_000 });
+    expect(await saidNoRoute(page)).toBe(false);
+  });
+});

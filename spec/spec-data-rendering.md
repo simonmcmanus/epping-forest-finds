@@ -465,7 +465,9 @@ When an item is selected, it gets a pulsing highlight overlay:
     mapped road/path within `maxSnapMetres`, 250m default, or the only route found a pathological
     detour, `maxDetourRatio`, 4x the straight-line distance by default), `drawSelectedRoute` draws no
     line and the place's walk chip reads "No walking route" (`walkNoRouteHtml`, `js/inspector.js`)
-    instead of a crow-flies distance and time for a walk nobody can take. While the graph is still
+    instead of a crow-flies distance and time for a walk nobody can take. While paths or roads have
+    failed to download it is not known that there is no route: the chip says "Working out the walking
+    route…" until the graph has both (spec-data-fetching.md, "Paths and roads"). While the graph is still
     building, `drawSelectedRoute` also draws **nothing at all** and the chip keeps its straight-line
     figure, because a line that flicks over to a winding route a second later reads as the app
     changing its mind. `selectedRouteIsFallback(target)` is the predicate; `ensureRoutingGraph`'s

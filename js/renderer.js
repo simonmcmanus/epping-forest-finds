@@ -3627,7 +3627,8 @@ function selectedRoutePoints(target) {
   if (!state.routingGraphReady || !state.routingGraph) return straightLine;
 
   const cache = state.selectedRouteCache;
-  const isSameTarget = cache && cache.target === target;
+  // An answer holds only for the graph it was searched on.
+  const isSameTarget = cache && cache.target === target && cache.graph === state.routingGraph;
   const buildingsChanged = isSameTarget && cache.buildingsLoaded === false && Boolean(state.buildingsLoaded);
   const movedMetres = isSameTarget && !buildingsChanged
     ? distanceMetres(cache.fromLatitude, cache.fromLongitude, state.userLocation.latitude, state.userLocation.longitude)
@@ -3670,6 +3671,7 @@ function selectedRoutePoints(target) {
   const lostJoin = lastJoin && failures > 0 && failures < SELECTED_ROUTE_LOST_JOIN_SEARCHES ? lastJoin : null;
   state.selectedRouteCache = {
     target,
+    graph: state.routingGraph,
     fromLatitude: state.userLocation.latitude,
     fromLongitude: state.userLocation.longitude,
     tail,
