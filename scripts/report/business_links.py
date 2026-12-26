@@ -16,8 +16,13 @@ ambiguous, or with no coordinate to break the tie, links to nothing.
 """
 import json
 import re
+import sys
 from math import asin, atan, ceil, cos, degrees, exp, floor, log, pi, radians, sin, sqrt, tan
 from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from scripts.place_matching import fold_accents  # noqa: E402
 
 SLUGS_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "business-slugs.json"
 FOREST_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "epping-forest-land.geojson"
@@ -30,7 +35,7 @@ EARTH_RADIUS_METRES = 6371000
 
 
 def _normalize(name):
-    return re.sub(r"[^a-z0-9]+", "", (name or "").lower())
+    return re.sub(r"[^a-z0-9]+", "", fold_accents(name).lower())
 
 
 def _haversine_metres(lat1, lon1, lat2, lon2):

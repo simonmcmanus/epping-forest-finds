@@ -621,7 +621,13 @@
 # was manual/caffe-nero at 51.700897,0.113469
 [[redirects]]
   from = "/find/caffe-nero-cm16/"
-  to = "/find/caffe-nero/"
+  to = "/find/caff-nero-cm16/"
+  status = 301
+
+# was manual/caffe-nero at 51.700897,0.113469
+[[redirects]]
+  from = "/find/caffe-nero/"
+  to = "/find/caff-nero-cm16/"
   status = 301
 
 # was manual/caffe-nero at 51.631580,0.004944

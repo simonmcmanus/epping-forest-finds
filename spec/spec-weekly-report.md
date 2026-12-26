@@ -6,16 +6,19 @@ generator owns the design, layout and SVG map; the
 research and the written findings come from the weekly workflow
 (`.github/workflows/weekly-ledger.yml`).
 
-The workflow's first attempt is Saturday at 04:23 UTC (04:23 GMT / 05:23
-BST), during the UK overnight lull and away from the busy top of the hour.
-GitHub may delay scheduled jobs and Claude capacity is shared with other use;
-this time does not guarantee available credits. Retry opportunities follow at
-10:23, 16:23 and 22:23 Saturday, then 04:23 and 10:23 Sunday UTC. Six-hour
-spacing gives a five-hour usage window time to reset without keeping a runner
-waiting. No paid overage is enabled by this workflow.
+The edition should normally be out early on Saturday morning UK time. GitHub
+has been starting scheduled runs about six hours late, so the slots begin on
+Friday at 18:23 and 21:23 UTC, followed by 00:23, 02:23, 04:23, 10:23, 16:23
+and 22:23 Saturday, then 04:23 and 10:23 Sunday UTC. A scheduled run that
+actually starts before Saturday 00:00 UTC skips research, so the edition is
+never dated Friday. Claude capacity is shared with other use; no time
+guarantees available credits. The later slots are six hours apart, giving a
+five-hour usage window time to reset without keeping a runner waiting. No paid
+overage is enabled by this workflow.
 
 A read-only schedule gate checks the workflow's default-branch history since
-Saturday 00:00 UTC. Once an actual Ledger research job has completed
+Saturday 00:00 UTC (counting a run queued on Friday whose research job started
+after that). Once an actual Ledger research job has completed
 successfully, the remaining scheduled opportunities skip research (including
 Claude and dependency installation). A successful gate-only/skipped run does
 not count as a delivered edition. Failures remain visible and are eligible for
@@ -146,6 +149,13 @@ than name a business, so "The Bell Public House" and "The Bell" agree.
 21" and "Chapter21", or "Bobo & Wild" and "Bobo and Wild", agree.
 `names_look_like_one_place()` accepts either, and `same_premises()` adds the
 distance bound.
+
+Accents never count: every name comparison folds them first (`fold_accents()`:
+NFKD, combining marks dropped), so "Caffè Nero" and "Caffe Nero" are one name,
+in both sources' diffs, the watchlist's agreement check and the changeset's
+duplicate and past-merge checks. Watchlist keys are source IDs, not names, so
+they are unaffected. A removal or enrichment that gives a name and no ID still
+needs the name exactly as mapped.
 
 **Every candidate is scope-checked before it reaches the watchlist**
 (`scripts/forest_boundary.py`). The sources are queried over a box about 22km
@@ -643,8 +653,9 @@ is indexable. Both generators run from `npm run build`.
 
 **A finding's business name links to its own `/find/<slug>/` page**
 (`spec-marketing.md` § 6.7) when `scripts/report/business_links.py` can
-resolve it unambiguously against `data/business-slugs.json`: an exact,
-unique name match links immediately; a name shared by more than one branch
+resolve it unambiguously against `data/business-slugs.json`: a unique
+name match (ignoring case, punctuation and accents, so "Caffe" matches
+"Caffè") links immediately; a name shared by more than one branch
 (a chain) only links when the finding's own `lat`/`lon` sits within 75m of
 exactly one candidate branch. Anything still ambiguous, or with no
 coordinate to break the tie, is rendered as plain text — a wrong link to
