@@ -18,7 +18,7 @@ import { PAINTED, TREE, treeSize } from '../stature.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
 import { along } from './trail.js';
 import { badgeOver } from './walk-lines.js';
-import { BEER, HALL, PIN, SIGN } from './walks.js';
+import { BEER, CROWD, HALL, PIN, SIGN } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 /* is all of the forest seen in this look? */
@@ -205,9 +205,10 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     for (let i = 0; i < 4; i++) {
       const mark = marker(yaw, pitch, v.dist * px);
       const names = phone() ? NAMES : 0;
+      const crowd = pins.some((p) => p.pub) ? CROWD : 0;
       v = fit([
         ...way,
-        ...pins.flatMap(({ at, pub }) => mark(at, pin + names, [0, pub ? -beer / 2 : 0], pin + (pub ? beer : 0))),
+        ...pins.flatMap(({ at, pub }) => mark(at, pin + names, [0, pub ? -beer / 2 : 0], pin + (pub ? beer : 0) + crowd)),
         ...(start ? mark(start, SIGN, over) : []),
         ...(hall ? painted(yaw, pitch, v.dist * px)(start, tall) : []),
       ], yaw, pitch, share);

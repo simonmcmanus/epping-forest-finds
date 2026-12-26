@@ -5,7 +5,7 @@ import { clamp, lerp, smooth, xy } from '../util.js';
 /* The middle of the picture begins this far along it, so that the walk's badge has room over where it sets out, and the line is this far ahead of the
    middle once the camera is on its way. In map units, as all here */
 const FROM = 1.2;
-const AHEAD = 2.2;
+const AHEAD = 1.5;
 /* it goes to where the walk comes by the tagged tree, if it does so within this, and otherwise so far */
 const NEAR = 5;
 const FAR = 16;

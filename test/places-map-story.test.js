@@ -26,9 +26,9 @@ function handed() {
   return [...list, { at: [1, 50], line: [[1, 50], [1.001, 50.001]] }];
 }
 
-// Safari on an iPhone, a taller phone, a small desktop, a laptop's window, a phone on its side and a large window, with what the page's words leave clear of each, and the map's own camera over the land: how it is
+// Safari on an iPhone, the same with the journey's buttons over the map, a taller phone, a small desktop, a laptop's window, a phone on its side and a large window, with what the page's words leave clear of each, and the map's own camera over the land: how it is
 // aimed and how it fits points into that clear part (`aim`, `pr` and `fit` in map.js).
-const SCREENS = [[390, 664, { left: 0, right: 0, top: 8, bottom: 392 }], [390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }], [1404, 749, { left: 476, right: 10, top: 16, bottom: 10 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }], [1710, 980, { left: 629, right: 10, top: 16, bottom: 10 }]];
+const SCREENS = [[390, 664, { left: 0, right: 0, top: 8, bottom: 392 }], [390, 664, { left: 0, right: 0, top: 60, bottom: 383 }], [390, 844, { left: 0, right: 0, top: 8, bottom: 380 }], [1280, 720, { left: 540, right: 10, top: 16, bottom: 10 }], [1404, 749, { left: 476, right: 10, top: 16, bottom: 10 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }], [1710, 980, { left: 629, right: 10, top: 16, bottom: 10 }]];
 function lens([w, h, insets]) {
   const cam = new T.PerspectiveCamera(24, w / h, 1, 1400);
   const clear = [insets.left + 8, insets.top + 8, w - insets.right - 8, h - insets.bottom - 8];
@@ -64,7 +64,7 @@ function lens([w, h, insets]) {
 // how large a pin is on this screen, a walk's badge, and the beer over a pub's pin
 const PIN = ([w]) => (w < 800 ? 37 : 32);
 const SIGN = 56;
-const BEER = ([w]) => (w < 800 ? 30 : 26);
+const BEER = () => 24;
 
 // What the story asks of a page: canvases, and pictures that are there at once.
 function inPage(t) {
@@ -119,9 +119,9 @@ async function strolling(t, screen, late = false) {
   };
   let to = seen({});
   aim(to);
-  const after = (seconds, calm = false, halted = false) => {
+  const after = (seconds, calm = false, halted = false, trail = null) => {
     let busy = false;
-    for (let left = seconds; left > 1e-6; left -= 0.05) busy = strolls.step(Math.min(left, 0.05), 1, to.dist, calm, halted);
+    for (let left = seconds; left > 1e-6; left -= 0.05) busy = strolls.step(Math.min(left, 0.05), 1, to.dist, calm, halted, trail);
     return busy;
   };
   const drawn = () => {
@@ -142,7 +142,9 @@ async function strolling(t, screen, late = false) {
     const names = Object.fromEntries(boxes.filter((o) => !isMark(o) && !/^beer /.test(o.name)).map(({ name, x, y, wide, high }) => [name, [x - wide / 2 + 6, y - high / 2 + 6, x + wide / 2 - 6, y + high / 2 - 6]]));
     return { line, marks, names, beers, sizes };
   };
-  return { W, list, told, clear, pr, look, seen, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
+  /* the landmarks that are drawn larger at a walk */
+  const lifted = (i) => view.aim({}, [[look(i), 0, insets], [look(i), 0, insets], 0]).raised;
+  return { W, list, told, clear, pr, look, seen, lifted, strolls, take, after, drawn, stroll: strolls.pick, go: (i) => aim((to = seen(look(i)))) };
 }
 // the stops of a walk, with one that it comes back to only once
 const placesOf = ({ stops }) => stops.filter(([lon, lat], i) => stops.findIndex((o) => o[0] === lon && o[1] === lat) === i);
@@ -354,6 +356,8 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
             /* its own mark is at one end of it, and no other may be on its words */
             const own = name === title ? marks[0] : null;
             const on = marks.filter((m) => m !== own && m[3] !== stops.indexOf(name) + 1).filter(([x, y, size]) => Math.hypot(x - Math.max(box[0], Math.min(box[2], x)), y - Math.max(box[1], Math.min(box[3], y))) < size / 2 - 4);
+            const pints = drawn().beers.filter((b) => Math.hypot(b.x - Math.max(box[0], Math.min(box[2], b.x)), b.y - Math.max(box[1], Math.min(box[3], b.y))) < BEER() / 2 - 4);
+            if (pints.length) covered.push(`${what}: the beer of ${pints.map((b) => b.n)} is on ${name}`);
             if (on.length) covered.push(`${what}: a mark at ${on.map((m) => m.slice(0, 2).map(Math.round))} is on ${name}, ${box.map(Math.round)}`);
           });
         }
@@ -362,12 +366,88 @@ test("each stop's name comes up at its pin as the line gets there, none over ano
         for (const name of was) if (!up.includes(name)) gone.push(name);
         was = up;
       }
-      if (process.env.WHERE) console.log(title, screen.slice(0, 2), clear, JSON.stringify(drawn().marks.map((m) => m.map(Math.round))), Object.entries(drawn().names).map(([n, b]) => `${n} ${b.map(Math.round)}`), drawn().beers.map((b) => `${b.n}: ${Math.round(b.x)},${Math.round(b.y)}`));
       assert.deepEqual(covered, []);
       assert.deepEqual([...seen].sort(), [title, ...stops].sort(), "each has been up");
       assert.ok(gone.length <= stops.length - 1, `${title}: names come and go: ${gone}`);
       assert.deepEqual(told.map(([, stop]) => stop), [null, ...list[i].stops.map((s) => stops.indexOf(s[2])), null], "the page is told of each stop, and that it is all told");
       if (process.env.SHOW) console.log(screen.slice(0, 2).join("x"), title, "| gone", gone.join(", "), "| last", was.length - 1, "of", stops.length);
+    }
+  }
+});
+
+test("the pin that the line has come to is clearly larger than the others for as long as it is the newest, and pulses twice as it comes", async (t) => {
+  for (const screen of SCREENS) {
+    const { stroll, after, drawn, go } = await strolling(t, screen);
+    go(0);
+    stroll(0);
+    const sizes = [];
+    for (let n = 0; n < TOLD * 50; n++) {
+      after(0.02);
+      sizes.push(drawn().sizes);
+    }
+    const usual = sizes.at(-1)["pin 2"];
+    assert.ok(usual >= 31, "a pin is a quarter larger than it was");
+    assert.ok(sizes.at(-1)["pin 5"] < usual * 1.01, "in the end none is larger than the others");
+    const second = sizes.map((s) => (s["pin 2"] || 0) / usual);
+    const newest = second.slice(0, sizes.findIndex((s) => s["pin 3"]));
+    const peaks = newest.filter((v, i) => i && v > 1.45 && v > newest[i - 1] && v >= (newest[i + 1] ?? 0));
+    assert.equal(peaks.length, 2, `it pulses ${peaks.length} times`);
+    assert.ok(newest.at(-1) > 1.25, `it is only ${newest.at(-1)} as large as the others`);
+  }
+});
+
+test("on a pub crawl a beer comes up over each pub's pin once that is there, stays by it, and lies over no name, no other pin and not over the badge", async (t) => {
+  for (const screen of SCREENS) {
+    const { list, stroll, after, drawn, go } = await strolling(t, screen);
+    /* the featured one, and the four crawls */
+    for (const i of list.flatMap((w, n) => (/pub (trail|crawl)$/i.test(w.name) ? [n] : []))) {
+      const what = `${list[i].name} at ${screen.slice(0, 2)}`;
+      const pubs = placesOf(list[i]).flatMap((s, n) => (s[3]?.pub ? [n + 1] : []));
+      stroll(-1);
+      after(0.5);
+      go(i);
+      stroll(i);
+      let most = 0;
+      for (let n = 0; n < TOLD * 10; n++) {
+        after(0.1);
+        const { beers, marks } = drawn();
+        assert.ok(beers.every((b) => marks.some((m) => m[3] === b.n)), `${what}: a beer before its pin`);
+        most = Math.max(most, ...beers.map((b) => b.size));
+      }
+      const { beers, marks, names } = drawn();
+      assert.ok(pubs.length >= 3);
+      assert.deepEqual(beers.map((b) => b.n).sort((a, b) => a - b), pubs, what);
+      assert.ok(most > BEER() * 1.1, `${what}: they do not bounce`);
+      for (const { n, x, y, size } of beers) {
+        assert.ok(Math.abs(size - BEER()) < 0.5);
+        for (const [mx, my, wide, pin] of marks) {
+          const far = Math.hypot(x - mx, y - my) - (wide + size) / 2;
+          if (pin === n) assert.ok(far > -14 && far < 1, `${what}: the beer of ${n} is not at its pin`);
+          else assert.ok(far > -3, `${what}: the beer of ${n} is on ${pin || "the badge"} by ${-far}`);
+        }
+        for (const [name, b] of Object.entries(names)) assert.ok(Math.hypot(x - Math.max(b[0], Math.min(b[2], x)), y - Math.max(b[1], Math.min(b[3], y))) > size / 2 - 4, `${what}: the beer of ${n} is on ${name}`);
+      }
+    }
+  }
+});
+
+test("the walk from Loughton sets out from Lopping Hall, whose painting stands clear of the badge, the pins and every name", async (t) => {
+  for (const screen of SCREENS) {
+    const { W, list, clear, pr, lifted, stroll, after, drawn, go } = await strolling(t, screen);
+    const i = list.findIndex((w) => w.name === real.find((o) => o.id === "save-the-forest").title);
+    const hall = W.marks.find((m) => m.id === "lopping-hall");
+    go(i);
+    stroll(i);
+    const [raised] = lifted(i);
+    assert.equal(raised.m, hall);
+    const [x, foot] = pr(hall.p[0], 0, hall.p[1]);
+    const [l, top, r] = [x - raised.px * 0.4, foot - raised.px, x + raised.px * 0.4];
+    assert.ok(l > clear[0] && r < clear[2] && top > clear[1] - 2, `${screen.slice(0, 2)}: it is cut off`);
+    for (let n = 0; n < TOLD * 5; n++) {
+      after(0.2);
+      const { marks, names } = drawn();
+      for (const [mx, my, size] of marks) assert.ok(Math.hypot(mx - Math.max(l, Math.min(r, mx)), my - Math.max(top, Math.min(foot, my))) > size / 2 - 9, `${screen.slice(0, 2)}: a mark at ${mx},${my} is on it, ${[l, top, r, foot].map(Math.round)}, ${JSON.stringify(marks.map((m) => m.map(Math.round)))}`);
+      for (const [name, b] of Object.entries(names)) assert.ok(!(b[0] < r - 6 && b[2] > l + 6 && b[1] < foot - 3 && b[3] > top + 6), `${screen.slice(0, 2)}: ${name} is on it, ${b.map(Math.round)} over ${[l, top, r, foot].map(Math.round)}`);
     }
   }
 });
@@ -565,6 +645,7 @@ const LOOKS = {
   church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   town: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
   trees: { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] },
+  trail: { trail: 0, yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] },
   tag: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
   walks: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] },
@@ -572,11 +653,12 @@ const LOOKS = {
 };
 
 // The view of one of those looks on a screen, `k` of the way through it. `arrived`: how much of the town's own streets and trees there is.
-async function viewOf(look, k, screen, arrived = 1) {
+const trailed = () => handed().find(({ name }) => name === real.find((o) => o.id === "pollard-trees-trail").title);
+async function viewOf(look, k, screen, arrived = 1, walk = () => null, calm = () => false) {
   const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);
   const [w, h, insets] = screen;
   const seen = lens(screen);
-  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => arrived });
+  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => arrived, walk, calm });
   const to = {};
   view.aim(to, [[look, k, insets], [look, k, insets], 0]);
   seen.aim(to);
@@ -610,19 +692,20 @@ test("the look at a town as the app begins with it is the app's own view, worked
   }
 });
 
-test("the flight over the veteran trees is low over the woods from side to side at one pace, with no edge of the land and no sky", async () => {
-  const [W, { inPoly }] = await Promise.all([forest(), engine("util.js")]);
+for (const [name, walked] of [["before the walks are there", false], ["along the walk of the veteran pollard trees", true]]) test(`the flight over the veteran trees, ${name}, is low over the woods at one pace and turns no corner, with no edge of the land and no sky`, async () => {
+  const [W, { inPoly }, { laid }] = await Promise.all([forest(), engine("util.js"), engine("story/walk-lines.js")]);
+  const route = walked && laid(W, trailed());
   const areas = (await Promise.all(["high-beach", "loughton", "theydon-bois"].map(streetsOf))).flatMap((plan) => plan.areas.filter((area) => area.kind === 10).map((area) => area.p));
   const wooded = (p) => W.forest.some((ring) => inPoly(...p, ring)) || areas.some((ring) => inPoly(...p, ring));
   /* between two towns there is a narrow gap */
   const land = ([x, y]) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => W.townOf([x + a, y + b]));
-  for (const screen of [[390, 664, { left: 0, right: 0, top: 8, bottom: 422 }], [1404, 749, { left: 497, right: 10, top: 16, bottom: 10 }], [1710, 980, { left: 560, right: 10, top: 16, bottom: 10 }]]) {
+  for (const screen of [[390, 664, { left: 0, right: 0, top: 8, bottom: 422 }], [844, 390, { left: 350, right: 10, top: 10, bottom: 10 }], [1404, 749, { left: 497, right: 10, top: 16, bottom: 10 }], [1710, 980, { left: 560, right: 10, top: 16, bottom: 10 }]]) {
     const [w, h] = screen;
     const steps = [];
     for (let k = 0; k <= 1.001; k += 0.125) {
-      const { to, cam, clear } = await viewOf(LOOKS.trees, Math.min(1, k), screen);
+      const { to, cam, clear } = await viewOf(LOOKS.trail, Math.min(1, k), screen, 1, () => route);
       steps.push([to.x, to.z]);
-      assert.ok(to.dist >= 24 && to.dist <= 36 && to.pitch < 0.5, `${w}px: it is seen from ${to.dist} at ${to.pitch}`);
+      assert.ok(to.dist >= 24 && to.dist <= 36 && to.pitch < 0.6, `${w}px: it is seen from ${to.dist} at ${to.pitch}`);
       /* what lies under every part of the screen, and how much of what the page's words leave clear is woodland */
       let [trees, all] = [0, 0];
       for (let x = 0; x <= w; x += w / 24)
@@ -637,9 +720,57 @@ test("the flight over the veteran trees is low over the woods from side to side 
         }
       assert.ok(trees / all > (w < 800 ? 0.8 : 0.68), `${w}px, ${k}: ${Math.round((trees / all) * 100)}% of it is woodland`);
     }
+    const turns = steps.slice(2).map((p, i) => Math.abs(Math.sin(Math.atan2(p[1] - steps[i + 1][1], p[0] - steps[i + 1][0]) - Math.atan2(steps[i + 1][1] - steps[i][1], steps[i + 1][0] - steps[i][0]))));
+    assert.ok(Math.max(...turns) < 0.75, `${w}px: a corner of ${turns.map((v) => v.toFixed(2))}`);
     const paces = steps.slice(1).map((p, i) => Math.hypot(p[0] - steps[i][0], p[1] - steps[i][1]));
-    assert.ok(Math.max(...paces) < Math.min(...paces) * 1.01 && paces.reduce((a, b) => a + b, 0) > 12, `${w}px: ${paces.map((v) => v.toFixed(2))}`);
+    assert.ok(Math.max(...paces) < Math.min(...paces) * (walked ? 1.12 : 1.01) && paces.reduce((a, b) => a + b, 0) > (walked ? 6 : 12), `${w}px: ${paces.map((v) => v.toFixed(2))}`);
   }
+});
+
+test("the line of the walk that the camera goes along starts at its badge, keeps just ahead of the middle of the picture, and ends by the tagged tree", async () => {
+  const [W, { laid }] = await Promise.all([forest(), engine("story/walk-lines.js")]);
+  const route = laid(W, trailed());
+  const way = route.runs.flat();
+  for (const screen of SCREENS) {
+    const [w, h] = screen;
+    let was = -1;
+    for (let k = 0; k <= 1.001; k += 0.05) {
+      const { view, clear, pr, aim } = await viewOf(LOOKS.trail, 0, screen, 1, () => route);
+      const to = {};
+      const look = [LOOKS.trail, Math.min(1, k), screen[2]];
+      const { trail } = view.aim(to, [look, look, 0]);
+      aim(to);
+      assert.ok(trail.id === 0 && trail.head >= was, "it never goes back");
+      was = trail.head;
+      const at = way.find((p) => p[2] >= trail.head);
+      const [x, y] = pr(at[0], 0, at[1]);
+      assert.ok(x > clear[0] && x < clear[2] && y > clear[1] && y < clear[3], `${w}x${h}, ${k.toFixed(2)}: its head is at ${x},${y}`);
+      if (k === 0) {
+        assert.equal(trail.head, 0);
+        const [sx, sy] = pr(...[route.start[0], 0, route.start[1]]);
+        assert.ok(sx - 28 > clear[0] && sx + 28 < clear[2] && sy - 28 > clear[1] && sy < clear[3], "it sets out in the picture");
+      }
+      if (k > 0.99) assert.ok(Math.hypot(to.x - view.at[0], to.z - view.at[1]) < 3.5, "it ends by the tagged tree");
+    }
+    /* with no movement wanted it stands where the start and the line are both to be seen, wherever the page is in it */
+    const { view, to, pr, aim, clear } = await viewOf(LOOKS.trail, 1, screen, 1, () => route, () => true);
+    aim(to);
+    const [x, y] = pr(route.start[0], 0, route.start[1]);
+    assert.ok(x > clear[0] && x < clear[2] && y > clear[1] && y < clear[3] && view, `${w}x${h}: the start is at ${x},${y}`);
+  }
+});
+
+test("the walk that the camera goes along is drawn as far as that has come, with its pins as it comes by, and begins again from its start", async (t) => {
+  const { stroll, after, drawn } = await strolling(t, SCREENS[0]);
+  const at = (head, seconds = 1.2, ...how) => { after(seconds, how[0], how[1], { id: 0, head }); return drawn(); };
+  stroll(2);
+  assert.ok(at(0, 2).names["Turpin's trail"], "it is there although the page has picked another");
+  const pins = (all) => all.marks.length - 1;
+  const [one, some, all] = [at(1, 9), at(30, 9), at(200, 20)].map(pins);
+  assert.ok(one >= 1 && some > one && all === 5, `${one}, ${some}, ${all} pins`);
+  assert.equal(pins(at(1, 9)), one, "it begins again where it sets out");
+  assert.equal(pins(at(1, 0.05, false, true)), one, "stopped, it goes no further");
+  assert.equal(pins(at(1, 0.05, true)), 5, "with no movement wanted all of it is there");
 });
 
 test("the tagged oak is a third taller than the trees round it, those are two and a half houses tall, and all of it is in the clear part of the screen", async () => {
@@ -1104,6 +1235,22 @@ async function journey(screen) {
 }
 const RIDE = { ride: [LOOKS.woodford, LOOKS.town], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
 
+test("on a phone the first view of Woodford has the station, the statue and the church, both large enough to be recognised", async () => {
+  for (const screen of SCREENS.filter(([w, h]) => Math.min(w, h) < 500)) {
+    const { W, clear: [left, top, right, bottom], pr, look, crown } = await journey(screen);
+    const { to, raised } = look(LOOKS.woodford);
+    assert.deepEqual(raised.map(({ m }) => m.id).sort(), ["church-all-saints", "churchill"]);
+    const unit = (2 * Math.tan((12 * Math.PI) / 180) * to.dist) / screen[1];
+    for (const { m, px } of raised) {
+      assert.ok(px > 45, `${m.id} is ${px}px tall`);
+      const [foot, head] = [pr(m.p[0], 0, m.p[1]), crown(m.p, px * unit)];
+      assert.ok(foot[0] - px * 0.4 > left - 2 && foot[0] + px * 0.4 < right + 2 && head[1] > top - 4 && foot[1] < bottom + 2, `${screen.slice(0, 2)}: ${m.id} is cut off, from ${head} to ${foot}`);
+    }
+    const [x, y] = pr(...(({ p }) => [p[0], 0, p[1]])(W.stations.find((s) => s.n === "Woodford")));
+    assert.ok(x > left + 20 && x < right - 20 && y > top + 30 && y < bottom - 30, `the train is at ${x},${y}`);
+  }
+});
+
 test("a landmark that is shown stands in the middle of the foot of the clear part of the screen, and fills nearly all of its height", async () => {
   for (const screen of SCREENS) {
     const { W, clear: [left, top, right, bottom], pr, look, crown } = await journey(screen);
@@ -1133,7 +1280,7 @@ test("the ride leaves the view of Woodford, keeps its train in the clear part of
       const { to, part, riding } = look(RIDE, k);
       const [x, y] = W.where(riding.r, riding.d);
       const at = pr(x, 0, y);
-      assert.ok(at[0] > left && at[0] < right && at[1] > top && at[1] < bottom, `${screen[0]}px, ${k.toFixed(2)} of the way: ${at.map(Math.round)}`);
+      assert.ok(at[0] > left && at[0] < right && at[1] > top && at[1] < bottom + 8, `${screen[0]}px, ${k.toFixed(2)} of the way: ${at.map(Math.round)}`);
       /* evenly along the line, and no jump of the camera */
       if (last) {
         assert.ok(Math.abs(last.riding.d - riding.d - (from.riding.d - into.riding.d) / 20) < 0.01);

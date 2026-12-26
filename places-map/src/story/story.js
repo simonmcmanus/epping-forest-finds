@@ -175,7 +175,7 @@ const RUNS = 0.56;
 const WAITS = [92, 150];
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
-/* the one that a walk sets out from is drawn after the walk's line, which passes behind it */
+/* The one that a walk sets out from is drawn after the walk's line, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
 export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger }) {
@@ -538,7 +538,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const shown = m.grown > 0 || (!!m.shown && Math.abs(m.pop - 1) > 0.03);
       if (shown !== !!m.shown) m.mesh.material.depthFunc = shown ? T.AlwaysDepth : T.LessEqualDepth;
       m.shown = shown;
-      m.mesh.renderOrder = shown && seen?.over ? OVER : (m.order0 ??= m.mesh.renderOrder);
+      const over = shown && !!seen?.over;
+      if (over !== !!m.over) Object.assign(m.mesh, { renderOrder: over ? OVER : 0 }).material.transparent = over;
+      m.over = over;
       return m.grown ? lerp(goal, Math.max(goal, m.tall / (m.H * m.size)), smooth(0, 1, m.grown)) : goal;
     },
     /* on the homepage a drag or a wheel is the page's own: only a tap, and a mouse's pointing, are for the map */

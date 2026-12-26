@@ -2,9 +2,9 @@
    with its badge and its name where it sets out, and a numbered pin at each of its stops as it comes by, out of which springs the name
    of that. The trees that stand in its way make room for it (story.js) */
 import * as T from 'three';
-import { COLOURS, badgeOver, broken, footed, laid, onLand, paced, parted, passing, poured, signed, stretches } from './walk-lines.js';
+import { COLOURS, badgeOver, broken, footed, laid, onLand, paced, parted, passing, poured, signed, stretches, under } from './walk-lines.js';
 import { LOOK, picture as load } from './signs.js';
-import { smooth, xy } from '../util.js';
+import { clamp, smooth, xy } from '../util.js';
 
 /* the badges' sheet: this many across, each this large */
 const ACROSS = 11;
@@ -12,9 +12,9 @@ const BADGE = 96;
 /* how large the badge is on the screen, and a pin on a wide one and on a phone, and the beer that stands over a pub's */
 export const SIGN = 56;
 export const PIN = [32, 37];
-export const BEER = [26, 30];
+export const BEER = [24, 24];
 /* and how tall the painted landmark is that a walk sets out from */
-export const HALL = [84, 68];
+export const HALL = [84, 60];
 /* in seconds: the walk before goes, the camera is nearly there and its name comes, and the line sets out (`paced`). A stop's name comes just after
    its pin, one that has to give way goes back into it, and so long after the last of them all is told */
 const GOING = 0.25;
@@ -28,9 +28,10 @@ const TOLD = 1;
    much more and for so long */
 const NEWEST = 0.28;
 const PULSE = 0.24;
-const BEAT = 0.46;
+const BEAT = 0.36;
+const UP = 0.34;
 /* On a walk with pubs the pins are this far apart, in pixels. A pub's beer comes so long after its pin, and bounces for this long */
-const CROWD = 16;
+export const CROWD = 8;
 const POURED = 0.3;
 const SETTLES = 1;
 /* It lies close to the ground, or from the camera's slant it would be beside its street. Trees have made way this far behind its head */
@@ -51,6 +52,9 @@ const SHEET = 112;
 const DISC = 96;
 /* The names' letters, in pixels, on a wide screen and on a phone, those of the stops and that of the walk. Their pictures are drawn so many times as large */
 const LETTERS = [[17, 16.5], [21, 19]];
+/* with less than this of the screen's height for the walk they are smaller, but no smaller than this share */
+const ROOMY = 240;
+const LOW = 0.86;
 const lettering = (px) => `700 ${px}px "Roboto Slab", serif`;
 const FINE = 3;
 const EDGES = 6;
@@ -306,9 +310,10 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const { route: { runs, pins, calls, start }, plates } = now;
     const small = phone() ? 1 : 0;
     const wide = PIN[small];
+    const low = clamp((seen.room[3] - seen.room[1]) / ROOMY, LOW, 1);
     const g = document.createElement('canvas').getContext('2d');
     const room = (text, own) => {
-      const px = LETTERS[own][small];
+      const px = LETTERS[own][small] * low;
       g.font = lettering(px);
       /* the same few words are asked for again and again */
       const known = new Map();
@@ -330,19 +335,21 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const title = room(list[now.id].name, 1);
     const flat = runs.flat();
     const every = Math.max(1, Math.floor(flat.length / 60));
-    /* the beers may be on either side where they cannot be right over their pins: as leaves the names the most room */
-    const plans = (now.beers.length ? [1, -1] : [1]).map((hand) => {
-      const pours = poured(at, pins.map((p) => p.pub), wide, pint, badge ? [[...badge, SIGN]] : [], hand);
-      const rounds = pours.flatMap((o, i) => (o ? [[at[i][0] + o[0], at[i][1] + o[1], pint]] : []));
-      return { pours, ...signed({ pins: at, badge, pin: wide, sign: SIGN, way: flat.filter((_, i) => i % every === 0).map(([x, y]) => seen.on(x, y)), room: seen.room, calls: calls.map(([i]) => i), names, title, rounds, blocks }) };
-    });
-    now.plan = plans.reduce((a, b) => (b.sum < a.sum ? b : a));
+    /* the names leave the beers room, and those then go where the names have left it */
+    const pour = (boxes) => poured(at, pins.map((p) => p.pub), wide, pint, badge ? [[...badge, SIGN]] : [], boxes, 1 + NEWEST);
+    const rounds = pour().flatMap((o, i) => (o ? [[at[i][0] + o[0], at[i][1] + o[1], pint]] : []));
+    const plan = signed({ pins: at, badge, pin: wide, sign: SIGN, way: flat.filter((_, i) => i % every === 0).map(([x, y]) => seen.on(x, y)), room: seen.room, calls: calls.map(([i]) => i), names, title, rounds, blocks });
+    const pours = pour([...plan.names, plan.title].flatMap((o) => (o ? [o.box] : [])));
+    /* a name that a beer still has to stand on is only a number once that is there, as one that a newer name would lie over is */
+    const bare = (up, come) => up.filter((i) => i === come.at(-1) || !come.some((n) => pours[n] && [1, 1 + NEWEST].some((k) => under(plan.names[i].box, [at[n][0] + pours[n][0] * k, at[n][1] + pours[n][1] * k], pint / 2 - 2))));
+    const order = calls.map(([i]) => i);
+    now.plan = { ...plan, pours, after: plan.after.map((up, n) => bare(up, order.slice(0, n + 1))), whole: bare(plan.whole, [...order, -1]) };
     now.seen = seen;
     const { colour } = list[now.id];
     for (const { o } of plates) drop(o);
     const put = (spot, mark, sizes, own, what, k = 0) => {
       const it = { ...spot, lines: sizes[spot.lines - 1][2] };
-      return { spot: it, mark, what, k, order: own ? 34 : 32, draw: () => plate(it, LETTERS[own][small], colour, now.dusk, own) };
+      return { spot: it, mark, what, k, order: own ? 34 : 32, draw: () => plate(it, LETTERS[own][small] * low, colour, now.dusk, own) };
     };
     now.plates = now.plan.names.map((spot, i) => put(spot, at[i], names[i], 0, pins[i].name, plates[i]?.k));
     if (badge) now.plates.push(Object.assign(put(now.plan.title, badge, title, 1, list[now.id].name, plates[pins.length]?.k), { own: true }));
@@ -394,15 +401,18 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       }
       const goal = i === newest ? 1 : 0;
       m.beat = goal ? m.beat + dt : 0;
-      busy ||= goal && m.beat < POP + 2 * BEAT;
+      busy ||= goal && m.beat < UP + 2 * BEAT;
       m.near += Math.max(-dt / BACK, Math.min(dt / BACK, goal - m.near));
       busy ||= m.near !== goal;
       m.o.renderOrder = goal ? 61 : m.order;
-      const big = (m.big = 1 + (NEWEST + pulse(m.beat - POP)) * smooth(0, 1, m.near));
+      const near = smooth(0, 1, m.near);
+      m.big = 1 + NEWEST * near;
+      const big = m.big + pulse(m.beat - UP) * near;
       const full = (wide * SHEET) / DISC;
       const [x, y] = aside(i);
       /* it grows from its own middle */
-      show(m, spring(m.age / POP) * big, [full, full], [x / big, y / big]);
+      const grown = spring(m.age / POP) * big;
+      show(m, grown, [full, full], [x / grown, y / grown]);
     });
     name();
     for (const b of now.beers) {
@@ -415,7 +425,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       const full = (BEER[phone() ? 1 : 0] * (BADGE + 8)) / BADGE;
       const s = bounce(b.age);
       const [[x, y], [right, down]] = [aside(b.i), now.plan.pours[b.i]];
-      /* it stays on its pin as that grows, and comes up out of it */
+      /* it stays on its pin as that grows, but does not beat with it, and comes up out of it */
       const [sx, sy] = [x + right * m.big, y + down * m.big + ((1 - s) * full) / 2];
       show(b, s, [full, full], [sx / s, sy / s]);
     }

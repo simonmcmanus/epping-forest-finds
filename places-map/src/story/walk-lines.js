@@ -212,17 +212,26 @@ export function parted(at, near, over = [0, 0], clear = 0) {
   return p;
 }
 
-/* Where the beer of each pin that is a pub's goes: straight over it, or to one side of that where another pin, the badge or another beer is in the way. `on`: the middles
-   of the pins on the screen, `signs`: other round marks there, [x, y, size]. `hand`: the side that is tried
-   first, 1 for the right. How far from its pin, or null for one that is no pub */
-const POURS = [0, 0.75, -0.75, 1.4, -1.4, 2.1, -2.1];
-export function poured(on, pubs, pin, beer, signs = [], hand = 1) {
+/* Where the beer of each pin that is a pub's goes: straight over it, or to one side of that where another pin, the badge, another beer or a name is in the way. `on`: the
+   middles of the pins on the screen, `signs`: other round marks there, [x, y, size], `names`: boxes, and `large`: how much larger a
+   pin is while it is the newest. How far from its pin, or null for one that is no pub */
+const POURS = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1, 2.6, -2.6];
+export function poured(on, pubs, pin, beer, signs = [], names = [], large = 1) {
   const others = [...on.map((p) => [...p, pin]), ...signs];
-  const far = (pin + beer) / 2 - 3;
+  const far = (pin + beer) / 2 - 7;
   return on.map((p, i) => {
     if (!pubs[i]) return null;
-    const free = ([x, y]) => Math.min(...others.map((o, n) => (n === i ? Infinity : gone(o, [p[0] + x, p[1] + y]) - (o[2] + beer) / 2)));
-    const all = POURS.map((a) => [Math.sin(a) * far * hand, -Math.cos(a) * far]);
+    const free = ([dx, dy]) => {
+      const [x, y] = [p[0] + dx, p[1] + dy];
+      return Math.min(
+        ...others.map((o, n) => (n === i ? Infinity : gone(o, [x, y]) - (o[2] + beer) / 2)),
+        ...[1, large].flatMap((k) => names.map(([l, t, r, b]) => {
+          const [u, v] = [p[0] + dx * k, p[1] + dy * k];
+          return Math.hypot(u - clamp(u, l, r), v - clamp(v, t, b)) - beer / 2 + 3;
+        })),
+      );
+    };
+    const all = [far, far + 6, far - 5].flatMap((d) => POURS.map((a) => [Math.sin(a) * d, -Math.cos(a) * d]));
     const best = all.find((o) => free(o) >= 0) || all.reduce((a, b) => (free(b) > free(a) ? b : a));
     others.push([p[0] + best[0], p[1] + best[1], beer]);
     return best;
@@ -245,7 +254,7 @@ export function broken(name, lines, wide) {
 /* two boxes, [left, top, right, bottom], that are nearer to each other than this */
 export const over = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
 /* a name and a round mark that is so large */
-const under = ([l, t, r, b], [x, y], half) => Math.hypot(x - clamp(x, l, r), y - clamp(y, t, b)) < half;
+export const under = ([l, t, r, b], [x, y], half) => Math.hypot(x - clamp(x, l, r), y - clamp(y, t, b)) < half;
 /* The places a name can have by its mark, `size` across: beyond it to the right or the left, and over or under it, more to one side or the other. `sizes`: how much room its words
    take over one line, two and three. As { box: [left, top, right, bottom], lines, words: the middle of them, side } */
 const PAD = 9;
