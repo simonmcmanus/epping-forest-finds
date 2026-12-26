@@ -63,9 +63,11 @@
 
 /* ---------- the page: the forest behind, and the stops over it ---------- */
 .home main { max-width: none; margin: 0; padding: 0; }
-body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; flex-wrap: wrap; column-gap: var(--space-1); max-width: none; padding-inline: var(--story-gutter); }
+body > .site-head { position: absolute; z-index: 3; top: 0; right: 0; left: 0; flex-wrap: wrap; gap: 0 var(--space-1); max-width: none; padding-inline: var(--story-gutter); }
 /* as tall as a finger needs, which the header has the room for */
 body > .site-head a { display: inline-flex; align-items: center; min-height: 44px; }
+/* large letters on a small screen take the name to a second line, close under the first, so that the title is clear of the header */
+.brand span { line-height: 1.2; }
 .story { position: relative; overflow-x: clip; background: var(--story-sky); }
 .story-back { position: sticky; top: 0; height: var(--story-screen); overflow: hidden; }
 .story-forest { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
@@ -168,7 +170,8 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 
 /* a heading that the keyboard's focus has come to with its reader */
 .story :is(h1, h2):focus { outline: none; }
-.story :is(h1, h2):focus-visible { border-radius: var(--space-1); outline: 3px solid var(--ink); outline-offset: 3px; }
+.story :is(h1, h2):focus-visible { border-radius: var(--space-1); outline: 3px solid var(--ink); outline-offset: 2px; }
+.stop-card h2:focus-visible { width: fit-content; }
 
 /* ---------- a card ---------- */
 .stop-card h2, .join h2 { margin: 0; font-size: 1.55rem; line-height: 1.15; }
@@ -192,6 +195,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .go:hover::after { transform: translateX(2px) rotate(45deg); }
 .two { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
 .more { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-underline-offset: 4px; }
+button.more { border: 0; padding: 0; background: none; color: var(--tree-deep); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
 /* what there is, by kind, in one box with a cell for each, --n across or fewer when the text is large. Those that can be
    pressed show only that kind on the map */
@@ -357,11 +361,24 @@ html:not(.js) :is(.walk-ways, .walk-more) { display: none; }
 .story .walk-more li button:focus-visible { border-radius: var(--radius-control); outline-offset: -3px; }
 .badge-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 640px) and (max-width: 899px) and (max-aspect-ratio: 1/1) { .walk-more { --across: 9; } }
-@media (max-height: 699px) { .walk-more { display: none; } .walk-tiles .walk-badge { width: 40px; height: 40px; } }
+/* on a low screen a button (story.js) shows the row in the place of the stops, whose room it takes, so that the card stays as high */
+.swap { display: none; }
+@media (max-height: 699px) {
+  .swap { display: inline-flex; margin-block: calc(-1 * var(--space-3)); margin-left: var(--space-3); }
+  .walk-more, .has-row .walk-way:last-child > :is(ol, p) { display: none; }
+  .has-row .walk-more { display: flex; margin-top: -44px; }
+  .has-row .walk-way > ol { visibility: hidden; }
+  .has-row .stop-card .walk-way:last-child h3 { margin-bottom: 48px; }
+  .walk-tiles .walk-badge { width: 40px; height: 40px; }
+}
 /* on a phone on its side the names and the stops have the room, and the badge of the walk that is on is on the map */
 @media (max-height: 430px) { .walk-tiles .walk-badge { display: none; } }
 
+/* ---------- the filters, and the list of whose figures they show ---------- */
 .cats { margin-top: var(--space-4); }
+.whose { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); color: var(--muted); font-size: .92rem; }
+.whose select { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 0 var(--space-3); background: var(--story-field); color: var(--ink); font: 600 1rem/1.3 "Public Sans", system-ui, sans-serif; }
+.whose select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 /* ---------- the ending: the beta's waiting list, and the map that is open already ---------- */
 .story .join-stop { padding-block: 48px 40px; }
@@ -530,6 +547,13 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .open-now .cta-btn { grid-column: 1 / -1; }
 }
 
+/* on a phone held sideways the filters are closer together, so that all of their card is in view */
+@media (max-height: 430px) {
+  .whose { margin-top: var(--space-1); }
+  .cats { margin-top: var(--space-2); }
+  .cats .fact { padding-block: var(--space-1); }
+}
+
 /* ---------- stacked: each card along the foot of the screen, the forest above it ---------- */
 @media (max-width: 639px), (max-width: 899px) and (max-aspect-ratio: 1/1) {
   :root { --story-layout: stacked; --card-wide: 520px; --words-wide: 100%; }
@@ -548,7 +572,8 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-3d .story-stops > .is-tall { padding-top: 60vh; }
   .story .stop.hero-stop { align-items: flex-start; justify-content: flex-start; min-height: var(--story-screen); padding: 4.875rem var(--space-4) 0; }
   .story-3d .story .join-stop { min-height: 0; padding-block: 64px var(--space-5); }
-  .cue { left: 50%; transform: translateX(-50%); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--story-cell); box-shadow: var(--story-lift); }
+  /* with large letters it takes two lines, and leaves the button beside it its corner */
+  .cue { left: 50%; width: max-content; max-width: calc(100% - 2 * (44px + var(--space-2))); white-space: normal; transform: translateX(-50%); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); background: var(--story-cell); box-shadow: var(--story-lift); }
   .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --room: calc(var(--left-over) - var(--space-2)); top: auto; bottom: calc(var(--space-2) + var(--consent-space, 0px)); margin-bottom: var(--space-2); }
   .ending { width: 480px; }
 }
@@ -557,8 +582,8 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media (max-width: 899px) {
   .home-rest { gap: calc(4 * var(--space-5)) 0; padding-top: calc(5 * var(--space-5)); }
   .home-rest > .rest-card { grid-column: 1 / -1; }
-  .rest-index :is(ul, h3) a { min-height: 44px; }
 }
+@media (max-width: 899px), (pointer: coarse) { .rest-index :is(ul, h3) a { min-height: 44px; } }
 @media (max-width: 639px) {
   .home-rest { padding-inline: var(--space-2); }
   .home-rest > .rest-card { padding: var(--space-4); }

@@ -355,6 +355,22 @@
     button.tabIndex = -1;
     row.insertAdjacentElement(where, button);
   }
+  /* a low screen has no room for the row as well as the stops: a button there shows it in their place, and puts them back (story.css) */
+  const swap = document.createElement("button");
+  swap.type = "button";
+  swap.className = "more swap";
+  function rowIn(on) {
+    walkStep.classList.toggle("has-row", on);
+    swap.textContent = on ? "See the stops" : `See the other ${others.length}`;
+  }
+  swap.addEventListener("click", () => {
+    rowIn(!walkStep.classList.contains("has-row"));
+    /* who looks for another walk is choosing, so the turns stop */
+    if (live && !rests(walkBeat)) rest(walkBeat);
+    if (!lists[walkBeat.on]) along(badges[walkBeat.on]);
+  });
+  $(".lead", walkStep).append(" ", swap);
+  rowIn(false);
   turnTo(walkBeat, 0);
 
   /* the forest draws the walk that is on while the reader is at the walks, and none anywhere else */
@@ -565,7 +581,24 @@
   const see = $(".see", filterCard);
   const tally = new Map($$("[data-key]", filterCard).map((fact) => [fact.dataset.key, $("strong", fact).textContent]));
   const everything = total.textContent;
+  /* Whose figures they are: a list of the towns, for a keyboard, a finger and a screen reader, as a mouse points at one on the map */
+  const whose = document.createElement("label");
+  const chosen = document.createElement("select");
+  whose.className = "whose";
+  whose.append("Figures for", chosen);
+  chosen.addEventListener("change", () => {
+    over = chosen.value || null;
+    api?.point(over);
+    words();
+    say(`${total.textContent} ${totalWords.textContent}`);
+  });
   function words() {
+    if (live && towns && !whose.isConnected) {
+      const named = Object.entries(towns).map(([slug, { name }]) => new Option(name, slug)).sort((a, b) => a.text.localeCompare(b.text));
+      chosen.replaceChildren(new Option("The whole forest", ""), ...named);
+      $(".lead", filterCard).after(whose);
+    }
+    chosen.value = over || "";
     const town = towns?.[over];
     if (over && !towns) wantTowns();
     const group = lit && tally.has(lit) ? lit : null;
@@ -1129,6 +1162,7 @@
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");
     over = lit = sub = null;
+    whose.remove();
     words();
   }
   const script = (src) => new Promise((resolve, reject) => {

@@ -56,7 +56,6 @@ main, .site-head, .site-foot { max-width: 1040px; margin: 0 auto; padding-right:
 .site-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 22px; padding-bottom: 22px; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 700; text-decoration: none; }
 .brand-mark { width: 44px; height: 44px; }
-.brand span, .head-link { white-space: nowrap; }
 .brand span { font-size: 1.08rem; }
 .head-link { font-size: .92rem; font-weight: 700; text-decoration: none; }
 .head-link:hover { text-decoration: underline; }

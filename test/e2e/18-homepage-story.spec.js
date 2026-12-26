@@ -425,6 +425,35 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "filters").locator(".lead")).toHaveText(/^[\d,]+ places and features in Loughton$/);
   });
 
+  test("on the filters stop the figures of each town come from a list too, by keyboard or finger, and the list knows what a mouse points at", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "filters");
+    const filters = stop(page, "filters");
+    const list = filters.getByRole("combobox", { name: "Figures for" });
+    const lead = filters.locator(".lead");
+    const whole = await lead.textContent();
+    await expect(list.getByRole("option")).toHaveCount(13);
+    expect((await list.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await list.selectOption("Loughton");
+    await expect(lead).toHaveText(/^[\d,]+ places and features in Loughton$/);
+    await expect(page.locator("#storyStatus")).toHaveText(/^[\d,]+ places and features in Loughton$/);
+    expect(await page.evaluate(() => window.__forest.pointed)).toBe("loughton");
+    const food = filters.getByRole("button", { name: /Food/ });
+    await food.click();
+    await expect(lead).toHaveText(`${await food.locator("strong").textContent()} places to eat, drink and shop in Loughton`);
+    await food.click();
+    await page.evaluate(() => window.__forest.host.onPoint("epping"));
+    await expect(list).toHaveValue("epping");
+    await list.selectOption("The whole forest");
+    await expect(lead).toHaveText(whole);
+    /* a town is let go as the reader goes on */
+    await list.selectOption("Epping");
+    await scrollToBeat(page, "walks");
+    await scrollToBeat(page, "filters");
+    await expect(list).toHaveValue("");
+    await expect(lead).toHaveText(whole);
+  });
+
   test("the camera goes nearer to Loughton than shows all of it, and at Woodford has the station, Churchill's statue and All Saints' Church in view", async ({ page }) => {
     await withForest(page);
     await scrollToStop(page, "woodford");
@@ -829,7 +858,7 @@ test.describe("the homepage story", () => {
     await expect.poll(() => drawnWalk(page)).toBe(nothing - 1);
   });
 
-  test("looking along the row of the other walks stops the turns, and on a low screen the row is left out", async ({ page }) => {
+  test("looking along the row of the other walks stops the turns, and leaves the walk that was on", async ({ page }) => {
     await page.setViewportSize(TALL);
     await withMotion(page);
     await scrollToStop(page, "walks");
@@ -840,9 +869,46 @@ test.describe("the homepage story", () => {
     await expect.poll(along).toBeGreaterThan(0);
     await page.clock.runFor(30000);
     await expect(walkTile(page, 0)).toHaveAttribute("aria-pressed", "true");
-    await page.setViewportSize({ width: 360, height: 640 });
-    await expect(stop(page, "walks").getByRole("toolbar")).toHaveCount(0);
   });
+
+  for (const how of ["with the forest", "without it"]) {
+    test(`on a low screen a button shows the other walks in the place of the stops, and puts the stops back, ${how}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 664 });
+      if (how === "without it") {
+        await page.goto("/");
+        await stop(page, "walks").scrollIntoViewIfNeeded();
+      } else {
+        await withMotion(page);
+        await scrollToBeat(page, "walks");
+      }
+      const walks = card(page, "walks");
+      const row = walks.getByRole("toolbar", { name: `The other ${WALKS.length - 3} walks` });
+      const other = walks.getByRole("button", { name: `See the other ${WALKS.length - 3}` });
+      const high = () => walks.evaluate((el) => el.offsetHeight);
+      await expect(walkStops(page).first()).toBeVisible();
+      await expect(row).toHaveCount(0);
+      expect((await other.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      const before = await high();
+      await other.click();
+      await expect(walkStops(page).first()).toBeHidden();
+      await walkBadge(page, 4).click();
+      await expect(walks.getByRole("heading", { level: 3, name: WALKS[4].name })).toBeVisible();
+      expect(await high(), "the card stays as high").toBe(before);
+      expect(apart(await box(walks.getByRole("heading", { level: 3, name: WALKS[4].name })), await box(row)), "the row is clear of the name").toBe(true);
+      if (how === "with the forest") {
+        await expect.poll(() => drawnWalk(page)).toBe(4);
+        await page.clock.runFor(30000);
+        await expect(walkBadge(page, 4), "the turns have stopped").toHaveAttribute("aria-pressed", "true");
+      }
+      await walks.getByRole("button", { name: "See the stops" }).click();
+      await expect(walkStops(page)).toHaveText(stopsOf(WALKS[4]));
+      await expect(walkStops(page).last()).toBeVisible();
+      await expect(row).toHaveCount(0);
+      await page.setViewportSize(TALL);
+      await expect(row, "a taller screen has room for both").toBeVisible();
+      await expect(walks.getByRole("button", { name: /^See the/ })).toHaveCount(0);
+    });
+  }
 
   test("a reader who is at the walks before the forest has them is taken to the walk as soon as it does", async ({ page }) => {
     await page.addInitScript(() => {
@@ -1291,14 +1357,31 @@ test.describe("the homepage story", () => {
     });
   }
 
-  /* what the app's own map begins with (`whole`, places-map/src/map.js), in what its panel leaves clear (js/places-map.js) */
-  for (const [width, height, townFoot] of [[390, 664, 428], [390, 844, 518], [1404, 749, 0]]) {
-    test(`on the way into a town, or to all of them, the camera ends on the view that the app begins with, at ${width} by ${height}`, async ({ page }) => {
+  /* what the app's panel leaves clear of its map at `address`, as the app itself measures it (js/places-map.js). Its engine never comes, so nothing is drawn */
+  async function clearInApp(page, address) {
+    const engine = "**/js/places-map-3d.js**";
+    await page.route(engine, () => {});
+    await page.goto(address, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+    const clear = await page.evaluate(() => {
+      placesMap3d.size = "";
+      placesMapMeasure();
+      return Object.fromEntries(Object.entries(placesMap3d.insets).map(([side, px]) => [side, Math.round(px)]));
+    });
+    await page.unroute(engine);
+    return clear;
+  }
+  /* what the app's own map begins with (`whole`, places-map/src/map.js) */
+  for (const [width, height] of [[390, 664], [390, 844], [1404, 749]]) {
+    test(`on the way into a town, or to all of them, the camera ends on the view that the app begins with, in what the app's own panel leaves clear, at ${width} by ${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await page.addInitScript(() => { window.__placesMap3dForce = true; });
+      const ends = [];
+      for (const [address, app] of [["/places/woodford/", "woodford"], ["/places/", ""]]) ends.push([address, [{ app }, await clearInApp(page, address)]]);
+      expect(Math.max(ends[0][1][1].right, ends[0][1][1].bottom), "the app has a panel there").toBeGreaterThan(100);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await emptyApp(page);
-      const clear = (bottom) => ({ left: 0, top: 0, right: width < 768 ? 0 : 404, bottom: width < 768 ? bottom : 0 });
-      for (const [address, end] of [["/places/woodford/", [{ app: "woodford" }, clear(townFoot)]], ["/places/", [{ app: "" }, clear(172)]]]) {
+      for (const [address, end] of ends) {
         await withForest(page);
         await scrollToStop(page, "woodford");
         /* kept as the page goes, for the page that comes */
@@ -1716,7 +1799,7 @@ test.describe("the homepage story", () => {
     test(`on a phone held sideways at ${width}x${height}, the words and each card stand beside the forest`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withForest(page);
-      for (const name of ["start", "nature", "food", "train", "tag", "walks"]) {
+      for (const name of ["start", "nature", "food", "train", "tag", "walks", "filters"]) {
         await scrollToStop(page, name);
         const words = await box(card(page, name));
         expect(words.top, `${name}, from the top`).toBeGreaterThanOrEqual(0);
@@ -1795,6 +1878,74 @@ test.describe("the homepage story", () => {
       const { left, right } = await box(card(page, name));
       expect(left >= 0 && right <= 390, name).toBe(true);
     }
+  });
+
+  test("with letters twice as large the header stays on a screen 320 wide, clear of the title, and the cue leaves the button beside it its corner", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    expect(apart(await box(page.locator(".cue")), await box(stopTurns(page)))).toBe(true);
+    for (const link of await page.locator(".site-head a").all()) {
+      const { left, right, bottom } = await box(link);
+      expect(left >= 0 && right <= 320, await link.innerText()).toBe(true);
+      expect(bottom).toBeLessThanOrEqual((await box(page.locator(".hero-intro h1"))).top + 1);
+    }
+  });
+
+  test("on a wide screen that is touched, every link of the list of places is as tall as a finger needs", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    try {
+      await page.goto("/");
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+      const low = await page.locator(".rest-index a").evaluateAll((all) => all.filter((a) => a.getClientRects().length && Math.round(a.getBoundingClientRect().height) < 44).map((a) => a.textContent.trim()));
+      expect(low).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  // The button that stops the movement, where it is new or changes the card: beside the cue in the opening, and at Woodford once it has been pressed.
+  // The forest is a plain sky here.
+  const picturesIn = (page, name) => expect.poll(() => stop(page, name).locator("img").evaluateAll((all) => all.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+  test("snapshot: homepage story, the opening with the forest up and the button that stops its movement", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    await expect(stopTurns(page)).toBeVisible();
+    await expect(page).toHaveScreenshot("homepage-story-start-forest.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, Woodford's card with both landmarks once the movement has been stopped", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await withForest(page);
+    await scrollToBeat(page, "nature");
+    await stopTurns(page).click();
+    await page.mouse.move(1, 1);
+    await scrollToBeat(page, "woodford");
+    await expect(facts(page).first()).toBeInViewport({ ratio: 1 });
+    await picturesIn(page, "woodford");
+    await expect(page).toHaveScreenshot("homepage-story-woodford-stopped.png", { caret: "hide" });
+  });
+  // On a low screen the row of the other walks has the place of the stops.
+  test("snapshot: homepage story, the walks card on a low screen with the row of the other walks", async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize().width, height: 664 });
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await stop(page, "walks").getByRole("button", { name: /^See the other/ }).click();
+    await walkBadge(page, 4).click();
+    await page.mouse.move(1, 1);
+    await expect(walkBadge(page, 4)).toHaveAttribute("aria-pressed", "true");
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveScreenshot("homepage-story-walks-low.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, the filters card with the figures of one town", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "filters");
+    await stop(page, "filters").getByRole("combobox").selectOption("Loughton");
+    await page.mouse.move(1, 1);
+    await picturesIn(page, "filters");
+    await expect(page).toHaveScreenshot("homepage-story-filters-town.png", { caret: "hide" });
   });
 
   // The stops as a device without 3D shows them.
