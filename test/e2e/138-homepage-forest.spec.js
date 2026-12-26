@@ -196,6 +196,22 @@ test.describe("the homepage's 3D forest", () => {
     }
   });
 
+  test("the way to the cows begins where You stands, and nothing of it is left once the reader has gone on", async ({ page }) => {
+    test.setTimeout(90_000);
+    await forest(page);
+    const hunt = { ...HERD, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
+    const way = () => page.evaluate(() => /** @type {any} */ (window).api.way());
+    expect(await way()).toBe(null);
+    await go(page, hunt);
+    await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
+    // With no collars it is the pasture that is found.
+    expect(await way()).toEqual({ from: "Loughton station", metres: expect.any(Number), own: true, seen: false });
+    await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
+    await go(page, { yaw: 0.25, pitch: 0.62 });
+    await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   for (const [from, look] of /** @type {const} */ ([
     ["the veteran trees", { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] }],
     ["the cows", HERD],

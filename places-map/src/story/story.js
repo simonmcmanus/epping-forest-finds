@@ -84,7 +84,7 @@ export const storyApi = (tale, touched) => ({
     touched();
     return secs;
   },
-  /* the ways to the pastures, [{ from, line: [[lon, lat]] }], and the one to the herd that is to be seen: { from, metres, own }, or null */
+  /* the ways to the pastures, [{ from, line: [[lon, lat]] }], and the one to the herd that is to be seen: { from, metres, own, seen } (hunt.js), or null */
   ways(list) {
     tale.ways(list);
     touched();
@@ -630,7 +630,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     way() {
       const herd = ways && view.herd();
       const found = herd && hunt(herd);
-      return found && { from: found.from, metres: found.metres, own: found.own };
+      return found && { from: found.from, metres: found.metres, own: found.own, seen: found.seen };
     },
     /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
     tag() {

@@ -213,7 +213,7 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
 
 /* What the line of the way to the cows has in place of the steps: the app's own dashes (drawSelectedRoute, js/renderer.js), 10 pixels long and 8 apart with round ends, half as
    wide as the line and as its edge are there, by day and at night */
-const DASHES = { long: 10, apart: 18, ink: [2.5, 1.5], edge: [4.5, 3] };
+export const DASHES = { long: 10, apart: 18, ink: [2.5, 1.5], edge: [4.5, 3] };
 
 /* `settled(id)`: where that walk will be on the screen (story.js). `reached(id, n, been)` is told which stop the line of walk `id` has come to, by its place
    among the walk's stops, and all those where it has `been`. `n` is null as it sets out and once all of it is told */

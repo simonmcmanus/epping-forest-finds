@@ -1010,6 +1010,119 @@ test("the camera sees a herd with its land behind it, not the cut edge of the fo
   }
 });
 
+// The way to the herd that the page goes to, over the real land: what the camera has in view at `k` of the way through the stop.
+const COW_WAYS = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/cow-routes.json"), "utf8"));
+async function hunting(screen, seen, calm = false) {
+  const [W, { stops }, { wayTo }, { laid }] = await Promise.all([forest(), ...["stops", "hunt", "walk-lines"].map((name) => engine(`story/${name}.js`))]);
+  const [w, h, insets] = screen;
+  const { aim, pr, fit, clear } = lens(screen);
+  const placed = await herdsAt(seen);
+  const land = Object.assign(Object.create(W), { herds: placed });
+  const ways = new Map(placed.map((herd) => [herd, wayTo(COW_WAYS, herd)]));
+  const routes = new Map([...ways].map(([herd, way]) => [herd, way && laid(W, way)]));
+  const view = stops({
+    W: land, size: () => ({ w, h }), phone: () => w < 800, cam: { fov: 24 }, tilt: () => 0.9, fit, within: (_, work) => work(), insets: () => insets, walk: () => null, arrived: () => 1, calm: () => calm, everything: () => [],
+    hunt: (herd) => routes.get(herd) && { id: "cows", route: routes.get(herd), ...ways.get(herd) },
+  });
+  const look = { ...LOOKS.cows, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] } };
+  const at = (k) => {
+    const to = {};
+    const found = view.aim(to, [[look, k, insets], [look, k, insets], 0]);
+    aim(to);
+    return { to, ...found };
+  };
+  const herd = view.herd();
+  return { W, herd, way: ways.get(herd), route: routes.get(herd), ways, at, pr, clear };
+}
+const inside = ([x, y], [l, t, r, b], by = 0) => x > l - by && x < r + by && y > t - by && y < b + by;
+
+test("there is a way on the land to every herd that the homepage's forest shows, to where its cows stand", async () => {
+  for (const [name, seen] of [["no collars", []], ["loughton", collars("loughton", 3)], ["north", collars("north", 9)]]) {
+    const { ways, W } = await hunting(SCREENS[2], seen);
+    const { onLand } = await engine("story/walk-lines.js");
+    const { xy } = await engine("util.js");
+    assert.ok(ways.size, name);
+    for (const [herd, way] of ways) {
+      assert.ok(way, `${name}: no way to the herd at ${herd.q}`);
+      const line = way.line.map((p) => xy(...p));
+      assert.ok(line.every((p) => onLand(W, p)), `${name}: the way leaves the land`);
+      assert.ok(Math.min(...herd.spots.map(({ at }) => Math.hypot(at[0] - line.at(-1)[0], at[1] - line.at(-1)[1]))) < 0.01, `${name}: it does not end at a cow`);
+      assert.ok(Math.hypot(line.at(-1)[0] - line.at(-2)[0], line.at(-1)[1] - line.at(-2)[1]) * 111.2 < 250, `${name}: too far over the grass`);
+      assert.ok(way.metres > 1000 && way.metres < 3000, `${name}: ${way.metres} m`);
+    }
+  }
+});
+
+test("the herd that can be walked to where its collars are comes before a larger one whose pasture is off this land", async () => {
+  const { herd, way } = await hunting(SCREENS[2], [...collars("north", 12), ...collars("loughton", 3).map((c) => ({ ...c, serial: c.serial + 50 }))]);
+  assert.equal(herd.town.slug, "loughton");
+  assert.deepEqual([way.from, way.own, way.seen], ["Loughton station", true, true]);
+  assert.equal((await hunting(SCREENS[2], [])).way.seen, false, "a pasture has cows as scenery with no collar");
+  assert.equal((await hunting(SCREENS[2], collars("north", 9))).way.own, false, "a field that only stands for theirs is no place to walk to");
+});
+
+test("on the way to the cows both ends are in view first, the line then keeps to the middle of the picture, and the camera rests at the herd", async () => {
+  for (const screen of SCREENS) {
+    const { herd, route, at, pr, clear } = await hunting(screen, collars("loughton", 3));
+    const name = `${screen[0]}x${screen[1]}`;
+    const run = route.runs.flat();
+    const far = at(0.2);
+    for (const p of [run[0], ...herd.spots.map((s) => s.at)]) assert.ok(inside(pr(p[0], 0, p[1]), clear), `${name}: an end is out of view`);
+    assert.equal(far.trail.head, 0);
+    let was = 0;
+    for (let k = 0.3; k <= 1.0001; k += 0.02) {
+      const { trail: { head } } = at(k);
+      assert.ok(head >= was, `${name}: the line goes back at ${k}`);
+      was = head;
+      const [x, y] = run.find((p) => p[2] >= head) || run.at(-1);
+      assert.ok(inside(pr(x, 0, y), clear), `${name}: the head of the line is out of view at ${k.toFixed(2)}`);
+    }
+    const end = at(1);
+    assert.ok(Math.abs(end.trail.head - route.long) < 1e-6);
+    assert.ok(end.to.dist < far.to.dist * 0.7 && end.part.herd === 1, `${name}: it comes near`);
+    for (const { at: [x, y] } of herd.spots) assert.ok(inside(pr(x, 0, y), clear), `${name}: a cow is out of view at the end`);
+  }
+});
+
+test("a reader who wants no movement has all of the way to the cows in view, with both of its ends", async () => {
+  for (const screen of SCREENS) {
+    const { herd, route, at, pr, clear } = await hunting(screen, collars("loughton", 3), true);
+    const [first, last] = [at(1), at(0)];
+    assert.deepEqual(first.to, last.to);
+    assert.equal(first.trail.head, route.long);
+    for (const p of [...route.runs.flat(), ...herd.spots.map((s) => s.at)]) assert.ok(inside(pr(p[0], 0, p[1]), clear), `${screen[0]}x${screen[1]}: ${p}`);
+  }
+});
+
+test("the way to the cows has the colours and the dashes of the app's own route", async () => {
+  const { ROUTE } = await engine("story/hunt.js");
+  const app = fs.readFileSync(path.join(ROOT, "js/renderer.js"), "utf8");
+  const looks = [...app.matchAll(/routeLine: "rgba?\((\d+), (\d+), (\d+)[^"]*", routeWidth: (\d+), routeHaloExtra: (\d+)/g)].map((m) => m.slice(1).map(Number));
+  assert.deepEqual(looks.map(([r, g, b]) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`), ROUTE);
+  const { DASHES } = await engine("story/walks.js");
+  assert.deepEqual(looks.map(([, , , wide]) => wide / 2), DASHES.ink);
+  assert.deepEqual(looks.map(([, , , wide, more]) => (wide + more) / 2), DASHES.edge);
+  const [, on, off] = /const dash = \[(\d+) \* dpr, (\d+) \* dpr\]/.exec(app).map(Number);
+  assert.deepEqual([DASHES.long, DASHES.apart], [on, on + off]);
+});
+
+test("collars that are in none of the pastures on this land leave the forest its own cows, and You stands where the way begins", async () => {
+  const { hosted } = await engine("story/story.js");
+  globalThis.document = { createElement: paper };
+  try {
+    let seen = [{ lon: -0.14, lat: 51.652, serial: 1 }];
+    const host = hosted({ cows: () => seen, you: () => null });
+    assert.deepEqual(host.cows(), []);
+    seen = [...seen, ...collars("loughton", 1)];
+    assert.deepEqual(host.cows(), seen);
+    assert.equal(host.you(), null);
+    host.stand({ lon: 0.05, lat: 51.64 });
+    assert.deepEqual(host.you(), { lon: 0.05, lat: 51.64 });
+  } finally {
+    delete globalThis.document;
+  }
+});
+
 // A canvas that only remembers where it has been painted, a cell to a pixel, which is all that the search for the names' places asks of one.
 function paper() {
   let [scale, path, cells] = [1, [], null];

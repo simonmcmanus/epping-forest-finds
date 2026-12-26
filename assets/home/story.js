@@ -83,7 +83,7 @@
     trees: { ms: 9000, even: true, look: { trail: walkAt("pollard-trees-trail"), yaw: [0.2, -0.3], pitch: 0.55, dist: [32, 26] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     tag: { ms: 4200, more: 6500, rest: 3000, look: { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, streets: ["high-beach", "loughton"] },
     /* the herd is searched for, the way to it is drawn, and the camera goes along that (`hunt`) */
-    cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: 22 }, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
+    cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.85, share: [0.8, 0.72], dist: [27, 22] }, yaw: -0.25, pitch: 0.5, dist: 30 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
     filters: { free: true, more: 10000 },
     news: { look: { yaw: 0.25, pitch: 0.62 } },
@@ -818,15 +818,16 @@
   function hunt(u) {
     const word = "cows".slice(0, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
     const known = u >= HUNT.known;
-    /* a herd that is shown on another field than its own is as far as the map says only on the map */
+    /* a herd that is shown on another field than its own is as far as the map says only on the map, and with no answer of the collars it is their pasture that is found */
     const way = known ? api?.way?.() : null;
-    const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : "Last reported near here";
-    const key = [word, known && far, u >= HUNT.found].join();
+    const far = way?.own ? `${onFoot(way.metres)} from ${way.from}` : cows.length ? "Last reported near here" : "Grazing in the forest";
+    const name = way?.own && !way.seen ? "The longhorns’ pasture" : "English longhorns";
+    const key = [word, known && far + name, u >= HUNT.found].join();
     if (huntedAt === key) return;
     huntedAt = key;
     $(".typed", cowCard).textContent = word || "Search the forest";
     $(".ask", cowCard).classList.toggle("some", !!word);
-    if (known) $(".far", cowCard).textContent = far;
+    if (known) [$(".find strong", cowCard).textContent, $(".far", cowCard).textContent] = [name, far];
     cowCard.classList.add("is-driven");
     for (const [name, on] of [["asked", !!word], ["known", known], ["found", u >= HUNT.found]]) cowCard.classList.toggle(name, on);
   }

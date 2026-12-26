@@ -226,7 +226,7 @@ the story, and the map does the rest by itself.
 | Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below), and Loughton one line with the walk that sets out there (badge, name, length) | `/places/` and `/places/<town>/` |
 | Veteran trees | The register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older | `/nearby/trees/` |
 | Tag 6664 | A look-up of one tagged tree: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
-| Longhorns | “Track the longhorns live”, the collared-longhorn photograph (§7) and the §3.4 wording | `/nearby/cows/` |
+| Longhorns | “Want to find the cows?”, the collared-longhorn photograph (§7), with the 3D a search for them (below), and the §3.4 wording. A visually hidden sentence says what the search does | `/nearby/cows/` |
 | Walks (Beta) | The name and length of the walk that is on, or “Go for a walk” until one is; how many walks, three of them on tiles (badge, name, length), the stops of the one that is on with a line about the one it has come to, and a badge for each of the others | `#signup` (join the beta) |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
@@ -335,7 +335,7 @@ not by scrolling, and it plays again when the reader comes back:
 | Loughton | The train takes the reader there from Woodford in about 5 seconds. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and the card's line about it lights up |
 | Veteran trees | The camera goes along the walk “Veteran pollard trees” for 9 seconds, low and evenly, on its way to the tagged tree. On a phone it sets out slowly, with the walk's name and that of its first stop whole between the buttons and the card, and they fade out before they come to the buttons or an edge. A reader who has stopped the movement sees it where it sets out. Until the forest has the walks it goes over the woods between High Beach and Loughton Camp |
 | Tag 6664 | The number is typed in, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is emptied for the next time once it is off the screen |
-| Longhorns | The camera goes slowly round the herd for 8 seconds |
+| Longhorns | “cows” is typed into a search, the result comes up, the way there is drawn and followed, and the herd is found, in 14 seconds (below) |
 | Walks | The three walks on the tiles, one after another, each until the map has told it and 2.5 seconds more. The line waits at each stop that the card shows a line about until 3.6 seconds after it came there, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
 
 **The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
@@ -375,6 +375,27 @@ round has one pin and one name for the stop that it begins and ends at. With
 reduced motion, or once the movement is stopped, all of it is there at once, on the
 map and in the list, and it does not draw itself again when the movement is started.
 The signs are not announced: the list has the same names.
+
+**Finding the cows.** The stop begins with “You” at Loughton station and the herd in one
+view. “cows” is typed into a search box that looks as the tag's does, and the
+result says how far the herd is and how long that takes on foot, in the app's own
+words (`formatDistance` and `walkTimeStr`). The way there is then drawn in the
+dashes and colours of the app's own route, the camera follows its head, and it
+comes to rest at the cows, whose result is marked “Found”. Coming back begins it
+anew. With reduced motion the whole way is there at once, with both of its ends in view.
+
+The ways are made by the app's own routing (`js/routing.js` over the local paths and
+roads) when the page's data is made, and are in `assets/home/story/cow-routes.json`,
+one for each pasture that the 3D land has. The last piece, from the path over the
+grass to the nearest cow, is added where the herd stands, and counts in the
+distance (`places-map/src/story/hunt.js`). The camera goes to the herd with the
+most collars, but one on its own pasture comes before one whose pasture is off this
+land, which is shown on another field: that has no distance, only “Last reported
+near here”. With no answer from the collars it is “The longhorns’ pasture” that is
+found. With no collar in any pasture on this land the forest has cows of its own.
+
+On small and low screens the photograph gives way to the search as that begins, and
+the card stays as high. The search is `aria-hidden`, and is not there without the 3D or on paper.
 
 **The journey from Woodford to Loughton.** The view of Woodford has the station
 with the waiting train, the statue and the church in it. After 2.5 seconds the

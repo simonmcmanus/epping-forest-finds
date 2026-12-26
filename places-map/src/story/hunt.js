@@ -23,7 +23,8 @@ const SEEN = 0.5;
 const gone = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 /* `ways`: [{ from, line: [[lon, lat]] }]. The one that ends nearest to herd `h`, as far as it comes to its nearest cow and then straight over the
-   grass to that, or null with none near it. `own`: the herd stands where its collars are, and not on another field that stands for theirs */
+   grass to that, or null with none near it. `own`: the herd stands on its own pasture, and not on another field that
+   stands for that, and `seen`: its collars have been reported there */
 export function wayTo(ways, h) {
   const all = ways.map(({ from, line }) => ({ from, line: line.map((p) => xy(...p)) }));
   const near = all.reduce((a, b) => (a && gone(a.line.at(-1), h.q) <= gone(b.line.at(-1), h.q) ? a : b), null);
@@ -40,7 +41,7 @@ export function wayTo(ways, h) {
   }
   const way = [...line.slice(0, best.i), best.at, cow];
   const long = way.slice(1).reduce((sum, p, i) => sum + gone(way[i], p), 0);
-  return { from, own: !h.field.at, metres: long / METRE, line: way.map((p) => lonLat(...p)) };
+  return { from, own: !h.field.at, seen: h.serials.length > 0, metres: long / METRE, line: way.map((p) => lonLat(...p)) };
 }
 
 /* The camera's way along that, `run` as it is drawn (walk-lines.js): `at(k)` is the place on the land in the middle of the picture, and `head(k)` how

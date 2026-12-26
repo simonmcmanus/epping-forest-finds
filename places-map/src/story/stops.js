@@ -9,7 +9,7 @@
    { path: [[lon, lat]], yaw: [from, to], dist: [phone, wider] }  on a way over the land, at one pace
    { tagged: true, tall }  the tagged tree, come nearer to until it takes that share of the clear height
    { herd: true }  the herd with the most collars
-   { herd: true, hunt: { pitch, share, dist } }  the same, once it has been found (hunt.js): all of the way to it, fitted, then along that and to rest at the herd, from `dist`
+   { herd: true, hunt: { pitch, share, dist: [phone, wider] } }  the same, once it has been found (hunt.js): all of the way to it, fitted, then along that and to rest at the herd, from `dist`
    { walk: i }  that walk on the land, with its badge and pins, fitted, but no nearer than shows what is round it
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
@@ -104,6 +104,8 @@ const MOST = 0.36;
 const SMALL = 500;
 /* what the station takes there with its train, in pixels */
 const STATION = [44, 96];
+/* so far in from there, in pixels, and what is there is so much larger than in the middle of the picture */
+const [FOOT, NEARER] = [28, 1.12];
 /* until a walk is there the camera goes over the same woods by itself, and for a reader who wants no movement it stands where the walk has set out */
 const WOODS = { path: [[0.04, 51.6515], [0.0535, 51.6625]], yaw: [-0.36, -0.6], pitch: 0.46, dist: [33, 27] };
 const STANDS = [0.3, 0];
@@ -335,8 +337,15 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const trail = { id, head: calm() ? route.long : tour.head(k) };
     if (calm()) return { ...far, trail };
     const [x, z] = tour.at(k);
+    /* where little is clear, the one of them that is lowest in the picture is still a little way in from the foot of that */
+    const { top = 0, bottom = 0 } = insets || {};
+    const dist = o.hunt.dist[phone() ? 0 : 1];
+    const [s, c] = [Math.sin(there.yaw), Math.cos(there.yaw)];
+    const lowest = Math.max(...[...h.spots.map((v) => v.at), route.runs.at(-1).at(-1)].map(([u, v]) => (u - there.x) * s + (v - there.z) * c));
+    const low = Math.max(0, lowest - (((high - top - bottom) / 2 - FOOT) * dist * pixel()) / Math.sin(there.pitch) / NEARER);
+    const rest = { ...there, dist, x: there.x + s * low, z: there.z + c * low };
     const along = between(far, { ...there, x, z, near: far.near }, tour.nears(k));
-    return { ...between(along, { ...there, dist: o.hunt.dist }, tour.comes(k)), trail };
+    return { ...between(along, rest, tour.comes(k)), trail };
   }
 
   /* In the app a town stands raised by itself, and here it lies in the forest: the eye is that much lower, so that the town is in the same place on the screen */

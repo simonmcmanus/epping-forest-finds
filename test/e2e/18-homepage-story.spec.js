@@ -22,7 +22,7 @@ const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { nam
 // A forest that records what it is asked (`lit`: which kinds, and how many places their signs count), and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, looks: 0, lit: [], names: [], pointed: null, walked: 0, strolled: [], reads: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
+  const log = (window.__forest = { host, looks: 0, lit: [], names: [], pointed: null, walked: 0, ways: null, way: null, strolled: [], reads: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async (how) => { Object.assign(log, { how, first: log.look }); host.stage.append(document.createElement("canvas")); return true; },
@@ -36,6 +36,7 @@ window.HomeForest3d = { create: async (host) => {
     light: (key, points) => log.lit.push([key, points.reduce((all, [, , n]) => all + n, 0)]),
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i, how) => { log.strolled.push(i); log.reads.push(!!how?.reads); return log.secs; },
+    ways: (list) => { log.ways = list; }, way: () => log.way,
     tag: () => null, streets: (slugs) => log.streets.push(...slugs), point: (slug) => { log.pointed = slug; },
     resize: () => log.resized++,
     destroy: () => { log.destroyed = true; },
@@ -135,7 +136,7 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".stop h2, .stop h1")).toHaveText([
         "Your guide to Epping Forest.No Signal Necessary.", "Looking for a bit of nature?", "Looking for something to eat?",
         "Looking for a bit of history?", "20 minutes from London", "Woodford", "Loughton", "Meet the veteran trees", "Find a tree by its tag",
-        "Track the longhorns live", /^Go for a walk\s+Beta$/, "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
+        "Want to find the cows?", /^Go for a walk\s+Beta$/, "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
       ]);
       await expect(stop(page, "nature").getByRole("link", { name: /veteran trees/ })).toHaveAttribute("href", "/nearby/trees/");
       await expect(stop(page, "filters").getByRole("link", { name: /Food/ })).toHaveAttribute("href", "/nearby/food/");
@@ -1728,7 +1729,7 @@ test.describe("the homepage story", () => {
       await journeyAt(page, "cows");
       const at = () => page.evaluate(() => scrollY);
       const was = await at();
-      for (let i = 0; i < 150 && await at() === was; i++) await page.clock.runFor(100);
+      for (let i = 0; i < 250 && await at() === was; i++) await page.clock.runFor(100);
       await page.clock.runFor(into);
       expect(await at()).toBeGreaterThan(was);
       await stopTurns(page).click();
@@ -1841,6 +1842,107 @@ test.describe("the homepage story", () => {
     await expect(page.locator("#storyStatus")).toHaveText("What are you here for?");
     await previousStop(page).click();
     await expect(page.locator("#storyStatus")).toHaveText("Go for a walk Beta");
+  });
+
+  /* the herd that the forest has a way to, as it gives it */
+  const wayIs = (page, metres, { own = true, seen = true } = {}) => page.evaluate(([metres, own, seen]) => { window.__forest.way = { from: "Loughton station", metres, own, seen }; }, [metres, own, seen]);
+  const cowCard = (page) => stop(page, "cows").locator(".stop-card");
+  const shownIn = (page, words) => cowCard(page).locator(words).evaluate((el) => Number(getComputedStyle(el).opacity));
+  test("the cows are searched for, the way to them comes up, the camera goes along it and they are found, and anew for who comes back", async ({ page }) => {
+    await withMotion(page);
+    await expect.poll(() => page.evaluate(() => window.__forest.ways?.map(({ from }) => from))).toContain("Loughton station");
+    await wayIs(page, 1912);
+    for (const time of ["first", "second"]) {
+      await scrollToBeat(page, "cows", time === "first" ? 0 : 100);
+      if (time === "first") await pause(page);
+      await page.clock.runFor(1300);
+      const [typed, far] = [cowCard(page).locator(".typed"), cowCard(page).locator(".far")];
+      await expect(typed, time).toHaveText("Search the forest");
+      expect(await shownIn(page, ".find b")).toBe(0);
+      expect(await page.evaluate(() => window.__forest.look.mix.slice(0, 2).some(([look]) => look.hunt))).toBe(true);
+      await page.clock.runFor(2500);
+      await expect(typed).toHaveText("cows");
+      await page.clock.runFor(1500);
+      await expect(far).toHaveText("1.9km · 23 min from Loughton station");
+      await expect.poll(() => shownIn(page, ".far")).toBe(1);
+      expect(await shownIn(page, ".find b"), "not found yet").toBe(0);
+      await page.clock.runFor(9500);
+      await expect.poll(() => shownIn(page, ".find b")).toBe(1);
+      expect(await stageOn(page), "there is time to see them").toBe("cows");
+      if (time === "second") break;
+      await scrollToBeat(page, "nature", 1500);
+    }
+  });
+
+  test("the way to the cows is as long as the app says that it is", async ({ page }) => {
+    const source = (file, name) => new RegExp(`function ${name}\\([\\s\\S]*?\\n}`).exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", file), "utf8"))[0];
+    const app = new Function(`${source("normalize.js", "formatDistance")}\n${source("inspector.js", "walkTimeStr")}\nreturn (m) => formatDistance(m) + " · " + walkTimeStr(m).replace(/~/g, "");`)();
+    await withForest(page);
+    for (const metres of [50, 940, 999.6, 1912, 3000, 5020, 12400]) {
+      await scrollToBeat(page, "tag");
+      await wayIs(page, metres);
+      await scrollToBeat(page, "cows");
+      await expect(cowCard(page).locator(".far")).toHaveText(`${app(metres)} from Loughton station`);
+    }
+  });
+
+  const LIVE = (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [{ serialNo: 12, position: { coordinates: [0.0757, 51.6398] } }] }) });
+  test("a herd whose own pasture is off the map is given no distance", async ({ page }) => {
+    await withForest(page, STAND_IN, LIVE);
+    await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(1);
+    await wayIs(page, 1912, { own: false });
+    await scrollToBeat(page, "cows");
+    await expect(cowCard(page).locator(".far")).toHaveText("Last reported near here");
+    await expect(cowCard(page)).not.toContainText("km");
+  });
+  test("with no answer from the collars it is their pasture that is found, and nothing is said to have been reported", async ({ page }) => {
+    await withForest(page);
+    await scrollToBeat(page, "cows");
+    await expect(cowCard(page).locator(".far")).toHaveText("Grazing in the forest");
+    await scrollToBeat(page, "tag");
+    await wayIs(page, 1912, { seen: false });
+    await scrollToBeat(page, "cows");
+    await expect(cowCard(page).locator(".find strong")).toHaveText("The longhorns’ pasture");
+    await expect(cowCard(page).locator(".far")).toHaveText("1.9km · 23 min from Loughton station");
+  });
+
+  test("with reduced motion the cows are found from the start, and a screen reader has a sentence in place of the search", async ({ page }) => {
+    await withForest(page);
+    await wayIs(page, 1912);
+    await scrollToBeat(page, "cows");
+    await expect(cowCard(page).locator(".typed")).toHaveText("cows");
+    await expect.poll(() => shownIn(page, ".find b")).toBe(1);
+    await expect(cowCard(page).locator(".hunt")).toHaveAttribute("aria-hidden", "true");
+    await expect(cowCard(page)).toContainText("Search for them in the app and it plots a walking route to where they were last reported.");
+    await expect(stop(page, "cows").getByRole("link", { name: "See the cows on the map" })).toHaveAttribute("href", "/nearby/cows/");
+  });
+
+  for (const [width, height] of [[320, 568], [390, 664], [390, 844], [1404, 749], [1710, 980]]) {
+    test(`the cows' card stays as high at ${width}x${height} while they are searched for, with room for all of its words`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withMotion(page);
+      await wayIs(page, 1912);
+      const high = [];
+      const measure = async () => high.push(await cowCard(page).evaluate((card) => card.offsetHeight));
+      await measure();
+      await scrollToBeat(page, "cows");
+      await pause(page);
+      for (let i = 0; i < 5; i++) {
+        await page.clock.runFor(3200);
+        await measure();
+      }
+      expect(new Set(high).size, String(high)).toBe(1);
+      const over = await cowCard(page).locator(".hunt").evaluate((el) => [...el.querySelectorAll("*")].filter((o) => o.scrollWidth > o.clientWidth + 1 && getComputedStyle(o).display !== "inline").map((o) => o.className));
+      expect(over).toEqual([]);
+      if (width < 900) await expect.poll(() => shownIn(page, ".longhorns")).toBe(0);
+      else expect(await shownIn(page, ".longhorns")).toBe(1);
+    });
+  }
+
+  test("without the forest the cows' card has its photograph and its words, and no search", async ({ page }) => {
+    await page.goto("/");
+    await expect(cowCard(page).locator(".hunt")).toBeHidden();
+    await expect(cowCard(page).locator(".longhorns img")).toBeVisible();
   });
 
   test("the longhorns stay for as long as their words take to read", async ({ page }) => {
@@ -3385,6 +3487,18 @@ test.describe("the homepage story", () => {
       await expect(stop(page, "loughton").locator(".walk-here.on")).toBeVisible();
       await picturesIn(page.locator(".stop-turns.here"));
       await expect(page).toHaveScreenshot(`homepage-story-loughton-walk-${colorScheme}.png`, { caret: "hide" });
+    });
+  }
+  for (const colorScheme of ["light", "dark"]) {
+    test(`snapshot: homepage story, the cows found and the way to them, ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await withForest(page);
+      await page.evaluate(() => { window.__forest.way = { from: "Loughton station", metres: 1912, own: true, seen: true }; });
+      await scrollToBeat(page, "cows");
+      await page.mouse.move(1, 1);
+      await expect(stop(page, "cows").locator(".far")).toHaveText(/Loughton station/);
+      await picturesIn(stop(page, "cows"));
+      await expect(page).toHaveScreenshot(`homepage-story-cows-found-${colorScheme}.png`, { caret: "hide" });
     });
   }
   test("snapshot: homepage story, a card and the journey's buttons beside the forest on a phone held sideways", async ({ page }) => {
