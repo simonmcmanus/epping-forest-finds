@@ -1025,9 +1025,26 @@ test.describe("the homepage story", () => {
     });
     return asked;
   }
+  /* every still picture of a town that the page asks for */
+  function askedOfTowns(page) {
+    const asked = [];
+    page.on("request", (request) => {
+      const [, name] = /\/still\/(town-[a-z-]+)\.webp$/.exec(new URL(request.url()).pathname) || [];
+      if (name) asked.push(name);
+    });
+    return asked;
+  }
+  /* The page has done what it had put off until it was idle, and what it asked for then is known here: a request of our own comes after it */
   const atRest = async (page) => {
-    await page.evaluate(() => new Promise((done) => requestIdleCallback(done)));
-    await page.waitForLoadState("networkidle");
+    await page.evaluate(async () => {
+      for (let i = 0; i < 2; i++) await new Promise((done) => requestIdleCallback(done));
+      await fetch("/robots.txt");
+    });
+  };
+  /* the forest has taken the still picture's place, so a head start would begin at the next stop */
+  const upAndCovered = async (page) => {
+    await withForest(page);
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
   };
 
   test("the app's own 3D map is fetched ahead once the reader has gone past the opening, one time only, and does not run here", async ({ page }) => {
@@ -1043,16 +1060,62 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => typeof window.PlacesMap3d)).toBe("undefined");
   });
 
-  for (const [why, connection] of [["for a reader saving data", { saveData: true }], ["on a slow connection", { effectiveType: "3g" }]]) {
-    test(`the app's own 3D map is not fetched ahead ${why}`, async ({ page }) => {
-      await page.addInitScript((value) => Object.defineProperty(navigator, "connection", { value }), connection);
-      await page.addInitScript(() => { window.__homeForest3dForce = true; });
-      await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN }));
+  for (const [why, connection] of [["for a reader who has come to save data", { saveData: true }], ["on a slow connection", { effectiveType: "3g" }]]) {
+    test(`neither the app's own 3D map nor a town's picture is fetched ahead ${why}`, async ({ page }) => {
+      /* with data saving from the start there is no forest, and so nothing to be ahead of */
+      await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: {} }));
       const asked = askedOfApp(page);
-      await page.goto("/", { waitUntil: "networkidle" });
-      await stop(page, "trees").scrollIntoViewIfNeeded();
+      const towns = askedOfTowns(page);
+      await upAndCovered(page);
+      await page.evaluate((connection) => Object.assign(navigator.connection, connection), connection);
+      for (const name of ["nature", "woodford"]) {
+        await scrollToBeat(page, name);
+        await atRest(page);
+      }
+      await page.evaluate(() => window.__forest.host.onPoint("epping"));
       await atRest(page);
       expect(asked).toEqual([]);
+      expect(towns).toEqual([]);
+    });
+  }
+
+  for (const [colorScheme, theme] of [["light", "light"], ["dark", "dark"]]) {
+    test(`the pictures that the app begins the next towns with are fetched ahead, and that of a town pointed at, each once, in the ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      const asked = askedOfTowns(page);
+      const picture = (slug) => `town-${slug}-${page.viewportSize().width < 800 ? "phone" : "wide"}-${theme}`;
+      await upAndCovered(page);
+      await scrollToBeat(page, "nature");
+      await atRest(page);
+      expect(asked, "before the towns").toEqual([]);
+      await scrollToBeat(page, "woodford");
+      await expect.poll(() => [...asked].sort()).toEqual([picture("loughton"), picture("woodford")]);
+      for (const slug of ["epping", null, "epping", "loughton"]) await page.evaluate((slug) => window.__forest.host.onPoint(slug), slug);
+      await atRest(page);
+      expect([...asked].sort(), "with Epping pointed at").toEqual([picture("epping"), picture("loughton"), picture("woodford")]);
+    });
+  }
+
+  /* what the app's own map begins with (`whole`, places-map/src/map.js), in what its panel leaves clear (js/places-map.js) */
+  for (const [width, height, townFoot] of [[390, 664, 428], [390, 844, 518], [1404, 749, 0]]) {
+    test(`on the way into a town, or to all of them, the camera ends on the view that the app begins with, at ${width} by ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await emptyApp(page);
+      const clear = (bottom) => ({ left: 0, top: 0, right: width < 768 ? 0 : 404, bottom: width < 768 ? bottom : 0 });
+      for (const [address, end] of [["/places/woodford/", [{ app: "woodford" }, clear(townFoot)]], ["/places/", [{ app: "" }, clear(172)]]]) {
+        await withForest(page);
+        await scrollToStop(page, "woodford");
+        /* kept as the page goes, for the page that comes */
+        await page.evaluate(() => addEventListener("pagehide", () => {
+          const { look, host } = window.__forest;
+          const [a, b, t] = look.mix;
+          sessionStorage.setItem("the-end", JSON.stringify([(t ? b : a)[0], host.insets()]));
+        }));
+        await page.evaluate((address) => document.querySelector(`.story a[href="${address}"]`).click(), address);
+        await expect(page).toHaveURL((url) => url.pathname === address);
+        expect(JSON.parse(await page.evaluate(() => sessionStorage.getItem("the-end"))), address).toEqual(end);
+      }
     });
   }
 
