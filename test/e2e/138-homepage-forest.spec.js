@@ -9,9 +9,17 @@ const { test, expect } = require("@playwright/test");
 const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 // The forest alone on a page. `drawn: false`: all of its work but the last step, which takes nearly all of a frame in software.
-async function forest(page, { drawn = false } = {}) {
-  await page.setViewportSize({ width: 390, height: 664 });
-  await page.route("**/forest-alone", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><style>body{margin:0}</style><div id="stage" style="position:relative;width:390px;height:664px"></div><script src="/assets/home/forest-3d.js"></script>` }));
+// `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
+async function forest(page, { drawn = false, quick = false, size = [390, 664], insets = INSETS } = {}) {
+  const [width, height] = size;
+  await page.setViewportSize({ width, height });
+  if (quick) await page.addInitScript(() => {
+    const [now, frame] = [performance.now.bind(performance), requestAnimationFrame.bind(window)];
+    let [clock, from, real] = [now(), now(), 0];
+    performance.now = () => clock + Math.min(16, now() - from);
+    window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; clock += 16.7; from = now(); } f(clock); });
+  });
+  await page.route("**/forest-alone", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><style>body{margin:0}</style><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script src="/assets/home/forest-3d.js"></script>` }));
   await page.goto("/forest-alone");
   await page.evaluate(async ([insets, drawn]) => {
     if (!drawn) for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
@@ -27,7 +35,7 @@ async function forest(page, { drawn = false } = {}) {
     w.go({});
     await api.prepare("forest");
     await api.open({ wakes: false });
-  }, [INSETS, drawn]);
+  }, [insets, drawn]);
 }
 const go = (page, look) => page.evaluate((look) => void window.go(look), look);
 const set = (page, is) => page.evaluate((is) => void Object.assign(window.is, is), is);
@@ -98,5 +106,47 @@ test.describe("the homepage's 3D forest", () => {
     expect(apart(steps[0], stand), "and it goes on from there").toBeLessThan(1);
     expect(Math.max(...steps.slice(1).map((at, i) => apart(at, steps[i])))).toBeLessThan(2);
     await expect.poll(async () => apart(stand, await trains())).toBeGreaterThan(2);
+  });
+
+  test("the ground that is looked at from near is painted once more, finer, but never while the camera moves", async ({ browser, baseURL }) => {
+    test.setTimeout(180_000);
+    const page = await browser.newPage({ baseURL, deviceScaleFactor: 2 });
+    try {
+      await page.addInitScript(() => {
+        // The paintings go to the graphics card a strip at a time, all of a painting's strips into one place that is made for it first.
+        const w = /** @type {any} */ (window);
+        w.card = { wide: 0, strips: 0 };
+        const { texStorage2D, texSubImage2D } = WebGL2RenderingContext.prototype;
+        WebGL2RenderingContext.prototype.texStorage2D = function (...a) { if (a[3] * a[4] > 3e6) w.onMade?.(a[3]); return texStorage2D.apply(this, a); };
+        WebGL2RenderingContext.prototype.texSubImage2D = function (...a) { if (a[4] === w.card.wide) w.card.strips++; return texSubImage2D.apply(this, a); };
+      });
+      const insets = { left: 476, right: 10, top: 16, bottom: 10 };
+      await forest(page, { quick: true, size: [1404, 749], insets });
+      const TAG = { tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 };
+      // Once the first is there, as fine as it gets, the next that is begun is the second. The camera sets off at once then, and is on its way for a second and a half.
+      const strips = await page.evaluate(([look, insets]) => new Promise((done) => {
+        const w = /** @type {any} */ (window);
+        const go = (yaw) => w.api.look({ mix: [[{ ...look, yaw }, 1, insets], [{ ...look, yaw }, 1, insets], 0], names: 0 });
+        w.onMade = (wide) => {
+          if (w.api.state.near < 500) return;
+          w.onMade = null;
+          w.card.wide = wide;
+          let [n, from] = [0, 0];
+          (function on() {
+            go(look.yaw + Math.sin(n / 15) * 0.02);
+            if (n === 3) from = w.card.strips;
+            if (n++ < 90) requestAnimationFrame(on);
+            else done([w.card.strips - from, w.api.state.nearest]), go(look.yaw);
+          })();
+        };
+        go(look.yaw);
+      }), /** @type {const} */ ([{ tagged: true, yaw: -0.3, pitch: 0.36, dist: 20, tall: 0.6 }, insets]));
+      expect(strips).toEqual([0, 0]);
+      await expect.poll(async () => (await state(page, "nearest"))[0], { timeout: 60_000 }).toBeGreaterThan(0);
+      const [near, nearest, fine] = await state(page, "near", "nearest", "fine");
+      expect([fine, nearest > near * 1.2]).toEqual([0, true]);
+    } finally {
+      await page.close();
+    }
   });
 });

@@ -862,10 +862,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   async function lay(o, at, scale, seen) {
     o.painting = true;
     const [known, rimmed] = [plans(), !!up];
-    /* moved on from while it was being painted: there is no use for it any more */
+    /* Moved on from while it was being painted: there is no use for it any more. Nor for the one of what is looked at once the homepage's camera
+       goes on, by itself or with a train: what else is made during that has to go into the same frames (`turn`) */
     const watch = async (whole) => {
       await (goal() === view && !turning() ? turn(whole) : turn.along(whole));
-      if (!looking() || !seen()) throw STALE;
+      if (!looking() || !seen() || (o === fore && tale.on && (gliding || bound()))) throw STALE;
     };
     try {
       const full = await paint(at, scale, { on: watch, rim: rimmed });

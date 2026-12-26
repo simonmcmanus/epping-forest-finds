@@ -115,9 +115,11 @@ export function leader(fleet) {
    the larger ones that are there before those */
 const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
 export function room(x, y, near, yaw) {
-  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
   const k = TAGGED.over * (near ? TREE : 0.66);
   const [dx, dy] = [(x - ox) / k, (y - oy) / k];
+  /* most of a town's trees are nowhere near it, and this is asked of all of them at once */
+  if (Math.abs(dx) > 8 || Math.abs(dy) > 8) return 1;
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
   if (Math.hypot(dx, dy) < 0.3) return 0;
   const [ahead, side] = [dx * s + dy * c, dx * c - dy * s];
   return ahead > -0.35 && ahead < 6 && Math.abs(side) < 0.72 + 0.62 * Math.max(0, ahead) ? 0.5 : 1;
