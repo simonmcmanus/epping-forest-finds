@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Forest Finds</string>
+    <string name="tile_label">Heading to</string>
+    <string name="guide_channel">Guiding you</string>
+</resources>

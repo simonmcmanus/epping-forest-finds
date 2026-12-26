@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="6dp"
+    android:layout_weight="1"
+    android:layout_marginEnd="4dp"
+    android:src="@drawable/widget_step_done"
+    android:scaleType="fitXY"
+    android:importantForAccessibility="no" />

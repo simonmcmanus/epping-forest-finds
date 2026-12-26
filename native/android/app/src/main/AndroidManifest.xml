@@ -26,7 +26,47 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="eppingforestfinds" android:host="auth" />
             </intent-filter>
+            <!-- eppingforestfinds://open/<path> opens a screen (spec/spec-native.md "Opening a screen from outside"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eppingforestfinds" android:host="open" />
+            </intent-filter>
         </activity>
+
+        <!-- Check-ins from the Wear OS app (spec/spec-native.md "Wear OS"), delivered with the app closed too. -->
+        <service
+            android:name=".ForestWatchListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/eff/checkin" />
+            </intent-filter>
+        </service>
+
+        <!-- The lock-screen cards (spec/spec-native.md "Lock screen on Android"): location runs only while one is up. -->
+        <service
+            android:name=".LockScreenService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+        <!-- The home screen widget (spec/spec-native.md "Android widget"). -->
+        <receiver
+            android:name=".ForestWidgetProvider"
+            android:label="@string/app_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/forest_widget_info" />
+        </receiver>
+        <!-- The widget's refresh button: one position, read while this see-through screen is up. -->
+        <activity
+            android:name=".RefreshActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -37,12 +77,17 @@
         </provider>
     </application>
 
-    <!-- Permissions: foreground location only, asked from the app's own location step
-         (spec/spec-native.md "Permissions model"). There is deliberately no background location,
-         no foreground service and no notification permission: nothing in the app records a walk. -->
+    <!-- Permissions: foreground location only (spec/spec-native.md "Permissions model"), asked from the app's own
+         location step or as a lock-screen card is turned on. There is deliberately no background location: a card
+         keeps location through a foreground service started from the app, with its own notification. -->
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16: lets the walk and destination cards be a Live Update. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>
