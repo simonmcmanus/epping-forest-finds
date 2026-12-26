@@ -245,6 +245,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
     /* a tap on the bus `key`, or on none (null) */
     pick(key) {
+      marked = null;
       picked = picking(picked, key);
       tell();
     },
@@ -255,9 +256,9 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       tell();
       return true;
     },
-    /* rings a stop of the picked bus's way, until the bus is let go */
+    /* rings a stop of the picked bus's way, until another is, a tap picks or drops a bus, or the panel is closed; null: none */
     mark(at, town) {
-      marked = { at, town };
+      marked = at && { at, town };
     },
     get picked() {
       return picked;

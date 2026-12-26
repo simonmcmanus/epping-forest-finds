@@ -1208,8 +1208,18 @@ function drawRaisedTownPins() {
     });
   }
   drawLandingPins(ctx);
+  drawPickedStopPin(ctx, placesMapToScreen);
   placesMap3d.pinsSeen = placesMapPinsSeen();
   if (changing || crowdWorking() || placesMapPinsMoving() || mapPinFadeInProgress() || Math.abs(pinScale.target - pinScale.value) > 0.001) requestDraw();
+}
+
+// The app's pointer, with a bus on it, on the stop picked from a bus's list (js/places-map.js), sized as the selected pin is.
+function drawPickedStopPin(ctx, toScreen) {
+  const stop = typeof placesMap3d === "object" ? placesMap3d.stop : null;
+  if (!stop) return;
+  const point = toScreen(stop.point);
+  const size = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE * selectedIconScale();
+  if (isNearCanvas(point, size)) drawPngMapIcon(ctx, iconPath("bus"), point.x, point.y, size);
 }
 
 // Draws pins once where nobody sees them: what a group of thousands of trees has to work out for its face is done before
@@ -1311,6 +1321,7 @@ function paintOverlay() {
   if (DEBUG_FRAME) drawDebugFrame(ctx);
   drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
+  drawPickedStopPin(ctx, toScreen || worldToScreen);
   if (!useOverlayForPins) {
     drawWalkStarts(ctx, toScreen);
     drawWalkRoute(ctx, toScreen);
