@@ -908,6 +908,8 @@ test.describe("Places with its panel down to one line", () => {
     await openPlaces(page);
     await expect.poll(() => page.locator(".places-map-still img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
     await expect(page.locator(".map-wait-pill.is-there")).toHaveText("Growing the forest");
+    // The loading strip along the top comes and goes with data that the picture does not wait for.
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
     await settledLine(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("places-line-christmas-robin.png", { fullPage: false });
