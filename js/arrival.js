@@ -3,7 +3,7 @@
 // drawn on the overlay canvas; js/app.js feeds it each fix and js/inspector.js holds the line's slot.
 
 const ARRIVAL_TREE_METRES = typeof COMMUNITY_NEAR_METRES === "number" ? COMMUNITY_NEAR_METRES : 10;      // the same reach as verifying a tree
-const ARRIVAL_PLACE_METRES = typeof COMMUNITY_PLACE_NEAR_METRES === "number" ? COMMUNITY_PLACE_NEAR_METRES : 40;
+const ARRIVAL_PLACE_METRES = typeof VISIT_PLACE_NEAR_METRES === "number" ? VISIT_PLACE_NEAR_METRES : 15; // where a place counts as visited
 const ARRIVAL_LEAVE_FACTOR = 1.5; // hysteresis: the line stays until the walker is this much further out than the radius
 
 function arrivalRadiusMetres(kind) {

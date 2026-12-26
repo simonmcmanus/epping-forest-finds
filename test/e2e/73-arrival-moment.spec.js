@@ -539,27 +539,25 @@ test.describe("walking up to a selected place", () => {
 
   test("a place's pill says 'Here' within its reach, with no banner under it, and stays through the leave band", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
-    await test.step("a place's pill turns to 'Here' within its 40m reach, not before", async () => {
+    await test.step("a place's pill turns to 'Here' within 15m, not before", async () => {
       await expect(page.locator(PILL)).not.toHaveText(HERE);
-      await walkToPlace(page, context, 45);
+      await walkToPlace(page, context, 30);
       await expect(page.locator(PILL)).not.toHaveText(HERE);
-      await walkToPlace(page, context, 35);
+      await walkToPlace(page, context, 18);
+      await expect(page.locator(PILL)).not.toHaveText(HERE);
+      await walkToPlace(page, context, 13);
       await expect(page.locator(PILL)).toHaveText(HERE);
     });
     await test.step("no banner repeats 'Here' under a place's pill, the slot stays empty and collapsed, and the announcer still speaks", async () => {
-      await walkToPlace(page, context, 30);
-      await expect(page.locator(PILL)).toHaveText(HERE);
       await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
       await expect(page.locator(LINE)).toHaveCount(1);
       await expect(page.locator(LINE)).toBeHidden();
       await expect(page.locator(LINE)).toHaveText("");
     });
     await test.step("a place's distance pill says 'Here' while the line shows, including in the leave band", async () => {
+      await walkToPlace(page, context, 20);
+      await expect(page.locator(PILL)).toHaveText(HERE);
       await walkToPlace(page, context, 30);
-      await expect(page.locator(PILL)).toHaveText(HERE);
-      await walkToPlace(page, context, 55);
-      await expect(page.locator(PILL)).toHaveText(HERE);
-      await walkToPlace(page, context, 80);
       await expect(page.locator(PILL)).not.toHaveText(HERE);
     });
   });
@@ -568,7 +566,7 @@ test.describe("walking up to a selected place", () => {
     await freezeForSnapshot(page);
     await setup(page, PLACE_HASH);
     await expect(page.locator(".place-detail")).toBeVisible();
-    await walkToPlace(page, context, 30);
+    await walkToPlace(page, context, 12);
     await expect(page.locator(PILL)).toHaveText(HERE);
     await expectNoPulse(page);
     await waitForUiToSettle(page);

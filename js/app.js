@@ -11444,8 +11444,8 @@ function syncNativeWalkingAids() {
 }
 
 // The arrival moment (js/arrival.js): re-evaluated on every fix and selection change. Only a selected tree or
-// place, with directions on, can arrive. The distance is the one the check card judges (communityFixLatLon), so
-// "You've arrived" and "you can verify it" switch on at the same moment.
+// place, with directions on, can arrive. The distance is from the fix the check card judges (communityFixLatLon). At a
+// tree "You've arrived" and "you can verify it" switch on together; a place arrives where its visit counts (js/arrival.js).
 function arrivalMetresTo(item) {
   if (!item || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return NaN;
   const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;

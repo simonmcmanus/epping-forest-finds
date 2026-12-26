@@ -9,6 +9,8 @@ const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != nul
 const PLACE_HASH = `/nearby#place=id:${PLACE.id}`;
 const FAR = { latitude: PLACE.lat + 400 / 111320, longitude: PLACE.lon, accuracy: 5 };
 const LINE = "#inspectorBody [data-live-field='visit-log']";
+const PILL = "#inspectorBody [data-live-field='distance']";
+const HERE = /^Here\s*$/;
 
 test.use({ geolocation: FAR, permissions: ["geolocation"] });
 
@@ -51,6 +53,17 @@ test("walking up to the open place hops its pin, and holds the visit stamp back 
   const seen = await page.evaluate(() => window.__seen);
   expect(seen.maxLift).toBeGreaterThan(5);
   expect(seen.stampDelay).toBeGreaterThan(0);
+});
+
+test("the pill reads 'Here' for a place on the same fix that stamps the visit, not before", async ({ page, context }) => {
+  await setup(page, PLACE_HASH);
+  await page.waitForFunction(() => state.rawUserLocation);
+  await walkTo(page, context, 25);
+  await expect(page.locator(PILL)).not.toHaveText(HERE);
+  await expect(page.locator(LINE)).toBeHidden();
+  await walkTo(page, context, 13);
+  await expect(page.locator(PILL)).toHaveText(HERE);
+  await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
 });
 
 test("with reduced motion the pin stays still and the stamp is simply there", async ({ page, context }) => {

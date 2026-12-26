@@ -26477,11 +26477,10 @@ test("arrival: no fix yet is not arrival, and a fix that then lands on the spot 
   assert.equal(step.fire, false);
 });
 
-test("arrival: a place counts from the Community place radius, a tree from the 10m tree radius", () => {
+test("arrival: a place counts as arrived only within 15m, where it also counts as a visit; a tree from 10m", () => {
   assert.equal(app.arrivalRadiusMetres("tree"), 10);
-  assert.equal(app.arrivalRadiusMetres("place"), app.COMMUNITY_PLACE_NEAR_METRES);
-  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES - 1, "place").here, true);
-  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES + 1, "place").here, false);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), 16, "place").here, false);
+  assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), 14, "place").here, true);
 });
 
 test("every pub history fact's portrait is the monarch who reigned in its year", () => {
@@ -26759,7 +26758,7 @@ test("arrival sync: losing the location, or going far from the forest or off the
   } finally { rig.restore(); }
 });
 
-test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walker with directions off never do", () => {
+test("arrival sync: a place arrives at its 15m visit reach; a cow, an event and a walker with directions off never do", () => {
   const rig = arrivalRig();
   try {
     const place = { name: "Church", category: "Church", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
@@ -26767,7 +26766,9 @@ test("arrival sync: a place arrives at its 40m reach; a cow, an event and a walk
     rig.select("landmark", place);
     assert.equal(rig.text(), "");
     rig.walker(northOf(35), 0.0236671, 5);
-    assert.equal(rig.text(), "You've arrived", "35m is inside a place's 40m reach");
+    assert.equal(rig.text(), "", "35m is near enough to check the place, not to have arrived");
+    rig.walker(northOf(13), 0.0236671, 5);
+    assert.equal(rig.text(), "You've arrived", "13m is inside a place's 15m reach");
     assert.equal(rig.announced(), "You've arrived");
     rig.select("cow", { id: "c", ...makePoint(app, ARRIVAL_LAT, 0.0236671) });
     assert.equal(app.state.arrival, null, "a cow never arrives");
