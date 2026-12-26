@@ -512,7 +512,7 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
   const failed = new Map();
   /* the file, or null when it cannot be had: the town then stays as it is from far off, and is asked for again the next time that it
      is wanted, RETRY ms later at the soonest */
-  function load(t) {
+  function load(t, step = () => turn.along()) {
     if (t.plan) return Promise.resolve(t.plan);
     if (performance.now() - failed.get(t) < RETRY) return Promise.resolve(null);
     if (!asked.has(t))
@@ -521,10 +521,10 @@ export function details({ art, groups, routes, base, night, dusk, turn, changed,
         (async () => {
           const answer = await fetch(`${base}towns/${t.slug}.bin`);
           const buffer = answer.ok ? await answer.arrayBuffer() : new ArrayBuffer(0);
-          await turn.along();
+          await step();
           const plan = unpack(buffer);
-          await turn.along();
-          t.plan = plan && (await thicken(plan, t.poly, () => turn.along(), wet));
+          await step();
+          t.plan = plan && (await thicken(plan, t.poly, step, wet));
           return t.plan;
         })()
           .catch((error) => {

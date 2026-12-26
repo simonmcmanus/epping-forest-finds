@@ -157,6 +157,9 @@ const LARGE = 6;
    they are there */
 const DETAILED = [5, 6];
 const COME = 0.75;
+/* while the forest rests, so many towns are made ready before they are asked for (phone, wider), this many ms after it has come to rest */
+const READY = [3, 4];
+const SOON = 1500;
 /* and the live trees that a wood has from far off take at least this long to draw in to the size of the town's own */
 const LINGER = 1.3;
 /* a town that a mouse has rested on this long is probably about to be opened, in milliseconds */
@@ -839,6 +842,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let going = null;
   const CHANGED = new Error('Another town, or none, is gone into');
   const sought = (t) => up === t || going === t || press === t.slug || hover === t.slug;
+  /* for its file: nothing is made of it while something else moves, unless it is the one gone into */
+  const paced = (t) => () => (sought(t) ? turn.along() : turn(false, () => sought(t)));
   const hasten = (t) => void (t.own && detail(t, true, true).catch(ignore));
   /* pixels of the page to a map unit where it stands raised */
   const landing1 = (t) => {
@@ -849,7 +854,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
      if nothing comes of that */
   async function detail(t, raised = up === t, early = false) {
     const on = async (whole) => {
-      await (sought(t) ? turn.along(whole, flight ? undefined : 8) : turn(whole));
+      await (sought(t) ? turn.along(whole, flight ? undefined : 8) : turn(whole, () => sought(t)));
       if (early && !sought(t)) throw CHANGED;
     };
     if (early && t.own.painting) return;
@@ -862,7 +867,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     try {
       const [a, b, c, d] = [t.box[0] - 1, t.box[1] - 1, t.box[2] + 1, t.box[3] + 1];
       /* one whose file cannot be had stays as it is painted from far off */
-      if (!(await close1.load(t))) {
+      if (!(await close1.load(t, paced(t)))) {
         land.wanted = true;
         await under3d();
         await sharpen();
@@ -903,7 +908,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   /* on the homepage's way to the tagged tree: the view that ends in, whose ground is painted before the camera is there */
   const oncoming = () => (tale.on && !up && !flight && (gliding || bound()) && tale.ahead) || null;
   /* what is going to be seen: on the way to one place that is what is seen from there */
-  const goal = () => (flight?.low && visit ? to : oncoming()?.view || view);
+  const goal = () => ((flight?.low && visit) || inbound() ? to : oncoming()?.view || view);
   /* it turns with the reader, or is about to: what is in view now is not what is in a moment */
   const turning = () => !!visit && !!told && told.heading !== null && !visit.free;
   /* the ground in the clear part of the screen, and a little round it */
@@ -992,7 +997,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
     if (grain < near.scale * FINER) return drop(fore);
     if (turning()) return;
     /* where frames are slow the last one can still count as a move when this comes: it is looked at again, or it would never be made */
-    if (gliding || next) {
+    if (gliding || next || flight) {
       attended = '';
       return;
     }
@@ -1029,20 +1034,57 @@ export function start({ host, R, canvas, over, art, size, turn, wake }) {
   let attended = '';
   let due = 0;
   let finishing = 0;
+  /* While the forest rests, the towns a reader is likeliest to go into are made as they will stand: their file, their houses and trees and
+     the painting of their ground, so that a tap has only the camera to move. Theirs first, then those in the middle of the view. `host.spare`
+     says whether that may be spent on this device and this connection */
+  let readying = 0;
+  let making = false;
+  const spare = () => !!host.spare && looking() && !up && !visit && !opening && !growth && !tale.on && !flight && !grip.busy && !size().plain;
+  function likeliest() {
+    const fix = host.you();
+    const theirs = fix && W.townOf(xy(fix.lon, fix.lat));
+    const off1 = (t) => (t === theirs ? -1 : Math.hypot(t.c[0] - view.x, t.c[1] - view.z));
+    return [...W.towns].sort((a, b) => off1(a) - off1(b));
+  }
+  async function getReady() {
+    readying = 0;
+    if (making || !spare()) return;
+    making = true;
+    try {
+      const order = likeliest();
+      /* the first few as they will stand, then of all the others their houses and trees, which is the longest part of the making */
+      for (const [i, t] of order.entries()) {
+        if (!spare() || !(await host.spare(`towns/${t.slug}.bin`))) break;
+        if (i < READY[phone() ? 0 : 1]) await detail(t, true);
+        else await close1.load(t, paced(t));
+      }
+    } finally {
+      making = false;
+    }
+  }
+  /* on the way into a town that has its streets: what one looks at there is painted as the camera goes */
+  const inbound = () => !!flight && !!up && !visit && !dive.on && !!up.fine && !!up.own?.full;
   function attend(busy) {
-    const early = busy && !!oncoming();
+    if (busy) {
+      clearTimeout(readying);
+      readying = 0;
+    }
+    const early = busy && (!!oncoming() || inbound());
     if ((busy && !turning() && !early) || !looking()) {
       clearTimeout(due);
       due = 0;
     } else if (!due && attended !== eye)
       due = setTimeout(() => {
         due = 0;
-        if (!looking() || grip.busy || flight) return;
+        if (!looking() || grip.busy || (flight && !inbound())) return;
         /* the rest waits until it is there */
         if (early) return void closer().catch(ignore);
         attended = eye;
         finishing++;
-        Promise.allSettled([closer(), enlarge(), arrivals()]).then(() => finishing--);
+        Promise.allSettled([closer(), enlarge(), arrivals()]).then(() => {
+          finishing--;
+          if (!readying && spare()) readying = setTimeout(() => getReady().catch(ignore), SOON);
+        });
       }, busy && !early ? LOOK : PAUSE);
   }
 
