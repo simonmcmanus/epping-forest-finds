@@ -269,6 +269,7 @@ async function telling(t, W, screen, calm = true) {
   document.createElement = lettered;
   const { story } = await (told ||= engine("story/story.js"));
   const [w, h, insets] = screen;
+  const box = { w, h };
   const seen = lens(screen);
   const groups = W.towns.map(() => new T.Group());
   const scene = new T.Scene().add(...groups);
@@ -276,11 +277,11 @@ async function telling(t, W, screen, calm = true) {
   const everything = [...W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])), ...W.marks.map((m) => [m.stand[0], w < 800 ? m.H * 1.35 : 5.88 + m.H * 2.19, m.stand[1]])];
   seen.whole = (...a) => { const v = seen.fit(...a); return { ...v, dist: v.dist * 1.048 }; };
   const tale = story({
-    W, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => ({ w, h }), phone: () => w < 800,
+    W, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; } }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
     calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false, tilt: () => 0.99, fit: seen.whole,
     aim: (eye, v) => { seen.aim(v); if (eye !== seen.cam) eye.copy(seen.cam); }, everything: () => everything,
   });
-  return { tale, scene, seen, everything };
+  return { tale, scene, seen, everything, box };
 }
 
 for (const [who, calm] of [["wants no movement", true], ["has stopped it", false]]) test(`for a reader who ${who} all the trees along a walk have made way for it in its first frame`, async (t) => {
@@ -506,7 +507,7 @@ test("the signs of a stop come up once, and stay while the camera is on its way 
   const [phone, , desktop] = LIT[0][1];
   /* the opening: on a phone just as the still picture has the forest, and on a desktop beside its wider words */
   for (const [screen, opening, from] of [[phone, [{ share: [0.51, 0.72, 0] }, 0, { left: 0, right: 0, top: 240, bottom: 70 }], 0], [desktop, [FAR(1404), 0, { left: 640, right: 10, top: 16, bottom: 10 }], 0.12]]) {
-    const { tale, scene } = await telling(t, W, screen, false);
+    const { tale, scene, box } = await telling(t, W, screen, false);
     tale.ready({ fleet: [] });
     const here = [FAR(screen[0]), 0, screen[2]];
     const next = [{ rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46 }, 0, screen[2]];
@@ -522,6 +523,10 @@ test("the signs of a stop come up once, and stay while the camera is on its way 
     const stay = (what) => assert.ok(up().length === signs.length && up().every((o, i) => o === signs[i]), `at ${screen[0]}px other signs have come up ${what}`);
     for (let far = from; far <= 1; far += 0.05) { await go(opening, here, far); stay(`${Math.round(far * 100)}% of the way there`); }
     for (const lean of [0, 0.06, 0.119]) { await go(here, next, lean); stay("as the page leans over"); }
+    /* on a screen half as wide they would lie over one another, also before the page has said anything of it */
+    box.w /= 2;
+    for (let i = 0; i < 10; i++) await go();
+    assert.ok(up().length < signs.length && !up().some((o) => signs.includes(o)), `${up().length} signs of ${signs.length} at half of ${screen[0]}px`);
     tale.light(null, []);
     for (let i = 0; i < 10; i++) await go();
     assert.equal(up().length, 0, "and they go together");

@@ -109,14 +109,18 @@ test.describe("the homepage's 3D forest", () => {
     await resize();
     await waitForFrames(page, 20);
     expect(await size()).toEqual([2, 2]);
-    // The page resizes it as it comes into view. In the first frame that is drawn the canvas has its size, and shows.
+    // The page resizes it as it comes into view. In the first frame that is drawn the canvas has its size, and shows. It has been given that once: each time takes its memory anew.
     const first = await page.evaluate((left) => new Promise((done) => {
+      const scene = /** @type {HTMLCanvasElement} */ (document.querySelector(".places-map-3d-scene"));
+      const own = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width");
+      let times = 0;
+      Object.defineProperty(scene, "width", { configurable: true, get: own.get, set(v) { times++; own.set.call(this, v); } });
       window.is.unseen = false;
       window.api.resize();
-      const look = () => (window.api.state.frames > left ? done([document.querySelector(".places-map-3d-scene"), getComputedStyle(document.querySelector(".places-map-3d-scene")).visibility].flatMap((v) => (typeof v === "string" ? v : [v.width, v.height]))) : requestAnimationFrame(look));
+      const look = () => (window.api.state.frames > left ? done([scene.width, scene.height, getComputedStyle(scene).visibility, times]) : requestAnimationFrame(look));
       look();
     }), left);
-    expect(first).toEqual([whole[0], Math.floor((whole[1] * 600) / 664), "visible"]);
+    expect(first).toEqual([whole[0], Math.floor((whole[1] * 600) / 664), "visible", 1]);
     // And its ground is painted finely again, and the streets that are in view there.
     await expect.poll(async () => (await state(page, "sharp"))[0], { timeout: 30_000 }).toBe(1);
     await expect.poll(async () => (await state(page, "near"))[0], { timeout: 60_000 }).toBeGreaterThan(0);
