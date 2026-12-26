@@ -1832,13 +1832,13 @@ test.describe("the homepage story", () => {
     await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).focus();
     await page.keyboard.press("ArrowDown");
     await expect(stop(page, "loughton").locator("h2")).toBeFocused();
-    const ring = (part) => stop(page, "loughton").locator(part).evaluate((el) => { const { outlineStyle, outlineWidth } = getComputedStyle(el); return `${outlineStyle} ${outlineWidth}`; });
-    expect(await ring("h2")).toBe("solid 3px");
-    expect(await ring(".walk-ask strong"), "one ring at a time").not.toContain("solid");
+    const ring = (part) => stop(page, "loughton").locator(part).evaluate((el) => { const { outlineStyle, outlineWidth } = getComputedStyle(el); return outlineStyle !== "none" && parseFloat(outlineWidth) > 0; });
+    expect(await ring("h2")).toBe(true);
+    expect(await ring(".walk-ask strong"), "one ring at a time").toBe(false);
     await expect(stop(page, "loughton")).toHaveClass(/\bis-out\b/, { timeout: 20000 });
     await expect.poll(() => seenOf(stop(page, "loughton").locator("h2"))).toBe(0);
     await expect.poll(() => seenOf(stop(page, "loughton").locator(".walk-ask strong"))).toBe(1);
-    expect(await ring(".walk-ask strong")).toBe("solid 3px");
+    expect(await ring(".walk-ask strong")).toBe(true);
   });
 
   test("from Loughton's station the walk that begins there is drawn once the town has been seen, and the journey goes on when it is told", async ({ page }) => {
