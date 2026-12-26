@@ -102,3 +102,32 @@ test("a device that has left Low Power Mode is judged by its own display again",
   run(true, HERTZ[30], 40);
   assert.equal(run(false, HERTZ[60], 20), "slow");
 });
+
+test("a map that is taken down leaves no channel open behind it, and what waited for its turn is told that it has gone", { timeout: 5000 }, async () => {
+  const { pacer, GONE } = await import("../places-map/src/pace.js");
+  const Channel = global.MessageChannel;
+  const open = new Set();
+  global.MessageChannel = class extends Channel {
+    constructor() {
+      super();
+      for (const port of [this.port1, this.port2]) {
+        open.add(port);
+        const close = port.close.bind(port);
+        port.close = () => { open.delete(port); close(); };
+      }
+    }
+  };
+  try {
+    let gone = false;
+    const turn = pacer({ busy: () => false, gone: () => gone });
+    const spent = performance.now() + 15;
+    while (performance.now() < spent);
+    const waiting = assert.rejects(turn(), (error) => error === GONE);
+    gone = true;
+    turn.close();
+    await waiting;
+    assert.equal(open.size, 0);
+  } finally {
+    global.MessageChannel = Channel;
+  }
+});

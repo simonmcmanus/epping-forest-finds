@@ -198,6 +198,7 @@ export async function create(host) {
 
   function destroy() {
     dead = true;
+    turn.close();
     for (const [on, type] of signs) on.removeEventListener(type, back, { capture: true });
     clearTimeout(slimming);
     rest();
