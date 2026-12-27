@@ -25,7 +25,9 @@ const ponds = json("data/local-environment.geojson").features
   .flatMap(({ properties: p, geometry: g }) => (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).map((polygon) => area(p.name || p.id, polygon)));
 /* The forest's own units are thousandths of a degree of latitude from 0.035, 51.64 (places-map/src/util.js) */
 const lonLat = ([x, y]) => [x / 1000 / Math.cos((51.65 * Math.PI) / 180) + 0.035, 51.64 - y / 1000];
-const drawn = json("places-map/data/water.json").map(({ n, o, h }) => area(`${n || "a pond"} as it is drawn`, [o, ...h].map((ring) => ring.map(lonLat))));
+const drawn = json("places-map/data/water.json").map(({ n, r, o, h }) => ({ ...area(`${n || "a pond"} as it is drawn`, [o, ...h].map((ring) => ring.map(lonLat))), lake: r > (n ? 0.6 : 0.34) }));
+/* The smallest are drawn larger than they are, and the others true to size: the app's own data lacks most of the largest lakes */
+ponds.push(...drawn.filter(({ lake }) => lake));
 
 const inside = (ring, [x, y]) => {
   let within = false;
@@ -66,12 +68,25 @@ test("the measure finds a line that goes through a pond, and none beside it or o
   assert.deepEqual(wet(line([-50, 20], [150, 20]), pond, [1]), [], "a leg that is not drawn");
 });
 
+test("the paths that the map carries over standing water as bridges stay as they are mapped", () => {
+  const { loadNetwork, roundPonds, largeLakes } = require("../scripts/compute-walk-routes.js");
+  const { ponds: known, bridges } = loadNetwork();
+  assert.ok(largeLakes().length > 20 && bridges.length >= 10);
+  const over = ["data/local-paths.geojson", "data/local-roads.geojson"].flatMap((file) => json(file).features)
+    .filter(({ properties, geometry }) => properties.bridge && wet(geometry.coordinates, ponds).length);
+  assert.ok(over.length >= 8, `${over.length} bridges over ponds and lakes`);
+  for (const { id, geometry: { coordinates: line } } of over) assert.equal(roundPonds(line, known, undefined, bridges), line, id);
+  assert.ok(over.some(({ geometry: { coordinates: line } }) => roundPonds(line, known) !== line), "and some would be moved if nothing were known of the bridges");
+});
+
 test("no walk of the app goes through a pond", () => {
+  const lines = [];
   for (const file of ["data/walks.json", "data/walks-trails.json"]) {
     const walks = json(file).walks.filter(({ route }) => route);
     assert.ok(walks.length > 10, file);
-    dry(walks.map(({ id, route, routeGaps }) => [id, route, routeGaps]), ponds);
+    lines.push(...walks.map(({ id, route, routeGaps }) => [id, route, routeGaps]));
   }
+  dry(lines, ponds);
 });
 
 test("no walk of the homepage, nor the way to it or to the cows, goes through a pond as it is or as the forest draws it", () => {

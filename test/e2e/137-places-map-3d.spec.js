@@ -9729,7 +9729,8 @@ test.describe("Spread pins and the groups of a raised town", () => {
 
   async function flatPair(page) {
     await open(page, "/places/woodford/nearby/?show=trees", { force: false });
-    await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+    // Woodford's own, as those of another town may come first.
+    await expect.poll(() => page.evaluate(() => state.townTrees.filter((tree) => pointInTown(loadedTownBySlug("woodford"), tree.longitude, tree.latitude)).length)).toBeGreaterThan(20);
     await waitForUiToSettle(page);
     const name = await oneSpot(page);
     await waitForUiToSettle(page);

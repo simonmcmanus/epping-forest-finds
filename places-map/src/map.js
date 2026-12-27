@@ -2539,6 +2539,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
+      /* one of a town that has only now been built, behind another town, was never there: it does not spring down, which would
+         keep the whole map moving for each town that is built */
+      if (m.fresh && !goal) m.pop = 0;
+      m.fresh = false;
       if (up !== m.town) m.out = false;
       else if (!m.out && goal > 1) {
         m.out = true;

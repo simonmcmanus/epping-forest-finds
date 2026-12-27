@@ -325,7 +325,8 @@ export function standing(t, { W, art, sizes, group, night }) {
   t.marks = W.marks.filter((m) => m.t === t.slug);
   for (const m of t.marks) {
     building(m, { art, sizes, group, night, wind: t.trees.material.uniforms, inWater: W.inWater });
-    m.pop = 1;
+    /* standing, unless the first frame has it not there at all (map.js `growing`) */
+    Object.assign(m, { pop: 1, fresh: true });
     t.uniforms.push(m.mesh.material.uniforms);
   }
   (t.shod ||= { value: 0 }).value = t.marks.length;

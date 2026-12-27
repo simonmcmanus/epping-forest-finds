@@ -439,14 +439,10 @@
   $(".walk-ways", walkStep).before(turnMarks);
 
   /* the walks for the forest, which it has as soon as it is there or when one is first wanted */
-  let listed = null;
-  const routes = () => (listed ||= json("walks.json").then((all) => {
+  const wantWalks = () => want("walks.json", (all) => {
     walks = all;
     hand();
-  }, (error) => {
-    listed = null;
-    throw error;
-  }));
+  });
   /* The forest has them as soon as both are there, whichever asked for them. It has all of its opening behind it by then (`idled`) */
   let idled = false;
   /* what asks for the real trains (`trains`) */
@@ -513,7 +509,7 @@
   const strolling = () => panels.has(walkOn());
   function stroll() {
     const n = walkOn();
-    if (n >= 0 && idled && !walks) routes().catch(() => {});
+    if (n >= 0 && idled && !walks) wantWalks();
     if (!handed || !api || n === drawn) return;
     drawn = n;
     whole = false;
@@ -1462,11 +1458,16 @@
     signal();
     if (from) arrive(from);
   }
+  /* how many stops the reader has come to, each time anew. The walks of one card are one stop */
+  let visits = 0;
+  let visited = null;
   /* another stop is on: the camera leaves the view `from` for it, and it plays from its beginning. With reduced motion both are at
      their end at once */
   function arrive(from, lean = 0) {
     const beat = beats[step];
     const s = now();
+    if (s !== visited) visits += 1;
+    visited = s;
     if (calm.matches || stopped) rode = HALTS[journey.on];
     if (!riding()) leg = null;
     if (part !== null) pressRow(null);
@@ -1710,7 +1711,9 @@
     }));
     const at = piece("b", "train-at");
     at.setAttribute("aria-hidden", "true");
-    rails.append(next, piece("div", "line-window", piece("div", "line-moves", list, at)));
+    const room = piece("div", "line-window", piece("div", "line-moves", list, at));
+    room.addEventListener("scroll", () => { room.scrollLeft = 0; });
+    rails.append(next, room);
     const buttons = $$("button", list);
     journey.tabs = journey.stops.map((_, n) => buttons[AT.findLastIndex((from) => from <= n)]);
     journey.card.prepend(rails);
@@ -1791,8 +1794,11 @@
     });
     foot = document.createElement("div");
     foot.className = "set-off";
+    /* what is moved in the page loses the focus */
+    const had = document.activeElement === cue;
     cue.replaceWith(foot);
     foot.append(cue, go);
+    if (had) focusOn(cue);
     for (const beat of beats) {
       if (beat.tabs.length) turnTo(beat, 0);
       /* a page that is scrolled under a mouse lying still does not count, and one left lying there only for so long */
@@ -1861,7 +1867,7 @@
   /* It is fetched once, and kept as the text that the next page can be handed (`tellPicture`). `come` is that text, or null if it does not come */
   async function pictureAhead(slug, priority) {
     const src = pictureOf(slug);
-    if (spares()) want("stills.json", (list) => { stills = list; });
+    if (spares()) want("stills.json", (list) => { stills = list; }, true);
     if (!pictured.has(src) && spares()) {
       const its = { data: null };
       pictured.set(src, its);
@@ -2247,6 +2253,9 @@
       places.set(el.id || "signup", el);
       el.removeAttribute("id");
     }
+    /* One who has scrolled while this script was still on its way stays there (index.html). The address goes before the browser jumps to it, as Chrome does once
+       the page is whole, and has the reader's own stop once the page stands (`note`) */
+    if (window.__homeScrolled) history.replaceState(history.state, "", location.pathname + location.search);
     const el = meant();
     const { beat, n } = stages[stageOf(el)] || {};
     if (n) turnTo(beat, n);
@@ -2476,10 +2485,17 @@
     return response.json();
   };
   /* The lists of the later stops come once all of the opening is there, or as soon as one is wanted. One that does not come is asked for
-     again the next time, and until then its stop has no signs or figures of its own */
+     again at the next stop that wants it (`visits`), and until then its stop has no signs or figures of its own. A stop wants its list in every frame, so with no
+     signal it would be asked for without end. What the reader does (`deed`) asks each time */
   const wanted = {};
-  function want(name, use) {
-    return wanted[name] ||= json(name).then(use).catch(() => { wanted[name] = null; });
+  const missed = {};
+  function want(name, use, deed = false) {
+    const at = visits;
+    if (missed[name] === at && !deed) return;
+    wanted[name] ||= json(name).then(use).catch(() => {
+      wanted[name] = null;
+      missed[name] = at;
+    });
   }
   const wantGrid = () => want("grid.json", (list) => { grid = list; signs(); });
   const wantTowns = () => want("towns.json", (list) => { towns = list.towns; words(); });
@@ -2577,7 +2593,7 @@
     if (api !== forest) return;
     wantGrid();
     wantTowns();
-    routes().catch(() => {});
+    wantWalks();
     /* and that has come to rest by now */
     if (picture.naturalWidth) await Promise.all(picture.getAnimations().map((a) => a.finished)).catch(() => {});
     if (api !== forest) return;

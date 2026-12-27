@@ -272,9 +272,9 @@ function drawnPonds(root) {
   return areaRings(water.map(({ o, h }) => ({ geometry: { type: "Polygon", coordinates: [o, ...h].map((ring) => ring.map(lonLat)) } })));
 }
 /** A route as the forest draws it: with fewer points, and off the water, both as it is and as it is drawn. */
-const lineMaker = (root, { ponds }) => {
+const lineMaker = (root, { ponds, bridges }) => {
   const drawn = drawnPonds(root);
-  return (route) => roundPonds(roundPonds(simplify(route), ponds), drawn, { clear: CLEAR, touch: TOUCH, ease: EASE, deepest: Infinity, longest: LONGEST });
+  return (route) => roundPonds(roundPonds(simplify(route), ponds, undefined, bridges), drawn, { clear: CLEAR, touch: TOUCH, ease: EASE, deepest: Infinity, longest: LONGEST });
 };
 
 const lineOf = (fact) => LINES.get(fact) ?? (fact?.length <= LINE_LENGTH ? fact : undefined);

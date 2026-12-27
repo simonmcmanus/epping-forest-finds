@@ -187,6 +187,17 @@ public class LockCardsTest {
     }
 
     @Test
+    public void aWalkAtAStopThatIsACoinTreeAsksForAVerify() {
+        WalkSession walk = WalkSession.start(null, WalkSessionTest.SNAPSHOT.replace("\"stopIndex\":1,", "\"stopIndex\":1,\"coin\":true,\"verified\":false,"),
+                START, PACE, START);
+        walk.onFix(at(51.602, START), START);
+        LockCard card = LockCards.walk(walk, at(51.602, START), null, START);
+        assertEquals("You're at a veteran tree", card.title);
+        assertEquals(Arrays.asList("Verify tree", "End walk"), labels(card));
+        assertEquals("eppingforestfinds://walk/w?stop=1", card.link);
+    }
+
+    @Test
     public void aGuessAtWhatAVerifyPaysNamesNoNumber() {
         NearbyList guess = NearbyList.parse(LIST.replace("\"coins\":2,", "\"coins\":2,\"unsure\":true,"));
         TimeZone utc = TimeZone.getTimeZone("UTC");

@@ -356,6 +356,9 @@ test.describe("Anchored drag edge cases", () => {
     // The camera is off its anchor when the finger lands (as after a pan).
     await page.evaluate(() => { state.viewport.ty += 220; requestDraw(); });
     await waitForFrames(page, 2);
+    // The press is held for however long the fix takes, which can pass the long-press time and move the browse
+    // spot. That is another gesture, so it is switched off here.
+    await page.evaluate(() => { window.setBrowseSpotFromPress = () => false; });
 
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.4);
     await page.mouse.down();

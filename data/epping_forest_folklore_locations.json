@@ -12020,6 +12020,60 @@
       ],
       "has_more_detail_links": true,
       "coordinate_source": "https://www.openstreetmap.org/way/541373925"
+    },
+    {
+      "id": "folklore-253",
+      "name": "Blue Plaque: Clement Attlee",
+      "aliases": [
+        "Clement Attlee",
+        "Clement Attlee blue plaque"
+      ],
+      "category": [
+        "blue plaque",
+        "heritage plaque",
+        "Greater London Council blue plaques",
+        "politics"
+      ],
+      "coordinates": {
+        "latitude": 51.6089635,
+        "longitude": 0.0322279,
+        "accuracy": "OSM mapped point"
+      },
+      "location_precision": "mapped_plaque_point",
+      "address": "17 Monkhams Avenue, Woodford Green IG8 0HB",
+      "story": "Clement Attlee, Prime Minister from 1945 to 1951, lived here.",
+      "plaque": {
+        "scheme_or_authority": "Greater London Council blue plaques",
+        "subject": "Clement Attlee",
+        "inscription_or_summary": "Clement Richard Attlee 1883-1967 Prime Minister lived here",
+        "public_location": true,
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 17 Monkhams Avenue; no reliable source checked gives the year he moved in (the plaque was put up in 1984).",
+          "verifiedOn": "2026-12-26"
+        }
+      },
+      "notes": "Address and inscription checked against English Heritage and OpenPlaques plaque 589. Coordinates are the OSM mapped plaque point, not a GPS survey.",
+      "confidence": "high for plaque/address; coordinates from the OSM point, which agrees with OpenPlaques 589",
+      "sources": [
+        "https://www.english-heritage.org.uk/visit/blue-plaques/clement-richard-attlee/",
+        "https://openplaques.org/plaques/589"
+      ],
+      "external_links": [
+        {
+          "title": "English Heritage: Clement Richard Attlee blue plaque",
+          "url": "https://www.english-heritage.org.uk/visit/blue-plaques/clement-richard-attlee/",
+          "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "OpenPlaques: plaque 589",
+          "url": "https://openplaques.org/plaques/589",
+          "type": "blue_plaque_or_council_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "osm_id": "node/8044474888",
+      "coordinate_source": "https://www.openstreetmap.org/node/8044474888"
     }
   ],
   "version": "v14_external_links",

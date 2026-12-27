@@ -15,6 +15,29 @@ function loadMergedDuplicates(dataDir) {
   const file = path.join(dataDir, 'landmark-corrections.json');
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).mergedDuplicates || {} : {};
 }
+// OSM ids a refresh must not add: merged duplicates, and objects reviewed and left out (not identifiable, private).
+function loadLeftOut(dataDir) {
+  const file = path.join(dataDir, 'landmark-corrections.json');
+  const excluded = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).excluded || {} : {};
+  return new Set([...Object.keys(loadMergedDuplicates(dataDir)), ...Object.keys(excluded)]);
+}
+// OSM ids reviewed and kept however far they are from the forest land or a town.
+function loadIncluded(dataDir) {
+  const file = path.join(dataDir, 'landmark-corrections.json');
+  return new Set(Object.keys(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).included || {} : {}));
+}
+const splitFeatures = (dataDir) => fs.readdirSync(dataDir).filter((n) => /^local-landmarks-.*\.geojson$/.test(n)).sort()
+  .flatMap((name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8')).features || []);
+// Places added by hand to the split files.
+const loadManualFeatures = (dataDir) => splitFeatures(dataDir).filter((feature) => feature.properties?.osmType === 'manual');
+// The researched `era` of each place already on the map, by id. OSM has none, so a refresh carries it over.
+function loadEras(dataDir) {
+  const eras = new Map();
+  for (const { properties } of splitFeatures(dataDir)) {
+    if (properties?.era) eras.set(properties.id, properties.era);
+  }
+  return eras;
+}
 function correctedProperties(properties, tags, corrections) {
   const result = { ...properties };
   for (const key of ['memorial', 'memorial:type', 'colour']) if (tags[key] != null) result[key] = tags[key];
@@ -33,4 +56,4 @@ function correctedCoordinates(id, coordinates, corrections) {
   const dy = (lat - coordinates[1]) * 110574;
   return Math.hypot(dx, dy) <= MAX_OVERRIDE_METRES ? [lon, lat] : coordinates;
 }
-module.exports = { loadCorrections, loadMergedDuplicates, correctedProperties, correctedCoordinates };
+module.exports = { loadCorrections, loadMergedDuplicates, loadLeftOut, loadIncluded, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates };

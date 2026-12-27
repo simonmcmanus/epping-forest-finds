@@ -2430,9 +2430,11 @@ function communitySectionHtml(tree) {
 
 // The same check on a veteran-tree checkpoint of a walk page: exactly one card, the tree page's own (communityCardParts), so the
 // Verify button, its copy and its points are the tree page's own.
-function communityTreeCheckHtml(tree) {
+// `stop` is a walk's tree stop: its check-in is the reader's own "I'm here", so it keeps the tree page's wording.
+function communityTreeCheckHtml(tree, { stop = false } = {}) {
   const parts = tree ? communityCardParts("tree", tree) : null;
   if (!parts) return "";
+  if (stop) return `<div class="community-slot walk-stop-verify" data-community-slot="checkpoint">${parts.html}</div>`;
   // No placeholder pointer: it scrolls to a .tree-detail card, which a walk page does not have, so it would do nothing.
   // The walker's journey on this checkpoint, one line above the button: walk to the tree, then press Verify; within range, Verify is still to press; verified, nothing.
   // The walker's guidance is the Verify box's own distance line (communityDistanceText, checkpoint copy), not a paragraph above it.

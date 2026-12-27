@@ -313,6 +313,31 @@ test.describe("the homepage story", () => {
     expect(tries).toBe(2);
   });
 
+  test("with no signal each list is asked for once at a stop, however long the reader stays, and again as they come back", async ({ page }) => {
+    const tries = {};
+    await page.route("**/assets/home/story/*.json", (route) => {
+      const name = new URL(route.request().url()).pathname.split("/").pop();
+      tries[name] = (tries[name] || 0) + 1;
+      return route.abort();
+    });
+    await withMotion(page);
+    /* the lists that the story asks for by itself as it opens */
+    await expect.poll(() => Object.keys(tries).sort()).toEqual(expect.arrayContaining(["cow-routes.json", "grid.json", "sights.json", "towns.json", "walks.json"]));
+    const asks = async (name) => {
+      const before = { ...tries };
+      await scrollToBeat(page, name);
+      /* many frames, with the time between them that a refusal takes */
+      for (let n = 0; n < 30; n++) await page.clock.runFor(100);
+      return Object.fromEntries(Object.entries(tries).map(([list, n]) => [list, n - (before[list] || 0)]));
+    };
+    for (const name of ["nature", "walks", "cows", "walks"]) {
+      const more = await asks(name);
+      for (const [list, n] of Object.entries(more)) expect(n, `${list} at ${name}`).toBeLessThan(2);
+      if (name === "walks") expect(more["walks.json"], "and it is asked for").toBe(1);
+    }
+    await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
+  });
+
   test("the streets of the towns to come are not asked for in the opening, only once the reader goes on", async ({ page }) => {
     await withMotion(page);
     await page.clock.runFor(5000);
@@ -1113,6 +1138,33 @@ test.describe("the homepage story", () => {
       await page.mouse.move(1, 1);
       await page.clock.runFor(2500);
       expect((await lineOf(page)).next, "on its way back").toMatch(/^Next stop: (Buckhurst Hill|Woodford)$/);
+    });
+  }
+
+  /* What is clipped the browser does not scroll. One that knows no `clip` only hides what is outside, and that it scrolls to what has the focus */
+  for (const clips of [true, false]) {
+    test(`a station that the keyboard comes to from the train's stop is to be seen, and the line stands where it should afterwards, in a browser that ${clips ? "knows" : "does not know"} overflow: clip`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 664 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await withForest(page);
+      await openedAt(page, "#train");
+      if (!clips) await page.addStyleTag({ content: ".story .line-window { overflow: hidden; }" });
+      /* how far the browser had it scrolled in any frame that was drawn */
+      await page.locator(".line-window").evaluate((el) => {
+        window.__scrolled = 0;
+        const look = () => { window.__scrolled = Math.max(window.__scrolled, el.scrollLeft); requestAnimationFrame(look); };
+        look();
+      });
+      await stop(page, "train").getByRole("link").last().focus();
+      /* one after the other, before the line has had the time to slide */
+      for (let n = 0; n < 3; n++) await page.keyboard.press("Tab");
+      await expect(tab(page, "loughton")).toBeFocused();
+      await expect(tab(page, "loughton"), "the station with the focus is whole").toBeInViewport({ ratio: 0.99 });
+      expect(await page.evaluate(() => window.__scrolled), "the line slides, and is not scrolled as well").toBe(0);
+      await scrollToBeat(page, "woodford");
+      const stands = () => page.locator(".line-window").evaluate((el) => [el.scrollLeft, Math.round(new DOMMatrix(getComputedStyle(el.firstChild).transform).e / el.firstChild.offsetWidth * 100)]);
+      await expect.poll(stands, "half of the line's own width to the left, and no more").toEqual([0, -50]);
+      expect((await lineOf(page)).names).toEqual(FOUR);
     });
   }
 
@@ -3658,12 +3710,12 @@ test.describe("the homepage story", () => {
   }
 
   /* the page as it is until the story's script has come, which it does with the function that this gives */
-  async function beforeScript(page) {
+  async function beforeScript(page, address = "/") {
     await page.addInitScript(() => { window.__homeForest3dForce = true; });
     await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN }));
     await page.route("**/api/cows**", (route) => route.abort());
     const come = await holdBack(page, "**/assets/home/story.js");
-    await page.goto("/", { waitUntil: "commit" });
+    await page.goto(address, { waitUntil: "commit" });
     await page.locator("#signupForm").waitFor({ state: "attached" });
     return come;
   }
@@ -3678,6 +3730,58 @@ test.describe("the homepage story", () => {
     come();
     await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
     await expect(stop(page, "nature")).toHaveCSS("opacity", "1");
+  });
+
+  /* once two looks at it, a moment apart, have the same */
+  const stood = async (page) => {
+    let was = null;
+    await expect.poll(async () => {
+      const [last, now] = [was, await page.evaluate(() => scrollY)];
+      was = now;
+      return last === now;
+    }, { intervals: [250] }).toBe(true);
+    return was;
+  };
+  for (const [address, what, jumps, scrolls] of [
+    ["#history", "scrolled on", false, 2400],
+    ["#history", "gone back to the top", true, -5000],
+    ["#faq-tags", "scrolled on", false, 2400],
+    ["#history", "only pressed the page", true, 0],
+  ]) {
+    test(`a reader who opened the page at ${address} and has ${what} before the story's script has come is ${scrolls ? "left where they are" : "taken to that stop"}`, async ({ page }) => {
+      const come = await beforeScript(page, `/${address}`);
+      /* some browsers go to the place themselves by then, and Chromium only once the page is whole */
+      if (jumps) await page.locator(address).evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      const from = await stood(page);
+      await page.mouse.click(4, 300);
+      if (scrolls) {
+        await page.mouse.wheel(0, scrolls);
+        await expect.poll(() => page.evaluate(() => scrollY)).not.toBe(from);
+      }
+      const at = await stood(page);
+      come();
+      await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+      if (scrolls) {
+        await expect.poll(() => new URL(page.url()).hash, "the address has the stop that is there").not.toBe(address);
+        expect(Math.abs(await stood(page) - at), "where they were").toBeLessThan(4);
+      } else {
+        await expect(tab(page, "history")).toHaveAttribute("aria-pressed", "true");
+        await expectOn(page, "history");
+      }
+    });
+  }
+
+  test("the keyboard stays on Scroll to explore as the story's script comes, and goes on from there to Play", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const come = await beforeScript(page);
+    const cue = page.getByRole("link", { name: "Scroll to explore" });
+    await cue.focus();
+    come();
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    await expect(cue).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeFocused();
   });
 
   test("an error while the story's script starts leaves the plain page, with a card for every stop and no button that does nothing", async ({ page }) => {
@@ -3803,7 +3907,13 @@ test.describe("the homepage story", () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.setViewportSize({ width, height });
       await emptyApp(page);
+      await page.clock.install();
       await withForest(page);
+      /* The journey goes on by itself, and on a slow machine it had left the stop before its button was pressed. No time goes by for it while the test looks and presses */
+      const hold = async () => {
+        await pause(page);
+        await page.clock.runFor(600);
+      };
       for (const [name, town] of [["woodford", "Woodford"], ["loughton", "Loughton"], ["filters", "Loughton"]]) {
         if (name !== "filters") await scrollToTown(page, name === "loughton");
         else {
@@ -3812,21 +3922,28 @@ test.describe("the homepage story", () => {
           await page.mouse.move(0, 0);
           await stop(page, name).getByRole("combobox").selectOption("Loughton");
         }
+        await hold();
         await expectOn(page, name);
         /* The button is pressed once the words stand: one that is still coming in is not there to be pressed, and the test's own mouse would scroll
            the page to look for it */
         await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.id === "slide").length), "the words stand").toBe(0);
         await stop(page, name).getByRole("link", { name: `Go into ${town}` }).click();
+        await page.clock.resume();
         await expect(page).toHaveURL(new RegExp(`/places/${town.toLowerCase()}/$`));
         await page.goBack();
         await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+        await hold();
         expect(await page.evaluate(() => window.__forest.looks), "the page has been loaded anew").toBeLessThan(200);
         await expectOn(page, name);
-        if (name !== "woodford") continue;
+        if (name !== "woodford") {
+          await page.clock.resume();
+          continue;
+        }
         /* all of the card is there to be read */
         for (const what of ["h2", ".lead", ".facts", ...(height < 600 ? [] : ["[data-sight] >> nth=0", "[data-sight] >> nth=1"]), ".go", ".more"]) await expect(stop(page, name).locator(what), what).toBeInViewport({ ratio: 1 });
         await expect(tab(page, name)).toBeInViewport({ ratio: 1 });
         await expect(stop(page, name)).toHaveCSS("opacity", "1");
+        await page.clock.resume();
       }
     });
   }
@@ -4094,11 +4211,13 @@ test.describe("the homepage story", () => {
 
   test("a question that was linked to stays in the address, and open after a refresh, as the page moves a little under it on a wide screen", async ({ page }) => {
     await page.setViewportSize({ width: 1404, height: 749 });
+    await page.clock.install();
     await withForest(page);
     await openedAt(page, "#faq-tags");
     const question = page.locator("#faq-tags");
     await scrollPage(page, await page.evaluate(() => scrollY + 40));
-    await page.waitForTimeout(1200);
+    /* the address is written once the page has come to rest */
+    await page.clock.runFor(1200);
     await expect(question.locator("summary")).toBeInViewport({ ratio: 1 });
     expect(await hashOf(page)).toBe("#faq-tags");
     await page.reload();
@@ -4255,6 +4374,20 @@ test.describe("the homepage story", () => {
   }));
   const last = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("the-last")));
   const PICTURED = /\/still\/town-woodford-/;
+  /* The reader goes into Woodford, and no time goes by for the page until it has the town by itself ready: it goes on without what is not there after 300ms, and a busy
+     computer may take longer than that. The clock stands still after this */
+  async function goIntoWoodford(page) {
+    await pause(page);
+    await page.evaluate(() => {
+      const { decode } = HTMLImageElement.prototype;
+      HTMLImageElement.prototype.decode = async function () {
+        await decode.call(this);
+        window.__decoded = true;
+      };
+    });
+    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await expect.poll(() => page.evaluate(() => window.__decoded === true), "the town's picture is ready").toBe(true);
+  }
   for (const [width, height, colorScheme, chosen] of [[390, 664, "light"], [390, 844, "dark"], [1404, 749, "light"], [1404, 749, "light", "dark"]]) {
     test(`the last that is seen on the way into a town is the picture that the app begins with, in the same place, at ${width} by ${height} in the ${colorScheme} colour scheme${chosen ? `, with ${chosen} chosen in the app` : ""}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
@@ -4273,13 +4406,15 @@ test.describe("the homepage story", () => {
       });
       await page.unroute("**/js/places-map-3d.js**");
       await emptyApp(page);
+      await page.clock.install();
       await withForest(page);
       const come = page.waitForResponse(PICTURED);
       await scrollToStop(page, "woodford");
       await (await come).finished();
       await staysHere(page);
       await keepLast(page);
-      await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+      await goIntoWoodford(page);
+      await page.clock.resume();
       await expect(page).toHaveURL(/\/places\/woodford\/$/);
       const seen = await last(page);
       const handed = await page.evaluate(() => JSON.parse(sessionStorage.getItem("ff-from-forest-still")));
@@ -4314,8 +4449,7 @@ test.describe("the homepage story", () => {
     const come = page.waitForResponse(PICTURED);
     await scrollToStop(page, "woodford");
     await (await come).finished();
-    await pause(page);
-    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await goIntoWoodford(page);
     await expect(async () => {
       await page.clock.runFor(100);
       await expect(page.locator(".town-alone")).toHaveCSS("opacity", "1", { timeout: 200 });
@@ -4326,6 +4460,7 @@ test.describe("the homepage story", () => {
     await page.route("**/assets/home/story/stills.json", (route) => (down ? route.fulfill({ status: 503, body: "" }) : route.continue()));
     await emptyApp(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install();
     await withForest(page);
     const come = page.waitForResponse(PICTURED);
     await scrollToStop(page, "woodford");
@@ -4334,7 +4469,8 @@ test.describe("the homepage story", () => {
     down = false;
     await staysHere(page);
     await keepLast(page);
-    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await goIntoWoodford(page);
+    await page.clock.resume();
     await expect(page).toHaveURL(/\/places\/woodford\/$/);
     expect(await last(page), "the town by itself").not.toBe(null);
   });
@@ -5655,14 +5791,16 @@ test.describe("the homepage story", () => {
 
   for (const [code, after] of [[1, "declined"], [2, "granted"], [3, "granted"]]) {
     test(`a browser that ${{ 1: "refuses", 2: "fails", 3: "is too slow" }[code]} leaves the page as it was, and ${code === 1 ? "that is the answer from then on" : "the answer is kept"}`, async ({ page }) => {
+      await page.clock.install();
       await visit(page);
       await page.evaluate((code) => { window.hows = []; navigator.geolocation.getCurrentPosition = (_, no, how) => { window.hows.push(how.timeout); no({ code }); }; }, code);
       await question(page).getByRole("button", { name: "Show me" }).click();
       await expect.poll(() => stored(page)).toBe(after);
       /* it is asked again, twice at most and with longer to answer in, but never after a refusal */
       const all = code === 1 ? [10000] : [10000, 20000, 30000];
-      await expect.poll(() => page.evaluate(() => window.hows), { timeout: 9000 }).toEqual(all);
-      await page.waitForTimeout(2500);
+      await page.clock.runFor(4000);
+      expect(await page.evaluate(() => window.hows)).toEqual(all);
+      await page.clock.runFor(20000);
       expect(await page.evaluate(() => window.hows)).toEqual(all);
       expect(await shownAt(page)).toBe(null);
       await expect(page.locator(".where")).toHaveCount(0);

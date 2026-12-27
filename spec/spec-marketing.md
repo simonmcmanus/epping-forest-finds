@@ -100,7 +100,7 @@ It says “one”, because some of the trees on the register have no tag number.
 **Coverage line** (for reuse; the homepage does not show it)
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,321 pubs, cafés and shops. 1,597 car parks,
+> 9,162 paths and bridleways. 1,321 pubs, cafés and shops. 1,598 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
@@ -141,7 +141,7 @@ The figures on the homepage, in its `<head>`, and in §2 to §3.5 are real value
 | 72,115 notable trees | the veteran trees plus the public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js`. Only §2 quotes it: the homepage does not |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,321 food & drink | feature count, `data/local-landmarks-food.geojson` |
-| 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
+| 1,598 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
 **The homepage must never be able to quote a stale number.** `spec.md` states
@@ -190,9 +190,10 @@ many street and park trees and protected trees it has, and `agesIn`) and `walks.
 3 m, stops, the `trees` that pay a coin, and how the reader comes to its start: `way` for one that is
 walked to from a station, with `from`, `metres` and `line`, or `train` for one that sets out from a station
 itself, with the forest's name for the railway (`line`), the `station`, the one before it (`from`) and what the page calls the railway (`of`)) of the four walks that the page has a use for (`STORY_WALKS`):
-Turpin's trail, A royal hunting forest and the Loughton pub trail (`FEATURED`), which take
-turns on the walks card in that order, and “Save the forest” of Loughton's card. The build
-fails when one is missing from the data. The number of walks on the page is that of all of them. Each walk's colour
+Save the forest, Turpin's trail and the Loughton pub trail (`FEATURED`), which take
+turns on the card of the walks from Loughton in that order, and A royal hunting forest, which is on Chingford's card. A fifth entry, `knighton-wood`, is no walk: it is the way
+from Buckhurst Hill station to the edge of that wood, which the map draws in dashes (`WOOD`, `dashes`). The build
+fails when a walk is missing from the data. The number of walks on the page is that of all of them. Each walk's colour
 on its panel (`--walk`) is the one the forest draws it in, read from `COLOURS` in
 `places-map/src/story/walk-lines.js`: run the script again when that list changes.
 `test/home-story.test.js` fails when any of them is stale. Tree ages are the
@@ -300,7 +301,7 @@ painted ground, the trees and the cows meanwhile. The forest is shown once all
 that stands in the still is there. The lists of the later stops (`grid.json`,
 `towns.json`, `walks.json`) and the tagged oak's painting come after that, and
 nothing waits for them: a stop has its signs or figures as soon as its list is
-there, and one that does not come is asked for again when it is next wanted. The
+there, and one that does not come is asked for again at the next stop that wants it, once at each. The
 walks reach the forest whenever their list comes. The streets round the next
 stops are made ahead only once the reader has gone past the opening, and while
 the story is more than a quarter of a screen away the forest is not drawn (`unseen()`).
@@ -411,7 +412,9 @@ The browser's own way of putting the scroll back is off meanwhile
 finding their height do not move the page off its stop. A name that is not on the page is
 ignored. After an address has changed the keyboard's focus goes along as with the keys,
 or the status line gives the heading, and on a page that is opened at a stop the first
-Tab goes on from its heading. Without the 3D, and without JavaScript, the names are the ids of the
+Tab goes on from its heading. A reader who has scrolled by themselves before `story.js` has come
+stays where they are, and the address follows (`__homeScrolled`, set in the page's head). The focus stays on
+“Scroll to explore” as the story takes over. Without the 3D, and without JavaScript, the names are the ids of the
 stops' sections, so the same address leads to the stop's card, and the browser looks
 after the scroll itself.
 
@@ -539,7 +542,7 @@ reader comes to it: with a button or a key, by itself, from below or by the addr
 **The line across the journey's card** (owner, 27 Dec 2026). It is the train stop's own line, stations and roundel, in the same
 place, carried on to Loughton (`layLine()` and `track()` in `story.js`, `.line` in `story.css`). It shows four stations, and three on a screen narrower than 360px.
 As the train sets out from Woodford those that are passed go off to the left and the coming ones come in at the right, all by the page's clock, and
-then it stays, so that the three that can be pressed are always there. The roundel is where the map's train is, also while that goes on to Loughton
+then it stays, so that the three that can be pressed are always there. It does so as soon as the keyboard comes to one of them, too. The roundel is where the map's train is, also while that goes on to Loughton
 behind the veteran trees. The station that it is at is in heavier letters, and over the line is “Next stop” with the coming one, or “This stop: Loughton” at the end (not on a screen lower than 700px). Woodford, Buckhurst Hill and Loughton
 are buttons, 44px to press, in a group called “Stations”; the tagged tree and the veteran trees belong to Buckhurst Hill until the train is at Loughton. The line takes no more room at one
 stop than at another. With reduced motion it changes without sliding.
@@ -920,7 +923,8 @@ and one under another below 900px.
    to one opens it, with room above it and a tint, and without JavaScript too in browsers
    that know `::details-content`; in others the row is tinted and stays closed.
 4. **Find your way**: links to the twelve towns' pages, to `/places/`, and to every
-   `/nearby/<slug>/` page in the map's six filter groups, without counts. A category that
+   `/nearby/<slug>/` page in the map's six filter groups, without counts: Cows are with Nature,
+   and Events, which the map has as a group of its own, with Locations. A category that
    has nothing in it is `hidden`, which `scripts/sync-homepage-counts.js` sets. Every link is
    44px high below 900px.
 5. **Footer** — "Created and curated by AI with oversight from Simon McManus"
@@ -1075,7 +1079,7 @@ generated report links back to the homepage. This is what lifts both.
 
 The homepage's “Find your way” card (§5) links to the twelve `/places/<slug>/` pages, to `/places/` and to every
 `/nearby/<slug>/` page, so that they have an inbound link from the site's strongest page. It uses
-`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
+`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`, which makes the pages and looks for a link to each.
 
 ### 6.5 Sitemap and robots
 
