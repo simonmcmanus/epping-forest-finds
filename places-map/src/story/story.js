@@ -14,6 +14,7 @@ import { cast } from './cast.js';
 import { COWS, ROUTE, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
+import { cheer } from './cheer.js';
 import { OVER as MET, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
 import { HIGH, walks } from './walks.js';
@@ -98,6 +99,11 @@ export const storyApi = (tale, touched) => ({
   tag: () => tale.tag(),
   coin: (i) => tale.coin(i),
   met: () => tale.met(),
+  /* a tree has been checked: the veteran tree of this number, or the tagged one for 'tag' */
+  cheer(which) {
+    tale.cheer(which);
+    touched();
+  },
   point(slug) {
     tale.point(slug);
     touched();
@@ -372,6 +378,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
 
   /* ---------- the tagged oak, and its tag, which beats while the tree is being read ---------- */
   let oak = null;
+  const joy = cheer();
   let beat = null;
   const loader = new T.TextureLoader();
   const load = (name) => loader.loadAsync(`${base}${name}`).then((t) => Object.assign(t, { colorSpace: T.SRGBColorSpace }));
@@ -432,12 +439,13 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     more.setX(0, ((H * OAK.w) / OAK.h) * there);
     place.needsUpdate = more.needsUpdate = true;
     oak.visible = there > 0;
+    const shakes = joy.step(dt, oak, ox, oy, H * there, calm());
     const goal = looking ? part.tag * there : 0;
     beat.on = calm() ? goal : lerp(beat.on, goal, 1 - Math.exp(-6 * dt));
     if (Math.abs(beat.on - goal) < 0.01) beat.on = goal;
     const { ring, tag, on } = beat;
     ring.visible = tag.visible = on > 0;
-    if (!on) return beat.on !== goal;
+    if (!on) return shakes || beat.on !== goal;
     /* where the painted tag is on the painted tree, which leans back to face us */
     const wide = (H * OAK.w) / OAK.h;
     const e = cam.matrixWorld.elements;
@@ -454,10 +462,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       s.material.color.setScalar(1 - 0.3 * night.value);
     };
     set(tag, 1 + on * (0.1 + 0.45 * swell));
-    tag.material.opacity = Math.min(1, on * 3);
+    tag.material.opacity = Math.min(1, on * 3) * joy.tag();
     set(ring, 1.3 + f * 2.4);
-    ring.material.opacity = calm() ? 0 : on * (1 - f) ** 1.5 * 0.9;
-    return beat.on !== goal;
+    ring.material.opacity = calm() ? 0 : on * (1 - f) ** 1.5 * 0.9 * joy.tag();
+    return shakes || beat.on !== goal;
   }
 
   /* ---------- signs that say what is where. They stand where none lies over another in the view that they are read in, `read`: that of the stop which the
@@ -757,7 +765,11 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const off = W.townOf(p) ? 0 : Math.min(...W.towns.map(({ poly }) => distLine(...p, poly, true)));
       return off < 6 ? 0 : off / METRE;
     },
-    /* which of the veteran trees has its tag up, and where the foot and the top of that tree are on the stage, or null */
+    cheer(which) {
+      if (which !== 'tag') others.cheer(which);
+      else if (!calm()) joy.start();
+    },
+    /* which of the veteran trees has its tag up, where the foot and the top of that tree are on the stage, and its tag: where that is, how wide, and its picture. Or null */
     met() {
       const t = others.told();
       if (!t) return null;
@@ -766,7 +778,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         const q = new T.Vector3(t.x, y, t.y).project(cam);
         return [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h];
       });
-      return { on: t.i, foot, top };
+      const at = t.label.position;
+      const [e, side] = [cam.matrixWorld.elements, new T.Vector3()];
+      const across = [-0.5, 0.5].map((k) => ((side.set(e[0], e[1], e[2]).multiplyScalar(k * t.label.scale.x).add(at).project(cam).x + 1) / 2) * w);
+      return { on: t.i, foot, top, tag: { at: [(across[0] + across[1]) / 2, ((1 - at.clone().project(cam).y) / 2) * h], wide: across[1] - across[0], face: t.label.material.map.image } };
     },
     /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
     tag() {

@@ -84,8 +84,9 @@
     tag: { ms: 5400, more: 6500, rest: 3000, over: 800 / 5400, finds: 1200 / 5400, fly: 2000, halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
       look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Buckhurst Hill"] }, streets: ["buckhurst-hill"] },
     loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
-    /* the camera goes from one veteran tree to the next and is at rest at each from here to there of the way through it, while the card tells of that one */
-    trees: { ms: 12000, even: true, look: { veterans: [[0, 0.25], [0.34, 0.59], [0.77, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    /* The camera goes from one veteran tree to the next and is at rest at each from here to there of the way through it, for a little over five seconds, while the card tells of that one and
+       it is checked (`prove`) */
+    trees: { ms: 20000, even: true, look: { veterans: [[0, 0.27], [0.33, 0.6], [0.72, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     /* the herds are searched for from over all of the forest, and the camera comes in with the line of the way to the nearest (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
@@ -858,7 +859,8 @@
     [spent, late] = [done * time(STOPS.trees, beat.el), 0];
     [left, leant, flown] = [from, 0, !grown || calm.matches ? 1 : 0];
     wake();
-    say([...veterans[n].children].map((el) => el.textContent).join(". "));
+    prove();
+    say([...[...veterans[n].children].map((el) => el.textContent), SAYS.won].join(". ").replace(/\.\. /g, ". "));
   });
   /* which one that is: from half way there until half way to the next */
   function telling() {
@@ -916,6 +918,23 @@
     const seen = tagStop.matches(".here") || tagStop.getAnimations().length > 0;
     if (!live || now() === STOPS.tag || (seen && onScreen($(".lookup", tagCard)))) return;
     empty();
+  }
+  /* Whoever opens the page at a stop that plays has it wait for the forest, as they do who come there with it: the tree first, and then the search. One that is late is not waited for */
+  const LATE_MS = 6000;
+  function await3d() {
+    /* one of the trees is on the card at a time, from here on */
+    marks(treeCheck, 0);
+    if (step < 1 || calm.matches) return;
+    treeCard.classList.add("is-met");
+    if (now() === STOPS.cows) hunt(0);
+    if (now() === STOPS.tag) empty();
+    setTimeout(() => {
+      if (live || story.matches(".is-plain")) return;
+      if (now() === STOPS.cows) hunt(1);
+      if (!blank) return;
+      lookup(1);
+      blank = false;
+    }, LATE_MS);
   }
   function empty() {
     blank = true;
@@ -995,81 +1014,101 @@
     wake();
   });
 
-  /* ---------- the coin for checking a tree: the tag spins round, becomes a coin, and flies into the score ---------- */
+  /* ---------- a tree is checked, as in the app: the check is pressed and ticked, the tree shakes itself, its tag turns into a coin that leaps out of it, and that flies into the score.
+     Its shapes, tones and beats are the app's own (js/points-hud.js), and so is what it says ---------- */
+  const SAYS = { ask: $(".said", check).textContent, again: "Check it’s still there", won: "Verified. 1 coin for you" };
+  const treeCheck = $(".check", treeCard);
+  const eachTree = $(".said", treeCheck).textContent;
+  const COIN = `<div class="story-coin"><img src="${BASE}coin-front.webp" alt=""><img src="${BASE}coin-back.webp" alt=""></div>`;
+  for (const row of [check, treeCheck]) $(".slot", row).insertAdjacentHTML("beforeend", '<b class="tick" aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="m6.5 12.5 4 4 7.5-9"/></svg></i></b>');
   const purse = document.createElement("div");
   purse.className = "story-purse";
   purse.setAttribute("aria-hidden", "true");
   document.body.append(purse);
   let won = false;
-  let show = 0;
-  /* The score: one coin for the tagged tree and one for each tree by a walk, once each (`earned`), beside the journey's buttons from the first of them until the walks are over.
-     `aloft`: those on their way to it, with what flies. A reader who goes on, or stops the movement, has them at once */
-  const score = piece("p", "score", Object.assign(new Image(), { src: `${BASE}coin-front.webp`, alt: "" }), put("b", "0"));
+  /* The score: one coin for each tree that has been checked, the tagged one, the veteran trees and those by a walk, once each (`earned`), beside the journey's buttons from the first of them
+     until the walks are over. `aloft`: those on their way to it, each with all that flies for it. A reader who goes on, or stops the movement, has them at once */
+  const count = put("b", "0");
+  const score = piece("p", "score", Object.assign(new Image(), { src: `${BASE}coin-front.webp`, alt: "" }), put("span", count), put("i"));
   score.setAttribute("aria-hidden", "true");
   const earned = new Set();
   const aloft = new Map();
   /* the reader has been at the tagged tree, whose record is filled in by itself before that where nothing moves */
   let metTag = false;
+  const calmly = () => calm.matches || stopped;
   function keepScore() {
     if (step < 0) return;
     metTag ||= now() === STOPS.tag;
     if (metTag && check.matches(".won")) earned.add("tag");
-    const pays = [stopOf("tag"), town].map((el) => beats.findIndex(({ stops }) => stops.includes(el)));
+    const pays = [stopOf("tag"), town, stopOf("trees")].map((el) => beats.findIndex(({ stops }) => stops.includes(el)));
     score.classList.toggle("is-on", earned.size + aloft.size > 0 && step >= Math.min(...pays) && step <= beats.indexOf(walkBeat));
-    const [had, has] = [score.lastChild.textContent, String(earned.size)];
+    const [had, has] = [count.textContent, String(earned.size)];
     if (had === has) return;
-    score.lastChild.textContent = has;
-    if (!calm.matches && !stopped) score.animate([{ scale: 1 }, { scale: 1.24, offset: 0.4 }, { scale: 0.97, offset: 0.75 }, { scale: 1 }], { duration: 550, easing: "ease-out" });
+    count.textContent = has;
+    if (calmly()) return;
+    /* the coin lands in it: it gives, a ring goes out from it, and the number rolls over */
+    count.dataset.was = had;
+    count.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2, 1.5, .4, 1)" });
+    score.animate([{ scale: 1 }, { scale: "1.3 .84" }, { scale: ".92 1.16" }, { scale: "1.07 .96" }, { scale: 1 }], { duration: 480, easing: "ease-out" });
+    score.lastChild.animate([{ opacity: 0.9, transform: "none" }, { opacity: 0, transform: "scale(1.5, 1.9)" }], { duration: 520, easing: "ease-out" });
   }
   function bank(key) {
     aloft.get(key)?.remove();
     aloft.delete(key);
     earned.add(key);
     keepScore();
+    prove();
   }
-  /* the coin of tree `i` of walk `n`: it springs up from there on the map, and flies into the score. `k` others have come with it */
+  /* what is said of a check, and how it is drawn. `at`: 0 while it is still to come, 1 once it is pressed, with its coin on the way, and 2 with that won */
+  function marks(row, at, asks = SAYS.ask) {
+    row.classList.toggle("pressed", at > 0);
+    row.classList.toggle("won", at > 1);
+    const says = at > 1 ? SAYS.won : asks;
+    if ($(".said", row).textContent !== says) $(".said", row).textContent = says;
+  }
+  /* The check of the veteran tree that is told of: so long after the camera has come to rest there, once its panel has been read. What a coin is for is said with the first that the reader
+     comes to, here or at the tagged tree (`lesson`) */
+  const READ_MS = 2100;
+  const treeKey = (n) => `tree:${VETERANS[n].tag}`;
+  let lesson = "";
+  function prove() {
+    if (!live || !grown || now() !== STOPS.trees) return;
+    const n = telling();
+    const key = treeKey(n);
+    lesson ||= earned.size + aloft.size ? "tag" : key;
+    if (!earned.has(key) && !aloft.has(key)) {
+      if (calmly()) return bank(key);
+      const { ms, look: { veterans: rests } } = STOPS.trees;
+      if (done >= rests[n][0] + READ_MS / ms) {
+        cheer(key, { row: treeCheck, asks: lesson === key ? SAYS.ask : SAYS.again, shakes: n, spot: () => {
+          const it = api?.met?.();
+          return it?.on === n && it.tag ? { ...it.tag, foot: it.foot } : null;
+        } });
+      }
+    }
+    marks(treeCheck, earned.has(key) ? 2 : aloft.get(key)?.pressed ? 1 : 0, lesson === key ? SAYS.ask : SAYS.again);
+  }
+  /* the coin of tree `i` of walk `n`, which is seen from far off: a small one springs up from there on the map. `k` others have come with it */
   function pay(n, i, k) {
     const key = `${n}:${i}`;
     if (earned.has(key) || aloft.has(key)) return;
-    if (calm.matches || stopped || !api?.coin) return bank(key);
-    aloft.set(key, null);
-    keepScore();
-    toss(key, i, k * 160).catch(() => bank(key));
-  }
-  const scoreAt = () => {
-    const { left, top, width, height } = score.firstChild.getBoundingClientRect();
-    return [left + width / 2, top + height / 2, width];
-  };
-  async function toss(key, i, after) {
+    if (calmly() || !api?.coin) return bank(key);
     /* its card on the map has come up first */
-    await new Promise((r) => setTimeout(r, 420 + after));
-    if (!aloft.has(key)) return;
-    const on = api?.coin(i);
-    if (!on) return bank(key);
-    const box = back.getBoundingClientRect();
-    const [x, y] = [on[0] + box.left, on[1] + box.top];
-    const size = 44;
-    const mover = make("mover", 0, 0, `<div class="story-coin"><img src="${BASE}coin-front.webp" alt=""><img src="${BASE}coin-back.webp" alt=""></div>`);
-    mover.style.setProperty("--size", `${size}px`);
-    aloft.set(key, mover);
-    const to = (x, y, s) => `translate(${x}px, ${y}px) scale(${s})`;
-    const up = y - 52;
-    go(mover.firstChild, [{ transform: "rotateY(0)" }, { transform: "rotateY(1080deg)" }], { duration: 1250 });
-    await go(mover, [{ transform: to(x, y, 0.4) }, { transform: to(x, up - 8, 1.1), offset: 0.7 }, { transform: to(x, up, 1) }], { duration: 520 });
-    if (!aloft.has(key)) return;
-    const [ex, ey, wide] = scoreAt();
-    await go(mover, [{ transform: to(x, up, 1) }, { transform: to((x + ex) / 2, Math.min(up, ey) - 24, 0.9), offset: 0.5 }, { transform: to(ex, ey, wide / size) }], { duration: 640, easing: "ease-in-out" });
-    if (aloft.has(key)) bank(key);
+    cheer(key, { after: 420 + k * 160, spot: () => {
+      const at = api?.coin(i);
+      return at && { at, foot: at, wide: 0 };
+    } });
   }
   function paid(yes) {
-    if (yes) aloft.delete("tag");
-    check.classList.toggle("won", yes);
-    $(".said", check).textContent = yes ? "It’s there. 1 coin for you" : "Check it’s there, win a coin";
+    if (yes) {
+      aloft.get("tag")?.remove();
+      aloft.delete("tag");
+    }
+    marks(check, yes ? 2 : 0);
     keepScore();
   }
-  /* a coin in the air is gone, as when the reader has left the tree or gone on to the map, and is in the card and the score as they come back */
+  /* what is in the air is gone, as when the reader has left the tree or gone on to the map, and is in the card and the score as they come back */
   function hush() {
-    show++;
     [...aloft.keys()].forEach(bank);
     purse.replaceChildren();
     if (won) paid(true);
@@ -1078,61 +1117,148 @@
     if (yes === won) return;
     hush();
     won = yes;
-    if (yes && !calm.matches && !stopped && api && !earned.has("tag")) reward(show).catch(() => paid(true));
-    else paid(yes);
-  }
-  function make(className, x, y, markup) {
-    const el = document.createElement("div");
-    el.className = className;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.innerHTML = markup;
-    purse.append(el);
-    return el;
-  }
-  const go = (el, frames, options) => el.animate(frames, { fill: "both", easing: "cubic-bezier(.3,.7,.3,1)", ...options }).finished.catch(() => {});
-  async function reward(mine) {
-    const still = () => mine === show;
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    if (!yes || calmly() || !api || earned.has("tag")) return paid(yes);
     paid(false);
-    aloft.set("tag", null);
+    cheer("tag", { row: check, asks: SAYS.ask, shakes: "tag", spot: () => {
+      const it = api?.tag();
+      return it && { ...it, face: `${BASE}tag-${TAG}.webp` };
+    } });
+  }
+  const go = (el, frames, options) => el.animate(frames, { fill: "both", easing: "linear", ...options }).finished.catch(() => {});
+  /* No more than 36 pieces of the page for one. The beats of it, in milliseconds from the press: the tag spins round from `spins`, is a coin by `leaps`, which has thrown its leaves and sparks by `bursts` and flies off at `flies`, for `lands`
+     long. A small one has no tag */
+  const BIG = { spins: 260, leaps: 540, bursts: 760, flies: 1560, lands: 560, size: [84, 116], leaves: 10, sparks: 7, trail: 3, reach: [250, 330] };
+  const SMALL = { leaps: 0, bursts: 170, flies: 520, lands: 520, size: [44, 48], leaves: 3, sparks: 3, trail: 0, reach: [130, 150] };
+  /* thrown out from a place, held back by the air and sinking in it, each turning as it goes. Where each goes is told by its number, so that it always looks the same */
+  function strew(into, kind, n, [x, y], { reach, spread, sinks, ms, delay }) {
+    const TONES = ["gold", "tree", "leaf"];
+    for (let i = 0; i < n; i++) {
+      const el = put("i");
+      el.className = kind;
+      el.dataset.tone = TONES[i % TONES.length];
+      into.append(el);
+      const [odd, u] = [i % 2 ? 1 : -1, (i * 0.618) % 1];
+      const a = ((i + 0.5) / n - 0.5) * spread;
+      const out = reach * (0.62 + 0.38 * u);
+      const drag = 4.2;
+      const frames = Array.from({ length: 11 }, (_, k) => {
+        const s = ((k / 10) * ms) / 1000;
+        const e = 1 - Math.exp(-drag * s);
+        const at = [x + Math.sin(a) * out * e + (kind === "leaf" ? odd * 9 * Math.sin(s * 5 + i) : 0), y - Math.cos(a) * out * e + sinks * (s - e / drag)];
+        const flip = kind === "leaf" ? Math.cos(s * (6 + 3 * u) + i) : 1;
+        return { transform: `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px) rotate(${Math.round(odd * s * (200 + 160 * u) + i * 40)}deg) scale(${flip.toFixed(2)}, 1)`, opacity: k === 0 || k === 10 ? 0 : k > 7 ? (10 - k) / 3 : 1 };
+      });
+      frames.splice(1, 0, { ...frames[0], opacity: 1, offset: 0.01 });
+      go(el, frames, { duration: ms, delay: delay + i * 9 });
+    }
+  }
+  async function cheer(key, { row, asks, shakes, spot, after = 0 }) {
+    const all = Object.assign(put("div"), { className: "cheer" });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const still = () => aloft.get(key) === all;
+    const add = (into, kind, inside = "") => {
+      const el = Object.assign(put("div"), { className: kind, innerHTML: inside });
+      into.append(el);
+      return el;
+    };
+    aloft.set(key, all);
     keepScore();
-    /* the tag shows a moment after the camera gets here */
-    for (let i = 0; i < 25 && !api?.tag(); i++) await wait(120);
-    if (!still()) return;
-    const t = api?.tag();
-    if (!t) return paid(true);
-    const box = back.getBoundingClientRect();
-    const at = [t.at[0] + box.left, t.at[1] + box.top];
-    const size = Math.min(innerWidth, innerHeight) < 600 ? 84 : 116;
-    const up = [at[0], at[1] - size * 0.95];
-    const to = ([x, y], s = 1) => `translate(${x}px, ${y}px) scale(${s})`;
-    const mover = make("mover", 0, 0, `<div class="story-coin"><img src="${BASE}coin-front.webp" alt=""><img src="${BASE}coin-back.webp" alt=""></div>`);
-    const coin = mover.firstChild;
-    mover.style.setProperty("--size", `${size}px`);
-    mover.style.opacity = "0";
-    const tag = make("tagcopy", at[0], at[1], `<img src="${BASE}tag-${TAG}.webp" alt="">`);
-    tag.style.width = `${t.wide}px`;
-    const turn = (y, s) => `translate(-50%,-50%) perspective(600px) rotateY(${y}deg) scale(${s})`;
-    await go(tag, [{ transform: turn(0, 1) }, { transform: turn(0, 1.5), offset: 0.5 }, { transform: turn(90, 1.6) }], { duration: 520, easing: "ease-in-out" });
-    if (!still()) return;
-    tag.remove();
-    mover.style.opacity = "1";
-    go(mover, [{ transform: to(at, (t.wide / size) * 1.4) }, { transform: to(up, 1.12), offset: 0.75 }, { transform: to(up) }], { duration: 760 });
-    await go(coin, [{ transform: "rotateY(-90deg)" }, { transform: "rotateY(720deg)" }], { duration: 900 });
-    if (!still()) return;
-    const plus = make("plus", up[0], up[1] + size * 0.72, "+1");
-    go(plus, [{ transform: "translate(-50%,-50%) scale(.4)", opacity: 0 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: 0.25 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: 0.8 }, { transform: "translate(-50%,-60%) scale(1)", opacity: 0 }], { duration: 1000 });
-    await wait(750);
-    if (!still()) return;
-    const [ex, ey, wide] = scoreAt();
-    const end = [ex, ey];
-    const mid = [(up[0] + end[0]) / 2, Math.min(up[1], end[1]) - 60];
-    go(coin, [{ transform: "rotateY(0)" }, { transform: "rotateY(360deg)" }], { duration: 620 });
-    await go(mover, [{ transform: to(up) }, { transform: to(mid, 0.8), offset: 0.45 }, { transform: to(end, wide / size) }], { duration: 620, easing: "ease-in-out" });
-    if (!still()) return;
-    paid(true);
-    purse.replaceChildren();
+    try {
+      if (after) await wait(after);
+      /* the tag shows a moment after the camera gets here */
+      let from = still() && spot();
+      for (let i = 0; row && !from && i < 25 && still(); i++) {
+        await wait(120);
+        from = still() && spot();
+      }
+      if (!still()) return;
+      if (!from) return key === "tag" ? paid(true) : bank(key);
+      const how = row ? BIG : SMALL;
+      const small = Math.min(innerWidth, innerHeight) < 600 ? 0 : 1;
+      const [size, reach] = [how.size[small], how.reach[small]];
+      const box = back.getBoundingClientRect();
+      const [at, foot] = [from.at, from.foot || from.at].map(([x, y]) => [x + box.left, y + box.top]);
+      const up = [at[0], Math.max(size * 0.8, at[1] - size * (row ? 1.15 : 1.1))];
+      const chip = score.firstChild.getBoundingClientRect();
+      const end = [chip.left + chip.width / 2, chip.top + chip.height / 2];
+      purse.append(all);
+      if (row) {
+        all.pressed = true;
+        marks(row, 1, asks);
+      }
+      /* what is strewn is seen over the map only, and never over the words of the card */
+      const field = add(all, "airy");
+      const { left, right, bottom } = clear(step);
+      Object.assign(field.style, { left: `${box.left + left}px`, right: `${innerWidth - box.right + right}px`, bottom: `${innerHeight - box.bottom + Math.max(0, bottom - 12)}px` });
+      const on = ([x, y]) => [x - box.left - left, y];
+      const place = ([x, y], s = 1) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${typeof s === "number" ? s.toFixed(3) : s})`;
+      if (row) {
+        wait(how.spins).then(() => { if (still()) api?.cheer?.(shakes); });
+        const tag = add(all, "tagcopy");
+        tag.style.setProperty("--size", `${from.wide}px`);
+        if (typeof from.face === "string") tag.append(Object.assign(new Image(), { src: from.face, alt: "" }));
+        else if (from.face) {
+          const face = Object.assign(document.createElement("canvas"), { width: from.face.width, height: from.face.height });
+          face.getContext("2d").drawImage(from.face, 0, 0);
+          tag.append(face);
+        }
+        const turn = (y, s) => `${place(at)} perspective(600px) rotateY(${y}deg) scale(${s})`;
+        go(tag, [{ transform: turn(0, 1), opacity: 0 }, { transform: turn(0, 1), opacity: 1, offset: 0.04 }, { transform: turn(-14, 1.3), opacity: 1, offset: 0.5 }, { transform: turn(90, 1.45), opacity: 1 }], { duration: how.leaps - how.spins, delay: how.spins, easing: "ease-in-out" });
+        const ground = add(field, "ring ground");
+        go(ground, [{ transform: `${place(on(foot))} scale(.08, .034)`, opacity: 0 }, { transform: `${place(on(foot))} scale(.2, .084)`, opacity: 1, offset: 0.12 }, { transform: `${place(on(foot))} scale(1, .42)`, opacity: 0 }], { duration: 900, delay: how.leaps, easing: "cubic-bezier(.2, .7, .2, 1)" });
+        /* the first leaves come loose from the crown as it shakes */
+        strew(field, "leaf", 3, on([foot[0], up[1]]), { reach: size * 0.8, spread: 4.4, sinks: 90, ms: 1500, delay: how.spins + 120 });
+      }
+      const glow = add(field, "glow");
+      glow.style.setProperty("--size", `${size * 2.6}px`);
+      go(glow, [{ transform: place(on(up), 0.3), opacity: 0 }, { transform: place(on(up)), opacity: 1, offset: 0.3 }, { transform: place(on(up), 0.95), opacity: 0.8, offset: 0.7 }, { transform: place(on(up), 0.6), opacity: 0 }], { duration: how.flies - how.leaps, delay: how.leaps });
+      const ring = add(field, "ring");
+      ring.style.setProperty("--size", `${size * 2.7}px`);
+      go(ring, [{ transform: place(on(up), 0.25), opacity: 0 }, { transform: place(on(up), 0.4), opacity: 1, offset: 0.1 }, { transform: place(on(up)), opacity: 0 }], { duration: 640, delay: how.bursts, easing: "cubic-bezier(.2, .7, .2, 1)" });
+      strew(field, "leaf", how.leaves, on(up), { reach, spread: 5, sinks: 150, ms: row ? 1500 : 800, delay: how.bursts });
+      strew(field, "spark", how.sparks, on(up), { reach: reach * 0.86, spread: 5.6, sinks: 260, ms: row ? 950 : 620, delay: how.bursts });
+      /* All of the coin's way is one movement: it leaps up past its place, settles there, and goes in a bow to the score */
+      const whole = how.flies + how.lands - how.leaps;
+      const over = [up[0], up[1] - size * 0.24];
+      const bow = [(up[0] + end[0]) / 2, Math.max(12, Math.min(up[1], end[1]) - 90)];
+      const flown = (t) => [0, 1].map((k) => (1 - t) ** 2 * up[k] + 2 * t * (1 - t) * bow[k] + t * t * end[k]);
+      const [leap, hover] = [(how.flies - how.leaps) * 0.4, (how.flies - how.leaps) * 0.62];
+      const last = (chip.width || 28) / size;
+      const fly = Array.from({ length: 9 }, (_, k) => {
+        const t = ((k / 8) ** 2 + k / 8) / 2;
+        return { transform: place(flown(t), 1 + (last - 1) * t), offset: (how.flies - how.leaps + (how.lands * k) / 8) / whole };
+      });
+      const springs = "cubic-bezier(.2, .8, .3, 1)";
+      const mover = add(all, "mover", `${COIN}<span class="shine"><i></i></span>`);
+      mover.style.setProperty("--size", `${size}px`);
+      go(mover, [{ transform: place(at, 0), offset: 0 }, { transform: place(at, row ? 0.55 : 0.4), offset: 0.0001, easing: springs }, { transform: place(over, "1.06, 1.2"), offset: leap / whole, easing: "ease-in-out" }, { transform: place([up[0], up[1] + size * 0.06], "1.07, .94"), offset: hover / whole, easing: "ease-in-out" }, { transform: place(up), offset: (hover / whole + fly[0].offset) / 2 }, ...fly], { duration: whole, delay: how.leaps });
+      go(mover.firstChild, [{ transform: "rotateY(-90deg)", easing: "cubic-bezier(.2, .7, .3, 1)" }, { transform: "rotateY(720deg)", offset: hover / whole }, { transform: "rotateY(720deg)", offset: fly[0].offset }, { transform: "rotateY(1080deg)" }], { duration: whole, delay: how.leaps });
+      go($(".shine i", mover), [{ transform: "translateX(-130%) rotate(20deg)" }, { transform: "translateX(130%) rotate(20deg)" }], { duration: 420, delay: how.leaps + hover - 60, easing: "ease-in-out" });
+      if (row) {
+        const plus = add(field, "plus", "+1");
+        const by = on([up[0] + size * 0.82, up[1] - size * 0.3]);
+        go(plus, [{ transform: place(on(up), 0.2), opacity: 0 }, { transform: place(by, 1.35), opacity: 1, offset: 0.22, easing: "ease-in-out" }, { transform: place(by, 0.94), offset: 0.36 }, { transform: place(by), offset: 0.46 }, { transform: place(by), opacity: 1, offset: 0.82 }, { transform: place([by[0], by[1] - 16], 0.9), opacity: 0 }], { duration: 1150, delay: how.bursts + 40, easing: springs });
+      }
+      for (let i = 1; i <= how.trail; i++) {
+        const spark = put("i");
+        spark.className = "spark";
+        all.append(spark);
+        go(spark, [{ transform: fly[0].transform, opacity: 0 }, ...fly.slice(1, 8).map((_, k) => ({ transform: `${place(flown((k + 1) / 8), 1.5 - i * 0.22)} rotate(${k * 45}deg)`, opacity: 0.95 - i * 0.12 })), { transform: place(end, 0), opacity: 0 }], { duration: how.lands, delay: how.flies + i * 45 });
+      }
+      await wait(0);
+      await Promise.all(mover.getAnimations().map((a) => a.finished)).catch(() => {});
+      if (!still()) return;
+      /* it is in, and what is still sinking goes when it is done */
+      mover.remove();
+      aloft.delete(key);
+      if (key === "tag") paid(true);
+      else bank(key);
+      setTimeout(() => all.remove(), 750);
+    } catch {
+      if (!still()) return;
+      if (key === "tag") paid(true);
+      else bank(key);
+    }
   }
 
   /* ---------- the turns and the beats. The turns rest where the reader has picked something, until they go to another beat, and
@@ -1375,6 +1501,7 @@
     if (only) return;
     caption();
     introduce(moved);
+    prove();
     steer();
   }
   /* ---------- the journey goes on by itself, stop after stop, to the sign-up. There is time to read first: as many words as a card has, at an easy pace ---------- */
@@ -1389,7 +1516,7 @@
     /* a phone that draws slowly takes longer over a walk, and more so over a long one */
     if (late > Math.max(4000, beats[step] === walkBeat ? s.ms / 2 : strolling() ? s.more / 2 : 0)) return true;
     if (beats[step] === walkBeat || strolling()) return whole || walks?.[drawn]?.shown === false;
-    return done === 1 && (s === STOPS.tag ? won && check.matches(".won") : s !== STOPS.loughton || !handed);
+    return done === 1 && !aloft.size && (s === STOPS.tag ? won && check.matches(".won") : s !== STOPS.loughton || !handed);
   }
   /* the keyboard is at something on this card. A heading is where the page itself has put it, and holds nothing */
   function keyed({ card }) {
@@ -2150,7 +2277,8 @@
     story.classList.remove("is-live", "is-covered", "is-showing");
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
-    treeCard.classList.remove("is-still");
+    treeCard.classList.remove("is-still", "is-met");
+    marks(treeCheck, 0, eachTree);
     cowCard.classList.remove("is-driven", "asked", "known", "picked", "found");
     herdSaid.textContent = "";
     $(".typed", tagCard).textContent = TAG;
@@ -2283,6 +2411,7 @@
     /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first */
     const opened = forest.open({ wakes: !step && !calm.matches });
     live = true;
+    treeCard.classList.add("is-met");
     kept = story.matches(".is-told") && onScreen($(".sights"));
     story.classList.add("is-live");
     clean();
@@ -2311,6 +2440,7 @@
     settle();
     arrived();
     reach();
+    await3d();
     addEventListener("scroll", () => {
       scrolled = performance.now();
       /* after a scroll by hand the stop has all of its time again */
