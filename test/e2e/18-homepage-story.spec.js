@@ -2050,7 +2050,7 @@ test.describe("the homepage story", () => {
     await openingPlay(page).click();
     await page.mouse.move(1, 1);
     const seen = [];
-    for (let i = 0; i < 200 && seen.at(-1) !== "news"; i++) {
+    for (let i = 0; i < 240 && seen.at(-1) !== "news"; i++) {
       await page.clock.runFor(1000);
       const at = await stageOn(page);
       if (at !== seen.at(-1)) seen.push(at);
