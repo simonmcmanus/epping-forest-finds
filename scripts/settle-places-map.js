@@ -4,7 +4,7 @@
 // building's scale, turn, move or shape in data/places-map/buildings.json.
 //
 // Each stands on its own spot (with the owner's move) or as near it as it can: no part of its foot on a main road, on its town's
-// land, off the railway and the water and not across another building. To stay within about 100 m it is drawn smaller, down to
+// land, off the railway and the water (but see FAR_FOR_DRY) and not across another building. To stay within about 100 m it is drawn smaller, down to
 // seven tenths of its size, and lies a little more over the small streets. It goes further only where nothing that near keeps it
 // off a main road.
 const fs = require("node:fs");
@@ -23,6 +23,10 @@ const NEAR = 0.9;
 const FAR = 8;
 /* each size that is tried, of its full one */
 const SIZES_TRIED = [1, 0.92, 0.84, 0.76, 0.7];
+/* further than this from its own place only to stay dry, in map units (about 500 m), a building stands by the water instead, within
+   about 225 m, at the first of these sizes that will */
+const [FAR_FOR_DRY, WATER_NEAR] = [4.5, 2.02];
+const WATERSIDE = [0.7, 0.66, 0.6];
 /* what lying over the streets with the whole of its foot is worth in moving, and how much further it may go to be drawn larger */
 const [ON_STREET, FOR_SIZE] = [1, 0.1];
 /* how much of its foot may lie on streets, and how much of one building may be behind or before another */
@@ -153,8 +157,10 @@ async function main() {
     for (let y = -Math.ceil(FAR / STEP); y <= FAR / STEP; y++) if (Math.hypot(x, y) * STEP <= FAR) rings.push([x * STEP, y * STEP, Math.hypot(x, y) * STEP]);
   rings.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
 
-  /* the smallest first: they can stand nearest their own places, and the largest are mostly held off them by the main roads */
-  const order = [...all].sort((a, b) => a.H - b.H || a.id.localeCompare(b.id));
+  /* the main churches first, so that each is as near its own place as it can be; then the smallest first, as they can stand nearest
+     theirs, and the largest are mostly held off them by the main roads */
+  const church = (m) => Number(!m.local && m.id.startsWith("church-"));
+  const order = [...all].sort((a, b) => church(b) - church(a) || a.H - b.H || a.id.localeCompare(b.id));
   const taken = new Map();
   const spots = {};
   /* where the others of its town are in the picture */
@@ -191,7 +197,9 @@ async function main() {
   for (const m of order) {
     const best = [[smallest, STREETS, OVER], [0.6, STREETS, OVER], [0.5, STREETS, OVER], [0.7, 1, 1, true], [0.5, 1, 1, true]]
       .reduce((found, [k, ...limits]) => found || search(m, k, FAR, ...limits), null);
-    if (best) taken.set(m.id, [m, best]);
+    /* where the only dry ground is far off, as among the reservoirs, it stands at the water near its own place instead */
+    const waterside = best && best.away > FAR_FOR_DRY && WATERSIDE.reduce((found, k) => found || search(m, k, WATER_NEAR, STREETS, OVER, true), null);
+    if (best) taken.set(m.id, [m, waterside || best]);
     else console.error(`${m.id}: no clear place`);
   }
   /* then each as large as it can be where that is: within 100 m of its own place, or hardly further than it already is */
