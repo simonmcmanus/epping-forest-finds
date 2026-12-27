@@ -57,7 +57,8 @@ test("a pub with a 3D shape stands back from its road, and off the streets round
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
   const lies = { "the road it faces": [], "a main road": [], "streets, for more than two fifths of it": [] };
-  for (const id of Object.keys(shapes)) {
+  /* a main church is no pub: it stands where its painting does, not back from a road */
+  for (const id of Object.keys(shapes).filter((key) => key.startsWith("pub-"))) {
     const m = W.locals.find((local) => local.id === id);
     seat(W, m);
     const { at, n, deep } = m.front;

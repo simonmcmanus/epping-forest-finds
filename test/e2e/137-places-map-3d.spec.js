@@ -904,6 +904,15 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a main church with pictures of its front, side and back stands as a shape on its raised town, and as its painting with the whole forest in view", async ({ page }) => {
+    const church = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "church-high-beach"));
+    await openReal(page, "/places/high-beach/");
+    await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
+    await goTo(page, "/places/");
+    await settled(page, "/places/");
+    await expect.poll(async () => { const spot = await church(); return spot.seen && spot.shape === null; }).toBe(true);
+  });
+
   test("a building springs and squashes as it comes up by its bounce in data/places-map/buildings.json, and holds still at 0", async ({ page }) => {
     // How far past its size The Bull springs as its town comes up, and how far from its shape it is squashed or stretched.
     const comesUp = async (bounce) => {
