@@ -69,7 +69,7 @@ Includes:
 - **Heritage:** historic sites, archaeological sites, memorials, ruins, castles
 - **Fountains:** `amenity=fountain` (splash pads are left out)
 
-**Distance filtering:** Features are filtered to within an 8-minute walk (467m) of the Epping Forest boundary at walking speed of 3.5 km/h. Historic places inside a town border are kept however far they are from the forest (rule under "Which places the importers keep" in `spec/spec-data-fetching.md`).
+**Distance filtering:** Features are filtered to within an 8-minute walk (467m) of the Epping Forest boundary at walking speed of 3.5 km/h. Historic places inside a town border are kept however far they are from the forest, as are the reviewed places in the `included` list of `data/landmark-corrections.json` (rule under "Which places the importers keep" in `spec/spec-data-fetching.md`).
 
 ### Paths and bridleways extraction (OpenStreetMap via Overpass)
 
