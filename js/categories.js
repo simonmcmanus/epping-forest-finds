@@ -411,6 +411,7 @@ const ICON_PATHS = {
   medicine: "data/icons/medicine.png",
   "national-rail": "data/icons/national-rail.png",
   nature: "data/icons/nature.png",
+  overground: "data/icons/overground.png",
   plaques: "data/icons/plaques.png",
   politics: "data/icons/politics.png",
   ponds: "data/icons/ponds.png",

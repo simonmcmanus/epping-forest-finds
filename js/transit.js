@@ -263,7 +263,7 @@
     shown = viewOf(what);
     const line = `${shown.title}: ${without(what.kind, shown) || "Live times shown."}`;
     if (line !== said) say(line);
-    const icon = what.kind !== "train" ? "bus" : shown.title === LINES.central ? "underground" : "national-rail";
+    const icon = what.kind !== "train" ? "bus" : shown.title === LINES.central ? "underground" : "overground";
     const html = `<div class="inspector-title-section panel-header">
         <span class="inspector-title-emoji" aria-hidden="true">${root.appIconHtml ? root.appIconHtml(icon) : ""}</span>
         <div class="inspector-title-copy"><h2 class="transit-title" tabindex="-1">${escape(shown.title)}</h2><p class="type">${escape(shown.sub)}</p></div>

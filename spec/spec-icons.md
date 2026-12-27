@@ -511,6 +511,10 @@ exempt; `mapIconEntries()` in `scripts/lib/icon-fit.js` is the one list of
 those, so the generator, the refit, the audit and the test cannot disagree
 about what counts as a map pin.
 
+## Overground roundel
+
+`overground` is the painted `underground` roundel in the colours of the 3D map's Overground station names: an orange ring and a blue bar, with the same forest-green outline. It heads an Overground train's panel.
+
 ## Community venues reuse existing icons
 
 A village hall, library, arts centre, theatre or cinema became something the

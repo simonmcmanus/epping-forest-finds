@@ -10016,6 +10016,7 @@ test.describe("The 3D Places map's trains, tapped", () => {
         await town(page, "/places/chingford/", AT_CHINGFORD);
         await tap(page, isMobile, (await standing(page, "weaver")).at);
         await expect(panel(page).locator(".transit-title")).toHaveText("Weaver line");
+        await expect(panel(page).locator(".inspector-title-emoji img")).toHaveAttribute("src", "data/icons/overground.png");
         await expect(panel(page).locator(".type")).toHaveText("To London Liverpool Street");
         await expect(panel(page).locator(".departure-item")).toHaveText([/Chingford\s*Due/, /Highams Park\s*3 min/]);
         await waitForUiToSettle(page);
