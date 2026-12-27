@@ -502,6 +502,7 @@ globalThis.__forestFindsTest = {
   findRoutePoints,
   nearestRoutingNode,
   routeConnectorBlocked,
+  routeRoundWater,
   dijkstraPath,
   ensureRoutingGraph,
   selectedRoutePoints,
@@ -14786,6 +14787,61 @@ test("a walker standing well outside a building is still not routed through it",
   } finally {
     app.state.buildingFeatures = [];
   }
+});
+
+const pondAround = (lat, lon, halfMetres, properties = {}) => ({
+  ...buildingFeatureAround(lat, lon, halfMetres), properties: { featureType: "hydrology_area", natural: "water", ...properties },
+});
+
+test("the way from a walker or a pin to the nearest path never goes through a pond", () => {
+  const before = app.state.environmentFeatures;
+  const west = routingWorldPoint(51.6500, 0.0000);
+  const east = routingWorldPoint(51.6500, 0.0020);
+  try {
+    for (const kind of [{}, { water: "pond" }, { water: "river" }]) {
+      app.state.environmentFeatures = [pondAround(51.6500, 0.0010, 20, kind)];
+      assert.equal(app.routeConnectorBlocked(west, east), true, `straight through the water ${JSON.stringify(kind)}`);
+      assert.equal(app.routeConnectorBlocked(west, east, true), true, "for a walker too");
+      assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6510, 0.0000), routingWorldPoint(51.6510, 0.0020)), false, "past it");
+      assert.equal(app.routeConnectorBlocked(west, routingWorldPoint(51.6500, 0.0010)), false, "a pond itself can be walked to");
+    }
+    app.state.environmentFeatures = [pondAround(51.6500, 0.0010, 20, { natural: "wetland" })];
+    assert.equal(app.routeConnectorBlocked(west, east), false, "a marsh can be walked over");
+  } finally {
+    app.state.environmentFeatures = before;
+  }
+});
+
+test("a walk along a path that is mapped a few metres into a pond is drawn along its shore, and one over a causeway stays", () => {
+  const metre = 1 / (111320 * Math.cos(51.65 * Math.PI / 180));
+  const at = (x, y) => ({ x: x * metre, y: y * metre });
+  const pond = [[0, 0, 60, 0, 60, 60, 0, 60, 0, 0].map((n) => n * metre)];
+  const options = { clear: 3 * metre, deepest: 8 * metre, longest: 2 };
+  const inside = (line) => {
+    let metres = 0;
+    for (let i = 1; i < line.length; i += 1) {
+      const [a, b] = [line[i - 1], line[i]];
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / metre * 4));
+      for (let k = 0; k < n; k += 1) {
+        const [x, y] = [a.x + ((b.x - a.x) * (k + 0.5)) / n, a.y + ((b.y - a.y) * (k + 0.5)) / n].map((v) => v / metre);
+        if (x > 0 && x < 60 && y > 0 && y < 60) metres += Math.hypot(b.x - a.x, b.y - a.y) / metre / n;
+      }
+    }
+    return metres;
+  };
+  const along = [at(-50, -5), at(10, 4), at(50, 4), at(110, -5)];
+  assert.ok(inside(along) > 30, "the path is mapped in the water");
+  const dry = app.routeRoundWater(along, [pond], options);
+  assert.equal(inside(dry), 0);
+  assert.deepEqual([dry[0], dry.at(-1)], [along[0], along.at(-1)], "it begins and ends where it did");
+  assert.ok(dry.every((p) => p.y / metre > -9), "it keeps to the shore");
+  const causeway = [at(-50, 30), at(110, 30)];
+  assert.equal(app.routeRoundWater(causeway, [pond], options), causeway, "a path over the middle of a pond is a causeway");
+  assert.equal(inside(app.routeRoundWater(causeway, [pond], { clear: 3 * metre })), 0, "where nothing is let through, it goes round");
+  const besides = [at(-50, -5), at(110, -5)];
+  assert.equal(app.routeRoundWater(besides, [pond], options), besides, "a walk by the water is left alone");
+  const toIt = [at(-50, 30), at(5, 30)];
+  assert.equal(app.routeRoundWater(toIt, [pond], options), toIt, "a walk that ends at the pond itself is left alone");
 });
 
 test("the Gardeners Arms on York Hill has a walking route from the nearby road", () => {
