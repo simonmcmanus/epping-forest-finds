@@ -34,16 +34,16 @@
       "protected": 0
     },
     "leytonstone": {
-      "ordinary": 4809,
-      "protected": 429
+      "ordinary": 4609,
+      "protected": 428
     },
     "walthamstow": {
       "ordinary": 10228,
       "protected": 509
     },
     "leyton": {
-      "ordinary": 5133,
-      "protected": 144
+      "ordinary": 5333,
+      "protected": 145
     }
   },
   "chunks": [
