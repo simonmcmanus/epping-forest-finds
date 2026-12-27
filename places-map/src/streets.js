@@ -130,7 +130,7 @@ function worn(g, p, wide, here) {
   }
 }
 /* `g` is in map units already. `strew(woods)` lays what is on the ground from close to, and then the paths are worn into it. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, strew }) {
+export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, strew, water }) {
   const { homes: h, trees: w, shapes, ways, areas } = plan;
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
@@ -299,6 +299,9 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   await draw([7], '#cfdcae', 0.03);
   await draw([7], STREAM, 0);
   rivers(g, W.rivers, on, ppu);
+  /* the lakes and ponds (ponds.js), here, under the paths and roads */
+  water?.();
+  g.lineJoin = g.lineCap = 'round';
   g.globalAlpha = 0.75;
   if (!strew) await draw([6], SAND, 0);
   else

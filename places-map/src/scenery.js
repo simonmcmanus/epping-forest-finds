@@ -1,6 +1,6 @@
 /* Everything that stands still: the light, the country beyond, and each town with its trees, houses, buildings and cows. */
 import * as T from 'three';
-import { DEPTH, GW, GH, LIT, PAD, SUN, EDGE } from './constants.js';
+import { YAW, DEPTH, GW, GH, LIT, PAD, SUN, EDGE } from './constants.js';
 import { bushesOf, FOOT, SHAPES, stirring } from './bushes.js';
 import { cutouts } from './cutouts.js';
 import { herdLife } from './cows.js';
@@ -324,14 +324,14 @@ export function standing(t, { W, art, sizes, group, night }) {
   t.uniforms = [t.trees.material.uniforms];
   t.marks = W.marks.filter((m) => m.t === t.slug);
   for (const m of t.marks) {
-    building(m, { art, sizes, group, night, wind: t.trees.material.uniforms });
+    building(m, { art, sizes, group, night, wind: t.trees.material.uniforms, inWater: W.inWater });
     m.pop = 1;
     t.uniforms.push(m.mesh.material.uniforms);
   }
   (t.shod ||= { value: 0 }).value = t.marks.length;
 }
 /* one painted building, with its bushes, not yet to be seen */
-export function building(m, { art, sizes, group, night, wind }) {
+export function building(m, { art, sizes, group, night, wind, inWater }) {
   const [w, h] = sizes[m.pic];
   m.W = (m.H * w) / h;
   m.mesh = cutouts(art.texture(m.pic), [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night, panes: m.panes || [] });
@@ -339,12 +339,13 @@ export function building(m, { art, sizes, group, night, wind }) {
   m.mesh.visible = false;
   m.speed = 0;
   group.add(m.mesh);
-  bushed(m, { art, night, wind });
+  bushed(m, { art, night, wind, inWater });
 }
 /* What shares a building's size, bounce, ripple and light with it: its bushes grow and go as it does. The wind is the trees' */
 const WITH = ['dim', 'grow', 'away', 'keep', 'kick', 'amp', 'from', 'rip', 'lean', 'pop', 'give', 'heading'];
-function bushed(m, { art, night, wind }) {
-  const list = bushesOf(m);
+function bushed(m, { art, night, wind, inWater }) {
+  /* one that would stand in a pond or a lake beside its building, along the camera's right, is left out */
+  const list = bushesOf(m).filter((b) => !inWater(m.stand[0] + Math.cos(YAW) * b.x * m.W, m.stand[1] - Math.sin(YAW) * b.x * m.W, 0.03));
   if (!list.length) return;
   const about = Object.fromEntries(WITH.map((k) => [k, m.mesh.material.uniforms[k]]));
   const items = list.map((b) => {

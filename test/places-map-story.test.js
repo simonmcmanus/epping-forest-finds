@@ -579,7 +579,9 @@ test("on a pub crawl a beer comes up over each pub's pin once that is there, sta
   for (const screen of SCREENS) {
     const { list, stroll, after, drawn, go } = await strolling(t, screen);
     /* the featured one, and the four crawls */
-    for (const i of list.flatMap((w, n) => (/pub (trail|crawl)$/i.test(w.name) ? [n] : []))) {
+    const crawls = list.flatMap((w, n) => (/pub (trail|crawl)$/i.test(w.name) ? [n] : []));
+    assert.ok(crawls.length, "no pub crawl to stroll");
+    for (const i of crawls) {
       const what = `${list[i].name} at ${screen.slice(0, 2)}`;
       const pubs = placesOf(list[i]).flatMap((s, n) => (s[3]?.pub ? [n + 1] : []));
       stroll(-1);
@@ -613,7 +615,9 @@ test("on a pub crawl a beer comes up over each pub's pin once that is there, sta
 test("at each tree by a walk that pays a coin a small coin comes up as the line gets there, bounces, pulses once and rests, clear of the pins, the beers and the names, and on the screen", async (t) => {
   for (const screen of SCREENS) {
     const { list, told, clear, pr, stroll, after, drawn, go } = await strolling(t, screen);
-    for (const i of list.flatMap((w, n) => (w.trees?.length && w.shown && w.trees.length < 7 ? [n] : []))) {
+    const paying = list.flatMap((w, n) => (w.trees?.length && w.shown && w.trees.length < 7 ? [n] : []));
+    assert.ok(paying.length, "no walk with a coin tree");
+    for (const i of paying) {
       const what = `${list[i].name} at ${screen.slice(0, 2)}`;
       const all = list[i].trees.length;
       stroll(-1);
@@ -1942,6 +1946,8 @@ test("the app's stand-in for the story answers everything that the story does fo
   const { story } = await engine("story/story.js");
   const real = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
+  // And the other way round: all that the stand-in leaves out is what only the homepage asks for. (Object.keys reads no getter.)
+  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "coin", "ways", "herds", "far", "cheer", "met", "tag", "point", "streets"]);
 });
 
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {
@@ -2561,4 +2567,41 @@ test('"You" speeds up as it falls, is squashed as it lands with its shape spring
     assert.equal(at(lands + how.settles + 1e-6).more, false);
     assert.ok(how.falls + how.settles <= most + 1e-9);
   }
+});
+
+test("in all twelve towns no cow stands in a pond or a lake, and no bush of a painted building grows out of one", async () => {
+  const [W, { bushesOf }] = await Promise.all([forest(), engine("bushes.js")]);
+  assert.equal(W.towns.length, 12);
+  /* the fields' own cows, and a herd of collars in the middle of each field */
+  const fields = require("../places-map/data/grazing-areas.json");
+  const collars = fields.map((ring, i) => ({ serial: `c${i}`, lon: ring.reduce((sum, p) => sum + p[0], 0) / ring.length, lat: ring.reduce((sum, p) => sum + p[1], 0) / ring.length }));
+  const herds = [...(await herdsAt([])), ...(await herdsAt(collars))];
+  assert.ok(herds.length >= fields.length, `${herds.length} herds`);
+  for (const herd of herds) for (const { at } of herd.spots) assert.ok(!W.inWater(...at, 0.03), `a cow at ${at} is in the water`);
+  /* The buildings as the engine makes them. One faces the camera, so its bushes stand beside it along the camera's right */
+  const [{ building }, { buildWorld }, T] = await Promise.all([engine("scenery.js"), engine("world.js"), import("three")]);
+  const fresh = buildWorld();
+  const [rx, ry] = [Math.cos(-0.3), -Math.sin(-0.3)];
+  /* a painting's width for each height, from its file */
+  const shaped = (file) => {
+    const b = fs.readFileSync(path.join(ROOT, `data/places-map/${file}.webp`));
+    const chunk = b.toString("ascii", 12, 16);
+    if (chunk === "VP8X") return (1 + b.readUIntLE(24, 3)) / (1 + b.readUIntLE(27, 3));
+    if (chunk === "VP8L") return (1 + (b.readUInt32LE(21) & 16383)) / (1 + ((b.readUInt32LE(21) >> 14) & 16383));
+    return (b.readUInt16LE(26) & 16383) / (b.readUInt16LE(28) & 16383);
+  };
+  let grown = 0;
+  const wet = [];
+  for (const m of [...fresh.marks, ...fresh.locals]) {
+    const sizes = { [m.pic]: [m.shape ?? shaped(m.pic), 1] };
+    building(m, { art: { texture: () => new T.Texture() }, sizes, group: new T.Group(), night: { value: 0 }, wind: { time: { value: 0 }, sway: { value: 0 } }, inWater: fresh.inWater });
+    const off = m.mesh.children[0]?.geometry.attributes.off;
+    for (let n = 0; n < (off?.count ?? 0); n++) {
+      const at = [m.q[0] + rx * off.getX(n), m.q[1] + ry * off.getX(n)];
+      if (fresh.inWater(...at, 0.02)) wet.push(`${m.id} at ${at.map((v) => v.toFixed(2))}`);
+      grown++;
+    }
+  }
+  assert.deepEqual(wet, []);
+  assert.ok(grown > 40, `${grown} bushes`);
 });

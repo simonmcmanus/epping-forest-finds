@@ -1,8 +1,8 @@
 /* Painting the ground: one large picture laid over all the towns, and the cut edge of the land. */
-import WATER from '../data/water.json';
 import { PAD, GW, GH, EDGE } from './constants.js';
 import { rnd, box, chaikin, cnv, trace, soft, noise } from './util.js';
 import { town as streets } from './streets.js';
+import { ponds } from './ponds.js';
 /* what every painting of it uses, made once */
 export const brushes = async (W, turn) => ({
   forest: await woodland(W, turn),
@@ -77,10 +77,6 @@ function tiled(g, tile, [a, b, c, d]) {
     g.restore();
   }
 }
-/* A shore: what is left of the water's edge by the page's own pixels from near, and all that it has in map units from far off. The least that it
-   has, in map units, and in pixels */
-const SHORE = [[0.03, 14], [0.012, 6]];
-const shore = (wide, i, ppu) => Math.min(wide, Math.max(SHORE[i][0], SHORE[i][1] / ppu));
 /* the forest floor, soft at its edge: one small picture for all the strips */
 async function woodland(W, turn) {
   const c = cnv(Math.round(GW * 5.5), Math.round(GH * 5.5));
@@ -154,52 +150,9 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
     g.restore();
     await turn();
   });
-  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn, apart, strew });
-  /* ponds */
-  g.lineJoin = 'round';
-  for (const v of WATER) {
-    const b = box(v.o);
-    if (!on(b[1] - 1, b[3] + 1)) continue;
-    const k = Math.min(1, v.r / 1.3);
-    /* from close to the few corners that the map's data has are no pond's */
-    const round = (o) => (close ? chaikin(o.slice(0, -1), true, 3) : o);
-    g.beginPath();
-    trace(g, round(v.o));
-    g.strokeStyle = '#8a9a55';
-    g.lineWidth = shore(0.3 + 0.6 * k, 0, ppu);
-    g.stroke();
-    g.strokeStyle = '#dbe3bd';
-    g.lineWidth = shore(0.14 + 0.3 * k, 1, ppu);
-    g.stroke();
-    g.fillStyle = '#4f9ab4';
-    g.fill();
-    g.save();
-    g.clip();
-    const q = g.createLinearGradient(b[0], b[1], b[2], b[3]);
-    q.addColorStop(0, 'rgba(24,84,116,.55)');
-    q.addColorStop(0.6, 'rgba(130,200,218,.4)');
-    q.addColorStop(1, 'rgba(220,243,246,.6)');
-    g.fillStyle = q;
-    g.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
-    /* it is deeper away from its shore */
-    if (close)
-      for (const wide of [0.05, 0.028, 0.012]) {
-        g.strokeStyle = 'rgba(190,226,214,.2)';
-        g.lineWidth = wide;
-        g.stroke();
-      }
-    for (const i of v.h) {
-      g.beginPath();
-      trace(g, round(i));
-      g.strokeStyle = '#dbe3bd';
-      g.lineWidth = shore(0.12, 1, ppu);
-      g.stroke();
-      g.fillStyle = '#7fa648';
-      g.fill();
-    }
-    g.restore();
-  }
-  await turn();
+  /* what of a pond lies beyond the towns' outlines. Each town paints its own again, under its roads */
+  ponds(g, on, ppu, close);
+  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn, apart, strew, water: () => ponds(g, on, ppu, close) });
   /* a worn, lighter lip along the edge of the land, and all round a town that is by itself. Two towns side by side have none between them */
   for (const t of towns) {
     g.save();
