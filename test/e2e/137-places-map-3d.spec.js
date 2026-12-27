@@ -9925,14 +9925,23 @@ test.describe("The 3D Places map after a first visit", () => {
 });
 
 test.describe("the Central line's tunnel to Wanstead", () => {
-  test("Wanstead by itself has no train on its ground", async ({ page }) => {
-    await page.addInitScript(() => { window.__placesMap3dForce = true; });
-    await page.goto("/places/wanstead/");
-    await expect.poll(() => page.evaluate(() => placesMap3d.map?.state.up || null), { timeout: 45000 }).toBe("wanstead");
-    for (let i = 0; i < 8; i++) {
-      await page.waitForTimeout(2000);
-      expect(await page.evaluate(() => placesMap3d.map.state.carriages)).toEqual([]);
+  // Snaresbrook's station is in Wanstead too, over the ground. Wanstead's own station is under it.
+  test("in Wanstead a train runs past Snaresbrook and none over Wanstead station, which is underground", async ({ page }) => {
+    await open(page, "/places/wanstead/", { engine: "real", motion: true });
+    await settled(page, "/places/wanstead/");
+    // How near the nearest carriage is to each of the two stations on the screen, in pixels.
+    const near = () => page.evaluate(() => {
+      const { at } = placesMap3d.map.lies([[0.0288, 51.5755], [0.0216, 51.5808]]);
+      return at.map(([x, y]) => Math.min(9999, ...placesMap3d.map.state.carriages.map((c) => Math.hypot(c[0] - x, c[1] - y))));
+    });
+    let past = false;
+    for (let i = 0; i < 80 && (i < 40 || !past); i++) {
+      const [wanstead, snaresbrook] = await near();
+      expect(wanstead).toBeGreaterThan(30);
+      past = past || snaresbrook < 30;
+      await page.waitForTimeout(500);
     }
+    expect(past).toBe(true);
   });
 });
 
@@ -10027,4 +10036,34 @@ test.describe("The 3D Places map's trains, tapped", () => {
       });
     });
   }
+});
+
+// As the app ships, with 3D navigation off.
+test.describe("The 3D Places map with 3D navigation off", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test.describe("with a location fix", () => {
+    test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.607, longitude: 0.03, accuracy: 5 } });
+    test("a tap on open ground folds spread pins on the flat map @desktop", async ({ page }) => {
+      await open(page, "/nearby?show=trees", { engine: "real" });
+      await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+      await waitForUiToSettle(page);
+      // Two town trees put at one spot, which no zoom can part.
+      await page.evaluate(() => {
+        const trees = state.townTrees.slice(0, 2);
+        for (const tree of trees) Object.assign(tree, { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
+        focusNearbyOnClusterGroup({ items: trees, itemsByType: { "town-tree": trees } });
+      });
+      await waitForUiToSettle(page);
+      const pins = page.locator(".pin-spread").getByRole("button");
+      await expect(pins).toHaveCount(2);
+      await expect(stage(page)).toBeHidden();
+      await pins.first().click({ trial: true });
+      const a = await pins.first().boundingBox();
+      const ground = [a.x + 20, a.y + 140];
+      await page.mouse.click(...ground);
+      await expect(pins).toHaveCount(0);
+      await expect(stage(page)).toBeHidden();
+    });
+  });
 });
