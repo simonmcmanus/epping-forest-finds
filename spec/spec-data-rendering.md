@@ -1909,8 +1909,8 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
   straight-line figure presented as a route. When the graph is ready `updateSelectedDetailFields()` replaces it with the routed figure (or
   "No walking route"). Off the map, with no real fix, or while the pill reads "Here" (arrived) the chip is unchanged.
   The answer arriving does not move the page. On a tree or place page, whether the walk chip shares the top row with its controls depends only
-  on the slot's fixed basis (`8.75rem`; a line of its own up to 374px wide), never on its words: words that do not fit wrap inside the chip (at least 40px, and always two of its own
-  lines tall, so large text grows both states alike). Only the figure's opening-out animation holds it to one line. The "Check" chip keeps its label only while the walk chip's
+  on the slot's fixed basis (`9rem`: it takes a line of its own only where that does not fit beside the controls), never on its words: words that do not fit wrap inside the chip (at least 40px, and always two of its own
+  lines tall, so large text grows both states alike). Only the figure's opening-out animation holds it to one line. A slot left empty (no location to measure from) takes no line or gap. The "Check" chip keeps its label only while the walk chip's
   words would still fit on one line beside it.
 - **Search.** The "Still loading ..., results may be incomplete" note shows while trees or places load ("Still loading trees") and while paths or
   roads load ("Still loading paths and roads"), so a road or trail name that misses now is not reported as "Nothing on the map matches".

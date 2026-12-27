@@ -212,20 +212,33 @@ test.describe("The route figure arriving does not move the page under the reader
       await expect(page.locator("#inspectorBody .place-detail")).toBeVisible();
     },
   };
+  // A tree the community has confirmed carries a count chip, one more control beside the pill.
+  const confirmed = (page) => page.route("**/api/community/overlay", (route) => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3 } } }) }));
+  const VERIFIED_VIEWS = [
+    { width: 360, height: 740 }, { width: 390, height: 844 }, { width: 414, height: 896 }, { width: 1280, height: 800 },
+    { width: 320, height: 640, textSize: "200%" },
+  ];
   // Phone widths, the desktop side panel, and large text.
   const VIEWS = [
     { width: 320, height: 640 }, { width: 375, height: 667 }, { width: 390, height: 844 }, { width: 414, height: 896 }, { width: 430, height: 900 },
     { width: 1280, height: 800 }, { width: 390, height: 844, textSize: "200%" },
   ];
 
-  for (const [kind, open] of Object.entries(PAGES)) {
-    for (const { width, height, textSize } of VIEWS) {
+  const CASES = [
+    ...Object.entries(PAGES).flatMap(([kind, open]) => VIEWS.map((view) => ({ kind, open, ...view }))),
+    ...VERIFIED_VIEWS.map((view) => ({ kind: "confirmed tree", open: PAGES.tree, verified: true, ...view })),
+  ];
+
+  for (const { kind, open, verified, width, height, textSize } of CASES) {
       const at = `${width}px${textSize ? ` with ${textSize} text` : ""}`;
       test(`a ${kind} page's related cards stay put when the route arrives, at ${at} @desktop`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await prepare(page);
+        if (verified) await confirmed(page);
         const release = await hold(page, PATHS_AND_ROADS);
         await open(page);
+        if (verified) await expect(page.locator("#inspectorBody .detail-top-row .community-verified-chip")).toBeVisible();
         if (textSize) await page.evaluate((size) => { document.documentElement.style.fontSize = size; window.dispatchEvent(new Event("resize")); }, textSize);
         const chip = page.locator('#inspectorBody [data-live-field="distance"] .walk-chip');
         await expect(chip).toHaveRole("status");
@@ -243,15 +256,33 @@ test.describe("The route figure arriving does not move the page under the reader
         await settle(page, { pathsHeld: true });
         const before = await cardTop();
         expect(await clipped(), "pending words cut off").toBe(false);
+        const rowHeight = () => page.locator("#inspectorBody .detail-top-row").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+        const rowBefore = await rowHeight();
         release();
         await expect(chip).toContainText(/min\b/, { timeout: 30_000 });
         await expect(chip).not.toHaveClass(/walk-chip--enter/);
         await settle(page);
+        expect(await rowHeight()).toBe(rowBefore);
         expect(await cardTop()).toBe(before);
         expect(await clipped(), "figure cut off").toBe(false);
       });
-    }
   }
+
+  test.describe("with no location shared", () => {
+    test.use({ geolocation: undefined, permissions: [] });
+
+    for (const width of [320, 360, 390]) {
+      test(`a place page's buttons have no empty line above them, at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 740 });
+        await prepare(page);
+        await PAGES.place(page);
+        await settle(page);
+        const gap = await page.locator("#inspectorBody .detail-top-row").evaluate((row) =>
+          row.querySelector(".detail-top-actions").getBoundingClientRect().top - row.getBoundingClientRect().top);
+        expect(gap).toBeLessThanOrEqual(1);
+      });
+    }
+  });
 });
 
 test.describe("Search while paths and roads are still loading", () => {

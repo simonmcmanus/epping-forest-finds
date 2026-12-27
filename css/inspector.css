@@ -4482,7 +4482,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .detail-top-row > [data-live-field="distance"],
 .place-detail .detail-top-row > [data-live-field="distance"] {
   display: grid; /* no line box around the pill, so a two-line pill adds no baseline space below itself */
-  flex: 1 1 8.75rem;
+  flex: 1 1 9rem; /* at least this wide, the pending words take two lines at most */
   min-width: 0;
 }
 
@@ -4495,12 +4495,16 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   text-align: center;
 }
 
-/* On the narrowest phones the pill always has a line to itself: there is no room for a figure beside the controls. */
-@media (max-width: 374px) {
-  .tree-detail .detail-top-row > [data-live-field="distance"],
-  .place-detail .detail-top-row > [data-live-field="distance"] {
-    flex-basis: 100%;
-  }
+/* Pages with no location to measure from leave the slot empty: it takes no line and no gap. */
+.tree-detail .detail-top-row > [data-live-field="distance"]:empty,
+.place-detail .detail-top-row > [data-live-field="distance"]:empty {
+  display: none;
+}
+
+/* The pending words are the longest the pill says, so they get a little more of the narrow slot. */
+.tree-detail .detail-top-row [data-live-field="distance"] > .walk-chip--route-pending,
+.place-detail .detail-top-row [data-live-field="distance"] > .walk-chip--route-pending {
+  padding-inline: var(--space-1);
 }
 
 /* The Check chip's fit probe (communityFitPointerRow) asks whether the pill still fits on one line beside the labelled
