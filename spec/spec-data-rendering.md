@@ -2662,4 +2662,8 @@ Without a route (no shared location, or a reader off the map), the place stays c
 the card and the panel, also after the card goes.
 
 A place opened with no shared location shows a "Use my location" button where the walking time goes. One tap asks
-for the location (and closes the location card) and draws the route from You.
+for the location (and closes the location card) and draws the route from You. The button shows a spinner while the request is out,
+also when the app has no position at all. A refusal or a failure says what to do in a card, and the button comes back.
+
+The 3D view offer waits where it would leave the route to a picked place too little room. It comes back once no place
+with directions is open.
