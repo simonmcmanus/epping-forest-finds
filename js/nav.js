@@ -2894,8 +2894,7 @@ function normalizeWheelPixels(event) {
 }
 
 // The screen's row of the gesture table (MAP_GESTURE_RULES, js/map-gestures.js), from the facts of the screen on show.
-// A town, a walk with no route being navigated, Community, a real selected place and a category survey zoom the map; the
-// rest (Nearby, Filter, Search, Settings, Feedback) resize the walking radius.
+// Every screen zooms the map with a pinch or wheel; the row only says whether a gesture takes the camera as a free pan.
 function mapGesturePolicyNow() {
   const navigated = Boolean(state.selected && selectedCompassTarget());
   return mapGesturePolicy({
