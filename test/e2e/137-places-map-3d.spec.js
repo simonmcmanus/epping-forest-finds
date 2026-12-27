@@ -3717,6 +3717,13 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-town${suffix}.png`);
     });
 
+    for (const slug of ["leytonstone", "leyton"]) {
+      test(`snapshot: ${slug} raised by itself in 3D, ${theme}`, async ({ page }) => {
+        await openStill(page, `/places/${slug}/`);
+        await expect(page).toHaveScreenshot(`places-3d-town-${slug}${suffix}.png`);
+      });
+    }
+
     // The town with the most of them: twelve painted pubs and churches, and its two buildings of the whole forest.
     test(`snapshot: a town raised with its painted pubs and churches, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/chingford/");
@@ -7944,6 +7951,21 @@ test.describe("The reader is one blue, on the map and off it", () => {
     const box = await arrow.boundingBox();
     return (await drawnAbout(page, [box.x + box.width / 2, box.y + box.height / 2], 1))[0];
   };
+
+  for (const theme of ["light", "dark"]) {
+    // You at Loughton station, well outside Epping: the arrow at the edge of the map points back. The clock is held, so
+    // the picture is the same every time.
+    test(`snapshot: a town raised in 3D with You outside it and the arrow towards You, ${theme}`, async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+      await openMoving(page, "/places/epping/", { drawn: true });
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await page.evaluate(() => { applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.6417, longitude: 0.0555 } }, { preserveSelection: true }); requestDraw(); });
+      await film(page, (at) => !at.moving, 200);
+      await second(page);
+      await expect(page.locator("#townUserArrow")).toBeVisible();
+      await expect(page).toHaveScreenshot(`places-3d-town-you-outside${theme === "dark" ? "-dark" : ""}.png`);
+    });
+  }
 
   for (const theme of ["light", "dark"]) {
     test(`the arrow towards You is the blue of the dot on the 3D town, ${theme}`, async ({ page }) => {
