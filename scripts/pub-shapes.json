@@ -189,6 +189,64 @@
     { "x": [162, 254], "top": 8 },
     { "x": [768, 861], "top": 8 }
    ]
+  },
+  "pub-slug-and-lettuce": {
+   "front": {
+    "wall": [35, 990],
+    "eave": 325,
+    "base": 988,
+    "ridge": 142,
+    "roof": [36, 990],
+    "ridgeRoof": [48, 960]
+   },
+   "back": {
+    "wall": [25, 999],
+    "eave": 355,
+    "base": 995,
+    "ridge": 140,
+    "roof": [25, 1000],
+    "ridgeRoof": [95, 935]
+   },
+   "side": {
+    "wall": [247, 802],
+    "base": 1004,
+    "eaves": [295, 295],
+    "apex": [512, 24]
+   },
+   "chimneys": [
+    { "x": [820, 958], "top": 68, "foot": 140 }
+   ]
+  },
+  "pub-travellers-friend": {
+   "hipped": true,
+   "front": {
+    "wall": [163, 866],
+    "eave": 262,
+    "base": 1012,
+    "ridge": 112,
+    "roof": [153, 872],
+    "ridgeRoof": [250, 776]
+   },
+   "back": {
+    "wall": [139, 886],
+    "eave": 290,
+    "base": 1012,
+    "ridge": 130,
+    "roof": [128, 893],
+    "ridgeRoof": [235, 790]
+   },
+   "side": {
+    "wall": [238, 786],
+    "base": 1013,
+    "eaves": [300, 300],
+    "ridge": 134,
+    "roof": [228, 796],
+    "ridgeRoof": [505, 519]
+   },
+   "chimneys": [
+    { "x": [210, 308], "top": 8, "foot": 152 },
+    { "x": [720, 816], "top": 8, "foot": 152 }
+   ]
   }
  }
 }
