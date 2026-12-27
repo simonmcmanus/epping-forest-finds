@@ -2,6 +2,7 @@
    drawn there, and from near on its real place (`p`), which can be over a mile from it. It never glides from one to the other, over streets and
    railways and other buildings: as the zoom passes a point it goes down where it stands and springs up where it belongs, once. Only one whose
    places are next to each other, for how wide it is drawn, eases over. map.js moves everything that hangs on a building by it. */
+import { lively } from './opening.js';
 import { clamp, smooth } from './util.js';
 
 /* How many times nearer than all of the forest that point is, on the way out and on the way in: with room between them, so that a camera which rests
@@ -13,7 +14,7 @@ const SMALL = 0.2;
 /* It is down in so many seconds, and comes up with this spring: stiffness, and bounce as a percentage. It is up in a third of a second */
 const DOWN = 0.11;
 const UP = { stiff: 260, bounce: 45 };
-const DAMP = 2 * Math.sqrt(UP.stiff) * (1 - UP.bounce / 100);
+const damp = (bounce) => 2 * Math.sqrt(UP.stiff) * (1 - lively(UP.bounce, bounce) / 100);
 /* one sets off no sooner than this after another, and after another of its own town, in ms */
 const AFTER = [15, 60];
 /* a map that is held by a building goes along with it in this long, and by then the building is up */
@@ -61,8 +62,9 @@ export function hop(m, side, { now, dt, still, first }, queue) {
 export const falling = (m) => !!m.hop && !m.hop.up;
 /* it comes up to this size */
 export function rise(m, goal, dt) {
+  const by = damp(m.bounce ?? 1);
   for (let n = 0; n < 4; n++) {
-    m.speed += (((goal - m.pop) * UP.stiff - m.speed * DAMP) * dt) / 4;
+    m.speed += (((goal - m.pop) * UP.stiff - m.speed * by) * dt) / 4;
     m.pop = Math.max(0, m.pop + (m.speed * dt) / 4);
   }
   if (Math.abs(goal - m.pop) + Math.abs(m.speed) * 0.05 < 0.008) Object.assign(m, { hop: null, pop: goal, speed: 0 });

@@ -9,8 +9,8 @@ import { DUSK } from './cutouts.js';
 import { FOOT } from './bushes.js';
 import { SHAPE_SIZE } from './stature.js';
 
-/* the picture's name (pictures.js) of this one's sheet, if it has one */
-export const shapeSheet = (m) => (SHAPES[m.id] ? `shaped/${m.id}` : null);
+/* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
+export const shapeSheet = (m) => (SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
 
 export function solid(m, { art, night }) {
   const shape = SHAPES[m.id];

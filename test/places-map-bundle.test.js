@@ -416,3 +416,32 @@ test("a pub with a 3D shape is turned further by its line in data/places-map/bui
   };
   assert.deepEqual([spin(180), spin(-90), spin("round"), spin(undefined)], [180, -90, 0, 0]);
 });
+
+test("a building bounces as its line in data/places-map/buildings.json says, as the main ones do where it says nothing or nonsense", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const bounce = (value) => {
+    const W = buildWorld();
+    adjust(W, parse({ buildings: [{ id: "pub-the-bull-cm16", bounce: value }] }));
+    return W.locals.find(({ id }) => id === "pub-the-bull-cm16").bounce;
+  };
+  assert.deepEqual([bounce(0), bounce(1), bounce(2), bounce(undefined), bounce("lots"), bounce(-1), bounce(50)], [0, 1, 2, 1, 1, 0, 3]);
+});
+
+test("The Bull at Theydon Bois is drawn the size of a main pub", async () => {
+  const [{ buildWorld }, { adjust, parse }, { MAIN }] = [await engine("world.js"), await engine("buildings.js"), await engine("stature.js")];
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  const bull = W.locals.find(({ id }) => id === "pub-the-bull-cm16");
+  assert.ok(Math.abs(bull.H * bull.scale - MAIN.pub.high) < 0.1, `${bull.H * bull.scale} against ${MAIN.pub.high}`);
+  assert.equal(bull.bounce, 1);
+});
+
+test("a pub with a 3D shape is drawn as its flat painting only where its line in data/places-map/buildings.json says shape false", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const flat = (shape) => {
+    const W = buildWorld();
+    adjust(W, parse({ buildings: [{ id: "pub-the-bull-cm16", shape }] }));
+    return W.locals.find(({ id }) => id === "pub-the-bull-cm16").flat;
+  };
+  assert.deepEqual([flat(false), flat(true), flat(undefined), flat("no")], [true, false, false, false]);
+});

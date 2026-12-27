@@ -22,6 +22,9 @@ export const LAND = spring(S.townStiff, S.townBounce);
 export const STANDS = spring(S.outStiff, S.outBounce);
 export const MARK = spring(S.markStiff, S.markBounce);
 
+/* A spring's bounce, a percentage, for a building that has its own (buildings.js): with none, next to no way past its size */
+export const lively = (pct, bounce) => clamp(pct * bounce, 1, 90);
+
 /* What comes onto the map later springs up once it is well `inside` the screen, `size`, and does so anew only after it has been well outside it: true, false, or null in
    between, where it stays as it is. `at`: where it is on the screen, or null with nothing of it there */
 export function sighted(at, { w, h }, inside = 0.08) {
