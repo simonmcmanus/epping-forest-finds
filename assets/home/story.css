@@ -827,6 +827,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d [data-stop="tag"] .lookup dl div:first-child { padding-left: 0; }
   .story-3d [data-stop="tag"] .lookup dd { font-size: .92rem; }
   .story-3d [data-stop="tag"] .reign p { font-size: .8rem; }
+  /* on one line, whatever it says, so that the card stays as high */
+  .story-3d .check .said { font-size: .84rem; letter-spacing: -.01em; }
 }
 @media screen and (max-width: 359px) {
   [data-each] .turn-tabs button { flex: auto; }

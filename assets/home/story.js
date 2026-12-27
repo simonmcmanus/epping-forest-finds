@@ -922,9 +922,10 @@
   /* Whoever opens the page at a stop that plays has it wait for the forest, as they do who come there with it: the tree first, and then the search. One that is late is not waited for */
   const LATE_MS = 6000;
   function await3d() {
+    /* one of the trees is on the card at a time, from here on */
+    marks(treeCheck, 0);
     if (step < 1 || calm.matches) return;
     treeCard.classList.add("is-met");
-    marks(treeCheck, 0);
     if (now() === STOPS.cows) hunt(0);
     if (now() === STOPS.tag) empty();
     setTimeout(() => {

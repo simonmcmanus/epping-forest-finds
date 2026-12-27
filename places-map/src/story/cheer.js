@@ -5,9 +5,11 @@ import { smooth } from '../util.js';
 /* how long it shakes for, and from when to when its tag comes back, in seconds */
 const SHAKES = 1.6;
 const BACK = [2.1, 2.5];
-/* how far its top swings, as a share of its height, how often in a second, and how soon that is over. And how much it stretches */
-const [SWING, OFTEN, DIES] = [0.075, 3.4, 2.6];
-const STRETCH = 0.3;
+/* how far its top swings, as a share of its height, how often in a second, and how soon that is over. How much it stretches, and how much larger it is half way through: it is small
+   on the screen, and is to be seen to do it */
+const [SWING, OFTEN, DIES] = [0.17, 3, 2];
+const STRETCH = 0.45;
+const SWELLS = 0.4;
 
 export function cheer() {
   let t = Infinity;
@@ -28,6 +30,7 @@ export function cheer() {
       u.from.value.set(x, y);
       u.kick.value = on ? t : 99;
       u.amp.value = on ? STRETCH * fades : 0;
+      u.pop.value = on ? 1 + SWELLS * Math.sin((Math.PI * t) / SHAKES) ** 0.6 : 1;
       if (t > BACK[1]) t = Infinity;
       return true;
     },

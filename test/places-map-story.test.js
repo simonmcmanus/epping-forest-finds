@@ -2315,7 +2315,7 @@ test("a drag, a pinch or a wheel stays the page's own, and a tap opens the town 
 
 test("a tree that has been checked swings and stretches on its spring, is itself again, and has its tag back once the coin has flown", async () => {
   const { cheer } = await engine("story/cheer.js");
-  const uniforms = { sway: { value: 0 }, time: { value: 0 }, from: { value: new T.Vector2() }, kick: { value: 99 }, amp: { value: 0 } };
+  const uniforms = { sway: { value: 0 }, time: { value: 0 }, from: { value: new T.Vector2() }, kick: { value: 99 }, amp: { value: 0 }, pop: { value: 1 } };
   const mesh = { material: { uniforms } };
   const joy = cheer();
   /* how far the top of it is moved to the side, as the shader works that out */
@@ -2332,11 +2332,11 @@ test("a tree that has been checked swings and stretches on its spring, is itself
   assert.ok(Math.max(...seen) > 0.05 && Math.min(...seen) < -0.05, "to both sides");
   assert.ok(Math.max(...seen.slice(40).map(Math.abs)) < Math.max(...seen.map(Math.abs)) / 3, "and less and less");
   assert.ok(took < 3, "for a moment");
-  assert.deepEqual([uniforms.sway.value, uniforms.amp.value, joy.tag()], [0, 0, 1]);
+  assert.deepEqual([uniforms.sway.value, uniforms.amp.value, uniforms.pop.value, joy.tag()], [0, 0, 1, 1]);
   joy.start();
   joy.step(1, mesh, 3, 4, 2, false);
   assert.equal(joy.tag(), 0, "the tag is the coin meanwhile");
   joy.start();
   joy.step(0.02, mesh, 3, 4, 2, true);
-  assert.deepEqual([uniforms.sway.value, uniforms.amp.value, joy.tag()], [0, 0, 1], "with no movement wanted it stands");
+  assert.deepEqual([uniforms.sway.value, uniforms.amp.value, uniforms.pop.value, joy.tag()], [0, 0, 1, 1], "with no movement wanted it stands");
 });
