@@ -288,8 +288,8 @@ test.describe("3D navigation repairs", () => {
   test("a tap on the waiting button cancels, and the map stays flat", async ({ page }) => {
     await openPub(page, { hold: true });
     await offer(page).click();
-    await page.getByRole("button", { name: "Loading 3D, tap to cancel" }).click();
     await page.waitForFunction(() => Boolean(window.__fake3d));
+    await page.getByRole("button", { name: "Loading 3D, tap to cancel" }).click();
     await page.evaluate(() => window.__fake3d.finish());
     await waitForFrames(page, 10);
     await isFlat(page);
