@@ -16,7 +16,7 @@ import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rus
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
-import { cuttings, decksOn } from './bridges.js';
+import { cuttings, decksOn, goUnder } from './bridges.js';
 import { banksOn } from './cutting.js';
 import { seams } from './seams.js';
 import { GONE } from './pace.js';
@@ -522,6 +522,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       return t ? heightOf(t) : 0;
     };
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
+    goUnder(fleet.meshes.flatMap((m) => m.material));
     const buses = busfleet({ scene, W, groups, aniso, night, heightOf });
     const you = youMarker({
       aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(), blue: () => host.blue?.(),

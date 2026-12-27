@@ -1854,8 +1854,8 @@ test("a road over the railway is a gentle one over a line that has gone down und
   const W = buildWorld();
   bridges.cuttings(W);
   const steepest = Math.tan((6 * Math.PI) / 180);
-  // those that there is room for in their town: elsewhere the road stays flat
-  const over = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none);
+  // those that there is room for a ramp in: elsewhere the road stays level (places-map-towns.test.js)
+  const over = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none && !c.flat);
   let cut = 0;
   // as wide as the line is, as large as a train and as high as the bridge stands: from close to, in a town's view, and further out, where it has
   // sunk half into the painted road (beyond that it is flat)

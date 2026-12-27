@@ -41,12 +41,77 @@ const BRICK = '#9d6248',
   DARK = '#2a241f';
 
 export const CROSSINGS = ROWS.map(([town, how, kind, x, y, dx, dy, slant, name, way, grass, built]) => ({ town, how, kind, x, y, dx, dy, slant, name, way, grass, built }));
+/* A road with no room for a ramp stays level, with a hump hardly seen, and the train goes under it: it is cut away over the
+   deck, and sinks on its way there (`trainsUnder`). Half the hump's length, its height, the parapet's on it (with a train as
+   large as `big`), the most the train sinks and the fewest units it takes, the slope of that, and a station this near stops it */
+const LEVEL = 3,
+  HUMP = 0.19,
+  RAILS = 0.11,
+  PARAPET = 0.42,
+  SINK = 0.6,
+  DIP = 4,
+  STEEP = Math.tan((8 * Math.PI) / 180),
+  BY_STATION = 2.5,
+  /* a level bridge is this far inside its town's edge at least. Its road crosses the line at `ACROSS` or more (the sine of
+     35 degrees) and runs on `ON` each way on its own line: else it would not read as a road going over */
+  INLAND = 1,
+  ACROSS = Math.sin((35 * Math.PI) / 180),
+  ON = 1.4,
+  MOST = 20;
+/* the level ones, and for the trains' shader: [x, z, the road's normal], [the line's way, half the deck's width, how deep] */
+let level = [];
+const UNDER = { decks: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, lines: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, reaches: { value: new Float32Array(MOST) } };
+
 /* the line goes down into its cuttings (cutting.js), and each crossing learns how deep it is under it */
 export function cuttings(W) {
   cut(W, CROSSINGS);
   for (const c of CROSSINGS) {
     c.deep = deepAt(W, c);
+    c.line = lineBy(W, c.x, c.y).dir;
     fit(W.townOf([c.x, c.y]), c);
+  }
+  apart(CROSSINGS.filter((c) => c.how === 'over' && !c.none));
+  level = CROSSINGS.filter((c) => c.flat && !c.none).slice(0, MOST);
+  for (const c of level) {
+    c.station = W.routes.some((r) => r.stops.some((s) => Math.hypot(...W.where(r, s).map((v, i) => v - [c.x, c.y][i])) < BY_STATION));
+  }
+}
+/* How each level bridge takes a train, with the line as wide as `slim` and a train as large as `big`, and fills the shader's
+   numbers with it: the train is not drawn within `half` of the road's middle, and has sunk `sink` there, from `reach` away */
+export function trainsUnder(slim, big, mapped) {
+  return level.map((c, i) => {
+    const up = raised(c, slim, mapped),
+      { high } = hump(c, slim, big, up),
+      wall = PARAPET * big * up,
+      half = halfRoad(c.kind, 20) + 0.07;
+    /* beside a station the platforms stay where they are, and the train with them */
+    const sink = c.station ? 0 : Math.min(SINK, Math.max(0, BED + ROOF * big - (c.deep || 0) * slim - high - wall)) * up,
+      reach = Math.max(DIP, (1.05 * sink) / STEEP);
+    const [from, to] = [along(c).at(-0.4), along(c).at(0.4)];
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+    UNDER.decks.value[i].set(c.x, c.y, -(to[1] - from[1]) / l, (to[0] - from[0]) / l);
+    UNDER.lines.value[i].set(c.line[0], c.line[1], up > 0.5 ? half : 0, sink);
+    UNDER.reaches.value[i] = reach;
+    return { c, half, sink, reach, wall, station: c.station };
+  });
+}
+/* Has these materials of the carriages and their shadows go under the level bridges: no new draw, a few numbers */
+export function goUnder(materials) {
+  const head = `uniform vec4 decks[${MOST}],lines[${MOST}];uniform float reaches[${MOST}];varying vec2 onLand;`;
+  for (const m of new Set(materials)) {
+    const was = m.onBeforeCompile;
+    m.onBeforeCompile = (s, R) => {
+      was?.(s, R);
+      Object.assign(s.uniforms, UNDER);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${head}`).replace('#include <project_vertex>', `#include <project_vertex>
+        {vec4 w=modelMatrix*instanceMatrix*vec4(transformed,1.);onLand=w.xz;float sunk=0.;
+        for(int i=0;i<${MOST};i++){vec2 d=w.xz-decks[i].xy;if(lines[i].w<=0.||abs(d.x*lines[i].y-d.y*lines[i].x)>1.2)continue;
+          sunk=max(sunk,lines[i].w*(1.-smoothstep(lines[i].z,lines[i].z+reaches[i],abs(dot(d,decks[i].zw)))));}
+        w.y-=sunk;gl_Position=projectionMatrix*viewMatrix*w;}`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${head}`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+        for(int i=0;i<${MOST};i++){vec2 d=onLand-decks[i].xy;if(lines[i].z>0.&&abs(dot(d,decks[i].zw))<lines[i].z&&abs(d.x*lines[i].y-d.y*lines[i].x)<1.2)discard;}`);
+    };
+    m.customProgramCacheKey = () => 'under';
   }
 }
 /* What of a crossing there is room for in its town: nothing of it hangs over the town's edge. A road's bridge has `room` each way
@@ -54,17 +119,44 @@ export function cuttings(W) {
 function fit(town, c) {
   const inner = ([x, y], by) => inPoly(x, y, town.poly) && distLine(x, y, town.poly, true) >= by;
   c.room = undefined;
+  c.flat = false;
   c.none = !town || (c.how !== 'over' && !inner([c.x, c.y], CLEAR[c.how] ?? 0));
   if (c.how !== 'over' || c.none) return;
   const { at, ends } = along(c),
     wide = halfRoad(c.kind, 20) + OUTER;
-  c.room = ends.map((far, i) => {
+  const reach = (far, i) => {
     let a = 0;
     while (a < far && [-wide, 0, wide].every((q) => inner(at((i ? 1 : -1) * Math.min(far, a + 0.1), q), MARGIN))) a += 0.1;
     return Math.min(a, far);
-  });
+  };
+  c.room = ends.map(reach);
   const h = hump(c, 0.45, 0.45);
   c.none = Math.min(...h.ends) < Math.max(h.span * 1.2, GENTLE * h.high - 0.01);
+  /* no room for a ramp: it stays level, unless it is by the town's edge */
+  if (c.none && inner([c.x, c.y], INLAND)) {
+    c.flat = true;
+    const [from, to] = [at(-0.4), at(0.4)],
+      [u, v] = [to[0] - from[0], to[1] - from[1]];
+    const across = Math.abs(u * c.line[1] - v * c.line[0]) / (Math.hypot(u, v) || 1);
+    /* never straight on past the road's end */
+    c.none = across < ACROSS || Math.min(...ends) < ON || Math.min(...c.room) < 1;
+  }
+}
+/* Where two bridges would touch, parapet on parapet, only the larger road's is there: of two alike, the one whose road runs
+   on further */
+function apart(list) {
+  const run = (c) => Math.min(...along(c).ends);
+  const kept = [];
+  for (const c of list.sort((a, b) => a.kind - b.kind || run(b) - run(a))) {
+    const { ends } = hump(c, 0.45, 0.45),
+      { at } = along(c);
+    const mine = [];
+    for (let a = -Math.min(DECK, ends[0]); a <= Math.min(DECK, ends[1]); a += 0.1) mine.push(at(a));
+    const half = halfRoad(c.kind, 20) + OUTER;
+    const touches = kept.find((k) => mine.some(([x, y]) => k.points.some(([u, v]) => Math.hypot(x - u, y - v) < half + k.half)));
+    if (touches) c.none = true;
+    else kept.push({ points: mine, half });
+  }
 }
 /* a road's own line as far as it goes without turning sharply, from the crossing both ways */
 function straightish(c, p) {
@@ -143,6 +235,16 @@ export const halfRoad = (kind, ppu) => (wide(Math.min(kind, 5), Math.max(PICTURE
    no corner in it anywhere. `h(a)` is the road on it and `low(a)` its underside over the line */
 export function hump(c, slim, big, up = 1) {
   const span = HALF * c.slant * slim;
+  if (c.flat) {
+    const ends = c.room.map((far) => Math.min(far, LEVEL)),
+      /* lower from near, where all is nearer its real size, but never under the rails */
+      high = c.none ? 0 : Math.min(RAILS + (HUMP - RAILS) * Math.min(1, slim / 0.45), 0.063 * Math.min(...ends)) * up;
+    const h = (a) => {
+      const end = ends[a < 0 ? 0 : 1];
+      return Math.abs(a) >= end ? 0 : high * Math.cos((Math.PI * a) / (2 * end)) ** 2;
+    };
+    return { span, ends, high, thick: 0, h, low: h };
+  }
   /* a small street's ramps are shorter, and all are short where it is built up: the houses beside the road stay */
   const ramp = (c.built ? SHORT : c.kind >= 4 ? RAMP * 0.5 : RAMP) * slim;
   /* a road that ends soon after the line goes straight on, for no corner to show at the top */
@@ -385,6 +487,35 @@ export function bridgeShape(W, list, cuts = []) {
           }
           for (const a of [a0, a1]) quad([[a, -w, 0], [a, w, 0], [a, w, h + wall * 0.6], [a, -w, h + wall * 0.6]], '#b8ad97', 1, 0.85);
         }
+      } else if (c.flat) {
+        const { ends, high, h: rise } = hump(c, slim, big, up),
+          deck = half + 0.05,
+          wall = PARAPET * big * up,
+          down = -(c.deep || 0) * open,
+          h = (a) => rise(a) + 0.004,
+          /* the way through, and the walls a little beyond it */
+          mouth = Math.min(Math.min(...ends), span * 1.05),
+          far = Math.min(Math.min(...ends), mouth + 0.6 * slim);
+        const steps = [-ends[0], -far, -mouth, -mouth / 2, 0, mouth / 2, mouth, far, ends[1]];
+        for (let i = 1; i < steps.length; i++) for (let k = 0; k < 4; k++) road(steps[i - 1] + ((steps[i] - steps[i - 1]) * k) / 4, steps[i - 1] + ((steps[i] - steps[i - 1]) * (k + 1)) / 4, deck, h);
+        if (high < 0.02) continue;
+        for (const s of [-1, 1]) {
+          const q = s * deck,
+            o = s * (deck + 0.05),
+            lit = s > 0 ? 1 : 0.8;
+          /* the track goes dark as it goes under, in a grassy hollow */
+          quad([[-mouth, o, 0.1], [mouth, o, 0.1], [mouth, o + s * 0.05, 0.1], [-mouth, o + s * 0.05, 0.1]], '#000000', [0.5, 0.5, 0, 0]);
+          for (const e of [-1, 1]) quad([[e * mouth, o, 0.1], [e * far, o, 0.1], [e * far, o + s * 0.05, 0.1], [e * mouth, o + s * 0.05, 0.1]], '#2c4a1c', [0.55, 0.3, 0, 0]);
+          /* the portal: brick, its dark opening, and a low parapet with a stone top */
+          quad([[-far, o, down], [far, o, down], [far, o, h(far)], [-far, o, h(far)]], BRICK, 1, lit);
+          quad([[-mouth, o + s * 0.004, down], [mouth, o + s * 0.004, down], [mouth * 0.8, o + s * 0.004, h(0) * 0.8], [-mouth * 0.8, o + s * 0.004, h(0) * 0.8]],
+          /* in a cutting the opening is tall, and black would read as a hole in the line: shaded brick there */
+          c.deep ? SHADED : DARK, 1, c.deep ? 0.6 : 1);
+          for (const [a0, a1] of [[-far, 0], [0, far]]) {
+            quad([[a0, o, h(a0)], [a1, o, h(a1)], [a1, o, h(a1) + wall], [a0, o, h(a0) + wall]], BRICK, 1, lit);
+            quad([[a0, q, h(a0) + wall], [a1, q, h(a1) + wall], [a1, o, h(a1) + wall], [a0, o, h(a0) + wall]], STONE);
+          }
+        }
       } else {
         const { ends, high, thick, h: rise, low } = hump(c, slim, big, up),
           small = c.kind >= 4,
@@ -467,6 +598,7 @@ export function bridgeShape(W, list, cuts = []) {
           }
       }
     }
+    trainsUnder(slim, big, mapped);
     for (const [g, from] of [[top, deck], [walls, v]]) {
       /* one size for all the while: what is not filled is not drawn */
       let count = 0;

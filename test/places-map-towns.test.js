@@ -866,13 +866,18 @@ test("no bridge hangs over its town's edge, and a road's bridge lies on its road
         shape.place(slim, slim, ppu, 0);
         const half = list[0] && bridges.halfRoad(list[0].kind, ppu);
         const road = name.startsWith("over") && lines(list[0].kind);
+        // (the same road may go on as the next kind of street a little way from the line, as Blackhorse Road does:
+        // that counts only where it lies on the crossing's own line too)
+        const next = road && [-1, 1].flatMap((step) => lines(list[0].kind + step));
+        const own = road && Array.from({ length: list[0].way.length / 2 }, (_, i) => [list[0].way[2 * i], list[0].way[2 * i + 1]]);
+        const near = (at, set) => set.some((line) => line.length > 1 && toLine(at, line) <= half + 0.2);
         let [edge, off] = [0, 0];
         for (const g of [shape.top, shape.walls]) {
           const p = g.attributes.position;
           for (let i = 0; p && i < g.drawRange.count; i++) {
             const at = [p.getX(i), p.getZ(i)];
             if (!inside(at, town.poly)) edge++;
-            if (road && !road.some((line) => line.length > 1 && toLine(at, line) <= half + 0.2)) off++;
+            if (road && !near(at, road) && !(near(at, [own]) && near(at, next))) off++;
           }
         }
         if (road && shape.top.drawRange.count) drawn++;
@@ -882,4 +887,56 @@ test("no bridge hangs over its town's edge, and a road's bridge lies on its road
   }
   assert.deepEqual(out, []);
   assert.ok(drawn >= 4, `only ${drawn} road bridges are left to see`);
+});
+
+// Where there is no room for a ramp the road stays level and the train goes under it (bridges.js).
+test("a road that goes over the railway a unit or more inside its town has a bridge, level enough, with the train hidden under it", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, { buildWorld }, { distLine }] = [await engine("bridges.js"), await engine("world.js"), await engine("util.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const inside = bridges.CROSSINGS.filter((c) => {
+    const town = W.townOf([c.x, c.y]);
+    return c.how === "over" && town && distLine(c.x, c.y, town.poly, true) >= 1;
+  });
+  // but for those that would not read as one: a road that runs nearly along the line (Albert Road) or hardly goes on past
+  // it, and one whose bridge would touch a larger road's
+  assert.deepEqual(inside.filter((c) => c.none).map((c) => c.name || `${c.town} ${c.kind}`).sort(), ["Albert Road", "Northcote Road", "Palmerston Road", "Queens Road", "Shrubland Road", "The Viaduct", "Vernon Road", "Vestry Road", "theydon-bois 5"]);
+  const flat = inside.filter((c) => c.flat && !c.none);
+  assert.ok(flat.length >= 9, `only ${flat.length} flat bridges`);
+  for (const c of flat) {
+    const { at, ends } = bridges.along(c);
+    const [from, to] = [at(-0.4), at(0.4)];
+    const across = Math.abs((to[0] - from[0]) * c.line[1] - (to[1] - from[1]) * c.line[0]) / Math.hypot(to[0] - from[0], to[1] - from[1]);
+    assert.ok(across >= Math.sin((35 * Math.PI) / 180), `${c.name}: runs along the line`);
+    assert.ok(Math.min(...ends) >= 1.4, `${c.name}: its road stops short`);
+  }
+  // no two bridges touch
+  const drawn = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none).map((c) => {
+    const { at } = bridges.along(c),
+      [back, on] = bridges.hump(c, 0.45, 0.45).ends.map((end) => Math.min(3, end));
+    return { c, points: Array.from({ length: Math.floor((back + on) * 10) }, (_, i) => at(i / 10 - back)) };
+  });
+  for (const [i, a] of drawn.entries())
+    for (const b of drawn.slice(i + 1)) {
+      const room = bridges.halfRoad(a.c.kind, 20) + bridges.halfRoad(b.c.kind, 20);
+      assert.ok(!a.points.some(([x, y]) => b.points.some(([u, v]) => Math.hypot(x - u, y - v) < room)), `${a.c.name} touches ${b.c.name}`);
+    }
+  for (const c of flat) {
+    const { h } = bridges.hump(c, 0.45, 0.45);
+    assert.ok(h(0) >= 0.06 && h(0) <= 0.2, `${c.name}: ${h(0)} high`);
+    for (let a = -3.2; a < 3.2; a += 0.02) assert.ok(Math.abs(h(a + 0.01) - h(a - 0.01)) / 0.02 <= Math.tan((6 * Math.PI) / 180), `${c.name}: steeper than 6 degrees`);
+  }
+  // the train is cut away over all of each deck, and before it has sunk till its roof is no higher than the parapet (stations apart)
+  for (const [slim, big] of [[0.2, 0.2], [0.45, 0.45]]) {
+    const under = bridges.trainsUnder(slim, big, 0);
+    assert.equal(under.length, flat.length);
+    for (const [i, c] of flat.entries()) {
+      const u = under[i];
+      assert.ok(u.half >= bridges.halfRoad(c.kind, 20), `${c.name}: the clip is narrower than the road`);
+      assert.ok(u.sink <= 0.6 && u.sink / u.reach <= Math.tan((8 * Math.PI) / 180), `${c.name}: the dip is too steep`);
+      const roof = 0.12 + 1.66 * big - (c.deep || 0) * slim - u.sink;
+      if (!u.station) assert.ok(roof <= bridges.hump(c, slim, big).h(0) + u.wall + 0.03, `${c.name}: the roof stands ${roof.toFixed(2)} high`);
+    }
+  }
 });
