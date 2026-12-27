@@ -375,3 +375,14 @@ test("a departures board is counted down by the server's clock, not the phone's"
   const [row] = boardRows([{ line: "20", minutesAway: 7, expected: new Date(NOW + 390000).toISOString() }], phone, phone, NOW);
   assert.equal(row.time, "7 min");
 });
+
+test("a train that is left right at the end of its line, nearer to it than the others turn round, stands there a moment and goes back up the line in no jump", async () => {
+  const { fleet, targets, pace } = await running();
+  const it = await fleet();
+  it.steer(targets(0.3).map((train) => (train.line === "chingford" ? { ...train, d: 2, dir: -1 } : train)));
+  const stood = it.run(60).at;
+  it.scripted(true);
+  const { most } = it.run(2);
+  assert.ok(most < pace * 1.2 + 0.2, `it jumps by ${most}`);
+  assert.ok(apart(it.run(20).at, stood) > 5, "and it does not stay there");
+});

@@ -247,7 +247,9 @@ card, and so do Woodford, Buckhurst Hill and Loughton: a row of tabs across the 
 names them (`data-tab` where that is not the stop's own name), and one of them is on at a time. The tabs of nature, food and history have
 the picture that their kind has on the filters card, and so have the headings of the
 three where every stop has a card of its own. A card taller than the screen scrolls past
-whole. Without the 3D every stop keeps a card of its own, one under another.
+whole. Without the 3D every stop keeps a card of its own, one under another. On a phone with reduced motion the towns' card scrolls past whole too where the cookie
+banner, while it is asked, leaves too little room for it under the journey's buttons (360 and 320px wide), so that each of its
+tabs and buttons can be scrolled to where it can be pressed.
 
 **The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
 small painted piece of the forest standing on the top edge of their card. The train,
@@ -449,7 +451,7 @@ card tells of that stop (below). A name has gone back into its pin before the ne
 while the card tells of a tree. A long name has on the map only what comes before its colon. No name
 lies over a pin, a beer, a coin, “You”, the painted landmark of a stop of the walk, or the edge of the clear part of the
 screen; on a phone it may have to lie over a small landmark that is no stop of it. A pin whose stop is a landmark
-stands at the foot of that, and the others step aside from it. When all is told the last name stays, as on
+stands at the foot of that, and all of them stand beside it and over no part of it, also while one is large as the newest. When all is told the last name stays, as on
 the card. A round has one pin for the stop that it begins and ends at. At each tree by the walk that
 pays a coin a small coin with “+1” comes up as the line gets there, bounces, pulses once
 and stays, clear of the pins, the beers and the edge. With
@@ -637,7 +639,19 @@ walk is told, and “You” does too unless a pin of the walk would lie over it.
 without the forest and with reduced motion, where the whole way is on the map from the start and the camera is at the walk.
 The ways are made by the app's own routing as those to the cows are (`WALK_WAYS` in `scripts/build-home-story.js`, `way` in `walks.json`: `from`, `metres`
 and `line`), with the distance and time in the app's own words. Turpin's trail and Save the forest have one from Loughton station. A royal hunting forest and
-the Loughton pub trail set out from a station, so they have none and begin at once.
+the Loughton pub trail set out from a station, so they begin with a train.
+
+**The train to a walk** (owner, 26 Dec 2026). A royal hunting forest begins at Chingford station, the end of the London Overground's line, and the Loughton pub trail at Loughton station on
+the Central line. As the walk comes on, the camera goes to the station, with its line across the clear part of the screen. A plate with its name, “Chingford” with “London Overground” under it, the same as
+Knighton Wood has, comes up over it (`onHalt`), and the train comes along the last stretch of its line, brakes and stands there, 4 seconds after the walk came on. It is that line's own train as the map
+draws it, orange and white or red and white, and 1.4 times as long as one that waits elsewhere. The plate goes, “You” gets off in its place for about a second, and then the
+first pin comes up, the walk's line sets out and the camera draws back to all of the walk. A walk takes 5.4 seconds longer for it, which the page is told as part of its turn (`stroll`), so its stops, coins, stamps and
+the line round Pause keep their time. The box on the panel says meanwhile: “The way there”, “By train to Chingford station” and “London Overground, and the walk begins right there.” It gives no
+journey time: none is in the data. In the page that is one line over the walk's stops, as for the ways on foot. The train is the story's own (`cast.js`): it fades out where it was and
+in again on its way to the station, so that it never jumps, no other stands there with it, and it goes back up its line once the camera has left the station. A reader who goes on, back or to another walk in the middle leaves nothing of it
+behind. With reduced motion, or where the reader comes to the walk with the movement stopped, the train stands at the platform from the start, there is no plate and no wait, and the camera is at the walk.
+What each walk has is in `WALK_TRAINS` in `scripts/build-home-story.js` (`train` in `walks.json`: the map's name for the `line`, the `station`, the one that it comes `from`, and what the line is called, `of`), and its times
+in `TRAIN` in `places-map/src/story/walks.js`.
 
 **A walk's panel** is the same on the walks card and on Loughton's (`wayOf` in the script,
 `panel` in `story.js`). It has one walk and one stop at a time, from the top down:
@@ -657,7 +671,7 @@ the Loughton pub trail set out from a station, so they have none and begin at on
 
 All of a walk's stops lie over one another in the box, and all the walks on the card, so it has the
 height of the tallest from the start and nothing moves but what is told. Before the line has come to any stop the
-way there from the station is to be read, or the first stop of a walk that has none, and the last stays until the next walk. There are no tiles, no other walks and no list
+way there is to be read, and the last stays until the next walk. There are no tiles, no other walks and no list
 in sight. Three small marks in the card's corner say that there are three walks, and that of the one that is on fills
 as its time runs. On phones the map keeps about the upper 40% of the screen.
 

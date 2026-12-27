@@ -341,15 +341,19 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 @media screen and (prefers-reduced-motion: no-preference) {
   .story-3d.story-js .story:not(.is-plain, .is-told) .sights { position: absolute; width: 1px; height: 1px; margin: calc(-1 * var(--hairline)); border: 0; clip-path: inset(50%); }
 }
-.exhibits { position: absolute; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
+:is(.exhibits, .halts) { position: absolute; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
 .exhibit { position: relative; grid-area: 1 / 1; align-self: end; box-sizing: border-box; max-width: min(23.5rem, 100% - 2 * var(--space-4)); margin: 0; border-radius: var(--radius-cell); padding: var(--space-3) var(--space-5); background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); color: var(--muted); font-size: 1.05rem; line-height: 1.4; text-align: center; text-wrap: balance; opacity: 0; transform: translateY(calc(-1 * var(--space-3))) scale(.9); transform-origin: 50% 0; transition: opacity var(--motion-fast), transform var(--motion-fast); }
 .exhibit strong { margin-bottom: var(--space-1); font-size: 1.3rem; }
 /* it points at the foot of what stands over it */
 .exhibit::before { position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: var(--story-cell); box-shadow: -1px -1px 0 var(--story-edge); content: ""; transform: translateX(-50%) rotate(45deg); }
 /* it comes once the camera has come to rest and the landmark has grown */
+/* that of a station stands over it, with the train and its line under it */
+.halts { transform: translateX(-50%); }
+.exhibit.is-over { max-width: none; white-space: nowrap; margin-bottom: calc(var(--space-5) + var(--space-3)); transform: translateY(var(--space-3)) scale(.9); transform-origin: 50% 100%; }
+.exhibit.is-over::before { top: auto; bottom: -6px; box-shadow: 1px 1px 0 var(--story-edge); }
 .exhibit.here { opacity: 1; transform: none; transition: opacity var(--motion-base) var(--motion-leave), transform var(--motion-entrance) var(--ease-spring) var(--motion-leave); }
-.is-brief .exhibit span, .is-plain .exhibits { display: none; }
-.story.is-leaving .exhibits { opacity: 0; transition: opacity var(--motion-leave) var(--ease-out); }
+.is-brief .exhibit span, .is-plain :is(.exhibits, .halts) { display: none; }
+.story.is-leaving :is(.exhibits, .halts) { opacity: 0; transition: opacity var(--motion-leave) var(--ease-out); }
 
 /* ---------- nature's figures: its two kinds of thing beside each other, and what there is of the trees by type and by age. With the forest up those two lie over one another, with
    a button for each, and the one that is on is seen (`turnLeaf`, story.js) ---------- */
@@ -694,6 +698,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .walk-stop.tree::after { grid-area: 1 / 2 / span 3; align-self: center; width: 64px; height: 64px; content: ""; }
 /* the dashes that the map has for the way from the station */
 .walk-stop.there .nth::after { width: 54px; border-top: 4px dashed; opacity: .8; content: ""; }
+/* and two rails for one that comes by train */
+.walk-stop.there.by-rail .nth::after { box-sizing: border-box; height: 8px; border-block: 2px solid; }
 .walk-from strong { color: var(--ink); }
 .walk-stop.tree::after { background-image: url("story/coin-front.webp"); }
 /* The app's own visit stamp ("Visit stamp" in its design system) in the ink of the box: a ring that is a little out of round, pressed on by hand, with a mask that thins its ink. It is
@@ -1067,7 +1073,8 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   /* the caption has the place right over the card */
   .story-3d .is-showing .story-stops .stop-turns.here .stand { transform: translateY(14px) scale(.82); opacity: 0; }
   .story-3d .story-stops > * { padding-block: 0; }
-  .story-3d .story-stops > .is-tall { padding-top: 60vh; }
+  /* what the banner takes comes after it, for its foot to be read and pressed over that before the next one is come to */
+  .story-3d .story-stops > .is-tall { padding-block: 60vh var(--consent-space, 0px); }
   .story .stop.hero-stop { align-items: flex-start; justify-content: flex-start; min-height: var(--story-screen); padding: 4.875rem var(--space-4) 0; }
   .story-3d .story .join-stop { min-height: 0; padding-block: calc(4 * var(--space-4)) var(--space-5); }
   :is(.set-off, .hero-stop > .cue) { left: 50%; width: max-content; max-width: calc(100% - 2 * var(--space-2)); transform: translateX(-50%); }

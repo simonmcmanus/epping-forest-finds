@@ -183,6 +183,20 @@
     laid = "";
     Object.assign(exhibits.style, { left: `${left}px`, right: `${right}px`, bottom: `${Math.max(bottom, h - top - (h - top - bottom) * FOOT - plate.offsetHeight)}px` });
   }
+  /* The station that a walk sets out from has one too, over it, while its train comes in: `at` is where it is on the stage, or with null nothing comes any more */
+  const board = Object.assign(plate.cloneNode(true), { className: "exhibit is-over" });
+  board.firstChild.textContent = board.lastChild.textContent = "";
+  const boards = Object.assign(exhibits.cloneNode(), { className: "halts" });
+  boards.append(board);
+  function halted(n, at) {
+    const { station, of } = walks?.[n]?.train || {};
+    const up = !!(station && at) && !calm.matches;
+    if (up) {
+      [board.firstChild.textContent, board.lastChild.textContent] = [station, of];
+      Object.assign(boards.style, { left: `${at[0]}px`, bottom: `${back.clientHeight - at[1]}px` });
+    }
+    board.classList.toggle("here", up);
+  }
   /* where the caption goes, and what that leaves clear for the landmark over it: all there is above the card on a phone, and on a wide screen
      there is some of the map round both */
   let laid = "";
@@ -355,9 +369,10 @@
       const nth = back ? piece("p", "nth", "And round again") : piece("p", "nth", piece("b", "", String(at + 1)), `Stop ${at + 1} of ${names.length}`);
       return piece("div", pub ? "walk-stop pub" : "walk-stop", nth, piece("strong", "", $(".stop-name", li).textContent), piece("p", "", tells), stampOf(back ? 2 : 1));
     });
-    /* and before them how the reader comes to it from the station, while the map draws that. A walk from a station has none */
+    /* and before them how the reader comes to it: on foot from a station, or by train to the one that it sets out from, while the map shows that */
     const [takes, far] = $$(".walk-from > *", way).map((el) => el.textContent);
-    const there = takes && piece("div", "walk-stop there", piece("p", "nth", "The way there"), piece("strong", "", takes), piece("p", "", `${far}, and the app shows you the way.`));
+    const rail = $(".by-train", way);
+    const there = takes && piece("div", rail ? "walk-stop there by-rail" : "walk-stop there", piece("p", "nth", "The way there"), piece("strong", "", takes), piece("p", "", rail ? `${far}, and the walk begins right there.` : `${far}, and the app shows you the way.`));
     const line = piece("div", "walk-line", ...dots);
     line.style.setProperty("--marks", marks.length);
     const now = piece("div", "walk-now", line, piece("div", "walk-box", ...(there ? [there] : []), ...cards));
@@ -513,10 +528,14 @@
     stacked = styles.getPropertyValue("--story-layout").trim() === "stacked";
     asked = parseFloat(styles.getPropertyValue("--consent-space")) || 0;
     const h = back.clientHeight;
-    for (const { el, card } of beats.slice(1, -1)) {
+    for (const beat of beats.slice(1, -1)) {
+      const { el, card } = beat;
       const high = card.offsetHeight;
       el.style.setProperty("--card-high", `${high}px`);
-      el.classList.toggle("is-tall", high + 16 > h);
+      /* With no movement wanted the journey's card has the most on it. Where the cookie banner leaves too little for that under the buttons in the corner it is not held in view either,
+         or some of its tabs and buttons would always be behind one of those. With this much over it the middle of each tab is clear of them */
+      const taken = beat === journey && calm.matches && stacked && asked ? asked + 28 : 0;
+      el.classList.toggle("is-tall", high + 16 > h - taken);
     }
     trim();
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
@@ -1597,7 +1616,7 @@
 
   /* with the forest's room made, stops that share a beat are on one card, with a tab for each */
   function deal() {
-    back.append(exhibits);
+    back.append(exhibits, boards);
     const list = $(".veterans", treeCard);
     $(".tree-figures", natureCard).before(leaves);
     const panel = piece("div", "veterans-on");
@@ -2386,6 +2405,7 @@
         wake();
       },
       onWalk: (n, far) => panels.get(n)?.to(far),
+      onHalt: (n, at) => halted(n, at),
       onPoint: (slug) => {
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;

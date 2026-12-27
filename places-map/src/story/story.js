@@ -13,7 +13,7 @@ import { poller } from '../../../js/tfl-live-trains.js';
 import { cast } from './cast.js';
 import { COWS, ROUTE, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
-import { LEANS, apart, overAll, stops } from './stops.js';
+import { LEANS, STRETCH, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
 import { OVER as MET, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
@@ -119,13 +119,20 @@ export const storyApi = (tale, touched) => ({
    in view, and one that is as near as `BESIDE` already goes on out of there without a stop, or back if it came up behind */
 const AHEAD = 45;
 const BESIDE = 20;
+/* in seconds */
+const FADES = 0.3;
 export function leader(fleet) {
   let led = null;
   return {
     has: (f) => f === led?.f,
     drive(dt) {
-      for (const o of fleet) o.through = false;
-      if (!led) return;
+      for (const o of fleet) {
+        o.through = false;
+        /* one that is to come in from somewhere else fades away where it is first, and comes up there */
+        if (o.here < 1 || o.goes) o.here = clamp((o.here ?? 1) + (o.goes ? -dt : dt) / FADES, 0, 1);
+        if (o.goes && !o.here) Object.assign(o, { d: led?.f === o ? led.d : o.d, lane: o.dir, goes: false });
+      }
+      if (!led || led.f.goes) return;
       const { f } = led;
       f.d += (led.d - f.d) * (1 - Math.exp(-7 * dt));
       /* turned round, it goes over to the other track as it draws away */
@@ -139,13 +146,16 @@ export function leader(fleet) {
         else if (led.waits && Math.abs(far) < BESIDE) Object.assign(o, { through: true, dwell: 0 });
       }
     },
-    /* `o`: the line, how far along it and which way, if it is to go, or null to let it run on. `still`: with no movement wanted */
+    /* `o`: the line, how far along it and which way, if it is to go, or null to let it run on. `still`: with no movement wanted. `o.fresh`: it only now sets out from there */
     hold(o, still) {
       const f = o && fleet.find((v) => v.r.n === o.r.n);
-      if (led && led.f !== f) Object.assign(led.f, { v: 0, dwell: 0.6 });
+      if (led && led.f !== f) Object.assign(led.f, { v: 0, dwell: 0.6, goes: false });
       led = f ? { f, d: o.d, waits: !o.way } : null;
       if (!f) return;
       if (o.way) f.dir = o.way;
+      if (o.fresh && !still && Math.abs(f.d - o.d) > 0.5) f.goes = true;
+      if (still) Object.assign(f, { goes: false, here: 1 });
+      if (f.goes) return;
       if (still || Math.abs(f.d - o.d) > 25) Object.assign(f, { d: o.d, lane: f.dir });
     },
   };
@@ -231,6 +241,8 @@ const NEXT = 0.3;
    their trains, or those that go the other way would come through them */
 const RUNS = 0.56;
 const WAITS = [92, 150];
+/* and one that comes in for a walk so much longer: it is what there is to see there */
+const COMING = 1.4;
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
 const GROWS = 0.45;
 /* The one that a walk sets out from is drawn after the walk's line, which passes behind it, and so among what can be seen through */
@@ -277,7 +289,28 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
   const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
   const stands = lens(HIGH, (id) => at(id, 'walk'));
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, tall: standing, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far) });
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, tall: standing, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far), halts: (id) => halts(id) });
+  /* The train to a walk that sets out from a station. While it comes in the page has a plate up over that, with its name, and is told where on the stage: [x, y], or null once it is to go */
+  const atPlatform = lens(0, (id) => {
+    const seen = at(id, 'walk');
+    return seen && [...seen, undefined, false];
+  });
+  function halts(id) {
+    const seen = id === null ? null : atPlatform(id);
+    if (!seen) return void host.onHalt?.(null);
+    const { r, d } = view.platform(strolls.train(id));
+    host.onHalt?.(id, seen.on(...W.where(r, d)));
+  }
+  /* where the story's own train is for that, as `leader` has it */
+  let came = null;
+  function halting() {
+    const a = strolls.arrival;
+    if (!a) return (came = null);
+    const { r, d, way } = view.platform(a.train, 3 * CAR.S * large);
+    const fresh = came !== a.id;
+    came = a.id;
+    return { r, d: d - way * STRETCH * a.far, way: a.stands ? 0 : way, fresh };
+  }
   /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land */
   let ways = null;
   let found = new WeakMap();
@@ -302,6 +335,14 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
   const far = (h) => wayOf(h)?.told.metres ?? Infinity;
   const from = (id) => {
+    /* "You" gets off the train at the station, and is gone once the walk's own first pin is seen */
+    if (strolls.train(id)) {
+      const a = strolls.arrival;
+      if (a?.id !== id || !a.off || strolls.lead(id) > 0.4) return false;
+      const { r, d } = view.platform(a.train);
+      const [lon, lat] = lonLat(...W.where(r, d));
+      return { lon, lat };
+    }
     const way = strolls.way(id);
     if (!way) return null;
     /* at the walk itself a pin of its stops may be over it, and it is gone then */
@@ -317,7 +358,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* how much of the way from there to a walk the camera is to have come, and had when the view was last worked out */
   const leads = () => Math.min(...looking.mix.slice(0, 2).map(([o]) => ('walk' in o ? strolls.lead(o.walk) : 1)));
   let led = 1;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, lead: strolls.lead, veterans: host.veterans, hunt, far, arrived: () => home.arrive, calm });
+  /* and is "You" out of the train? How large that is drawn */
+  let alighted = false;
+  let large = RUNS;
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, train: strolls.train, lead: strolls.lead, veterans: host.veterans, hunt, far, arrived: () => home.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -332,7 +376,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let looking = null;
   let fleet = null;
   let lead = null;
-  const players = cast({ W, cam });
+  const players = cast({ W, cam, rides: (look) => 'walk' in look && !!strolls.train(look.walk) });
   let riding = null;
   /* the landmark that is shown, and how tall it is to be */
   let star = null;
@@ -353,7 +397,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const nowhere = { rail: 0, stand: 0, herd: 0, tag: 0, glade: 0, met: null };
   let part = nowhere;
   /* how large a train is that is this long on the screen from here */
-  const waiting = () => (WAITS[phone() ? 0 : 1] * 2 * Math.tan((cam.fov * Math.PI) / 360) * to.dist) / (size().h * 3 * CAR.S);
+  const waiting = () => (WAITS[phone() ? 0 : 1] * (came === null ? 1 : COMING) * 2 * Math.tan((cam.fov * Math.PI) / 360) * to.dist) / (size().h * 3 * CAR.S);
   const loose = () => !looking || !!host.free?.();
 
   /* ---------- the forest comes up over a still picture of itself, exactly as it is there and as still. Once it covers that, `done` is
@@ -685,7 +729,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       ({ raised, trail, search, london: visited } = seen);
       /* "You" sets out from the station for the cows, and for a walk that has a way to it from one */
       host.stand?.(trail?.id === COWS ? laid.start : 'walk' in stop ? from(stop.walk) : null);
-      lead?.hold(riding, calm());
+      lead?.hold(halting() || riding, calm());
     },
     /* a town's name with no place that is clean and near enough for this is left out */
     few: FEW,
@@ -699,7 +743,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     many: (real) => real * (1 - part.herd),
     /* and so is the train, on a track that is narrow enough to be drawn as it is from near (rails.js) */
     rails: (slim) => lerp(lerp(slim, Math.max(slim, waiting()), part.stand), RUNS, part.rail),
-    train: (big) => lerp(lerp(big, Math.max(big, waiting()), part.stand), RUNS, part.rail),
+    train: (big) => (large = lerp(lerp(big, Math.max(big, waiting()), part.stand), RUNS, part.rail)),
     /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
        on the ground, and nothing stands in front of it (`shown`) */
     star(m, goal, dt) {
@@ -816,7 +860,13 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
       const flagged = [flagging(dt, there), marking(dt, there)].some(Boolean);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
-      if (looking && leads() !== led) {
+      /* the train to a walk comes in by the walk's own clock */
+      const was = came;
+      const train = looking && halting();
+      if (train || was !== null) lead?.hold(train || riding, calm());
+      const off = !!strolls.arrival?.off;
+      if (looking && (leads() !== led || off !== alighted)) {
+        alighted = off;
         reframe();
         changed();
       }
