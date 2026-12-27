@@ -4367,7 +4367,7 @@ function expandedClusterOverviewEntries(group, latitude, longitude) {
       entries.push({ kind: "waymarked_trails", type: "path", item, metres: distanceFromPointToPath(latitude, longitude, item) });
       return;
     }
-    const metres = distanceMetres(latitude, longitude, item.latitude, item.longitude);
+    const metres = placeDistanceMetres(latitude, longitude, item);
     if (itemType === "tree") entries.push({ kind: "tree", type: "tree", item, metres });
     else if (itemType === "town-tree") entries.push({ kind: "tree", type: "town-tree", item, metres });
     else if (itemType === "cow") entries.push({ kind: "cow", type: "cow", item, metres });
@@ -6251,7 +6251,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
   const cue = cues && !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
   const rowState = typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : "";
   const located = entry.reportedHere || entry.item;
-  const visitKey = !visitLogEnabled() ? "" : entry.type === "tree" ? treeVisitKey(entry.item) : entry.type === "landmark" && !isEventCategory(entry.item) ? key : "";
+  const visitKey = !visitLogEnabled() ? "" : entry.type === "tree" ? treeVisitKey(entry.item) : entry.type === "landmark" && !isEventCategory(entry.item) ? key : entry.type === "water" && entry.item.waterRings ? waterVisitKey(entry.item) : "";
   const visited = visitKey ? visitRowText(visitCountFor(visitKey)) : "";
   return nearestTileHtml({
     tag: href ? "a" : "button",
@@ -8130,13 +8130,23 @@ function visitKeyForSelected(selected) {
   if (!selected || !selected.item) return "";
   if (selected.type === "landmark") return placeHashKey(selected.item);
   if (selected.type === "tree") return treeVisitKey(selected.item);
+  if (selected.type === "water" && selected.item.waterRings) return waterVisitKey(selected.item);
   return "";
+}
+function waterVisitKey(water) {
+  return `water:${waterHashKey(water)}`;
 }
 function recordVisitsForFix(coords) {
   if (!hasRealLocation() || !coords || nativeAppHidden()) return;
   const recorded = [];
   if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)), kind: "place" }));
   if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
+  // A pond or lake is visited from its bank, so only those with a shore near the fix are handed over, measured to it.
+  if (Array.isArray(state.waterFeatures)) {
+    const box = scanBoundingBox(coords.latitude, coords.longitude, VISIT_PLACE_LEAVE_METRES);
+    const ponds = state.waterFeatures.filter((water) => water.waterRings && waterInScanBox(box, water));
+    recorded.push(...visitTracker.onFix(coords, ponds, { key: waterVisitKey, kind: "place", distance: waterDistanceMetres }));
+  }
   // Every recorded visit is felt once, whatever is on screen; an open place's stamp times the tick to its landing.
   if (recorded.length && !refreshVisitLogLine()) appHaptic("select");
 }
@@ -11729,7 +11739,7 @@ function syncNativeWalkingAids() {
 function arrivalMetresTo(item) {
   if (!item || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return NaN;
   const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;
-  return fix ? distanceMetres(fix.latitude, fix.longitude, item.latitude, item.longitude) : NaN;
+  return fix ? placeDistanceMetres(fix.latitude, fix.longitude, item) : NaN;
 }
 
 function syncArrival() {
@@ -12263,7 +12273,7 @@ function expandBounds(bounds, point) {
 // "Too far to walk" instead of a time (see walkInfoExpandableHtml).
 function distanceFromUser(item) {
   if (!state.userLocation) return null;
-  return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
+  return placeDistanceMetres(state.userLocation.latitude, state.userLocation.longitude, item);
 }
 
 function distanceFromUserToRoad(road) {
@@ -12422,8 +12432,8 @@ function nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres) {
   const byName = new Map();
   const box = scanBoundingBox(latitude, longitude, maxMetres);
   for (const w of state.waterFeatures) {
-    if (!pointInScanBox(box, w.latitude, w.longitude)) continue;
-    const metres = distanceMetres(latitude, longitude, w.latitude, w.longitude);
+    if (!waterInScanBox(box, w)) continue;
+    const metres = placeDistanceMetres(latitude, longitude, w);
     if (metres > maxMetres) continue;
     const existing = byName.get(w.name);
     if (!existing || metres < existing.metres) byName.set(w.name, { water: w, metres });
@@ -12434,7 +12444,7 @@ function nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres) {
 function nearestWaterFeatureTo(latitude, longitude) {
   let best = null;
   for (const w of state.waterFeatures) {
-    const metres = distanceMetres(latitude, longitude, w.latitude, w.longitude);
+    const metres = placeDistanceMetres(latitude, longitude, w);
     if (!best || metres < best.metres) best = { water: w, metres };
   }
   return best;
@@ -12442,7 +12452,7 @@ function nearestWaterFeatureTo(latitude, longitude) {
 
 function nearestWaterFeaturesTo(latitude, longitude, limit) {
   return state.waterFeatures
-    .map((water) => ({ water, metres: distanceMetres(latitude, longitude, water.latitude, water.longitude) }))
+    .map((water) => ({ water, metres: placeDistanceMetres(latitude, longitude, water) }))
     .sort((a, b) => a.metres - b.metres)
     .slice(0, limit);
 }

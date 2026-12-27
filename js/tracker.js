@@ -231,6 +231,8 @@ function _getNavTarget() {
     type: state.selected.type || null,
     targetLat: target ? target.lat : null,
     targetLng: target ? target.lng : null,
+    // A pond or lake: arrival is at its shore, not at its point. Not sent.
+    shore: item.waterRings ? item : null,
   };
 }
 
@@ -313,6 +315,11 @@ function trackerCurrentNavTarget() {
   return target;
 }
 
+function trackerJourneyMetres(fix, journey) {
+  return journey.shore ? placeDistanceMetres(fix.latitude, fix.longitude, journey.shore)
+    : trackerHaversineMetres(fix.latitude, fix.longitude, journey.targetLat, journey.targetLng);
+}
+
 // Length of the routed walk from the fix to the target when the routing graph is ready, else null.
 // Called once per journey, at the start; any failure is null rather than an error.
 function trackerRoutedMetres(fix, target) {
@@ -355,8 +362,7 @@ function trackerEndJourney(reason) {
     reason: journey.arrived && reason !== "arrived" ? "arrived" : reason,
     userLat: fix ? fix.latitude : null,
     userLng: fix ? fix.longitude : null,
-    remainingM: fix ? trackerRoundedMetres(trackerHaversineMetres(
-      fix.latitude, fix.longitude, journey.targetLat, journey.targetLng)) : null,
+    remainingM: fix ? trackerRoundedMetres(trackerJourneyMetres(fix, journey)) : null,
     walkedM: trackerRoundedMetres(journey.walkedM),
   });
 }
@@ -368,6 +374,7 @@ function trackerStartJourney(target, fix) {
     key: `${navId}|${target.targetLat}|${target.targetLng}`,
     targetLat: target.targetLat,
     targetLng: target.targetLng,
+    shore: target.shore,
     walkedM: 0,
     arrived: false,
     lastFix: fix,
@@ -414,8 +421,7 @@ function trackerNavigationTick() {
   journey.lastFix = fix;
 
   if (!journey.arrived
-    && trackerHaversineMetres(fix.latitude, fix.longitude, journey.targetLat, journey.targetLng)
-      <= TRACKER_ARRIVE_METRES) {
+    && trackerJourneyMetres(fix, journey) <= TRACKER_ARRIVE_METRES) {
     journey.arrived = true;
     trackerSendEvent({
       type: "navigation_arrive",

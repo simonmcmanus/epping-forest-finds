@@ -233,6 +233,9 @@ function visitCell(lat, lon) {
  * placeHashKey; "" skips one). `options.kind: "place"` applies the places rule; without it the stricter tree rule. Storage, tracking on/off and the accuracy gate are checked here, so the caller only needs to know the fix
  * is a real one.
  *
+ * A pond or lake is measured to its shore, not to a point: the caller hands over only those near the fix and gives
+ * `options.distance(latitude, longitude, place)`. They and other places do not hold each other back.
+ *
  * For places, when none is within VISIT_RADIUS_METRES, the nearest within VISIT_PLACE_NEAR_METRES counts instead, but not
  * while another place it has yet to leave is still within VISIT_PLACE_NEAR_METRES of the fix. Jitter between neighbours
  * cannot stamp a second one only while the fix stays within VISIT_PLACE_NEAR_METRES of that counted place; once the fix
@@ -244,11 +247,13 @@ function visitCell(lat, lon) {
  * session counts as left (the app was closed in between), so only the gap applies.
  */
 function createVisitTracker(storage) {
-  const seen = new Map(); // key -> { latitude, longitude, isPlace, inside, left, held }
+  const seen = new Map(); // key -> { place, distanceTo, isPlace, inside, left, held }
   let lastExamined = 0;
   let gridBuilds = 0;
   // One grid per places array (the app alternates landmarks and trees every fix), rebuilt only when that array's length changes.
   const grids = new WeakMap(); // places array -> { cells, length }
+
+  const pointDistance = (latitude, longitude, place) => visitDistanceMetres(latitude, longitude, place.latitude, place.longitude);
 
   function gridFor(places) {
     const cached = grids.get(places);
@@ -279,11 +284,11 @@ function createVisitTracker(storage) {
   }
 
   /** What this fix is at: everything within VISIT_RADIUS_METRES, or for places the one nearest within the wider reach. */
-  function matches(near, latitude, longitude, keyOf, isPlace) {
+  function matches(near, latitude, longitude, keyOf, isPlace, distanceTo) {
     const close = [];
     let nearest = null;
     for (const place of near) {
-      const distance = visitDistanceMetres(latitude, longitude, place.latitude, place.longitude);
+      const distance = distanceTo(latitude, longitude, place);
       if (distance > (isPlace ? VISIT_PLACE_NEAR_METRES : VISIT_RADIUS_METRES)) continue;
       const key = keyOf(place);
       if (!key) continue;
@@ -292,8 +297,8 @@ function createVisitTracker(storage) {
     }
     if (close.length || !nearest) return close;
     // Another place already counted blocks the wider reach only while it could still explain where the phone is now.
-    const stayingElsewhere = !seen.get(nearest.key)?.inside && [...seen.values()].some((info) => info.isPlace && info.inside
-      && visitDistanceMetres(latitude, longitude, info.latitude, info.longitude) <= VISIT_PLACE_NEAR_METRES);
+    const stayingElsewhere = !seen.get(nearest.key)?.inside && [...seen.values()].some((info) => info.isPlace && info.inside && info.distanceTo === distanceTo
+      && distanceTo(latitude, longitude, info.place) <= VISIT_PLACE_NEAR_METRES);
     return stayingElsewhere ? [] : [nearest];
   }
 
@@ -308,13 +313,14 @@ function createVisitTracker(storage) {
     if (!Number.isFinite(accuracy) || accuracy > maxAccuracy) return recorded;
     const keyOf = typeof options.key === "function" ? options.key : (place) => `ll:${place.latitude},${place.longitude}`;
     const now = Number.isFinite(options.now) ? options.now : Date.now();
+    const distanceTo = options.distance || pointDistance;
 
     // Places already tracked are watched for the phone leaving them, wherever they are.
     // Each is judged by its own rule, so a poor fix that only places accept never counts as leaving a tree.
     for (const info of seen.values()) {
       if (accuracy > (info.isPlace ? VISIT_PLACE_MAX_ACCURACY_METRES : VISIT_MAX_ACCURACY_METRES)) continue;
       const leave = info.isPlace ? VISIT_PLACE_LEAVE_METRES : VISIT_LEAVE_METRES;
-      if (visitDistanceMetres(latitude, longitude, info.latitude, info.longitude) > leave) {
+      if (info.distanceTo(latitude, longitude, info.place) > leave) {
         info.inside = false;
         info.left = true;
         info.held = false;
@@ -324,12 +330,12 @@ function createVisitTracker(storage) {
     if (!visitLogEnabled(storage)) return recorded;
 
     let log = null;
-    const near = candidates(places, latitude, longitude);
+    const near = options.distance ? places : candidates(places, latitude, longitude);
     lastExamined = near.length;
-    for (const { place, key } of matches(near, latitude, longitude, keyOf, isPlace)) {
+    for (const { place, key } of matches(near, latitude, longitude, keyOf, isPlace, distanceTo)) {
       let info = seen.get(key);
       if (!info) {
-        info = { latitude: place.latitude, longitude: place.longitude, isPlace, inside: false, left: true, held: false };
+        info = { place, distanceTo, isPlace, inside: false, left: true, held: false };
         seen.set(key, info);
       }
       log = log || readVisitLog(storage);

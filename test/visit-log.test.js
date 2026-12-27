@@ -439,3 +439,16 @@ test("visit history: a poor-accuracy fix examines no places", () => {
   tracker.onFix(fix(PUB, 3, 60), PLACES, { key, now: T0 + 1 });
   assert.equal(tracker.lastExamined, 0);
 });
+
+test("visit history: a pond counts by the distance handed in (its bank), and neither it nor a pub beside it holds the other back", () => {
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const pond = { id: "pond", latitude: 51.65, longitude: 0.05 };
+  const distance = (latitude) => Math.max(0, (latitude - pond.latitude) / M - 100); // a bank 100 m north of the pin
+  const bank = (metres) => fix(pond, 100 + metres);
+  const onFix = (metres, now) => tracker.onFix(bank(metres), [pond], { key, kind: "place", distance, now: T0 + now });
+  assert.deepEqual(onFix(40, 0), []);
+  assert.deepEqual(onFix(12, MIN), ["id:pond"]);
+  const pub = { id: "pub-by-pond", latitude: bank(24).latitude, longitude: 0.05 };
+  assert.deepEqual(tracker.onFix(bank(12), [pub], { key, kind: "place", now: T0 + 2 * MIN }), ["id:pub-by-pond"]);
+});

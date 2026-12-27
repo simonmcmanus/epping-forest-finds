@@ -634,3 +634,52 @@ test.describe("selecting a place from far outside the forest", () => {
     await expect(page).toHaveScreenshot("place-detail-too-far-to-walk-dark.png", { fullPage: false });
   });
 });
+
+// A pond: everything a reader is told is measured to its bank, not to the pin out on the water.
+// A spot `metres` south of the southernmost point of the pond's outline, which is its bank there.
+const [BANK_LON, BANK_LAT] = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "../../data/local-environment.geojson"), "utf8"))
+  .features.find((f) => f.properties.name === "Hollow Pond").geometry.coordinates[0].reduce((low, c) => (c[1] < low[1] ? c : low));
+const southOfBank = (metres) => ({ latitude: BANK_LAT - metres / 111195, longitude: BANK_LON, accuracy: 5 });
+async function walkToSpot(page, context, spot) {
+  await context.setGeolocation(spot);
+  await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6, spot);
+}
+
+test.describe("walking to a pond's bank", () => {
+  test.use({ geolocation: { latitude: 51.57, longitude: 0.012, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("on the bank of Hollow Pond you have arrived, the visit is stamped and the list says a few metres", async ({ page, context }) => {
+    await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ filters: ["ponds_streams"], expandedGroups: [], version: 2 })), "forest-finds-filter-state-v1");
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.waterFeatures.some((w) => w.name === "Hollow Pond"));
+    const [far, near] = [southOfBank(40), southOfBank(5)];
+    await walkToSpot(page, context, far);
+    await page.evaluate(() => { location.hash = `#water=${waterHashKey(state.waterFeatures.find((w) => w.name === "Hollow Pond"))}`; });
+    await expect(page.locator("#inspectorTitle")).toHaveText("Hollow Pond");
+    await expect(page.locator(PILL)).not.toHaveText(HERE);
+    await expect(page.locator("#inspectorBody .visit-stamp")).toHaveCount(0);
+    await walkToSpot(page, context, near);
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect(page.locator("#inspectorBody .visit-stamp-copy .sr-only")).toContainText("Visit");
+    await page.goto("/nearby");
+    await expect(page.locator(".nearest-item", { hasText: "Hollow Pond" }).first()).toContainText(/\b[3-7]m\b/);
+  });
+});
+
+test.describe("snapshot: arrived on a pond's bank", () => {
+  test.use({ geolocation: { latitude: 51.57, longitude: 0.012, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("snapshot: a pond's page on its bank, with 'Here' and the visit stamp", async ({ page, context }) => {
+    await freezeForSnapshot(page);
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.waterFeatures.some((w) => w.name === "Hollow Pond"));
+    await walkToSpot(page, context, southOfBank(5));
+    await page.evaluate(() => { location.hash = `#water=${waterHashKey(state.waterFeatures.find((w) => w.name === "Hollow Pond"))}`; });
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect(page.locator("#inspectorBody .visit-stamp")).toBeVisible();
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("pond-bank-arrived.png");
+  });
+});

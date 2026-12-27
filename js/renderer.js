@@ -8039,7 +8039,7 @@ function buildFullNearbyIconLookup() {
     if (ringOrigin && entry.outOfRadius) continue;
     if (ringOrigin) {
       const at = entry.item.point ? unprojectPoint(entry.item.point) : entry.item;
-      if (distanceMetres(ringOrigin.latitude, ringOrigin.longitude, at.latitude, at.longitude) > ringMetres) outOfRadius.add(entry.item);
+      if (placeDistanceMetres(ringOrigin.latitude, ringOrigin.longitude, entry.item.waterRings ? entry.item : at) > ringMetres) outOfRadius.add(entry.item);
     }
     if (entry.outOfRadius) {
       outOfRadius.add(entry.item);

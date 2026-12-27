@@ -441,6 +441,7 @@ When an item is selected, it gets a pulsing highlight overlay:
     and `embankment` in the paths and roads files). `scripts/compute-walk-routes.js` holds the stored walks to the same rules and moves the
     published lines in `data/walks-trails.json` along the shore by the last one only; `test/walks-off-the-water.test.js`
     fails for any walk with more than 2 m in a pond.
+    Distances to a pond or a lake, and arrival at it, are measured to its bank, not the pin (spec.md "Distance to a pond or lake").
     The way to a pond or a lake ends on its bank, 3 m short of the water (`routeStopAtShore`), since its pin is out on the
     water. A pond's pin is the average of its outline's points where that is in the water and off every island, and otherwise
     a point well inside the water (`waterPin`, `js/normalize.js`). A walk card's small map cuts a lake's islands out of it.

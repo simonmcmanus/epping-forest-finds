@@ -529,6 +529,7 @@ globalThis.__forestFindsTest = {
   nearbyCowsWithinDistance,
   nearbyPlacesByFilterWithinDistance,
   nearbyWaterFeaturesWithinDistance,
+  placeDistanceMetres,
   toPathFeature,
   toRoadFeature,
   extractWaterFeatures,
@@ -28476,7 +28477,10 @@ test("pan-reach bounding-box scans return exactly what a plain haversine scan re
       "place",
     );
     const byName = new Map();
-    for (const { item, metres } of plain(data.waterFeatures, latitude, longitude, maxMetres)) {
+    // A pond is measured to its bank: every one is measured here, so the scan's quick reject by box must drop none.
+    const ponds = data.waterFeatures.map((item) => ({ item, metres: scanApp.placeDistanceMetres(latitude, longitude, item) }))
+      .filter(({ metres }) => metres <= maxMetres).sort((a, b) => a.metres - b.metres);
+    for (const { item, metres } of ponds) {
       if (!byName.has(item.name)) byName.set(item.name, { item, metres });
     }
     same(scanApp.nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres), Array.from(byName.values()), "water");
@@ -32436,6 +32440,24 @@ test("paths that arrive after the walking graph was built give the walk, the old
   for (let i = 0; i < 100 && app.state.routingGraph === old; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(app.selectedRouteIsFallback(target), false);
 }));
+
+test("a pond is as far as its bank, not its pin: listed by a few metres from the bank and 0 in the water", () => {
+  const app = loadAppForTests();
+  const metre = 1 / 111195;
+  const [lat, lon] = [51.65, 0.03];
+  const square = (north, south, east, west) => [[lon + west, lat + south], [lon + east, lat + south], [lon + east, lat + north], [lon + west, lat + north], [lon + west, lat + south]];
+  const wide = 100 * metre / Math.cos((lat * Math.PI) / 180);
+  // A lake 200 m across with an island 40 m across in the middle.
+  app.state.waterFeatures = app.extractWaterFeatures([{ properties: { name: "Big Lake", featureType: "hydrology_area" },
+    geometry: { type: "Polygon", coordinates: [square(100 * metre, -100 * metre, wide, -wide), square(20 * metre, -20 * metre, wide / 5, -wide / 5)] } }]);
+  const listed = (metresSouthOfCentre, radius = 30) => app.nearbyWaterFeaturesWithinDistance(lat - metresSouthOfCentre * metre, lon, radius).map((found) => Math.round(found.metres));
+  assert.deepEqual(Array.from(listed(105)), [5], "5 m from the bank, 105 m from the middle");
+  assert.deepEqual(Array.from(listed(60)), [0], "in the water");
+  assert.deepEqual(Array.from(listed(15)), [5], "on the island, 5 m from its water");
+  assert.deepEqual(Array.from(listed(140)), [], "40 m from the bank is outside 30 m");
+  const pub = { latitude: lat, longitude: lon };
+  assert.equal(app.placeDistanceMetres(lat - 40 * metre, lon, pub), app.distanceMetres(lat - 40 * metre, lon, lat, lon), "a pub is measured to its point");
+});
 
 runRegisteredTests().catch((error) => {
   console.error(error);

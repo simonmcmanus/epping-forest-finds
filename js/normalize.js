@@ -416,6 +416,46 @@ function waterPin(rings) {
   return best;
 }
 
+// Metres from a point to the nearest point of a pond or lake's shore (`water.waterRings`: its outline, then its islands), 0 in
+// the water. The last answer is kept on the water, as lists ask again for the same position. Allocates nothing.
+function waterDistanceMetres(latitude, longitude, water) {
+  if (latitude === water.measuredLat && longitude === water.measuredLon) return water.measuredMetres;
+  const north = toRadians(1) * EARTH_RADIUS_METRES;
+  const east = north * Math.cos(toRadians(latitude));
+  let inside = false;
+  let least = Infinity;
+  for (const ring of water.waterRings) {
+    for (let i = 1; i < ring.length; i += 1) {
+      const ax = (ring[i - 1][0] - longitude) * east;
+      const ay = (ring[i - 1][1] - latitude) * north;
+      const bx = (ring[i][0] - longitude) * east;
+      const by = (ring[i][1] - latitude) * north;
+      if ((ay > 0) !== (by > 0) && ax - (ay * (bx - ax)) / (by - ay) > 0) inside = !inside;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+      least = Math.min(least, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  water.measuredLat = latitude;
+  water.measuredLon = longitude;
+  water.measuredMetres = inside ? 0 : least;
+  return water.measuredMetres;
+}
+
+// How far a place is, for everything a reader is told and for arrival and visits: a pond or a lake to its shore, else its point.
+function placeDistanceMetres(latitude, longitude, item) {
+  return item.waterRings ? waterDistanceMetres(latitude, longitude, item) : distanceMetres(latitude, longitude, item.latitude, item.longitude);
+}
+
+// False when a pond or lake is certainly not within the box (scanBoundingBox): the box of its outline does not touch it.
+function waterInScanBox(box, water) {
+  if (!water.waterRings) return pointInScanBox(box, water.latitude, water.longitude);
+  if (!box) return true;
+  const [minLon, minLat, maxLon, maxLat] = water.waterBox;
+  return maxLat >= box.minLat && minLat <= box.maxLat && maxLon >= box.minLon && minLon <= box.maxLon;
+}
+
 function extractWaterFeatures(features) {
   const seen = new Map();
   for (const feature of features) {
@@ -425,9 +465,12 @@ function extractWaterFeatures(features) {
     if (seen.has(p.name)) continue;
     const geom = feature.geometry;
     if (!geom) continue;
-    let lat, lng;
+    let lat, lng, shore;
     if (geom.type === "Polygon" && geom.coordinates[0] && geom.coordinates[0].length) {
       [lng, lat] = waterPin(geom.coordinates);
+      const lons = geom.coordinates[0].map((c) => c[0]);
+      const lats = geom.coordinates[0].map((c) => c[1]);
+      shore = { waterRings: geom.coordinates, waterBox: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)] };
     } else if (geom.type === "LineString" && geom.coordinates.length) {
       const mid = geom.coordinates[Math.floor(geom.coordinates.length / 2)];
       lng = mid[0]; lat = mid[1];
@@ -442,6 +485,7 @@ function extractWaterFeatures(features) {
       latitude: lat,
       longitude: lng,
       point: projectLonLat(lng, lat),
+      ...shore,
     });
   }
   return Array.from(seen.values());

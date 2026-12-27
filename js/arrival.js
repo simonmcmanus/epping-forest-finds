@@ -46,10 +46,11 @@ function arrivalLineText(step) {
   return step.how === "already" ? "You're here" : "You've arrived";
 }
 
-// Only trees and places arrive; not cows, streets, trails, water or map features.
+// Only trees and places arrive; a pond or lake is a place. Not cows, streets, trails, streams or map features.
 function arrivalKindFor(selected) {
   if (!selected || !selected.item) return "";
   if (selected.type === "tree") return "tree";
+  if (selected.type === "water") return selected.item.waterRings ? "place" : "";
   if (selected.type === "landmark") return typeof isEventCategory === "function" && isEventCategory(selected.item) ? "" : "place";
   return "";
 }

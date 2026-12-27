@@ -266,9 +266,9 @@ function searchResultLatLon(type, item) {
 function searchResultDistance(type, item) {
   const origin = nearbyOrigin();
   if (!origin) return null;
-  const position = searchResultLatLon(type, item);
+  const position = item.waterRings ? item : searchResultLatLon(type, item);
   if (!position) return null;
-  return distanceMetres(origin.latitude, origin.longitude, position.latitude, position.longitude);
+  return placeDistanceMetres(origin.latitude, origin.longitude, position);
 }
 
 function searchResultKey(type, item) {
