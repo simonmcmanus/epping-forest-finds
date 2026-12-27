@@ -9531,3 +9531,61 @@ test.describe("The 3D Places map, asleep with buses on it", () => {
     expect((await moves(0)).buses, "the reader is back").toBe(true);
   });
 });
+
+test.describe("The 3D Places map, back from a flat page", () => {
+  test.use({ deviceScaleFactor: 1 });
+  const PLACE = "/find/st-john-the-baptist-ig10/";
+  // Counts the frames of /places/ in which the flat map, moved to the whole forest, is what is seen.
+  const watch = (page) => page.addInitScript(() => {
+    window.__flat = 0;
+    const solid = (el) => Boolean(el) && Number(getComputedStyle(el).opacity) > 0.99 && getComputedStyle(el).visibility === "visible";
+    const each = () => {
+      if (typeof placesMapDrew !== "function") { requestAnimationFrame(each); return; }
+      const drew = window.placesMapDrew;
+      window.placesMapDrew = () => {
+        const seen = !placesMap3d.forced && !placesMapCovering() && !solid(document.querySelector(".places-map-still"));
+        if (seen && window.location.pathname === "/places/" && state.townChoosing && !state.selected) window.__flat += 1;
+        drew();
+      };
+    };
+    requestAnimationFrame(each);
+  });
+  const there = async (page) => {
+    await settled(page, "/places/");
+    await expect(page.locator(".places-map-still")).toHaveCount(0);
+  };
+  // The forest is seen, then a page of the flat map is opened: a place, or with the phone raised Nearby, which tilts and turns.
+  async function atAPage(page, motion) {
+    await watch(page);
+    await open(page, "/places/", { engine: "real", motion });
+    await there(page);
+    await goTo(page, motion ? "/nearby" : PLACE);
+    await page.waitForFunction(() => placesMap3d.mode === "hidden" && !state.viewportAnimationFrame);
+  }
+  // The phone is raised, so the flat map is tilted and turns with the compass.
+  async function raise(page) {
+    await page.evaluate(() => {
+      applyLocationFix({ coords: { latitude: 51.6466, longitude: 0.0553, accuracy: 6, speed: null } }, { preserveSelection: true });
+      reattachCompassListeners();
+      window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { beta: 55, gamma: 0, alpha: null }));
+      state.compassHeading = state.compassHeadingTarget = 90;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true });
+      requestDraw();
+    });
+    await page.waitForFunction(() => !placesMapFlat() && navigationMapRotationDegrees() && !state.viewportAnimationFrame);
+  }
+
+  for (const [how, motion] of [["with reduced motion", false], ["with the phone raised", true]]) {
+    for (const [way, go] of [["Explore", (page) => goTo(page, "/places/")], ["Back", back]]) {
+      test(`${way} from a flat page to the forest ${how} never shows the flat map flying out to it @desktop`, async ({ page }) => {
+        await atAPage(page, motion);
+        if (motion) await raise(page);
+        await go(page);
+        await expect(page).toHaveURL(/\/places\/$/);
+        await there(page);
+        expect(await page.evaluate(() => window.__flat)).toBe(0);
+      });
+    }
+  }
+});
