@@ -1046,3 +1046,35 @@ test("every cutting lies whole inside its town, apart from the others, and close
     assert.ok(Math.abs(open - plain) < plain * 1e-4, `${t.slug}: ${open} of turf where there is ${plain}`);
   }
 });
+
+// The line goes down only for a bridge that is drawn, and wherever it goes down the ground opens above it, with a floor.
+test("no railway goes down under closed ground, and no cutting is without its floor or its bridge", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, { buildWorld }] = [await engine("bridges.js"), await engine("world.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const hidden = [];
+  for (const r of W.routes)
+    for (let d = 0; r.cut && d <= r.len; d += 0.2) {
+      const p = W.where(r, d),
+        town = W.townOf(p);
+      if (town && r.cut(d) > 0.15 && !town.cuts.some((pts) => pts.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 1.2))) hidden.push(town.slug);
+    }
+  assert.deepEqual([...new Set(hidden)], [], "the line is under the turf");
+  for (const t of W.towns.filter((t) => t.cuts.length)) assert.ok(bridges.bridgeShape(W, [], t.cuts)?.walls.drawRange.count, `${t.slug}: a cutting has no floor`);
+  // a road whose bridge there is no room for gets no cutting either
+  const road = bridges.CROSSINGS.find((c) => c.name === "Simmons Lane" && c.how === "over");
+  const way = road.way;
+  road.way = [road.x - road.dx * 0.3, road.y - road.dy * 0.3, road.x + road.dx * 0.3, road.y + road.dy * 0.3];
+  try {
+    const other = buildWorld();
+    const moved = { ...road };
+    bridges.CROSSINGS.splice(bridges.CROSSINGS.indexOf(road), 1, moved);
+    bridges.cuttings(other);
+    bridges.CROSSINGS.splice(bridges.CROSSINGS.indexOf(moved), 1, road);
+    assert.ok(moved.none, "there is still a bridge");
+    assert.ok(!other.routes.some((r) => (r.dips || []).some((m) => m.c === moved)), "a cutting without its bridge");
+  } finally {
+    road.way = way;
+  }
+});

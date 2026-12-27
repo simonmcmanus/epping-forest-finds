@@ -10,7 +10,7 @@ import ROWS from '../data/rail-crossings.json';
 import { BED, GH, GW, PAD } from './constants.js';
 import { box, chaikin, clamp, distLine, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
-import { FLOOR, deepAt, halfAt, cut } from './cutting.js';
+import { FLOOR, REACH, deepAt, halfAt, cut } from './cutting.js';
 
 /* half the width of the line's bed and how long a ramp is, at a line's full width. A train is 1.66 high with its wheels and
    roof (carriages.js) and its outer side is 0.87 of the way to the edge of the bed. A road's deck is `THICK`, and the crown of
@@ -66,13 +66,21 @@ const UNDER = { decks: { value: Array.from({ length: MOST }, () => new T.Vector4
 
 /* the line goes down into its cuttings (cutting.js), and each crossing learns how deep it is under it */
 export function cuttings(W) {
-  cut(W, CROSSINGS);
-  for (const c of CROSSINGS) {
-    c.deep = deepAt(W, c);
-    c.line = lineBy(W, c.x, c.y).dir;
-    fit(W.townOf([c.x, c.y]), c);
-  }
-  apart(CROSSINGS.filter((c) => c.how === 'over' && !c.none));
+  const fitted = (list) => {
+    cut(W, list);
+    for (const c of CROSSINGS) {
+      c.deep = deepAt(W, c);
+      c.line = lineBy(W, c.x, c.y).dir;
+      fit(W.townOf([c.x, c.y]), c);
+    }
+    apart(CROSSINGS.filter((c) => c.how === 'over' && !c.none));
+  };
+  fitted(CROSSINGS);
+  /* no cutting without a bridge: where none of those it was dug for is drawn, the line stays on the ground */
+  const bare = new Set(
+    W.routes.flatMap((r) => (r.dips || []).filter((m) => m.c.none && !r.dips.some((n) => !n.c.none && n.town === m.town && Math.abs(n.at - m.at) < REACH)).map((m) => m.c)),
+  );
+  if (bare.size) fitted(CROSSINGS.filter((c) => !bare.has(c)));
   level = CROSSINGS.filter((c) => c.flat && !c.none).slice(0, MOST);
   for (const c of level) {
     /* the way across the road where the line meets it */
@@ -415,7 +423,8 @@ export function bridgeShape(W, list, cuts = []) {
     const line = lineBy(W, c.x, c.y);
     return c.how === 'under' && line.high ? [] : [{ c, dir: c.how === 'under' ? line.dir : [c.dx, c.dy] }];
   });
-  if (!mine.length) return null;
+  /* a cutting has its floor even with no bridge on it */
+  if (!mine.length && !cuts.length) return null;
   const top = new T.BufferGeometry(),
     walls = new T.BufferGeometry();
   let was = null;

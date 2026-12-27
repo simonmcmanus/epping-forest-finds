@@ -98,8 +98,12 @@ export function cut(W, crossings) {
     r.cut = (d) => stops.reduce((deep, [s, at]) => at + (deep - at) * clamp((Math.abs(d - s) - STATION) / 2, 0, 1), dipped(d));
     /* the stretches that are cut, for the land to open there */
     let run = null;
-    const end = () => {
-      if (run && run.pts.length > 2) {
+    /* `before`, `after`: the points either side of it, where the line is level again. A short one is opened from there to there,
+       or the line would dip under closed ground */
+    let before = null;
+    const end = (after) => {
+      if (run && run.pts.length < 3) run.pts = [run.before, ...run.pts, after].filter((q) => q && W.townOf(q) === run.town);
+      if (run && run.pts.length > 1) {
         const mid = run.pts[run.pts.length >> 1];
         /* a line that two routes share is cut once */
         if (!run.town.cuts.some((o) => o.some((q) => Math.hypot(q[0] - mid[0], q[1] - mid[1]) < 2 * halfAt(DEEP)))) run.town.cuts.push(run.pts);
@@ -111,13 +115,15 @@ export function cut(W, crossings) {
         const deep = r.cut(d);
         const [a, p, b] = [-0.4, 0, 0.4].map((o) => W.where(r, d + o));
         const town = deep > 0.03 && W.townOf(p);
-        if (!town) end();
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const point = [p[0], p[1], -(b[1] - a[1]) / l, (b[0] - a[0]) / l, deep];
+        if (!town) end(point);
         else {
-          if (run && run.town !== town) end();
-          run ||= { town, pts: [] };
-          const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-          run.pts.push([p[0], p[1], -(b[1] - a[1]) / l, (b[0] - a[0]) / l, deep]);
+          if (run && run.town !== town) end(point);
+          run ||= { town, pts: [], before };
+          run.pts.push(point);
         }
+        before = point;
       }
     end();
   }
