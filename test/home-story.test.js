@@ -258,6 +258,21 @@ test("each walk has the walking way to its start from its station, along real pa
   }
 });
 
+test("the walk at Woodford goes from the station to the statue and on to the church by real paths, and each row says how long its part takes", () => {
+  const { from, legs } = json("assets/home/story/sights.json");
+  assert.equal(from, "Woodford station");
+  const long = (line) => line.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - line[i][0]) * 69000, (lat - line[i][1]) * 111195), 0);
+  const places = [[0.03402, 51.60681], [0.01919, 51.60403], [0.02635, 51.6142]];
+  assert.deepEqual(legs.map(({ to }) => to), [...page().matchAll(/data-sight="([\w-]+)"/g)].map(([, id]) => id));
+  for (const [i, { to, metres, line }] of legs.entries()) {
+    assert.ok(long([places[i], line[0]]) < 30 && long([line.at(-1), places[i + 1]]) < 30, `${to}: from the one before to its own place`);
+    assert.ok(Math.abs(long(line) - metres) < metres * 0.02, `${to}: ${metres} m, and its line is ${long(line)}`);
+    assert.ok(metres > long([places[i], places[i + 1]]), `${to}: no straight line`);
+    const said = new RegExp(`data-fig="walk-${to}">([^<]+)<`).exec(page())[1];
+    assert.equal(said, `${Math.round(metres / (5000 / 60))} min ${i ? "further on" : "walk from the station"}`);
+  }
+});
+
 test("a featured walk that leaves the data stops the build, by name", (t) => {
   const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "story-"));
   t.after(() => fs.rmSync(root, { recursive: true }));

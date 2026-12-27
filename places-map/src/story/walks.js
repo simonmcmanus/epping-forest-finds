@@ -693,7 +693,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
       if (!trail) along(drawn * long);
-      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && !calm ? now.age < OFF : !held && age < ends + TOLD);
+      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && (!calm || trail.head < long) ? now.age < OFF : !held && age < ends + TOLD);
     },
     objects: () => [...lines, ...dashes, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
     dispose() {

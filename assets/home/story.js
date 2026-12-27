@@ -2512,6 +2512,7 @@
     hand();
     trains();
     wantWays();
+    wantSights();
   }
 
   /* whether this device draws the forest is asked in the page's head, which has made room for it and asked for its script */

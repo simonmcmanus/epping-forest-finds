@@ -22,7 +22,7 @@ const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { nam
 // A forest that records what it is asked (`lit`: which kinds, and how many places their signs count), and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, far: 0, looks: 0, lit: [], names: [], pointed: null, walked: 0, ways: null, herds: [], strolled: [], reads: [], waits: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
+  const log = (window.__forest = { host, far: 0, looks: 0, lit: [], names: [], pointed: null, walked: 0, sights: null, icons: {}, ways: null, herds: [], strolled: [], reads: [], waits: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async (how) => { Object.assign(log, { how, first: log.look }); host.stage.append(document.createElement("canvas")); return true; },
@@ -33,7 +33,8 @@ window.HomeForest3d = { create: async (host) => {
       const [[a, k]] = look.mix;
       return a.rail ? ["Leytonstone", "Snaresbrook", "South Woodford", "Woodford"][Math.floor(k * 3)] : null;
     },
-    light: (key, points) => log.lit.push([key, points.reduce((all, [, , n]) => all + n, 0)]),
+    light: (key, points) => { log.lit.push([key, points.reduce((all, [, , n]) => all + n, 0)]); if (key) log.icons[key] = [...new Set(points.map(([, , , icon]) => icon))]; },
+    sights: (walk) => { log.sights = walk; },
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i, how) => { log.strolled.push(i); log.reads.push(!!how?.reads); log.waits.push(how?.trees); return log.secs; },
     ways: (list) => { log.ways = list; }, herds: () => log.herds, far: () => log.far,
@@ -816,8 +817,8 @@ test.describe("the homepage story", () => {
 
   /* ---------- the journey: the train waits at Woodford, two landmarks are shown there with a fact each, and it takes the reader on to Buckhurst Hill, for a look at a tree in the wood there, and to Loughton ---------- */
   const FACTS = {
-    churchill: "Sir Winston Churchill Woodford’s MP came to see his own statue unveiled here in 1959.",
-    "church-all-saints": "All Saints’ Church Built in 1874, the year Churchill was born.",
+    churchill: "Sir Winston Churchill Woodford’s MP came to see his own statue unveiled here in 1959. 18 min walk from the station",
+    "church-all-saints": "All Saints’ Church Built in 1874, the year Churchill was born. 17 min further on",
   };
   /* the walk that is shown from Loughton */
   const SAVE = WALKS.findIndex((w) => w.id === "save-the-forest");
@@ -844,7 +845,7 @@ test.describe("the homepage story", () => {
     await atWoodford(page);
     expect(await lookedAt(page)).toMatchObject({ box: expect.any(Array), train: ["main", "Woodford"] });
     await expect(caption(page)).toHaveCount(0);
-    for (const [id, ms] of [["churchill", 4500], ["church-all-saints", 5500]]) {
+    for (const [id, ms] of [["churchill", 4500], ["church-all-saints", 8500]]) {
       await page.clock.runFor(ms);
       expect(await lookedAt(page)).toMatchObject({ mark: id, train: ["main", "Woodford"] });
       await expect(caption(page)).toHaveText(FACTS[id]);
@@ -856,8 +857,8 @@ test.describe("the homepage story", () => {
       expect(landmark.bottom - landmark.top, "room for the landmark").toBeGreaterThan(90);
       expect(apart(words, await box(card(page, "woodford")))).toBe(true);
     }
-    /* 14 and a half seconds, of which 10 have gone by, and nobody has scrolled */
-    await page.clock.runFor(5000);
+    /* 17 seconds, of which 13 have gone by, and nobody has scrolled */
+    await page.clock.runFor(4500);
     await expect(caption(page)).toHaveCount(0);
     await expect(tab(page, "tag")).toHaveAttribute("aria-pressed", "true");
     const far = [];
@@ -1089,7 +1090,7 @@ test.describe("the homepage story", () => {
       at.push(await filled());
       await page.clock.runFor(4000);
     }
-    for (let i = 1; i < 4; i++) expect(at[i] - at[i - 1], `after ${i * 4} seconds`).toBeCloseTo(4 / 14.5, 1);
+    for (let i = 1; i < 4; i++) expect(at[i] - at[i - 1], `after ${i * 4} seconds`).toBeCloseTo(4 / 17, 1);
     expect(at[3]).toBeLessThan(1);
   });
 
@@ -1144,9 +1145,9 @@ test.describe("the homepage story", () => {
     expect(await lookedAt(page)).toMatchObject({ mark: "churchill" });
     await startTurns(page).click();
     await page.mouse.move(1, 1);
-    await page.clock.runFor(5000);
+    await page.clock.runFor(5500);
     await expect(caption(page)).toHaveText(FACTS["church-all-saints"]);
-    await page.clock.runFor(3500);
+    await page.clock.runFor(5500);
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(2000);
@@ -1233,6 +1234,71 @@ test.describe("the homepage story", () => {
     await expect(tab(page, "loughton")).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("the walk at Woodford is drawn from the station to the statue, which is shown as it is reached, and then on to the church, and is gone before the train leaves", async ({ page }) => {
+    await atWoodford(page);
+    await expect.poll(() => page.evaluate(() => window.__forest.sights?.legs.map(({ to }) => to))).toEqual(["churchill", "church-all-saints"]);
+    /* from its beginning, by the clock that stands */
+    await scrollToBeat(page, "train", 2500);
+    await scrollToBeat(page, "woodford", 300);
+    const seen = [];
+    for (let i = 0; i < 60 && await trainAt(page) === "Woodford"; i++) {
+      const look = await lookedAt(page);
+      if (look) seen.push([look.trace, look.mark ?? null]);
+      await page.clock.runFor(400);
+    }
+    const far = seen.map(([k]) => k);
+    expect(far, "it never goes back").toEqual([...far].sort((a, b) => a - b));
+    expect(far.some((k) => k > 0 && k < 1), "on its way to the statue").toBe(true);
+    expect(far.some((k) => k > 1 && k < 2), "and on from there").toBe(true);
+    for (const [k, mark] of seen) expect(mark, `at ${k}`).toBe(k === 1 && mark ? "churchill" : k === 2 && mark ? "church-all-saints" : null);
+    expect(new Set(seen.map(([, mark]) => mark)).size).toBe(3);
+    for (let i = 0; i < 20 && !(await trainAt(page))?.rode; i++) await page.clock.runFor(200);
+    expect((await page.evaluate(() => window.__forest.look.mix[1][0])).trace, "the train is on its way").toBeUndefined();
+  });
+
+  for (const [how, still] of [["with reduced motion", true], ["with the movement stopped", false]]) {
+    test(`${how} all of the walk at Woodford is there, and a row of the card that is pressed has the map show the way to its landmark`, async ({ page }) => {
+      if (still) await withForest(page);
+      else {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await withForest(page);
+        await scrollToBeat(page, "nature");
+        await stopTurns(page).click();
+        await page.mouse.move(1, 1);
+      }
+      await scrollToBeat(page, "woodford");
+      const trace = async () => (await lookedAt(page))?.trace;
+      await expect.poll(trace).toBe(2);
+      const [statue, church] = ["18 min walk from the station", "17 min further on"].map((name) => stop(page, "woodford").getByRole("button", { name }));
+      /* all of the row is the button */
+      const row = await box(facts(page).first());
+      expect(row.bottom - row.top).toBeGreaterThanOrEqual(44);
+      await page.mouse.click(row.left + 12, row.top + 12);
+      await expect(statue).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(trace).toBe(1);
+      await church.click();
+      await expect(statue).toHaveAttribute("aria-pressed", "false");
+      await expect.poll(trace).toBe(2);
+      expect(await lookedAt(page)).toMatchObject({ box: expect.any(Array), train: ["main", "Woodford"] });
+    });
+  }
+
+  test("while the map shows the landmarks itself the keyboard goes by their rows, which are not to be seen", async ({ page }) => {
+    await atWoodford(page);
+    expect(await stop(page, "woodford").locator(".sights button").evaluateAll((all) => all.map((b) => b.tabIndex))).toEqual([-1, -1]);
+  });
+
+  test("on the map each kind of the trees has its own leaf on its signs, and the trees by age have a tree", async ({ page }) => {
+    await journeyAt(page, "nature");
+    await page.clock.runFor(14000);
+    const icons = await page.evaluate(() => window.__forest.icons);
+    for (const [kind, leaf] of [["beech", "beech"], ["oak", "oak"], ["hornbeam", "hornbeam"], ["other", "holly"]]) {
+      expect(icons[kind], kind).toEqual([`/assets/home/story/leaf-${leaf}.webp`]);
+      expect(await page.evaluate(async (src) => { const img = Object.assign(new Image(), { src }); await img.decode(); return img.naturalWidth; }, icons[kind][0]), "its picture is there").toBeGreaterThan(60);
+    }
+    for (const age of ["under100", "from100", "from150"]) expect(icons[age], age).toEqual(["/assets/home/map-icons/tree.png"]);
+  });
+
   test("with the forest showing the landmarks the card keeps its height, and a screen reader still has both facts on it", async ({ page }) => {
     await atWoodford(page);
     await expect(facts(page)).toHaveText(Object.values(FACTS));
@@ -1270,7 +1336,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "train");
     await scrollToBeat(page, "woodford");
     await expect.poll(rows, "the map shows them now").toBe(0);
-    await page.clock.runFor(9000);
+    await page.clock.runFor(6500);
     await expect(caption(page)).toHaveText(FACTS.churchill);
   });
 
@@ -1338,7 +1404,7 @@ test.describe("the homepage story", () => {
         await page.clock.runFor(7000);
         await expect(caption(page)).toHaveCSS("opacity", "1");
         await expect(caption(page)).toHaveText(FACTS[id]);
-        await expect(caption(page).locator("span"), "what there is to say of it").toBeVisible();
+        await expect(caption(page).locator("span").first(), "what there is to say of it").toBeVisible();
         const [words, landmark] = [await box(caption(page)), await forestRoom(page)];
         expect(landmark.top >= 0 && words.left >= 0 && words.right <= width && words.bottom <= height, id).toBe(true);
         expect(landmark.bottom - landmark.top, `the room for ${id}`).toBeGreaterThan(least);
@@ -5192,6 +5258,16 @@ test.describe("the homepage story", () => {
     await expect(facts(page).first()).toBeInViewport({ ratio: 1 });
     await picturesIn(stop(page, "woodford"));
     await expect(page).toHaveScreenshot("homepage-story-woodford-stopped.png", { caret: "hide" });
+  });
+  test("snapshot: homepage story, Woodford's card with the way to the statue pressed", async ({ page }) => {
+    await withForest(page);
+    await scrollToBeat(page, "woodford");
+    const row = stop(page, "woodford").getByRole("button", { name: "18 min walk from the station" });
+    await row.click();
+    await expect(row).toHaveAttribute("aria-pressed", "true");
+    await page.mouse.move(1, 1);
+    await picturesIn(stop(page, "woodford"));
+    await expect(page).toHaveScreenshot("homepage-story-woodford-way-pressed.png", { caret: "hide" });
   });
   // On a low screen the row of the other walks has the place of the stops.
   test("snapshot: homepage story, the walks card on a low screen", async ({ page }) => {
