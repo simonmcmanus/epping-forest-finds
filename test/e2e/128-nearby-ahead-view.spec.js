@@ -1213,3 +1213,28 @@ for (const sheet of ["default", "minimised", "raised"]) {
     }
   });
 }
+
+test("with large text on a narrow phone the pill for what is aside never covers the pointer or north buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openAhead(page);
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+  let judged = 0;
+  for (const heading of [90, 180, 270, 0]) {
+    await aim(page, heading);
+    await settled(page);
+    await page.waitForTimeout(800); // the pill looks back for a clear spot, then fades across to it
+    const found = await page.evaluate(() => {
+      const hint = els.aheadHint.getBoundingClientRect();
+      if (getComputedStyle(els.aheadHint).visibility === "hidden" || !els.aheadHint.classList.contains("is-shown")) return null;
+      return [els.recentreMapButton, els.northButton].filter((b) => !b.hidden).map((b) => {
+        const r = b.getBoundingClientRect();
+        return { id: b.id, over: hint.left < r.right && r.left < hint.right && hint.top < r.bottom && r.top < hint.bottom };
+      });
+    });
+    if (!found) continue;
+    judged++;
+    expect(found.filter((b) => b.over), `heading ${heading}`).toEqual([]);
+  }
+  expect(judged, "the pill showed").toBeGreaterThan(0);
+});
