@@ -320,10 +320,12 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
    is on their way from Woodford those that are passed go off to the left. The roundel stands on it where the train is */
 .line { display: block; padding: var(--space-3) var(--card-pad) var(--space-2); }
 .line .next-stop { margin: 0 0 var(--space-3); line-height: 1.3; }
-/* a hair wider than the stations, so that what rounding leaves of the first and the last is not cut */
-.line-window { container-type: inline-size; margin-inline: calc(-1 * var(--hairline)); padding-inline: var(--hairline); overflow: hidden; }
+/* A hair wider than the stations, so that what rounding leaves of the first and the last is not cut. The browser scrolls what is only hidden to a station that the keyboard comes to, and
+   what is clipped it does not. Where it knows no `clip` the script puts it back (`layLine`) */
+.line-window { container-type: inline-size; margin-inline: calc(-1 * var(--hairline)); padding-inline: var(--hairline); overflow: hidden; overflow: clip; }
 .line-moves { --cols: 4; position: relative; transform: translateX(calc(-100% * (4 - var(--cols)) / var(--cols))); transition: transform calc(var(--motion-slow) * 3) var(--motion-slow) var(--ease-in-out); }
-.line.is-on .line-moves { transform: translateX(calc(-100% * (6 - var(--cols)) / var(--cols))); }
+/* also as soon as the keyboard is at one of them, which would be off the card before that */
+.line:is(.is-on, :focus-within) .line-moves { transform: translateX(calc(-100% * (6 - var(--cols)) / var(--cols))); }
 .line .rail-line { display: flex; margin: 0; font-size: min(.75rem, 5.2cqi); }
 /* three have room for their names on the narrowest phones, and with large letters anywhere */
 @container (max-width: 19rem) { .line-moves { --cols: 3; } }
@@ -741,7 +743,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 }
 @keyframes stamp-ripples { 0% { opacity: .55; transform: rotate(-8deg); } 100% { opacity: 0; transform: rotate(-8deg) scale(1.55); } }
 @keyframes stop-reached { 45% { transform: scale(1.24); } 75% { transform: scale(.98); } }
-/* where nothing moves the list has what there is to tell of each stop with its name, if the screen has the room, and on Loughton's card the map has the names */
+/* where nothing moves the list has what there is to tell of each stop with its name, if the screen has the room */
 @media screen and (prefers-reduced-motion: reduce) and (min-height: 700px) {
   .story-3d.story-js .story:not(.is-plain) :is([data-stop="walks"], [data-stop="chingford"]) .walk-list ol { gap: var(--space-1); font-size: .92rem; }
   .story-3d.story-js .story:not(.is-plain) :is([data-stop="walks"], [data-stop="chingford"]) .walk-list :is(.trees-say, .coin-trees) { margin-top: var(--space-1); font-size: .84rem; }

@@ -1116,6 +1116,33 @@ test.describe("the homepage story", () => {
     });
   }
 
+  /* What is clipped the browser does not scroll. One that knows no `clip` only hides what is outside, and that it scrolls to what has the focus */
+  for (const clips of [true, false]) {
+    test(`a station that the keyboard comes to from the train's stop is to be seen, and the line stands where it should afterwards, in a browser that ${clips ? "knows" : "does not know"} overflow: clip`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 664 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await withForest(page);
+      await openedAt(page, "#train");
+      if (!clips) await page.addStyleTag({ content: ".story .line-window { overflow: hidden; }" });
+      /* how far the browser had it scrolled in any frame that was drawn */
+      await page.locator(".line-window").evaluate((el) => {
+        window.__scrolled = 0;
+        const look = () => { window.__scrolled = Math.max(window.__scrolled, el.scrollLeft); requestAnimationFrame(look); };
+        look();
+      });
+      await stop(page, "train").getByRole("link").last().focus();
+      /* one after the other, before the line has had the time to slide */
+      for (let n = 0; n < 3; n++) await page.keyboard.press("Tab");
+      await expect(tab(page, "loughton")).toBeFocused();
+      await expect(tab(page, "loughton"), "the station with the focus is whole").toBeInViewport({ ratio: 0.99 });
+      expect(await page.evaluate(() => window.__scrolled), "the line slides, and is not scrolled as well").toBe(0);
+      await scrollToBeat(page, "woodford");
+      const stands = () => page.locator(".line-window").evaluate((el) => [el.scrollLeft, Math.round(new DOMMatrix(getComputedStyle(el.firstChild).transform).e / el.firstChild.offsetWidth * 100)]);
+      await expect.poll(stands, "half of the line's own width to the left, and no more").toEqual([0, -50]);
+      expect((await lineOf(page)).names).toEqual(FOUR);
+    });
+  }
+
   test("until the reader sets out from Woodford the line has the stations of the train's own stop, and with reduced motion it changes without sliding", async ({ page }) => {
     await withForest(page);
     expect((await lineOf(page)).names).toEqual(["Leytonstone", "Snaresbrook", "South Woodford", "Woodford"]);
@@ -4094,11 +4121,13 @@ test.describe("the homepage story", () => {
 
   test("a question that was linked to stays in the address, and open after a refresh, as the page moves a little under it on a wide screen", async ({ page }) => {
     await page.setViewportSize({ width: 1404, height: 749 });
+    await page.clock.install();
     await withForest(page);
     await openedAt(page, "#faq-tags");
     const question = page.locator("#faq-tags");
     await scrollPage(page, await page.evaluate(() => scrollY + 40));
-    await page.waitForTimeout(1200);
+    /* the address is written once the page has come to rest */
+    await page.clock.runFor(1200);
     await expect(question.locator("summary")).toBeInViewport({ ratio: 1 });
     expect(await hashOf(page)).toBe("#faq-tags");
     await page.reload();
@@ -5655,14 +5684,16 @@ test.describe("the homepage story", () => {
 
   for (const [code, after] of [[1, "declined"], [2, "granted"], [3, "granted"]]) {
     test(`a browser that ${{ 1: "refuses", 2: "fails", 3: "is too slow" }[code]} leaves the page as it was, and ${code === 1 ? "that is the answer from then on" : "the answer is kept"}`, async ({ page }) => {
+      await page.clock.install();
       await visit(page);
       await page.evaluate((code) => { window.hows = []; navigator.geolocation.getCurrentPosition = (_, no, how) => { window.hows.push(how.timeout); no({ code }); }; }, code);
       await question(page).getByRole("button", { name: "Show me" }).click();
       await expect.poll(() => stored(page)).toBe(after);
       /* it is asked again, twice at most and with longer to answer in, but never after a refusal */
       const all = code === 1 ? [10000] : [10000, 20000, 30000];
-      await expect.poll(() => page.evaluate(() => window.hows), { timeout: 9000 }).toEqual(all);
-      await page.waitForTimeout(2500);
+      await page.clock.runFor(4000);
+      expect(await page.evaluate(() => window.hows)).toEqual(all);
+      await page.clock.runFor(20000);
       expect(await page.evaluate(() => window.hows)).toEqual(all);
       expect(await shownAt(page)).toBe(null);
       await expect(page.locator(".where")).toHaveCount(0);

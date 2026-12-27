@@ -1710,7 +1710,9 @@
     }));
     const at = piece("b", "train-at");
     at.setAttribute("aria-hidden", "true");
-    rails.append(next, piece("div", "line-window", piece("div", "line-moves", list, at)));
+    const room = piece("div", "line-window", piece("div", "line-moves", list, at));
+    room.addEventListener("scroll", () => { room.scrollLeft = 0; });
+    rails.append(next, room);
     const buttons = $$("button", list);
     journey.tabs = journey.stops.map((_, n) => buttons[AT.findLastIndex((from) => from <= n)]);
     journey.card.prepend(rails);
