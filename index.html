@@ -68,6 +68,10 @@
       const ahead = document.createElement("link");
       for (const [name, value] of Object.entries({ rel: "preload", as: "script", href: "/assets/home/forest-3d.js", fetchpriority: "low" })) ahead.setAttribute(name, value);
       document.head.append(ahead);
+      /* Whether the reader has scrolled before story.js has come, which then leaves them there (`arrived`). The browser's own jump to the address is no scroll of theirs */
+      let hand = false;
+      for (const name of ["wheel", "touchmove", "keydown", "pointerdown"]) addEventListener(name, () => { hand = true; }, { once: true, passive: true });
+      addEventListener("scroll", () => { window.__homeScrolled ||= hand; }, { passive: true });
     })();
   </script>
   <link rel="stylesheet" href="assets/home/home.css">
@@ -570,7 +574,7 @@
       <div class="index-groups">
           <div class="index-group">
             <h3><a href="/nearby/nature/"><img loading="lazy" src="assets/home/map-icons/nature.png" width="26" height="26" alt="">Nature</a></h3>
-            <ul><li data-nearby="trees"><a href="/nearby/trees/">Trees</a></li><li data-nearby="ponds_streams"><a href="/nearby/ponds-streams/">Ponds &amp; streams</a></li></ul>
+            <ul><li data-nearby="trees"><a href="/nearby/trees/">Trees</a></li><li data-nearby="ponds_streams"><a href="/nearby/ponds-streams/">Ponds &amp; streams</a></li><li><a href="/nearby/cows/">Cows</a></li></ul>
           </div>
           <div class="index-group">
             <h3><a href="/nearby/food/"><img loading="lazy" src="assets/home/map-icons/food.png" width="26" height="26" alt="">Food</a></h3>
@@ -586,7 +590,7 @@
           </div>
           <div class="index-group">
             <h3><a href="/nearby/locations/"><img loading="lazy" src="assets/home/map-icons/pin.png" width="26" height="26" alt="">Locations</a></h3>
-            <ul><li data-nearby="churches"><a href="/nearby/churches/">Churches</a></li><li data-nearby="education"><a href="/nearby/education/">Education</a></li><li data-nearby="medicine" hidden><a href="/nearby/medicine/">Medical sites</a></li><li data-nearby="campsites"><a href="/nearby/campsites/">Campsites</a></li><li data-nearby="courts"><a href="/nearby/courts/">Courts</a></li><li data-nearby="gyms"><a href="/nearby/gyms/">Gyms</a></li><li data-nearby="leisure"><a href="/nearby/leisure/">Leisure</a></li></ul>
+            <ul><li data-nearby="churches"><a href="/nearby/churches/">Churches</a></li><li data-nearby="education"><a href="/nearby/education/">Education</a></li><li data-nearby="medicine" hidden><a href="/nearby/medicine/">Medical sites</a></li><li data-nearby="campsites"><a href="/nearby/campsites/">Campsites</a></li><li data-nearby="courts"><a href="/nearby/courts/">Courts</a></li><li data-nearby="gyms"><a href="/nearby/gyms/">Gyms</a></li><li data-nearby="leisure"><a href="/nearby/leisure/">Leisure</a></li><li><a href="/nearby/events/">Events</a></li></ul>
           </div>
           <div class="index-group">
             <h3><a href="/nearby/stories/"><img loading="lazy" src="assets/home/map-icons/stories.png" width="26" height="26" alt="">Stories</a></h3>

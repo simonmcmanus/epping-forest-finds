@@ -3710,12 +3710,12 @@ test.describe("the homepage story", () => {
   }
 
   /* the page as it is until the story's script has come, which it does with the function that this gives */
-  async function beforeScript(page) {
+  async function beforeScript(page, address = "/") {
     await page.addInitScript(() => { window.__homeForest3dForce = true; });
     await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN }));
     await page.route("**/api/cows**", (route) => route.abort());
     const come = await holdBack(page, "**/assets/home/story.js");
-    await page.goto("/", { waitUntil: "commit" });
+    await page.goto(address, { waitUntil: "commit" });
     await page.locator("#signupForm").waitFor({ state: "attached" });
     return come;
   }
@@ -3730,6 +3730,58 @@ test.describe("the homepage story", () => {
     come();
     await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
     await expect(stop(page, "nature")).toHaveCSS("opacity", "1");
+  });
+
+  /* once two looks at it, a moment apart, have the same */
+  const stood = async (page) => {
+    let was = null;
+    await expect.poll(async () => {
+      const [last, now] = [was, await page.evaluate(() => scrollY)];
+      was = now;
+      return last === now;
+    }, { intervals: [250] }).toBe(true);
+    return was;
+  };
+  for (const [address, what, jumps, scrolls] of [
+    ["#history", "scrolled on", false, 2400],
+    ["#history", "gone back to the top", true, -5000],
+    ["#faq-tags", "scrolled on", false, 2400],
+    ["#history", "only pressed the page", true, 0],
+  ]) {
+    test(`a reader who opened the page at ${address} and has ${what} before the story's script has come is ${scrolls ? "left where they are" : "taken to that stop"}`, async ({ page }) => {
+      const come = await beforeScript(page, `/${address}`);
+      /* some browsers go to the place themselves by then, and Chromium only once the page is whole */
+      if (jumps) await page.locator(address).evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+      const from = await stood(page);
+      await page.mouse.click(4, 300);
+      if (scrolls) {
+        await page.mouse.wheel(0, scrolls);
+        await expect.poll(() => page.evaluate(() => scrollY)).not.toBe(from);
+      }
+      const at = await stood(page);
+      come();
+      await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+      if (scrolls) {
+        await expect.poll(() => new URL(page.url()).hash, "the address has the stop that is there").not.toBe(address);
+        expect(Math.abs(await stood(page) - at), "where they were").toBeLessThan(4);
+      } else {
+        await expect(tab(page, "history")).toHaveAttribute("aria-pressed", "true");
+        await expectOn(page, "history");
+      }
+    });
+  }
+
+  test("the keyboard stays on Scroll to explore as the story's script comes, and goes on from there to Play", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const come = await beforeScript(page);
+    const cue = page.getByRole("link", { name: "Scroll to explore" });
+    await cue.focus();
+    come();
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    await expect(cue).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Play", exact: true })).toBeFocused();
   });
 
   test("an error while the story's script starts leaves the plain page, with a card for every stop and no button that does nothing", async ({ page }) => {

@@ -1794,8 +1794,11 @@
     });
     foot = document.createElement("div");
     foot.className = "set-off";
+    /* what is moved in the page loses the focus */
+    const had = document.activeElement === cue;
     cue.replaceWith(foot);
     foot.append(cue, go);
+    if (had) focusOn(cue);
     for (const beat of beats) {
       if (beat.tabs.length) turnTo(beat, 0);
       /* a page that is scrolled under a mouse lying still does not count, and one left lying there only for so long */
@@ -2250,6 +2253,9 @@
       places.set(el.id || "signup", el);
       el.removeAttribute("id");
     }
+    /* One who has scrolled while this script was still on its way stays there (index.html). The address goes before the browser jumps to it, as Chrome does once
+       the page is whole, and has the reader's own stop once the page stands (`note`) */
+    if (window.__homeScrolled) history.replaceState(history.state, "", location.pathname + location.search);
     const el = meant();
     const { beat, n } = stages[stageOf(el)] || {};
     if (n) turnTo(beat, n);

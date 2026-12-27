@@ -412,7 +412,9 @@ The browser's own way of putting the scroll back is off meanwhile
 finding their height do not move the page off its stop. A name that is not on the page is
 ignored. After an address has changed the keyboard's focus goes along as with the keys,
 or the status line gives the heading, and on a page that is opened at a stop the first
-Tab goes on from its heading. Without the 3D, and without JavaScript, the names are the ids of the
+Tab goes on from its heading. A reader who has scrolled by themselves before `story.js` has come
+stays where they are, and the address follows (`__homeScrolled`, set in the page's head). The focus stays on
+“Scroll to explore” as the story takes over. Without the 3D, and without JavaScript, the names are the ids of the
 stops' sections, so the same address leads to the stop's card, and the browser looks
 after the scroll itself.
 
@@ -921,7 +923,8 @@ and one under another below 900px.
    to one opens it, with room above it and a tint, and without JavaScript too in browsers
    that know `::details-content`; in others the row is tinted and stays closed.
 4. **Find your way**: links to the twelve towns' pages, to `/places/`, and to every
-   `/nearby/<slug>/` page in the map's six filter groups, without counts. A category that
+   `/nearby/<slug>/` page in the map's six filter groups, without counts: Cows are with Nature,
+   and Events, which the map has as a group of its own, with Locations. A category that
    has nothing in it is `hidden`, which `scripts/sync-homepage-counts.js` sets. Every link is
    44px high below 900px.
 5. **Footer** — "Created and curated by AI with oversight from Simon McManus"
@@ -1076,7 +1079,7 @@ generated report links back to the homepage. This is what lifts both.
 
 The homepage's “Find your way” card (§5) links to the twelve `/places/<slug>/` pages, to `/places/` and to every
 `/nearby/<slug>/` page, so that they have an inbound link from the site's strongest page. It uses
-`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
+`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`, which makes the pages and looks for a link to each.
 
 ### 6.5 Sitemap and robots
 
