@@ -1239,22 +1239,36 @@ test.describe("Nearby category strip motion", () => {
           top: list().getBoundingClientRect().top,
         };
       };
-      window.__cont = { frames: [sample(performance.now())], on: true, interrupted: false };
+      const run = (window.__cont = { frames: [sample(performance.now())], on: true });
       ico().click();
+      // The move to be interrupted is stepped by hand, a frame's time at a go, within this one task: left to the
+      // browser's own frames, a single late one carries it past its end and there is nothing left to interrupt.
+      const started = performance.now();
+      const moves = document.querySelector("#inspectorBody").getAnimations({ subtree: true }); // the rail, and the list riding it
+      const interruptFrom = clipMove().effect.getTiming().duration * at;
+      let played = 0;
+      for (; played < interruptFrom + 16; played += 16) { // the last step is the first at or past `at`
+        for (const move of moves) move.startTime = document.timeline.currentTime - played;
+        run.frames.push(sample(started + played));
+      }
+      run.frames[run.frames.length - 1].interruptedHere = true;
+      ico().click();
+      // Read back at once, on the last step's own time: a snap at the reversal gets the base slack alone. From there
+      // each frame is timed on the new move's own clock, so neither the click's own time nor the wait for the move's
+      // first frame counts as time it had to travel.
+      const lastAt = run.frames[run.frames.length - 1].at;
+      run.frames.push(sample(lastAt));
+      let clock = lastAt;
+      let before = null;
       const tick = (now) => {
-        const run = window.__cont;
-        run.frames.push(sample(now));
-        const anim = clipMove();
-        if (!run.interrupted && anim && anim.currentTime / anim.effect.getTiming().duration >= at) {
-          run.interrupted = true;
-          run.frames[run.frames.length - 1].interruptedHere = true;
-          ico().click();
-        }
+        const move = clipMove();
+        clock = move ? lastAt + Number(move.currentTime ?? 0) : clock + (before === null ? 0 : now - before);
+        before = now;
+        run.frames.push(sample(clock));
         if (run.on) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     }, interruptAt);
-    await page.waitForFunction(() => window.__cont.interrupted);
     await waitForRailMoveEnd(page);
     await waitForFrames(page, 3);
     return page.evaluate(() => { window.__cont.on = false; return window.__cont.frames; });

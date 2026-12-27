@@ -48,7 +48,9 @@ async function routeFramed(page, compass) {
 }
 
 async function settle(page) {
-  await page.waitForFunction(() => !state.viewportAnimationTo && !state.headingUpEntryAnim && !state.headingUpScaleEasing);
+  // A zoom ease cut off by a drag keeps its latch on until the map follows again (the follow is what carries it on):
+  // on a map the reader has panned, the latch moves nothing.
+  await page.waitForFunction(() => !state.viewportAnimationTo && !state.headingUpEntryAnim && (state.freePan || !state.headingUpScaleEasing));
   await waitForUiToSettle(page);
 }
 
@@ -75,6 +77,9 @@ async function recordDraws(page) {
     };
     window.__draws = [];
     show();
+    // Only the last draw of a frame is read, and the change may be drawn in this same frame: the starting draw is timed
+    // apart so it is never replaced, while a draw on the next frame is still judged as one frame's move.
+    window.__draws[0].t -= 1;
     window.prepareCanvasForDraw = function (...args) { original.apply(this, args); show(); };
   });
 }
@@ -132,16 +137,17 @@ async function dragSheet(page, dy) {
 
 const go = (page, path) => page.evaluate((to) => navigateInApp(to), path);
 
+// One drag per test: every wait here is a count of rendered frames, so a 3D map on a slow runner takes most of a
+// test's time for one drag and both directions do not fit in one.
 for (const { view, pitch, compass } of VIEWS) {
-  test(`dragging the sheet on an open place ${view} moves the map once, smoothly, on release`, async ({ page }) => {
-    await openFacing(page, PLACE, { pitch, compass });
-    for (const [direction, dy] of [["up", -150], ["down", 220]]) {
+  for (const [direction, dy] of [["up", -150], ["down", 220]]) {
+    test(`dragging the sheet ${direction} on an open place ${view} moves the map once, smoothly, on release`, async ({ page }) => {
+      await openFacing(page, PLACE, { pitch, compass });
       await recordDraws(page);
       await dragSheet(page, /** @type {number} */ (dy));
-      const draws = await drawsOnceSettled(page);
-      expectSmooth(draws, `dragged ${direction}`);
-    }
-  });
+      expectSmooth(await drawsOnceSettled(page), `dragged ${direction}`);
+    });
+  }
 }
 
 test("with reduced motion, releasing the sheet fits the map at once", async ({ page }) => {

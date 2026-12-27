@@ -5450,7 +5450,8 @@ function hideWithFade(el, onDone) {
   el.classList.add("fading-out");
   let done = false;
   const finish = () => {
-    if (done) return;
+    // Showing the element again removes the class, which calls off this pending hide.
+    if (done || !el.classList.contains("fading-out")) return;
     done = true;
     el.hidden = true;
     el.classList.remove("fading-out");

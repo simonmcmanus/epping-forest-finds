@@ -626,7 +626,10 @@ test.describe("Nearby cues asked for during the hold", () => {
       id: "live-fair", name: "Autumn Forest Fair", description: "Stalls.", lat: FOREST_FIX.latitude, lon: FOREST_FIX.longitude,
       startsAt: "2026-06-13T10:00:00Z", endsAt: "2026-06-13T16:00:00Z", sourceUrl: "https://example.com/autumn-fair",
     }]);
-    await setup(page);
+    // No cattle: their rows land whenever /api/cows answers, and one arriving after the cue is revealed pushes it back down.
+    await skipOnboarding(page);
+    await page.route("**/api/cows**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [], pastures: [] }) }));
+    await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
     const row = page.locator("#inspectorBody .nearest-item.is-cue");
     await expect(row).toBeVisible();
     await expect(row).toBeInViewport();
