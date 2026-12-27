@@ -3266,6 +3266,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const train = covered ? null : rode?.train || trainUnder(x, y);
     if (train) return { now: true, act: () => announce('places-train-pick', train) };
     announce('places-map-tap');
+    /* with a place open its own building only hops, also one that stands too far off to stand for it */
+    const own = (m) => !!visit && !!m && (m === visit.m || visit.links.includes(m.link)) && { now: true, act: () => void (!calm() && nudge(m, S.markKick)) };
     if (up) {
       /* the app's own pins stand over everything on the land */
       const pin = host.pin?.(x, y);
@@ -3273,8 +3275,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const what = under(x, y);
       if (!what) return null;
       const { slug } = up;
-      /* with a place open its own landmark only hops, and between the houses, trees or not, is open ground */
-      if (visit && what.m === visit.m && visit.m) return { now: true, act: () => void (visit?.m && !calm() && nudge(visit.m, S.markKick)) };
+      const hops = own(what.m);
+      if (hops) return hops;
+      /* between the houses, trees or not, is open ground */
       if (visit && (what.kind === 'trees' || what.kind === 'land')) {
         const [px, pz] = floor(x, y, view, [0, 0]);
         return { act: () => host.onOpen({ kind: 'ground', at: lonLat(px, pz), slug }) };
@@ -3297,7 +3300,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const pin = host.pin?.(x, y);
       if (pin) return { now: true, act: pin };
       const m = markAt(x, y);
-      if (m && (m === visit.m || visit?.links.includes(m.link))) return { now: true, act: () => void (!calm() && nudge(m, S.markKick)) };
+      const hops = own(m);
+      if (hops) return hops;
       if (close() && m && m.link !== `/places/${m.t}/`) return { now: true, act: () => host.onOpen({ kind: 'place', link: m.link, slug: m.t }) };
       const c = close() ? cowAt(x, y) : null;
       if (c) return { now: true, act: () => void (c.cow.serial !== visit.cow && host.onOpen({ kind: 'cow', serial: c.cow.serial, slug: c.herd.town.slug })) };

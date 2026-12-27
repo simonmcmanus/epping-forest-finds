@@ -929,7 +929,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(async () => { const spot = await church(); return spot.seen && spot.shape === null; }).toBe(true);
   });
 
-  for (const [id, town] of [["church-all-saints", "woodford"], ["church-loughton", "loughton"], ["church-theydon-bois", "theydon-bois"]]) {
+  for (const [id, town] of [["church-all-saints", "woodford"], ["church-loughton", "loughton"], ["church-theydon-bois", "theydon-bois"], ["church-buckhurst-hill", "buckhurst-hill"], ["church-walthamstow", "walthamstow"], ["church-leyton", "leyton"]]) {
     test(`${id} stands as a shape of its pictures on raised ${town}, and as its painting with the whole forest in view`, async ({ page }) => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
       await openReal(page, `/places/${town}/`);
@@ -939,6 +939,12 @@ test.describe("The 3D Places map, real engine", () => {
       await expect.poll(async () => { const spot = await church(); return spot.seen && spot.shape === null; }).toBe(true);
     });
   }
+
+  // Its real place is beside the railway, where a tap may be on a train: the tap is tried on the other churches.
+  test("St Barnabas and St James stands as a shape of its pictures on raised Walthamstow", async ({ page }) => {
+    await openReal(page, "/places/walthamstow/");
+    await expect.poll(async () => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "church-st-barnabas-st-james")?.shape))).toBe(true);
+  });
 
   test("St Thomas of Canterbury stands as a shape on raised Woodford, smaller than All Saints there, and opens its page", async ({ page }) => {
     const spot = (id) => page.evaluate((wanted) => placesMap3d.map.spots().find((one) => one.id === wanted), id);
@@ -951,7 +957,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
-  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-buckhurst-hill-baptist", "buckhurst-hill", "Buckhurst Hill"], ["church-st-elisabeth", "buckhurst-hill", "Buckhurst Hill"], ["church-st-james-urc", "buckhurst-hill", "Buckhurst Hill"], ["church-st-stephen-buckhurst-hill", "buckhurst-hill", "Buckhurst Hill"], ["church-immaculate-conception", "epping", "Epping"], ["church-epping-friends", "epping", "Epping"], ["church-gilwell-synagogue", "high-beach", "High Beach"]]) {
+  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-midnight-chapel", "waltham-abbey", "Waltham Abbey"], ["church-buckhurst-hill-baptist", "buckhurst-hill", "Buckhurst Hill"], ["church-st-elisabeth", "buckhurst-hill", "Buckhurst Hill"], ["church-st-james-urc", "buckhurst-hill", "Buckhurst Hill"], ["church-st-stephen-buckhurst-hill", "buckhurst-hill", "Buckhurst Hill"], ["church-immaculate-conception", "epping", "Epping"], ["church-epping-friends", "epping", "Epping"], ["church-gilwell-synagogue", "high-beach", "High Beach"]]) {
     test(`${id} stands as a shape of its pictures on raised ${named}, and opens its page`, async ({ page }) => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
       await openReal(page, `/places/${town}/`);
@@ -10243,7 +10249,12 @@ test.describe("A town's picture that the app puts up itself", () => {
   });
 });
 
-// The Plume of Feathers is painted more than 40 m from where it is, off the roads; the Gardeners Arms is painted at its place.
+// Both pubs are painted at, or a roadside step from, their places. A test that wants one far off moves it in buildings.json.
+const movedBuildings = (...moves) => (route) => {
+  const file = JSON.parse(fs.readFileSync(path.join(__dirname, "../../data/places-map/buildings.json"), "utf8"));
+  const moved = new Set(moves.map(({ id }) => id));
+  return route.fulfill({ json: { ...file, buildings: [...file.buildings.filter(({ id }) => !moved.has(id)), ...moves] } });
+};
 test.describe("The 3D Places map's place open apart from its painted building", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   const FAR_PUB = { id: "pub-plume-of-feathers", slug: "the-plume-of-feathers", page: "/find/the-plume-of-feathers/" };
@@ -10277,32 +10288,83 @@ test.describe("The 3D Places map's place open apart from its painted building", 
     return () => send();
   }
 
+  // Far enough to be off, near enough to stay in sight with the pub open.
+  const moveFarOff = (page) => page.route("**/places-map/buildings.json", movedBuildings({ id: FAR_PUB.id, eastMetres: 100 }));
+
+  test("a tap on the open pub's own painted building only hops it, also where that stands far from the pub @desktop", async ({ page, isMobile }) => {
+    await moveFarOff(page);
+    await openMoving(page, "/places/loughton/pubs/");
+    await goTo(page, FAR_PUB.page);
+    await film(page, atPlace("loughton"));
+    const entries = await page.evaluate(() => history.length);
+    // The reader drags the map a little: the tap has to leave that view alone, and not open the page again.
+    const [from, to] = (await spotsOf(page))[FAR_PUB.id].at;
+    await page.mouse.move(from - 40, to + 60);
+    await page.mouse.down();
+    await page.mouse.move(from - 70, to + 80, { steps: 6 });
+    await page.mouse.up();
+    await film(page, atPlace("loughton"));
+    await page.clock.runFor(1500);
+    const before = eye(await look(page));
+    const { at, top } = (await spotsOf(page))[FAR_PUB.id];
+    const spot = middle(at, top);
+    expect(await page.evaluate(([x, y]) => placesMap3d.map.hit(x, y)?.link, spot), "the building is in sight").toBe(FAR_PUB.page);
+    const stretch = () => page.evaluate((id) => Math.abs(placesMap3d.map.spots().find((one) => one.id === id).stretch - 1), FAR_PUB.id);
+    expect(await stretch(), "at rest").toBeLessThan(0.01);
+    await (isMobile ? page.touchscreen.tap(...spot) : page.mouse.click(...spot));
+    const frames = [];
+    for (let i = 0; i < 16; i += 1) {
+      await page.clock.fastForward(FRAME);
+      frames.push(await stretch());
+    }
+    expect(Math.max(...frames), "a hop").toBeGreaterThan(0.03);
+    expect(eye(await look(page)), "the view the reader dragged to is kept").toEqual(before);
+    expect([new URL(page.url()).pathname, await page.evaluate(() => history.length)]).toEqual([FAR_PUB.page, entries]);
+  });
+
+  test("on the way back to the town's pins the pin of a pub painted far off stays until the camera is there @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "on a phone its pin is in a group with others there, and comes in with the group");
+    await moveFarOff(page);
+    await openMoving(page, "/places/loughton/pubs/");
+    await goTo(page, FAR_PUB.page);
+    await film(page, atPlace("loughton"));
+    await page.clock.runFor(500);
+    expect(await pinned(page, FAR_PUB)).toBe(true);
+    await back(page);
+    const way = [];
+    for (let i = 0; i < 12; i += 1) {
+      await page.clock.fastForward(FRAME);
+      way.push([(await look(page)).moving, await pinned(page, FAR_PUB)]);
+    }
+    expect(way, "the camera is still on its way, with the pin there").toEqual(way.map(() => [true, true]));
+    await film(page, raised("loughton"));
+    await page.clock.runFor(500);
+    expect(await pinned(page, FAR_PUB)).toBe(false);
+  });
+
   // The owner's file moves the building of the open pub, and comes after the pub has been opened.
-  const spots = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/spots.json"), "utf8"));
   const moves = [
-    { what: "far off has the pub's pin come, and the camera goes to the pub", pub: NEAR_PUB, far: true, line: () => ({ eastMetres: 300 }) },
-    // From where it is painted back to the pub itself.
-    { what: "to the pub takes its pin away, and the camera frames it", pub: FAR_PUB, far: false, line: ([lat, lon]) => ({ eastMetres: ((lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000 - spots[FAR_PUB.id][0]) * 111.2, northMetres: (spots[FAR_PUB.id][1] - (51.64 - lat) * 1000) * 111.2 }) },
+    { what: "far off has the pub's pin come, and the camera goes to the pub", eastMetres: 300, far: true },
+    // As far as the settle script may step one: it still stands for the pub.
+    { what: "no further than a roadside step takes the camera with it, and no pin comes", eastMetres: 55, far: false },
   ];
-  for (const { what, pub, far, line } of moves) {
+  for (const { what, eastMetres, far } of moves) {
     test(`a buildings.json that comes late and moves the open pub's building ${what}`, async ({ page }) => {
-      let buildings = [];
-      const answer = (route) => route.fulfill({ json: { buildings } });
-      await page.route("**/places-map/buildings.json", answer);
-      await openPlace(page, pub);
-      const real = await page.evaluate((slug) => { const at = state.landmarks.find((place) => place.findSlug === slug); return [at.latitude, at.longitude]; }, pub.slug);
-      buildings = [{ id: pub.id, ...line(real) }];
-      await openPlace(page, pub);
+      let answer = movedBuildings();
+      await page.route("**/places-map/buildings.json", (route) => answer(route));
+      await openPlace(page, NEAR_PUB);
+      answer = movedBuildings({ id: NEAR_PUB.id, eastMetres });
+      await openPlace(page, NEAR_PUB);
       const inTime = eye(await look(page));
-      await expect.poll(() => pinned(page, pub)).toBe(far);
+      await expect.poll(() => pinned(page, NEAR_PUB)).toBe(far);
       await page.unroute("**/places-map/buildings.json");
       const send = await holdBack(page, "**/places-map/buildings.json", answer);
-      await openPlace(page, pub);
-      await expect.poll(() => pinned(page, pub)).toBe(!far);
+      await openPlace(page, NEAR_PUB);
+      await expect.poll(() => pinned(page, NEAR_PUB)).toBe(false);
       expect(eye(await look(page))).not.toEqual(inTime);
       send();
       await expect.poll(async () => eye(await look(page))).toEqual(inTime);
-      await expect.poll(() => pinned(page, pub)).toBe(far);
+      await expect.poll(() => pinned(page, NEAR_PUB)).toBe(far);
     });
   }
 
