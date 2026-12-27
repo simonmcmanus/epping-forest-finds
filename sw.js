@@ -106,6 +106,7 @@ const APP_SHELL = [
   "./js/town-trains.js",
   "./js/places-map.js",
   "./js/nav-3d.js",
+  "./js/places-map-offline.js",
   "./js/places-map-sway.js",
   "./js/town-entrance.js",
   "./js/walk-confetti.js",
@@ -1325,6 +1326,13 @@ self.addEventListener("message", (event) => {
     return;
   }
 
+  // One file of the 3D map, or of the data it goes by, to be kept for when there is no signal (js/places-map-offline.js).
+  if (event.data?.type === "SAVE_FILE") {
+    const [port] = event.ports || [];
+    event.waitUntil(saveFile(event.data.url).then((answer) => port && port.postMessage(answer)));
+    return;
+  }
+
   if (event.data?.type === "SYNC_DATA") {
     event.waitUntil(
       syncData({ force: event.data.force === true, badgeSizes: event.data.badgeSizes })
@@ -1492,7 +1500,8 @@ self.addEventListener("fetch", (event) => {
 
   // The owner's sizes and places for the 3D map's buildings are edited by hand, so an edit shows on the next load with no
   // new release: asked of the network first, and the saved copy used when that does not answer well or soon.
-  if (requestUrl.pathname.endsWith("/data/places-map/buildings.json")) {
+  // The list of the 3D map's files (js/places-map-offline.js) changes with a release or an edit of that file, the same way.
+  if (/\/data\/places-map\/(buildings|offline)\.json$/.test(requestUrl.pathname)) {
     event.respondWith(freshBuildings(event.request));
     return;
   }
@@ -1552,6 +1561,22 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+// Fetches one file with little urgency and puts it where the fetch handler looks for it. { ok } once it is there, and
+// { full } where the phone has no room for it.
+async function saveFile(address) {
+  try {
+    const url = new URL(address, self.location.href);
+    if (url.origin !== self.location.origin || !(isDataPath(url.pathname) || isAppCodePath(url.pathname))) return { ok: false };
+    const cache = await caches.open(isAppCodePath(url.pathname) ? APP_CACHE_NAME : DATA_CACHE_NAME);
+    const response = await fetch(url.href, { priority: "low" });
+    if (!usablePlacesFile(response)) return { ok: false };
+    await cache.put(url.href, response);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, full: Boolean(error && error.name === "QuotaExceededError") };
+  }
+}
 
 const BUILDINGS_TIMEOUT_MS = 2000;
 async function freshBuildings(request) {

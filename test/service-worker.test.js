@@ -142,7 +142,8 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
   async function message(data) {
     const waits = [];
     const replies = [];
-    handlers.message({ data, waitUntil: (p) => waits.push(p), source: { postMessage: (m) => replies.push(m) } });
+    // A port, for a message that is answered on one (SAVE_FILE).
+    handlers.message({ data, waitUntil: (p) => waits.push(p), source: { postMessage: (m) => replies.push(m) }, ports: [{ postMessage: (m) => replies.push(JSON.parse(JSON.stringify(m))) }] });
     await Promise.all(waits);
     return replies;
   }
@@ -1897,5 +1898,42 @@ test.describe("saving for offline: progress", () => {
     assert.equal(status.complete, false);
     assert.ok(status.cached < status.total);
     assert.equal(status.syncFinished, true, "the page is told the sync is over, so it can stop asking");
+  });
+});
+
+test.describe("the 3D map saved for offline", () => {
+  const TOWN = "/data/places-map/towns/epping.bin";
+  const ENGINE = "/js/places-map-3d.js?v=1";
+  const LIST = "/data/places-map/offline.json";
+  const offline = () => { throw new TypeError("offline"); };
+
+  test("a file the page asks to have saved is served with no signal, cache first as in production", async () => {
+    let down = false;
+    const sw = loadServiceWorker({ network: (url) => (down ? offline() : new Response(`body of ${url}`)) });
+    for (const file of [TOWN, ENGINE]) assert.deepEqual(await sw.message({ type: "SAVE_FILE", url: `${ORIGIN}${file}` }), [{ ok: true }]);
+    down = true;
+    sw.requested.length = 0;
+    for (const file of [TOWN, ENGINE]) assert.equal(await body((await sw.request(file)).response), `body of ${ORIGIN}${file}`);
+    assert.equal(sw.requested.length, 0, "the network is not asked");
+  });
+
+  test("a full phone is said to be full, and a sign-in page or another site's file is not saved", async () => {
+    const full = loadServiceWorker({ failPuts: ["data"] });
+    const quota = full.cacheStorage.open;
+    full.cacheStorage.open = async (name) => Object.assign(await quota(name), { put: async () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); } });
+    assert.deepEqual(await full.message({ type: "SAVE_FILE", url: `${ORIGIN}${TOWN}` }), [{ ok: false, full: true }]);
+    const portal = loadServiceWorker({ network: () => new Response("<p>sign in</p>", { headers: { "content-type": "text/html" } }) });
+    assert.deepEqual(await portal.message({ type: "SAVE_FILE", url: `${ORIGIN}${TOWN}` }), [{ ok: false }]);
+    assert.deepEqual(await portal.message({ type: "SAVE_FILE", url: "https://elsewhere.test/data/x.bin" }), [{ ok: false }]);
+  });
+
+  test("the list of files is asked of the network first, and the saved one is used with no signal", async () => {
+    let list = "first";
+    const sw = loadServiceWorker({ network: () => (list ? new Response(list) : offline()) });
+    assert.equal(await body((await sw.request(LIST)).response), "first");
+    list = "second";
+    assert.equal(await body((await sw.request(LIST)).response), "second");
+    list = "";
+    assert.equal(await body((await sw.request(LIST)).response), "second");
   });
 });
