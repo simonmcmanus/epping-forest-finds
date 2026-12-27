@@ -3059,7 +3059,8 @@ function startFreePanPinch(kind, point, distance) {
   }
   // Fingers that only rest on the map (a hand holding the phone up) must not stop it following the reader: where the
   // gesture would start a free pan, which holds the map's heading still, it waits for them to move (freePanPinchMoved).
-  const waiting = !state.freePan && freePanEligible() && !townMapShowing();
+  // An open group holds the camera too: they must move before they leave it.
+  const waiting = !state.freePan && (Boolean(state.clusterExpanded) || (freePanEligible() && !townMapShowing()));
   state.freePanPinch = {
     kind,
     waiting,
@@ -3084,6 +3085,9 @@ function takeCameraForPinch() {
   const pinch = state.freePanPinch;
   const point = pinch.from;
   pinch.waiting = false;
+  // As zoomMapStep does: an open group would else frame itself again at the next heading or fix.
+  state.clusterZoomed = false;
+  exitClusterExpansion({ forgetInHistory: true });
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
   if (freePanEligible() && !townMapShowing()) beginFreePan();
