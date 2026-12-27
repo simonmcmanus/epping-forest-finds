@@ -590,7 +590,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const [x, y] = [w.x[i], w.y[i]];
       /* the trees of a row are of one size, and stand upright beside each other */
       const even = w.row[i] ? 0.25 : 1;
-      const gone = plots(t).at(x, y);
+      const gone = w.row[i] ? 0 : plots(t).at(x, y);
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
@@ -631,8 +631,9 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     };
     for (const trees of [t.far?.trees, t.fine?.trees]) {
       for (const part of trees ? [trees, ...trees.children] : []) {
-        const { at, gone } = part.geometry.attributes;
-        for (let i = 0; i < gone.count; i++) set(gone, i, 1, plots(t).at(at.getX(i), at.getZ(i)));
+        const { at, gone, gap } = part.geometry.attributes;
+        /* (a gap below nothing: one of a row, which no building takes the place of) */
+        for (let i = 0; i < gone.count; i++) set(gone, i, 1, gap.getX(i) < 0 ? 0 : plots(t).at(at.getX(i), at.getZ(i)));
       }
     }
     if (!t.fine) return;

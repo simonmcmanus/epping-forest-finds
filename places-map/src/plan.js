@@ -23,7 +23,8 @@ export function homesOf(h, byte) {
 /* A town's plan without what would stand in the foot of a building that has been moved or enlarged (buildings.js): a house or
    a tree whose place is `under` it, and a large building whose middle is or that it stands on */
 export function without(plan, under) {
-  const kept = (o) => Array.from({ length: o.n }, (_, i) => i).filter((i) => !under.some((u) => u.at(o.x[i], o.y[i], o.short?.[i])));
+  /* the trees of a known row, such as the oaks across Theydon Bois' green, stand whatever is built large beside them */
+  const kept = (o) => Array.from({ length: o.n }, (_, i) => i).filter((i) => o.row?.[i] || !under.some((u) => u.at(o.x[i], o.y[i], o.short?.[i])));
   const only = (o, list) => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, v?.length === o.n ? (ArrayBuffer.isView(v) ? v.constructor.from(list, (i) => v[i]) : list.map((i) => v[i])) : v]));
   const [homes, trees] = [kept(plan.homes), kept(plan.trees)];
   const below = (n) => trees.filter((i) => i < n).length;
