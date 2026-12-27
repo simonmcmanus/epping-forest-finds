@@ -57,7 +57,7 @@ test("in a raised town no main church that stands as a 3D shape hangs over the e
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
   const churches = W.marks.filter((m) => shapes[m.id]);
-  assert.deepEqual(churches.map((m) => m.id).sort(), ["church-all-saints", "church-high-beach", "church-loughton", "church-theydon-bois"]);
+  assert.deepEqual(churches.map((m) => m.id).sort(), ["church-all-saints", "church-buckhurst-hill", "church-high-beach", "church-leyton", "church-loughton", "church-theydon-bois", "church-walthamstow"]);
   const wrong = [];
   for (const m of churches) {
     const shape = shapes[m.id];

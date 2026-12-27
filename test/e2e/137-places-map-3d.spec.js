@@ -916,7 +916,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(async () => { const spot = await church(); return spot.seen && spot.shape === null; }).toBe(true);
   });
 
-  for (const [id, town] of [["church-all-saints", "woodford"], ["church-loughton", "loughton"], ["church-theydon-bois", "theydon-bois"]]) {
+  for (const [id, town] of [["church-all-saints", "woodford"], ["church-loughton", "loughton"], ["church-theydon-bois", "theydon-bois"], ["church-buckhurst-hill", "buckhurst-hill"], ["church-walthamstow", "walthamstow"], ["church-leyton", "leyton"]]) {
     test(`${id} stands as a shape of its pictures on raised ${town}, and as its painting with the whole forest in view`, async ({ page }) => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
       await openReal(page, `/places/${town}/`);
@@ -926,6 +926,12 @@ test.describe("The 3D Places map, real engine", () => {
       await expect.poll(async () => { const spot = await church(); return spot.seen && spot.shape === null; }).toBe(true);
     });
   }
+
+  // Its real place is beside the railway, where a tap may be on a train: the tap is tried on the other churches.
+  test("St Barnabas and St James stands as a shape of its pictures on raised Walthamstow", async ({ page }) => {
+    await openReal(page, "/places/walthamstow/");
+    await expect.poll(async () => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "church-st-barnabas-st-james")?.shape))).toBe(true);
+  });
 
   test("St Thomas of Canterbury stands as a shape on raised Woodford, smaller than All Saints there, and opens its page", async ({ page }) => {
     const spot = (id) => page.evaluate((wanted) => placesMap3d.map.spots().find((one) => one.id === wanted), id);
@@ -938,7 +944,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
-  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"]]) {
+  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-midnight-chapel", "waltham-abbey", "Waltham Abbey"]]) {
     test(`${id} stands as a shape of its pictures on raised ${named}, and opens its page`, async ({ page }) => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
       await openReal(page, `/places/${town}/`);

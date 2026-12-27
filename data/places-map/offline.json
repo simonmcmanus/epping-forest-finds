@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1474740
+  "js/places-map-3d.js": 1499975
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -242,15 +242,20 @@
   "data/places-map/obelisk.webp": 21260,
   "data/places-map/pub-kings-oak.webp": 74666,
   "data/places-map/shaped/church-all-saints.webp": 106746,
+  "data/places-map/shaped/church-buckhurst-hill.webp": 70282,
   "data/places-map/shaped/church-high-beach.webp": 125288,
+  "data/places-map/shaped/church-leyton.webp": 93416,
   "data/places-map/shaped/church-loughton-baptist.webp": 100874,
   "data/places-map/shaped/church-loughton-methodist.webp": 43646,
   "data/places-map/shaped/church-loughton.webp": 125988,
+  "data/places-map/shaped/church-midnight-chapel.webp": 128802,
+  "data/places-map/shaped/church-st-barnabas-st-james.webp": 69540,
   "data/places-map/shaped/church-st-mary-loughton.webp": 127982,
   "data/places-map/shaped/church-st-thomas-woodford.webp": 102052,
   "data/places-map/shaped/church-theydon-baptist.webp": 55744,
   "data/places-map/shaped/church-theydon-bois.webp": 123620,
   "data/places-map/shaped/church-trinity-loughton.webp": 50790,
+  "data/places-map/shaped/church-walthamstow.webp": 80966,
   "data/places-map/shaped/church-woodford-methodist.webp": 119014,
   "data/places-map/shaped/pub-black-lion-epping.webp": 107820,
   "data/places-map/shaped/pub-george-dragon-epping.webp": 84644,
