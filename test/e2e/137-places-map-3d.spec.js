@@ -3582,7 +3582,7 @@ for (const theme of ["light", "dark"]) {
       // Near enough for the ground to be painted finer than all of the forest is. A turn of the wheel at a time, each from
       // where the last one came to rest: how many of them share a frame would shift the picture by part of a pixel.
       await page.mouse.move(...(await spotsOf(page))["church-buckhurst-hill"].at);
-      for (let turns = page.viewportSize().width > 760 ? 2 : 4; turns; turns -= 1) {
+      for (let turns = page.viewportSize().width > 760 ? 2 : 5; turns; turns -= 1) {
         const { dist } = await look(page);
         await page.mouse.wheel(0, -780);
         await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is < was && !moving; }, dist);
