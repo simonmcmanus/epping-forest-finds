@@ -348,7 +348,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .exhibit::before { position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: var(--story-cell); box-shadow: -1px -1px 0 var(--story-edge); content: ""; transform: translateX(-50%) rotate(45deg); }
 /* it comes once the camera has come to rest and the landmark has grown */
 /* that of a station stands over it, with the train and its line under it */
-.halts { transform: translateX(-50%); }
+.halts { top: 0; left: 0; }
 .exhibit.is-over { max-width: none; white-space: nowrap; margin-bottom: calc(var(--space-5) + var(--space-3)); transform: translateY(var(--space-3)) scale(.9); transform-origin: 50% 100%; }
 .exhibit.is-over::before { top: auto; bottom: -6px; box-shadow: 1px 1px 0 var(--story-edge); }
 .exhibit.here { opacity: 1; transform: none; transition: opacity var(--motion-base) var(--motion-leave), transform var(--motion-entrance) var(--ease-spring) var(--motion-leave); }
