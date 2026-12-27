@@ -198,19 +198,21 @@ test("a veteran tree that has died, has gone from the register or is no longer w
   assert.equal(meet([...all, tree("4", "Quercus robur", 9, { status: "Dead" }), tree("0", "Quercus robur", 9)]).length, 3);
 });
 
-const FEATURED = ["save-the-forest", "turpins-trail", "loughton-pub-trail"];
+// in the order in which the page has them. The last is the one that is told in full by itself
+const FEATURED = ["save-the-forest", "turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 // the last of them is no walk, but the way from Buckhurst Hill's station to the wood
 const storyWalks = () => json("assets/home/story/walks.json");
 const onlyWalks = () => storyWalks().filter(({ dashes }) => !dashes);
 // the panels on a card, by the walk that each is of
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
-const told = () => new Map([...panels(stop("walks")), ...panels(stop("chingford"))]);
+const told = () => panels(stop("walks"));
 
-test("the page asks for the three walks from Loughton and the one from Chingford, and for no other", () => {
-  assert.deepEqual(storyWalks().map((w) => w.id), [...FEATURED, "royal-hunting-forest", "knighton-wood"]);
-  assert.deepEqual([...panels(stop("walks")).keys()], FEATURED);
-  assert.deepEqual([...panels(stop("chingford")).keys()], ["royal-hunting-forest"]);
+test("the walks card has its four walks and no other, with the pub trail for the last, which is the one to be told in full, and #chingford is the walk from there", () => {
+  assert.deepEqual(storyWalks().map((w) => w.id), ["save-the-forest", "turpins-trail", "loughton-pub-trail", "royal-hunting-forest", "knighton-wood"]);
+  assert.deepEqual([...told().keys()], FEATURED);
+  assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* data-told/.test(panel)).map(([id]) => id), ["loughton-pub-trail"]);
+  assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* id="chingford"/.test(panel)).map(([id]) => id), ["royal-hunting-forest"]);
   for (const [id, panel] of told()) assert.equal(storyWalks()[Number(/data-n="(\d+)"/.exec(panel)[1])].id, id, "its place among the walks of the forest");
   assert.equal(text(stop("walks")).match(/(\d+) walks to explore/)[1], String(sourceWalks().length), "and it counts them all");
 });
@@ -220,8 +222,8 @@ test("each walk has its question, its badge, its name, length and number of stop
   assert.deepEqual(said, [
     "How about a walk? Let's explore the history of the forest. Save the forest 3.1 km, 3 stops +2 2 coins to win Beta",
     "More history? Why not try Turpin's trail? Turpin's trail 2.1 km, 5 stops +1 1 coin to win Beta",
-    "Fancy a pint? Let's go for a scenic pub crawl. Loughton pub trail 7.4 km round, 6 stops +4 4 coins to win Beta",
     "Feeling royal? Let's see the lodge built for Henry VIII. A royal hunting forest 1.7 km, 4 stops +1 1 coin to win Beta",
+    "Fancy a pint? Let's go for a scenic pub crawl. Loughton pub trail 7.4 km round, 6 stops +4 4 coins to win Beta",
   ]);
   const cells = Object.values(story.BADGE_CELLS);
   assert.equal(new Set(cells).size, cells.length, "no two walks share a badge");
@@ -381,8 +383,7 @@ test("each walk has the trees by it that the app pays a coin for, and no other, 
     assert.deepEqual((walk.trees || []).map(([lon, lat, , tag]) => [lon, lat, tag]), paid.map((cp) => [Number(cp.lon.toFixed(5)), Number(cp.lat.toFixed(5)), cp.feature.recordNumber]), walk.id);
   }
   const trees = (html) => [...html.matchAll(/<ul class="coin-trees[^>]*>(.*?)<\/ul>/g)].map(([, list]) => [...list.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((m) => m[1]));
-  assert.deepEqual(trees(stop("chingford")), [["English oak, tag 18712"]]);
-  assert.deepEqual(trees(stop("walks")), walks.slice(0, 3).map((w) => w.trees.map(([, , kind, tag]) => `${kind}, tag ${tag}`)));
+  assert.deepEqual(trees(stop("walks")), FEATURED.map((id) => walks.find((w) => w.id === id)).map((w) => w.trees.map(([, , kind, tag]) => `${kind}, tag ${tag}`)));
 });
 
 test("a walk's simplified route keeps its ends and its corners", () => {

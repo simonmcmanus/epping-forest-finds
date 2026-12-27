@@ -103,7 +103,7 @@
   const close = (look) => ["towns", "box", "path", "tagged", "herd", "rail", "walk", "veterans", "mark"].some((key) => key in look);
 
   /* ---------- the beats: what one swipe brings. Some stops share one and take turns (`turns`) at being on, each with a tab. The
-     walks take turns on their card too, with a quiet mark for each in the place of a tab ---------- */
+     walks go by on a rail of cards, with a quiet mark for each in the place of a tab ---------- */
   const beats = [...$(".story-stops").children].map((el) => ({ el, card: el.firstElementChild, stops: el.matches(".stop") ? [el] : $$(".stop", el), tabs: [], on: 0, picked: false }));
   /* the stop that is on */
   const now = (beat = beats[step]) => STOPS[(beat.stops[beat.on] || beat.el).dataset.stop];
@@ -440,7 +440,7 @@
      pressed before it opens. While they go by the map has all four of them in view and draws the line of the one in the middle, and nothing else of it. `opened`: the walk whose panel
      is there instead, or null */
   const RAIL = { each: 1300, press: 300 };
-  const TOLD = lists.length - 1;
+  const TOLD = lists.findIndex((way) => "told" in way.dataset);
   let opened = null;
   const railed = () => beats[step] === walkBeat && opened === null;
   const railCards = lists.map((way, i) => {
@@ -575,6 +575,8 @@
     byHand(i);
     rest(walkBeat);
   };
+  /* a browser that does not know `clip` scrolls to a card that has the focus (story.css) */
+  rail.addEventListener("scroll", () => { rail.scrollLeft = 0; });
   rail.addEventListener("pointerup", letGoOf);
   rail.addEventListener("pointercancel", letGoOf);
   rail.addEventListener("keydown", (event) => {
@@ -1470,8 +1472,8 @@
 
   /* ---------- the turns and the beats. The turns rest where the reader has picked something, until they go to another beat, and
      everywhere once the movement has been stopped ---------- */
-  /* the line of the stop that is on. The journey's has the train on it instead (`track`) */
-  const fill = (beat, u) => { if (beat !== journey) beat.tabs[beat.on]?.style.setProperty("--done", u); };
+  /* the line of the stop that is on. The journey's has the train on it instead (`track`), and the walks have a mark for each */
+  const fill = (beat, u) => { if (beat !== journey && beat !== walkBeat) beat.tabs[beat.on]?.style.setProperty("--done", u); };
   function rests(beat) {
     return calm.matches || stopped || beat.picked;
   }
@@ -1549,9 +1551,8 @@
     /* Each part is cut at the sides of the card as it goes: that stands still, so the cut moves against the part. All is
        measured before anything moves. What only a screen reader has is cut already, and stays where it is */
     const parts = (el) => {
-      const card = $(".stop-card", el);
       const box = el.parentElement.getBoundingClientRect();
-      return (card ? [...card.children] : [el]).filter((part) => !part.matches(".stand") && getComputedStyle(part).clipPath === "none").map((part) => {
+      return [...$(".stop-card", el).children].filter((part) => !part.matches(".stand") && getComputedStyle(part).clipPath === "none").map((part) => {
         const at = part.getBoundingClientRect();
         return [part, at.left - box.left, box.right - at.right];
       });
@@ -1809,7 +1810,7 @@
       if (!ready) spent = Math.min(spent, most);
       else if (spent === all) onward();
     }
-    if (beat === beats[step] && beat !== walkBeat) fill(beat, rests(beat) && !stopped ? 1 : spent / all);
+    if (beat === beats[step]) fill(beat, rests(beat) && !stopped ? 1 : spent / all);
     /* the walks have one time together: that of the rail, and then that of the one that is told */
     const first = beat === walkBeat && !calm.matches ? RAIL.each * lists.length + RAIL.press : 0;
     pilot.style.setProperty("--gone", first ? (railed() ? spent : first + spent) / (first + (railed() ? TOLD_IN.within * 1000 : all)) : spent / all);

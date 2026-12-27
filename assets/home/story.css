@@ -654,9 +654,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .coin-trees { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; padding: 0; color: var(--ink); font-size: .92rem; font-weight: 600; line-height: 1.5; list-style: none; }
 .coin-trees li { padding-left: calc(var(--space-4) + var(--space-2)); background: url("story/coin-front.webp") 0 50% / 18px no-repeat; }
 @media screen { .walk-list .tells { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-/* the walk that sets out from Loughton is one of its history under the town's figures, and on one line there where the map draws it after those */
 /* one under another where there is no forest, by their names and not by what they ask */
-.walk-way + .walk-way { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-4); }
+.walk-way + .walk-way { margin-top: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-2); }
 [data-stop="walks"] .walk-ways { margin-top: var(--space-4); }
 [data-stop="walks"] .walk-ask, :is(.walk-now, .walk-turns) { display: none; }
 [data-stop="walks"] .walk-named { margin-top: 0; }
@@ -664,7 +663,11 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 /* With the forest up and moving, four walks go by on the card (`rail`, story.js), and then one of them has all of it: its question is the card's title then. The rail and the panels
    lie over one another, so the card is as high for one as for another. A panel has its line, which fills as the one on the map goes on, and the stop that it has come to is told in
    the box. The list lies under those, unseen until all of the walk is there at once, as for a reader who picks it with the movement stopped. Where nothing moves the four are there
-   one below the other, with their lists */
+   one below the other: the last with its stops, and the others on a line each, with theirs for a screen reader */
+.walk-way:not([data-told]) .walk-list { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.walk-way:not([data-told]) .walk-named .walk-badge { width: 54px; height: 54px; margin-block: 0; }
+/* with the forest up the map has the coins */
+.story-3d .story:not(.is-plain) .walk-list :is(.trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 :is(.walk-rail, .walk-back) { display: none; }
 @media screen and (prefers-reduced-motion: no-preference) {
   /* the card's heading is there all the same, over the question */
@@ -676,13 +679,12 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d .story:not(.is-plain) [data-stop="walks"] :is(.stop-card:not(.is-rail) .walk-way.here, html:not(.story-js) .walk-way:first-child) { opacity: 1; }
   .story-3d .story:not(.is-plain) [data-stop="walks"] .walk-ask { display: block; }
   .story-3d .story:not(.is-plain) [data-stop="walks"] .walk-named { margin-top: var(--space-4); }
+  .story-3d .story:not(.is-plain) [data-stop="walks"] .walk-named .walk-badge { width: var(--badge); height: var(--badge); margin: -4px; }
   .story-3d.story-js .story:not(.is-plain) .walk-way { position: relative; isolation: isolate; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); height: 100%; }
   .story-3d.story-js .story:not(.is-plain) .walk-now { display: flex; flex-direction: column; gap: var(--space-2); grid-area: 3 / 1; margin-top: var(--space-3); transition: opacity var(--motion-base); }
-  .story-3d.story-js .story:not(.is-plain) .walk-list { position: absolute; inset: 0; grid-area: 3 / 1; overflow-y: auto; opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
+  .story-3d.story-js .story:not(.is-plain) .walk-list { position: absolute; inset: 0; grid-area: 3 / 1; width: auto; height: auto; margin-top: var(--space-3); clip-path: none; overflow-y: auto; opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
   .story-3d.story-js .story:not(.is-plain) .is-whole .walk-now { opacity: 0; }
   .story-3d.story-js .story:not(.is-plain) .here.is-whole .walk-list { opacity: 1; pointer-events: auto; }
-  /* the map has the coins */
-  .story-3d.story-js .story:not(.is-plain) .walk-list :is(.trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   /* the way back to the rail is in the corner of the panel, in the place of the marks */
   .story-3d.story-js .story:not(.is-plain) .walk-back { position: absolute; z-index: 1; top: calc(var(--card-pad) - var(--space-3)); right: var(--card-pad); display: inline-flex; margin: 0; font-size: .88rem; transition: opacity var(--motion-base) var(--motion-slow), visibility 0s; }
   /* a quiet mark for each of the four, of which that of the one in the middle is longer */
@@ -698,34 +700,49 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .is-rail h2 { opacity: 1; }
   .story-3d.story-js .story:not(.is-plain) .is-rail .lead { top: calc(var(--card-pad) + 1.15 * var(--card-title)); right: var(--card-pad); left: var(--card-pad); width: auto; height: auto; margin-top: var(--space-1); overflow: visible; clip-path: none; font-size: .95rem; line-height: 1.3; }
 }
-.rail-row { --rail-wide: min(74cqw, 300px); --rail-gap: var(--space-3); display: flex; gap: var(--rail-gap); box-sizing: border-box; height: 100%; padding-inline: calc(50cqw - var(--rail-wide) / 2); transform: translateX(calc(var(--on, 0) * -1 * (var(--rail-wide) + var(--rail-gap)) + var(--by, 0px))); transition: transform calc(2 * var(--motion-slow)) var(--ease-out); }
+.rail-row { --rail-wide: min(70vw, 264px); --rail-gap: var(--space-3); display: flex; gap: var(--rail-gap); box-sizing: border-box; height: 100%; padding-inline: calc(50% - var(--rail-wide) / 2); transform: translateX(calc(var(--on, 0) * -1 * (var(--rail-wide) + var(--rail-gap)) + var(--by, 0px))); transition: transform calc(2 * var(--motion-slow)) var(--ease-out); }
 .rail-row.is-pulled { transition: none; }
 /* A card of the rail is in the walk's own colour, with its badge large on it. Those beside the one in the middle stand back a little */
 .rail-walk { position: relative; display: grid; flex: none; grid-template-rows: auto 1fr auto; justify-items: center; box-sizing: border-box; width: var(--rail-wide); height: 100%; margin: 0; border: 0; border-radius: var(--radius-card); padding: var(--space-3) var(--space-4) var(--space-3); overflow: hidden; background: radial-gradient(90% 60% at 50% 22%, color-mix(in srgb, var(--join-ink) 30%, transparent), transparent), var(--walk); color: var(--join-ink); font: inherit; line-height: 1.3; text-align: center; cursor: pointer; opacity: .62; transform: scale(.92); transition: opacity calc(2 * var(--motion-slow)), transform calc(2 * var(--motion-slow)) var(--ease-out); }
 .rail-walk.here { opacity: 1; transform: none; }
 .rail-walk.here.is-pressed { transform: scale(.95); transition-duration: var(--motion-base); }
 .rail-walk:focus-visible { outline: 3px solid var(--join-ink); outline-offset: -6px; }
-.rail-walk .walk-badge { width: min(132px, 45cqh); height: min(132px, 45cqh); filter: var(--story-drop); transform: scale(.86); transition: transform var(--motion-entrance) var(--ease-spring); }
+.rail-walk .walk-badge { --rail-badge: 88px; width: var(--rail-badge); height: var(--rail-badge); filter: var(--story-drop); transform: scale(.86); transition: transform var(--motion-entrance) var(--ease-spring); }
 .rail-walk.here .walk-badge { transform: none; }
 /* that of a card that opens is on its way to the panel (`openUp`, story.js) */
 .stop-card:not(.is-rail) .rail-walk.here .walk-badge { visibility: hidden; }
 .rail-walk > span { display: block; }
-.rail-ask { align-self: center; font-size: .95rem; text-wrap: balance; }
+/* it begins as high on each of them, and the room that there is to spare is under it */
+.rail-ask { align-self: start; margin-top: var(--space-2); font-size: .95rem; text-wrap: balance; }
 .rail-ask strong { display: block; font: 600 1.4rem/1.15 var(--heading-font); }
 .rail-name { width: 100%; border-top: 1px solid color-mix(in srgb, var(--join-ink) 35%, transparent); padding-top: var(--space-2); font-size: .92rem; }
 .rail-name strong { display: block; font-size: 1rem; }
 .rail-name .pays { color: inherit; }
 .rail-name > span { display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+/* as wide and as large as the rail has room for, where the browser can tell (Safari from 16 on) */
+@supports (width: 1cqw) {
+  .rail-row { --rail-wide: min(74cqw, 300px); }
+  .rail-walk .walk-badge { --rail-badge: min(132px, 45cqh); }
+}
+@supports not (width: 1cqw) {
+  @media (max-height: 699px) {
+    .rail-walk { padding-block: var(--space-2); }
+    .rail-walk .walk-badge { --rail-badge: 64px; }
+    .rail-ask { margin-top: 0; font-size: .92rem; line-height: 1.2; }
+    .rail-ask strong { font-size: 1.2rem; }
+    .rail-name { padding-top: var(--space-1); font-size: .88rem; }
+  }
+}
 /* on a low screen the card is closer together, and on the lowest its badge is beside what it asks */
 @container (max-height: 245px) {
   .rail-walk { padding-block: var(--space-2); }
-  .rail-walk .walk-badge { width: 36cqh; height: 36cqh; }
-  .rail-ask { font-size: .92rem; line-height: 1.2; }
+  .rail-walk .walk-badge { --rail-badge: 36cqh; }
+  .rail-ask { margin-top: 0; font-size: .92rem; line-height: 1.2; }
   .rail-ask strong { font-size: 1.2rem; }
   .rail-name { padding-top: var(--space-1); font-size: .88rem; }
 }
 @container (max-height: 212px) {
-  .rail-walk { grid-template: 1fr auto / auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); text-align: left; }
+  .rail-walk { grid-template: 1fr auto / auto minmax(0, 1fr); align-items: start; column-gap: var(--space-3); text-align: left; }
   .rail-name { grid-column: 1 / -1; text-align: center; }
 }
 /* what is left of a card that has opened, on its way to become the box of the panel */

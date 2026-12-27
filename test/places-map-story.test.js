@@ -531,6 +531,29 @@ test("the app's dashed way comes from the station to where a walk sets out, with
   }
 });
 
+test("a walk that only goes by has its line at once and in full, with no pin, coin, train or way, and the page hears of no stop, and when it is told after that it begins anew", async (t) => {
+  const { list, told, take, strolls, stroll, after, drawn, go } = await strolling(t, SCREENS[0], true);
+  const homes = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8"));
+  const at = [...FEATURED, "save-the-forest"].map((id) => list.findIndex(({ name }) => name === real.find((walk) => walk.id === id).title));
+  for (const [n, i] of at.entries()) Object.assign(list[i], { way: homes.find(({ id }) => id === [...FEATURED, "save-the-forest"][n]).way });
+  take();
+  told.length = 0;
+  for (const i of at) {
+    assert.ok(stroll(i, { bare: true }) < 1, "it is quick");
+    after(1.2);
+    const { marks } = drawn();
+    assert.deepEqual(marks.filter(([, , , pin]) => pin), [], `${list[i].name}: no pin`);
+    assert.equal(strolls.objects().filter((o) => o.name === "way" && o.visible).length, 0, `${list[i].name}: no way to it`);
+    assert.ok(strolls.objects().some((o) => o.visible), `${list[i].name}: its line is there`);
+  }
+  assert.deepEqual(told.filter(([, stop, been = []]) => stop !== null || been.length), []);
+  const last = at.at(-1);
+  assert.ok(stroll(last, { reads: true }) > 5, "in full it takes its time");
+  go(last);
+  after(12);
+  assert.ok(told.some(([id, stop]) => id === last && stop === 0), "the first stop is come to");
+});
+
 test("at the walks card the line waits at each stop that has something to tell until that can be read, with a calm pulse on its pin, and the page knows how long the walk takes", async (t) => {
   const { list, told, take, strolls, stroll, after, drawn, go } = await strolling(t, SCREENS[0], true);
   /* what the page has to tell of each stop */
