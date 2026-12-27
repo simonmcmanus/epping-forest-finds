@@ -425,11 +425,11 @@ elsewhere (`[data-stop="tag"]` in `story.css`), so that the card that it shares 
 **Meeting the veteran trees.** Three real, living trees of the register, one of each of the
 common kinds, stand in the forest where the register has them, each with the picture of its own kind and a
 little taller than the trees round it (`places-map/src/story/veterans.js`). They are there from when the
-forest is. The trees that would stand in front of one shrink away as the camera comes, as before the
-tagged tree. The camera is at rest at each, with all of the tree in the clear part of the screen, and goes
-gently from one to the next, a little higher on a long way (`veterans` in `STOPS`, `story.js`, says from
+forest is. Each has a small glade of its own, out of which the other trees shrink as the camera comes, and nothing
+stands in front of it. The camera is at rest at each, near enough that the tree takes about two fifths of the clear
+part of the screen, and goes gently from one to the next, a little higher on a long way (`veterans` in `STOPS`, `story.js`, says from
 when to when it rests). Until the town's own trees have come, when all the trees are drawn larger, it is as much
-further off, so a tree is whole and as tall on the screen from the first. The one that it is at has a tin tag with its number at its foot, in the manner of
+further off, so a tree is whole and as tall on the screen from the first. The one that it is at has a tin tag with its number on its trunk, in the manner of
 the tagged tree's, that comes and goes softly. The colours of the map do not change. The card's panel
 tells of that tree from half way there until half way to the next, with the picture of its kind and its tag
 under that. All three panels lie over one another, so the card keeps its height. The figures of all the trees

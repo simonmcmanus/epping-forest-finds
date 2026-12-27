@@ -7,8 +7,8 @@
    { mark: id, scale }  that landmark, so many pixels to a map unit: its foot in the middle of the foot of what is clear, and grown to fill the height of that
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
    { app: slug }  that town as the app's own map begins with it, or with "" all of the forest as it does
-   { veterans: [[from, to]], on, yaw: [from, to], dist: [phone, wider] }  low over the woods from one of the trees that the page introduces to the next, at rest at each of them for
-     that part of the way through it. `on`: the one that is told of
+   { veterans: [[from, to]], on, yaw: [from, to], tall: [phone, wider] }  low over the woods from one of the trees that the page introduces to the next, at rest at each of them for
+     that part of the way through it, from where it takes that share of the clear height. `on`: the one that is told of
    { tagged: true, tall }  the tagged tree, from where it takes that share of the clear height. It has its tag up from when its number has been typed in. With `train` one waits for the reader meanwhile
    { herd: true }  the nearest herd
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
@@ -19,7 +19,7 @@
 import { TAGGED, YAW } from '../constants.js';
 import { S } from '../settings.js';
 import { FULL, view as lying } from '../field.js';
-import { PAINTED, TREE, treeGap, treeSize } from '../stature.js';
+import { PAINTED, TREE, treeSize } from '../stature.js';
 import { clamp, lerp, smooth, xy } from '../util.js';
 import { toLondon } from '../ends.js';
 import { HALF, HIGH } from '../london.js';
@@ -133,10 +133,6 @@ const MOST = 0.36;
 const SMALL = 500;
 /* what the station takes there with its train, in pixels */
 const STATION = [44, 96];
-/* The ground among the veteran trees is painted for a view of all of them, from so much further off than the camera is at one */
-const ALL = 1.5;
-/* and on a screen lower than this it comes nearer to them, so that they are no smaller there */
-const LOW = 640;
 
 /* The train to a walk that sets out from a station: the camera is near enough to that to have so much of its line before it in view, but no nearer than shows this much of the land across the
    clear part. Lower than over a walk, and turned towards having the line across the screen, by this much at most. Its name stands over the station and takes so much, in pixels: [wide, high] */
@@ -146,10 +142,18 @@ export const NAMED = [230, 112];
 
 export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, way = () => null, train = () => null, lead = () => 1, veterans = [], hunt = () => null, far = () => Infinity, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
-  /* how tall the tagged tree is from near: the trees round it are larger until its town's own have come */
+  /* how tall a tree that is met is from near: those round it are larger until its town's own have come */
   let ends = false;
-  const grown = (near) => lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), near, smooth(0, 1, ends ? 1 : arrived() || 0));
-  const oakTall = () => TAGGED.over * grown(TREE);
+  const grown = (town) => lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), TREE, smooth(0, 1, ends ? 1 : arrived(town) || 0));
+  const home = W.townOf(at);
+  const oakTall = () => TAGGED.over * grown(home);
+  /* from how far off a tree that is `H` tall takes `share` of the clear height, and how far behind its trunk the ground is that is then in the middle of that */
+  function facing(H, share, pitch, insets) {
+    const back = (H * 0.44) / Math.tan(pitch);
+    const { top = 0, bottom = 0 } = insets || {};
+    const { h } = size();
+    return { back, dist: (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * share) + back * Math.cos(pitch) };
+  }
   const sights = (o) => {
     if (o.towns)
       return W.towns
@@ -181,6 +185,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   }
   const framings = new Map();
   const met = placesOf(veterans);
+  /* all of the veteran trees are in one town */
+  const theirs = W.townOf(met[0] || at);
+  const metTall = () => OVER * grown(theirs);
   /* The herds, the nearest first (`far`). Before it is known how far they are, one that stands where its collars are comes before one whose pasture is off this land, then the
      one with the most collars, and with no collars the one with the most cows and the largest field. Every frame asks for them, so they are only sorted again once others are there */
   let grazing = null;
@@ -386,14 +393,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       return eye(p[0], p[1], { rail: 1, yaw: Array.isArray(o.yaw) ? lerp(o.yaw[0], o.yaw[1], k) : Math.atan2(-(q[0] - s[0]) / l, -(q[1] - s[1]) / l) * 0.75 + (o.yaw || 0) });
     }
     /* with none of them on the page the woods round the tagged tree are there to be seen */
-    if (o.veterans) return meets(o, among(met.length ? met : [at], o.veterans, off(o), k), k, eye);
+    if (o.veterans) return meets(o, k, insets, eye);
     if (o.tagged) {
-      const H = oakTall();
-      /* the ground behind the trunk that is in line with what we want in the middle */
-      const back = (H * 0.44) / Math.tan(o.pitch);
-      const { top = 0, bottom = 0 } = insets || {};
-      const { h } = size();
-      const dist = (H * h) / (2 * Math.tan((cam.fov * Math.PI) / 360) * (h - top - bottom) * o.tall) + back * Math.cos(o.pitch);
+      const { back, dist } = facing(oakTall(), o.tall, o.pitch, insets);
       return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist });
     }
     if (o.herd) {
@@ -420,14 +422,10 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   }
 
   /* From one veteran tree to the next: the one that is come to has its middle in the middle of what is clear */
-  const off = (o) => o.dist[phone() ? 0 : 1] * Math.min(1, size().h / LOW);
-  function meets(o, { at: [x, z], rise }, k, eye) {
-    const ppu = 1 / (off(o) * pixel());
-    const small = treeSize(treeGap(ppu, ppu));
+  function meets(o, k, insets, eye) {
     /* as with the tagged tree they are larger until the town's own trees have come, and so they are seen from further off until then */
-    const tall = grown(small);
-    const dist = (off(o) * tall) / small;
-    const back = (OVER * tall * 0.5) / Math.tan(o.pitch);
+    const { back, dist } = facing(metTall(), o.tall[phone() ? 0 : 1], o.pitch, insets);
+    const { at: [x, z], rise } = among(met.length ? met : [at], o.veterans, dist, k);
     const yaw = lerp(...o.yaw, k);
     return eye(x - Math.sin(yaw) * back, z - Math.cos(yaw) * back, { yaw, dist: dist * rise });
   }
@@ -461,18 +459,11 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return { ...v, x: v.x + Math.sin(v.yaw) * out, z: v.z + Math.cos(v.yaw) * out, dist: v.dist - S.lift / Math.sin(v.pitch) };
   }
 
-  /* a view of all the veteran trees, which are as far apart as they are */
-  function over(o) {
-    const [l, r, t, b] = [0, 1].flatMap((k) => [Math.min(...met.map((p) => p[k])), Math.max(...met.map((p) => p[k]))]);
-    return { x: (l + r) / 2, z: (t + b) / 2, yaw: lerp(...o.yaw, 0.5), pitch: o.pitch, dist: off(o) * ALL, free: 1 };
-  }
-
-  /* the view that a stop ends in, once the streets there have come as well */
-  function last(look, insets) {
-    if (look.veterans) return over(look);
+  /* the view that a stop ends in, once the streets there have come as well. Among the veteran trees it is that of the next one, from when the camera leaves the one before, `k` of the way through */
+  function last(look, insets, k = 0) {
     ends = true;
     try {
-      return view(look, 1, insets);
+      return view(look, look.veterans ? (look.veterans.find(([, to]) => k <= to) || look.veterans.at(-1))[0] : 1, insets);
     } finally {
       ends = false;
     }
@@ -516,5 +507,5 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? 0, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.36, 0.44, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
-  return { aim, at, platform, herd, herds, last, oakTall, view };
+  return { aim, at, platform, herd, herds, last, oakTall, metTall, view };
 }
