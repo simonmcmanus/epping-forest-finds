@@ -765,6 +765,13 @@ function routePointSegmentDistance(p, ax, ay, bx, by) {
   return Math.hypot(p.x - ax - dx * t, p.y - ay - dy * t);
 }
 
+// True when the stretch of shore x,y-u,v is so far to one side of the box round a-b that it cannot be within `clear` of it. At a large
+// lake nearly all are, and that is seen much faster than a length is measured.
+function routeShoreFar(x, y, u, v, a, b, clear) {
+  return (x < a.x - clear && x < b.x - clear && u < a.x - clear && u < b.x - clear) || (x > a.x + clear && x > b.x + clear && u > a.x + clear && u > b.x + clear)
+    || (y < a.y - clear && y < b.y - clear && v < a.y - clear && v < b.y - clear) || (y > a.y + clear && y > b.y + clear && v > a.y + clear && v > b.y + clear);
+}
+
 // True when the segment a-b keeps `clear` from every shore of `ponds`. Its ends are known to be on land.
 function routeSegmentDry(ponds, a, b, clear) {
   for (const { rings, box } of ponds) {
@@ -773,6 +780,7 @@ function routeSegmentDry(ponds, a, b, clear) {
     for (const ring of rings) {
       if (routeSegmentCrossesRing(ring, a, b)) return false;
       for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        if (routeShoreFar(ring[j], ring[j + 1], ring[i], ring[i + 1], a, b, clear)) continue;
         if (routePointSegmentDistance({ x: ring[i], y: ring[i + 1] }, a.x, a.y, b.x, b.y) < clear
           || routePointSegmentDistance(a, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear
           || routePointSegmentDistance(b, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear) return false;
@@ -780,6 +788,21 @@ function routeSegmentDry(ponds, a, b, clear) {
     }
   }
   return true;
+}
+
+// True when `p` is on land, `clear` of every shore of `ponds`.
+function routePointDry(ponds, p, clear) {
+  return ponds.every(({ rings }) => {
+    let wet = false;
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        if (!routeShoreFar(ring[j], ring[j + 1], ring[i], ring[i + 1], p, p, clear)
+          && routePointSegmentDistance(p, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear) return false;
+      }
+      if (routePointInRing(ring, p)) wet = !wet;
+    }
+    return !wet;
+  });
 }
 
 // The shortest way over land from `from` to `to`, `clear` of the shores: from corner to corner of the ponds, each with eight places
@@ -793,30 +816,35 @@ function routeAlongShore(ponds, from, to, clear, most) {
       for (let k = 0; k < 8; k += 1) {
         const p = { x: rings[0][i] + Math.cos((k * Math.PI) / 4) * clear * 1.09, y: rings[0][i + 1] + Math.sin((k * Math.PI) / 4) * clear * 1.09 };
         if (Math.hypot(p.x - from.x, p.y - from.y) + Math.hypot(p.x - to.x, p.y - to.y) > most) continue;
-        if (ponds.every((pond) => routeShoreDistance(pond.rings, p) >= clear * 0.99)) places.push(p);
+        if (routePointDry(ponds, p, clear * 0.99)) places.push(p);
       }
     }
   }
-  const far = places.map((_, i) => (i ? Infinity : 0));
-  const back = places.map(() => -1);
-  const done = new Set();
-  for (;;) {
-    let at = -1;
-    for (let i = 0; i < places.length; i += 1) if (!done.has(i) && far[i] <= most && (at < 0 || far[i] < far[at])) at = i;
-    if (at < 0) return null;
-    if (at === 1) break;
-    done.add(at);
+  // A* towards `to`, and a piece of the way is tried only when it is the shortest that is left: trying one is the dear part, and at a large
+  // lake most never have to be.
+  const length = (i, j) => Math.hypot(places[j].x - places[i].x, places[j].y - places[i].y);
+  const rest = places.map((_, i) => length(i, 1));
+  const back = new Map();
+  const open = createRoutingHeap();
+  for (let at = 0, gone = 0; at !== 1;) {
+    back.has(at) || back.set(at, -1);
     for (let i = 1; i < places.length; i += 1) {
-      const d = far[at] + Math.hypot(places[i].x - places[at].x, places[i].y - places[at].y);
-      if (done.has(i) || d >= far[i]) continue;
-      const need = Math.min(clear, at ? clear : ends[0], i === 1 ? ends[1] : clear) * 0.98;
-      if (!routeSegmentDry(ponds, places[at], places[i], need)) continue;
-      far[i] = d;
-      back[i] = at;
+      const d = gone + length(at, i);
+      if (!back.has(i) && d + rest[i] <= most) open.push(d + rest[i], [at, i, d]);
+    }
+    for (;;) {
+      if (!open.size) return null;
+      const [last, next, d] = open.pop().value;
+      if (back.has(next)) continue;
+      const need = Math.min(clear, last ? clear : ends[0], next === 1 ? ends[1] : clear) * 0.98;
+      if (!routeSegmentDry(ponds, places[last], places[next], need)) continue;
+      back.set(next, last);
+      [at, gone] = [next, d];
+      break;
     }
   }
   const way = [];
-  for (let i = 1; i >= 0; i = back[i]) way.unshift(places[i]);
+  for (let i = 1; i >= 0; i = back.get(i)) way.unshift(places[i]);
   return way;
 }
 
