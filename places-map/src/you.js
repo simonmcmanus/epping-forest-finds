@@ -311,7 +311,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       const px = here(),
         W = lerp(wide(open) * px, WIDE, raised),
         D = lerp(W * 0.42, DOT, raised) * shown;
-      falls = drop?.step(dt, foot, W / px, tone) || null;
+      falls = drop?.step(dt, foot, W / px, px, tone) || null;
       if (falls?.waits) {
         /* its time has not come: it is `fresh` until then */
         root.visible = went = false;
