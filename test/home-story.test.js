@@ -230,19 +230,24 @@ test("where each walk sets out is named", () => {
   for (const walk of json("assets/home/story/walks.json")) assert.equal(walk.from, source.get(walk.id), walk.id);
 });
 
-test("each walk has the walking way to its start from its station, along real paths and as long as the page says, but one that sets out from a station", () => {
+test("each walk has the walking way to its start from its station, along real paths and as long as the page says, or the train to the station that it sets out from", () => {
   const app = new Function(`${["normalize.js", "inspector.js"].map((file, i) => {
     const js = read(`js/${file}`);
     const start = js.indexOf(["function formatDistance(", "function walkTimeStr("][i]);
     return js.slice(start, js.indexOf("\n}", start) + 2);
   }).join("\n")}\nreturn (m) => [walkTimeStr(m).replace("~", ""), formatDistance(m)];`)();
   const long = (line) => line.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - line[i][0]) * 69000, (lat - line[i][1]) * 111195), 0);
-  const said = Object.fromEntries([...page().matchAll(/data-way="([\w-]+)"[\s\S]*?<\/ol>/g)].map(([html, id]) => [id, /<p class="walk-from">(.*?)<\/p>/.exec(html)?.[1]]));
-  for (const { id, from, at, way } of json("assets/home/story/walks.json")) {
+  const said = Object.fromEntries([...page().matchAll(/data-way="([\w-]+)"[\s\S]*?<\/ol>/g)].map(([html, id]) => [id, /<p class="walk-from[^"]*">(.*?)<\/p>/.exec(html)?.[1]]));
+  for (const { id, from, at, way, train } of json("assets/home/story/walks.json")) {
     if (/ station$/.test(from)) {
-      assert.deepEqual([way, said[id]], [undefined, undefined], `${id} sets out from ${from}`);
+      assert.equal(way, undefined, `${id} sets out from ${from}`);
+      assert.equal(from, `${train.station} station`);
+      const line = json("data/station-lines.json").lines.find(({ stations }) => stations.some(({ name }) => name === train.station));
+      assert.equal(train.of, line?.name || "London Overground", `${id}: the line that its station is on`);
+      assert.equal(text(said[id]).trim().replace(" ,", ","), `By train to ${from}, ${train.of}`);
       continue;
     }
+    assert.equal(train, undefined, `${id} is walked to`);
     assert.equal(way?.from, "Loughton station", id);
     assert.ok(long([way.line.at(-1), at]) < 30, `${id}: the way ends where the walk sets out`);
     assert.ok(long([way.line[0], [0.0555, 51.6413]]) < 30, `${id}: and begins at the station`);

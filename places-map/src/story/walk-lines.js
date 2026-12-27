@@ -199,7 +199,6 @@ export function passing({ runs }) {
 
 /* Round marks that would lie over each other on the screen step aside from one another, no further than they have to. `at`: where the
    middle of each is to be, `near`: how close two of them may be, and `faces`: what they do not stand on, [left, top, right, bottom], for marks that are so large (`size`) */
-const TOUCH = 5;
 export function parted(at, near, faces = [], size = 0) {
   const p = at.map((q) => [...q]);
   /* each goes half of what is wanting */
@@ -212,7 +211,7 @@ export function parted(at, near, faces = [], size = 0) {
   };
   /* off to the side of it or to its foot, whichever is nearer: over it the mark would be on the land behind */
   const leave = (a, face) => {
-    const half = size / 2 - TOUCH;
+    const half = size / 2;
     if (!under(face, a, half)) return;
     const [l, , r, foot] = face;
     const [left, right, down] = [a[0] - (l - half), r + half - a[0], foot + half - a[1]];
