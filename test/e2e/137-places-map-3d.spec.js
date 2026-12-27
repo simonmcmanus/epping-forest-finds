@@ -889,6 +889,35 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a building springs and squashes as it comes up by its bounce in data/places-map/buildings.json, and holds still at 0", async ({ page }) => {
+    // How far past its size The Bull springs as its town comes up, and how far from its shape it is squashed or stretched.
+    const comesUp = async (bounce) => {
+      await page.unroute("**/places-map/buildings.json");
+      await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", bounce }] } }));
+      await open(page, "/places/", { engine: "real", motion: true });
+      await settled(page, "/places/");
+      await page.evaluate(() => {
+        const seen = (window.__bull = { most: 0, squash: 0, rest: 0 });
+        const look = () => {
+          const spot = placesMap3d.map.spots().find((s) => s.id === "pub-the-bull-cm16");
+          if (spot?.shape) Object.assign(seen, { most: Math.max(seen.most, spot.pop), squash: Math.max(seen.squash, Math.abs(spot.stretch - 1)), rest: spot.pop });
+          requestAnimationFrame(look);
+        };
+        look();
+        chooseTown("theydon-bois");
+      });
+      // At rest with its town in view it is 1.12 of its size.
+      await page.waitForFunction(() => window.__bull.rest === 1.12);
+      return page.evaluate(() => window.__bull);
+    };
+    const lively = await comesUp(1);
+    expect(lively.most, "past its size and back").toBeGreaterThan(1.2);
+    expect(lively.squash, "stretched and squashed on the way").toBeGreaterThan(0.05);
+    const still = await comesUp(0);
+    expect(still.most).toBeLessThan(1.13);
+    expect(still.squash).toBeLessThan(0.001);
+  });
+
   test("a church with no page of its own stays on the town's page when it is tapped", async ({ page }) => {
     await openReal(page, "/places/woodford/");
     const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "st-marys-woodford" || spot.link === "/places/woodford/"));

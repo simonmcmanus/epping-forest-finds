@@ -1,7 +1,8 @@
 /* The owner's own adjustments to the painted buildings, data/places-map/buildings.json, fetched as the map is made: an edit of
    that file shows with no rebuild. For each building: `scale`, how large it is drawn (1 as it is), and `eastMetres` and
    `northMetres`, how far it is moved; and `turnDegrees`, for a pub with a 3D shape (shaped.js), how much further round it is turned,
-   clockwise seen from above. Anything missing or wrong is the default, so the file can never stop the map. */
+   clockwise seen from above; and `bounce`, how much it
+   springs and squashes as it comes up or is nudged: 0 not at all, 1 as the buildings do. Anything missing or wrong is the default, so the file can never stop the map. */
 import { METRE } from './plan.js';
 import { YAW } from './constants.js';
 import { clamp, xy } from './util.js';
@@ -35,6 +36,7 @@ export function parse(file) {
     east: clamp(number(b.eastMetres, 0), -2000, 2000),
     north: clamp(number(b.northMetres, 0), -2000, 2000),
     turn: number(b.turnDegrees, 0) % 360,
+    bounce: clamp(number(b.bounce, 1), 0, 3),
   }]));
 }
 
@@ -46,9 +48,10 @@ export function adjust(W, by) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
-    const { scale = 1, east = 0, north = 0, turn = 0 } = by.get(m.id) || {};
+    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1 } = by.get(m.id) || {};
     m.scale = scale;
     m.spin = turn;
+    m.bounce = bounce;
     if (scale === 1 && !east && !north) continue;
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     m.unmoved = m.p;
