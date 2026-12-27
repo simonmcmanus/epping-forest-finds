@@ -816,9 +816,10 @@ function routeAlongShore(ponds, from, to, clear, most) {
 
 // `points` (a route, {x, y}) with every stretch that is in one of `ponds` (each its rings, flat: the outline, then its islands) taken
 // round it, `clear` of the shore. All lengths are in the units of the points. `touch`: a stretch this near the shore counts as in it.
+// `ease`: how much earlier the way round leaves the line and how much later it comes back to it, so that it bends gently.
 // A stretch deeper in than `deepest`, or whose way round is more than `longest` times its length, is left as it is, and so is one that
 // begins or ends in the water: that is where the walk goes to.
-function routeRoundWater(points, ponds, { clear, touch = 0, deepest = Infinity, longest = 3 }) {
+function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = Infinity, longest = 3 }) {
   if (!points || points.length < 2) return points;
   const boxed = ponds.map((rings) => {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -841,7 +842,7 @@ function routeRoundWater(points, ponds, { clear, touch = 0, deepest = Infinity, 
     line.forEach((p, i) => {
       const a = line[i - 1];
       const d = i ? long(a, p) : 0;
-      const near = i && touches(pond.box, a, p, clear);
+      const near = i && touches(pond.box, a, p, clear + ease);
       const parts = near ? Math.max(1, Math.ceil(d / step)) : 1;
       for (let k = i ? 1 : 0; k <= (i ? parts : 0); k += 1) {
         const q = k === parts || !i ? p : { x: a.x + ((p.x - a.x) * k) / parts, y: a.y + ((p.y - a.y) * k) / parts };
@@ -862,6 +863,9 @@ function routeRoundWater(points, ponds, { clear, touch = 0, deepest = Infinity, 
         last += 1;
         if (steps[last].shore < touch) wet = last;
       }
+      const [leaves, comes] = [steps[first].at - ease, steps[last].at + ease];
+      while (first > kept && steps[first - 1].at >= leaves && steps[first - 1].shore >= clear) first -= 1;
+      while (last < steps.length - 1 && steps[last + 1].at <= comes && steps[last + 1].shore >= clear) last += 1;
       for (let k = first; k <= last; k += 1) deep = Math.max(deep, -steps[k].shore);
       const [from, to] = [steps[first], steps[last]];
       const most = Math.max(to.at - from.at, clear) * longest;

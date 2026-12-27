@@ -131,11 +131,11 @@ const metresToWorldAt = (latitude) => (Math.PI / 180) / (111320 * Math.cos((lati
  */
 function roundPonds(route, ponds, rule) {
   const { routeRoundWater, ...shore } = loadRouting();
-  const { clear, touch = 0, deepest, longest } = rule || { clear: shore.ROUTE_SHORE_CLEAR_METRES, deepest: shore.ROUTE_SHORE_DEEPEST_METRES, longest: shore.ROUTE_SHORE_LONGEST };
+  const { clear, touch = 0, ease = 0, deepest, longest } = rule || { clear: shore.ROUTE_SHORE_CLEAR_METRES, deepest: shore.ROUTE_SHORE_DEEPEST_METRES, longest: shore.ROUTE_SHORE_LONGEST };
   if (!route || route.length < 2) return route;
   const metre = metresToWorldAt(route[0][1]);
   const world = route.map(toWorld);
-  const dry = routeRoundWater(world, ponds, { clear: clear * metre, touch: touch * metre, deepest: deepest * metre, longest });
+  const dry = routeRoundWater(world, ponds, { clear: clear * metre, touch: touch * metre, ease: ease * metre, deepest: deepest * metre, longest });
   if (dry.length === world.length && dry.every((p, i) => p.x === world[i].x && p.y === world[i].y)) return route;
   return dry.map((point) => { const { longitude, latitude } = fromWorld(point); return [round(longitude), round(latitude)]; });
 }

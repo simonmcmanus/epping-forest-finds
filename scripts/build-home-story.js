@@ -250,10 +250,11 @@ function simplify(points, tolerance = ROUTE_TOLERANCE) {
 /*
  * The forest draws its ponds as they are in places-map/data/water.json, small ones a good deal larger than they are so that they can be seen
  * (scripts/build-places-land.js), and a walk that passes such a pond would lie across it. So each line that it draws goes round those: `CLEAR` metres
- * off the drawn shore, about as much as half of the line's own width there, wherever it is nearer than `TOUCH`. The way round one may be `LONGEST` times as long.
+ * off the drawn shore, about as much as half of the line's own width there, wherever it is nearer than `TOUCH`, and it leaves its path `EASE` metres before that and after, to bend gently. The way round one may be `LONGEST` times as long.
  */
-const CLEAR = 16;
-const TOUCH = 8;
+const CLEAR = 22;
+const TOUCH = 12;
+const EASE = 40;
 const LONGEST = 4;
 function drawnPonds(root) {
   const k = Math.cos((51.65 * Math.PI) / 180);
@@ -264,7 +265,7 @@ function drawnPonds(root) {
 /** A route as the forest draws it: with fewer points, and off the water, both as it is and as it is drawn. */
 const lineMaker = (root, { ponds }) => {
   const drawn = drawnPonds(root);
-  return (route) => roundPonds(roundPonds(simplify(route), ponds), drawn, { clear: CLEAR, touch: TOUCH, deepest: Infinity, longest: LONGEST });
+  return (route) => roundPonds(roundPonds(simplify(route), ponds), drawn, { clear: CLEAR, touch: TOUCH, ease: EASE, deepest: Infinity, longest: LONGEST });
 };
 
 const lineOf = (fact) => LINES.get(fact) ?? (fact?.length <= LINE_LENGTH ? fact : undefined);
