@@ -3355,9 +3355,10 @@ function locationButtonState() {
   return walkScreen() || (townMapShowing() && !state.selected) ? "show" : null;
 }
 
-// Nearby looking around a long-pressed spot while the reader's own position is known: the map is not following them.
+// Nearby looking around a long-pressed spot while the reader has a position of their own to return to (not the High
+// Beach stand-in, and not from far outside the forest): the map is not following them.
 function browsingAwayFromReader() {
-  return Boolean(state.nearbyAnchor && state.userLocation && !state.selected);
+  return Boolean(state.nearbyAnchor && hasRealLocation() && !state.farFromForest && !state.selected);
 }
 
 // "Back to route" only on a selected place whose route the map has left.

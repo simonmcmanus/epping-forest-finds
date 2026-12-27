@@ -2274,5 +2274,7 @@ On the walking map with a real fix it is always shown (`locationButtonState`, `j
 (filled with the accent ink): the map is following the reader, and a tap frames them again. Not pressed: the map has been
 panned, zoomed or turned, and a tap returns to their position and compass heading in one move. On a walk or town at home it
 is "Show my location", which centres them; the labelled "Back to ..." pill then takes its place. It is not shown on secondary
-screens, Search, Community, far from the forest or without a fix (a free pan still offers it as before). While following a
+screens, Search, Community, far from the forest or without a fix (a free pan still offers it as before). Without a real fix,
+or far from the forest, there is no reader to return to: the button after a drag keeps a long-pressed spot and frames it
+again. While following a
 route on a phone layout it moves to the other top corner if the walker, route or pin would be drawn under it.
