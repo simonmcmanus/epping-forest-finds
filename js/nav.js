@@ -3623,8 +3623,8 @@ function reconcileFreePan() {
   syncWalkBackButton();
   // A screen opened over a hand-turned map frames itself north-up; compass heading stays off.
   if (state.userHeading != null && state.userHeadingScreen !== freePanScreenKey()) {
-    stopNorthEase();
-    setUserHeading(0);
+    state.userHeadingScreen = freePanScreenKey();
+    easeUserHeadingNorth(false);
   }
   // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
   // changes, and would go on writing the viewport against the new screen's refit.
@@ -3738,8 +3738,9 @@ function turnMapAbout(degrees, at) {
   Object.assign(state.viewport, viewportTranslationFor(world, drawnAt, state.viewport.scale));
 }
 
-// The north button: eases to north-up where the map is, and leaves compass heading off.
-function faceNorth() {
+// Eases the hand-held heading to north-up. A panned map turns about the middle of the view (`aboutView`); a
+// following one about the reader, who stays put.
+function easeUserHeadingNorth(aboutView) {
   stopNorthEase();
   const from = mapHeadingNow();
   const delta = shortestCompassDelta(from, 0);
@@ -3748,12 +3749,16 @@ function faceNorth() {
   const step = () => {
     const progress = duration ? Math.min(1, (performance.now() - startedAt) / duration) : 1;
     const heading = from + delta * headingUpEntryEase(progress);
-    // A panned map turns about the middle of the view; a following one about the reader, who stays put.
-    if (state.freePan) turnMapAbout(heading, { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 });
+    if (aboutView && state.freePan) turnMapAbout(heading, { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 });
     else setUserHeading(heading);
     _northEase = progress < 1 ? requestAnimationFrame(step) : null;
   };
   step();
+}
+
+// The north button: eases to north-up where the map is, and leaves compass heading off.
+function faceNorth() {
+  easeUserHeadingNorth(true);
   syncLocationButton();
 }
 
@@ -3775,14 +3780,14 @@ function syncNorthButton() {
   if (off && button.firstElementChild) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
 }
 
-// The way-back pill's share of the pointer button's job: compass heading (or north-up) comes back with the framing. Its
-// screens are framed next, so the heading is dropped outright rather than eased: the fit solves against the final one.
+// The way-back pill's share of the pointer button's job: compass heading (or north-up) comes back with the framing,
+// turning straight from the hand-held heading to it.
 function dropUserHeading() {
-  if (state.userHeading == null) return;
+  const turned = state.userHeading;
+  if (turned == null) return;
   stopNorthEase();
   state.userHeading = null;
-  state.renderedNavigationHeading = null;
-  requestDraw();
+  leaveUserHeading(turned);
 }
 
 // The hand-chosen heading has been dropped: turn from it to the compass, or to north with none. (endFreePan already

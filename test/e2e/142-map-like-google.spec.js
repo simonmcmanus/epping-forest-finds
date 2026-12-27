@@ -499,3 +499,48 @@ test("snapshot: nearby map following you, the pointer button pressed", { tag: "@
   await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("nearby-following-pointer.png");
 });
+
+// The bearing drawn on every frame from just before `act` until the turn is over.
+const bearingFrames = (page, act) => page.evaluate((body) => new Promise((resolve) => {
+  const seen = [Math.round(-navigationMapRotationDegrees() + 360) % 360];
+  const started = performance.now();
+  (0, eval)(body)();
+  const sample = () => {
+    seen.push(Math.round(-navigationMapRotationDegrees() + 360) % 360);
+    if (performance.now() - started < 2000) requestAnimationFrame(sample);
+    else resolve(seen);
+  };
+  requestAnimationFrame(sample);
+}), `(${act})`);
+// One continuous turn from a quarter turn to north: no big step, never back the way it came.
+const expectEasedNorth = (turns) => {
+  const offNorth = turns.map((t) => Math.min(t, 360 - t));
+  expect(offNorth[0]).toBeGreaterThan(60);
+  expect(offNorth.at(-1)).toBe(0);
+  // Frames part-way round show it turned rather than jumped (a slow frame may skip some of the way).
+  expect(offNorth.filter((t) => t > 2 && t < 88).length).toBeGreaterThan(0);
+  offNorth.slice(1).forEach((t, i) => expect(t).toBeLessThanOrEqual(offNorth[i]));
+};
+
+test.describe("turning back with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("opening another screen from a turned map eases it round to north", async ({ page }) => {
+    await openNearby(page);
+    await fingers(page, { turn: -102 });
+    await expect.poll(() => bearingUp(page)).toBe(90);
+    await settled(page);
+    expectEasedNorth(await bearingFrames(page, () => navigateInApp("/settings")));
+  });
+
+  test("the way back pill eases a turned map round to north", async ({ page }) => {
+    await openNearby(page);
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
+    await settled(page);
+    await fingers(page, { turn: -102 });
+    await expect.poll(() => bearingUp(page)).toBe(90);
+    await settled(page);
+    expectEasedNorth(await bearingFrames(page, () => document.getElementById("walkBackButton").click()));
+  });
+});
