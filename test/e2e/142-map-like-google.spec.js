@@ -442,7 +442,9 @@ test("a double tap drag the browser takes away ends, and the pins come back", as
   await ready(page);
   const spot = await emptySpot(page);
   await touch(page, [...tapSteps(spot.x, spot.y), ["pointerdown", 1, spot.x, spot.y],
-    ["pointermove", 1, spot.x, spot.y + 12], ["pointermove", 1, spot.x, spot.y + 120], ["lostpointercapture", 1, spot.x, spot.y + 120]]);
+    ["pointermove", 1, spot.x, spot.y + 12], ["pointermove", 1, spot.x, spot.y + 120]]);
+  expect(await page.evaluate(() => markerGroupingPaused()), "paused while the finger drags").toBe(true);
+  await touch(page, [["lostpointercapture", 1, spot.x, spot.y + 120]]);
   await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(false);
 });
 
@@ -494,6 +496,20 @@ test("while a route is followed, the pointer button's corner is chosen a few tim
   await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
   await settled(page);
   await expect(pointer(page)).toBeVisible();
+  // The button starts in its own corner with the route run under it, so there is a corner to choose.
+  const under = await page.evaluate(() => {
+    const button = els.recentreMapButton;
+    button.classList.remove("is-other-side");
+    const box = button.getBoundingClientRect();
+    const stage = els.mapStage.getBoundingClientRect();
+    const middle = { x: box.left - stage.left + box.width / 2, y: box.top - stage.top + box.height / 2 };
+    const way = selectedRoutePoints(selectedCompassTarget()).map(worldToScreen);
+    const half = way[Math.floor(way.length / 2)];
+    state.viewport.tx += middle.x * pixelRatio() - half.x;
+    state.viewport.ty += middle.y * pixelRatio() - half.y;
+    return routeDrawnUnder({ left: middle.x - 2, right: middle.x + 2, top: middle.y - 2, bottom: middle.y + 2 });
+  });
+  expect(under, "the route runs under the button").toBe(true);
   const run = await page.evaluate(async () => {
     const choose = window.routeDrawnUnder;
     let looks = 0;
@@ -508,6 +524,7 @@ test("while a route is followed, the pointer button's corner is chosen a few tim
     window.routeDrawnUnder = choose;
     return { looks, seconds };
   });
+  expect(run.looks, "a corner is looked at").toBeGreaterThan(0);
   // At most two corners looked at, four times a second.
   expect(run.looks).toBeLessThanOrEqual(Math.ceil(run.seconds * 4 + 1) * 2);
   await expect.poll(() => page.evaluate(() => {
