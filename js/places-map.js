@@ -721,12 +721,13 @@ function placesMapPinTown(standing) {
   const on = town && placesMapChosen();
   s.marks = on ? new Set(s.map.monuments(placesMapSlug(s.mode)).map((mark) => mark.link)) : null;
   const choice = on ? placesMapChoice() : "";
-  // The place that is open has its pin there, in the app's look for the one that is selected. Not one with a building of its own.
+  // The place that is open has its pin there, in the app's look for the one that is selected. Not one with a building of its own
+  // that stands at it: a building that is stood too far off (`off`) leaves the pin at the real place.
   const at = s.mode.startsWith("place:");
   if (at) {
     // A walk's stop has its own pin (nav3dDrawStop).
     const { item } = state.selected;
-    s.held = Boolean(item) && (Boolean(placesMapCow()) || !s.map.monuments(placesMapSlug(s.mode)).some((mark) => placesMapLinks(item).includes(mark.link)));
+    s.held = Boolean(item) && (Boolean(placesMapCow()) || !s.map.monuments(placesMapSlug(s.mode)).some((mark) => !mark.off && placesMapLinks(item).includes(mark.link)));
     s.spot = s.held ? item.point : null;
     s.place = state.selected;
   } else if (s.mode !== "falling") {
