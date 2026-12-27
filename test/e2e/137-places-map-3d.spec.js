@@ -800,8 +800,9 @@ test.describe("The 3D Places map, real engine", () => {
     await page.route("**/places-map/towns/*.bin", (route) => route.abort());
     await openReal(page, "/places/loughton/");
     expect(await page.evaluate(() => placesMap3d.map.state.streets)).toEqual([]);
-    const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
-    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+    const { link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+    // The Hollybush stands before the middle of Lopping Hall: it is tapped where it shows.
+    await clickShown(page, "lopping-hall");
     await expect(page).toHaveURL(new RegExp(link));
     expect(errors).toEqual([]);
   });
@@ -868,13 +869,25 @@ test.describe("The 3D Places map, real engine", () => {
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
-    // Houses and trees under and just before them go, and nearly all of the town stays.
-    const { homes, large, trees } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
-    const left = await page.evaluate(() => placesMap3d.map.built("loughton").length);
+    // Houses and trees under and just before them go.
+    const { homes, large } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
     expect(homes + large).toBeGreaterThan(own.length);
-    expect(homes + large).toBeLessThan(left / 3);
     // And so it is in the picture: drawn by themselves, the houses have less of them than they would with no room made.
     expect(await page.evaluate(() => placesMap3d.map.cleared("loughton", "homes")), "houses left out of the picture").toBeGreaterThan(0);
+    // What stands on the screen, against the same town with its pubs and churches shrunk to nearly nothing, which clears next to no room.
+    const standing = () => page.evaluate(() => placesMap3d.map.built("loughton").map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`));
+    const kept = new Set(await standing());
+    const sized = await page.evaluate((ids) => placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).map(({ at, top }) => ({ at, tall: at[1] - top[1] })), own);
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: own.map((id) => ({ id, scale: 0.01 })) } }));
+    await openReal(page, "/places/loughton/");
+    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    await expect.poll(async () => (await standing()).length).toBeGreaterThan(1000);
+    const all = await standing();
+    const gone = all.filter((point) => !kept.has(point)).map((point) => point.split(",").map(Number));
+    expect(gone.length).toBeGreaterThan(own.length);
+    expect(gone.length, "nearly all of the town stays").toBeLessThan(all.length / 5);
+    // And each that went stood by one of them: no further from its middle than twice its height on the screen.
+    expect(gone.filter(([x, y]) => !sized.some(({ at, tall }) => Math.hypot(x - at[0], y - (at[1] - tall / 2)) < tall * 2))).toEqual([]);
   });
 
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
@@ -4893,7 +4906,8 @@ test.describe("You on the 3D map", () => {
 
   test("a tap on a building of a raised town opens its page with no wait, as a pin does", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
-    const { at, top, link } = (await spotsOf(page))["lopping-hall"];
+    // A church that nothing stands before.
+    const { at, top, link } = (await spotsOf(page))["church-loughton"];
     // The page's clock stands still: anything that waits for a second tap is not there yet.
     await page.touchscreen.tap(at[0], (at[1] + top[1]) / 2);
     await expect(page).toHaveURL(new RegExp(link), { timeout: 5000 });
@@ -7734,9 +7748,10 @@ test.describe("The 3D Places map's bushes", () => {
 
   test("a tap on a bush opens the building it stands by", async ({ page }) => {
     await openReal(page, "/places/loughton/");
-    const { bushes: [[x, y]] } = await hall(page);
+    // A church that nothing stands before, so that all of its bushes are to be seen.
+    const { bushes: [[x, y]], link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "church-loughton"));
     await page.mouse.click(x, y);
-    await expect(page).toHaveURL(/lopping-hall/);
+    await expect(page).toHaveURL(new RegExp(link));
   });
 });
 
