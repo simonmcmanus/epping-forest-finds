@@ -16,9 +16,13 @@
  *   side: wall [left, right], base, eaves [row on the left, on the right], apex [x, y]
  *   chimneys: [{ x: [left, right], top }] on the front picture
  *   flat: true for a flat roof (eave is then the top of the wall)
+ *   tiled: true on front or back repeats its roofPatch over the roof at its own size, where no patch is large enough to stretch
+ *   a gable may be tall: true, to rise above the main ridge as it is painted
  *   hipped: true for a roof that slopes on all four sides, or walls to a parapet with such a roof behind (eave is then the parapet's top).
  *     front, back and side then each have eave(s), ridge (row), roof and ridgeRoof [left, right]; side needs no apex
- *   a chimney may have `foot`, the row it starts at
+ *   a chimney may have `foot`, the row it starts at, and `z`, from -1 (against the back) to 1 (against the front): a turret, say
+ *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
+ *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends }]
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -118,6 +122,10 @@ async function pack({ sources, plan, size, most }) {
     }
     pen.drawImage(from, at[0], at[1], w * scale, h * scale);
   }
+  // What is all but solid is solid and all but clear is clear, or the speckle in a painting's edges alone outweighs its colours.
+  const painted = pen.getImageData(0, 0, size[0], size[1]);
+  for (let i = 3; i < painted.data.length; i += 4) if (painted.data[i] >= 232) painted.data[i] = 255; else if (painted.data[i] <= 24) painted.data[i] = 0;
+  pen.putImageData(painted, 0, 0);
   let quality = 0.86;
   let file;
   do { quality -= 0.02; file = await new Promise((done) => canvas.toBlob(done, "image/webp", quality)); } while (file.size > most && quality > 0.4);

@@ -1,0 +1,50 @@
+// What a painted pub's 3D shape can be made of (scripts/lib/pub-shape.js).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { faces } = require("../scripts/lib/pub-shape.js");
+
+/* three pictures, each 100 by 100 and laid side by side */
+const VIEWS = Object.fromEntries(["front", "side", "back"].map((view, i) => [view, { box: [0, 0, 100, 100], at: [i * 100, 0], scale: 1 }]));
+const face = { wall: [20, 80], eave: 60, base: 100, ridge: 40, roof: [20, 80], ridgeRoof: [20, 80] };
+const HOUSE = { front: face, back: face, side: { wall: [30, 70], base: 100, eaves: [60, 60], apex: [50, 40] } };
+const shape = (more) => faces({ ...HOUSE, ...more }, VIEWS, [300, 100]);
+const corners = (made) => made.faces.flatMap(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 3)));
+
+test("a pub's wing or verandah stands out beside its walls, lower than they are", () => {
+  const plain = shape({});
+  const winged = shape({ blocks: [{ x: [80, 100], eave: 80, top: 70 }] });
+  assert.equal(plain.wide, 0.6);
+  assert.equal(winged.wide, 1, "it reaches as far as it is painted");
+  const beyond = corners(winged).filter(([x]) => x > 0.31);
+  assert.equal(Math.max(...beyond.map(([, y]) => y)), 0.3);
+  assert.equal(Math.min(...beyond.map(([, y]) => y)), 0);
+});
+
+test("a tall gable stands as high as it is painted, above the main ridge", () => {
+  const gable = { left: [30, 60], apex: [50, 10], right: [70, 60] };
+  assert.equal(shape({ front: { ...face, gables: [gable] } }).high, 0.6, "else it stops at the ridge");
+  assert.equal(shape({ front: { ...face, gables: [{ ...gable, tall: true }] } }).high, 0.9);
+});
+
+test("a pub's turret stands at its front, not on the ridge in the middle", () => {
+  const made = shape({ chimneys: [{ x: [20, 30], top: 5, foot: 60, z: 1 }] });
+  const top = corners(made).filter(([, y]) => y === 0.95);
+  const deep = Math.max(...corners(shape({})).filter(([, y]) => y === 0).map(([, , z]) => z));
+  assert.equal(Math.max(...top.map(([, , z]) => z)), deep);
+});
+
+test("a flat-roofed pub is as deep as its side picture, whatever that says of an apex", () => {
+  const flat = (apex) => shape({ flat: true, front: { ...face, ridge: 60 }, side: { ...HOUSE.side, apex: [50, apex] } }).deep;
+  assert.equal(flat(40), 0.4);
+  assert.equal(flat(10), 0.4);
+});
+
+test("a tiled roof repeats its patch of tiles near its own size, and is not one patch stretched over the whole slope", () => {
+  const roofed = (tiled) => shape({ front: { ...face, roofPatch: [30, 40, 40, 50], tiled } });
+  const uv = (made) => made.faces.flatMap(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5)));
+  assert.ok(roofed(true).faces.length > roofed(false).faces.length);
+  // the same ground covered, from the same patch of the picture
+  assert.deepEqual([roofed(true).wide, roofed(true).deep], [roofed(false).wide, roofed(false).deep]);
+  const tiles = uv(roofed(true)).filter(([, y]) => y > 0.6);
+  assert.ok(tiles.every(([, , , u, v]) => u >= 0.1 && u <= 0.134 && v >= 0.4 && v <= 0.5));
+});

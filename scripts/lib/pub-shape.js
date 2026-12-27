@@ -6,6 +6,8 @@
 const round = (v) => Math.round(v * 10000) / 10000;
 const SHADE = { front: 1, side: 0.86, back: 0.92, under: 0.8 };
 const ROOF_OUT = 22;
+// A tile of roof is drawn up to this much larger than it is painted: smaller ones would be more faces than they are worth.
+const GROWN = 2.5;
 
 // `views`: for front, side and back where its crop lies on the packed picture: { box: [left, top, right, bottom] in the source, at: [x, y], scale }.
 function faces(m, views, atlas) {
@@ -19,6 +21,24 @@ function faces(m, views, atlas) {
   };
   const out = [];
   const add = (view, tone, corners) => out.push([tone, ...corners.flatMap(([x, y, z, p]) => [x / unit, y / unit, z / unit, ...uv(view, p)].map(round))]);
+  /* A roof, from its corners: top left, top right, bottom right, bottom left. One that is `tiled` is cut into pieces near the size of its
+     patch of tiles, each painted with the whole of it, every other one mirrored so that no seam shows. Else the patch is stretched over it */
+  const roof = (view, tone, corners, patch, tiled) => {
+    if (!tiled || !patch) return add(view, tone, corners);
+    const [u0, v0, u1, v1] = patch;
+    const points = corners.map((c) => c.slice(0, 3));
+    const long = (a, b) => Math.hypot(...points[a].map((k, i) => k - points[b][i]));
+    const [across, down] = [Math.ceil((long(0, 1) + long(3, 2)) / 2 / ((u1 - u0) * GROWN)), Math.ceil((long(0, 3) + long(1, 2)) / 2 / ((v1 - v0) * GROWN))];
+    const mix = (a, b, k) => a.map((q, i) => q + (b[i] - q) * k);
+    const at = (i, j) => mix(mix(points[0], points[1], i / across), mix(points[3], points[2], i / across), j / down);
+    for (let i = 0; i < across; i++) {
+      for (let j = 0; j < down; j++) {
+        const [l, r] = i % 2 ? [u1, u0] : [u0, u1];
+        const [t, b] = j % 2 ? [v1, v0] : [v0, v1];
+        add(view, tone, [[...at(i, j), [l, t]], [...at(i + 1, j), [r, t]], [...at(i + 1, j + 1), [r, b]], [...at(i, j + 1), [l, b]]]);
+      }
+    }
+  };
 
   const cx = (F.wall[0] + F.wall[1]) / 2;
   const half = (F.wall[1] - F.wall[0]) / 2;
@@ -26,8 +46,8 @@ function faces(m, views, atlas) {
   const ridge = F.base - F.ridge;
   // As deep as the end wall of the side picture, at the front's own scale.
   const hipped = !!m.hipped;
-  // A hipped roof hides no apex in the side picture, so there its eaves give the scale.
-  const sideScale = hipped ? eave / (S.base - S.eaves[0]) : ridge / (S.base - S.apex[1]);
+  // A hipped or flat roof hides no apex in the side picture, so there its eaves give the scale.
+  const sideScale = hipped || m.flat ? eave / (S.base - S.eaves[0]) : ridge / (S.base - S.apex[1]);
   const deep = ((S.wall[1] - S.wall[0]) * sideScale) / 2;
   const flat = !!m.flat;
 
@@ -44,7 +64,7 @@ function faces(m, views, atlas) {
   if (flat) {
     for (const x of [-half, half]) add("side", SHADE.side, [[x, 0, -deep, [S.wall[0], S.base]], [x, eave, -deep, [S.wall[0], S.eaves[0]]], [x, eave, deep, [S.wall[1], S.eaves[1]]], [x, 0, deep, [S.wall[1], S.base]]]);
     const p = m.roofPatch || [F.wall[0], F.eave, F.wall[0] + 40, F.eave + 40];
-    add("front", SHADE.under, [[-half, eave, -deep, [p[0], p[1]]], [half, eave, -deep, [p[2], p[1]]], [half, eave, deep, [p[2], p[3]]], [-half, eave, deep, [p[0], p[3]]]]);
+    roof("front", SHADE.under, [[-half, eave, -deep, [p[0], p[1]]], [half, eave, -deep, [p[2], p[1]]], [half, eave, deep, [p[2], p[3]]], [-half, eave, deep, [p[0], p[3]]]], p, F.tiled);
   } else if (hipped) {
     // Four slopes: from the outline of the roof at the eaves up to its outline at the top, which may be a ridge. The ends are walls up to
     // the eaves, and a flat floor closes what a parapet leaves open.
@@ -54,10 +74,13 @@ function faces(m, views, atlas) {
     for (const [view, v, way] of [["front", F, 1], ["back", B, -1]]) {
       const patch = v.roofPatch;
       const [u0, u1, u2, u3, top1, low1] = patch ? [patch[0], patch[2], patch[0], patch[2], patch[1], patch[3]] : [...v.ridgeRoof, ...v.roof, v.ridge, v.eave];
-      add(view, SHADE[view], [[-topX * way, ridge, topZ * way, [u0, top1]], [topX * way, ridge, topZ * way, [u1, top1]], [lowX * way, eave, lowZ * way, [u3, low1]], [-lowX * way, eave, lowZ * way, [u2, low1]]]);
+      roof(view, SHADE[view], [[-topX * way, ridge, topZ * way, [u0, top1]], [topX * way, ridge, topZ * way, [u1, top1]], [lowX * way, eave, lowZ * way, [u3, low1]], [-lowX * way, eave, lowZ * way, [u2, low1]]], patch, v.tiled);
     }
     for (const way of [-1, 1]) {
-      add("side", SHADE.side, [[way * topX, ridge, -topZ, [S.ridgeRoof[0], S.ridge]], [way * topX, ridge, topZ, [S.ridgeRoof[1], S.ridge]], [way * lowX, eave, lowZ, [S.roof[1], S.eaves[1]]], [way * lowX, eave, -lowZ, [S.roof[0], S.eaves[0]]]]);
+      const ends = [[way * topX, ridge, -topZ, [S.ridgeRoof[0], S.ridge]], [way * topX, ridge, topZ, [S.ridgeRoof[1], S.ridge]], [way * lowX, eave, lowZ, [S.roof[1], S.eaves[1]]], [way * lowX, eave, -lowZ, [S.roof[0], S.eaves[0]]]];
+      // tiled ends take the front's own tiles
+      if (F.tiled && F.roofPatch) roof("front", SHADE.side, ends, F.roofPatch, true);
+      else add("side", SHADE.side, ends);
     }
     const p = F.roofPatch || [F.ridgeRoof[0], F.ridge, F.ridgeRoof[1], F.eave];
     add("front", SHADE.under, [[-half, eave - 2, -deep, [p[0], p[1]]], [half, eave - 2, -deep, [p[2], p[1]]], [half, eave - 2, deep, [p[2], p[3]]], [-half, eave - 2, deep, [p[0], p[3]]]]);
@@ -69,7 +92,7 @@ function faces(m, views, atlas) {
       const [z, y] = [way * (deep + ROOF_OUT), eave - 6];
       // With cross gables painted on the roof, its own patch of plain tiles is used instead.
       const [u0, u1, u2, u3, top1, low1] = patch ? [patch[0], patch[2], patch[0], patch[2], patch[1], patch[3]] : [...(v.ridgeRoof || v.roof), ...v.roof, v.ridge, v.eave];
-      add(view, SHADE[view], [[-top * way, ridge, 0, [u0, top1]], [top * way, ridge, 0, [u1, top1]], [low * way, y, z, [u3, low1]], [-low * way, y, z, [u2, low1]]]);
+      roof(view, SHADE[view], [[-top * way, ridge, 0, [u0, top1]], [top * way, ridge, 0, [u1, top1]], [low * way, y, z, [u3, low1]], [-low * way, y, z, [u2, low1]]], patch, v.tiled);
     };
     slope("front", F, 1, F.roofPatch);
     slope("back", B, -1, B.roofPatch);
@@ -90,7 +113,8 @@ function faces(m, views, atlas) {
       for (const g of v.gables || []) {
         const X = (px) => (px - centre) * scale * way;
         const z = way * (deep + ROOF_OUT + 2);
-        const high = Math.min(ridge, Y(g.apex[1]));
+        // A tall one rises above the main ridge, as it is painted; any other stops there.
+        const high = g.tall ? Y(g.apex[1]) : Math.min(ridge, Y(g.apex[1]));
         const back = way * deep * Math.max(0, (ridge - high) / (ridge - eave));
         const left = [X(g.left[0]), Y(g.left[1]), z, g.left];
         const right = [X(g.right[0]), Y(g.right[1]), z, g.right];
@@ -98,23 +122,50 @@ function faces(m, views, atlas) {
         add(view, SHADE[view], [left, tip, right]);
         const p = v.roofPatch || [v.roof[0], v.ridge, v.roof[0] + 200, v.eave];
         for (const foot of [left, right]) {
-          add(view, SHADE.under, [[foot[0], foot[1], z, [p[0], p[3]]], [tip[0], high, z, [p[0], p[1]]], [tip[0], high, back, [p[2], p[1]]]]);
+          const above = high > ridge ? [[tip[0], ridge, back, [p[2], p[3]]]] : [];
+          add(view, SHADE.under, [[foot[0], foot[1], z, [p[0], p[3]]], [tip[0], high, z, [p[0], p[1]]], [tip[0], high, back, [p[2], p[1]]], ...above]);
         }
       }
     };
     cross("front", F, 1);
     cross("back", B, -1);
   }
-  // Chimneys, on the ridge, from the front picture.
+  // Wings, lean-tos and verandahs: each a low box with a hipped roof of its own, painted on the front picture (and its ends on the side's).
+  for (const b of m.blocks || []) {
+    const [x0, x1] = b.x;
+    const base = b.base || F.base;
+    const [low, high] = [base - b.eave, base - b.top];
+    const [z0, z1] = (b.z || [-1, 1]).map((k) => k * deep);
+    const inset = b.inset ?? b.eave - b.top;
+    const [i, j] = [Math.min(inset, (x1 - x0) / 2), Math.min(inset, (z1 - z0) / 2)];
+    const [l, r] = [x0 - cx, x1 - cx];
+    for (const [z, tone] of [[z1, SHADE.front], [z0, SHADE.back]]) {
+      add("front", tone, [[l, low, z, [x0, b.eave]], [r, low, z, [x1, b.eave]], [r, 0, z, [x1, base]], [l, 0, z, [x0, base]]]);
+    }
+    const [view, end] = b.side ? ["side", b.side] : ["front", { x: b.x, eave: b.eave, base }];
+    for (const x of [l, r]) add(view, SHADE.side, [[x, low, z0, [end.x[0], end.eave]], [x, low, z1, [end.x[1], end.eave]], [x, 0, z1, [end.x[1], end.base]], [x, 0, z0, [end.x[0], end.base]]]);
+    // Its roof: four slopes and the flat they end on, all of the painted band between its eaves and its top.
+    const tiles = [[x0 + i, b.top], [x1 - i, b.top], [x1, b.eave], [x0, b.eave]];
+    const slope = (tone, corners) => add("front", tone, corners.map((c, k) => [...c, tiles[k]]));
+    slope(SHADE.front, [[l + i, high, z1 - j], [r - i, high, z1 - j], [r, low, z1], [l, low, z1]]);
+    slope(SHADE.back, [[r - i, high, z0 + j], [l + i, high, z0 + j], [l, low, z0], [r, low, z0]]);
+    slope(SHADE.side, [[l + i, high, z0 + j], [l + i, high, z1 - j], [l, low, z1], [l, low, z0]]);
+    slope(SHADE.side, [[r - i, high, z1 - j], [r - i, high, z0 + j], [r, low, z0], [r, low, z1]]);
+    // the flat takes the middle of the band, clear of the gutter along its eaves
+    const [up, low1] = [b.top + (b.eave - b.top) * 0.2, b.top + (b.eave - b.top) * 0.6];
+    add("front", SHADE.side, [[l + i, high, z0 + j, [x0 + i, up]], [r - i, high, z0 + j, [x1 - i, up]], [r - i, high, z1 - j, [x1 - i, low1]], [l + i, high, z1 - j, [x0 + i, low1]]]);
+  }
+  // Chimneys, on the ridge unless `z` puts one nearer the front or the back, from the front picture.
   for (const c of m.chimneys || []) {
     const [x0, x1] = c.x;
     const x = (x0 + x1) / 2 - cx;
     const w = (x1 - x0) / 2;
     const d = w * 0.7;
+    const at = (c.z || 0) * (deep - d);
     const foot = c.foot ? F.base - c.foot : flat || hipped ? eave : ridge - 60;
     const high = F.base - Math.max(c.top, views.front.box[1]);
     const v = [F.base - high, F.base - foot];
-    const side = (a, b, tone) => add("front", tone, [[a[0], high, a[1], [x0, v[0]]], [b[0], high, b[1], [x1, v[0]]], [b[0], foot, b[1], [x1, v[1]]], [a[0], foot, a[1], [x0, v[1]]]]);
+    const side = (a, b, tone) => add("front", tone, [[a[0], high, a[1] + at, [x0, v[0]]], [b[0], high, b[1] + at, [x1, v[0]]], [b[0], foot, b[1] + at, [x1, v[1]]], [a[0], foot, a[1] + at, [x0, v[1]]]]);
     side([x - w, d], [x + w, d], 1);
     side([x + w, -d], [x - w, -d], 0.88);
     side([x - w, -d], [x - w, d], 0.8);
