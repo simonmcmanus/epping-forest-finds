@@ -8,6 +8,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const webpSize = require("./lib/webp-size.js");
 
 const ROOT = path.join(__dirname, "..");
@@ -99,6 +100,19 @@ async function engine(file) {
 // Where every tree, house, building and line goes is worked out here (places-map/src/layout.js), not on the phone.
 const layout = async () => (await engine("layout.js")).layout();
 
+// The base set, saved for everyone whose 3D view is on: what the forest and a raised town start on, with every town's file. It goes
+// by the pictures that the built engine names, at their usual size, and only one width of the painted ground: `phone` or `wide`.
+function baseList(files) {
+  const context = vm.createContext({ console });
+  vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
+  const named = [...context.api.PICTURES];
+  const listed = (names) => names.map((name) => `data/places-map/${name}`).filter((file) => file in files);
+  const usual = named.filter((name) => !name.startsWith("ground/") && (!name.startsWith("close/") || name === "close/fronts.webp"));
+  const base = { all: listed([...slugs().map((slug) => `towns/${slug}.bin`), "buildings.json", ...usual]) };
+  for (const name of named.filter((name) => name.startsWith("ground/"))) base[path.basename(name, ".webp")] = listed([name]);
+  return base;
+}
+
 // The paintings of the pubs and churches that stand on no town's land (`t`) are only icons in the app, and waking/ is the
 // homepage's alone: the app's engine never asks for either. Both widths' ground and still pictures are saved: a phone turned
 // on its side draws as a wide screen does.
@@ -113,6 +127,7 @@ function offlineList() {
     if (name === "offline.json" || name.startsWith("waking/") || (/^(close\/)?local\//.test(name) && unstood.has(path.basename(name)))) continue;
     add(list.files, file);
   }
+  list.base = baseList(list.files);
   // What the flat map needs as well, for a way along the paths and for a walk, without signal. The app has most of it already,
   // and these change with the data, so they have no sizes here.
   list.route = ["data/towns.json", "data/forest-outline.json", "data/local-paths.geojson", "data/local-roads.geojson", "data/walks.json", "data/walks-trails.json", "data/walk-checkpoints.json"];

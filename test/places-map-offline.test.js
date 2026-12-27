@@ -41,16 +41,17 @@ test("the iPhone app ships every file on the list, so that it has nothing to sav
 // The page: a list of the engine, two pictures and one file of route data, the caches by name, and a worker that answers
 // each file as `answer` says and keeps what it says it has.
 const ORIGIN = "https://app.test/";
-const LIST = { engine: { "js/places-map-3d.js": 4e6 }, files: { "data/places-map/a.webp": 3e6, "data/places-map/p.webp": 3e6 }, route: ["data/walks.json"] };
+// Of these the base set is the engine and a.webp, and on a wide screen p.webp as well.
+const LIST = { engine: { "js/places-map-3d.js": 4e6 }, files: { "data/places-map/a.webp": 3e6, "data/places-map/p.webp": 3e6 }, base: { all: ["data/places-map/a.webp"], phone: [], wide: ["data/places-map/p.webp"] }, route: ["data/walks.json"] };
 const APP = "forest-finds-app-v7";
 const DATA = "forest-finds-data-v3";
 
-function page({ native = false, nav = true, failed = false, connection = { effectiveType: "4g" }, good = false, estimate = { quota: 1e9, usage: 0 }, answer = () => ({ ok: true }), controller = true, fast = false, list = {} } = {}) {
+function page({ native = false, nav = true, failed = false, connection = { effectiveType: "4g" }, good = false, estimate = { quota: 1e9, usage: 0 }, answer = () => ({ ok: true }), controller = true, fast = false, list = {}, view3d = true, width = "phone" } = {}) {
   const stores = { [APP]: new Map(), [DATA]: new Map() };
   const asked = [];
   const told = [];
   const worker = {
-    postMessage: ({ url }, [port]) => {
+    postMessage: ({ url, base }, [port]) => {
       asked.push(url.replace(ORIGIN, ""));
       port.other.heard = (data) => told.push(data);
       const said = answer(asked.at(-1), context);
@@ -58,7 +59,7 @@ function page({ native = false, nav = true, failed = false, connection = { effec
       if (said.ok) {
         const store = stores[url.includes("/js/") ? APP : DATA];
         store.set(url, { headers: new Headers() });
-        if (url.includes("/js/")) store.set(`${ORIGIN}__places-saved`, { headers: new Headers() });
+        if (url.includes("/js/") && !base) store.set(`${ORIGIN}__places-saved`, { headers: new Headers() });
       }
       port.reply(said);
     },
@@ -70,13 +71,15 @@ function page({ native = false, nav = true, failed = false, connection = { effec
     APP_CACHE_VERSION: "v7",
     DATA_CACHE_VERSION: "v3",
     Native: { isNative: native },
-    nav3dEnabled: () => nav && !failed,
+    nav3dEnabled: () => nav && !failed && view3d,
     nav3dAllowed: () => true,
     nav3dPreferenceOn: () => nav,
-    map3dPreferenceOn: () => true,
+    map3dPreferenceOn: () => view3d,
     placesMapSupported: () => true,
+    placesMapShows: () => view3d && !failed,
+    placesMapLandWidth: () => width,
     state: { dataLoaded: true },
-    placesMap3d: { loading: false },
+    placesMap3d: { loading: false, asked: new Map(), coming: null, script: null },
     placesMapBusy: () => false,
     placesMapSignalGood: () => good,
     placesMapEngine: () => "js/places-map-3d.js?v=v7",
@@ -104,6 +107,7 @@ function page({ native = false, nav = true, failed = false, connection = { effec
   const run = (code) => vm.runInContext(code, context);
   const takesCharge = () => { context.navigator.serviceWorker.controller = worker; listeners.controllerchange?.(); };
   const size = () => stores[APP].size + stores[DATA].size;
+  context.turnNav = (on) => { nav = on; };
   return { context, asked, told, stores, size, takesCharge, run, save: () => run("offline3dRun()"), press: () => { run("offline3d.asked = true"); return run("offline3dRun()"); }, look: () => run("offline3dLook()"), view: () => JSON.parse(run("JSON.stringify(offline3dView())")) };
 }
 
@@ -159,8 +163,8 @@ test("an engine that was only fetched as the map opened is saved as such", async
   assert.deepEqual(app.asked, ["js/places-map-3d.js?v=v7"]);
 });
 
-test("nothing is saved by itself with navigation off, after the 3D map failed, while saving data, on 3G, or where the signal is not known to be good", async () => {
-  for (const options of [{ nav: false }, { failed: true }, { connection: { saveData: true, effectiveType: "4g" } }, { connection: { effectiveType: "3g" } }, { connection: { effectiveType: "2g" } }, { connection: null }, { controller: false }]) {
+test("nothing is saved by itself with 3D view off, after the 3D map failed, while saving data, on 3G, or where the signal is not known to be good", async () => {
+  for (const options of [{ view3d: false }, { nav: false, view3d: false }, { failed: true }, { connection: { saveData: true, effectiveType: "4g" } }, { connection: { effectiveType: "3g" } }, { connection: { effectiveType: "2g" } }, { connection: null }, { controller: false }]) {
     const app = page(options);
     await app.save();
     assert.deepEqual(app.asked, [], JSON.stringify(options));
@@ -255,4 +259,123 @@ test("the iPhone app has the files in it: ready, with nothing fetched", async ()
   await app.save();
   assert.deepEqual(app.view(), { status: "ready", text: "Ready offline" });
   assert.deepEqual(app.asked, []);
+});
+
+const BASE = ["data/places-map/a.webp", "js/places-map-3d.js?v=v7"];
+const later = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("with 3D view on and 3D navigation off, the base set alone is saved, and Settings says nothing of it", async () => {
+  for (const [width, set] of [["phone", BASE], ["wide", [...BASE, "data/places-map/p.webp"].sort()]]) {
+    const app = page({ nav: false, width });
+    await app.save();
+    assert.deepEqual(app.asked.sort(), set, width);
+    assert.equal(app.view(), null);
+    assert.equal(app.stores[APP].has(`${ORIGIN}__places-saved`), false, "the mark is the whole map's");
+    app.asked.length = 0;
+    await app.save();
+    assert.deepEqual(app.asked, [], "what is kept is not asked for again");
+  }
+});
+
+test("the base set is not saved with 3D view off, while saving data, on 3G, unseen, with no worker, after the 3D map failed or in the iPhone app", async () => {
+  for (const options of [{ view3d: false }, { connection: { saveData: true, effectiveType: "4g" } }, { connection: { effectiveType: "3g" } }, { connection: null }, { controller: false }, { failed: true }, { native: true }]) {
+    const app = page({ nav: false, ...options });
+    await app.save();
+    assert.deepEqual(app.asked, [], JSON.stringify(options));
+  }
+  const unseen = page({ nav: false });
+  unseen.context.document.visibilityState = "hidden";
+  await unseen.save();
+  assert.deepEqual(unseen.asked, []);
+});
+
+test("3D navigation switched on goes on from the base set to the whole map", async () => {
+  const app = page({ nav: false });
+  await app.save();
+  app.asked.length = 0;
+  app.context.turnNav(true);
+  await app.look();
+  assert.equal(app.view().status, "missing");
+  await app.save();
+  assert.deepEqual(app.asked.sort(), ["data/places-map/p.webp", "data/walks.json", "js/places-map-3d.js?v=v7"], "the engine is asked for again, for its mark");
+  assert.equal(app.view().text, "Ready offline");
+});
+
+test("the base set stands aside while the map is moved", async () => {
+  const app = page({ nav: false, fast: true });
+  let busy = true;
+  app.context.placesMapBusy = () => busy;
+  const saving = app.save();
+  await later();
+  assert.deepEqual(app.asked, []);
+  busy = false;
+  await saving;
+  assert.equal(app.asked.length, 2);
+});
+
+test("what the page is fetching ahead is waited for, not fetched beside it", async () => {
+  const app = page({ nav: false });
+  let engine; let picture;
+  const { placesMap3d } = app.context;
+  placesMap3d.coming = new Promise((resolve) => { engine = resolve; });
+  placesMap3d.asked.set("./data/places-map/a.webp", new Promise((resolve) => { picture = resolve; }));
+  const saving = app.save();
+  await later();
+  assert.deepEqual(app.asked, []);
+  app.stores[APP].set(`${ORIGIN}js/places-map-3d.js?v=v7`, { headers: new Headers() });
+  app.stores[DATA].set(`${ORIGIN}data/places-map/a.webp`, { headers: new Headers() });
+  engine();
+  picture();
+  await saving;
+  assert.deepEqual(app.asked, []);
+});
+
+test("a file on its way for the base set is not asked for twice when navigation is switched on", async () => {
+  const answers = [];
+  const app = page({ nav: false, answer: () => null });
+  app.context.navigator.serviceWorker.controller = { postMessage: ({ url }, [port]) => { app.asked.push(url.replace(ORIGIN, "")); answers.push(port); } };
+  const base = app.save();
+  await later();
+  app.context.turnNav(true);
+  const whole = app.save();
+  await later();
+  assert.equal(app.asked.filter((file) => file.endsWith("a.webp")).length, 1);
+  for (let i = 0; i < 8; i += 1) { answers.splice(0).forEach((port) => port.reply({ ok: false })); await later(10); }
+  await Promise.all([base, whole]);
+  // The base set has looked for the whole map to go on with: not here.
+  app.run("clearTimeout(offline3d.timer)");
+});
+
+test("3D view turned off stops what is on its way", async () => {
+  const app = page({ nav: false, answer: () => null });
+  const saving = app.save();
+  await later();
+  app.run("offline3dStop()");
+  await saving;
+  assert.deepEqual(app.told, ["abort", "abort"]);
+});
+
+test("the base set stops after three failures in a row, and fills no phone that has no room", async () => {
+  LIST.base = { all: Object.keys(LIST.files).concat(["x", "y", "z", "w", "v", "u"].map((n) => `data/places-map/${n}.webp`)), phone: [], wide: [] };
+  try {
+    const app = page({ nav: false, answer: () => ({ ok: false }) });
+    await app.save();
+    assert.ok(app.asked.length <= 5, `${app.asked.length} asked for`);
+  } finally {
+    LIST.base = { all: ["data/places-map/a.webp"], phone: [], wide: ["data/places-map/p.webp"] };
+  }
+  const little = page({ nav: false, estimate: { quota: 65e6, usage: 0 } });
+  await little.save();
+  assert.deepEqual(little.asked, []);
+});
+
+test("the base set on the list: the engine's usual pictures, every town and one ground for each width", () => {
+  const { base, files } = committed();
+  const all = base.all.map((file) => file.replace("data/places-map/", ""));
+  const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => `towns/${t.slug}.bin`);
+  assert.deepEqual([...towns, "buildings.json", "trees.webp", "cows.webp", "bushes.webp", "london.webp", "edge/cliff.webp", "close/fronts.webp", "church-loughton.webp", "pub-kings-oak.webp", "lopping-hall.webp"].filter((file) => !all.includes(file)), []);
+  assert.deepEqual(all.filter((file) => /^(local|shaped|still|ground)\/|^close\/(?!fronts)/.test(file)), []);
+  assert.deepEqual([base.phone, base.wide], [["data/places-map/ground/phone.webp"], ["data/places-map/ground/wide.webp"]]);
+  const bytes = [...base.all, ...base.phone].reduce((sum, file) => sum + files[file], 0) + Object.values(committed().engine)[0];
+  assert.ok(bytes < 6.5e6, `${bytes} bytes for a phone`);
 });

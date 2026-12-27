@@ -1445,7 +1445,7 @@ self.addEventListener("message", (event) => {
   // One file of the 3D map, or of the data it goes by, to be kept for when there is no signal (js/places-map-offline.js).
   if (event.data?.type === "SAVE_FILE") {
     const [port] = event.ports || [];
-    event.waitUntil(saveFile(event.data.url, port).then((answer) => port && port.postMessage(answer)));
+    event.waitUntil(saveFile(event.data.url, port, event.data.base === true).then((answer) => port && port.postMessage(answer)));
     return;
   }
 
@@ -1695,7 +1695,7 @@ function savable(url) {
 
 // Fetches one file with little urgency and puts it where the fetch handler looks for it. { ok } once it is there, and
 // { full } where the phone has no room for it. The page says on `port` when it has given up, and the fetch stops.
-async function saveFile(address, port) {
+async function saveFile(address, port, base) {
   const stop = new AbortController();
   if (port) port.onmessage = () => stop.abort();
   try {
@@ -1707,7 +1707,8 @@ async function saveFile(address, port) {
     const picture = url.pathname.endsWith(".webp");
     if (!usablePlacesFile(response) || (picture && !/^image\//i.test(response.headers.get("content-type") || ""))) return { ok: false };
     await cache.put(url.href, response);
-    if (code) await cache.put(SAVED_MARK, new Response("1"));
+    // The mark is the full set's: the base set, which nobody asked for, carries nothing through an update while saving data.
+    if (code && !base) await cache.put(SAVED_MARK, new Response("1"));
     return { ok: true };
   } catch (error) {
     return { ok: false, full: Boolean(error && error.name === "QuotaExceededError") };
