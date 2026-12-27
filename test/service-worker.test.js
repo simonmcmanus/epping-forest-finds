@@ -2066,6 +2066,29 @@ test.describe("an update on a nearly full phone", () => {
     assert.equal(await body(await cache.match(files[199])), `saved ${files[199]}`);
   });
 
+  test("a 3D map file moved over late is not taken for current where what was here could not be written down", async () => {
+    const LIST = "./data/places-map/offline.json";
+    const sw = loadServiceWorker({ update: true, network: () => new Response("ok") });
+    const before = await sw.cacheStorage.open("forest-finds-data-0");
+    for (const file of [PICTURE, LIST, ...FLAT]) await before.put(file, new Response(`saved ${file}`));
+    const open = sw.cacheStorage.open;
+    let full = true;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      return { ...real, put: async (key, response) => {
+        if (full && /places-map\/(trees\.webp|offline\.json)$|__places-seen$/.test(String(key.url || key))) throw new DOMException("full", "QuotaExceededError");
+        await real.put(key, response);
+      } };
+    };
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    full = false;
+    await sw.dispatchLifecycle("activate");
+    const cache = await open(sw.constant("DATA_CACHE_NAME"));
+    for (const file of [PICTURE, LIST]) assert.equal((await cache.match(file)).headers.get("X-Forest-Finds-Old"), "1", file);
+    for (const file of FLAT) assert.equal((await cache.match(file)).headers.get("X-Forest-Finds-Old"), null, file);
+  });
+
   test("with no room for a file of the 3D map the release installs, and the flat map is there when it takes over", async () => {
     const { sw, cache } = await released("places-map", [PICTURE, ...FLAT]);
     await sw.dispatchLifecycle("install");

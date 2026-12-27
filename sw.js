@@ -949,7 +949,9 @@ async function carryData() {
       if (isDataSyncStateRequest(request) || held.has(request.url)) continue;
       try {
         const file = await old.match(request);
-        const stale = seen && seen.has(new URL(request.url, self.location.href).href);
+        // A 3D map file is old where it was here at install, or where that was never written down. The flat map's never is.
+        const url = new URL(request.url, self.location.href);
+        const stale = isPlacesFile(url) && (!seen || seen.has(url.href));
         await cache.put(request, stale ? markedOld(file, await file.arrayBuffer()) : file);
         held.add(request.url);
         await old.delete(request);
