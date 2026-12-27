@@ -54,6 +54,8 @@ const REST = 33;
 const SETTLED = 1500;
 /* ms between frames while only the live buses move: the rest of the map is asleep */
 const DRIVEN = 500;
+/* and for this long after it fell asleep, in ms: then nothing is drawn until the reader is back */
+const DRIVING = 600000;
 /* the longest step a train takes at once, in s */
 const STEP = 0.12;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
@@ -2108,7 +2110,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const big = tale.train(stature.train(ppu, far, framed));
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
+    bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
     buses.place(out, stands, big, slim, ppu, stationed(), sees, rails.bus);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
@@ -2211,6 +2213,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const outDamp = damp(S.outStiff, S.outBounce);
   /* how lively the liveliest thing on the land still is */
   let stir = 0;
+  /* and the bushes, which are not counted in that, or street painting would wait for them: they are drawn as the rest is (REST) */
+  let rustling = 0;
+  /* a town's bridges are still to be made again for this size (rails.js): one a frame */
+  let bridging = false;
   function lifting(dt) {
     const f = calm() ? 1 : 1 - Math.pow(0.012, dt);
     const much = up ? 1 : roomy();
@@ -2530,9 +2536,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* over the app's map they are placed by its camera */
       if (dive.on) m.mesh.frustumCulled = false;
       if (m.bushes) {
-        const { at } = m.bushes.geometry.attributes;
-        for (let i = 0; i < at.count; i++) at.setXYZ(i, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1]);
-        at.needsUpdate = true;
         /* about its foot, so in the same ball */
         m.bushes.geometry.boundingSphere = m.mesh.geometry.boundingSphere;
         m.bushes.frustumCulled = m.mesh.frustumCulled;
@@ -2547,10 +2550,22 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;
-      if (m.bushes) stir = Math.max(stir, rustle(m, dt, calm()));
+      /* their bouncing is drawn, but nothing that waits for the map to come to rest waits for them */
+      if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm()));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
       const shaped = !!m.solid && pose(m, !dive.on && art.ready(shapeSheet(m)));
+      /* about its painting, where they have not been put yet (its shape puts them about itself) */
+      if (m.bushes && !shaped) {
+        const y = -m.H * m.size * 0.012 * (1 - e);
+        const put = `${m.q},${y}`;
+        if (m.bushes.userData.put !== put) {
+          const { at } = m.bushes.geometry.attributes;
+          for (let i = 0; i < at.count; i++) at.setXYZ(i, m.q[0], y, m.q[1]);
+          at.needsUpdate = true;
+          m.bushes.userData.put = put;
+        }
+      }
       /* the houses and trees of its plot make way while it stands there */
       if (m.local) {
         /* at one end of its way, and over the rails if it is going: where it is drawn is its spot */
@@ -2723,7 +2738,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const living = halted ? 0 : dt * smooth(0, 1, life);
     wind += living;
     beat += living * 1000;
-    stir = 0;
+    stir = rustling = 0;
     if (after && !dive.on) onward();
     if (growth) grow(real);
     lead(real);
@@ -2791,7 +2806,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const t of W.towns) if (t.close) t.close.value = t.fine ? near.share.value : 0;
     thinning();
     gliding = eyeNow() !== eye;
-    const still = !gliding && stir < 0.02;
+    const still = !gliding && stir < 0.02 && rustling < 0.02;
     eye = eyeNow();
     rested = still ? rested + real * 1000 : 0;
     lighting(dt);
@@ -2870,6 +2885,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (covered()) return null;
     if (tilting) return 0;
     const settling =
+      bridging ||
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || [near, fore].some((o) => o.at && o.come.value < 1)));
@@ -2877,8 +2893,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (calm() || (!life && asleep())) {
       if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway() || night.value !== (host.dark() ? 1 : 0)) return REST;
       if (told || !life) attendWay();
-      /* the real buses go on while the rest sleeps, drawn now and then */
-      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && kit?.buses.running.length ? DRIVEN : null;
+      /* the real buses go on while the rest sleeps, drawn now and then: while one in view moves, and not for ever */
+      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && performance.now() - lastSeen < AWAKE + DRIVING && kit?.buses.moved ? DRIVEN : null;
     }
     /* stopped, no longer than what was on its way takes to get there */
     if (host.stopped?.() && !settling && rested > SETTLED) return null;
@@ -3725,6 +3741,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     live(list) {
       real = list;
       kit?.fleet.steer(targetsFor(W, real));
+    },
+    /* the owner's sizes and places (buildings.js), where they were not here as the map was made */
+    adjust(by) {
+      adjust(W, by);
+      for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
+      changed();
     },
     /* the real buses, as `busTargets` takes them (buses.js); none, and neither they nor their lines are drawn */
     buses(list) {

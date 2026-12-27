@@ -750,6 +750,19 @@ test.describe("The 3D Places map, real engine", () => {
     expect(own.size / usual.size, "twice as large").toBeGreaterThan(1.7);
   });
 
+  test("a slow data/places-map/buildings.json does not hold the map up, and its buildings are moved and resized when it comes", async ({ page }) => {
+    let send;
+    const held = new Promise((done) => { send = done; });
+    await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: { buildings: [{ id: "lopping-hall", scale: 2, eastMetres: 333.6 }] } }); });
+    await openReal(page, "/places/loughton/");
+    const east = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").true[0]);
+    const before = await east();
+    // Longer than the three seconds it used to be given up after.
+    await page.waitForTimeout(3500);
+    send();
+    await expect.poll(async () => (await east()) - before).toBeCloseTo(3, 2);
+  });
+
   test("the live town still lies under its still picture when the owner has moved and enlarged its buildings", async ({ page }) => {
     await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: ["lopping-hall", "church-loughton", "station-loughton"].map((id) => ({ id, scale: 3, eastMetres: 1500, northMetres: 1500 })) } }));
     await openReal(page, "/places/loughton/");
@@ -5277,9 +5290,7 @@ test.describe("The 3D Places map, a town pointed at in the list", () => {
     await page.mouse.down();
     await page.mouse.up();
     let least = Infinity;
-    // Up at once, but at rest only once its streets are made and the far woods have drawn down into them: that is 4 s of this
-    // clock now that the bushes bounce for themselves.
-    for (let i = 0; i < 120 && !raised("loughton")(await look(page)); i += 1) {
+    for (let i = 0; i < 60 && !raised("loughton")(await look(page)); i += 1) {
       await page.clock.fastForward(50);
       least = Math.min(least, (await heights(page)).loughton || 0);
     }
@@ -9492,5 +9503,31 @@ test.describe("Spread pins and the groups of a raised town", () => {
     await page.clock.runFor(1500);
     expect((await where()).slice(0, 2)).toEqual(before.slice(0, 2));
     expect(before.slice(0, 2)).toEqual(["/places/woodford/nearby/?show=trees", "trees"]);
+  });
+});
+
+test.describe("The 3D Places map, asleep with buses on it", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("live buses do not wake a map that sleeps, and after ten minutes asleep they are drawn no more, until the reader is back", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const frames = async (n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(100); };
+    const trains = () => page.evaluate(() => JSON.stringify(placesMap3d.map.state.carriages));
+    // Fresh word from TfL each time, the buses due sooner, so that they have somewhere to go. Do they, and do the made-up trains?
+    const moves = async (seconds) => {
+      const at = () => page.evaluate(() => JSON.stringify(placesMap3d.map.state.buses));
+      await page.evaluate((due) => placesMap3d.map.buses(["150042005002", "150042005006", "150042005010", "150042006003"].map((stop, i) => ({ id: `LX${i}`, line: "20", stop, seconds: due, way: 0 }))), seconds);
+      await frames(20);
+      const [was, train] = [await at(), await trains()];
+      await frames(30);
+      return { buses: (await at()) !== was, trains: (await trains()) !== train };
+    };
+    await moves(400);
+    await page.clock.fastForward(130000);
+    expect(await moves(250), "just asleep").toEqual({ buses: true, trains: false });
+    await page.clock.fastForward(600000);
+    expect((await moves(100)).buses, "long asleep").toBe(false);
+    await page.keyboard.press("Shift");
+    expect((await moves(0)).buses, "the reader is back").toBe(true);
   });
 });

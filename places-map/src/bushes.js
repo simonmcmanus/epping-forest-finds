@@ -65,7 +65,9 @@ export function bushesOf({ id, k }) {
    those further out later), more or less strongly (0.6 to 1.1) and on a spring a little softer or stiffer, all from its place.
    `step(lead, dt)`: how large the building is now, and the seconds since the last time. It answers with each bush's width and
    height against what the building alone would make them, both exactly 1 once all is at rest, and `moving`, how far off that
-   the furthest of them is. A bush is never much smaller than its share, or the foot of the building would look bare */
+   the furthest of them is, and `changed`, whether any size is other than the last time. It answers with the same arrays each
+   time, and once at rest does nothing until the building is another size. A bush is never much smaller than its share, or the
+   foot of the building would look bare */
 export function stirring(list) {
   const own = list.map(({ x, h }) => {
     const n = Math.sin(x * 91.7 + h * 437.3) * 43758.5453;
@@ -73,6 +75,9 @@ export function stirring(list) {
       b = a * 57.31 - Math.floor(a * 57.31);
     return { wait: 0.04 + 0.12 * clamp((Math.abs(x) - 0.2) / 0.35, 0, 1), much: 0.6 + 0.5 * a, stiff: S.markStiff * (0.7 + 0.45 * b), p: null, v: 0 };
   });
+  const out = { sizes: list.map(() => [1, 1]), moving: 0, changed: false };
+  /* all at rest, and at this size of the building */
+  let rest = null;
   /* what the building has been, the newest last */
   let past = [],
     t = 0;
@@ -85,12 +90,22 @@ export function stirring(list) {
   };
   return {
     step(lead, dt) {
+      out.changed = false;
+      if (rest !== null && Math.abs(lead - rest) <= 0.001 * rest) return out;
       t += dt;
       if (!past.length) past = [[t, lead]];
       else past.push([t, lead]);
       while (past.length > 2 && past[1][0] < t - 0.2) past.shift();
-      let moving = 0;
-      const sizes = own.map((o) => {
+      let moving = 0,
+        still = true;
+      const set = (i, wide, tall) => {
+        const size = out.sizes[i];
+        if (size[0] === wide && size[1] === tall) return;
+        size[0] = wide;
+        size[1] = tall;
+        out.changed = true;
+      };
+      own.forEach((o, i) => {
         if (o.p === null) o.p = lead;
         const goal = then(t - o.wait);
         const damp = 2 * Math.sqrt(o.stiff) * (1 - S.markBounce / 100);
@@ -103,15 +118,19 @@ export function stirring(list) {
         if (off < 0.004 * Math.max(lead, 0.05)) {
           o.p = lead;
           o.v = 0;
-          return [1, 1];
+          return set(i, 1, 1);
         }
+        still = false;
         const late = lead > 0.01 ? o.much * (o.p / lead - 1) : 0;
         /* a large hop brings it up to its limit softly, so that they still differ */
         const e = (late < 0 ? 0.14 : 0.28) * Math.tanh((late * 0.6) / (late < 0 ? 0.14 : 0.28));
         moving = Math.max(moving, off);
-        return [clamp(1 - e * 0.5, 0.95, 1.1), 1 + e];
+        set(i, clamp(1 - e * 0.5, 0.95, 1.1), 1 + e);
       });
-      return { sizes, moving };
+      rest = still ? lead : null;
+      if (still) past = [[t, lead]];
+      out.moving = moving;
+      return out;
     },
   };
 }

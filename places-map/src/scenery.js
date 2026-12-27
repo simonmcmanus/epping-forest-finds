@@ -369,13 +369,18 @@ export function rustle(m, dt, still) {
   const lead = u.pop.value * (1 + u.give.value + kick);
   const { stir, sizes } = m.bushes.userData;
   const now = still ? null : stir.step(lead, dt);
-  const { at, more } = m.bushes.geometry.attributes;
-  sizes.forEach((h, i) => {
-    const [wide, tall] = now ? now.sizes[i] : [1, 1];
-    at.setW(i, h * tall);
-    more.setX(i, h * wide);
-  });
-  at.needsUpdate = more.needsUpdate = true;
+  /* with no movement wanted they are put to their own sizes once */
+  if (now ? now.changed || m.bushes.userData.flat : !m.bushes.userData.flat) {
+    const { at, more } = m.bushes.geometry.attributes;
+    sizes.forEach((h, i) => {
+      at.setW(i, h * (now ? now.sizes[i][1] : 1));
+      more.setX(i, h * (now ? now.sizes[i][0] : 1));
+    });
+    at.needsUpdate = more.needsUpdate = true;
+    /* its shape places them by their height (shaped.js) */
+    if (m.solid) m.solid.put = null;
+  }
+  m.bushes.userData.flat = !now;
   return now ? now.moving * m.H : 0;
 }
 

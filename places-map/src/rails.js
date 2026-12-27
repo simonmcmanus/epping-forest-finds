@@ -475,8 +475,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       M.track.opacity = bridgeWalls.opacity = v;
     },
     /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
-    /* A bridge's shape is made again only where it is in view (`sees(town)`). While the view moves, only when the sizes have
-       changed by what is seen, and one town a frame; once it rests, exactly */
+    /* A bridge's shape is made again only where it is in view (`sees(town)`), one town a frame: while the view moves, only when
+       the sizes have changed by what is seen; once it rests, exactly. True while another is still to be made */
     narrow(v, afar, big = v, ppu = 1, sees = () => true) {
       slim.value = v;
       mapped.value = afar;
@@ -487,22 +487,25 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       const much = resized(now, last, 0) ? SEEN : 0;
       now.forEach((x, i) => (last[i] = x));
       dress();
-      if (flat) return;
+      if (flat) return false;
       if (resized(now, under, much)) {
         now.forEach((x, i) => (under[i] = x));
         trainsUnder(v, big, afar);
       }
+      let made = false;
       for (let k = 0; k < decks.length; k++) {
         const i = (next + k) % decks.length,
           d = decks[i];
         if (!groups[d.town.i].visible || !resized(now, d.built, much) || !sees(d.town)) continue;
+        if (made) {
+          next = i;
+          return true;
+        }
         d.place(v, big, ppu, afar);
         now.forEach((x, j) => (d.built[j] = x));
-        if (much) {
-          next = i + 1;
-          break;
-        }
+        made = true;
       }
+      return false;
     },
     show(on) {
       drawn = on;
