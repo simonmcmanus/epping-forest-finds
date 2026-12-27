@@ -833,11 +833,15 @@ test("no house or tree of a town stands on a road's bridge, and those beside it 
 
 test("a town's bridges cost it less than one house in a hundred, and Walthamstow fewer than 60", async () => {
   const bridges = await overRail();
-  const { without } = await require("../scripts/build-places-map.js").engine("plan.js");
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ without }, { buildWorld }, { banksOn }] = [await engine("plan.js"), await engine("world.js"), await engine("cutting.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
   for (const slug of slugs) {
     const plan = await read(served(slug));
-    /* every bridge near the town, its own and a neighbour's */
-    const left = without(plan, bridges.decksOn([[-1e4, -1e4], [1e4, -1e4], [1e4, 1e4], [-1e4, 1e4]]));
+    const town = W.towns.find((t) => t.slug === slug);
+    /* every bridge near the town, its own and a neighbour's, and the banks of its cuttings */
+    const left = without(plan, [...bridges.decksOn([[-1e4, -1e4], [1e4, -1e4], [1e4, 1e4], [-1e4, 1e4]]), ...(town ? banksOn(town) : [])]);
     const lost = plan.homes.n - left.homes.n;
     assert.ok(lost < plan.homes.n / 100 && (slug !== "walthamstow" || lost < 60), `${slug} loses ${lost} of ${plan.homes.n} houses`);
   }

@@ -407,6 +407,15 @@
     });
   }
 
+  /** The pins of a group that no zoom can part (css/map-ui.css .pin-spread). */
+  function spreadPins() {
+    demo("spread-pins", {
+      html: `<div style="position:relative;height:120px"><div class="pin-spread" role="group" aria-label="2 places at this spot" style="left:50%;top:50%"><span class="pin-spread-line" style="width:52px;transform:rotate(180deg)"></span><button type="button" class="pin-spread-pin" aria-label="First tree" style="--pin-x:-52px;--pin-y:0px"><img class="pin-spread-icon" src="/data/icons/tree.png" alt=""></button><span class="pin-spread-line" style="width:52px"></span><button type="button" class="pin-spread-pin" aria-label="Second tree" style="--pin-x:52px;--pin-y:0px"><img class="pin-spread-icon" src="/data/icons/tree.png" alt=""></button></div></div>`,
+      classes: [".pin-spread", ".pin-spread-pin", ".pin-spread-line"], source: "js/renderer.js pinSpreadSync(), css/map-ui.css",
+      note: "Each pin is a button named for its place. The line is --border-accent.",
+    });
+  }
+
   /** The pill over the still picture while the 3D Places map is on its way (css/map-ui.css .map-wait-pill). */
   function mapWait() {
     demo("map-wait", {
@@ -1218,6 +1227,7 @@
     radiusGestureLabel();
     christmasRobinDemo();
     aheadHint();
+    spreadPins();
     mapWait();
     walkTiles(walks);
     walkRow(walks);

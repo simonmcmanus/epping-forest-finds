@@ -178,7 +178,7 @@ const PAINTED = `float down=1.-vMapUv.y;
   vec2 flow=vec2(vMapUv.x,vMapUv.y*${((1 - EDGE.grass) * EDGE.row) / 512});
   vec4 c=textureGrad(map,st,dFdx(flow),dFdy(flow));
   diffuseColor=vec4(diffuse*pow(min(c.rgb/max(c.a,.004),vec3(1.)),vec3(2.2)),opacity*c.a);}`;
-export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, lip, turn }) {
+export function lands({ carve, groups, blank, sharp, near, fore, cliff, grain, dusk, lip, turn }) {
   /* What stands over the rim throws no shadow: it would be a hard dark line on the turf. And the lid under the land throws one from a little
      higher than it is: it lies on the country, too near it to shade it, and the shadow would be only the walls', an outline of the land */
   const casts = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
@@ -246,15 +246,15 @@ export function lands({ groups, blank, sharp, near, fore, cliff, grain, dusk, li
       s.uniforms.fore = fore.map;
       s.uniforms.foreBox = fore.box;
       s.uniforms.foreShare = fore.share;
-      Object.assign(s.uniforms, { lip, apart: t.apart });
+      Object.assign(s.uniforms, { lip, apart: t.apart, carve });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}\nvarying float vUnder;`)
+        .replace('#include <common>', `#include <common>\n${DRAWN_IN(groups.length)}\nattribute vec2 hole;uniform float carve;\nvarying float vUnder;`)
         /* the lid under the land, which is there for its shadow: seen through the ragged foot of the cut earth it would be turf */
         .replace('#include <project_vertex>', `#include <project_vertex>\nvUnder=step(position.y,${(0.01 - DEPTH).toFixed(2)});`)
         /* the turf is flat up to a border that is shut */
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=mix(objectNormal,vec3(0.,1.,0.),shut());')
-        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv+=rim*vec2(${(1 / GW).toFixed(8)},${(-1 / GH).toFixed(8)})*drawn();`)
-        .replace('#include <begin_vertex>', DRAW_IN);
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv+=rim*vec2(${(1 / GW).toFixed(8)},${(-1 / GH).toFixed(8)})*drawn();\nvMapUv-=hole*(1.-carve)*vec2(${(1 / GW).toFixed(8)},${(-1 / GH).toFixed(8)});`)
+        .replace('#include <begin_vertex>', `${DRAW_IN}\ntransformed.xz-=hole*(1.-carve);`);
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',

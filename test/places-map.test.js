@@ -201,6 +201,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     findClusterHit: () => context.under.cluster || null,
     pinDrawnOverCluster: () => null,
     findHit: () => context.under.hit || { type: "none" },
+    pinSpreadShown: () => Boolean(context.under.spread),
+    pinSpreadFold: () => calls.push(["fold"]),
+    pinsNeverPart: ({ items }) => items.every((item) => item.longitude === items[0].longitude && item.latitude === items[0].latitude),
     handleMapClick: ({ clientX, clientY }) => calls.push(["click", clientX, clientY]),
     openTownChip: (href, chip) => { calls.push(["chip", href, chip]); context.goTo(href); context.state.overviewFilters = [chip]; },
     placePagePath: (item) => (item.findSlug ? `/find/${item.findSlug}/` : null),
@@ -677,6 +680,14 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
   app.calls.length = 0;
   tap()();
   assert.deepEqual(app.calls.map(([name]) => name), ["nearer", "click"]);
+  app.context.under = { cluster: { items: [{ longitude: 1, latitude: 2 }, { longitude: 1, latitude: 2 }] } };
+  app.calls.length = 0;
+  tap()();
+  assert.deepEqual(app.calls.map(([name]) => name), ["click"], "coming nearer would not part two at one spot");
+  app.context.under = { spread: true };
+  app.calls.length = 0;
+  tap()();
+  assert.deepEqual(app.calls, [["fold"]], "a tap beside spread pins folds them together again");
 });
 
 test("a place opened from a raised town keeps it, with its own pin alone, and Back is the town again", async () => {
@@ -1835,4 +1846,45 @@ test("no town has more painted pubs and churches than it can have plots cleared 
     const own = locals.filter((place) => place.town === town).length;
     assert.ok(own <= PLOTS, `${town.slug} has ${own}, and ${PLOTS} plots`);
   }
+});
+
+// Where a road or a footbridge crosses over the railway, the line goes down into a cutting and the road rises only a little (cutting.js, bridges.js).
+test("a road over the railway is a gentle one over a line that has gone down under it, in every town and from every distance", async () => {
+  const [{ buildWorld }, bridges, { lifted }] = [await engine("world.js"), await engine("bridges.js"), await engine("rails.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const steepest = Math.tan((6 * Math.PI) / 180);
+  const over = bridges.CROSSINGS.filter((c) => c.how === "over");
+  let cut = 0;
+  // as wide as the line is and as large as a train, from close to, in a town's view and with the whole forest in view
+  for (const [slim, big] of [[0.07, 0.07], [0.2, 0.2], [0.45, 0.45], [0.3, 0.62]])
+    for (const c of over) {
+      const { h, low, span, ends, high } = bridges.hump(c, slim, big);
+      for (let a = -ends[0] - 0.2; a < ends[1] + 0.2; a += 0.02)
+        assert.ok(Math.abs(h(a + 0.01) - h(a - 0.01)) / 0.02 <= steepest, `${c.name || c.town}: the road is steeper than 6 degrees at ${slim}`);
+      const track = Math.max(...W.routes.map((r) => (r.dips || []).filter((m) => m.c === c).map((m) => Math.max(...[-0.2, 0, 0.2].map((o) => lifted(r, m.at + o, slim))))).flat(), c.deep ? -1e9 : 0);
+      for (let a = -0.85 * span; a <= 0.85 * span; a += span / 10)
+        assert.ok(low(a) >= track + 0.12 + 1.66 * big - 1e-6, `${c.name || c.town}: a train hits the bridge at ${slim}`);
+      if (c.deep > 1.15 && slim === 0.45) {
+        cut++;
+        assert.ok(high < 0.42 * (0.12 + 1.78 * big), `${c.name || c.town}: the road still rises ${high.toFixed(2)}`);
+      }
+    }
+  assert.ok(cut >= 3, `only ${cut} roads have their line in a full cutting`);
+  // the two the owner's pictures showed: Palmerston Road at Buckhurst Hill and Abridge Road at Theydon Bois
+  for (const name of ["Palmerston Road", "Abridge Road"]) assert.ok(over.some((c) => c.name === name && c.deep > 1.15), `${name}: the line is not down under it`);
+  // level from end to end of every station, down in the cutting or on the ground, so that no platform slopes
+  for (const r of W.routes)
+    for (const s of r.stops) for (let x = -2.6; x <= 2.6; x += 0.2) assert.ok(Math.abs((r.cut?.(s + x) || 0) - (r.cut?.(s) || 0)) < 0.02, "the line slopes at a station");
+  // the ground is open just as deep as the line lies, so ballast, rails and trains are on its floor
+  for (const t of W.towns)
+    for (const pts of t.cuts)
+      for (const [x, y, , , deep] of pts) {
+        const off = Math.min(...W.routes.filter((r) => r.cut).map((r) => {
+          let best = 1e9;
+          for (let d = 0; d <= r.len; d += 0.8) { const p = W.where(r, d); if (Math.hypot(p[0] - x, p[1] - y) < 0.05) best = Math.min(best, Math.abs(r.cut(d) - deep)); }
+          return best;
+        }));
+        assert.ok(off < 0.02, `${t.slug}: the floor of a cutting is not where the line is`);
+      }
 });
