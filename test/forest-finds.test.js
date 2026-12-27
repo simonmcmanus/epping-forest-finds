@@ -14186,6 +14186,18 @@ test("a walk along a path that is mapped a few metres into a pond is drawn along
   assert.equal(app.routeRoundWater(toIt, [pond], options), toIt, "a walk that ends at the pond itself is left alone");
 });
 
+test("the way round a large lake is found without trying every chord of it", () => {
+  // A round lake of 200 points and a walk that the north of it is in the way of. Every try of a piece of the way goes over the shore,
+  // so the reads of its first point count them.
+  const points = Array.from({ length: 200 }, (_, i) => [Math.cos((i * Math.PI) / 100) * 100, Math.sin((i * Math.PI) / 100) * 100]).flat();
+  let passes = 0;
+  const [first] = points;
+  Object.defineProperty(points, 0, { get: () => { passes += 1; return first; } });
+  const line = app.routeRoundWater([{ x: -90, y: 60.3 }, { x: 90, y: 60.3 }], [[points]], { clear: 3, longest: 8 });
+  assert.ok(line.length > 2 && line.every((p) => Math.hypot(p.x, p.y) > 101), "round the shore, on land all the way");
+  assert.ok(passes < 25000, `the shore was gone over ${passes} times`);
+});
+
 // A footway of 300m that is mapped 4m into the south side of a pond for 40m of it, with the walker at one end and a tree at the other.
 function withPathInPond(check) {
   resetData(app);

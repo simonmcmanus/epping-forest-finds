@@ -712,4 +712,19 @@ test.describe("snapshot: arrived on a pond's bank", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("pond-bank-arrived.png");
   });
+
+  test("snapshot: a pond's page, the route ending at its bank", async ({ page, context }) => {
+    await freezeForSnapshot(page);
+    await setup(page, "/nearby");
+    await page.waitForFunction(() => state.waterFeatures.some((w) => w.name === "Hollow Pond"));
+    await walkToSpot(page, context, southOfBank(40));
+    await page.evaluate(() => { location.hash = `#water=${waterHashKey(state.waterFeatures.find((w) => w.name === "Hollow Pond"))}`; });
+    await expect(page.locator("#inspectorTitle")).toHaveText("Hollow Pond");
+    await expect(page.locator(PILL)).not.toHaveText(HERE);
+    await expectNoPulse(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect.poll(() => routePixels(page), { message: "a way to the bank is drawn from 40 m" }).toBeGreaterThan(20);
+    await expect(page).toHaveScreenshot("pond-bank-route.png");
+  });
 });
