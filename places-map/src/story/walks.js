@@ -273,6 +273,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   let reads = false;
   /* and waits at so many of its trees, whose box the page opens */
   let most = Infinity;
+  /* and how quick it is, and in what time all of it is to be told (`paced`) */
+  let haste = {};
   /* that, or the way to the cows */
   let want = -1;
   /* seconds since that one was asked for */
@@ -339,7 +341,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     it.off = OFF + (trail ? 0 : before(id));
     it.reads = reads && !trail;
     it.most = most;
-    it.pace = paced(it.route, it.reads, it.most);
+    it.pace = paced(it.route, it.reads, it.most, haste);
     it.marks = it.route.pins.map(({ at, n, reads: secs }, i) => ({ at, t: it.off + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0, secs }));
     it.beers = it.route.pins.flatMap(({ at, n, pub }, i) => (pub ? [{ i, at, order: 62, what: `beer ${n}`, draw: pint }] : []));
     it.coins = it.route.trees.map(({ at, i }, n) => ({ at, t: it.off + it.pace.trees[n], order: 63, what: `coin ${i + 1}`, draw: () => purse(coin, colour, it.dusk) }));
@@ -599,7 +601,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     take(all) {
       list = Object.assign([...all], extra);
       ways.clear();
-      all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && onLand(W, xy(...w.at))), colour: COLOURS[i % COLOURS.length] }));
+      all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && onLand(W, xy(...w.at))), ...(w.dashes ? { colour: ROUTE[0], dusky: ROUTE[1] } : { colour: COLOURS[i % COLOURS.length] }) }));
       rule();
       document.fonts?.load(FONT).catch(() => {});
     },
@@ -620,14 +622,17 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       V.set(x, HIGH, y).project(cam);
       return [((V.x + 1) / 2) * w + right, ((1 - V.y) / 2) * h + down];
     },
-    /* how many seconds it is from then until all of that walk is told, or null with none of it on the land. `how`: { reads, trees: at how many of its trees the line waits } */
+    /* how many seconds it is from then until all of that walk is told, or null with none of it on the land. `how`: { reads, trees: at how many of its trees the line waits, quick,
+       within: the most that this is to be } */
     pick(id, how = {}) {
       /* the one that the camera leaves is seen as it was until then */
       if (id !== picked) for (const known of [...leads.keys()]) if (known !== picked) leads.delete(known);
       if (id !== picked) leads.delete(id);
       [picked, reads, most] = [id, !!how.reads, how.trees ?? Infinity];
       const there = route(id);
-      return there && WAIT + OFF + before(id) + paced(there, reads, most).ends + TOLD;
+      const rest = WAIT + OFF + (there ? before(id) : 0) + TOLD;
+      haste = { quick: how.quick, within: (how.within ?? Infinity) - rest };
+      return there && rest + paced(there, reads, most, haste).ends;
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
        (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, { id, head }, and how far along that its line is. That one

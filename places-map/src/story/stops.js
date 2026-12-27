@@ -14,7 +14,8 @@
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
    { walk: i }  that walk on the land, with its pins, fitted, but no nearer than shows what is round it
-   each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
+   each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits, or [line, station, next, how far from the first to the second] for one
+   that goes on meanwhile. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
 import { S } from '../settings.js';
@@ -364,7 +365,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const eye = (x, z, more) => ({ x, z, dist: o.dist, yaw: o.yaw ?? YAW, pitch: o.pitch, free: 1, stand: o.train ? 1 : 0, ...more });
     if (o.train) {
       const { r, all } = line(o.train[0]);
-      ride?.({ r, d: all.find((s) => s.n === o.train[1]).d });
+      const [, here, next = here, far = 0] = o.train;
+      const [from, to] = [here, next].map((n) => all.find((s) => s.n === n).d);
+      ride?.({ r, d: lerp(from, to, far), ...(far > 0 && far < 1 ? { way: Math.sign(to - from) } : {}) });
     }
     if (o.ride) {
       const { ride: [from, into], ...rail } = o;
@@ -480,7 +483,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     Object.assign(to, way);
     /* From the station that is right beside the tagged tree the camera goes straight over to that: it comes in as it goes there, so that the tree comes to its place on the
        screen without a way round */
-    if (b[0].tagged && a[0].box && u.dist > v.dist) {
+    if (b[0].tagged && (a[0].box || 'walk' in a[0]) && u.dist > v.dist) {
       const s = (way.dist - v.dist) / (u.dist - v.dist);
       Object.assign(to, { x: lerp(v.x, u.x, s), z: lerp(v.z, u.z, s) });
     }
