@@ -176,6 +176,8 @@ function validateWalks(doc, options = {}) {
 
     if (!Array.isArray(walk.stops) || (trails ? walk.stops.length !== 1 : walk.stops.length < 2)) fail(where, trails ? "a trail has one stop, its start" : "a walk needs at least 2 stops");
     walk.stops.forEach((stop, stopIndex) => validateStop(stop, `${where}.stops[${stopIndex}]`, file, bounds));
+    // A loop's route leads back to the first stop, which is not listed again.
+    if (walk.loop !== undefined && (walk.loop !== true || trails)) fail(where, "loop is true or left out, and never on a trail");
     const trees = walk.stops.map((stop) => stop.tree).filter((tree) => tree !== undefined);
     if (new Set(trees).size !== trees.length) fail(where, "a tree is a stop only once");
     if (trails && trees.length) fail(where, "trails have no tree stops");
@@ -278,7 +280,7 @@ function publicWalk(walk) {
 
 // --- Stable file format --------------------------------------------------------------------------
 
-const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "towns", "routePreference", "routeNote", "start", "stops", "coins", "km", "route", "routeGaps"];
+const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "towns", "loop", "routePreference", "routeNote", "start", "stops", "coins", "km", "route", "routeGaps"];
 const STOP_KEY_ORDER = ["name", "dataName", "kind", "lat", "lon", "locationNote", "address", "fact", "accuracy", "confidence", "ref", "folkloreId", "tree", "sourceLinks"];
 const ROUTE_PAIRS_PER_LINE = 4;
 

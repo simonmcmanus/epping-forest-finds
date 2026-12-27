@@ -865,7 +865,8 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     : `<p class="walk-detail-summary">${walkSummaryMarkup(summary, escape)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>${recordingHtml}${lockRowHtml}` +
-    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
+    // The coin sentence is added here, not stored in the note: public walk pages print the note and never mention coins.
+    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}${walk.stops.some((stop) => stop.tree) ? " Verify a tree to earn its walk coin." : ""}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${journey && journey.items.length ? "" : checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${walk.routeKind ? credit : ""}${otherWalksHtml || ""}${walk.routeKind ? "" : credit}</article>`;
 }
@@ -1242,9 +1243,8 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
     headExtra: `${walkTreeStopCoinMarkup(walk, stopIndex, earnedIds, coinIconHtml)}${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}`,
     body: `${recordingHtml}<div class="walk-nav-row">${action}` +
       `</div>` +
-      // A tree stop: the way to the tree's own page, then the same check card its page has (where verifying pays the coin).
-      `${treeLinkHtml}${verifyHtml}` +
-      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
+      // A tree stop, after its fact: the same check card the tree's page has (where verifying pays the coin), then the way to that page.
+      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${verifyHtml}${treeLinkHtml}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
   }, escape);
 }
 

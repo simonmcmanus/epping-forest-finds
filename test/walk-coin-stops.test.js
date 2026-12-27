@@ -179,7 +179,7 @@ test("coin stops: a curated walk's page is one numbered list of stops and trees,
 });
 
 // --- The veteran tree walk: its stops are the trees -------------------------------------------------------------------------
-const TREE_WALK = curated.find((w) => w.id === "pollard-trees-trail");
+const TREE_WALK = curated.find((w) => w.id === "veteran-tree-walk");
 const esc = (s) => String(s);
 const chips = (html) => (html.match(/walk-checkpoint-reward/g) || []).length;
 

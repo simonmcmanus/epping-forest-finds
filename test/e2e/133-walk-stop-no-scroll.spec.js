@@ -20,7 +20,7 @@ const STATES = [
   { name: "last-stop", walk: "save-the-forest", stop: 2, stand: true },
   { name: "long-fact", walk: "haunted-forest", stop: 1, stand: true },
   { name: "long-fact-reached", walk: "boudica-and-the-hillforts", stop: 1, stand: true, checkIn: true },
-  { name: "tree-stop", walk: "pollard-trees-trail", stop: 5, stand: true },
+  { name: "tree-stop", walk: "veteran-tree-walk", stop: 5, stand: true },
   { name: "long-name", walk: "wanstead-flats-at-war", stop: 1, stand: true },
   { name: "tree-checkpoint", walk: "save-the-forest", checkpoint: true },
 ];

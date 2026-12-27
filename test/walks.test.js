@@ -286,9 +286,26 @@ test("every comparison in a tree stop's fact holds in the register", () => {
   assert.equal(checked, 7);
 });
 
+test("the veteran tree walk comes back to its start without listing it twice", () => {
+  const walk = walkById(DOC, "veteran-tree-walk");
+  const [first] = walk.stops;
+  assert.equal(walk.stops.filter((stop) => metres(stop, first) < 75).length, 1, "no second stop on the start, which a phone would tick on leaving it");
+  const end = walk.route.at(-1);
+  assert.ok(metres(first, { lon: end[0], lat: end[1] }) <= STOP_TOLERANCE_METRES, "the route leads back to the car park");
+});
+
+test("a looping walk is routed back to its first stop", () => {
+  const network = buildNetwork(NETWORK_ROADS, NETWORK_PATHS);
+  const stops = [stopAt("A", 0.05, 51.65), stopAt("B", 0.052, 51.652)];
+  const there = routeWalk({ stops }, network);
+  const round = routeWalk({ loop: true, stops }, network);
+  assert.deepEqual(round.route.at(-1), [0.05, 51.65]);
+  assert.ok(Math.abs(round.km - there.km * 2) <= 0.01, `${round.km} km is there and back`);
+});
+
 test("validation rejects the same tree as two stops", () => {
-  assert.throws(() => validateWalks(mutated("pollard-trees-trail", (w) => { w.stops[2].tree = w.stops[1].tree; }), OPTIONS), /only once/);
-  assert.throws(() => validateWalks(mutated("pollard-trees-trail", (w) => { w.stops[1].tree = "4694"; }), OPTIONS), /record number/);
+  assert.throws(() => validateWalks(mutated("veteran-tree-walk", (w) => { w.stops[2].tree = w.stops[1].tree; }), OPTIONS), /only once/);
+  assert.throws(() => validateWalks(mutated("veteran-tree-walk", (w) => { w.stops[1].tree = "4694"; }), OPTIONS), /record number/);
 });
 
 test("a stop with an approximate location in the data says so, and traditions say it in the set words", () => {
@@ -363,7 +380,8 @@ test("every route starts at the first stop, ends at the last and passes every st
   for (const walk of DOC.walks.filter((entry) => entry.route)) {
     const route = walk.route.map(([lon, lat]) => ({ lat, lon }));
     assert.ok(metres(route[0], walk.stops[0]) <= STOP_TOLERANCE_METRES, `${walk.id} starts away from its first stop`);
-    assert.ok(metres(route[route.length - 1], walk.stops[walk.stops.length - 1]) <= STOP_TOLERANCE_METRES, `${walk.id} ends away from its last stop`);
+    const finish = walk.loop ? walk.stops[0] : walk.stops[walk.stops.length - 1];
+    assert.ok(metres(route[route.length - 1], finish) <= STOP_TOLERANCE_METRES, `${walk.id} ends away from its finish`);
     for (const stop of walk.stops) {
       assert.ok(route.some((point) => metres(point, stop) <= STOP_TOLERANCE_METRES), `${walk.id} misses ${stop.name}`);
     }
@@ -375,7 +393,8 @@ test("a walk's km is its route's length, and a route is never shorter than the s
     const drawnKm = routePieces(walk.route, walk.routeGaps).reduce((sum, piece) => sum + walkDistanceKm(piece), 0);
     assert.ok(Math.abs(walk.km - drawnKm) <= 0.01, `${walk.id}: km ${walk.km} does not match its drawn route`);
     if (walk.routeGaps) continue; // a gap is a leg left undrawn, so the length is no longer comparable with every leg
-    const straight = walk.stops.slice(1).reduce((sum, stop, i) => sum + metres(walk.stops[i], stop), 0) / 1000;
+    const legs = walk.loop ? [...walk.stops, walk.stops[0]] : walk.stops;
+    const straight = legs.slice(1).reduce((sum, stop, i) => sum + metres(legs[i], stop), 0) / 1000;
     assert.ok(walk.km >= straight - 0.02, `${walk.id}: route shorter than the straight line`);
     assert.ok(walk.km <= straight * 2, `${walk.id}: route more than twice the straight line`);
   }

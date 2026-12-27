@@ -1205,16 +1205,17 @@
       }
     },
     {
-      "id": "pollard-trees-trail",
+      "id": "veteran-tree-walk",
       "title": "Veteran tree walk",
       "town": "high-beach",
       "tag": "trees",
-      "icon": "walk-badge-pollard-trees-trail",
-      "note": "Find each tree by the number tag on its trunk; some stand a short way off the path. The ground round old trees is easily packed down, so stay on paths where you can and keep off the roots.",
+      "icon": "walk-badge-veteran-tree-walk",
+      "note": "Find each tree by the number tag on its trunk; some stand a short way off the path. The ground round old trees is easily packed down, so stay on paths where you can and keep off the roots. The path loops back to the car park.",
       "towns": [
         "high-beach",
         "loughton"
       ],
+      "loop": true,
       "start": {
         "name": "King’s Oak car park",
         "lat": 51.664565,
@@ -1292,14 +1293,6 @@
           "lon": 0.042348,
           "fact": "A beech pollard 5.43 m round: more than two and a half times the girth of the typical tagged beech in the register.",
           "tree": 2564
-        },
-        {
-          "name": "Back at King’s Oak car park",
-          "dataName": "Kings Oak Car Park",
-          "kind": "place",
-          "lat": 51.664565,
-          "lon": 0.040375,
-          "ref": "way/245854965"
         }
       ],
       "coins": {

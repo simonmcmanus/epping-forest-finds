@@ -22,6 +22,14 @@ test("every walks URL is noindex: the list, each walk and a town's walks tab", (
   for (const pattern of ["/walks", "/walks/*", "/places/*/walks/"]) assert.ok(noindexed.includes(pattern), `${pattern} is noindex`);
 });
 
+test("the old pollard trail address redirects to the veteran tree walk, ahead of the app-shell rewrite", () => {
+  const rules = [...toml.matchAll(/\[\[redirects\]\]\s+from = "([^"]+)"\s+to = "([^"]+)"\s+status = (\d+)/g)];
+  for (const from of ["/walks/pollard-trees-trail", "/walks/pollard-trees-trail/"]) {
+    assert.deepEqual(rules.find((match) => match[1] === from)?.slice(2), ["/walks/veteran-tree-walk", "301"], from);
+    assert.ok(froms.indexOf(from) < froms.indexOf("/walks/:id"), "the first matching rule wins");
+  }
+});
+
 test("netlify.toml permanently redirects the old /towns URLs to /places", () => {
   const rules = [...toml.matchAll(/\[\[redirects\]\]\s+from = "([^"]+)"\s+to = "([^"]+)"\s+status = (\d+)/g)];
   const rule = (from) => rules.find((match) => match[1] === from);

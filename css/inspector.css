@@ -2930,6 +2930,12 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .place-detail:has(.community-check) > .report-issue:not(:has(textarea)) { display: none; }
 .community-describe { grid-column: 1 / -1; justify-self: start; min-height: 44px; text-align: left; }
 .walk-checkpoint-verify .community-describe, .walk-stop-verify .community-describe { display: none; }
+/* A walk's check card carries no points figure (chip, sentence or range line): the only coin figure beside a walk's tree
+   is the walk's own "+1". */
+:is(.walk-checkpoint-verify, .walk-stop-verify) :is(.community-high-value-lead, .community-verify-note,
+  .community-range strong:has(.community-points-inline), .community-range-near:has(.community-points-inline)) { display: none; }
+/* With no chip on the folded row there is room to keep the shield off the title. */
+:is(.walk-checkpoint-verify, .walk-stop-verify) .community-check[data-tier="far"] .community-quiet-toggle { column-gap: var(--space-2); }
 
 .nearby-sunset { margin: 16px 0 0; text-align: center; }
 
