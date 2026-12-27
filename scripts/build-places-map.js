@@ -98,19 +98,18 @@ async function engine(file) {
 const layout = async () => (await engine("layout.js")).layout();
 
 // The paintings of the pubs and churches that stand on no town's land (`t`) are only icons in the app, and waking/ is the
-// homepage's alone: the app's engine never asks for either. A phone's width takes its own ground and still pictures.
+// homepage's alone: the app's engine never asks for either. Both widths' ground and still pictures are saved: a phone turned
+// on its side draws as a wide screen does.
 function offlineList() {
   const unstood = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/locals.json"), "utf8")).filter((m) => !m.t).map((m) => `${m.id}.webp`));
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
-  const list = { engine: {}, shared: {}, phone: {}, wide: {} };
+  const list = { engine: {}, files: {} };
   const add = (into, file) => { into[path.relative(ROOT, file).split(path.sep).join("/")] = fs.statSync(file).size; };
   add(list.engine, OUTPUT);
   for (const file of walk(PICTURES).sort()) {
     const name = path.relative(PICTURES, file).split(path.sep).join("/");
     if (name === "offline.json" || name.startsWith("waking/") || (/^(close\/)?local\//.test(name) && unstood.has(path.basename(name)))) continue;
-    const still = /^still\/.*-(phone|wide|tall)-(light|dark)\.webp$/.exec(name);
-    const ground = /^ground\/(phone|wide)\.webp$/.exec(name);
-    add(list[still ? (still[1] === "phone" ? "phone" : "wide") : ground ? ground[1] : "shared"], file);
+    add(list.files, file);
   }
   // What the flat map needs as well, for a way along the paths and for a walk, without signal. The app has most of it already,
   // and these change with the data, so they have no sizes here.

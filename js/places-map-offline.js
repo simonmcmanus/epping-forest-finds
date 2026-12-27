@@ -5,36 +5,57 @@
 const OFFLINE_3D_LIST = "./data/places-map/offline.json";
 const OFFLINE_3D_WAIT_MS = 5000;
 const OFFLINE_3D_AT_ONCE = 3;
-// Kept free beyond what is to be saved, so that saving never fills a phone to the brim: the flat map's own data has to fit too.
-const OFFLINE_3D_SPARE_BYTES = 10e6;
+// Kept free beyond what is to be saved: a data release copies the flat map's data whole, about 50 MB, and that goes first.
+const OFFLINE_3D_SPARE_BYTES = 60e6;
+// This many failures with nothing saved between them end a run: the signal is not up to it.
+const OFFLINE_3D_FAILURES = 3;
+const OFFLINE_3D_WORKER_MS = 10000;
 const OFFLINE_3D_ANSWER_MS = 90000;
-// `phase`: "" until the caches have been looked in, then "missing", "ready", "failed" or "full". `asked`: Save now was pressed,
+// `saving`: files are being asked for. `phase`: "" until the caches have been looked in, then "missing", "ready", "failed" or "full". `asked`: Save now was pressed,
 // which also saves over a connection that is slow or of unknown speed.
-const offline3d = { phase: "", have: 0, total: 0, running: false, asked: false, timer: 0, look: 0 };
+const offline3d = { phase: "", have: 0, total: 0, running: false, saving: false, asked: false, timer: 0, look: 0 };
 let offline3dSaid = null;
 
-function offline3dWanted() { return !Native.isNative && typeof nav3dEnabled === "function" && nav3dEnabled(); }
+// By itself, only where 3D navigation is on and the 3D map works. Asked for with the button, also after the map has failed
+// in this visit: what it lacked may be what is saved now.
+function offline3dWanted() {
+  if (Native.isNative || typeof nav3dEnabled !== "function") return false;
+  return offline3d.asked ? nav3dPreferenceOn() && nav3dAllowed() && map3dPreferenceOn() && placesMapSupported() : nav3dEnabled();
+}
 
-// What is on the list for this width, the route data first: { url, bytes }.
+// What is on the list, the route data first: { url, bytes }, and `code` for the engine, which is kept with the app's code.
 async function offline3dList() {
   const answer = await fetch(OFFLINE_3D_LIST);
   if (!answer.ok) throw new Error("no list of the 3D map's files");
   const list = await answer.json();
-  const stage = placesMapStage();
-  const width = ((stage && stage.clientWidth) || window.innerWidth) < 800 ? "phone" : "wide";
   const absolute = (url) => new URL(url, document.baseURI).href;
   return [
     ...list.route.map((path) => ({ url: absolute(path), bytes: 0 })),
-    ...Object.keys(list.engine).map((path) => ({ url: absolute(placesMapEngine()), bytes: list.engine[path] })),
-    ...Object.entries({ ...list.shared, ...list[width] }).map(([path, bytes]) => ({ url: absolute(path), bytes })),
+    ...Object.keys(list.engine).map((path) => ({ url: absolute(placesMapEngine()), bytes: list.engine[path], code: true })),
+    ...Object.entries(list.files).map(([path, bytes]) => ({ url: absolute(path), bytes })),
   ];
+}
+
+// The worker's cache of this release. The local server marks its names "dev-", and not always the page's version.
+async function offline3dCacheName(kind, version) {
+  const own = new RegExp(`^forest-finds-${kind}-(dev-)?${version.replace(/^dev-/, "")}$`);
+  return (await caches.keys()).find((name) => own.test(name));
+}
+
+// Whether the file is where the service worker would answer this release's page from, and as new as it can tell. The engine
+// is also to have been saved as such (the worker's mark), which is what carries it through an update while saving data.
+async function offline3dHeld({ url, code }) {
+  const cacheName = await offline3dCacheName(code ? "app" : "data", code ? APP_CACHE_VERSION : DATA_CACHE_VERSION);
+  const kept = cacheName && await caches.match(url, { cacheName });
+  if (!kept || kept.headers.get("X-Forest-Finds-Old")) return false;
+  return !code || Boolean(await caches.match(new URL("./__places-saved", document.baseURI).href, { cacheName }));
 }
 
 // Looks in the caches for every file: what is missing, and how much of the whole is here.
 async function offline3dCheck() {
   const files = await offline3dList();
-  const here = await Promise.all(files.map(({ url }) => caches.match(url)));
-  const missing = files.filter((file, i) => !here[i]);
+  const held = await Promise.all(files.map(offline3dHeld));
+  const missing = files.filter((file, i) => !held[i]);
   offline3d.total = files.reduce((sum, { bytes }) => sum + bytes, 0);
   offline3d.have = offline3d.total - missing.reduce((sum, { bytes }) => sum + bytes, 0);
   return missing;
@@ -71,16 +92,27 @@ const offline3dCanGoOn = () => offline3dWanted() && navigator.onLine !== false &
 // A 3D map on its way to the screen has the signal to itself.
 const offline3dOpening = () => placesMap3d.loading || (typeof nav3dButtonState === "function" && nav3dButtonState() === "nav-wait");
 
-// The service worker fetches the file into its cache and says how that went: { ok, full }.
+// The service worker fetches the file into its cache and says how that went: { ok, full }. One that is given up on is
+// no longer fetched.
 function offline3dSave(url) {
   return new Promise((resolve) => {
     const worker = offline3dWorker();
     if (!worker) { resolve({ ok: false }); return; }
     const channel = new MessageChannel();
     const done = (answer) => { clearTimeout(late); channel.port1.close(); resolve(answer); };
-    const late = setTimeout(() => done({ ok: false }), OFFLINE_3D_ANSWER_MS);
+    const late = setTimeout(() => { channel.port1.postMessage("abort"); done({ ok: false }); }, OFFLINE_3D_ANSWER_MS);
     channel.port1.onmessage = (event) => done(event.data || { ok: false });
     worker.postMessage({ type: "SAVE_FILE", url }, [channel.port2]);
+  });
+}
+
+// A worker that is not yet in charge of the page, as on a first visit, is waited for a little.
+function offline3dAwaitWorker() {
+  return new Promise((resolve) => {
+    if (offline3dWorker() || !("serviceWorker" in navigator)) { resolve(Boolean(offline3dWorker())); return; }
+    const done = () => { clearTimeout(late); navigator.serviceWorker.removeEventListener("controllerchange", done); resolve(Boolean(offline3dWorker())); };
+    const late = setTimeout(done, OFFLINE_3D_WORKER_MS);
+    navigator.serviceWorker.addEventListener("controllerchange", done);
   });
 }
 
@@ -93,27 +125,36 @@ async function offline3dNoRoom(bytes) {
 
 // One run: each missing file is asked for once. One that fails waits for the next run.
 async function offline3dRun() {
-  if (offline3d.running || !offline3dCanGoOn() || (!offline3d.asked && !offline3dGoodConnection())) { offline3dShow(); return; }
+  // Without a worker it starts by itself once there is one; asked for, it waits for it, and says if none comes.
+  if (offline3d.running || !offline3dWanted() || navigator.onLine === false || document.visibilityState !== "visible"
+    || (!offline3d.asked && (!offline3dGoodConnection() || !offline3dWorker()))) { offline3dShow(); return; }
   offline3d.running = true;
   offline3d.look += 1;
   let failed = 0;
+  let inRow = 0;
   let full = false;
   try {
+    if (!offline3dWorker()) {
+      offline3d.saving = true;
+      offline3dShow();
+      if (!(await offline3dAwaitWorker())) throw new Error("no service worker to save with");
+    }
     const queue = await offline3dCheck();
     full = queue.length > 0 && await offline3dNoRoom(offline3d.total - offline3d.have);
     if (queue.length && !full) {
       offline3d.phase = "missing";
+      offline3d.saving = true;
       offline3dShow();
       requestPersistentStorage();
       await Promise.all(Array.from({ length: OFFLINE_3D_AT_ONCE }, async () => {
-        while (queue.length && !full && offline3dCanGoOn()) {
+        while (queue.length && !full && inRow < OFFLINE_3D_FAILURES && offline3dCanGoOn()) {
           if (offline3dOpening()) { await new Promise((resolve) => setTimeout(resolve, 500)); continue; }
           const file = queue.shift();
           const answer = await offline3dSave(file.url);
-          if (answer.ok) offline3d.have += file.bytes;
+          if (answer.ok) { offline3d.have += file.bytes; inRow = 0; }
           else if (answer.full) full = true;
           // Lost with the signal, or with the page put away: that is no failure, and it goes on from there.
-          else if (offline3dCanGoOn()) failed += 1;
+          else if (offline3dCanGoOn()) { failed += 1; inRow += 1; }
           offline3dShow();
         }
       }));
@@ -121,9 +162,10 @@ async function offline3dRun() {
     const missing = await offline3dCheck();
     offline3d.phase = !missing.length ? "ready" : full ? "full" : failed ? "failed" : "missing";
   } catch {
-    offline3d.phase = offline3dCanGoOn() ? "failed" : "missing";
+    offline3d.phase = navigator.onLine !== false && document.visibilityState === "visible" ? "failed" : "missing";
   }
   offline3d.running = false;
+  offline3d.saving = false;
   offline3dShow();
 }
 
@@ -145,7 +187,7 @@ function offline3dView() {
   if (offline3d.phase === "full") return { status: "full", text: "Not enough space on this phone to save it.", button: "Try again" };
   const percent = offline3d.total ? Math.min(99, Math.floor((offline3d.have / offline3d.total) * 100)) : 0;
   if (navigator.onLine === false) return offline3d.phase ? { status: "offline", text: `No connection. ${percent}% saved.` } : null;
-  if (offline3d.running && offline3d.total) return { status: "saving", text: `Saving for offline, ${percent}%`, say: "Saving for offline" };
+  if (offline3d.saving) return { status: "saving", text: `Saving for offline, ${percent}%`, say: "Saving for offline" };
   if (offline3d.phase === "failed") return { status: "failed", text: "Couldn't finish saving.", button: "Try again" };
   if (offline3d.phase !== "missing") return null;
   const size = offline3d.total ? ` About ${Math.max(1, Math.round((offline3d.total - offline3d.have) / 1e6))} MB.` : "";

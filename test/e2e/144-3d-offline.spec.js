@@ -33,11 +33,11 @@ async function loaded(page) {
 async function standIn(page, { on = true, answer = "ok", hold = "" } = {}) {
   await prepare(page, { on });
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
-  await page.route("**/data/places-map/offline.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ engine: {}, shared: { "data/places-map/first.webp": 4500000, "data/places-map/second.webp": 5500000 }, phone: {}, wide: {}, route: [] }) }));
+  await page.route("**/data/places-map/offline.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ engine: {}, files: { "data/places-map/first.webp": 4500000, "data/places-map/second.webp": 5500000 }, route: [] }) }));
   await page.addInitScript(([said, held]) => {
     const worker = window.__worker = { asked: [], answer: said, hold: held, waiting: [] };
     const keep = async (url, port) => {
-      if (worker.answer === "ok") await (await caches.open("stand-in-3d")).put(url, new Response("kept"));
+      if (worker.answer === "ok") await (await caches.open(`forest-finds-data-${DATA_CACHE_VERSION}`)).put(url, new Response("kept"));
       port.postMessage(worker.answer === "ok" ? { ok: true } : { ok: false, full: worker.answer === "full" });
     };
     worker.release = () => { worker.hold = ""; for (const [url, port] of worker.waiting.splice(0)) keep(url, port); };
@@ -67,8 +67,10 @@ test("saving starts by itself once the app is at rest, with 3D navigation on", a
 
 test("nothing is saved with 3D navigation off, until it is switched on", async ({ page }) => {
   await standIn(page, { on: false });
+  await page.clock.install();
   await openSettings(page);
-  await page.waitForTimeout(8000);
+  // Well past the wait for the app to be at rest.
+  await page.clock.runFor(20_000);
   expect(await asked(page)).toEqual([]);
   await expect(page.locator("#settingsOffline3d")).toBeHidden();
   await toggle(page).check();
@@ -88,7 +90,7 @@ test("Save now saves at once, the line follows it, and Settings looks again each
   await page.evaluate(() => window.__worker.release());
   await expect(line(page)).toHaveText("Ready offline");
   await expect(page.locator("#settingsOffline3dSay")).toHaveText("Ready offline");
-  await page.evaluate(async () => (await caches.open("stand-in-3d")).delete(new URL("./data/places-map/second.webp", document.baseURI).href));
+  await page.evaluate(async () => (await caches.open(`forest-finds-data-${DATA_CACHE_VERSION}`)).delete(new URL("./data/places-map/second.webp", document.baseURI).href));
   await page.evaluate(() => navigateInApp("/nearby"));
   await page.evaluate(() => navigateInApp("/settings"));
   await expect(line(page)).toHaveText("Not saved yet. About 6 MB.");
@@ -149,23 +151,22 @@ test.describe("with the real worker and files", () => {
   test.use({ serviceWorkers: "allow" });
   const rested = (page) => page.waitForFunction(() => { const { map } = placesMap3d; return Boolean(map?.state) && map.state.fade === 1 && !map.state.moving; }, null, { timeout: 40_000, polling: 100 });
 
-  // A first visit with the switch on, left until the 3D map and the app's own data are all saved.
+  // A first visit with the switch on, on a phone held upright, left until Settings' line would say "Ready offline": nothing
+  // else is asked of the app, so that is enough by itself.
   async function saved(page) {
+    await page.setViewportSize({ width: 390, height: 844 });
     await prepare(page);
     await page.goto("/nearby");
     await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
     await loaded(page);
-    await page.evaluate(() => new Promise((resolve) => {
-      navigator.serviceWorker.addEventListener("message", (event) => { if (event.data?.type === "DATA_SYNC_COMPLETE") resolve(); });
-      navigator.serviceWorker.controller.postMessage({ type: "SYNC_DATA", requestId: "save-3d" });
-    }));
     await page.waitForFunction(() => offline3d.phase === "ready", null, { timeout: 60_000, polling: 250 });
   }
 
   // The app opened afresh with no signal, at `path`, in a town that has never been opened in 3D.
-  async function cold(page, context, path) {
+  async function cold(page, context, path, viewport = { width: 390, height: 844 }) {
     await context.setOffline(true);
     const fresh = await context.newPage();
+    await fresh.setViewportSize(viewport);
     await prepare(fresh);
     const lost = [];
     fresh.on("requestfailed", (request) => { if (/places-map/.test(request.url())) lost.push(request.url()); });
@@ -174,16 +175,17 @@ test.describe("with the real worker and files", () => {
     return { fresh, lost };
   }
 
-  for (const [name, path, act, mode] of [
+  for (const [name, path, act, mode, viewport] of [
     ["the way to a place", "/find/the-plume-of-feathers/", (page) => page.getByRole("button", { name: "Navigate in 3D" }).click(), "place"],
     ["a walk's start", "/walks/save-the-forest", (page) => page.locator("[data-walk-start]").first().click(), "place"],
-    ["High Beach", "/places/high-beach/", async () => {}, "town"],
+    // Saved upright, opened on its side: the wide ground and still pictures are saved too.
+    ["High Beach, with the phone turned on its side,", "/places/high-beach/", async () => {}, "town", { width: 844, height: 390 }],
   ]) {
     test(`${name} is shown in 3D when the app is opened with no signal`, async ({ page, context }) => {
       test.setTimeout(150_000);
       await saved(page);
       await page.close();
-      const { fresh, lost } = await cold(page, context, path);
+      const { fresh, lost } = await cold(page, context, path, viewport);
       await act(fresh);
       await expect(stage(fresh)).toHaveAttribute("data-mode", mode, { timeout: 40_000 });
       await rested(fresh);
@@ -191,4 +193,16 @@ test.describe("with the real worker and files", () => {
       expect(lost).toEqual([]);
     });
   }
+
+  // That it is the saved files which show it: without the town's own, there is no 3D town.
+  test("a town whose file was not saved is not shown in 3D with no signal", async ({ page, context }) => {
+    test.setTimeout(150_000);
+    await saved(page);
+    expect(await page.evaluate(async () => (await caches.open(`forest-finds-data-${DATA_CACHE_VERSION}`)).delete(new URL("./data/places-map/towns/high-beach.bin", document.baseURI).href))).toBe(true);
+    // The browser's own cache is not what is being tested: only the worker's.
+    await page.close();
+    const { fresh, lost } = await cold(page, context, "/places/high-beach/");
+    await expect.poll(() => lost.filter((url) => url.endsWith("towns/high-beach.bin")).length, { timeout: 40_000 }).toBeGreaterThan(0);
+    await expect(stage(fresh)).not.toHaveAttribute("data-mode", "town");
+  });
 });
