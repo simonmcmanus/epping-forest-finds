@@ -1009,6 +1009,34 @@ test("zooming shapes a bridge again only for a town in view, not on a map, and o
   }
 });
 
+// With reduced motion the view jumps from a raised town to the map: a train left sunk there is cut in two at every level crossing.
+test("after a jump from a raised town to the map no train is left sunk at a level crossing", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [both, { buildWorld }, T] = [await engine("export * from './rails.js'; export * from './bridges.js';"), await engine("world.js"), await import("three")];
+  const W = buildWorld();
+  both.cuttings(W);
+  W.carve = { value: 0.45 };
+  const nothing = new Proxy(function () {}, { get: (o, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
+  const was = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => nothing }) };
+  try {
+    const kit = await both.railway({ W, groups: W.towns.map(() => new T.Group()), links: new T.Group(), shift: (p) => p, depth: 1, aniso: 1, rnd: () => 0.5, lane: 0.6, turn: async () => {} });
+    // what the carriages' shader is told (bridges.js)
+    const train = {};
+    both.goUnder([train]);
+    const shader = { uniforms: {}, vertexShader: "", fragmentShader: "" };
+    train.onBeforeCompile(shader);
+    const under = () => shader.uniforms.lines.value.filter((line) => line.z > 0 || line.w > 0).length;
+    kit.show(true);
+    kit.narrow(0.3, 0, 0.3, 40, () => true);
+    assert.ok(under() > 0, "no train goes under any level crossing of a raised town");
+    kit.narrow(0.3, 1, 0.3, 40, () => true);
+    assert.equal(under(), 0);
+  } finally {
+    globalThis.document = was;
+  }
+});
+
 // A cutting is a hole in its town's turf (cutting.js, land.js). One that reaches over the outline or into another tears the ground.
 test("every cutting lies whole inside its town, apart from the others, and closed on a map it leaves the turf as it was", async () => {
   const { engine } = require("../scripts/build-places-map.js");

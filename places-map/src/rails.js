@@ -487,11 +487,12 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       const much = resized(now, last, 0) ? SEEN : 0;
       now.forEach((x, i) => (last[i] = x));
       dress();
-      if (flat) return false;
+      /* also on a map, where none is under anything: or one sunk in a town stays so after a jump to it */
       if (resized(now, under, much)) {
         now.forEach((x, i) => (under[i] = x));
         trainsUnder(v, big, afar);
       }
+      if (flat) return false;
       let made = false;
       for (let k = 0; k < decks.length; k++) {
         const i = (next + k) % decks.length,
