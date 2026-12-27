@@ -486,34 +486,44 @@ test.describe("Zoom gestures keep the pins on screen", () => {
     });
   }
 
-  test("after a wheel glide arrives, the settle does not move the camera or regroup the pins", async ({ page }) => {
+  test("after a wheel glide arrives, the pins stay painted until the settle swaps them once, and the camera does not move", async ({ page }) => {
     await openNearby(page);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
     await page.evaluate(() => {
       window.__cameraMoves = 0;
-      window.__afterArrival = false;
+      window.__frames = [];
+      window.__arrivedAt = null;
+      const view = () => `${state.viewport.scale},${state.viewport.tx},${state.viewport.ty}`;
       const move = window.moveCamera;
-      window.moveCamera = function countedMove(...args) { if (window.__afterArrival) window.__cameraMoves += 1; return move.apply(this, args); };
+      window.moveCamera = function countedMove(...args) { if (window.__arrivedAt) window.__cameraMoves += 1; return move.apply(this, args); };
+      // Every frame's pins as painted, from the arrival itself: the pan settles PAN_SETTLE_MS or more later, and a
+      // sampler started by a test-runner round trip lands before, across or after that, depending on the machine.
+      const sample = () => {
+        window.__frames.push({ held: markerGroupingPaused(), count: mapMarkersToPaint(worldToScreen, false).length, view: view() });
+        window.__sampling = requestAnimationFrame(sample);
+      };
       const end = window.endZoomGesture;
       window.endZoomGesture = function recordedEnd(source) {
         const result = end.call(this, source);
-        if (!zoomGestureLive()) window.__afterArrival = true;
+        if (!zoomGestureLive() && !window.__arrivedAt) {
+          window.__arrivedAt = view();
+          sample();
+        }
         return result;
       };
-      window.__markerCounts = [];
     });
     await page.mouse.wheel(0, -100);
-    await expect.poll(() => page.evaluate(() => window.__afterArrival)).toBe(true);
-    await page.evaluate(() => {
-      const sample = () => { window.__markerCounts.push(buildActiveMapMarkers(worldToScreen, false).length); window.__sampling = requestAnimationFrame(sample); };
-      sample();
-    });
-    await expect.poll(() => page.evaluate(() => !zoomGestureLive() && !state.viewportAnimationTo)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__frames.some((frame) => !frame.held))).toBe(true);
     await waitForUiToSettle(page);
-    const result = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return { moves: window.__cameraMoves, counts: window.__markerCounts }; });
-    expect(new Set(result.counts).size, `pin/cluster count stays put through the settle ${JSON.stringify(result.counts)}`).toBe(1);
+    const result = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return { moves: window.__cameraMoves, frames: window.__frames, arrivedAt: window.__arrivedAt }; });
+    const counts = (held) => [...new Set(result.frames.filter((frame) => frame.held === held).map((frame) => frame.count))];
+    for (const [held, when] of [[true, "until the settle"], [false, "after it"]]) {
+      expect(counts(held), `one pin/cluster count ${when} ${JSON.stringify(result.frames.map((frame) => frame.count))}`).toHaveLength(1);
+      expect(counts(held)[0], `pins are painted ${when}`).toBeGreaterThan(0);
+    }
     expect(result.moves, "the settle refit does not move the camera after the reveal").toBe(0);
+    expect([...new Set(result.frames.map((frame) => frame.view))], "the view stays where the glide arrived").toEqual([result.arrivedAt]);
   });
 
   test("a pinch keeps the pins shown when the user prefers reduced motion", async ({ page }) => {
