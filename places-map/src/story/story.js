@@ -788,7 +788,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (shown !== !!m.shown) m.mesh.material.depthFunc = shown ? T.AlwaysDepth : T.LessEqualDepth;
       m.shown = shown;
       const over = shown && !!(on ? star : seen)?.over;
-      if (over !== !!m.first) Object.assign(m.mesh, { renderOrder: over ? OVER : 0 }).material.transparent = over;
+      if (over !== !!m.first) Object.assign(m.mesh, { renderOrder: over ? OVER : 4 }).material.transparent = over;
       /* (`over` is another matter: on which side of a railway it is, map.js) */
       m.first = over;
       return m.grown ? lerp(goal, Math.max(goal, m.tall / (m.H * m.size)), smooth(0, 1, m.grown)) : goal;

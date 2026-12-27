@@ -1641,6 +1641,136 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect(errors).toEqual([]);
   });
 
+  // What the 3D map's canvas holds is thrown away once it has been shown, unless it is asked for like this.
+  const keepPicture = () => {
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function context(kind, options) { return getContext.call(this, kind, kind === "webgl2" ? { ...options, preserveDrawingBuffer: true } : options); };
+  };
+  // Keeps the last picture of the 3D map, under `name`.
+  const shoot = (page, name) => page.evaluate((as) => {
+    const scene = document.querySelector(".places-map-3d-scene");
+    const copy = Object.assign(document.createElement("canvas"), { width: scene.width, height: scene.height });
+    const context = copy.getContext("2d");
+    context.drawImage(scene, 0, 0);
+    (window.__shots ||= {})[as] = context.getImageData(0, 0, copy.width, copy.height);
+  }, name);
+  // How many colours a picture has well behind the panel, where `panel` was when it was asked: one alone where nothing was painted.
+  const behind = (page, name, panel) => page.evaluate(([as, box]) => {
+    const { data, width, height } = window.__shots[as];
+    const stage = placesMapStage().getBoundingClientRect();
+    const colours = new Set();
+    for (let y = Math.ceil(box.top - stage.top) + 40; y < Math.min(height, box.bottom - stage.top - 40); y += 3) {
+      for (let x = Math.ceil(box.left - stage.left) + 40; x < Math.min(width, box.right - stage.left - 40); x += 3) colours.add(data.slice((y * width + x) * 4, (y * width + x) * 4 + 4).join());
+    }
+    return colours.size;
+  }, [name, panel]);
+  const panelBox = (page) => page.evaluate(() => { const { left, top, right, bottom } = els.inspector.getBoundingClientRect(); return { left, top, right, bottom }; });
+  const frames = async (page, n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(17); };
+  // Zoomed well into Loughton, and at rest.
+  async function inLoughton(page) {
+    await page.addInitScript(keepPicture);
+    await openMoving(page, "/places/loughton/", { drawn: true });
+    await comeIn(page, [196, 220], 4);
+    await film(page, (at) => !at.moving, 200);
+  }
+
+  test("while a phone's map is panned nothing is painted behind the panel, the rest of the picture is as ever, and at rest it is all there", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the panel lies over the foot of a phone's map");
+    await inLoughton(page);
+    // With nothing moving on it by itself, two pictures of one view are the same.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await frames(page, 4);
+    const panel = await panelBox(page);
+    await page.mouse.move(196, 200);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) {
+      await page.mouse.move(196 - i * 8, 200 + i * 3);
+      await frames(page, 1);
+    }
+    await frames(page, 4);
+    await shoot(page, "panned");
+    // The same view, painted all over, as it is while the panel is being pulled.
+    await page.evaluate(() => { state.inspectorDragging = true; });
+    await frames(page, 2);
+    await shoot(page, "whole");
+    await page.evaluate(() => { state.inspectorDragging = false; });
+    await frames(page, 2);
+    expect(await behind(page, "whole", panel)).toBeGreaterThan(20);
+    expect(await behind(page, "panned", panel)).toBe(1);
+    const changed = await page.evaluate((box) => {
+      const [a, b] = [window.__shots.panned, window.__shots.whole];
+      const stage = placesMapStage().getBoundingClientRect();
+      let count = 0;
+      for (let y = 0; y < a.height; y += 1) for (let x = 0; x < a.width; x += 1) {
+        if (x >= box.left - stage.left && x < box.right - stage.left && y >= box.top - stage.top && y < box.bottom - stage.top) continue;
+        const i = (y * a.width + x) * 4;
+        if ([0, 1, 2, 3].some((k) => a.data[i + k] !== b.data[i + k])) count += 1;
+      }
+      return count;
+    }, panel);
+    expect(changed, "pixels in sight that differ").toBe(0);
+    await page.mouse.up();
+    await frames(page, 30);
+    await shoot(page, "rest");
+    expect(await behind(page, "rest", panel)).toBeGreaterThan(20);
+  });
+
+  test("a panel pulled down while the map still glides shows no hole", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "only a phone's panel is pulled");
+    await inLoughton(page);
+    const panel = await panelBox(page);
+    await page.mouse.move(280, 180);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i += 1) {
+      await page.mouse.move(280 - i * 30, 180 + i * 8);
+      await frames(page, 1);
+    }
+    await page.mouse.up();
+    await frames(page, 2);
+    await shoot(page, "gliding");
+    expect(await behind(page, "gliding", panel)).toBe(1);
+    await page.mouse.move(196, panel.top + 12);
+    await page.mouse.down();
+    await page.mouse.move(196, panel.top + 150, { steps: 4 });
+    await frames(page, 1);
+    expect((await look(page)).moving, "still gliding").toBe(true);
+    await shoot(page, "pulled");
+    expect(await behind(page, "pulled", panel)).toBeGreaterThan(20);
+    await page.mouse.up();
+  });
+
+  test("the shadows at the feet of the buildings in view are there again after a pan away and back", async ({ page }) => {
+    await page.addInitScript(keepPicture);
+    await openMoving(page, "/places/loughton/", { drawn: true });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await frames(page, 30);
+    // Those that stand on the town and are on the screen, and how many of their shadows are drawn.
+    const standing = () => page.evaluate(() => {
+      const { width, height } = placesMapStage().getBoundingClientRect();
+      const inSight = placesMap3d.map.spots().filter((spot) => spot.seen && spot.pop > 0 && spot.at[0] > 0 && spot.at[0] < width && spot.at[1] > 0 && spot.at[1] < height);
+      return { buildings: inSight.length, shadows: placesMap3d.map.state.shadows };
+    });
+    const first = await standing();
+    expect(first.buildings).toBeGreaterThan(3);
+    expect(first.shadows).toBeGreaterThanOrEqual(first.buildings);
+    await shoot(page, "first");
+    await comeIn(page, [40, 200], 6);
+    await frames(page, 30);
+    for (let drag = 0; drag < 3; drag += 1) {
+      await page.mouse.move(330, 260);
+      await page.mouse.down();
+      await page.mouse.move(60, 120, { steps: 6 });
+      await frames(page, 2);
+      await page.mouse.up();
+      await frames(page, 10);
+    }
+    expect((await standing()).shadows, "only those that can show").toBeLessThan(first.shadows);
+    await pill(page).click();
+    await film(page, (at) => !at.moving, 200);
+    await frames(page, 30);
+    expect(await standing()).toEqual(first);
+  });
+
   test("two fingers turn the map, and going up or down together tilt it", async ({ page }) => {
     await openMoving(page, "/places/");
     await comeIn(page, [195, 320]);
