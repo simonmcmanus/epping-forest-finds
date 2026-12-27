@@ -28476,14 +28476,10 @@ test("pan-reach bounding-box scans return exactly what a plain haversine scan re
       plain(data.landmarks, latitude, longitude, maxMetres, (place) => place.category === "pub"),
       "place",
     );
-    const byName = new Map();
     // A pond is measured to its bank: every one is measured here, so the scan's quick reject by box must drop none.
     const ponds = data.waterFeatures.map((item) => ({ item, metres: scanApp.placeDistanceMetres(latitude, longitude, item) }))
       .filter(({ metres }) => metres <= maxMetres).sort((a, b) => a.metres - b.metres);
-    for (const { item, metres } of ponds) {
-      if (!byName.has(item.name)) byName.set(item.name, { item, metres });
-    }
-    same(scanApp.nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres), Array.from(byName.values()), "water");
+    same(scanApp.nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres), ponds, "water");
   }
 });
 
@@ -32457,6 +32453,28 @@ test("a pond is as far as its bank, not its pin: listed by a few metres from the
   assert.deepEqual(Array.from(listed(140)), [], "40 m from the bank is outside 30 m");
   const pub = { latitude: lat, longitude: lon };
   assert.equal(app.placeDistanceMetres(lat - 40 * metre, lon, pub), app.distanceMetres(lat - 40 * metre, lon, lat, lon), "a pub is measured to its point");
+});
+
+test("lakes of one name that lie apart are listed one by one, and one lake's outlines are one lake", () => {
+  const app = loadAppForTests();
+  const { features } = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "local-environment.geojson"), "utf8"));
+  const lakes = app.extractWaterFeatures(features);
+  const named = (name) => lakes.filter((water) => water.name === name);
+  assert.deepEqual(Array.from(named("The Lake"), (water) => water.id), ["way/118394260", "relation/69242", "relation/18278990"]);
+  assert.deepEqual(Array.from(named("King George V Reservoir"), (water) => water.id), ["relation/14405524"]);
+  assert.equal(named("River Roding").length, 1, "a river mapped in many pieces stays one");
+  app.state.waterFeatures = lakes;
+  // Each of the two southern lakes is found from its own shore, and listed with its neighbour, not instead of it.
+  for (const lake of named("The Lake").slice(1)) {
+    const [longitude, latitude] = lake.waterRings[0][0];
+    const found = app.nearbyWaterFeaturesWithinDistance(latitude, longitude, 3000).filter(({ water }) => water.name === "The Lake");
+    assert.deepEqual(Array.from(found, ({ water }) => water.id).sort(), ["relation/18278990", "relation/69242"]);
+    assert.equal(found[0].water.id, lake.id);
+    assert.equal(found[0].metres, 0);
+  }
+  // The reservoir's smaller outline counts for distance and arrival too.
+  const part = features.find((f) => f.properties.id === "relation/14405524/1");
+  for (const [lon, lat] of part.geometry.coordinates[0]) assert.equal(app.placeDistanceMetres(lat, lon, named("King George V Reservoir")[0]) < 1, true);
 });
 
 runRegisteredTests().catch((error) => {

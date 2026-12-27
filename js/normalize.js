@@ -456,28 +456,42 @@ function waterInScanBox(box, water) {
   return maxLat >= box.minLat && minLat <= box.maxLat && maxLon >= box.minLon && minLon <= box.maxLon;
 }
 
+// Outlines of one name this near are one lake; further apart they are lakes of their own.
+const WATER_SAME_LAKE_METRES = 100;
+
+// One item a name, so a river mapped in many pieces is one, but lakes of one name that lie apart are items of their own.
+// Outlines of one relation ("relation/1", "relation/1/1") or near each other are one item, which holds them all.
 function extractWaterFeatures(features) {
-  const seen = new Map();
+  const byName = new Map();
+  const relationOf = (id) => (/^relation\/\d+/.exec(id || "") || [id])[0];
+  const boxOf = (rings) => {
+    const points = rings.flat();
+    const lons = points.map((c) => c[0]);
+    const lats = points.map((c) => c[1]);
+    return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  };
   for (const feature of features) {
     const p = feature.properties;
     if (!p || !p.name) continue;
     if (p.featureType !== "hydrology_area" && p.featureType !== "hydrology_line") continue;
-    if (seen.has(p.name)) continue;
     const geom = feature.geometry;
     if (!geom) continue;
-    let lat, lng, shore;
-    if (geom.type === "Polygon" && geom.coordinates[0] && geom.coordinates[0].length) {
-      [lng, lat] = waterPin(geom.coordinates);
-      const lons = geom.coordinates[0].map((c) => c[0]);
-      const lats = geom.coordinates[0].map((c) => c[1]);
-      shore = { waterRings: geom.coordinates, waterBox: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)] };
-    } else if (geom.type === "LineString" && geom.coordinates.length) {
-      const mid = geom.coordinates[Math.floor(geom.coordinates.length / 2)];
-      lng = mid[0]; lat = mid[1];
-    } else {
+    const rings = geom.type === "Polygon" && geom.coordinates[0] && geom.coordinates[0].length ? geom.coordinates : null;
+    const line = geom.type === "LineString" && geom.coordinates.length ? geom.coordinates : null;
+    if (!rings && !line) continue;
+    const named = byName.get(p.name) || [];
+    byName.set(p.name, named);
+    const lakes = named.filter((water) => water.waterRings);
+    if (named.length && (!rings || !lakes.length)) continue;
+    const lake = rings && lakes.find((water) => relationOf(water.id) === relationOf(p.id)
+      || rings[0].some(([lon, lat]) => waterDistanceMetres(lat, lon, { waterRings: water.waterRings }) <= WATER_SAME_LAKE_METRES));
+    if (lake) {
+      lake.waterRings = [...lake.waterRings, ...rings];
+      lake.waterBox = boxOf(lake.waterRings);
       continue;
     }
-    seen.set(p.name, {
+    const [lng, lat] = rings ? waterPin(rings) : line[Math.floor(line.length / 2)];
+    named.push({
       id: p.id,
       name: p.name,
       featureType: p.featureType,
@@ -485,10 +499,10 @@ function extractWaterFeatures(features) {
       latitude: lat,
       longitude: lng,
       point: projectLonLat(lng, lat),
-      ...shore,
+      ...(rings ? { waterRings: rings, waterBox: boxOf(rings) } : {}),
     });
   }
-  return Array.from(seen.values());
+  return [...byName.values()].flat();
 }
 
 function waterHashKey(water) {

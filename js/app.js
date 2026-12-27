@@ -12426,17 +12426,12 @@ function findEnvironmentByHashKey(key) {
 }
 
 function nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres) {
-  // Deduplicate by name, keeping the nearest occurrence of each named feature
-  const byName = new Map();
   const box = scanBoundingBox(latitude, longitude, maxMetres);
-  for (const w of state.waterFeatures) {
-    if (!waterInScanBox(box, w)) continue;
-    const metres = placeDistanceMetres(latitude, longitude, w);
-    if (metres > maxMetres) continue;
-    const existing = byName.get(w.name);
-    if (!existing || metres < existing.metres) byName.set(w.name, { water: w, metres });
-  }
-  return Array.from(byName.values()).sort((a, b) => a.metres - b.metres);
+  return state.waterFeatures
+    .filter((water) => waterInScanBox(box, water))
+    .map((water) => ({ water, metres: placeDistanceMetres(latitude, longitude, water) }))
+    .filter(({ metres }) => metres <= maxMetres)
+    .sort((a, b) => a.metres - b.metres);
 }
 
 function nearestWaterFeatureTo(latitude, longitude) {
