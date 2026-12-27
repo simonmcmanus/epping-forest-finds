@@ -311,7 +311,7 @@ test("a pond's pale shore is a few pixels wide from close to with no corners in 
     const [x, y] = pond.o[0];
     const rim = (lines, close) => lines.find((line) => line.colour === PALE && line.points.some(([a, b]) => Math.hypot(a - x, b - y) < (close ? 0.3 : 1e-9)));
     const far = rim(await painted([-64, -89, 68, 94], 20, 8.5));
-    assert.ok(Math.abs(far.wide - (0.14 + 0.3 * Math.min(1, pond.r / 1.3))) < 1e-9, `from far off ${far.wide}`);
+    assert.ok(Math.abs(far.wide - Math.min(pond.r, 0.14 + 0.3 * Math.min(1, pond.r / 1.3))) < 1e-9, `from far off ${far.wide}`);
     assert.deepEqual(far.points, pond.o, "its outline is the map's own there");
     for (const ppu of [300, 1000]) {
       const near = rim(await painted([x - 1, y - 1, x + 1, y + 1], ppu * 1.4, ppu), true);
@@ -1106,4 +1106,62 @@ test("no railway goes down under closed ground, and no cutting is without its fl
   } finally {
     road.way = way;
   }
+});
+
+/* The owner: a pond must not go over a road. Ponds are at their real size, so what a town has lies beside them */
+const inWater = ([x, y], deep = 0.03) => WATER.find((v) => inside([x, y], v.o) && !v.h.some((h) => inside([x, y], h)) && toLine([x, y], v.o) > deep);
+/* footpaths that do cross the water or run along its very edge: a dam, a causeway or a walk on the bank */
+const CROSSINGS = ["Banbury Reservoir", "Connaught Water", "Earl's Path Pond", "Golding's Hill Pond", "High Maynard Reservoir", "Lockwood Reservoir", "Waltham Abbey Gardens Moat", null];
+const along = (p, on) => p.slice(1).some((b, k) => {
+  const a = p[k], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.02) || 1;
+  return Array.from({ length: n + 1 }, (_, j) => [a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n]).some(on);
+});
+
+test("no road or railway runs through a pond, and no house or tree stands in one, in any town", async () => {
+  const wrong = [], paths = new Set();
+  const { map } = await sources();
+  for (const r of map.routes) {
+    const p = Array.from({ length: r.p.length / 2 }, (_, k) => [r.p[2 * k], r.p[2 * k + 1]]);
+    along(p, (q) => inWater(q) && wrong.push(`railway ${r.n} in ${inWater(q).n}`));
+  }
+  for (const slug of slugs) {
+    const plan = await read(served(slug));
+    for (const w of plan.ways) {
+      if (w.kind === WAYS.stream) continue;
+      along(w.p, (q) => {
+        const pond = inWater(q);
+        if (pond && w.kind === WAYS.path) paths.add(pond.n);
+        else if (pond) wrong.push(`${slug}: a road in ${pond.n} at ${q.map((v) => v.toFixed(2))}`);
+        return !!pond;
+      });
+    }
+    for (let i = 0; i < plan.trees.n; i++) if (inWater([plan.trees.x[i], plan.trees.y[i]], 0.015)) wrong.push(`${slug}: a tree in water at ${plan.trees.x[i]}, ${plan.trees.y[i]}`);
+    /* one house, at the edge of a small pond in Walthamstow, is where OpenStreetMap has both */
+    for (let i = 0; i < plan.homes.n; i++) if (inWater([plan.homes.x[i], plan.homes.y[i]]) && Math.hypot(plan.homes.x[i] + 45.05, plan.homes.y[i] - 76.66) > 0.3) wrong.push(`${slug}: a house in water at ${plan.homes.x[i]}, ${plan.homes.y[i]}`);
+  }
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} in water`);
+  assert.deepEqual([...paths].filter((n) => !CROSSINGS.includes(n)), []);
+});
+
+test("where a road as it is drawn reaches a pond, the road is above the water", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const { ground } = await engine("ground.js");
+  const pond = WATER.reduce((a, b) => (b.r > a.r ? b : a));
+  const xs = pond.o.map((q) => q[0]), ys = pond.o.map((q) => q[1]);
+  const [x0, y0, x1, y1] = [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
+  /* a road along the whole of its north side */
+  const road = { kind: WAYS.residential, p: [[x0, y0 + 1], [x1, y0 + 1]], box: [x0, y0 + 1, x1, y0 + 1] };
+  const t = { i: 0, poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], box: [x0, y0, x1, y1], beside: [-1, -1, -1, -1], plan: { homes: { n: 0, x: [], y: [] }, trees: { n: 0 }, shapes: [], areas: [], ways: [road] } };
+  const done = [];
+  let points = [];
+  const pen = { beginPath: () => { points = []; }, moveTo: (...p) => points.push(p), lineTo: (...p) => points.push(p), stroke: () => done.push({ road: points.some((q) => q[0] === x0 && q[1] === y0 + 1) }), fill: () => done.push({ water: pen.fillStyle === "#4f9ab4" }), createLinearGradient: () => ({ addColorStop() {} }), createPattern: () => null };
+  const canvas = () => ({ getContext: () => new Proxy(pen, { get: (own, key) => own[key] ?? (() => {}), set: (own, key, value) => { own[key] = value; return true; } }) });
+  globalThis.document = { createElement: canvas };
+  try {
+    await ground({ towns: [t], rivers: [], routes: [], forest: [] }, { area: t.box, scale: 100, ppu: 100, brush: { forest: [], strewn: [] }, turn: async () => {}, deepest: 1e9, only: t }, () => {});
+  } finally {
+    delete globalThis.document;
+  }
+  const [water, above] = [done.findLastIndex((d) => d.water), done.findLastIndex((d) => d.road)];
+  assert.ok(water >= 0 && above > water, `the last water is drawn at ${water}, the road at ${above}`);
 });

@@ -8,6 +8,7 @@
 //   tree-kinds.json       how many trees of each kind the app knows, for each square of 220 m
 //
 //   node scripts/build-places-land.js walthamstow leyton waltham-abbey
+//   node scripts/build-places-land.js --water    only water.json, every lake and pond it has again at its real size, shape and place
 //   node scripts/build-places-land.js --kinds    only tree-kinds.json, all of it, for when the kinds that are painted change
 //
 // Water, woods and railways are asked of OpenStreetMap (Overpass), which the app credits. What lies on the towns that are not
@@ -29,9 +30,7 @@ const ring = (points) => points.map((p) => p.map((v) => cut(v, 2)));
 const middle = (p) => { const b = boxOf(p); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
 const long = (p) => p.reduce((l, q, i) => l + (i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
-// The smallest that is drawn, as wide as a circle of the same size: small ponds are drawn a little larger than they are
-const POND = 0.34;
-const NAMED = 0.6;
+// Lakes and ponds are drawn at their real size, shape and place: what is smaller than this is not drawn
 const LEAST = 0.03;
 const WOOD = 2.5;
 // not lakes: the rivers are lines, and nobody goes to see a sewage works
@@ -140,9 +139,60 @@ function remade(old, fresh, boxes) {
   return [...rest, ...fresh];
 }
 
+// OpenStreetMap's water as lakes and ponds, each as it is
+function lakesOf(elements, least = LEAST) {
+  const painted = xy(PAINTED_POND);
+  const lakes = [];
+  for (const e of elements) {
+    if (NOT_LAKES.test(e.tags?.water || "") || e.tags?.covered === "yes") continue;
+    for (const { o, h } of shapesOf(e)) {
+      const p = o.map(xy);
+      const size = Math.abs(area(p));
+      const c = middle(p);
+      if (size < least || Math.hypot(c[0] - painted[0], c[1] - painted[1]) < 0.3) continue;
+      const drawn = (q) => ring(simplerRing(q.slice(0, -1), 0.012));
+      const shut = (q) => [...q, q[0]];
+      lakes.push({ n: e.tags.name || null, o: shut(drawn(p)), h: h.map((q) => q.map(xy)).filter((q) => Math.abs(area(q)) > 0.004).map((q) => shut(drawn(q))), r: cut(Math.sqrt(size / Math.PI), 2) });
+    }
+  }
+  return lakes;
+}
+
+/* The lakes and ponds that are had, each with its shape as `fresh` has it: the one whose middle is nearest its own (a pond that was
+   once drawn larger was made so about its middle). One that is not found stays as it is, and is named. */
+function reshaped(old, fresh) {
+  const left = new Set(fresh);
+  const lost = [];
+  const water = old.map((v) => {
+    const [x, y] = middle(v.o);
+    let best = null;
+    for (const f of left) {
+      const [a, b] = middle(f.o);
+      const d = Math.hypot(a - x, b - y) + (f.n === v.n ? 0 : 0.05);
+      if (d < (best?.d ?? 0.2)) best = { f, d };
+    }
+    if (!best) return lost.push(v), v;
+    left.delete(best.f);
+    return { ...best.f, n: v.n };
+  });
+  return { water: water.sort((a, b) => a.r - b.r), lost };
+}
+
+async function waterAgain() {
+  const old = read("water.json");
+  const b = boxOf(old.flatMap((v) => v.o));
+  const [[w, n], [e, s]] = [lonlat([b[0] - 1, b[1] - 1]), lonlat([b[2] + 1, b[3] + 1])];
+  const parts = ['way["natural"="water"]', 'relation["natural"="water"]', 'way["landuse"="reservoir"]'];
+  const found = await ask(`[out:json][timeout:170];(${parts.map((p) => p + boxQuery([w, s, e, n])).join(";")};);out geom;`);
+  const { water, lost } = reshaped(old, lakesOf(found, 0.001));
+  write("water.json", water);
+  console.log(`${water.length} lakes and ponds, ${lost.length} not found: ${JSON.stringify(lost.map((v) => ({ n: v.n, r: v.r, at: middle(v.o) })))}`);
+}
+
 async function main(only) {
   // only the kinds of trees, every square again from the app's own tree data: nothing is asked of OpenStreetMap
   if (only.includes("--kinds")) return write("tree-kinds.json", { cells: treeKinds(() => true) });
+  if (only.includes("--water")) return waterAgain();
   // the towns' outlines as the map draws them (places-map/src/shapes.js)
   const { borders } = await engine("borders.js");
   const { towns } = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8"));
@@ -162,24 +212,8 @@ async function main(only) {
     ]) for (const o of await of(parts)) found[what].set(`${o.type}${o.id}`, o);
   }
 
-  // lakes: on this land at all, and as they are but for the smallest
-  const lakes = [];
-  for (const e of found.water.values()) {
-    if (NOT_LAKES.test(e.tags.water || "") || e.tags.covered === "yes") continue;
-    for (const { o, h } of shapesOf(e)) {
-      const p = o.map(xy);
-      const size = Math.abs(area(p));
-      const name = e.tags.name || null;
-      if (!p.some(mine) || size < LEAST) continue;
-      const r = Math.sqrt(size / Math.PI);
-      const k = Math.max(1, (name ? NAMED : POND) / r);
-      const c = middle(p);
-      if (Math.hypot(c[0] - xy(PAINTED_POND)[0], c[1] - xy(PAINTED_POND)[1]) < 0.3) continue;
-      const drawn = (q) => ring(simplerRing(q.slice(0, -1).map(([x, y]) => [c[0] + (x - c[0]) * k, c[1] + (y - c[1]) * k]), 0.012)).concat([]);
-      const shut = (q) => [...q, q[0]];
-      lakes.push({ n: name, o: shut(drawn(p)), h: h.map((q) => q.map(xy)).filter((q) => Math.abs(area(q)) > 0.004).map((q) => shut(drawn(q))), r: cut(r * k, 2) });
-    }
-  }
+  // lakes: on this land at all
+  const lakes = lakesOf(found.water.values()).filter((v) => v.o.some(mine));
   const water = [...read("water.json").filter((v) => !mine(middle(v.o)) && !v.o.some(mine)), ...lakes.sort((a, b) => a.r - b.r)];
   write("water.json", water);
 
@@ -219,5 +253,5 @@ async function main(only) {
   console.log(`${lakes.length} lakes and ponds, ${rivers.length} rivers, ${woods.length} woods, ${lines.map((l) => `${l.n} (${l.p.length} points)`).join(", ")}, ${Object.keys(cells).length} squares of trees`);
 }
 
-module.exports = { remade };
+module.exports = { remade, lakesOf, reshaped };
 if (require.main === module) main(process.argv.slice(2)).catch((error) => { console.error(error); process.exitCode = 1; });

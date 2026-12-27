@@ -202,6 +202,7 @@ export function plan(W) {
         )
           return;
         if (W.townOf([x, y]) !== m.town || distLine(x, y, m.town.poly, true) < 0.5) return;
+        if (W.water.some((r) => inPoly(x, y, r))) return;
         const [X, Y] = [o.X + dx, o.Y + dy];
         if (line.some((v) => Math.abs(v[0] - X) < h * 0.32 + 1.7 && Y - v[1] > -1.5 && Y - v[1] < h * 0.95 + 1)) return;
         trees.push(tree(k, x, y, h, { t: m.town, ...ex }));
