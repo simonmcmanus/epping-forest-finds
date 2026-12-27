@@ -962,6 +962,28 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(spot.link));
   });
 
+  test("a pub with a 3D shape stands on the same ground with its town in view and from close to", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    const pub = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-hollybush-loughton"));
+    await expect.poll(async () => (await pub())?.pop || 0).toBeGreaterThan(0.95);
+    const far = await pub();
+    const tall = (spot) => spot.at[1] - spot.top[1];
+    // Come near to it, past where the other pubs change places.
+    for (let i = 0; i < 5; i++) {
+      const { at } = await pub();
+      await page.mouse.move(at[0], at[1] - 5);
+      await page.mouse.wheel(0, -200);
+      await waitForFrames(page, 20);
+    }
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    const near = await pub();
+    expect(tall(near), "come nearer").toBeGreaterThan(tall(far) * 1.3);
+    for (const spot of [far, near]) {
+      expect(spot.on[0]).toBeCloseTo(spot.true[0], 2);
+      expect(spot.on[1]).toBeCloseTo(spot.true[1], 2);
+    }
+  });
+
   test("a church with no page of its own stays on the town's page when it is tapped", async ({ page }) => {
     await openReal(page, "/places/woodford/");
     const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "st-marys-woodford" || spot.link === "/places/woodford/"));

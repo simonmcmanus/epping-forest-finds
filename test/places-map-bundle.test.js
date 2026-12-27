@@ -95,6 +95,7 @@ test("the pubs and churches of a raised town stand in their town, near their pla
   const [{ buildWorld }, { inPoly }] = [await engine("world.js"), await engine("util.js")];
   const W = buildWorld();
   const painted = await engine("monuments.js");
+  const shapes = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"))));
   const size = (mark) => webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${mark.pic}.webp`)));
   const [co, si] = [Math.cos(-0.3), Math.sin(-0.3)];
   // What each takes of the picture with its town in view: 0.38 of its full height (stature.js).
@@ -113,7 +114,9 @@ test("the pubs and churches of a raised town stand in their town, near their pla
     assert.ok(inPoly(...mark.stand, mark.town.poly), `${mark.id} is on its town's land`);
     assert.ok(Math.hypot(mark.stand[0] - mark.p[0], mark.stand[1] - mark.p[1]) < 6.5, `${mark.id} is near its place`);
     const mine = stand.find(([other]) => other === mark)[1];
-    for (const [other, its] of stand) if (other !== mark && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
+    // One with a 3D shape stands on its real place, wherever that is: an overlap there is mended by its line in data/places-map/buildings.json.
+    if (shapes.has(mark.id)) continue;
+    for (const [other, its] of stand) if (other !== mark && !shapes.has(other.id) && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
   }
 });
 
