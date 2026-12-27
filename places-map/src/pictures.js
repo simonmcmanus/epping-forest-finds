@@ -23,25 +23,36 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
   let came = 0;
   function fetched(url) {
     const from = performance.now();
+    /* given up: its request is stopped, and a picture that comes all the same is let go */
+    const stop = new AbortController();
     return new Promise((resolve, reject) => {
       let timer = 0;
       const look = () => {
         const left = Math.max(from, came) + STALL_MS - performance.now();
         if (left > 0) timer = setTimeout(look, left);
-        else reject(new Error(`A picture for the 3D map is too slow: ${url}`));
+        else {
+          stop.abort();
+          reject(new Error(`A picture for the 3D map is too slow: ${url}`));
+        }
       };
       look();
-      read(url).then((image) => { came = performance.now(); resolve(image); }, reject).finally(() => clearTimeout(timer));
+      read(url, stop.signal)
+        .then((image) => {
+          if (stop.signal.aborted) return image.close?.();
+          came = performance.now();
+          resolve(image);
+        }, reject)
+        .finally(() => clearTimeout(timer));
     });
   }
-  async function read(url) {
+  async function read(url, signal) {
     let file = await ahead(url);
     if (!away) {
       const own = file && URL.createObjectURL(file);
       return new T.ImageLoader().loadAsync(own || url).finally(() => own && URL.revokeObjectURL(own));
     }
     if (!file) {
-      const answer = await fetch(url);
+      const answer = await fetch(url, { signal });
       if (!answer.ok) throw new Error(`A picture for the 3D map did not load: ${url}`);
       file = await answer.blob();
     }

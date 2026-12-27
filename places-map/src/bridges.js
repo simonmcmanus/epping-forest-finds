@@ -10,7 +10,7 @@ import ROWS from '../data/rail-crossings.json';
 import { BED, GH, GW, PAD } from './constants.js';
 import { box, chaikin, clamp, distLine, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
-import { FLOOR, deepAt, halfAt, cut } from './cutting.js';
+import { FLOOR, REACH, deepAt, halfAt, cut } from './cutting.js';
 
 /* half the width of the line's bed and how long a ramp is, at a line's full width. A train is 1.66 high with its wheels and
    roof (carriages.js) and its outer side is 0.87 of the way to the edge of the bed. A road's deck is `THICK`, and the crown of
@@ -66,15 +66,27 @@ const UNDER = { decks: { value: Array.from({ length: MOST }, () => new T.Vector4
 
 /* the line goes down into its cuttings (cutting.js), and each crossing learns how deep it is under it */
 export function cuttings(W) {
-  cut(W, CROSSINGS);
-  for (const c of CROSSINGS) {
-    c.deep = deepAt(W, c);
-    c.line = lineBy(W, c.x, c.y).dir;
-    fit(W.townOf([c.x, c.y]), c);
-  }
-  apart(CROSSINGS.filter((c) => c.how === 'over' && !c.none));
+  const fitted = (list) => {
+    cut(W, list);
+    for (const c of CROSSINGS) {
+      c.deep = deepAt(W, c);
+      c.line = lineBy(W, c.x, c.y).dir;
+      fit(W.townOf([c.x, c.y]), c);
+    }
+    apart(CROSSINGS.filter((c) => c.how === 'over' && !c.none));
+  };
+  fitted(CROSSINGS);
+  /* no cutting without a bridge: where none of those it was dug for is drawn, the line stays on the ground */
+  const bare = new Set(
+    W.routes.flatMap((r) => (r.dips || []).filter((m) => m.c.none && !r.dips.some((n) => !n.c.none && n.town === m.town && Math.abs(n.at - m.at) < REACH)).map((m) => m.c)),
+  );
+  if (bare.size) fitted(CROSSINGS.filter((c) => !bare.has(c)));
   level = CROSSINGS.filter((c) => c.flat && !c.none).slice(0, MOST);
   for (const c of level) {
+    /* the way across the road where the line meets it */
+    const [from, to] = [along(c).at(-0.4), along(c).at(0.4)];
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+    c.side = [-(to[1] - from[1]) / l, (to[0] - from[0]) / l];
     c.station = W.routes.some((r) => r.stops.some((s) => Math.hypot(...W.where(r, s).map((v, i) => v - [c.x, c.y][i])) < BY_STATION));
   }
 }
@@ -89,9 +101,7 @@ export function trainsUnder(slim, big, mapped) {
     /* beside a station the platforms stay where they are, and the train with them */
     const sink = c.station ? 0 : Math.min(SINK, Math.max(0, BED + ROOF * big - (c.deep || 0) * slim - high - wall)) * up,
       reach = Math.max(DIP, (1.05 * sink) / STEEP);
-    const [from, to] = [along(c).at(-0.4), along(c).at(0.4)];
-    const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
-    UNDER.decks.value[i].set(c.x, c.y, -(to[1] - from[1]) / l, (to[0] - from[0]) / l);
+    UNDER.decks.value[i].set(c.x, c.y, c.side[0], c.side[1]);
     UNDER.lines.value[i].set(c.line[0], c.line[1], up > 0.5 ? half : 0, sink);
     UNDER.reaches.value[i] = reach;
     return { c, half, sink, reach, wall, station: c.station };
@@ -228,8 +238,8 @@ export function along(c) {
     return best;
   };
   const zero = nearest(c.x, c.y).s;
-  const point = (s) => {
-    /* halved down to it: a bridge's walls ask for thousands of points along a road, again in every frame of a flight */
+  const point = (s, out) => {
+    /* halved down to it: a bridge's walls ask for thousands of points along a road */
     let [i, to] = [1, p.length - 1];
     while (i < to) {
       const mid = (i + to) >> 1;
@@ -237,12 +247,27 @@ export function along(c) {
       else to = mid;
     }
     const k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
-    return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k];
+    out[0] = p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k;
+    out[1] = p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k;
   };
+  /* the last few places asked for, and the way to the side there: a shape asks for each of them many times over */
+  const known = Array.from({ length: 4 }, () => ({ a: NaN, mid: [0, 0], side: [0, 0] }));
+  const from = [0, 0],
+    to = [0, 0];
+  let next = 0;
   const at = (a, q = 0) => {
-    const [from, mid, to] = [-0.3, 0, 0.3].map((o) => point(zero + a + o));
-    const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
-    return [mid[0] - ((to[1] - from[1]) / l) * q, mid[1] + ((to[0] - from[0]) / l) * q];
+    let k = known[0].a === a ? known[0] : known[1].a === a ? known[1] : known[2].a === a ? known[2] : known[3].a === a ? known[3] : null;
+    if (!k) {
+      k = known[(next = (next + 1) & 3)];
+      k.a = a;
+      point(zero + a - 0.3, from);
+      point(zero + a, k.mid);
+      point(zero + a + 0.3, to);
+      const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+      k.side[0] = -(to[1] - from[1]) / l;
+      k.side[1] = (to[0] - from[0]) / l;
+    }
+    return [k.mid[0] + k.side[0] * q, k.mid[1] + k.side[1] * q];
   };
   const made = {
     at,
@@ -363,6 +388,33 @@ function lineBy(W, x, y) {
   return best;
 }
 
+/* A list of numbers, `size` a point, that is filled again and again: nothing is made anew in a frame */
+class Sink {
+  constructor(size) {
+    this.size = size;
+    this.a = new Float32Array(1024 * size);
+    this.n = 0;
+  }
+  push(x, y, z, w) {
+    if (this.n + 4 > this.a.length) {
+      const more = new Float32Array(this.a.length * 2);
+      more.set(this.a);
+      this.a = more;
+    }
+    const { a, n, size } = this;
+    a[n] = x;
+    a[n + 1] = y;
+    if (size > 2) a[n + 2] = z;
+    if (size > 3) a[n + 3] = w;
+    this.n += size;
+  }
+}
+/* what every shape is written into: the road on the decks (`ROAD`), then all the rest (`WALLS`) */
+const ROAD = { position: new Sink(3), normal: new Sink(3), uv: new Sink(2), rim: new Sink(2), beside: new Sink(2) };
+const WALLS = { position: new Sink(3), normal: new Sink(3), color: new Sink(4) };
+const colours = new Map();
+const colourOf = (rgb) => colours.get(rgb) || colours.set(rgb, new T.Color(rgb)).get(rgb);
+
 /* the shape of one town's, or null with none: `top` the road on its decks, `walls` all the rest, and `place` for how large the
    line and the trains are now */
 export function bridgeShape(W, list, cuts = []) {
@@ -371,17 +423,17 @@ export function bridgeShape(W, list, cuts = []) {
     const line = lineBy(W, c.x, c.y);
     return c.how === 'under' && line.high ? [] : [{ c, dir: c.how === 'under' ? line.dir : [c.dx, c.dy] }];
   });
-  if (!mine.length) return null;
+  /* a cutting has its floor even with no bridge on it */
+  if (!mine.length && !cuts.length) return null;
   const top = new T.BufferGeometry(),
     walls = new T.BufferGeometry();
-  const colour = new T.Color();
-  let was = '';
+  let was = null;
   function place(slim, big, ppu, mapped) {
-    const key = [slim, big, ppu, mapped].map((v) => v.toPrecision(3)).join();
-    if (key === was) return;
-    was = key;
-    const deck = { position: [], normal: [], uv: [], rim: [], beside: [] };
-    const v = { position: [], normal: [], color: [] };
+    if (was && was[0] === slim && was[1] === big && was[2] === ppu && was[3] === mapped) return;
+    was = [slim, big, ppu, mapped];
+    const deck = ROAD,
+      v = WALLS;
+    for (const out of [deck, v]) for (const name in out) out[name].n = 0;
     /* how much of its width and depth a cutting has: it closes as the view gets like a map */
     const open = slim * (1 - smooth(0, 0.8, mapped));
     const grass = mine.find(({ c }) => c.grass)?.c.grass;
@@ -392,7 +444,7 @@ export function bridgeShape(W, list, cuts = []) {
         const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
         for (const [x, y, z, u, w] of up < 0 ? [a, c, b] : [a, b, c]) {
           deck.position.push(x, y, z);
-          deck.normal.push(...n);
+          deck.normal.push(n[0], n[1], n[2]);
           deck.uv.push((u - PAD[0]) / GW, 1 - (w - PAD[1]) / GH);
           deck.rim.push(0, 0);
           deck.beside.push(-1, -1);
@@ -427,29 +479,36 @@ export function bridgeShape(W, list, cuts = []) {
       /* four corners, each [a, q, height] */
       const quad = (p, rgb, alpha = 1, lit = 1) => {
         const alphas = Array.isArray(alpha) ? alpha : [alpha, alpha, alpha, alpha];
-        colour.set(rgb).multiplyScalar(lit);
+        const colour = colourOf(rgb);
         for (const i of [0, 1, 2, 0, 2, 3]) {
           const [a, q, h] = p[i];
           const [x, z] = at(a, q);
           v.position.push(x, h, z);
           v.normal.push(0, 1, 0);
-          v.color.push(colour.r, colour.g, colour.b, alphas[i]);
+          v.color.push(colour.r * lit, colour.g * lit, colour.b * lit, alphas[i]);
         }
       };
       /* the painted road from a0 to a1, as high as `h` says, `half` to each side */
       const road = (a0, a1, half, h) => {
-        for (const [a, q] of [[a0, -half], [a0, half], [a1, half], [a0, -half], [a1, half], [a1, -half]]) {
+        const [y0, y1] = [h(a0), h(a1)];
+        const [s0, s1] = [(h(a0 + 0.02) - h(a0 - 0.02)) / 0.04, (h(a1 + 0.02) - h(a1 - 0.02)) / 0.04];
+        const corner = (a, q, y, slope) => {
           const [x, z] = at(a, q);
-          const slope = (h(a + 0.02) - h(a - 0.02)) / 0.04;
           const n = 1 / Math.hypot(slope, 1);
           const [fx, fz] = at(a + 0.1, q);
           const f = Math.hypot(fx - x, fz - z) || 1;
-          deck.position.push(x, h(a), z);
+          deck.position.push(x, y, z);
           deck.normal.push(((-slope * (fx - x)) / f) * n, n, ((-slope * (fz - z)) / f) * n);
           deck.uv.push((x - PAD[0]) / GW, 1 - (z - PAD[1]) / GH);
           deck.rim.push(0, 0);
           deck.beside.push(-1, -1);
-        }
+        };
+        corner(a0, -half, y0, s0);
+        corner(a0, half, y0, s0);
+        corner(a1, half, y1, s1);
+        corner(a0, -half, y0, s0);
+        corner(a1, half, y1, s1);
+        corner(a1, -half, y1, s1);
       };
       const span = HALF * c.slant * slim;
       const half = halfRoad(c.kind, ppu);
@@ -623,20 +682,19 @@ export function bridgeShape(W, list, cuts = []) {
           }
       }
     }
-    trainsUnder(slim, big, mapped);
     for (const [g, from] of [[top, deck], [walls, v]]) {
       /* one size for all the while: what is not filled is not drawn */
       let count = 0;
-      for (const [name, list] of Object.entries(from)) {
-        const size = { uv: 2, rim: 2, beside: 2, color: 4 }[name] || 3;
-        count = list.length / size;
+      for (const name in from) {
+        const { a, n, size } = from[name];
+        count = n / size;
         let held = g.attributes[name];
-        if (!held || held.array.length < list.length) {
+        if (!held || held.array.length < n) {
           g.dispose();
-          held = new T.BufferAttribute(new Float32Array(list.length * 2), size);
+          held = new T.BufferAttribute(new Float32Array(n * 2), size);
           g.setAttribute(name, held);
         }
-        held.array.set(list);
+        for (let i = 0; i < n; i++) held.array[i] = a[i];
         held.needsUpdate = true;
       }
       g.setDrawRange(0, count);

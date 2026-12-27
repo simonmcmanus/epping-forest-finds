@@ -2108,7 +2108,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const big = tale.train(stature.train(ppu, far, framed));
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu);
+    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
     buses.place(out, stands, big, slim, ppu, stationed(), sees, rails.bus);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);

@@ -963,3 +963,118 @@ test("a road that goes over the railway a unit or more inside its town has a bri
     }
   }
 });
+
+// Phones must not pay for bridges nobody sees: a town's shapes are made again only when that shows (rails.js).
+test("zooming shapes a bridge again only for a town in view, not on a map, and only for a change that is seen", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [rails, bridges, { buildWorld }, T] = [await engine("rails.js"), await engine("bridges.js"), await engine("world.js"), await import("three")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  W.carve = { value: 0.45 };
+  // as much of a canvas as the railway's paintings need
+  const nothing = new Proxy(function () {}, { get: (o, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
+  const was = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => nothing }) };
+  try {
+    const groups = W.towns.map(() => new T.Group());
+    const kit = await rails.railway({ W, groups, links: new T.Group(), shift: (p) => p, depth: 1, aniso: 1, rnd: () => 0.5, lane: 0.6, turn: async () => {} });
+    const town = W.towns.find((t) => t.slug === "walthamstow");
+    await kit.lay(town);
+    const [top, walls] = groups[town.i].children.slice(-2);
+    const made = () => walls.geometry.attributes.position.version;
+    let seen = true;
+    const view = (slim, afar = 0) => kit.narrow(slim, afar, slim, 40, () => seen);
+    kit.show(true);
+    view(0.3);
+    const first = made();
+    seen = false;
+    view(0.2);
+    view(0.2);
+    assert.equal(made(), first, "a town out of view was shaped again");
+    seen = true;
+    view(0.2);
+    assert.ok(made() > first, "a town in view was not shaped");
+    const shaped = made();
+    view(0.201);
+    assert.equal(made(), shaped, "shaped again for a change nobody sees");
+    view(0.201);
+    assert.ok(made() > shaped, "not exact once at rest");
+    const rested = made();
+    view(0.1, 1);
+    view(0.1, 1);
+    assert.equal(made(), rested, "shaped on a map");
+    assert.ok(!walls.visible && !top.visible, "a bridge is drawn on a map");
+  } finally {
+    globalThis.document = was;
+  }
+});
+
+// A cutting is a hole in its town's turf (cutting.js, land.js). One that reaches over the outline or into another tears the ground.
+test("every cutting lies whole inside its town, apart from the others, and closed on a map it leaves the turf as it was", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, { buildWorld }, { mouth }, { inPoly }, { land }] = [await engine("bridges.js"), await engine("world.js"), await engine("cutting.js"), await engine("util.js"), await engine("land.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const turn = (a, b, c) => Math.sign((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
+  const cross = ([p, q], [r, s]) => turn(p, q, r) * turn(p, q, s) < 0 && turn(r, s, p) * turn(r, s, q) < 0;
+  // the area of the turf with its holes closed, as the shader closes them on a map (scenery.js)
+  const turf = async (town) => {
+    const g = await land(town, async () => {});
+    const [p, hole, lid] = [g.attributes.position, g.attributes.hole, g.groups[0]];
+    let sum = 0;
+    for (let i = lid.start; i < lid.start + lid.count; i += 3) {
+      if (![0, 1, 2].every((k) => p.getY(i + k) > -0.001)) continue;
+      const [a, b, c] = [0, 1, 2].map((k) => [p.getX(i + k) - hole.getX(i + k), p.getZ(i + k) - hole.getY(i + k)]);
+      sum += ((c[0] - a[0]) * (b[1] - a[1]) - (b[0] - a[0]) * (c[1] - a[1])) / 2;
+    }
+    return sum;
+  };
+  const cut = W.towns.filter((t) => t.cuts.length);
+  assert.ok(cut.length >= 3);
+  for (const t of cut) {
+    const holes = t.cuts.map(mouth);
+    const sides = holes.flatMap((h, hole) => h.map((q, i) => ({ hole, i, n: h.length, ends: [q, h[(i + 1) % h.length]] })));
+    for (const h of holes) for (const q of h) assert.ok(inPoly(q.x, q.z, t.poly), `${t.slug}: a cutting reaches over the edge`);
+    for (const [j, a] of sides.entries())
+      for (const b of sides.slice(j + 1))
+        if (a.hole !== b.hole || (b.i > a.i + 1 && !(a.i === 0 && b.i === b.n - 1))) assert.ok(!cross(a.ends, b.ends), `${t.slug}: cuttings cross`);
+    const was = t.cuts;
+    const open = await turf(t);
+    t.cuts = [];
+    const plain = await turf(t);
+    t.cuts = was;
+    assert.ok(Math.abs(open - plain) < plain * 1e-4, `${t.slug}: ${open} of turf where there is ${plain}`);
+  }
+});
+
+// The line goes down only for a bridge that is drawn, and wherever it goes down the ground opens above it, with a floor.
+test("no railway goes down under closed ground, and no cutting is without its floor or its bridge", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, { buildWorld }] = [await engine("bridges.js"), await engine("world.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const hidden = [];
+  for (const r of W.routes)
+    for (let d = 0; r.cut && d <= r.len; d += 0.2) {
+      const p = W.where(r, d),
+        town = W.townOf(p);
+      if (town && r.cut(d) > 0.15 && !town.cuts.some((pts) => pts.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 1.2))) hidden.push(town.slug);
+    }
+  assert.deepEqual([...new Set(hidden)], [], "the line is under the turf");
+  for (const t of W.towns.filter((t) => t.cuts.length)) assert.ok(bridges.bridgeShape(W, [], t.cuts)?.walls.drawRange.count, `${t.slug}: a cutting has no floor`);
+  // a road whose bridge there is no room for gets no cutting either
+  const road = bridges.CROSSINGS.find((c) => c.name === "Simmons Lane" && c.how === "over");
+  const way = road.way;
+  road.way = [road.x - road.dx * 0.3, road.y - road.dy * 0.3, road.x + road.dx * 0.3, road.y + road.dy * 0.3];
+  try {
+    const other = buildWorld();
+    const moved = { ...road };
+    bridges.CROSSINGS.splice(bridges.CROSSINGS.indexOf(road), 1, moved);
+    bridges.cuttings(other);
+    bridges.CROSSINGS.splice(bridges.CROSSINGS.indexOf(moved), 1, road);
+    assert.ok(moved.none, "there is still a bridge");
+    assert.ok(!other.routes.some((r) => (r.dips || []).some((m) => m.c === moved)), "a cutting without its bridge");
+  } finally {
+    road.way = way;
+  }
+});
