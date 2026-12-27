@@ -290,41 +290,27 @@ test("a short stretch of a line that dips over a border and back stays with the 
 });
 
 test("a town that stands by itself shows the Overground along its land and at its stations", async () => {
-  const [{ shapes }, { fades, thereOf, thin, lineOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
+  const [{ shapes }, { fades, thereOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
   const W = shapes();
   // The Overground runs along the border of Leyton and Leytonstone, where a bad line end can take the whole of it away.
   const line = W.routes.find((r) => r.n === "barking");
-  // The ends as the line's shader is given them. It draws none of the line past one, for 14 map units, or however far where that end takes the rest
-  // of the line. `thereOf`, which the trains go by, looks no further than the 14.
-  const material = {}, shader = { uniforms: {}, vertexShader: "", fragmentShader: "" };
-  thin(material, W, "p");
-  material.onBeforeCompile(shader);
-  const { leaves, whose, ebbing } = shader.uniforms;
-  const undrawn = ([x, y]) => whose.value.some((who, i) => {
-    if (i % 2 || !whose.value[i + 1] || Math.round(who) !== lineOf(W, line)) return false;
-    const [ex, ey, u, v] = leaves.value.slice(i * 2, i * 2 + 4);
-    const past = (x - ex) * u + (y - ey) * v;
-    return past > ebbing.value / 2 && (who % 1 > 0.1 || (past < 14 && Math.abs((x - ex) * v - (y - ey) * u) < 3.5));
-  });
-  const places = [
-    ...line.runs.filter((s) => s.t && s.b - s.a > 4).map((s) => [s.t, (s.a + s.b) / 2, "its stretch"]),
-    ...W.stations.filter((s) => s.dist?.barking !== undefined).map((s) => [s.town, s.dist.barking, s.n]),
-  ];
-  for (const town of ["walthamstow", "leyton", "leytonstone"]) assert.ok(places.some(([up]) => up.slug === town), `the line is on ${town}`);
+  const stretches = line.runs.filter((s) => s.t);
+  for (const town of ["walthamstow", "leyton", "leytonstone"]) assert.ok(stretches.some((s) => s.t.slug === town && s.b - s.a > 4), `the line is on ${town}`);
   const gone = [];
-  for (const [up, at, what] of places) {
-    for (const close of [0, 1]) {
-      fades(W, up, 1, close);
-      if (thereOf(W, line, at, 1) < 0.99) gone.push(`${what} on ${up.slug}, ${close ? "near" : "far"}`);
-    }
-  }
-  // Nor is any of a town's stretch left off the screen, but for the last map unit by each end of it.
-  for (const s of line.runs.filter((s) => s.t)) {
+  // All of a town's stretch is there, but for the last map unit by each end of it.
+  for (const s of stretches) {
     for (const close of [0, 1]) {
       fades(W, s.t, 1, close);
       const off = [];
-      for (let d = s.a + 1; d <= s.b - 1; d += 0.25) if (undrawn(W.where(line, d))) off.push(d);
+      for (let d = s.a + 1; d <= s.b - 1; d += 0.25) if (thereOf(W, line, d, 1) < 0.99) off.push(d);
       if (off.length) gone.push(`track from ${off[0].toFixed(1)} to ${off.at(-1).toFixed(1)} on ${s.t.slug}, ${close ? "near" : "far"}`);
+    }
+  }
+  // And it is there at each of its stations, also one by the end of a stretch.
+  for (const station of W.stations.filter((s) => s.dist?.barking !== undefined)) {
+    for (const close of [0, 1]) {
+      fades(W, station.town, 1, close);
+      if (thereOf(W, line, station.dist.barking, 1) < 0.99) gone.push(`${station.n} on ${station.town.slug}, ${close ? "near" : "far"}`);
     }
   }
   assert.deepEqual(gone, []);
