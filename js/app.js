@@ -6251,7 +6251,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
   const cue = cues && !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
   const rowState = typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : "";
   const located = entry.reportedHere || entry.item;
-  const visitKey = !visitLogEnabled() ? "" : entry.type === "tree" ? treeVisitKey(entry.item) : entry.type === "landmark" && !isEventCategory(entry.item) ? key : entry.type === "water" && entry.item.waterRings ? waterVisitKey(entry.item) : "";
+  const visitKey = !visitLogEnabled() ? "" : entry.type === "tree" ? treeVisitKey(entry.item) : entry.type === "landmark" && !isEventCategory(entry.item) ? key : entry.type === "water" && entry.item.waterRings ? waterHashKey(entry.item) : "";
   const visited = visitKey ? visitRowText(visitCountFor(visitKey)) : "";
   return nearestTileHtml({
     tag: href ? "a" : "button",
@@ -8130,11 +8130,8 @@ function visitKeyForSelected(selected) {
   if (!selected || !selected.item) return "";
   if (selected.type === "landmark") return placeHashKey(selected.item);
   if (selected.type === "tree") return treeVisitKey(selected.item);
-  if (selected.type === "water" && selected.item.waterRings) return waterVisitKey(selected.item);
+  if (selected.type === "water" && selected.item.waterRings) return waterHashKey(selected.item);
   return "";
-}
-function waterVisitKey(water) {
-  return `water:${waterHashKey(water)}`;
 }
 function recordVisitsForFix(coords) {
   if (!hasRealLocation() || !coords || nativeAppHidden()) return;
@@ -8142,10 +8139,11 @@ function recordVisitsForFix(coords) {
   if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)), kind: "place" }));
   if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
   // A pond or lake is visited from its bank, so only those with a shore near the fix are handed over, measured to it.
+  // Their key is the one the widget's data has for them ("relation/…"), which no place or tree key can be.
   if (Array.isArray(state.waterFeatures)) {
     const box = scanBoundingBox(coords.latitude, coords.longitude, VISIT_PLACE_LEAVE_METRES);
     const ponds = state.waterFeatures.filter((water) => water.waterRings && waterInScanBox(box, water));
-    recorded.push(...visitTracker.onFix(coords, ponds, { key: waterVisitKey, kind: "place", distance: waterDistanceMetres }));
+    recorded.push(...visitTracker.onFix(coords, ponds, { key: waterHashKey, kind: "place", distance: waterDistanceMetres }));
   }
   // Every recorded visit is felt once, whatever is on screen; an open place's stamp times the tick to its landing.
   if (recorded.length && !refreshVisitLogLine()) appHaptic("select");

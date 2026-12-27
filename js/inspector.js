@@ -1105,7 +1105,7 @@ function showWaterDetails(water, distance) {
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: water.latitude, longitude: water.longitude, name: water.name, subfilterKey: "ponds_streams" });
   // A pond or lake is arrived at and visited like a place: the same arrival line and passport stamp.
-  const visit = water.waterRings && visitLogEnabled() ? readVisitLog()[waterVisitKey(water)] : null;
+  const visit = water.waterRings && visitLogEnabled() ? readVisitLog()[waterHashKey(water)] : null;
   const stamp = visit ? visitStampHtml(visit.count, visit.firstAt) : "";
   const visitHtml = water.waterRings ? `${arrivalSlotHtml()}<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${stamp ? visit.count : 0}"${stamp ? "" : " hidden"}>${stamp}</div><span class="sr-only" role="status" data-visit-announce></span>` : "";
   transitionInspectorBody(`<article class="place-detail place-detail--water">${topRow}${visitHtml}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
