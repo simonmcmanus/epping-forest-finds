@@ -30,8 +30,22 @@ async function expectFollowing(page) {
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
-async function dragMap(page, box, dx, dy, { release = true, steps = 8 } = {}) {
+// `atOnce` sends the whole drag in one page task, for a map so slow to redraw that the test runner's next move can arrive
+// after LONG_PRESS_MS (js/nav.js): the press is then a long press, which rightly moves the browse spot and zooms in.
+async function dragMap(page, box, dx, dy, { release = true, steps = 8, atOnce = false } = {}) {
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+  if (atOnce) {
+    await page.evaluate(({ from, dx, dy, steps, release }) => {
+      const fire = (type, part, buttons) => els.canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 1, pointerType: "mouse", isPrimary: true, button: type === "pointermove" ? -1 : 0, buttons,
+        clientX: from.x + dx * part, clientY: from.y + dy * part, bubbles: true, cancelable: true,
+      }));
+      fire("pointerdown", 0, 1);
+      for (let i = 1; i <= steps; i++) fire("pointermove", i / steps, 1);
+      if (release) fire("pointerup", 1, 0);
+    }, { from, dx, dy, steps, release });
+    return;
+  }
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= steps; i++) await page.mouse.move(from.x + (dx * i) / steps, from.y + (dy * i) / steps);
@@ -3135,13 +3149,17 @@ test.describe("Free pan, limits", () => {
     expect(ground.halfDiagonal, "and the floor is no higher than it needs to be: the visible map's corner is at the cap").toBeGreaterThan(12000 * 0.97);
     // Every move redraws the whole tree layer (about 1 s each here), so one big two-step drag per
     // direction: each overshoots the data's edge, which is what the margin has to stop.
+    let moved = 0;
     for (const [dx, dy] of [[-0.9, 0.5], [0.9, 0.5], [0.9, -0.5], [-0.9, -0.5]]) {
-      await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2 });
+      const before = await page.evaluate(() => `${state.viewport.tx},${state.viewport.ty}`);
+      await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2, atOnce: true });
       const view = await viewAgainstExtent(page);
+      if (`${view.tx},${view.ty}` !== before) moved += 1;
       expectWithinMargin(view, `dragged while zoomed out, ${dx},${dy}`);
       expect(view.scale, `dragging ${dx},${dy} does not zoom`).toBeCloseTo(out.scale, 6);
     }
-    const after = await viewAgainstExtent(page);
+    // A drag into a corner the map already rests in cannot move it, but the drags as a whole must have.
+    expect(moved, "the long drags pan the map").toBeGreaterThan(1);
     await page.mouse.wheel(0, 300);
     await waitForFrames(page, 20);
     expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(out.scale - 1e-6);
