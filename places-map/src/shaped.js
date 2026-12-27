@@ -66,6 +66,8 @@ export function pose(m, on) {
   const { mesh, shape, heading, off } = m.solid;
   if (m.solid.on !== on) {
     m.solid.on = mesh.visible = on;
+    m.solid.put = null;
+    if (m.bushes) m.bushes.userData.put = null;
     m.mesh.material.visible = !on;
     if (m.bushes && !on) {
       m.bushes.geometry.attributes.off.array.set(off);
@@ -79,7 +81,9 @@ export function pose(m, on) {
   mesh.position.set(m.q[0], -0.004, m.q[1]);
   mesh.rotation.y = heading;
   mesh.scale.set(size * (1 - give), size * (1 + give), size * (1 - give));
-  if (m.bushes) {
+  const put = m.bushes && `${m.q},${size}`;
+  if (m.bushes && m.solid.put !== put) {
+    m.solid.put = put;
     /* its bushes stand about its corners, on the ground, and not about the painting's */
     const { at, off: by } = m.bushes.geometry.attributes;
     for (let i = 0; i < at.count; i++) {

@@ -2211,6 +2211,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const outDamp = damp(S.outStiff, S.outBounce);
   /* how lively the liveliest thing on the land still is */
   let stir = 0;
+  /* and the bushes, which are not counted in that, or street painting would wait for them: they are drawn as the rest is (REST) */
+  let rustling = 0;
   function lifting(dt) {
     const f = calm() ? 1 : 1 - Math.pow(0.012, dt);
     const much = up ? 1 : roomy();
@@ -2530,9 +2532,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* over the app's map they are placed by its camera */
       if (dive.on) m.mesh.frustumCulled = false;
       if (m.bushes) {
-        const { at } = m.bushes.geometry.attributes;
-        for (let i = 0; i < at.count; i++) at.setXYZ(i, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1]);
-        at.needsUpdate = true;
         /* about its foot, so in the same ball */
         m.bushes.geometry.boundingSphere = m.mesh.geometry.boundingSphere;
         m.bushes.frustumCulled = m.mesh.frustumCulled;
@@ -2547,10 +2546,22 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       u.give.value = clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
       u.lean.value = lean();
       u.away.value = e;
-      if (m.bushes) stir = Math.max(stir, rustle(m, dt, calm()));
+      /* their bouncing is drawn, but nothing that waits for the map to come to rest waits for them */
+      if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm()));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
       const shaped = !!m.solid && pose(m, !dive.on && art.ready(shapeSheet(m)));
+      /* about its painting, where they have not been put yet (its shape puts them about itself) */
+      if (m.bushes && !shaped) {
+        const y = -m.H * m.size * 0.012 * (1 - e);
+        const put = `${m.q},${y}`;
+        if (m.bushes.userData.put !== put) {
+          const { at } = m.bushes.geometry.attributes;
+          for (let i = 0; i < at.count; i++) at.setXYZ(i, m.q[0], y, m.q[1]);
+          at.needsUpdate = true;
+          m.bushes.userData.put = put;
+        }
+      }
       /* the houses and trees of its plot make way while it stands there */
       if (m.local) {
         /* at one end of its way, and over the rails if it is going: where it is drawn is its spot */
@@ -2723,7 +2734,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const living = halted ? 0 : dt * smooth(0, 1, life);
     wind += living;
     beat += living * 1000;
-    stir = 0;
+    stir = rustling = 0;
     if (after && !dive.on) onward();
     if (growth) grow(real);
     lead(real);
@@ -2791,7 +2802,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const t of W.towns) if (t.close) t.close.value = t.fine ? near.share.value : 0;
     thinning();
     gliding = eyeNow() !== eye;
-    const still = !gliding && stir < 0.02;
+    const still = !gliding && stir < 0.02 && rustling < 0.02;
     eye = eyeNow();
     rested = still ? rested + real * 1000 : 0;
     lighting(dt);
