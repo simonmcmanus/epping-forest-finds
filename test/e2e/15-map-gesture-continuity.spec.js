@@ -749,7 +749,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     expect(Math.min(...fades), "never faded").toBe(1);
   });
 
-  test("tapping open ground slides the map to the new browse spot with the pins visible throughout", async ({ page }) => {
+  test("a long press on open ground slides the map to the new browse spot with the pins visible throughout", async ({ page }) => {
     await openNearby(page);
     await page.evaluate(() => { stopViewportAnimation(); });
     const point = await page.evaluate(() => {
@@ -785,7 +785,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
       };
       requestAnimationFrame(sample);
     });
-    await page.mouse.click(point.x, point.y);
+    await page.mouse.click(point.x, point.y, { delay: 600 });
     await expect.poll(() => page.evaluate(() => state.nearbyAnchor != null)).toBe(true);
     await expect.poll(() => page.evaluate(() => !state.nearbyOriginTransition && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForUiToSettle(page);
