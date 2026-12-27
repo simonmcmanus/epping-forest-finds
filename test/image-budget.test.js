@@ -83,8 +83,11 @@ for (const [which, budget, count] of [["", "places3d", 28], [" shaped pubs'", "p
 test("a shaped pub is as sharp from close to as its pictures allow, up to 512px tall", () => {
   const { root } = BUDGETS.places3dShaped;
   const sheets = fs.readdirSync(path.join(ROOT, root)).filter((name) => name.startsWith("pub-"));
-  assert.ok(sheets.length >= 8, `found the sheets (${sheets.length})`);
-  assert.deepEqual(sheets.map((name) => [name, webpSize(fs.readFileSync(path.join(ROOT, root, name))).height]).filter(([, height]) => height !== 512), []);
+  assert.ok(sheets.length >= 19, `found the sheets (${sheets.length})`);
+  const tall = sheets.map((name) => [name, webpSize(fs.readFileSync(path.join(ROOT, root, name))).height]);
+  // some were painted less than 512 tall, and none is scaled up to it, but every one is well over the 256 they were once cut down to
+  assert.deepEqual(tall.filter(([, height]) => height <= 256 || height > 512), []);
+  assert.ok(tall.filter(([, height]) => height === 512).length > sheets.length / 2, "most were painted finer than 512 tall, and are kept at it");
 });
 
 test("the 3D Places map's painted land is as fine as it is seen, one picture for a phone and one for a wider map, within their budgets", () => {

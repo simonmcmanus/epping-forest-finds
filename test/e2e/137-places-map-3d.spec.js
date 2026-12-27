@@ -677,7 +677,8 @@ test.describe("The 3D Places map, real engine", () => {
     if (isMobile) await expect.poll(() => page.evaluate(() => placesMap3d.map.state.names.filter((name) => name.shown === 1).length)).toBe(12);
     expect(await page.evaluate(() => window.__written), "words on the map besides the names, which are painted apart").toEqual([]);
     const edges = await overTheEdge(page);
-    expect(edges).toHaveLength(6);
+    // Not the branch by Wanstead: it is under the ground, so it does not reach the edge.
+    expect(edges).toHaveLength(5);
     expect(edges.reduce((sum, { clear }) => sum + clear, 0)).toBeGreaterThan(400);
   });
 
@@ -936,6 +937,17 @@ test.describe("The 3D Places map, real engine", () => {
     await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
     await expect(page).toHaveURL(new RegExp(link));
   });
+
+  for (const id of ["church-loughton-baptist", "church-st-mary-loughton"]) {
+    test(`${id} stands as a shape of its pictures on raised Loughton, and opens its page`, async ({ page }) => {
+      const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+      await openReal(page, "/places/loughton/");
+      await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
+      const { at, top, link } = await church();
+      await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+      await expect(page).toHaveURL(new RegExp(link));
+    });
+  }
 
   test("a building springs and squashes as it comes up by its bounce in data/places-map/buildings.json, and holds still at 0", async ({ page }) => {
     // How far past its size The Bull springs as its town comes up, and how far from its shape it is squashed or stretched.
@@ -6989,6 +7001,9 @@ test.describe("Small repairs to the 3D Places map", () => {
         await open(page, path);
         await expect(page.locator("#inspectorBody")).not.toBeEmpty();
       }
+      // A town's picture from the first paint does not stay over the flat map, which takes a tap.
+      await expect(page.locator(".places-map-still")).toHaveCount(0);
+      expect(await elementAt(page, onTheMap(page))).toBe("mapCanvas");
       expect(errors).toEqual([]);
     });
   }
@@ -10171,5 +10186,24 @@ test.describe("The 3D Places map's trains with the whole forest in view", () => 
     }
     await expect(page.locator(".transit-screen .transit-title")).toHaveText("Central line");
     await expect(page.locator(".transit-screen .type")).toHaveText("To Epping");
+  });
+});
+
+test.describe("A town's picture that the app puts up itself", () => {
+  test("a visit that begins at a town has its picture standing, also where the app's scripts come before the first frame @desktop", async ({ page }) => {
+    await page.addInitScript(() => {
+      // The head's script waits for a frame before it puts the picture up: here the app's own scripts are all run by then.
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (step) => (new Error().stack.includes("places-town-still") ? 0 : frame(step));
+      window.__moved = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, how) {
+        if (this.classList.contains("places-map-still-picture")) window.__moved.push(frames[0].transform);
+        return animate.call(this, frames, how);
+      };
+    });
+    await open(page, "/places/loughton/", { motion: true, hold: true });
+    await expect(page.locator(".places-map-still")).toHaveClass(/is-up/);
+    expect(await page.evaluate(() => window.__moved)).toEqual([]);
   });
 });
