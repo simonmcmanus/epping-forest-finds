@@ -124,6 +124,27 @@ export const LANDMARKS = [
     k: 'obelisk',
     link: '/nearby#place=id:node/3235187235',
   },
+  {
+    id: 'arabin-house',
+    t: 'high-beach',
+    n: 'Arabin House',
+    x: 0.0339,
+    y: 51.66344,
+    k: 'house',
+    /* long and low, so less tall than the others */
+    high: 3.4,
+    link: '/nearby#place=id:way/448319488',
+  },
+  {
+    id: 'copped-hall',
+    t: 'high-beach',
+    n: 'Copped Hall',
+    x: 0.0665,
+    y: 51.69439,
+    k: 'house',
+    high: 5.8,
+    link: '/nearby#place=id:way/122135243',
+  },
   { id: 'temple', t: 'wanstead', n: 'The Temple', x: 0.04223, y: 51.56781, k: 'temple', link: '/nearby#place=id:way/109883852' },
   /* Walthamstow's, in the order that finds each its room nearest to where it is: the Ancient House is 65 metres from the church */
   {
