@@ -52,8 +52,11 @@ const LEVEL = 3,
   DIP = 4,
   STEEP = Math.tan((8 * Math.PI) / 180),
   BY_STATION = 2.5,
-  /* a level bridge is this far inside its town's edge at least */
+  /* a level bridge is this far inside its town's edge at least. Its road crosses the line at `ACROSS` or more (the sine of
+     35 degrees) and runs on `ON` each way on its own line: else it would not read as a road going over */
   INLAND = 1,
+  ACROSS = Math.sin((35 * Math.PI) / 180),
+  ON = 1.2,
   MOST = 20;
 /* the level ones, and for the trains' shader: [x, z, the road's normal], [the line's way, half the deck's width, how deep] */
 let level = [];
@@ -64,11 +67,12 @@ export function cuttings(W) {
   cut(W, CROSSINGS);
   for (const c of CROSSINGS) {
     c.deep = deepAt(W, c);
+    c.line = lineBy(W, c.x, c.y).dir;
     fit(W.townOf([c.x, c.y]), c);
   }
+  apart(CROSSINGS.filter((c) => c.how === 'over' && !c.none));
   level = CROSSINGS.filter((c) => c.flat && !c.none).slice(0, MOST);
   for (const c of level) {
-    c.line = lineBy(W, c.x, c.y).dir;
     c.station = W.routes.some((r) => r.stops.some((s) => Math.hypot(...W.where(r, s).map((v, i) => v - [c.x, c.y][i])) < BY_STATION));
   }
 }
@@ -131,10 +135,27 @@ function fit(town, c) {
   /* no room for a ramp: it stays level, unless it is by the town's edge */
   if (c.none && inner([c.x, c.y], INLAND)) {
     c.flat = true;
-    /* a way that stops short in the map's data goes on straight, far enough for its hump */
-    if (Math.min(...c.room) < 1) c.room = ends.map((far, i) => reach(Math.min(LEVEL, Math.max(far, 1.2)), i));
-    /* one that stops at the line itself has no road to go on: none there */
-    c.none = Math.min(...c.room) < 1 || Math.min(...ends) < 0.2;
+    const [from, to] = [at(-0.4), at(0.4)],
+      [u, v] = [to[0] - from[0], to[1] - from[1]];
+    const across = Math.abs(u * c.line[1] - v * c.line[0]) / (Math.hypot(u, v) || 1);
+    /* never straight on past the road's end */
+    c.none = across < ACROSS || Math.min(...ends) < ON || Math.min(...c.room) < 1;
+  }
+}
+/* Where two bridges would touch, parapet on parapet, only the larger road's is there: of two alike, the one whose road runs
+   on further */
+function apart(list) {
+  const run = (c) => Math.min(...along(c).ends);
+  const kept = [];
+  for (const c of list.sort((a, b) => a.kind - b.kind || run(b) - run(a))) {
+    const { ends } = hump(c, 0.45, 0.45),
+      { at } = along(c);
+    const mine = [];
+    for (let a = -Math.min(DECK, ends[0]); a <= Math.min(DECK, ends[1]); a += 0.1) mine.push(at(a));
+    const half = halfRoad(c.kind, 20) + OUTER;
+    const touches = kept.find((k) => mine.some(([x, y]) => k.points.some(([u, v]) => Math.hypot(x - u, y - v) < half + k.half)));
+    if (touches) c.none = true;
+    else kept.push({ points: mine, half });
   }
 }
 /* a road's own line as far as it goes without turning sharply, from the crossing both ways */
