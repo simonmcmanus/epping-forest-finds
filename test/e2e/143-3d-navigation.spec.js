@@ -473,6 +473,24 @@ test.describe("3D navigation on the real 3D map", () => {
     });
   }
 
+  // The painted pub is stood more than 200 m from the real one here, off the roads: it cannot be what the way goes to.
+  test("a pub whose painted building stands far off keeps its pin where the way ends @desktop", async ({ page }) => {
+    await openPub(page, { engine: "real" });
+    await offer(page).click();
+    await rested(page);
+    await page.waitForFunction((link) => placesMap3d.map.monuments("loughton").some((mark) => mark.link === link), PUB.page, { timeout: 30_000 });
+    await rested(page);
+    // How much is painted over the map in the head of a pin that points at the pub's real place.
+    const pin = () => page.evaluate(([latitude, longitude]) => {
+      const [x, y] = placesMap3d.map.place(longitude, latitude);
+      const over = document.getElementById("overlayCanvas");
+      const by = over.width / over.getBoundingClientRect().width;
+      const { data } = over.getContext("2d").getImageData((x - 10) * by, (y - 38) * by, 20 * by, 24 * by);
+      return data.filter((value, i) => i % 4 === 3 && value > 200).length / (data.length / 4);
+    }, [PUB.latitude, PUB.longitude]);
+    await expect.poll(pin).toBeGreaterThan(0.5);
+  });
+
   test("a tap on the button while the 3D map is still going leaves the flat map", async ({ page }) => {
     await openPub(page, { engine: "real" });
     await page.emulateMedia({ reducedMotion: "no-preference" });
