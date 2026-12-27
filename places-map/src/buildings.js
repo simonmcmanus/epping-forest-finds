@@ -4,6 +4,8 @@
    clockwise seen from above; and `bounce`, how much it
    springs and squashes as it comes up or is nudged: 0 not at all, 1 as the buildings do; and `shape`, false to draw a pub that has a 3D shape as its flat
    painting. Anything missing or wrong is the default, so the file can never stop the map. */
+import SHAPES from 'places-map:shapes';
+import { frontage, townSize } from './frontage.js';
 import { METRE } from './plan.js';
 import { YAW } from './constants.js';
 import { clamp, xy } from './util.js';
@@ -42,6 +44,25 @@ export function parse(file) {
   }]));
 }
 
+/* Where a pub with a 3D shape stands (frontage.js): `p` is the middle of it as it is with its town in view, and `front` the middle
+   of its front, which keeps still, and which way that faces. It takes a while to work out, so it is left until its town is gone to */
+export function seat(W, m) {
+  const by = m.unsettled;
+  if (!by) return;
+  m.unsettled = null;
+  const real = m.unmoved || m.p;
+  const front = frontage(W, { ...m, p: real }, SHAPES[m.id], by);
+  if (!front) return;
+  const at = [front.at[0] + by.east * METRE, front.at[1] - by.north * METRE];
+  const back = (front.deep * townSize(m, by.scale)) / 2;
+  m.unmoved = real;
+  m.front = { ...front, at };
+  m.p = [at[0] - front.n[0] * back, at[1] - front.n[1] * back];
+  m.stand = [...m.p];
+  m.q = [...m.p];
+  m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
+}
+
 /* Moves and sizes the buildings of a map that has just been made (world.js): their real places and where they stand with all of
    the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
    which map.js takes its size times. A landmark that is moved or enlarged here also clears the houses and trees at its foot, and the far-off
@@ -55,6 +76,8 @@ export function adjust(W, by) {
     m.spin = turn;
     m.bounce = bounce;
     m.flat = flat;
+    /* a pub with a 3D shape stands with its front to its road, which is worked out once it is wanted (`seat`) */
+    if (m.local && SHAPES[m.id]) m.unsettled = { scale, spin: turn, east, north };
     if (scale === 1 && !east && !north) continue;
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     m.unmoved = m.p;
