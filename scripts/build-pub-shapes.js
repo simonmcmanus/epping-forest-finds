@@ -16,9 +16,14 @@
  *   side: wall [left, right], base, eaves [row on the left, on the right], apex [x, y]
  *   chimneys: [{ x: [left, right], top }] on the front picture
  *   flat: true for a flat roof (eave is then the top of the wall)
+ *   tiled: true on front or back repeats its roofPatch over the roof at its own size, where no patch is large enough to stretch
+ *   a gable may be tall: true, to rise above the main ridge as it is painted
  *   hipped: true for a roof that slopes on all four sides, or walls to a parapet with such a roof behind (eave is then the parapet's top).
  *     front, back and side then each have eave(s), ridge (row), roof and ridgeRoof [left, right]; side needs no apex
- *   a chimney may have `foot`, the row it starts at
+ *   a chimney may have `foot`, the row it starts at, and `z`, from -1 (against the back) to 1 (against the front): a turret, say
+ *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
+ *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends }]
+ * The older pub sheets were made with the earlier encoding (softer alpha, up to 32 KB); running this again for them repaints them smaller.
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
  * measured by hand, keeps its own `heading` and `size`, and its sheet keeps the pictures' own size (never larger).
  */
@@ -38,6 +43,8 @@ const TALL = { front: 256, side: 128, back: 128 };
 // A church's are kept as fine as they were painted, up to this tall.
 const FINE = 512;
 const GAP = 2;
+// What a pub's sheet is painted down to, so that all of them together stay within their budget.
+const PUB_BYTES = 19 * 1024;
 
 // Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
 async function look(sources) {
@@ -102,7 +109,7 @@ function guess(read) {
 }
 
 // Runs in the browser: the three cropped, scaled and laid side by side, as a small webp.
-async function pack({ sources, plan, size, most }) {
+async function pack({ sources, plan, size, most, hard }) {
   const canvas = Object.assign(document.createElement("canvas"), { width: size[0], height: size[1] });
   const pen = canvas.getContext("2d");
   pen.imageSmoothingQuality = "high";
@@ -123,6 +130,14 @@ async function pack({ sources, plan, size, most }) {
     }
     pen.drawImage(from, at[0], at[1], w * scale, h * scale);
   }
+  // What is all but solid is solid and all but clear is clear, or the speckle in a painting's edges alone outweighs its colours.
+  const painted = pen.getImageData(0, 0, size[0], size[1]);
+  // A pub's is all one or the other, cut where the map cuts it (shaped.js smooths the edge it draws): the in-between weighs the most.
+  for (let i = 3; i < painted.data.length; i += 4) {
+    const [clear, solid] = hard ? [106, 107] : [24, 232];
+    if (painted.data[i] >= solid) painted.data[i] = 255; else if (painted.data[i] <= clear) painted.data[i] = 0;
+  }
+  pen.putImageData(painted, 0, 0);
   let quality = 0.86;
   let file;
   do { quality -= 0.02; file = await new Promise((done) => canvas.toBlob(done, "image/webp", quality)); } while (file.size > most && quality > 0.4);
@@ -162,7 +177,8 @@ async function main() {
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }
       const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
-      const made = await page.evaluate(pack, { sources, plan, size, most: maxFileBytes });
+      const pub = measures.pubs[id].kind !== "church";
+      const made = await page.evaluate(pack, { sources, plan, size, most: pub ? PUB_BYTES : maxFileBytes, hard: pub });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
       shapes[id] = (measures.pubs[id].kind === "church" ? church : faces)(measures.pubs[id], plan, size);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);

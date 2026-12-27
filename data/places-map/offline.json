@@ -1,11 +1,11 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1421174
+  "js/places-map-3d.js": 1464597
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
-  "data/places-map/buildings.json": 14789,
+  "data/places-map/buildings.json": 15111,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -242,12 +242,23 @@
   "data/places-map/shaped/church-theydon-bois.webp": 123620,
   "data/places-map/shaped/pub-black-lion-epping.webp": 32522,
   "data/places-map/shaped/pub-george-dragon-epping.webp": 32176,
+  "data/places-map/shaped/pub-gravity-well-taproom.webp": 19010,
   "data/places-map/shaped/pub-hollybush-loughton.webp": 29986,
+  "data/places-map/shaped/pub-horse-and-well.webp": 18078,
+  "data/places-map/shaped/pub-plume-of-feathers.webp": 17886,
+  "data/places-map/shaped/pub-queen-victoria.webp": 19180,
   "data/places-map/shaped/pub-railway-bell.webp": 28534,
+  "data/places-map/shaped/pub-royal-forest.webp": 22358,
+  "data/places-map/shaped/pub-royal-oak-ig8.webp": 19102,
   "data/places-map/shaped/pub-slug-and-lettuce.webp": 32342,
   "data/places-map/shaped/pub-the-bull-cm16.webp": 31936,
   "data/places-map/shaped/pub-the-castle-woodford.webp": 27028,
+  "data/places-map/shaped/pub-the-cricketers.webp": 19366,
+  "data/places-map/shaped/pub-the-foresters-arms.webp": 19394,
+  "data/places-map/shaped/pub-the-owl.webp": 19324,
+  "data/places-map/shaped/pub-theydon-oak.webp": 19372,
   "data/places-map/shaped/pub-travellers-friend.webp": 27792,
+  "data/places-map/shaped/pub-victoria-tavern.webp": 19410,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 51158,
   "data/places-map/still/forest-phone-light.webp": 83382,

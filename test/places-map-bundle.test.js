@@ -463,3 +463,15 @@ test("a building's sizes are data/places-map/buildings.json's own, then its line
   assert.deepEqual(sizes({ sizes: { closeUp: 1.5 }, buildings: [{ id: "pub-the-bull-cm16", sizes: { pointed: 1.1 } }] }),
     [{ zoomedOut: 1, closeUp: 1.5, pointed: 1.1 }, { ...usual, closeUp: 1.5 }]);
 });
+
+test("the eleven pubs painted from three sides stand as 3D shapes, smaller than the main ones", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  const ids = ["gravity-well-taproom", "plume-of-feathers", "queen-victoria", "royal-forest", "royal-oak-ig8", "the-cricketers", "the-foresters-arms", "the-owl", "theydon-oak", "victoria-tavern", "horse-and-well"];
+  for (const id of ids.map((name) => `pub-${name}`)) {
+    assert.ok(SHAPES[id], `${id} has no shape`);
+    const pub = W.locals.find((local) => local.id === id);
+    assert.deepEqual([pub.scale, pub.bounce, pub.flat], [1, 1, false], id);
+  }
+});
