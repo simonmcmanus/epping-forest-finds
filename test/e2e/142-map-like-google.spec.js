@@ -525,18 +525,20 @@ test("snapshot: nearby map following you, the pointer button pressed", { tag: "@
   await expect(page).toHaveScreenshot("nearby-following-pointer.png");
 });
 
-// The bearing drawn on every frame from just before `act` until the turn is over.
-const bearingFrames = (page, act) => page.evaluate((body) => new Promise((resolve) => {
-  const seen = [Math.round(-navigationMapRotationDegrees() + 360) % 360];
-  const started = performance.now();
-  (0, eval)(body)();
-  const sample = () => {
-    seen.push(Math.round(-navigationMapRotationDegrees() + 360) % 360);
-    if (performance.now() - started < 2000) requestAnimationFrame(sample);
-    else resolve(seen);
-  };
-  requestAnimationFrame(sample);
-}), `(${act})`);
+// `read` in the page before `act` and every 50ms of `ms` after it. The page's clock is held and stepped by hand, so a stalled
+// runner cannot skip the frames part-way through a move. The test installs the clock before the page loads.
+const onSteppedClock = async (page, act, read, ms) => {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
+  const seen = [await page.evaluate(read)];
+  await page.evaluate(act);
+  for (let t = 0; t < ms; t += 50) {
+    await page.clock.runFor(50);
+    seen.push(await page.evaluate(read));
+  }
+  await page.clock.resume();
+  return seen;
+};
+const bearingFrames = (page, act) => onSteppedClock(page, act, () => Math.round(-navigationMapRotationDegrees() + 360) % 360, 2000);
 // One continuous turn from a quarter turn to north: no big step, never back the way it came.
 const expectEasedNorth = (turns) => {
   const offNorth = turns.map((t) => Math.min(t, 360 - t));
@@ -551,6 +553,7 @@ test.describe("turning back with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   test("opening another screen from a turned map eases it round to north", async ({ page }) => {
+    await page.clock.install();
     await openNearby(page);
     await fingers(page, { turn: -102 });
     await expect.poll(() => bearingUp(page)).toBe(90);
@@ -559,6 +562,7 @@ test.describe("turning back with motion", () => {
   });
 
   test("the way back pill eases a turned map round to north", async ({ page }) => {
+    await page.clock.install();
     await openNearby(page);
     await page.evaluate(() => navigateInApp("/places/loughton/"));
     await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
@@ -627,6 +631,7 @@ test.describe("leaving a long-pressed spot with motion", () => {
 
   for (const panned of [false, true]) {
     test(`the pointer button brings you back in one smooth move${panned ? " after looking around the spot" : ""}`, async ({ page }) => {
+      await page.clock.install();
       await openNearby(page, { headingUp: true });
       await settled(page);
       const spot = await emptySpot(page);
@@ -638,19 +643,8 @@ test.describe("leaving a long-pressed spot with motion", () => {
         await touch(page, [["pointerdown", 1, 200, 200], ["pointermove", 1, 160, 170], ["pointermove", 1, 100, 130], ["pointerup", 1, 100, 130]]);
         await settled(page);
       }
-      // Where the reader is drawn on every frame of the move back.
-      const path = await page.evaluate(() => new Promise((resolve) => {
-        const at = () => worldToScreen(state.userLocation.point);
-        const seen = [at()];
-        const started = performance.now();
-        els.recentreMapButton.click();
-        const sample = () => {
-          seen.push(at());
-          if (performance.now() - started < 2500) requestAnimationFrame(sample);
-          else resolve(seen);
-        };
-        requestAnimationFrame(sample);
-      }));
+      // Where the reader is drawn all through the move back.
+      const path = await onSteppedClock(page, () => els.recentreMapButton.click(), () => worldToScreen(state.userLocation.point), 2500);
       const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
       const [from, end] = [path[0], path.at(-1)];
       expect(gap(from, end)).toBeGreaterThan(50);
