@@ -313,6 +313,31 @@ test.describe("the homepage story", () => {
     expect(tries).toBe(2);
   });
 
+  test("with no signal each list is asked for once at a stop, however long the reader stays, and again as they come back", async ({ page }) => {
+    const tries = {};
+    await page.route("**/assets/home/story/*.json", (route) => {
+      const name = new URL(route.request().url()).pathname.split("/").pop();
+      tries[name] = (tries[name] || 0) + 1;
+      return route.abort();
+    });
+    await withMotion(page);
+    /* the lists that the story asks for by itself as it opens */
+    await expect.poll(() => Object.keys(tries).sort()).toEqual(expect.arrayContaining(["cow-routes.json", "grid.json", "sights.json", "towns.json", "walks.json"]));
+    const asks = async (name) => {
+      const before = { ...tries };
+      await scrollToBeat(page, name);
+      /* many frames, with the time between them that a refusal takes */
+      for (let n = 0; n < 30; n++) await page.clock.runFor(100);
+      return Object.fromEntries(Object.entries(tries).map(([list, n]) => [list, n - (before[list] || 0)]));
+    };
+    for (const name of ["nature", "walks", "cows", "walks"]) {
+      const more = await asks(name);
+      for (const [list, n] of Object.entries(more)) expect(n, `${list} at ${name}`).toBeLessThan(2);
+      if (name === "walks") expect(more["walks.json"], "and it is asked for").toBe(1);
+    }
+    await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
+  });
+
   test("the streets of the towns to come are not asked for in the opening, only once the reader goes on", async ({ page }) => {
     await withMotion(page);
     await page.clock.runFor(5000);
@@ -3830,7 +3855,13 @@ test.describe("the homepage story", () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.setViewportSize({ width, height });
       await emptyApp(page);
+      await page.clock.install();
       await withForest(page);
+      /* The journey goes on by itself, and on a slow machine it had left the stop before its button was pressed. No time goes by for it while the test looks and presses */
+      const hold = async () => {
+        await pause(page);
+        await page.clock.runFor(600);
+      };
       for (const [name, town] of [["woodford", "Woodford"], ["loughton", "Loughton"], ["filters", "Loughton"]]) {
         if (name !== "filters") await scrollToTown(page, name === "loughton");
         else {
@@ -3839,21 +3870,28 @@ test.describe("the homepage story", () => {
           await page.mouse.move(0, 0);
           await stop(page, name).getByRole("combobox").selectOption("Loughton");
         }
+        await hold();
         await expectOn(page, name);
         /* The button is pressed once the words stand: one that is still coming in is not there to be pressed, and the test's own mouse would scroll
            the page to look for it */
         await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.id === "slide").length), "the words stand").toBe(0);
         await stop(page, name).getByRole("link", { name: `Go into ${town}` }).click();
+        await page.clock.resume();
         await expect(page).toHaveURL(new RegExp(`/places/${town.toLowerCase()}/$`));
         await page.goBack();
         await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+        await hold();
         expect(await page.evaluate(() => window.__forest.looks), "the page has been loaded anew").toBeLessThan(200);
         await expectOn(page, name);
-        if (name !== "woodford") continue;
+        if (name !== "woodford") {
+          await page.clock.resume();
+          continue;
+        }
         /* all of the card is there to be read */
         for (const what of ["h2", ".lead", ".facts", ...(height < 600 ? [] : ["[data-sight] >> nth=0", "[data-sight] >> nth=1"]), ".go", ".more"]) await expect(stop(page, name).locator(what), what).toBeInViewport({ ratio: 1 });
         await expect(tab(page, name)).toBeInViewport({ ratio: 1 });
         await expect(stop(page, name)).toHaveCSS("opacity", "1");
+        await page.clock.resume();
       }
     });
   }

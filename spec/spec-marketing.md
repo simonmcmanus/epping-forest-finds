@@ -301,7 +301,7 @@ painted ground, the trees and the cows meanwhile. The forest is shown once all
 that stands in the still is there. The lists of the later stops (`grid.json`,
 `towns.json`, `walks.json`) and the tagged oak's painting come after that, and
 nothing waits for them: a stop has its signs or figures as soon as its list is
-there, and one that does not come is asked for again when it is next wanted. The
+there, and one that does not come is asked for again at the next stop that wants it, once at each. The
 walks reach the forest whenever their list comes. The streets round the next
 stops are made ahead only once the reader has gone past the opening, and while
 the story is more than a quarter of a screen away the forest is not drawn (`unseen()`).
