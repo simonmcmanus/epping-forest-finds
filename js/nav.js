@@ -2211,10 +2211,10 @@ function refreshNearestTreeForNearbyOrigin() {
 
 // Re-derives the Nearby list/radius/camera fit after state.walkingDistanceMinutes or
 // state.nearbyAnchor changes. Mirrors the settings-screen walking-radius change handler
-// (bindSettingsHandlers in index.html) so pinch-resize and tap-to-relocate stay consistent
+// (bindSettingsHandlers in index.html) so a radius change and a browse-point move stay consistent
 // with the existing Settings flow. options.animate (default true) is set to false while a
-// gesture is still live (mid-pinch, mid-slider-drag) so every intermediate value jumps the
-// camera straight to its fit instead of queuing an animation per tick; the gesture's own end
+// change is still live (mid-slider-drag) so every intermediate value jumps the
+// camera straight to its fit instead of queuing an animation per tick; the drag's own end
 // handler calls this again with the default animate:true for one smooth settling motion.
 function refreshNearbyRadiusView(options = {}) {
   const animate = options.animate !== false;
@@ -2688,16 +2688,24 @@ function resetNearbyAnchor() {
   clearNearbyAnchor();
 }
 
-function clearNearbyAnchor() {
+function clearNearbyAnchor({ slide = true } = {}) {
   if (!state.nearbyAnchor) return;
-  startNearbyOriginTransition(nearbyRenderOriginPoint());
+  if (slide) startNearbyOriginTransition(nearbyRenderOriginPoint());
+  // With no slide the ground stays where it is drawn: a turned map rotates about the origin, which is about to move.
+  const held = !slide && state.userLocation ? state.userLocation.point : null;
+  const heldAt = held && worldToScreenFlat(held);
   state.nearbyAnchor = null;
+  if (held) {
+    const moved = worldToScreenFlat(held);
+    state.viewport.tx += heldAt.x - moved.x;
+    state.viewport.ty += heldAt.y - moved.y;
+  }
   state.outOfRadiusRevealFilters = [];
   // Dismissing the anchor bar is as much an exit from an expanded cluster as tapping open
   // ground is (focusNearbyOnMapPoint) -- left set, the list/map stayed narrowed to a group with
   // no relation to wherever GPS-based browsing resumes.
   exitClusterExpansion();
-  refreshNearbyRadiusView({ animate: false });
+  refreshNearbyRadiusView({ animate: !slide && !prefersReducedMotion(), durationMs: slide ? undefined : ANCHORED_DRAG_RETURN_MS });
   pushNearbyAnchorHistory();
 }
 
@@ -3369,12 +3377,11 @@ let _panSettleTimer = null;
 let _panReachTiltBeta = 0;
 // The tilt must move this far from the scanned one before the reach is rescanned (sensor jitter does not).
 const PAN_REACH_RESCAN_TILT_DEG = 1;
-// Whether the current free pan faded the walking ring out (not on a selected place, where no ring is drawn),
-// so it is the one that fades it back.
+// Whether the current free pan holds the pins for a rescan (not on a selected place, where nothing is scanned).
 let _freePanHoldsPins = false;
 
 // The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
-// (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
+// (secondaryScreenActive): a drag there is the same free pan, so the held 3D pivot and the
 // pan reach behave identically on every one of them. So is a drag on a selected place (the location screen)
 // while anchored selected navigation is on (a fix, a compass target and a heading): the map stays where it
 // was left instead of easing back to the anchor.
@@ -3444,7 +3451,7 @@ function beginFreePan() {
   pendingNearbyRefitOptions = null;
   // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
-  // A selected place's pan does not fade the ring or pause pins, so it settles what a recentre just left pending.
+  // A selected place's pan does not pause pins, so it settles what a recentre just left pending.
   if (returnPending && selectedCompassTarget()) {
     endMarkerPause("pan");
   }
@@ -3794,8 +3801,8 @@ function reconcileFreePan() {
   syncWalkBackButton();
   // A screen opened over a hand-turned map frames itself north-up; compass heading stays off.
   if (state.userHeading != null && state.userHeadingScreen !== freePanScreenKey()) {
-    stopNorthEase();
-    setUserHeading(0);
+    state.userHeadingScreen = freePanScreenKey();
+    easeUserHeadingNorth(false);
   }
   // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
   // changes, and would go on writing the viewport against the new screen's refit.
@@ -3826,13 +3833,19 @@ function recentreMap() {
   if (shown === "nav-back") return void placesMap3d.map.home();
   stopNorthEase();
   state.userHeading = null;
+  const panned = Boolean(state.freePan);
   if (state.freePan) {
     if (turned != null) state.freePanHeading = turned;
     endFreePan({ fade: true });
   } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
-  // Back to the reader means leaving the spot being browsed too.
-  if (browsingAwayFromReader()) clearNearbyAnchor();
+  // Back to the reader means leaving the spot being browsed too, and that is the whole move: a camera tween started
+  // beside the origin slide would throw the map past the reader for a frame. A slide starts from the spot's own
+  // framing, so a view panned away from it eases from where it is instead.
+  if (browsingAwayFromReader()) {
+    clearNearbyAnchor({ slide: !panned });
+    return;
+  }
   if (navigationAnchorActive()) {
     if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
   }
@@ -3913,8 +3926,9 @@ function turnMapAbout(degrees, at) {
   Object.assign(state.viewport, viewportTranslationFor(world, drawnAt, state.viewport.scale));
 }
 
-// The north button: eases to north-up where the map is, and leaves compass heading off.
-function faceNorth() {
+// Eases the hand-held heading to north-up. A panned map turns about the middle of the view (`aboutView`); a
+// following one about the reader, who stays put.
+function easeUserHeadingNorth(aboutView) {
   stopNorthEase();
   const from = mapHeadingNow();
   const delta = shortestCompassDelta(from, 0);
@@ -3923,12 +3937,21 @@ function faceNorth() {
   const step = () => {
     const progress = duration ? Math.min(1, (performance.now() - startedAt) / duration) : 1;
     const heading = from + delta * headingUpEntryEase(progress);
-    // A panned map turns about the middle of the view; a following one about the reader, who stays put.
-    if (state.freePan) turnMapAbout(heading, { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 });
+    if (aboutView && state.freePan) turnMapAbout(heading, { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 });
     else setUserHeading(heading);
     _northEase = progress < 1 ? requestAnimationFrame(step) : null;
   };
   step();
+}
+
+// A flat screen's framing is solved north-up, so a heading held by hand eases round with a move asked for there.
+function easeHeldHeadingForFit() {
+  if (state.userHeading != null && Math.abs(shortestCompassDelta(mapHeadingNow(), 0)) > 0.5) easeUserHeadingNorth(false);
+}
+
+// The north button: eases to north-up where the map is, and leaves compass heading off.
+function faceNorth() {
+  easeUserHeadingNorth(true);
   syncLocationButton();
 }
 
@@ -3950,14 +3973,14 @@ function syncNorthButton() {
   if (off && button.firstElementChild) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
 }
 
-// The way-back pill's share of the pointer button's job: compass heading (or north-up) comes back with the framing. Its
-// screens are framed next, so the heading is dropped outright rather than eased: the fit solves against the final one.
+// The way-back pill's share of the pointer button's job: compass heading (or north-up) comes back with the framing,
+// turning straight from the hand-held heading to it.
 function dropUserHeading() {
-  if (state.userHeading == null) return;
+  const turned = state.userHeading;
+  if (turned == null) return;
   stopNorthEase();
   state.userHeading = null;
-  state.renderedNavigationHeading = null;
-  requestDraw();
+  leaveUserHeading(turned);
 }
 
 // The hand-chosen heading has been dropped: turn from it to the compass, or to north with none. (endFreePan already
@@ -4071,7 +4094,7 @@ function setupMapCanvasHandlers() {
       // A second (or third+) touch point arrived -- stop any single-finger drag in progress
       // and start a pinch.
       // Either way the gesture is now multi-touch and must never end up firing handleMapClick
-      // (see the pointerup handler): that holds even where the radius pinch itself is ignored
+      // (see the pointerup handler): that holds even where the pinch itself does nothing
       // -- a two-finger gesture over a selected location used to release as a tap on the map
       // and drop the selection.
       state.multiTouchOccurred = true;
@@ -4203,6 +4226,11 @@ function setupMapCanvasHandlers() {
     const place = Array.from(state.activePointers.keys()).indexOf(event.pointerId);
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
+    // A double-tap-drag zoom ends with its finger, however that finger is lost.
+    if (state.tapZoom?.id === event.pointerId) {
+      if (state.tapZoom.dragging) endFreePanPinch();
+      state.tapZoom = null;
+    }
     const pinchNeverMoved = Boolean(state.freePanPinch && state.freePanPinch.waiting) || _restingPinchEndedEarly;
     if (state.activePointers.size === 0) _restingPinchEndedEarly = false;
     if (state.activePointers.size >= 2 && (place === 0 || place === 1)) rebaseFreePanPinch();
@@ -4291,9 +4319,7 @@ function setupMapCanvasHandlers() {
     const afterLongPress = state.longPressed;
     state.longPressed = false;
     if (tapZoom) {
-      state.tapZoom = null;
-      if (tapZoom.dragging) endFreePanPinch();
-      else if (wasClick) zoomMapStep(TAP_ZOOM_STEP, tapZoom.point);
+      if (!tapZoom.dragging && wasClick) zoomMapStep(TAP_ZOOM_STEP, tapZoom.point);
       return;
     }
     const twoTap = state.twoFingerTap;
@@ -4310,8 +4336,6 @@ function setupMapCanvasHandlers() {
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
-    if (state.tapZoom?.dragging) endFreePanPinch();
-    state.tapZoom = null;
     state.twoFingerTap = null;
     endMapPointer(event);
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
@@ -4446,6 +4470,7 @@ function setupMapHoverHandlers() {
   // empty Nearby ground (touch or mouse) it moves the browse spot there. The tap that would follow opens nothing.
   let pressTimer = null;
   let pressFrom = null;
+  let runPress = null;
   const endPress = () => {
     clearTimeout(pressTimer);
     pressTimer = null;
@@ -4460,14 +4485,16 @@ function setupMapHoverHandlers() {
     if (state.tapZoom) return;
     const screen = canvasPoint(event);
     const touch = event.pointerType !== "mouse";
-    pressFrom = { x: event.clientX, y: event.clientY };
-    pressTimer = setTimeout(() => {
+    pressFrom = { x: event.clientX, y: event.clientY, id: event.pointerId, at: event.timeStamp };
+    runPress = (released) => {
+      clearTimeout(pressTimer);
       pressTimer = null;
       if (state.activePointers.size !== 1 || state.moved || state.multiTouchOccurred) return;
       const walk = touch && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
       if (walk) {
         state.longPressed = true;
-        setWalkFocus(walk.id);
+        // A lifted finger is holding nothing to fade the other walks for.
+        if (!released) setWalkFocus(walk.id);
         return;
       }
       if (!setBrowseSpotFromPress(screen)) return;
@@ -4475,8 +4502,14 @@ function setupMapHoverHandlers() {
       // The finger (still down) must not drag the camera back off the spot's own move.
       state.dragging = false;
       appHaptic("select");
-    }, LONG_PRESS_MS);
+    };
+    pressTimer = setTimeout(runPress, LONG_PRESS_MS, false);
   });
+  // A busy page can deliver the release before the overdue timer: the press was still held long enough, so it
+  // runs now, in the capture phase so the tap handler sees state.longPressed.
+  els.canvas.addEventListener("pointerup", (event) => {
+    if (pressTimer !== null && event.pointerId === pressFrom.id && event.timeStamp - pressFrom.at >= LONG_PRESS_MS) runPress(true);
+  }, { capture: true });
   els.canvas.addEventListener("pointermove", (event) => {
     if (!pressFrom) return;
     if (Math.hypot(event.clientX - pressFrom.x, event.clientY - pressFrom.y) > LONG_PRESS_SLOP) endPress();

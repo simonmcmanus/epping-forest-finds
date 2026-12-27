@@ -8,6 +8,10 @@ const { useSourcePlaces, openNearby, waitForFrames, waitForUiToSettle, settleMap
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 const HERE = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 test.use({ geolocation: HERE, permissions: ["geolocation"] });
+// Screens are pictured out of season: the Christmas robin appears from 24 December to 5 January.
+const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
+// The pins are back and fully drawn after a camera move.
+const pinsBack = (page) => page.waitForFunction(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1);
 
 // Two fingers about the middle of the upper map: spread (px) and angle (degrees clockwise) over a few moves.
 const fingers = (page, { from = 120, to = 120, turn = 0 } = {}) => page.evaluate(([a, b, deg]) => {
@@ -101,6 +105,15 @@ test("on a town, the way back pill undoes a twist", async ({ page }) => {
   await expect.poll(() => bearingUp(page)).toBe(0);
   await expect(page.getByRole("button", { name: "Back to Loughton" })).toBeHidden();
   expect(await page.evaluate(() => state.userHeading)).toBeNull();
+});
+
+test("a town chosen from a turned map is framed north-up", async ({ page }) => {
+  await openNearby(page);
+  await fingers(page, { turn: -102 });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await page.evaluate(() => chooseTown("loughton"));
+  await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
+  await expect.poll(() => bearingUp(page)).toBe(0);
 });
 
 test("a map turned on Nearby still offers the way back once a town is opened", async ({ page }) => {
@@ -308,9 +321,12 @@ test("a nudged map stays where it was left however far the walker goes", async (
 });
 
 test("snapshot: nearby map rotated by hand, with the north and pointer buttons", { tag: "@desktop" }, async ({ page }) => {
+  await page.clock.setFixedTime(FIXED_NOW);
   await openNearby(page);
   await page.evaluate(() => { beginFreePan(); setUserHeading(60); schedulePanSettle(); });
   await expect(north(page)).toBeVisible();
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "false");
+  await pinsBack(page);
   await waitForUiToSettle(page);
   await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("nearby-rotated-by-hand.png");
@@ -422,6 +438,14 @@ test("a double tap held and dragged down zooms in, and dragged up zooms out", as
   }
 });
 
+test("a double tap drag the browser takes away ends, and the pins come back", async ({ page }) => {
+  await ready(page);
+  const spot = await emptySpot(page);
+  await touch(page, [...tapSteps(spot.x, spot.y), ["pointerdown", 1, spot.x, spot.y],
+    ["pointermove", 1, spot.x, spot.y + 12], ["pointermove", 1, spot.x, spot.y + 120], ["lostpointercapture", 1, spot.x, spot.y + 120]]);
+  await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(false);
+});
+
 test("two fingers slid up the map do not pan it", async ({ page }) => {
   await ready(page);
   const before = await view(page);
@@ -523,9 +547,213 @@ for (const [name, open, pill] of [
 }
 
 test("snapshot: nearby map following you, the pointer button pressed", { tag: "@desktop" }, async ({ page }) => {
+  await page.clock.setFixedTime(FIXED_NOW);
   await openNearby(page);
   await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
   await waitForUiToSettle(page);
   await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("nearby-following-pointer.png");
+});
+
+// `read` in the page before `act` and on every frame (16ms) of `ms` after it. The page's clock is held and stepped by hand, so a stalled
+// runner cannot skip the frames part-way through a move. The test installs the clock before the page loads.
+const onSteppedClock = async (page, act, read, ms) => {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
+  const seen = [await page.evaluate(read)];
+  await page.evaluate(act);
+  for (let t = 0; t < ms; t += 16) {
+    await page.clock.runFor(16);
+    seen.push(await page.evaluate(read));
+  }
+  await page.clock.resume();
+  return seen;
+};
+const bearingFrames = (page, act) => onSteppedClock(page, act, () => Math.round(-navigationMapRotationDegrees() + 360) % 360, 2000);
+// One continuous turn from a quarter turn to north: no big step, never back the way it came.
+const expectEasedNorth = (turns) => {
+  const offNorth = turns.map((t) => Math.min(t, 360 - t));
+  expect(offNorth[0]).toBeGreaterThan(60);
+  expect(offNorth.at(-1)).toBe(0);
+  // Frames part-way round show it turned rather than jumped (a slow frame may skip some of the way).
+  expect(offNorth.filter((t) => t > 2 && t < 88).length).toBeGreaterThan(0);
+  offNorth.slice(1).forEach((t, i) => expect(t).toBeLessThanOrEqual(offNorth[i]));
+};
+
+test.describe("turning back with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("opening another screen from a turned map eases it round to north", async ({ page }) => {
+    await page.clock.install();
+    await openNearby(page);
+    await fingers(page, { turn: -102 });
+    await expect.poll(() => bearingUp(page)).toBe(90);
+    await settled(page);
+    expectEasedNorth(await bearingFrames(page, () => navigateInApp("/settings")));
+  });
+
+  test("the way back pill eases a turned map round to north", async ({ page }) => {
+    await page.clock.install();
+    await openNearby(page);
+    await page.evaluate(() => navigateInApp("/places/loughton/"));
+    await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
+    await settled(page);
+    await fingers(page, { turn: -102 });
+    await expect.poll(() => bearingUp(page)).toBe(90);
+    await settled(page);
+    expectEasedNorth(await bearingFrames(page, () => document.getElementById("walkBackButton").click()));
+  });
+});
+
+test.describe("turned map on a walk with no position shared", () => {
+  test.use({ permissions: [] });
+
+  test("opening a stop from a turned walk map shows the stop", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/walks/save-the-forest", { suppressAdventure: true });
+    await page.waitForFunction(() => loadedWalks());
+    await settled(page);
+    for (const stopIndex of [0, 1]) {
+      await fingers(page, { turn: -172 });
+      await expect.poll(() => bearingUp2(page)).toBeGreaterThan(100);
+      await page.evaluate((i) => setWalkView({ stopIndex: i }), stopIndex);
+      await settled(page);
+      await expect.poll(() => page.evaluate((i) => {
+        const stop = loadedWalkById(walkScreen().walkId).stops[i];
+        const at = worldToScreen(projectLonLat(stop.lon, stop.lat));
+        const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        return at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
+      }, stopIndex)).toBe(true);
+    }
+  });
+});
+test("stepping from one unreached walk stop to the next on a turned map turns it north and shows the stop", async ({ page }) => {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/walks/save-the-forest", { suppressAdventure: true });
+  await page.waitForFunction(() => loadedWalks() && state.userLocation);
+  await settled(page);
+  await page.evaluate(() => setWalkView({ stopIndex: 0 }));
+  await page.waitForFunction(() => walkScreen().navTarget && state.routingGraphReady);
+  await settled(page);
+  for (const [step, stopIndex] of [[() => page.getByRole("button", { name: "Next stop" }).click(), 1],
+    [() => page.locator("[data-walk-segment='2']").click(), 2]]) {
+    await fingers(page, { turn: -172 });
+    await expect.poll(() => bearingUp2(page)).toBeGreaterThan(100);
+    await step();
+    await page.waitForFunction((i) => walkScreen().stopIndex === i, stopIndex);
+    await settled(page);
+    await expect.poll(() => bearingUp2(page)).toBe(0);
+    await expect.poll(() => stopOnScreen(page, stopIndex)).toBe(true);
+  }
+});
+
+const stopOnScreen = (page, stopIndex) => page.evaluate((i) => {
+  const stop = loadedWalkById(walkScreen().walkId).stops[i];
+  const at = worldToScreen(projectLonLat(stop.lon, stop.lat));
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  return at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
+}, stopIndex);
+const bearingUp2 = (page) => page.evaluate(() => Math.round(360 - navigationMapRotationDegrees()) % 360);
+
+test.describe("leaving a long-pressed spot with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  for (const panned of [false, true]) {
+    test(`the pointer button brings you back in one smooth move${panned ? " after looking around the spot" : ""}`, async ({ page }) => {
+      await page.clock.install();
+      await openNearby(page, { headingUp: true });
+      await settled(page);
+      const spot = await emptySpot(page);
+      await touch(page, [["pointerdown", 1, spot.x, spot.y]]);
+      await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+      await touch(page, [["pointerup", 1, spot.x, spot.y]]);
+      await settled(page);
+      if (panned) {
+        await touch(page, [["pointerdown", 1, 200, 200], ["pointermove", 1, 160, 170], ["pointermove", 1, 100, 130], ["pointerup", 1, 100, 130]]);
+        await settled(page);
+      }
+      // Where the reader is drawn all through the move back.
+      const path = await onSteppedClock(page, () => els.recentreMapButton.click(), () => worldToScreen(state.userLocation.point), 2500);
+      const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+      const [from, end] = [path[0], path.at(-1)];
+      expect(gap(from, end)).toBeGreaterThan(50);
+      // Every frame is on the way from where they were drawn to where they land: no overshoot and no jump aside.
+      const strays = path.map((p, i) => [i, Math.round(gap(p, from) + gap(p, end) - gap(from, end))]).filter(([, extra]) => extra > 30);
+      expect(strays, "[frame, px off the way]").toEqual([]);
+    });
+  }
+});
+
+test("snapshot: nearby places near a long-pressed spot, the pointer button unpressed", async ({ page }) => {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await ready(page);
+  const spot = await emptySpot(page);
+  await touch(page, [["pointerdown", 1, spot.x, spot.y]]);
+  await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+  await touch(page, [["pointerup", 1, spot.x, spot.y]]);
+  await settled(page);
+  await expect(page.getByText("Showing places near your chosen spot").first()).toBeVisible();
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "false");
+  await pinsBack(page);
+  await settleMapIconsAndDraw(page);
+  await expect(page).toHaveScreenshot("nearby-long-pressed-spot.png");
+});
+
+// Desktop keeps its one corner beside the side panel, so only a phone moves the button.
+test("snapshot: following a route that runs under the pointer button, the button in the other corner", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phone layout only");
+  await page.clock.setFixedTime(FIXED_NOW);
+  await openNearby(page);
+  await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
+  await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
+  await settled(page);
+  // Facing 60 degrees left of the place lays the walk up and to the right, under the button's usual corner.
+  await page.evaluate(() => {
+    const to = selectedCompassTarget().point;
+    const from = state.userLocation.point;
+    const heading = (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180 / Math.PI - 60 + 720) % 360;
+    state.compassHeading = state.compassHeadingTarget = state.renderedNavigationHeading = heading;
+    state.compassLastEventAt = performance.now();
+    alignHeadingUpNavigationViewport({ force: true, animate: false });
+    requestDraw();
+  });
+  await expect(pointer(page)).toHaveClass(/is-other-side/);
+  await settled(page);
+  await pinsBack(page);
+  await settleMapIconsAndDraw(page);
+  await expect(pointer(page)).toHaveClass(/is-other-side/);
+  await expect(page).toHaveScreenshot("route-pointer-other-side.png");
+});
+
+test("snapshot: a walk rotated by hand, with the way back and north buttons", async ({ page }) => {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await openNearby(page);
+  await page.evaluate(() => navigateInApp("/walks/save-the-forest"));
+  await expect(page.locator("#inspectorTitle")).toContainText(/save the forest/i);
+  await settled(page);
+  await fingers(page, { turn: -102 });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+  await expect(north(page)).toBeVisible();
+  await settled(page);
+  await pinsBack(page);
+  await settleMapIconsAndDraw(page);
+  await expect(page).toHaveScreenshot("walk-rotated-by-hand.png");
+});
+
+test("snapshot: a town rotated by hand, with the way back and north buttons", async ({ page }) => {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await openNearby(page);
+  await page.evaluate(() => navigateInApp("/places/loughton/"));
+  await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
+  await settled(page);
+  await fingers(page, { turn: -102 });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await expect(page.getByRole("button", { name: "Back to Loughton" })).toBeVisible();
+  await expect(north(page)).toBeVisible();
+  await settled(page);
+  await pinsBack(page);
+  await settleMapIconsAndDraw(page);
+  await expect(page).toHaveScreenshot("town-rotated-by-hand.png");
 });

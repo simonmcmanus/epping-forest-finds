@@ -659,6 +659,7 @@ test.describe("a walk's camera", () => {
     await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; openWalk("loughton-pub-crawl"); });
     await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBe(0);
     await settleMapIconsAndDraw(page);
+    await expect(page.getByRole("button", { name: "Show my location" })).toBeVisible();
     await expect(page).toHaveScreenshot("walk-flat-whole-route.png");
   });
 });
@@ -1089,7 +1090,7 @@ test.describe("the /walks page", () => {
   // kept, with the leg between them marked as a gap. A straight line drawn across it would show.
   test("snapshot: a walk whose last leg is undrawn ends where the road does", async ({ page }) => {
     const doc = structuredClone(WALK_DOC);
-    const walk = doc.walks.find((w) => w.id === "pollard-trees-trail");
+    const walk = doc.walks.find((w) => w.id === "veteran-tree-walk");
     walk.route = [...walk.route.slice(0, -40), walk.route.at(-1)];
     walk.routeGaps = [walk.route.length - 1];
     await page.route("**/data/walks.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(doc) }));

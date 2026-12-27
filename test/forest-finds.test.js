@@ -14802,7 +14802,10 @@ test("the local-paths Overpass query covers the same core bounding box as local-
   const dataDir = path.join(__dirname, "..", "data");
   const canonicalBbox = "(51.545,-0.035,51.745,0.145)";
   const bboxPattern = /\(-?\d+\.\d+,-?\d+\.\d+,-?\d+\.\d+,-?\d+\.\d+\)/g;
-  const knownExceptions = new Set(["(51.610,0.000,51.710,0.090)"]); // local-environment's building-only box
+  const knownExceptions = new Set([
+    "(51.610,0.000,51.710,0.090)", // local-environment's building-only box
+    "(51.545,-0.064,51.745,0.145)", // local-landmarks' historic clauses, wider west to cover every town border
+  ]);
 
   const files = ["local-roads.overpassql", "local-paths.overpassql", "local-landmarks.overpassql", "local-environment.overpassql"];
   for (const filename of files) {

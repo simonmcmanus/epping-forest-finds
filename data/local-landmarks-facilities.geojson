@@ -52722,6 +52722,39 @@
         "distanceToForestBoundaryMetres": 435.2,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "node/3086185543",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0187969,
+          51.6346641
+        ]
+      },
+      "properties": {
+        "id": "node/3086185543",
+        "osmType": "node",
+        "osmId": 3086185543,
+        "name": null,
+        "category": "drinking_water",
+        "categoryLabel": "Drinking Water",
+        "amenity": "fountain",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 40.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

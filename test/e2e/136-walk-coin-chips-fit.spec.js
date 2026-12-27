@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
-// The coin walk with the most stops, so the largest stop and coin totals (pollard-trees-trail is longer in distance,
+// The coin walk with the most stops, so the largest stop and coin totals (veteran-tree-walk has more stops,
 // but has fewer stops): stops, distance, time and coins, the four-chip row the owner saw cut off on a 440px iPhone.
 async function openCoinWalk(page, width) {
   await page.setViewportSize({ width, height: 956 });

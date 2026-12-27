@@ -67,8 +67,9 @@ Includes:
 - **Access infrastructure:** gates, entrances, parking, toilets, benches, cycle parking, drinking water
 - **Tourism & Historic:** named tourism/historic places (including monuments, attractions, viewpoints, museums, picnic sites)
 - **Heritage:** historic sites, archaeological sites, memorials, ruins, castles
+- **Fountains:** `amenity=fountain` (splash pads are left out)
 
-**Distance filtering:** Features are filtered to within an 8-minute walk (467m) of the Epping Forest boundary at walking speed of 3.5 km/h.
+**Distance filtering:** Features are filtered to within an 8-minute walk (467m) of the Epping Forest boundary at walking speed of 3.5 km/h. Historic places inside a town border are kept however far they are from the forest, as are the reviewed places in the `included` list of `data/landmark-corrections.json` (rule under "Which places the importers keep" in `spec/spec-data-fetching.md`).
 
 ### Paths and bridleways extraction (OpenStreetMap via Overpass)
 
@@ -982,7 +983,7 @@ Preferred regeneration script: `scripts/regenerate_local_landmarks.py`
 
 - Fetches Overpass payload (with endpoint fallback)
 - Writes `data/local-landmarks.overpass.json`
-- Filters features to within 8-minute walk (467m) of forest boundary
+- Filters features to within 8-minute walk (467m) of forest boundary, keeping historic places inside a town border
 - Rebuilds `data/local-landmarks.geojson`
 - Prints category counts
 

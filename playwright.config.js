@@ -47,6 +47,7 @@ const mobileTestMatch = [
   "**/144-3d-offline.spec.js",
   "**/130-open-from-siri.spec.js",
   "**/93-design-system.spec.js",
+  "**/139-veteran-tree-walk.spec.js",
   "**/94-places-close-by-tile.spec.js",
   "**/94-panel-body-spacing.spec.js",
   "**/08-onboarding.spec.js",

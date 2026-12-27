@@ -665,7 +665,7 @@ a.nearest-item {
 }
 
 /* What the map leaves out when it shows only what is ahead: "Common Beech 40m behind you", in a bottom corner beside the
-   blue dot (js/ahead-hint.js, which sets the transform and the widest it may be). Never shown with Recentre. */
+   blue dot (js/ahead-hint.js, which sets the transform and the widest it may be). Kept clear of the floating buttons. */
 .ahead-hint {
   position: absolute;
   top: 0;

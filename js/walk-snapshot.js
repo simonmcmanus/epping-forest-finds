@@ -14,7 +14,9 @@ function buildWalkSnapshot(walk, { journey = null, progress, reachedIds = [], ea
   const items = list.map((item) => {
     if (item.kind === "stop") {
       const stop = walk.stops[item.stopIndex];
-      return { kind: "stop", name: stop.name, lat: stop.lat, lon: stop.lon, reached: progress.reached.includes(item.stopIndex), stopIndex: item.stopIndex, ...told(stopStory(stop)) };
+      // A tree stop pays a coin like a checkpoint's tree does.
+      const coin = stop.tree ? { coin: true, verified: earnedIds.includes(`${walk.id}#stop-${item.stopIndex}`) } : {};
+      return { kind: "stop", name: stop.name, lat: stop.lat, lon: stop.lon, reached: progress.reached.includes(item.stopIndex), stopIndex: item.stopIndex, ...coin, ...told(stopStory(stop)) };
     }
     const cp = item.cp;
     const id = `${walk.id}#${cp.order}`;
