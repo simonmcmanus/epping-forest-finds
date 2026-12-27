@@ -310,13 +310,29 @@ test.describe("Selection and Inspector", () => {
     // A position in the forest, so the Nearby list has something to show around the user.
     test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
-    // What a tap changed: the Nearby browse spot, the selection, or the URL. Open ground moves the
-    // first; a pin or street sets the second; both rewrite the third.
-    const mapTapOutcome = (page) => page.evaluate(() => JSON.stringify({
+    // What a press changed: the Nearby browse spot, the selection, or the URL. A long press on open ground moves the
+    // first; a tap on a pin or street sets the second; both rewrite the third.
+    const mapPressOutcome = (page) => page.evaluate(() => JSON.stringify({
       anchor: state.nearbyAnchor,
       selected: state.selected?.type ?? null,
       url: location.pathname + location.search + location.hash,
     }));
+
+    // The first of the candidate points (client px) where the map itself is under the finger and a long press would
+    // browse: no pin, group, label, walk or position puck there.
+    const openGroundAmong = (page, candidates) => page.evaluate((points) => {
+      const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+      const dpr = pixelRatio();
+      return points.find(({ clientX, clientY }) => {
+        if (document.elementFromPoint(clientX, clientY) !== els.canvas) return false;
+        const screen = {
+          x: (clientX - rect.left) * dpr + state.canvasInsetX,
+          y: (clientY - rect.top) * dpr + state.canvasInsetY,
+        };
+        return !findClusterHit(screen) && !userLocationHit(screen) && !findMapLabelHit(screen)
+          && !walkStartAtScreenPoint(screen) && findHit(screen, screenToWorld(screen.x, screen.y)).type === "none";
+      }) ?? null;
+    }, candidates);
 
     test("a finger landing on the strip of map just beside the panel does nothing", async ({ page }) => {
       await setup(page);
@@ -324,20 +340,28 @@ test.describe("Selection and Inspector", () => {
       await waitForUiToSettle(page);
       const box = await page.locator("#inspector").boundingBox();
       expect(box, "the inspector panel is on screen").not.toBeNull();
-      const before = await mapTapOutcome(page);
+      // The phone's bottom sheet has the map above it; the desktop side panel has it to the left.
+      const sheet = box.y > 200;
+      const steps = Array.from({ length: 15 }, (_, i) => (i + 1) / 16);
+      const offPanel = (gap) => steps.map((t) => (sheet
+        ? { clientX: box.x + box.width * t, clientY: box.y - gap }
+        : { clientX: box.x - gap, clientY: box.y + box.height * t }));
+      const before = await mapPressOutcome(page);
 
-      // 6 px off the panel's left edge: map shows there, but the finger was aiming for the panel.
-      await tapCanvasPoint(page, { clientX: box.x - 6, clientY: box.y + box.height / 2 }, { alreadyClient: true });
-      await waitForFrames(page, 3);
-      expect(await mapTapOutcome(page), "a tap just beside the panel leaves the map as it was").toBe(before);
+      // 6 px off the panel's edge: map shows there, but the finger was aiming for the panel.
+      const beside = await openGroundAmong(page, offPanel(6));
+      expect(beside, "there is open ground just beside the panel").not.toBeNull();
+      for (const holdMs of [0, 600]) {
+        await tapCanvasPoint(page, beside, { alreadyClient: true, holdMs });
+        await waitForFrames(page, 3);
+        expect(await mapPressOutcome(page), `a ${holdMs} ms press just beside the panel leaves the map as it was`).toBe(before);
+      }
 
-      // The same finger well clear of the panel still reaches the map: above the phone's bottom
-      // sheet, or left of the desktop side panel.
-      const clear = box.y > 200
-        ? { clientX: box.x + box.width / 2, clientY: box.y - 80 }
-        : { clientX: box.x / 2, clientY: box.y + box.height / 2 };
-      await tapCanvasPoint(page, clear, { alreadyClient: true });
-      await expect.poll(() => mapTapOutcome(page), "a tap clear of the panel still acts on the map").not.toBe(before);
+      // The same held finger well clear of the panel still reaches the map.
+      const clear = await openGroundAmong(page, [80, 100, 120, 140].flatMap(offPanel));
+      expect(clear, "there is open ground well clear of the panel").not.toBeNull();
+      await tapCanvasPoint(page, clear, { alreadyClient: true, holdMs: 600 });
+      await expect.poll(() => mapPressOutcome(page), "a long press clear of the panel still acts on the map").not.toBe(before);
     });
   });
 
