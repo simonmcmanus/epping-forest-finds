@@ -105,7 +105,11 @@ async function main() {
   const hides = (one) => others(one).some((back) => hidden(box(back, back.k), box(one, one.k)) > OVER);
   for (const k of SMALLER) for (const one of placed) if (hides(one) || others(one).some((other) => covers(one, other))) one.k = k;
   const buries = (one) => one.shape && one.m.k === "church" && others(one).some((other) => covers(one, other) || (other.m.local && hidden(box(other, other.k), box(one, one.k)) > BURIED));
-  for (const k of CHURCH) for (const one of placed) if (buries(one) && (!one.m.local || k >= CHURCH[0])) one.k = k;
+  /* but a main one never smaller than most pubs */
+  const tall = ({ m, scale }, k) => townSize({ ...m, raise: k }, scale);
+  const pubs = placed.filter(({ m }) => m.local && m.k === "pub").map((one) => tall(one, one.k)).sort((a, b) => a - b);
+  const most = pubs[pubs.length >> 1];
+  for (const k of CHURCH) for (const one of placed) if (buries(one) && (one.m.local ? k >= CHURCH[0] : tall(one, k) >= most)) one.k = k;
 
   const spots = {};
   for (const one of placed) {
