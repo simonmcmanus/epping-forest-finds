@@ -247,7 +247,9 @@ card, and so do Woodford, Buckhurst Hill and Loughton: a row of tabs across the 
 names them (`data-tab` where that is not the stop's own name), and one of them is on at a time. The tabs of nature, food and history have
 the picture that their kind has on the filters card, and so have the headings of the
 three where every stop has a card of its own. A card taller than the screen scrolls past
-whole. Without the 3D every stop keeps a card of its own, one under another.
+whole. Without the 3D every stop keeps a card of its own, one under another. On a phone with reduced motion the towns' card does so too where the cookie
+banner, while it is asked, leaves too little room for it under the journey's buttons (360 and 320px wide), so that each of its
+tabs and buttons can be scrolled to where it can be pressed.
 
 **The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
 small painted piece of the forest standing on the top edge of their card. The train,
@@ -446,7 +448,7 @@ card tells of that stop (below). A name has gone back into its pin before the ne
 while the card tells of a tree. A long name has on the map only what comes before its colon. No name
 lies over a pin, a beer, a coin, “You”, the painted landmark of a stop of the walk, or the edge of the clear part of the
 screen; on a phone it may have to lie over a small landmark that is no stop of it. A pin whose stop is a landmark
-stands at the foot of that, and the others step aside from it. When all is told the last name stays, as on
+stands at the foot of that, and all of them stand beside it and over no part of it, also while one is large as the newest. When all is told the last name stays, as on
 the card. A round has one pin for the stop that it begins and ends at. At each tree by the walk that
 pays a coin a small coin with “+1” comes up as the line gets there, bounces, pulses once
 and stays, clear of the pins, the beers and the edge. With

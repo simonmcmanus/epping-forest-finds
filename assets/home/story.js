@@ -526,10 +526,14 @@
     stacked = styles.getPropertyValue("--story-layout").trim() === "stacked";
     asked = parseFloat(styles.getPropertyValue("--consent-space")) || 0;
     const h = back.clientHeight;
-    for (const { el, card } of beats.slice(1, -1)) {
+    for (const beat of beats.slice(1, -1)) {
+      const { el, card } = beat;
       const high = card.offsetHeight;
       el.style.setProperty("--card-high", `${high}px`);
-      el.classList.toggle("is-tall", high + 16 > h);
+      /* With no movement wanted the journey's card has the most on it. Where the cookie banner leaves too little for that under the buttons in the corner it is not held in view either,
+         or some of its tabs and buttons would always be behind one of those */
+      const taken = beat === journey && calm.matches && stacked && asked ? asked + 52 : 0;
+      el.classList.toggle("is-tall", high + 16 > h - taken);
     }
     trim();
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */

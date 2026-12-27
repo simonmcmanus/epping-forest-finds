@@ -390,8 +390,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       return [mid - half, foot - high, mid + half, foot, now.route.pins.some((o) => o.mark === m)];
     });
   }
-  /* the pins step aside from one another, and off the faces of the landmarks that the walk stops at. Pubs leave room for their beers */
-  const apart = (on, wide) => parted(footed(now.route, now.route.pins.map(({ at }) => on(...at)), wide), wide + (now.beers.length ? CROWD : 2), faces(on, now.route.pins.flatMap(({ mark }) => mark || [])), wide);
+  /* the pins step aside from one another, and off the faces of the landmarks that the walk stops at, with room for the one that is larger just now. Pubs leave room for their beers */
+  const apart = (on, wide) => parted(footed(now.route, now.route.pins.map(({ at }) => on(...at)), wide), wide + (now.beers.length ? CROWD : 2), faces(on, now.route.pins.flatMap(({ mark }) => mark || [])), wide * (1 + NEWEST));
   /* where every name goes, worked out from where the camera will be. The one that is up already is made anew when the screen changes */
   function name() {
     const seen = settled(now.id);

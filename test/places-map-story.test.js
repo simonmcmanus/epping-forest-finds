@@ -431,6 +431,26 @@ test("only the stop that is being told has its name on the map, clear of every p
   }
 });
 
+for (const screen of SCREENS.slice(0, 3)) test(`at ${screen[0]}x${screen[1]}, clear to ${screen[2].bottom}px from its foot, the pins of a walk stand beside a painted landmark that it stops at and over no part of that, also while one is the newest`, async (t) => {
+  const { xy } = await engine("util.js");
+  const { W, list, faces, stroll, after, drawn, go } = await strolling(t, screen);
+  const over = [];
+  for (const i of [0, 1]) {
+    go(i);
+    stroll(i);
+    after(TOLD, true);
+    const stops = list[i].stops.map(([lon, lat]) => xy(lon, lat));
+    const its = faces().filter(([, , , , id]) => { const { p } = W.marks.find((m) => m.id === id); return stops.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1); });
+    assert.ok(its.length, `${list[i].name} stops at one`);
+    for (const [x, y, size, n] of drawn().marks) for (const [l, top, r, foot, id] of its) {
+      const [dx, dy] = [Math.max(l - x, 0, x - r), Math.max(top - y, 0, y - foot)];
+      const far = Math.hypot(dx, dy) - (size * 1.28) / 2;
+      if (far < -1) over.push(`${list[i].name}: pin ${n} is ${(-far).toFixed(1)}px over ${id}`);
+    }
+  }
+  assert.deepEqual(over, []);
+});
+
 test("the pin that the line has come to is clearly larger than the others for as long as it is the newest, and pulses twice as it comes", async (t) => {
   for (const screen of SCREENS) {
     const { stroll, after, drawn, go } = await strolling(t, screen);

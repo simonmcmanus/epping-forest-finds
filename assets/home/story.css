@@ -1039,7 +1039,8 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   /* the caption has the place right over the card */
   .story-3d .is-showing .story-stops .stop-turns.here .stand { transform: translateY(14px) scale(.82); opacity: 0; }
   .story-3d .story-stops > * { padding-block: 0; }
-  .story-3d .story-stops > .is-tall { padding-top: 60vh; }
+  /* what the banner takes comes after it, for its foot to be read and pressed over that before the next one is come to */
+  .story-3d .story-stops > .is-tall { padding-block: 60vh var(--consent-space, 0px); }
   .story .stop.hero-stop { align-items: flex-start; justify-content: flex-start; min-height: var(--story-screen); padding: 4.875rem var(--space-4) 0; }
   .story-3d .story .join-stop { min-height: 0; padding-block: calc(4 * var(--space-4)) var(--space-5); }
   :is(.set-off, .hero-stop > .cue) { left: 50%; width: max-content; max-width: calc(100% - 2 * var(--space-2)); transform: translateX(-50%); }

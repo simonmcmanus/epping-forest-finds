@@ -4565,6 +4565,38 @@ test.describe("the homepage story", () => {
     expect(seen).toEqual({ heading: true, button: true });
   });
 
+  for (const [width, height] of [[360, 640], [320, 568]]) {
+    test(`on a small phone at ${width}x${height} with reduced motion and the cookie banner not answered, every tab and button of the three towns can be pressed, whichever of them is on`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await firstVisit(page);
+      await expect(banner(page)).toBeVisible();
+      await scrollToStop(page, "woodford");
+      const towns = page.locator(".stop-turns").filter({ has: stop(page, "loughton") });
+      /* the reader scrolls until all of it is in what is free, between the journey's buttons and the banner, and it is there to be pressed */
+      const free = (control) => control.evaluate(async (el) => {
+        const foot = document.getElementById("cookieConsentBanner").getBoundingClientRect().top;
+        const mid = () => { const { left, right, top, bottom } = el.getBoundingClientRect(); return [(left + right) / 2, (top + bottom) / 2]; };
+        for (let i = 0; i < 4; i++) {
+          const { top, bottom } = el.getBoundingClientRect();
+          scrollBy({ top: Math.max(0, bottom + 24 - foot) || Math.min(0, top - 64), behavior: "instant" });
+          await new Promise((done) => setTimeout(done, 150));
+          if (i === 1 && !el.contains(document.elementFromPoint(...mid()))) return false;
+        }
+        return el.contains(document.elementFromPoint(...mid()));
+      });
+      for (const name of ["Woodford", "Buckhurst Hill", "Loughton"]) {
+        const tab = towns.locator(".turn-tabs button").filter({ hasText: name });
+        /* with the journey's own buttons, which take the page to where it stands for each */
+        if (name !== "Woodford") await nextStop(page).click();
+        await expect(tab).toHaveAttribute("aria-pressed", "true");
+        for (const control of await towns.locator(".turn-tabs button, .stop.here :is(a, button)").filter({ visible: true }).all()) {
+          expect(await free(control), `${await control.textContent()} at ${name}`).toBe(true);
+          await expect(tab, "and that town stays on").toHaveAttribute("aria-pressed", "true");
+        }
+      }
+    });
+  }
+
   for (const [width, height] of [[360, 640], [375, 667], [320, 568]]) {
     test(`on a small phone at ${width}x${height}, the opening words stay clear of the forest's name signs`, async ({ page }) => {
       await page.setViewportSize({ width, height });
