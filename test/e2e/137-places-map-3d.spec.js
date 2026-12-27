@@ -1177,6 +1177,16 @@ async function film(page, done, most = 90, ms = FRAME) {
   }
   throw new Error(`still going after ${most} frames: ${JSON.stringify(seen.at(-1))}`);
 }
+// The camera has landed: the number of the first of these frames from which it stays where it ends up. `moving` says more than
+// that, as the bushes it has passed may bounce on once it is there, so no camera is timed by it. `of` adds what else has to be at rest.
+const cameraOf = ({ dist, pitch, yaw, at }) => [dist, pitch, yaw, ...at];
+function landed(frames, of = cameraOf) {
+  const end = of(frames.at(-1));
+  const there = (frame) => of(frame).every((value, i) => Math.abs(value - end[i]) <= 0.002 * Math.max(1, Math.abs(end[i])));
+  let first = frames.length - 1;
+  while (first > 0 && there(frames[first - 1])) first -= 1;
+  return first;
+}
 // As long as anything a mouse does on the forest takes to come to rest.
 async function second(page) {
   for (let i = 0; i < 60; i += 1) await page.clock.fastForward(17);
@@ -1421,10 +1431,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
     await expect(pill(page)).toHaveText("Whole forest");
     await pill(page).click();
     const frames = await film(page, (at) => !at.moving, 200);
-    // The camera is what is timed: the bushes it has passed may still be bouncing once it is there.
-    const arrived = frames.findIndex((at) => Math.abs(at.dist - whole.dist) < 0.5);
-    expect(arrived, `the camera: ${frames.map((at) => Math.round(at.dist))}`).toBeGreaterThanOrEqual(0);
-    expect((arrived + 1) * FRAME).toBeLessThan(1000);
+    expect((landed(frames) + 1) * FRAME, `the camera: ${frames.map((at) => Math.round(at.dist))}`).toBeLessThan(1000);
     expect(frames.at(-1).dist).toBeCloseTo(whole.dist, 0);
     await expect(pill(page)).toBeHidden();
     await expect(page).toHaveURL(/\/places\/$/);
@@ -1863,11 +1870,13 @@ test.describe("The 3D Places map's opening", () => {
       for (const [id, { pop }] of Object.entries(frames[come].marks)) expect(pop, id).toBeGreaterThan(0.8);
       expect(last.names).toBe(TOWNS);
     } else expect(Math.max(...frames.map((at) => at.names))).toBe(0);
-    // All of it takes 2.3 seconds, and what still settles after that is at rest within another half.
+    // All of it takes 2.3 seconds, and what still settles after that is at rest within another half: the camera, the towns and their
+    // landmarks. The bushes at the foot of the buildings may tremble on a little longer, so they are not timed.
     const over = seconds(frames.findIndex((at) => at.t === null));
     expect(over).toBeGreaterThan(2.1);
     expect(over).toBeLessThan(2.45);
-    expect(seconds(frames.length)).toBeLessThan(over + 0.55);
+    const rests = landed(frames, (now) => [...cameraOf(now), ...Object.values(now.high), ...Object.values(now.marks).map(({ pop }) => pop)]);
+    expect(seconds(rests + 1)).toBeLessThan(over + 0.55);
     expect(last.dist).toBeCloseTo(last.rest, 1);
     await expect(pill(page)).toBeHidden();
     expect(errors).toEqual([]);
@@ -4792,10 +4801,11 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     await settle(page);
     const before = await names(page);
     await press(page, isMobile, grouped(await pinsOf(page))[0].face);
-    const seen = [];
-    for (let i = 0; i < 80 && !(seen.length > 5 && !(await look(page)).moving); i += 1) {
+    const [seen, flight] = [[], []];
+    for (let i = 0; i < 80 && !(seen.length > 5 && !flight.at(-1).moving); i += 1) {
       await page.clock.fastForward(17);
       seen.push(await names(page));
+      flight.push(await look(page));
     }
     await settle(page);
     const after = await names(page);
@@ -4808,7 +4818,9 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     expect(changes, said).toBeLessThanOrEqual(2);
     // The new ones come in the last third of the way, and nothing changes once it has landed.
     const come = seen.findIndex((now) => JSON.stringify(now) === JSON.stringify(after));
-    expect(come, said).toBeGreaterThan(seen.length / 2);
+    const down = landed(flight);
+    expect(come, `${said}; down at ${down}`).toBeGreaterThan((down * 2) / 3);
+    expect(come, `${said}; down at ${down}`).toBeLessThanOrEqual(down + 1);
   });
 
   test("under a finger the groups hold, those of the land that comes into sight join them, and they are made anew when the map is twice as near", async ({ page }) => {
