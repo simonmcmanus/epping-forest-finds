@@ -10246,7 +10246,7 @@ test.describe("A town's picture that the app puts up itself", () => {
 // The Plume of Feathers is painted more than 40 m from where it is, off the roads; the Gardeners Arms is painted at its place.
 test.describe("The 3D Places map's place open apart from its painted building", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
-  const FAR_PUB = { id: "pub-plume-of-feathers", slug: "the-plume-of-feathers", page: "/find/the-plume-of-feathers/" };
+  const FAR_PUB = { id: "pub-railway-bell", slug: "railway-bell", page: "/find/railway-bell/", town: "woodford" };
   const NEAR_PUB = { id: "pub-gardeners-arms", slug: "gardeners-arms", page: "/find/gardeners-arms/" };
   const eye = ({ at, dist, yaw, pitch }) => [...at, dist, yaw, pitch].map((value) => Number(value.toFixed(2)));
   // Whether much is painted over the map in the head of a pin that points at the pub's real place.
@@ -10264,7 +10264,7 @@ test.describe("The 3D Places map's place open apart from its painted building", 
     return Boolean(spot && spot.seen && spot.pop > 0.95);
   }, id);
   async function openPlace(page, pub) {
-    await openReal(page, "/places/loughton/pubs/");
+    await openReal(page, `/places/${pub.town || "loughton"}/pubs/`);
     await expect.poll(() => stands(page, pub), { timeout: 30_000 }).toBe(true);
     await goTo(page, pub.page);
     await waitForFrames(page, 4);

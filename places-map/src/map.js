@@ -2437,7 +2437,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* how far from its real place the railway may leave one on its raised town, in map units (about 111 m): as little as a
      road's edge does, but for the station, which belongs beside the line */
-  const RAILED = { station: 55 * METRE, other: 30 * METRE };
   /* the size a monument keeps over the app's map */
   const kept = (m, k) => (MONUMENT[phone() ? 0 : 1] * Math.sqrt(m.H / 10.4)) / (m.H * k);
   /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
@@ -2605,8 +2604,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!apart) m.way = home;
       /* over the app's map all of them face us on their real places */
       let { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
-      /* on its raised town the railway moves it no further than this from its real place */
-      if (m.full && !m.front) [q, rest] = [q, rest].map((to) => railed(to, m.unmoved || m.p, RAILED[m.k] || RAILED.other, m.full));
+      /* on its raised town it is where scripts/settle-places-map.js put it, which is clear of the railway for how large it is there.
+         A station's own keeps along its line */
+      if (m.full && !m.front && !m.along) [q, rest] = [q, rest].map((to) => [lerp(to[0], m.p[0], m.full), lerp(to[1], m.p[1], m.full)]);
+      else if (m.full && m.along) [q, rest] = [q, rest].map((to) => railed(to, m.unmoved || m.p, 55 * METRE, m.full));
       /* a pub with a 3D shape grows about its middle, which stays on its place */
       if (m.front) [q, rest] = [[...m.p], [...m.p]];
       const over = apart && !m.side ? 0 : e;

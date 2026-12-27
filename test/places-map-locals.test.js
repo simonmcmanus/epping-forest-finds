@@ -20,17 +20,37 @@ async function raised() {
   for (const m of W.locals) seat(W, m);
   const all = [...W.marks, ...W.locals].filter((m) => m.town);
   const ways = roads(all.map((m) => m.id), (slug) => read(`data/places-map/towns/${slug}.bin`), 3);
-  return { all, own, ways, distLine, kerb, xy, frontage, stature };
+  return { W, all, own, ways, distLine, kerb, xy, frontage, stature };
 }
 
-test("in a raised town every painted pub, church and landmark stands within 60 m of its real place", async () => {
-  const { all, own, xy } = await raised();
+test("in a raised town every painted pub, church and landmark stands within 60 m of its real place, but for one that is on the rails or the edge of the land there", async () => {
+  const { W, all, own, xy, frontage } = await raised();
   const far = all.map((m) => {
     const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id) || {};
-    return [m.id, Math.round(Math.hypot(m.p[0] - x - east * METRE, m.p[1] - y + north * METRE) / METRE)];
-  }).filter(([, metres]) => metres > 60);
+    const real = [x + east * METRE, y - north * METRE];
+    const { land, rails } = frontage.fits(W, m, real);
+    return [m.id, Math.round(Math.hypot(m.p[0] - real[0], m.p[1] - real[1]) / METRE), land && rails];
+  }).filter(([, metres, fitted]) => metres > (fitted ? 60 : 220));
   assert.deepEqual(far, []);
+});
+
+test("in a raised town no building stands on the railway, so that the trains run clear of it", async () => {
+  const { W, all, frontage } = await raised();
+  assert.deepEqual(all.filter((m) => !frontage.fits(W, m, m.p).rails).map((m) => m.id), [], "npm run settle:places-map draws each smaller, or moves it a little");
+});
+
+test("in a raised town every building stands on its town's land, and none hangs over the edge", async () => {
+  const { W, all, frontage } = await raised();
+  assert.deepEqual(all.filter((m) => !frontage.fits(W, m, m.p).land).map((m) => m.id), [], "npm run settle:places-map draws each smaller, or moves it inland");
+});
+
+test("a church that is far wider than it is high is drawn smaller for it, so that it is not the largest thing in its town", async () => {
+  const { all, frontage } = await raised();
+  /* of the full size for its height */
+  const drawn = (id) => all.find((o) => o.id === id).raise;
+  assert.ok(drawn("church-trinity-loughton") < 0.65, `Trinity, three times as wide as high: ${drawn("church-trinity-loughton")}`);
+  assert.ok(drawn("church-theydon-baptist") < 0.85, `Theydon Bois Baptist: ${drawn("church-theydon-baptist")}`);
 });
 
 test("in a raised town no painted building stands centred on a road: it is beside it", async () => {

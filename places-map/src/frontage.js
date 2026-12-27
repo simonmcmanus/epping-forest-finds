@@ -1,7 +1,9 @@
 /* How much of the land a building takes as it is drawn on its raised town. Where each stands is worked out ahead, by
    scripts/settle-places-map.js, and kept in places-map/data/spots.json. */
+import { lines } from './beside.js';
 import { SHAPE_SIZE, TOWN_POP, fullSize, landmark } from './stature.js';
-import { YAW } from './constants.js';
+import { CAR, YAW } from './constants.js';
+import { distLine, inPoly } from './util.js';
 /* how large its shape is with its town in view, for one of its own height */
 export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1) * fullSize(m, 1, 1) * scale * TOWN_POP * SHAPE_SIZE;
 
@@ -31,4 +33,37 @@ export function screens(m, at) {
     const [right, nearer] = [dx * co - dy * si, dx * si + dy * co];
     return Math.abs(right) <= across && nearer >= 0 && nearer <= down + before;
   };
+}
+
+/* how much of its width a railway has, and its trains, with a town in view (stature.js `line`, `train`), and so how far from the middle
+   of a line their outer side is */
+const SHOWN = 0.45;
+export const RAILS = (CAR.lane + (CAR.W / 2) * CAR.K) * SHOWN;
+/* and how far in from the edge of its town's land all of a building's foot stays */
+export const ASHORE_FOOT = 0.05;
+const ALONG = 16;
+
+const painted = (m, scale) => (townSize(m, scale) / SHAPE_SIZE) * ((m.outline.picture?.[0] || 1) / (m.outline.picture?.[1] || 1));
+
+/* the outline of the land under it where it is drawn at `at`, as places along the sides: its shape's box, or the foot of its painting */
+export function footprint(m, at) {
+  const shape = !m.flat && m.outline.shape;
+  const size = (townSize(m, m.scale ?? 1) * (shape?.size ?? SHAPE_SIZE)) / SHAPE_SIZE;
+  const turn = shape ? (((shape.heading ?? 0) - (m.spin || 0)) * Math.PI) / 180 : YAW;
+  const [nx, ny] = shape ? m.front?.n || [Math.sin(turn), Math.cos(turn)] : [Math.sin(YAW), Math.cos(YAW)];
+  const wide = shape ? shape.wide * size : painted(m, m.scale ?? 1);
+  const deep = shape ? shape.deep * size : STRIP;
+  return Array.from({ length: ALONG + 1 }, (_, i) => i / ALONG - 0.5)
+    .flatMap((k) => [[k * wide, -deep / 2], [k * wide, deep / 2], [-wide / 2, k * deep], [wide / 2, k * deep]])
+    .map(([a, b]) => [at[0] + a * ny + b * nx, at[1] - a * nx + b * ny]);
+}
+/* Is the foot of `m`, put on `at`, clear of the rails and their trains, and all on its town's land? A station's own stands along its line */
+export function fits(W, m, at) {
+  const pts = footprint(m, at);
+  const land = pts.every(([x, y]) => inPoly(x, y, m.town.poly) && distLine(x, y, m.town.poly, true) >= ASHORE_FOOT);
+  const rails = !!m.along || lines(W, at).every((line) => line.pieces.every((p) => pts.every(([x, y]) => {
+    const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v));
+    return Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on) >= RAILS;
+  })));
+  return { land, rails };
 }
