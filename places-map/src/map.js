@@ -532,6 +532,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       facing: () => host.facing?.() ?? null,
       /* the pin of the place that is open, on the screen: a painted building has none */
       opened: () => (visit && !visit.m ? pr(visit.p[0], heightOf(visit.town), visit.p[1]) : null),
+      drop: tale.drop,
     });
     scene.add(you.root);
     const label = names({
