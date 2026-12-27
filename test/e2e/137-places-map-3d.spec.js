@@ -10140,3 +10140,22 @@ test.describe("The 3D Places map's trains with the whole forest in view", () => 
     await expect(page.locator(".transit-screen .type")).toHaveText("To Epping");
   });
 });
+
+test.describe("A town's picture that the app puts up itself", () => {
+  test("a visit that begins at a town has its picture standing, also where the app's scripts come before the first frame @desktop", async ({ page }) => {
+    await page.addInitScript(() => {
+      // The head's script waits for a frame before it puts the picture up: here the app's own scripts are all run by then.
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (step) => (new Error().stack.includes("places-town-still") ? 0 : frame(step));
+      window.__moved = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, how) {
+        if (this.classList.contains("places-map-still-picture")) window.__moved.push(frames[0].transform);
+        return animate.call(this, frames, how);
+      };
+    });
+    await open(page, "/places/loughton/", { motion: true, hold: true });
+    await expect(page.locator(".places-map-still")).toHaveClass(/is-up/);
+    expect(await page.evaluate(() => window.__moved)).toEqual([]);
+  });
+});
