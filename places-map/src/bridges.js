@@ -415,6 +415,9 @@ const WALLS = { position: new Sink(3), normal: new Sink(3), color: new Sink(4) }
 const colours = new Map();
 const colourOf = (rgb) => colours.get(rgb) || colours.set(rgb, new T.Color(rgb)).get(rgb);
 
+/* the two triangles of a face with four corners */
+const CORNERS = [0, 1, 2, 0, 2, 3];
+
 /* the shape of one town's, or null with none: `top` the road on its decks, `walls` all the rest, and `place` for how large the
    line and the trains are now */
 export function bridgeShape(W, list, cuts = []) {
@@ -478,14 +481,14 @@ export function bridgeShape(W, list, cuts = []) {
       const at = c.how === 'over' ? along(c).at : (a, q) => [c.x + dir[0] * a - dir[1] * q, c.y + dir[1] * a + dir[0] * q];
       /* four corners, each [a, q, height] */
       const quad = (p, rgb, alpha = 1, lit = 1) => {
-        const alphas = Array.isArray(alpha) ? alpha : [alpha, alpha, alpha, alpha];
+        const each = Array.isArray(alpha);
         const colour = colourOf(rgb);
-        for (const i of [0, 1, 2, 0, 2, 3]) {
+        for (const i of CORNERS) {
           const [a, q, h] = p[i];
           const [x, z] = at(a, q);
           v.position.push(x, h, z);
           v.normal.push(0, 1, 0);
-          v.color.push(colour.r * lit, colour.g * lit, colour.b * lit, alphas[i]);
+          v.color.push(colour.r * lit, colour.g * lit, colour.b * lit, each ? alpha[i] : alpha);
         }
       };
       /* the painted road from a0 to a1, as high as `h` says, `half` to each side */
@@ -618,7 +621,7 @@ export function bridgeShape(W, list, cuts = []) {
           const out = (a, share) => [a, o + s * reach(a) * share, rise(a) * (1 - share) * (1 - 0.3 * share) - thick * (1 - share) + 0.006];
           for (const [k0, k1] of [[0, 0.5], [0.5, 1]]) {
             const p = [out(a0, k0), out(a1, k0), out(a1, k1), out(a0, k1)].map(([a, q, y]) => [a, q, Math.max(0.006, y)]);
-            for (const i of [0, 1, 2, 0, 2, 3]) {
+            for (const i of CORNERS) {
               const [a, q, y] = p[i];
               const [x, z] = at(a, q),
                 [nx, nz] = at(a, q + s);

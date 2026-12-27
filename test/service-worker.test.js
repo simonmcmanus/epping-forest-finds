@@ -135,6 +135,7 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
     handlers.fetch({
       request: { url: `${ORIGIN}${pathname}`, method, mode },
       respondWith: (value) => { responded = Promise.resolve(value); },
+      waitUntil: () => {},
     });
     if (!responded) return { handled: false };
     return { handled: true, response: await responded };
@@ -452,6 +453,62 @@ test.describe("installing", () => {
     assert.equal(askedTowns(await withKeptTowns({ effectiveType: "4g" })), 12);
   });
 
+  test("as a release takes over, only the changed 3D Places map files are copied, a few side by side", async () => {
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => {
+        const town = /places-map\/towns\/t(\d+)/.exec(url);
+        if (!town) return new Response("ok");
+        return Number(town[1]) < 8 ? new Response("new town") : new Response(null, { status: 304 });
+      },
+    });
+    const name = sw.constant("DATA_CACHE_NAME");
+    const cache = await sw.cacheStorage.open(name);
+    for (let i = 0; i < 40; i += 1) await cache.put(`./data/places-map/towns/t${i}.bin`, new Response("old town"));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    const open = sw.cacheStorage.open;
+    let writes = 0;
+    let now = 0;
+    let most = 0;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      if (opened !== name) return real;
+      return { ...real, put: async (key, response) => {
+        writes += 1;
+        most = Math.max(most, now += 1);
+        await new Promise((done) => setTimeout(done, 5));
+        await real.put(key, response);
+        now -= 1;
+      } };
+    };
+    await sw.dispatchLifecycle("activate");
+    assert.equal(writes, 8, "an unchanged file is not written again");
+    assert.ok(most > 1 && most <= 4, `${most} written at once`);
+    assert.equal(await body(await cache.match("./data/places-map/towns/t0.bin")), "new town");
+    assert.equal(await body(await cache.match("./data/places-map/towns/t39.bin")), "old town");
+  });
+
+  test("a slow connection does not hold the 3D map's buildings back when they are saved, and the next load has the edit", async () => {
+    const FILE = "/data/places-map/buildings.json";
+    let delay = 900;
+    const sw = loadServiceWorker({
+      network: async () => {
+        await new Promise((done) => setTimeout(done, delay));
+        return new Response("edited", { headers: { "content-type": "application/json" } });
+      },
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(`.${FILE}`, new Response("as it was"));
+    assert.equal(await body((await sw.request(FILE)).response), "as it was");
+    await until(async () => {
+      await new Promise((done) => setTimeout(done, 5));
+      return (await body(await cache.match(`.${FILE}`))) === "edited";
+    });
+    delay = 0;
+    assert.equal(await body((await sw.request(FILE)).response), "edited");
+  });
+
   // An update from a release whose picture of the trees is kept, up to the moment the new one takes over.
   const TREES = "/data/places-map/trees.webp";
   const updatedTrees = async (answer, options = {}) => {
@@ -508,6 +565,65 @@ test.describe("installing", () => {
     assert.equal(await used(), "old trees");
     assert.equal(sw.requested.length, 0);
   });
+
+  // Headers in time, then a body that stops half way until the request is given up, as a real fetch does.
+  const stalled = (init) => new Response(new ReadableStream({ start(controller) {
+    controller.enqueue(new TextEncoder().encode("par"));
+    const give = () => controller.error(new Error("aborted"));
+    if (init.signal) init.signal.addEventListener("abort", give);
+    setTimeout(give, 100);
+  } }), { headers: { "content-type": "image/webp", ETag: '"v2"' } });
+
+  test("an old 3D Places map file is used when the new one stops half way, and the new one is kept when it comes", async () => {
+    const { state, used } = await updatedTrees(noSignal, { fastTimers: true });
+    state.answer = stalled;
+    assert.equal(await used(), "old trees");
+    state.answer = newTrees;
+    assert.equal(await used(), "new trees");
+    state.answer = noSignal;
+    assert.equal(await used(), "new trees");
+  });
+
+  test("the 3D map's saved buildings are used when the answer breaks off half way", async () => {
+    const FILE = "/data/places-map/buildings.json";
+    const sw = loadServiceWorker({ network: () => new Response(new ReadableStream({ start(controller) { controller.error(new Error("connection lost")); } })) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(`.${FILE}`, new Response("as it was"));
+    assert.equal(await body((await sw.request(FILE)).response), "as it was");
+  });
+
+  for (const full of ["the new file", "anything"]) {
+    test(`the new release takes over with no room for ${full}, and no old 3D Places map file is taken for a new one`, async () => {
+      const failPuts = [];
+      const sw = loadServiceWorker({ update: true, failPuts, network: (url) => (url.includes("places-map") ? new Response(url.includes("t0.bin") ? "new town 0" : "new town") : new Response("ok")) });
+      const name = sw.constant("DATA_CACHE_NAME");
+      const cache = await sw.cacheStorage.open(name);
+      for (let i = 0; i < 6; i += 1) await cache.put(`./data/places-map/towns/t${i}.bin`, new Response("old town"));
+      await sw.cacheStorage.open("forest-finds-app-0");
+      await sw.dispatchLifecycle("install");
+      await sw.settle();
+      if (full === "anything") failPuts.push(name);
+      else {
+        const open = sw.cacheStorage.open;
+        sw.cacheStorage.open = async (opened) => {
+          const real = await open(opened);
+          if (opened !== name) return real;
+          return { ...real, put: async (key, response) => {
+            if ((await response.clone().text()).startsWith("new")) throw new Error("QuotaExceededError");
+            await real.put(key, response);
+          } };
+        };
+      }
+      await sw.dispatchLifecycle("activate");
+      for (let i = 0; i < 6; i += 1) {
+        const kept = await cache.match(`./data/places-map/towns/t${i}.bin`);
+        // With room to mark it, the old one stays for no signal; with none, it goes.
+        if (full === "anything") assert.equal(kept, undefined);
+        else assert.equal(kept.headers.get("X-Forest-Finds-Old"), "1");
+      }
+      assert.deepEqual((await sw.cacheStorage.keys()).filter((key) => key.includes("places-next") || key === "forest-finds-app-0"), []);
+    });
+  }
 
   test("the app and data caches are named from their independent version markers", () => {
     const sw = loadServiceWorker();
@@ -2013,6 +2129,18 @@ test.describe("the 3D map saved for offline", () => {
     full(two, (name, url) => name === data && url.endsWith("epping.bin"));
     await two.dispatchLifecycle("activate");
     assert.equal((await (await two.cacheStorage.open(data)).match(`.${PICTURE}`)).headers.get("X-Forest-Finds-Old"), "1");
+  });
+
+  test("the list of files is not answered from the saved copy while the new one is on its way", async () => {
+    const sw = loadServiceWorker({
+      network: async () => {
+        await new Promise((done) => setTimeout(done, 900));
+        return new Response("new list", { headers: { "content-type": "application/json" } });
+      },
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(`.${LIST}`, new Response("old list"));
+    assert.equal(await body((await sw.request(LIST)).response), "new list");
   });
 
   test("the list of files is asked of the network first, and the saved one is used with no signal", async () => {

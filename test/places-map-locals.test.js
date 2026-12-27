@@ -22,18 +22,20 @@ function round([x, y], wide, deep, turn) {
 }
 
 test("in a town that stands by itself no pub or church hangs over the edge of its land, from far or from near", async () => {
-  const [{ buildWorld }, { YAW }, { inPoly, distLine }, { headings }, { sides, grown }, { S }] = await Promise.all(
-    ["world.js", "constants.js", "util.js", "heading.js", "beside.js", "settings.js"].map(engine));
+  const [{ buildWorld }, { YAW }, { inPoly, distLine }, { headings }, { sides, grown }, { S }, { adjust, parse }] = await Promise.all(
+    ["world.js", "constants.js", "util.js", "heading.js", "beside.js", "settings.js", "buildings.js"].map(engine));
   const shapes = require("../places-map/data/shapes.json");
   const faced = headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
   const W = buildWorld();
+  /* as data/places-map/buildings.json moves and sizes them: a 3D shape stands on its real place, and is kept on the land by its line */
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
   const off = (town, at) => !inPoly(...at, town.poly) || distLine(...at, town.poly, true) < 0.05;
   const hanging = [];
   for (const m of W.locals) {
-    const high = m.H * RAISED;
+    const high = m.H * RAISED * m.scale;
     /* where it is drawn with its town in view: off the railway and its trains, which have 0.45 of their width there (map.js `stood`) */
     const beside = sides(W, m.p, m.stand);
-    const half = (m.H * 0.34 * m.shape) / 2;
+    const half = (m.H * m.scale * 0.34 * m.shape) / 2;
     const { q } = grown(beside.over(m.stand) ? beside.far : beside.near, m.stand, [Math.cos(YAW), -Math.sin(YAW)], half, 1.12, S.hoverOne, 0.45, 0.45);
     /* its painting faces the camera */
     const foot = round(q, high * m.shape, 0, YAW);

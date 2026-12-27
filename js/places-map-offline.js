@@ -27,6 +27,8 @@ function offline3dWanted() {
 async function offline3dList() {
   const answer = await fetch(OFFLINE_3D_LIST);
   if (!answer.ok) throw new Error("no list of the 3D map's files");
+  // One an update could not ask about may lack the new release's files, so it cannot say that all of them are here.
+  if (answer.headers.get("X-Forest-Finds-Old")) throw new Error("the list of the 3D map's files is from before an update");
   const list = await answer.json();
   const absolute = (url) => new URL(url, document.baseURI).href;
   return [
@@ -73,6 +75,7 @@ async function offline3dLook() {
       phase = !missing.length ? "ready" : phase === "failed" || phase === "full" ? phase : "missing";
     } catch {
       // No list and no signal to get one: nothing of the 3D map is known to be here.
+      offline3d.total = offline3d.have = 0;
       phase = "missing";
     }
   }

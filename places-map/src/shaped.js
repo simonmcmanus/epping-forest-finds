@@ -9,8 +9,8 @@ import { DUSK } from './cutouts.js';
 import { FOOT } from './bushes.js';
 import { SHAPE_SIZE } from './stature.js';
 
-/* the picture's name (pictures.js) of this one's sheet, if it has one */
-export const shapeSheet = (m) => (SHAPES[m.id] ? `shaped/${m.id}` : null);
+/* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
+export const shapeSheet = (m) => (SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
 
 export function solid(m, { art, night }) {
   const shape = SHAPES[m.id];
@@ -53,9 +53,15 @@ export function solid(m, { art, night }) {
   mesh.renderOrder = 4;
   mesh.visible = false;
   m.mesh.add(mesh);
-  const heading = ((shape.heading - (m.spin || 0)) * Math.PI) / 180;
   const off = m.bushes && Float32Array.from(m.bushes.geometry.attributes.off.array);
-  m.solid = { mesh, shape, heading, off, on: false };
+  m.solid = { mesh, shape, off, on: false };
+  swing(m);
+}
+
+/* as far round as it is to stand, also when the owner's turn comes later (buildings.js): its bushes are put about it again */
+export function swing(m) {
+  m.solid.heading = ((m.solid.shape.heading - (m.spin || 0)) * Math.PI) / 180;
+  m.solid.put = null;
 }
 
 /* a place of the shape, in its own heights, as it is turned: how far east and south of its foot */
@@ -66,6 +72,8 @@ export function pose(m, on) {
   const { mesh, shape, heading, off } = m.solid;
   if (m.solid.on !== on) {
     m.solid.on = mesh.visible = on;
+    m.solid.put = null;
+    if (m.bushes) m.bushes.userData.put = null;
     m.mesh.material.visible = !on;
     if (m.bushes && !on) {
       m.bushes.geometry.attributes.off.array.set(off);
@@ -79,7 +87,9 @@ export function pose(m, on) {
   mesh.position.set(m.q[0], -0.004, m.q[1]);
   mesh.rotation.y = heading;
   mesh.scale.set(size * (1 - give), size * (1 + give), size * (1 - give));
-  if (m.bushes) {
+  const put = m.bushes && `${m.q},${size}`;
+  if (m.bushes && m.solid.put !== put) {
+    m.solid.put = put;
     /* its bushes stand about its corners, on the ground, and not about the painting's */
     const { at, off: by } = m.bushes.geometry.attributes;
     for (let i = 0; i < at.count; i++) {
@@ -91,6 +101,16 @@ export function pose(m, on) {
     at.needsUpdate = by.needsUpdate = true;
   }
   return true;
+}
+
+/* the painting again for good, where a late buildings.json says it is to be flat: the shape goes (map.js) */
+export function unshape(m) {
+  pose(m, false);
+  const { mesh } = m.solid;
+  m.mesh.remove(mesh);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  m.solid = null;
 }
 
 /* the corners of the box it takes, [x, y, z] on its town's land, for taps */

@@ -1934,6 +1934,7 @@ function setupRailScrollClose() {
     railScroll.lastTop = top;
     const now = performance.now();
     const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
+    if (readerIsScrolling && typeof nearbyCueReaderScrolled === "function") nearbyCueReaderScrolled(top);
     if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !railNavElement()) {
       railScroll.run = 0;
       return;
@@ -2469,6 +2470,9 @@ function restoreNearbyAnchorFromHistory(direction = null) {
       ? { latitude: snapshot.latitude, longitude: snapshot.longitude, point: projectLonLat(snapshot.longitude, snapshot.latitude) }
       : null;
     state.outOfRadiusRevealFilters = [];
+    // Back to the town's own list from a group the raised town came nearer for: the whole town again, by the panel's
+    // button or the device's.
+    if (!cluster && state.clusterExpanded && placesMapGroup()) placesMap3d.map.home();
     if (cluster) {
       // Back/Forward onto an entry written while a group was expanded: expand it again with the
       // radius it had and the real radius it will give back on exit. The entry's URL is just
@@ -2672,7 +2676,6 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
 // list and the town the first group was opened from.
 function resetNearbyAnchor() {
   if (state.clusterExpanded && state.clusterTown && canGoBackInApp()) {
-    if (!state.clusterInner && placesMapGroup()) placesMap3d.map.home();
     navigateBack();
     return;
   }
@@ -4856,6 +4859,12 @@ function refitNearbyRingView() {
   }
 }
 
+// A walk link still waiting for its walk holds /walks/<id> over a Nearby re-tap. selectOverview() writes nothing when
+// the list is unchanged, so the address is written here (the click has already dropped the link: js/router.js).
+function leaveWalkLinkAddress() {
+  if (walkIdFromPath(window.location.pathname)) syncHashFromSelection();
+}
+
 // A Nearby tap while Nearby is the screen, on a plain Nearby URL. Reopens the sheet if it was minimised:
 // the rail level, the picks and an expanded cluster are kept, and the refit runs once the sheet has opened
 // (the height transition, as goToInitialView does). On the open sheet it shakes in place, collapses the rail
@@ -4871,6 +4880,7 @@ function nearbyRetap() {
     if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapSetSheet({ minimized: false, height: null });
     else springInspectorBack();
     selectOverview(false);
+    leaveWalkLinkAddress();
     // One camera move, aimed at the settled footprint from the start: it runs with the sheet's own
     // expansion rather than after it.
     refitNearbyRingView();
@@ -4884,6 +4894,7 @@ function nearbyRetap() {
   selectOverview(false);
   // selectOverview returns early when the list is unchanged, so the flag is cleared here regardless.
   railPatchPending = false;
+  leaveWalkLinkAddress();
   refitNearbyRingView();
 }
 

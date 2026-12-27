@@ -68,11 +68,12 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
     }
     return held.get(id);
   }
-  function load(id) {
+  /* `waits`: what its way onto the graphics card waits for, as it is first asked for */
+  function load(id, waits = () => turn(true)) {
     const p = get(id);
     p.asked ||= (async () => {
       const image = await fetched(`${base}${id}.webp`);
-      await turn(true);
+      await waits();
       /* given back while it was on its way (`drop`) */
       if (held.get(id) !== p) return image.close?.();
       p.texture.image = image;
@@ -136,7 +137,9 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
     ready: (id) => !!held.get(id)?.ready,
     /* there, or it did not come */
     settled: (id) => !!(held.get(id)?.ready || held.get(id)?.failed),
-    load: (ids) => Promise.all(ids.map(load)),
+    load: (ids) => Promise.all(ids.map((id) => load(id))),
+    /* these do not wait for a move to be over: each goes onto the card, one a frame, though the map is moving */
+    soon: (ids) => Promise.all(ids.map((id) => load(id, () => turn(true, () => true)))),
     /* these one after another, a few on their way at any time, so that the first come first */
     queue(ids, at = AT_ONCE) {
       const rest = [...ids];

@@ -451,9 +451,12 @@ function canonicalRouteValue(value) {
   return String(value);
 }
 
+// The walk link the reader has left for Nearby before its walk arrived: it no longer holds the address, or opens.
+let leftWalkLinkPath = "";
+
 function walkLinkPending() {
   const walkId = walkIdFromPath(window.location.pathname);
-  if (!walkId || typeof walkScreen !== "function" || walkScreen()) return false;
+  if (!walkId || window.location.pathname === leftWalkLinkPath || typeof walkScreen !== "function" || walkScreen()) return false;
   return typeof loadedWalkById === "function" && !loadedWalkById(walkId) && walksEnabled() && !walksRegistry.settled;
 }
 
@@ -467,8 +470,12 @@ function townTreeLinkHeld() {
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
     if (!event.target.closest?.("#nearbyToggle, #inspectorBack, [data-forest-nearby]")) return;
-    // A walk link still waiting to hear whether walks are on is dropped by a reader who goes back to Nearby.
-    if (walkIdFromPath(window.location.pathname) && !communityFeaturesKnown()) readerLeftLaunchScreen = true;
+    // A walk link still waiting (to hear whether walks are on, or for the walks) is dropped by a reader who goes back to Nearby.
+    const { pathname } = window.location;
+    if (walkIdFromPath(pathname)) {
+      if (!communityFeaturesKnown() || (routerBooting && !loadedWalks())) readerLeftLaunchScreen = true;
+      if (!loadedWalks()) leftWalkLinkPath = pathname;
+    }
     if (!heldTownTreeLink) return;
     if (window.location.hash === heldTownTreeLink) replaceHashInPlace("");
     heldTownTreeLink = "";
@@ -500,6 +507,9 @@ function setHashFromSelection(value, { force = false } = {}) {
   // The same while a first visit's link still waits to hear whether walks are on at all (scheduleWalkLinkFallback bounds that wait).
   if (!force && !value && !communityFeaturesKnown() && walkIdFromPath(window.location.pathname) && launchRouteStillToApply()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
+  // Once the walks download has given up, the Walks page stands in for a /walks/<id> link (applyRouteToScreen) under the walk's
+  // own address: its redraws must not write /walks, or the retry has no walk left to open.
+  if (!force && !value && pathname === WALKS_PAGE_PATH && walkIdFromPath(window.location.pathname) && !loadedWalks()) return;
   if (!force && !value && heldTownTreeLink && window.location.hash === heldTownTreeLink && window.location.pathname === pathname) return;
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -1007,6 +1017,8 @@ function applyRouteToScreen(raw, announceMissing) {
   // `/walks/<id>` (or the old `#walk=<id>`): a walk's screen. While the walks file is still arriving the link waits (the arrival re-applies the launch route);
   // once it has settled, a walk it does not know falls through to "not found" below.
   if (params.has("walk")) {
+    // Arriving at a walk again (Back, a link) makes it a waiting link once more.
+    leftWalkLinkPath = "";
     if (loadedWalkById(params.get("walk"))) {
       const stop = Number.parseInt(params.get("stop"), 10) - 1;
       const checkpoint = Number.parseInt(params.get("checkpoint"), 10);

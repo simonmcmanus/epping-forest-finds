@@ -168,6 +168,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     document.dispatchEvent(new CustomEvent('places-bus-pick', { detail: bus ? { line, way, id: key.slice(line.length + 1) } : false }));
   }
 
+  let moved = false;
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
      (`behind`, buses.js). `sees(x, y, z)`: is that in view (`sighted`, opening.js)? `bridge(x, y)`: how high a bus stands
@@ -187,6 +188,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     }
     let n = 0;
     shown.length = 0;
+    moved = false;
     /* a bus springs up as it comes into view, and again only once it has been out of it, or its town has gone */
     const still = calm();
     const come = [];
@@ -199,6 +201,9 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       if (seen === false) bus.age = null;
       else if (seen && bus.age === null) come.push(bus);
       if (!z || n === MOST) continue;
+      /* one in view that is not where it was drawn last */
+      if (seen && (bus.fading !== undefined || !(Math.abs(bus.d - bus.drawn) < 1e-4))) moved = true;
+      bus.drawn = bus.d;
       const [x, y, dx, dy] = p;
       /* on the left of the road, as buses here drive */
       const out = 0.5 * WIDE * big * wide;
@@ -282,6 +287,10 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     },
     get running() {
       return shown;
+    },
+    /* whether a bus in view had moved, by the last time they were placed */
+    get moved() {
+      return moved;
     },
     textures: Object.values(faces).flatMap((m) => [m.map, m.emissiveMap]),
   };

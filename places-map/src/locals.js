@@ -2,7 +2,8 @@
    after everything else, so that nothing else moves for them. Each is as near its real place as it can be at the size it has there with
    its town in view, clear of the other buildings, the railway, the water and the edge of the town's land. Each is EXTRA of a main one
    its kind (stature.js). From near, where all are
-   small, it is on its real place (map.js). No part of its foot, where it is drawn (which is off the railway, beside.js),
+   small, it is on its real place (map.js). One with a 3D shape stands on its real place at every distance (world.js): the spot
+   worked out for it here only keeps the others where they were. No part of its foot, where it is drawn (which is off the railway, beside.js),
    is off its town's land: one that would hang over the edge is moved in to the nearest free spot, or left out. */
 import { STOOD } from './monuments.js';
 import { free, grown, lines, sides } from './beside.js';

@@ -79,10 +79,11 @@ const storyPlugin = (home) => ({
 });
 
 // One of the engine's own files, run here.
+// `file` may also be a few lines of `export ... from`, for tests that need two files to share what they hold.
 async function engine(file) {
   const { build } = require("esbuild");
   const result = await build({
-    entryPoints: [path.join(ROOT, "places-map/src", file)],
+    ...(file.startsWith("export ") ? { stdin: { contents: file, resolveDir: path.join(ROOT, "places-map/src") } } : { entryPoints: [path.join(ROOT, "places-map/src", file)] }),
     absWorkingDir: ROOT,
     bundle: true,
     write: false,

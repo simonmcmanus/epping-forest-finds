@@ -1,14 +1,18 @@
 /* The owner's own adjustments to the painted buildings, data/places-map/buildings.json, fetched as the map is made: an edit of
    that file shows with no rebuild. For each building: `scale`, how large it is drawn (1 as it is), and `eastMetres` and
    `northMetres`, how far it is moved; and `turnDegrees`, for a pub with a 3D shape (shaped.js), how much further round it is turned,
-   clockwise seen from above. Anything missing or wrong is the default, so the file can never stop the map. */
+   clockwise seen from above; and `bounce`, how much it
+   springs and squashes as it comes up or is nudged: 0 not at all, 1 as the buildings do; and `shape`, false to draw a pub that has a 3D shape as its flat
+   painting. Anything missing or wrong is the default, so the file can never stop the map. */
 import { METRE } from './plan.js';
 import { YAW } from './constants.js';
 import { clamp, xy } from './util.js';
 
 export const FILE = 'buildings.json';
-/* how long it is waited for, in ms: the map is made without it rather than late */
-const WAIT = 3000;
+/* How long the map waits for it, in ms: it is made without it rather than late, and takes it when it comes. And how long
+   until it is given up */
+export const HOLD = 700;
+const WAIT = 30000;
 /* what is cleared at a landmark's foot, in map units (about 111 m): to each side, behind and in front of it */
 const FOOT = { wide: 0.2, back: 0.2, front: 0.25 };
 /* and of the far-off trees, which are as tall as hills: from this far behind its foot to this far in front */
@@ -35,10 +39,12 @@ export function parse(file) {
     east: clamp(number(b.eastMetres, 0), -2000, 2000),
     north: clamp(number(b.northMetres, 0), -2000, 2000),
     turn: number(b.turnDegrees, 0) % 360,
+    bounce: clamp(number(b.bounce, 1), 0, 3),
+    flat: b.shape === false,
   }]));
 }
 
-/* Moves and sizes the buildings of a map that has just been made (world.js): their real places and where they stand with all of
+/* Moves and sizes the buildings of a map (world.js) that have not been yet: their real places and where they stand with all of
    the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
    which map.js takes its size times. A landmark that is moved or enlarged here also clears the houses and trees at its foot, and the far-off
    trees before it */
@@ -46,9 +52,11 @@ export function adjust(W, by) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
-    const { scale = 1, east = 0, north = 0, turn = 0 } = by.get(m.id) || {};
+    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false } = by.get(m.id) || {};
     m.scale = scale;
     m.spin = turn;
+    m.bounce = bounce;
+    m.flat = flat;
     if (scale === 1 && !east && !north) continue;
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     m.unmoved = m.p;

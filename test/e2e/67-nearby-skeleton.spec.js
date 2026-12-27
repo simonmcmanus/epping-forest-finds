@@ -557,6 +557,62 @@ test.describe("Nearby cues asked for during the hold", () => {
     expect(await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop), "the row was scrolled into view").toBeGreaterThan(0);
   });
 
+  // Cattle positions that answer late add rows above the cued one, after it has been scrolled into view.
+  async function lateCattle(page) {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await mockEventsApi(page, [{
+      id: "live-fair", name: "Autumn Forest Fair", description: "Stalls.", lat: FOREST_FIX.latitude + 0.0001, lon: FOREST_FIX.longitude,
+      startsAt: "2026-06-13T10:00:00Z", endsAt: "2026-06-13T16:00:00Z", sourceUrl: "https://example.com/autumn-fair",
+    }]);
+    await skipOnboarding(page);
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    let answer;
+    const held = new Promise((resolve) => { answer = resolve; });
+    const collars = [1, 2, 3].map((n) => ({ serialNo: `LATE-${n}`, type: "cattle", position: { coordinates: [FOREST_FIX.longitude, FOREST_FIX.latitude + n / 100000] } }));
+    await page.route("**/api/cows**", async (route) => { await held; await route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars, pastures: [] }) }); });
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.evaluate(() => { els.consentBanner.hidden = true; });
+    const row = page.locator("#inspectorBody .nearest-item.is-cue");
+    await expect(row).toBeInViewport({ ratio: 0.95 });
+    const scrollTop = () => page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
+    const arrive = async () => {
+      answer();
+      await expect(page.locator('#inspectorBody .nearest-item[data-overview-type="cow"]').first()).toBeAttached();
+      await waitForFrames(page, 20);
+    };
+    return { row, scrollTop, arrive };
+  }
+
+  test("a live event cue stays on screen when late cattle positions add rows above it", async ({ page }) => {
+    const { row, arrive } = await lateCattle(page);
+    await arrive();
+    await expect(row).toBeInViewport({ ratio: 0.95 });
+  });
+
+  test("late cattle positions do not move a cued list the reader has scrolled themselves", async ({ page }) => {
+    const { scrollTop, arrive } = await lateCattle(page);
+    await page.locator(".inspector-scroll").hover();
+    await page.mouse.wheel(0, -2000);
+    await expect.poll(scrollTop).toBe(0);
+    await arrive();
+    expect(await scrollTop(), "the reader's place is kept").toBe(0);
+  });
+
+  test("late cattle positions do not move a cued list the reader scrolled away from and back again", async ({ page }) => {
+    const { scrollTop, arrive } = await lateCattle(page);
+    const rest = await scrollTop();
+    await page.locator(".inspector-scroll").hover();
+    await page.mouse.wheel(0, 10);
+    await expect.poll(scrollTop).toBe(rest + 10);
+    await waitForFrames(page, 3);
+    await page.mouse.wheel(0, -10);
+    await expect.poll(scrollTop).toBe(rest);
+    await waitForFrames(page, 3);
+    await arrive();
+    expect(await scrollTop(), "the reader's place is kept").toBe(rest);
+  });
+
   test("the first-tree invitation is drawn after the hold and is not offered again once cleared", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

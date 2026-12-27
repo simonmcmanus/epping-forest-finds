@@ -95,6 +95,7 @@ test("the pubs and churches of a raised town stand in their town, near their pla
   const [{ buildWorld }, { inPoly }] = [await engine("world.js"), await engine("util.js")];
   const W = buildWorld();
   const painted = await engine("monuments.js");
+  const shapes = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"))));
   const size = (mark) => webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${mark.pic}.webp`)));
   const [co, si] = [Math.cos(-0.3), Math.sin(-0.3)];
   // What each takes of the picture with its town in view: 0.38 of its full height (stature.js).
@@ -113,7 +114,9 @@ test("the pubs and churches of a raised town stand in their town, near their pla
     assert.ok(inPoly(...mark.stand, mark.town.poly), `${mark.id} is on its town's land`);
     assert.ok(Math.hypot(mark.stand[0] - mark.p[0], mark.stand[1] - mark.p[1]) < 6.5, `${mark.id} is near its place`);
     const mine = stand.find(([other]) => other === mark)[1];
-    for (const [other, its] of stand) if (other !== mark && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
+    // One with a 3D shape stands on its real place, wherever that is: an overlap there is mended by its line in data/places-map/buildings.json.
+    if (shapes.has(mark.id)) continue;
+    for (const [other, its] of stand) if (other !== mark && !shapes.has(other.id) && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
   }
 });
 
@@ -415,4 +418,33 @@ test("a pub with a 3D shape is turned further by its line in data/places-map/bui
     return W.locals.find(({ id }) => id === "pub-the-bull-cm16").spin;
   };
   assert.deepEqual([spin(180), spin(-90), spin("round"), spin(undefined)], [180, -90, 0, 0]);
+});
+
+test("a building bounces as its line in data/places-map/buildings.json says, as the main ones do where it says nothing or nonsense", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const bounce = (value) => {
+    const W = buildWorld();
+    adjust(W, parse({ buildings: [{ id: "pub-the-bull-cm16", bounce: value }] }));
+    return W.locals.find(({ id }) => id === "pub-the-bull-cm16").bounce;
+  };
+  assert.deepEqual([bounce(0), bounce(1), bounce(2), bounce(undefined), bounce("lots"), bounce(-1), bounce(50)], [0, 1, 2, 1, 1, 0, 3]);
+});
+
+test("The Bull at Theydon Bois is drawn the size of a main pub", async () => {
+  const [{ buildWorld }, { adjust, parse }, { MAIN }] = [await engine("world.js"), await engine("buildings.js"), await engine("stature.js")];
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  const bull = W.locals.find(({ id }) => id === "pub-the-bull-cm16");
+  assert.ok(Math.abs(bull.H * bull.scale - MAIN.pub.high) < 0.1, `${bull.H * bull.scale} against ${MAIN.pub.high}`);
+  assert.equal(bull.bounce, 1);
+});
+
+test("a pub with a 3D shape is drawn as its flat painting only where its line in data/places-map/buildings.json says shape false", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const flat = (shape) => {
+    const W = buildWorld();
+    adjust(W, parse({ buildings: [{ id: "pub-the-bull-cm16", shape }] }));
+    return W.locals.find(({ id }) => id === "pub-the-bull-cm16").flat;
+  };
+  assert.deepEqual([flat(false), flat(true), flat(undefined), flat("no")], [true, false, false, false]);
 });

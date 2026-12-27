@@ -1011,21 +1011,34 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-offline.png");
   });
 
-  test("the first-run consent card steps aside while a town is being chosen on the map, and comes back after", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.addInitScript(() => { try { localStorage.clear(); } catch (error) { /* first visit */ } });
-    await mockCowApi(page);
-    await page.goto("/places/loughton/");
-    const accept = page.locator("#consentBannerAccept");
-    await expect(accept).toBeVisible();
-    // Through the real controls: the town's name in the panel header opens the map choice.
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
-    await expect(accept, "the bar is not covered by the card").toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
-    await expect(accept).toBeVisible();
-  });
+  for (const card of [
+    { name: "the usage question steps aside while a town is being chosen on the map, and comes back after", located: true, title: "Help improve the map?" },
+    { name: "the question about location stays while a town is being chosen on the map", located: false, title: "Allow location & cookies" },
+  ]) {
+    test(card.name, async ({ page, context }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => { try { localStorage.clear(); } catch (error) { /* first visit */ } });
+      // With location already allowed, the card left to ask is the one about usage.
+      if (card.located) {
+        await context.grantPermissions(["geolocation"]);
+        await context.setGeolocation({ latitude: 51.6465, longitude: 0.0518 });
+      }
+      await mockCowApi(page);
+      await page.goto("/places/loughton/");
+      const banner = page.locator("#consentBanner");
+      await expect(banner).toBeVisible();
+      await expect(banner).toContainText(card.title);
+      // Through the real controls: the town's name in the panel header opens the map choice.
+      await page.locator("#inspectorTitle .town-sheet-name").click();
+      await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
+      if (card.located) await expect(banner, "the choosing map is not covered by the card").toBeHidden();
+      else await expect(banner).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
+      await expect(banner).toBeVisible();
+      await expect(banner).toContainText(card.title);
+    });
+  }
 
   test("a town address whose towns file cannot be read says so with Retry, and Retry brings the town back", async ({ page }) => {
     await skipOnboarding(page);
@@ -1082,7 +1095,9 @@ test.describe("town sheet and walks", () => {
 
   test("the town address with ?show= keeps the link's own categories instead of the Walks default", async ({ page }) => {
     await open(page, "/places/loughton/nearby/?show=pubs");
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    // On the Nearby tab the heading says "Places in" to a screen reader and shows the town's name alone.
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Places in Loughton");
+    await expect(page.locator(`${SHEET_TITLE} .town-sheet-name`)).toHaveText("Loughton");
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
 

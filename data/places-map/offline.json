@@ -1,11 +1,11 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1372285
+  "js/places-map-3d.js": 1378236
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
-  "data/places-map/buildings.json": 13256,
+  "data/places-map/buildings.json": 13749,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -231,8 +231,10 @@
   "data/places-map/shaped/pub-george-dragon-epping.webp": 32176,
   "data/places-map/shaped/pub-hollybush-loughton.webp": 29986,
   "data/places-map/shaped/pub-railway-bell.webp": 28534,
+  "data/places-map/shaped/pub-slug-and-lettuce.webp": 32342,
   "data/places-map/shaped/pub-the-bull-cm16.webp": 31936,
   "data/places-map/shaped/pub-the-castle-woodford.webp": 27028,
+  "data/places-map/shaped/pub-travellers-friend.webp": 27792,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 51432,
   "data/places-map/still/forest-phone-light.webp": 84638,

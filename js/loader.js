@@ -592,9 +592,12 @@ async function loadMapData() {
       (typeof walkScreen === "function" && walkScreen())) notifyInteractiveDataChange();
     else { refreshOpenSearchResults(); requestDraw(); }
   };
-  const walkLinkWaiting = () => walkLinkPending() && state.dataLoaded && !state.selected && !state.searchScreenOpen && launchRouteStillToApply();
+  const walkLinkCanApply = () => state.dataLoaded && !state.selected && !state.searchScreenOpen && launchRouteStillToApply();
+  const walkLinkWaiting = () => walkLinkPending() && walkLinkCanApply();
+  // The walks gave up and the Walks page is standing in under /walks/<id>: settled, so not "pending", but the link still waits.
+  const walkLinkStoodIn = () => Boolean(walkIdFromPath(window.location.pathname)) && !walkScreen() && walkLinkCanApply();
   const applyWalks = (doc) => {
-    const linkWaiting = walkLinkWaiting();
+    const linkWaiting = walkLinkWaiting() || walkLinkStoodIn();
     setLoadedWalks(doc);
     // A waiting /walks/<id> opens now, not on the batched refresh: once the walk is loaded nothing holds its address,
     // and a Nearby render in between (a location fix, the cattle) would write /nearby over it.

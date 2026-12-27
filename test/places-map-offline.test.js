@@ -45,7 +45,7 @@ const LIST = { engine: { "js/places-map-3d.js": 4e6 }, files: { "data/places-map
 const APP = "forest-finds-app-v7";
 const DATA = "forest-finds-data-v3";
 
-function page({ native = false, nav = true, failed = false, connection = { effectiveType: "4g" }, good = false, estimate = { quota: 1e9, usage: 0 }, answer = () => ({ ok: true }), controller = true, fast = false } = {}) {
+function page({ native = false, nav = true, failed = false, connection = { effectiveType: "4g" }, good = false, estimate = { quota: 1e9, usage: 0 }, answer = () => ({ ok: true }), controller = true, fast = false, list = {} } = {}) {
   const stores = { [APP]: new Map(), [DATA]: new Map() };
   const asked = [];
   const told = [];
@@ -95,7 +95,7 @@ function page({ native = false, nav = true, failed = false, connection = { effec
         this.port2 = { other: two, reply: (data) => setImmediate(() => this.port1.onmessage({ data })) };
       }
     },
-    fetch: async () => ({ ok: true, json: async () => JSON.parse(JSON.stringify(LIST)) }),
+    fetch: async () => ({ ok: true, headers: new Headers(list), json: async () => JSON.parse(JSON.stringify(LIST)) }),
     caches: { keys: async () => Object.keys(stores), match: async (url, { cacheName }) => stores[cacheName]?.get(url) },
   };
   context.window = context;
@@ -137,6 +137,17 @@ test("a file marked as old by an update is not ready, and saving refreshes it", 
   await app.save();
   assert.deepEqual(app.asked, ["data/places-map/a.webp"]);
   assert.equal(app.view().status, "ready");
+});
+
+test("a list of files left over from before an update does not say that all is saved", async () => {
+  const list = {};
+  const app = page({ list });
+  await app.save();
+  await app.look();
+  assert.equal(app.view().status, "ready");
+  list["X-Forest-Finds-Old"] = "1";
+  await app.look();
+  assert.deepEqual(app.view(), { status: "missing", text: "Not saved yet.", button: "Save now" });
 });
 
 test("an engine that was only fetched as the map opened is saved as such", async () => {
