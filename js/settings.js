@@ -363,7 +363,7 @@ function settingsFormHtml() {
     ${typeof settingsBoardNameHtml === "function" ? settingsBoardNameHtml() : ""}
     <section class="settings-section settings-walking">
       <h3 class="settings-section-title">Walking radius</h3>
-      <p class="settings-description">Set your pace. Nearby finds and the circle on your map follow this walking time.</p>
+      <p class="settings-description">Nearby lists finds within this walking time. Press and hold the map on Nearby to look around another spot.</p>
       <label for="settingsWalkMins" class="settings-label">Walking time
         <span class="walk-radius-row">
           <span class="walk-radius-track-wrap">
@@ -392,6 +392,7 @@ function settingsFormHtml() {
       <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
       ${nearbyLockSettingHtml()}
       <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D, and see Places as a 3D map.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
+      ${typeof nav3dSettingHtml === "function" ? nav3dSettingHtml() : ""}
       ${keepScreenOnRowHtml()}
     </section>
     <section class="settings-section">
@@ -800,8 +801,19 @@ function bindSettingsHandlers() {
       // The iPhone motion row only makes sense while 3D view is on.
       const motionRow = document.getElementById("settingsMotionRow");
       if (motionRow) motionRow.hidden = !map3dToggle.checked;
+      const navRow = document.getElementById("settingsNav3dRow");
+      if (navRow) navRow.hidden = !map3dToggle.checked;
+      if (!map3dToggle.checked && typeof nav3dStop === "function") nav3dStop();
+      // Turned back on, what was saved may have gone with it (the engine is given up above).
+      if (map3dToggle.checked && typeof nav3dPreferenceOn === "function" && typeof offline3dSwitched === "function") offline3dSwitched(nav3dPreferenceOn());
     });
   }
+  const nav3dToggle = document.getElementById("settingsNav3dToggle");
+  if (nav3dToggle) nav3dToggle.addEventListener("change", () => {
+    setNav3dPreference(nav3dToggle.checked);
+    if (typeof offline3dSwitched === "function") offline3dSwitched(nav3dToggle.checked);
+  });
+  if (typeof bindOffline3dSetting === "function") bindOffline3dSetting();
   const lockRow = document.getElementById("settingsNearbyLockRow");
   if (lockRow) lockRow.addEventListener("change", (event) => nearbyLockSet(event.target.checked));
   const screenToggle = document.getElementById("settingsKeepScreenOnToggle");
@@ -822,7 +834,7 @@ function bindSettingsHandlers() {
     const valueLabel = document.getElementById("settingsWalkMinsValue");
     const floorNote = document.getElementById("settingsWalkMinsFloorNote");
 
-    // applyWalkingRadiusChange (js/nav.js) is the shared path the pinch-to-resize gesture
+    // applyWalkingRadiusChange (js/nav.js) is the shared path the list widen button
     // uses: it re-derives the nearest list and re-fits the camera through
     // ensureOverviewTargetsVisible, so the new radius is framed by whichever fit is
     // actually active (heading-up/3D included). This used to run its own flat, centred

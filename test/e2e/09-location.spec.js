@@ -964,6 +964,13 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       expect(await page.evaluate(() => hasRealLocation()), "no real fix yet").toBe(false);
       await page.evaluate(() => focusOverviewItem("tree", "11383"));
       await waitForUiToSettle(page);
+      // The walking network is built at idle. A fix that beats it is fitted to the straight line, and the route's
+      // own arrival then refits it: a move for the route, not the fix, so it is let land before counting.
+      await expect.poll(() => page.evaluate(() => {
+        ensureRoutingGraph();
+        return state.routingGraphReady;
+      }), { timeout: 30000 }).toBe(true);
+      await waitForUiToSettle(page);
       await page.evaluate(() => {
         window.__cameraMoves = 0;
         const original = window.moveCamera;

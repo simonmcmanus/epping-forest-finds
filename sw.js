@@ -105,6 +105,8 @@ const APP_SHELL = [
   "./js/tfl-sample-arrivals.js",
   "./js/town-trains.js",
   "./js/places-map.js",
+  "./js/nav-3d.js",
+  "./js/places-map-offline.js",
   "./js/places-map-sway.js",
   "./js/town-entrance.js",
   "./js/walk-confetti.js",
@@ -798,6 +800,10 @@ function isAppCodePath(pathname) {
   );
 }
 
+// The one font the app serves itself (css/base.css), saved with the app shell. No other .woff2 is the app's.
+const APP_FONT_PATH = new URL("./assets/fonts/RobotoSlab-latin-var.woff2", self.location.href).pathname;
+const isAppFont = (url) => url.origin === self.location.origin && url.pathname === APP_FONT_PATH;
+
 function isDataPath(pathname) {
   // Data: anything under /data/ or icons
   return pathname.startsWith("/data/");
@@ -853,9 +859,10 @@ async function refreshPlacesFiles() {
   if (!self.registration || !self.registration.active) return;
   // Opened even when nothing is asked: it is how activate knows that this is an update.
   const next = await caches.open(PLACES_NEXT_NAME);
-  if (savingData() || slowerThan4g()) return;
   const cache = await caches.open(DATA_CACHE_NAME);
   const kept = await keptPlacesFiles(cache);
+  await next.put(PLACES_SEEN, new Response(JSON.stringify(await placesFilesHeld()))).catch(() => {});
+  if (savingData() || slowerThan4g()) return;
   const ask = async (request) => {
     const old = await cache.match(request);
     const response = await fetch(request.url, { headers: conditionalHeaders(old) });
@@ -892,19 +899,36 @@ async function leaveAsOld(cache, request) {
   await cache.delete(request);
   await cache.put(request.url, marked);
 }
+// The 3D map's files that the device had as this release installed. One saved after that was fetched when this release
+// was already out, so it is not old. Null where that was never written down: then all are taken to have been there.
+const PLACES_SEEN = "./__places-seen";
+async function placesFilesHeld() {
+  const names = (await caches.keys()).filter((name) => /^forest-finds-(dev-)?data-/.test(name));
+  const held = await Promise.all(names.map(async (name) => keptPlacesFiles(await caches.open(name))));
+  return [...new Set(held.flat().map((request) => request.url))];
+}
+async function placesSeen() {
+  if (!(await caches.keys()).includes(PLACES_NEXT_NAME)) return null;
+  const saved = await (await caches.open(PLACES_NEXT_NAME)).match(PLACES_SEEN);
+  return saved ? new Set(await saved.json()) : null;
+}
 async function takePlacesFiles() {
   if (!(await caches.keys()).includes(PLACES_NEXT_NAME)) return;
   const [next, cache] = await Promise.all([caches.open(PLACES_NEXT_NAME), caches.open(DATA_CACHE_NAME)]);
+  const seen = await placesSeen();
   const kept = await keptPlacesFiles(cache);
   const take = async (request) => {
     let file = await next.match(request.url);
     if (file?.headers.has(PLACES_SAME)) return;
     if (!file) {
+      // Saved while this release waited, so it is not old.
+      if (seen && !seen.has(new URL(request.url, self.location.href).href)) return;
       const old = await cache.match(request);
       if (old.headers.has(PLACES_OLD)) return;
       file = markedOld(old, await old.arrayBuffer());
     }
     await cache.put(request.url, file);
+    await next.delete(request.url);
   };
   await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
     while (kept.length) {
@@ -912,6 +936,32 @@ async function takePlacesFiles() {
       await take(request).catch(() => leaveAsOld(cache, request)).catch(() => {});
     }
   }));
+}
+
+// What the old worker saved while this release waited went into its own data cache, which is about to go: it is moved
+// over, with nothing downloaded.
+async function carryData() {
+  const names = (await caches.keys()).filter((key) => key !== DATA_CACHE_NAME && /^forest-finds-(dev-)?data-/.test(key));
+  if (!names.length) return;
+  const cache = await caches.open(DATA_CACHE_NAME);
+  const seen = await placesSeen();
+  // The two lists are compared, not each file looked up: every request of the page is waiting for this.
+  const held = new Set((await cache.keys()).map((request) => request.url));
+  for (const name of names) {
+    const old = await caches.open(name);
+    for (const request of await old.keys()) {
+      if (isDataSyncStateRequest(request) || held.has(request.url)) continue;
+      try {
+        const file = await old.match(request);
+        // A 3D map file is old where it was here at install, or where that was never written down. The flat map's never is.
+        const url = new URL(request.url, self.location.href);
+        const stale = isPlacesFile(url) && (!seen || seen.has(url.href));
+        await cache.put(request, stale ? markedOld(file, await file.arrayBuffer()) : file);
+        held.add(request.url);
+        await old.delete(request);
+      } catch (error) {}
+    }
+  }
 }
 
 // The whole of an answer's body, read before it is kept or handed on: one that breaks off half way rejects here, while the old
@@ -922,7 +972,7 @@ async function wholeResponse(response) {
 
 // A marked file that is used: the server is asked, on a good connection. No whole answer soon, or none, and the old one is used.
 async function oldPlacesFile(cache, request, old) {
-  if (savingData() || slowerThan4g()) return old;
+  if (slowerThan4g() || (savingData() && !(await cache.match(SAVED_MARK)))) return old;
   const stop = new AbortController();
   const late = setTimeout(() => stop.abort(), GENERATED_PAGE_TIMEOUT_MS);
   try {
@@ -957,7 +1007,8 @@ async function wantedOptionalCode() {
   const cache = await caches.open(APP_CACHE_NAME);
   const earlier = (await caches.keys()).filter((name) => name !== APP_CACHE_NAME && /^forest-finds-app-/.test(name));
   const wanted = [];
-  if (savingData()) return wanted;
+  // Saving data, only for someone who saved the 3D map for offline: then it is asked about, which costs little.
+  if (savingData() && !(await savedForOffline())) return wanted;
   for (const file of OPTIONAL_CODE) {
     const url = withRelease(file);
     if (await cache.match(url)) continue;
@@ -972,6 +1023,29 @@ async function wantedOptionalCode() {
     }
   }
   return wanted;
+}
+
+// Left in the app cache once the engine has been saved for offline, and carried from release to release.
+const SAVED_MARK = "./__places-saved";
+async function savedForOffline() {
+  for (const name of (await caches.keys()).filter((key) => /^forest-finds-app-/.test(key))) {
+    if (await (await caches.open(name)).match(SAVED_MARK)) return true;
+  }
+  return false;
+}
+async function keepSavedMark() {
+  if (await savedForOffline()) await (await caches.open(APP_CACHE_NAME)).put(SAVED_MARK, new Response("1"));
+}
+
+// As this release takes over, a copy that did not come at install, or was saved while it waited, goes under this
+// release's address with nothing downloaded, marked so that it is asked about when next used.
+async function carryCode(wanted) {
+  const cache = await caches.open(APP_CACHE_NAME);
+  for (const { url, saved } of wanted) {
+    try {
+      if (!(await cache.match(url))) await cache.put(url, markedOld(saved, await saved.clone().arrayBuffer()));
+    } catch (error) {}
+  }
 }
 
 // This release's copy of each of them, so its screen still works offline after the update. An unchanged file costs one
@@ -1035,20 +1109,28 @@ async function adoptPreviousDataCache(cache) {
 
   for (const name of previous) {
     const old = await caches.open(name);
-    for (const request of await old.keys()) {
+    // The flat map's data first, so that where the phone is full it is the 3D map's files that are left behind.
+    const held = [...(await old.keys())].sort((a, b) => isPlacesFile(new URL(a.url, self.location.href)) - isPlacesFile(new URL(b.url, self.location.href)));
+    for (const request of held) {
       if (isDataSyncStateRequest(request)) continue;
       if (await cache.match(request)) continue;
       const response = await old.match(request);
       if (!response) continue;
-      await cache.put(request, response);
-      adopted += 1;
+      try {
+        await cache.put(request, response);
+        adopted += 1;
+      } catch (error) {
+        // No room for a file of the 3D map: it stays where it is, for activate to move, and the release installs all the
+        // same. Anything else fails the install, so that the old release stays, with all of its data.
+        if (error?.name !== "QuotaExceededError" || !isPlacesFile(new URL(request.url, self.location.href))) throw error;
+      }
     }
   }
 
   // The sizes the page last said it needs travel with the bodies, or the next sync would fetch every size.
   const badgeSizes = await readBadgeSizes(cache);
-  if (adopted > 0) await writeDataSyncState(cache, badgeSizes ? { staleSince: Date.now(), badgeSizes } : { staleSince: Date.now() });
-  else if (badgeSizes && !normaliseBadgeSizes((await readDataSyncState(cache)).badgeSizes)) await writeDataSyncState(cache, { badgeSizes });
+  if (adopted > 0) await writeDataSyncState(cache, badgeSizes ? { staleSince: Date.now(), badgeSizes } : { staleSince: Date.now() }).catch(() => {});
+  else if (badgeSizes && !normaliseBadgeSizes((await readDataSyncState(cache)).badgeSizes)) await writeDataSyncState(cache, { badgeSizes }).catch(() => {});
   return adopted;
 }
 
@@ -1110,7 +1192,8 @@ self.addEventListener("activate", (event) => {
   // caches. What install could not fetch is looked up before the cache that says it was wanted goes, and asked for once
   // more when the new release is serving.
   event.waitUntil(
-    takePlacesFiles().catch(() => {}).then(() => wantedOptionalCode()).catch(() => []).then(async (wanted) => {
+    takePlacesFiles().catch(() => {}).then(() => carryData()).catch(() => {}).then(() => keepSavedMark()).catch(() => {}).then(() => wantedOptionalCode()).catch(() => []).then(async (wanted) => {
+      await carryCode(wanted).catch(() => {});
       const keys = await caches.keys();
       await Promise.all(
         keys
@@ -1358,6 +1441,13 @@ self.addEventListener("message", (event) => {
     return;
   }
 
+  // One file of the 3D map, or of the data it goes by, to be kept for when there is no signal (js/places-map-offline.js).
+  if (event.data?.type === "SAVE_FILE") {
+    const [port] = event.ports || [];
+    event.waitUntil(saveFile(event.data.url, port).then((answer) => port && port.postMessage(answer)));
+    return;
+  }
+
   if (event.data?.type === "SYNC_DATA") {
     event.waitUntil(
       syncData({ force: event.data.force === true, badgeSizes: event.data.badgeSizes })
@@ -1526,13 +1616,19 @@ self.addEventListener("fetch", (event) => {
   // The owner's sizes and places for the 3D map's buildings are edited by hand, so an edit shows on the next load with no
   // new release: asked of the network first, and the saved copy used when that does not answer well or soon (freshBuildings).
   if (requestUrl.pathname.endsWith("/data/places-map/buildings.json")) {
+    event.respondWith(freshBuildings(event, BUILDINGS_WAIT_MS));
+    return;
+  }
+  // The list of the 3D map's files (js/places-map-offline.js) changes with a release or an edit of that file. The saved one
+  // is not given early: a list from before a release would miss its new files, and they would be taken to be saved.
+  if (requestUrl.pathname.endsWith("/data/places-map/offline.json")) {
     event.respondWith(freshBuildings(event));
     return;
   }
 
   // Determine which cache to use based on request type
   let cacheName;
-  if (isAppCodePath(requestUrl.pathname)) {
+  if (isAppCodePath(requestUrl.pathname) || isAppFont(requestUrl)) {
     cacheName = APP_CACHE_NAME;
   } else if (isDataPath(requestUrl.pathname)) {
     cacheName = DATA_CACHE_NAME;
@@ -1576,7 +1672,8 @@ self.addEventListener("fetch", (event) => {
         const badIcon = /\/data\/(?:icons|places-map)\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
         // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
         const badData = /\/data\/[^?]*\.(json|geojson|bin)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
-        if (response.ok && !badIcon && !badData && !signInPageForCode(requestUrl, response)) {
+        const badFont = isAppFont(requestUrl) && /^text\/html/i.test(type);
+        if (response.ok && !badIcon && !badData && !badFont && !signInPageForCode(requestUrl, response)) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
@@ -1586,16 +1683,46 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// With no saved copy the server gets 2 seconds. With one, the page waits no longer than a moment: the answer still comes
-// in behind, and is kept for the next load.
+// What the page may ask to have kept: this release's own engine, and the kinds of file under /data/ that the 3D map and
+// the way along the paths are made of. An older release's address is refused, as its page is not given the engine either.
+function savable(url) {
+  if (url.origin !== self.location.origin) return false;
+  const engine = OPTIONAL_CODE.some((file) => url.pathname === new URL(file, self.location.href).pathname);
+  if (engine) return url.search === "" || url.search === RELEASE_QUERY;
+  return /^\/data\/[^?]*\.(webp|bin|json|geojson)$/.test(url.pathname) && url.search === "";
+}
+
+// Fetches one file with little urgency and puts it where the fetch handler looks for it. { ok } once it is there, and
+// { full } where the phone has no room for it. The page says on `port` when it has given up, and the fetch stops.
+async function saveFile(address, port) {
+  const stop = new AbortController();
+  if (port) port.onmessage = () => stop.abort();
+  try {
+    const url = new URL(address, self.location.href);
+    if (!savable(url)) return { ok: false };
+    const code = isAppCodePath(url.pathname);
+    const cache = await caches.open(code ? APP_CACHE_NAME : DATA_CACHE_NAME);
+    const response = await fetch(url.href, { priority: "low", cache: "no-cache", signal: stop.signal });
+    const picture = url.pathname.endsWith(".webp");
+    if (!usablePlacesFile(response) || (picture && !/^image\//i.test(response.headers.get("content-type") || ""))) return { ok: false };
+    await cache.put(url.href, response);
+    if (code) await cache.put(SAVED_MARK, new Response("1"));
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, full: Boolean(error && error.name === "QuotaExceededError") };
+  }
+}
+
+// With no saved copy the server gets 2 seconds. With one, and `wait`, the page waits no longer than that: the answer still
+// comes in behind, and is kept for the next load. Without `wait` the server gets the 2 seconds either way.
 const BUILDINGS_TIMEOUT_MS = 2000;
 const BUILDINGS_WAIT_MS = 400;
-async function freshBuildings(event) {
+async function freshBuildings(event, wait) {
   const { request } = event;
   const cache = await caches.open(DATA_CACHE_NAME);
   const kept = await cache.match(request.url);
   const stop = new AbortController();
-  const late = setTimeout(() => stop.abort(), kept ? DATA_SYNC_RESPONSE_TIMEOUT_MS : BUILDINGS_TIMEOUT_MS);
+  const late = setTimeout(() => stop.abort(), kept && wait ? DATA_SYNC_RESPONSE_TIMEOUT_MS : BUILDINGS_TIMEOUT_MS);
   const asked = fetch(request.url, { cache: "no-cache", signal: stop.signal })
     .then(async (response) => {
       if (!usablePlacesFile(response)) return kept || response;
@@ -1605,9 +1732,9 @@ async function freshBuildings(event) {
     })
     .catch((error) => { if (kept) return kept; throw error; })
     .finally(() => clearTimeout(late));
-  if (!kept) return asked;
+  if (!kept || !wait) return asked;
   event.waitUntil(asked);
-  return Promise.race([asked, new Promise((resolve) => setTimeout(resolve, BUILDINGS_WAIT_MS, kept))]);
+  return Promise.race([asked, new Promise((resolve) => setTimeout(resolve, wait, kept))]);
 }
 
 // A newer release's page asks for its own ?v= URLs while this older worker still controls it: that release's saved

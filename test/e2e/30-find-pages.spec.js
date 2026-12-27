@@ -775,7 +775,7 @@ test.describe("generated find/nearby pages", () => {
       });
     }
 
-    test("a waymarked trail label moves the Nearby browse point, then opens its trail detail from inside the ring", async ({ page }) => {
+    test("a waymarked trail label opens its trail detail, however far away it is", async ({ page }) => {
       await gotoAndWaitForMap(page, "/nearby/nature/");
 
       await page.evaluate(() => {
@@ -792,14 +792,7 @@ test.describe("generated find/nearby pages", () => {
       });
       await settleMapIconsAndDraw(page);
 
-      // From outside the walking ring a trail is terrain: the tap moves the browse point to it and
-      // does not open the trail (spec-data-rendering, "Browsing Another Spot").
-      await tapCanvasPoint(page, await waymarkedLabelTarget(page), { alreadyClient: true });
-      await expect.poll(() => page.evaluate(() => state.nearbyAnchor != null)).toBe(true);
-      expect(await page.evaluate(() => state.selected)).toBeNull();
-
-      // The browse point now sits on the trail, so its label is inside the ring and opens the detail.
-      await waitForUiToSettle(page);
+      // A trail label opens its detail from anywhere, inside the walking distance or not.
       const target = await waymarkedLabelTarget(page);
       await tapCanvasPoint(page, target, { alreadyClient: true });
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("path");

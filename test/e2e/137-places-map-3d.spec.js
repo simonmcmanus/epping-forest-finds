@@ -4503,7 +4503,7 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a drag takes the map: it neither turns nor follows until the pill brings it back, or the reader walks on", async ({ page, context }) => {
+  test("a drag takes the map: it neither turns nor follows until the pill brings it back", async ({ page, context }) => {
     const errors = await openWay(page, { heading: 90 });
     await expect(pill(page)).toBeHidden();
     const { x, y } = onTheMap(page);
@@ -4530,19 +4530,17 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expectInView(there, "back");
     await expect(pill(page)).toBeHidden();
 
-    // Left alone for long enough and walked on from, it comes back by itself; standing still it does not.
+    // Nothing brings it back by itself, as on the 2D map: not time, and not walking on.
     await fingers(page, along([[x, y]], [[x + 80, y + 20]]));
     await still(page, 180, 12);
     await expect(pill(page)).toBeVisible();
     await still(page, 180, 44, 250);
-    await expect(pill(page)).toBeVisible();
     for (const metres of [215, 205, 195]) {
       await context.setGeolocation(off(metres, 270));
       await page.waitForFunction((longitude) => Math.abs(state.rawUserLocation.longitude - longitude) < 1e-6, off(metres, 270).longitude);
       await still(page, 180, 30);
     }
-    await expect(pill(page)).toBeHidden();
-    expectInView(await way(page), "walked on");
+    await expect(pill(page)).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -9490,10 +9488,18 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     expect(new URL(page.url()).pathname).toBe("/places/woodford/nearby/");
   });
 
+  const cameraAndSpot = (page) => page.evaluate(() => ({
+    scale: Math.round(state.viewport.scale), tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty), spot: state.nearbyAnchor && state.nearbyAnchor.latitude,
+  }));
+
   // The same on the 2D map, for a group of `count` town trees of Woodford put at one spot.
-  async function flat(page, count) {
-    await open(page, "/places/woodford/nearby/?show=trees", { force: false });
-    await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+  async function flat(page, count, path = "/places/woodford/nearby/?show=trees") {
+    await open(page, path, { force: false });
+    // The town's own trees: another town's can be in first.
+    await expect.poll(() => page.evaluate(() => {
+      const town = loadedTownBySlug("woodford");
+      return town ? state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).length : 0;
+    })).toBeGreaterThan(20);
     await waitForUiToSettle(page);
     await page.evaluate((n) => {
       const town = loadedTownBySlug("woodford");
@@ -9521,8 +9527,60 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     });
     await waitForUiToSettle(page);
     await expect(pins).toHaveCount(2);
+    const bar = page.locator("#nearbyAnchorBar");
+    const rows = page.locator("#inspectorBody .nearest-item");
+    await expect(bar).toContainText("2 places at this spot");
+    await expect(rows).toHaveCount(2);
+    const before = await cameraAndSpot(page);
     await page.mouse.click((a.x + b.x) / 2, a.y + 140);
     await expect(pins).toHaveCount(0);
+    // The group is left, and neither the map nor the browse point moves.
+    await expect(bar).toContainText("Showing places near your chosen spot");
+    await expect.poll(() => rows.count()).toBeGreaterThan(2);
+    await waitForUiToSettle(page);
+    expect(await cameraAndSpot(page)).toEqual(before);
+  });
+
+  for (const way of ["a tap on the ground", "a zoom out"]) {
+    test(`after ${way} folds a spread group on a town's page, the way back frames the town and its pill goes @desktop`, async ({ page }) => {
+      await flat(page, 2);
+      const pins = page.locator(".pin-spread").getByRole("button");
+      await expect(pins).toHaveCount(2);
+      await pins.first().click({ trial: true });
+      const a = await pins.first().boundingBox();
+      if (way === "a zoom out") {
+        await page.mouse.move(a.x, a.y + 120);
+        await page.mouse.wheel(0, 400);
+      } else await page.mouse.click(a.x + 20, a.y + 140);
+      await expect(pins).toHaveCount(0);
+      await waitForUiToSettle(page);
+      await page.locator("#nearbyAnchorBar").getByRole("button", { name: "Back to Woodford" }).click();
+      await expect(page.locator("#nearbyAnchorBar")).toBeHidden();
+      await waitForUiToSettle(page);
+      await expect(page.locator("#walkBackButton")).toBeHidden();
+    });
+  }
+
+  test.describe("with a location fix", () => {
+    test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.5885, longitude: 0.0195, accuracy: 5 } });
+    for (const [name, path] of [["a town's page", "/places/woodford/nearby/?show=trees"], ["Nearby", "/nearby?show=trees"]]) {
+      test(`folding a spread group opened from ${name} leaves the map where it is, on the next fix too @desktop`, async ({ page, context }) => {
+        await flat(page, 2, path);
+        const pins = page.locator(".pin-spread").getByRole("button");
+        await expect(pins).toHaveCount(2);
+        await pins.first().click({ trial: true });
+        const a = await pins.first().boundingBox();
+        const before = await cameraAndSpot(page);
+        await page.mouse.click(a.x + 20, a.y + 140);
+        await expect(pins).toHaveCount(0);
+        await waitForUiToSettle(page);
+        expect(await cameraAndSpot(page)).toEqual(before);
+        await context.setGeolocation({ latitude: 51.589, longitude: 0.0203, accuracy: 5 });
+        await expect.poll(() => page.evaluate(() => state.userLocation.latitude)).toBe(51.589);
+        await waitForUiToSettle(page);
+        expect(await cameraAndSpot(page)).toEqual(before);
+      });
+    }
   });
 
   test("more than eight at one spot stay one pin, and the panel says how many there are", async ({ page }) => {
