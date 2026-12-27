@@ -294,7 +294,9 @@ async function sources() {
   map.spots = MARKS.map((m) => xy([m.x, m.y]));
   // one that is wide and low has its front clear of trees: this far to either side of its middle and before it, as it is seen (YAW)
   map.fronts = MARKS.filter((m) => m.wide).map((m) => xy([m.x, m.y]));
-  map.water = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8")).map((v) => v.o);
+  const ponds = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/water.json"), "utf8"));
+  map.water = ponds.map((v) => v.o);
+  map.islands = ponds.flatMap((v) => v.h);
   map.rivers = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/rivers.json"), "utf8"));
   const ways = [];
   const add = (kind, name, line) => ways.push({ kind, name, p: line.map(xy) });
@@ -608,13 +610,21 @@ async function town(slug) {
   const crownsBy = new Near(0.1);
   for (const c of onLand) crownsBy.add(...c.p, c);
   const one = new Set();
+  /* none stands in a pond: one that is recorded there stands on the bank beside it */
+  const ashore = ([x, y]) => {
+    const r = map.water.find((r) => inPoly(x, y, r));
+    if (!r || map.islands.some((r) => inPoly(x, y, r))) return [x, y];
+    const q = r.slice(1).map((b, i) => nearestOn(x, y, r[i], b)).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
+    const d = Math.hypot(q[0] - x, q[1] - y) || 1;
+    return [q[0] + ((q[0] - x) / d) * 0.03, q[1] + ((q[1] - y) / d) * 0.03];
+  };
   const known = recorded.map((q) => {
     /* two trees that orders know by themselves are two trees */
     const crown = nearest(crownsBy, q.p, 8 * METRE, (c) => !one.has(c) && !(q.by === "single" && c.by === "single"));
     if (crown) one.add(crown);
     /* one of which only the position was known takes what an order says of its crown, and of the two an order for one tree says more */
     const said = q.loose && crown?.latin && (!q.latin || (q.by !== "single" && crown.by === "single")) ? crown : q;
-    const [x, y] = stoodAt(q.p);
+    const [x, y] = ashore(stoodAt(q.p));
     return { x, y, at: q.p, kind: q.kind ?? kindOf(said.latin), by: said.by, size: sizeOf(crown ? { tall: crown.tall } : q), tall: crown?.tall || q.tall || 0, wood: !!wood.at(x, y), real: true };
   });
   // one of which no kind is said takes that of a neighbour
@@ -631,9 +641,10 @@ async function town(slug) {
   for (const v of map.rivers) wet.line(v.p, v.w / 2);
   for (const w of lines) if (w.kind === WAYS.stream) wet.line(w.p, 0.02);
   const crowned = (p, tall, { latin, by } = {}) => {
-    const [x, y] = stoodAt(p);
+    let [x, y] = stoodAt(p);
     const why = before(x, y) || !land.at(x, y) ? "house" : line.at(x, y) ? "rail" : wet.at(x, y) ? "water" : outOfDoors([x, y]) || Math.hypot(x - p[0], y - p[1]) > 12 * METRE ? "house" : offRoad([x, y]) ? "road" : "";
     if (why) return void lost[why]++;
+    [x, y] = ashore([x, y]);
     /* a small one of no known kind is a hawthorn or a cherry to look at */
     const k = rnd(x, y);
     const kind = kindOf(latin || "") ?? (needled(x, y) ? TREES.indexOf("holly") : tall < 6 ? ["hawthorn", "cherry", "cherry", "hawthorn", "lime"].map((v) => TREES.indexOf(v))[Math.floor(k * 5)] : like(x, y, k));
@@ -679,8 +690,10 @@ async function town(slug) {
   all.sort((a, b) => b.gap * (b.wood ? 2 : 1) - a.gap * (a.wood ? 2 : 1));
   /* and the real ones that there is no room for from further off, which are there from close to: a block of their own at the end of the file */
   const there = new Set(all);
-  const close = known.filter((q) => !there.has(q));
-  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, close, lost, real: known.length + rowed.length };
+  /* the few that are still a step or two inside a pond, where its shore turns sharply or lies between the squares of a mask, are left out */
+  const dry = ({ x, y }) => !map.water.some((r) => inPoly(x, y, r)) || map.islands.some((r) => inPoly(x, y, r));
+  const close = known.filter((q) => !there.has(q) && dry(q));
+  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all.filter(dry), close, lost, real: known.length + rowed.length };
 }
 
 /* Says of each pitch what sport it is, by where its middle is. A cricket ground that has no cricket pitch mapped on it

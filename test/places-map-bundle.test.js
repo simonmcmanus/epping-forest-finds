@@ -26,7 +26,7 @@ test("only the homepage's copy of the map can tell the story, so the app carries
     return [...context.api.STORY];
   };
   assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
-  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "herds", "far", "tag", "coin", "met", "cheer", "point", "streets", "asks"]);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "sights", "herds", "far", "tag", "coin", "met", "cheer", "point", "streets", "asks"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {
@@ -381,7 +381,7 @@ test("the far-off trees before a moved landmark go, and no other town's", async 
 /* The pubs that stand as 3D shapes of their front, side and back pictures (scripts/build-pub-shapes.js). */
 const SHAPES = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"));
 
-test("every pub with a 3D shape is a painted pub of a town, stands on the ground within its own picture, and has its sheet, with none left over", async () => {
+test("every building with a 3D shape is a painted pub or church of a town, stands on the ground within its own picture, and has its sheet, with none left over", async () => {
   const { LOCALS, MARKS } = await engine("monuments.js");
   const painted = [...MARKS, ...LOCALS.filter((place) => place.t)].map((place) => place.id);
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/shaped")).sort(), Object.keys(SHAPES).map((id) => `${id}.webp`).sort());
@@ -391,7 +391,8 @@ test("every pub with a 3D shape is a painted pub of a town, stands on the ground
     assert.equal(Math.min(...corners.map((c) => c[1])), 0, `${id} stands on the ground`);
     assert.ok(corners.every(([, y, , u, v]) => y <= 1.001 && u >= 0 && u <= 1 && v >= 0 && v <= 1), `${id}: every corner is on its sheet`);
     // Walls to the front and back and to both ends: it is a building, not a board.
-    assert.ok(shape.wide > 0.5 && shape.deep > 0.3, `${id}: ${shape.wide} by ${shape.deep}`);
+    /* a pub is wide across its front, a church long from it */
+    assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > 0.3, `${id}: ${shape.wide} by ${shape.deep}`);
   }
 });
 

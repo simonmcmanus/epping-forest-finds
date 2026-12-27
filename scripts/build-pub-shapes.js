@@ -23,10 +23,13 @@
  *   a chimney may have `foot`, the row it starts at, and `z`, from -1 (against the back) to 1 (against the front): a turret, say
  *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
  *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends }]
+ * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
+ * measured by hand, keeps its own `heading` and `size`, and its sheet keeps the pictures' own size (never larger).
  */
 const fs = require("node:fs");
 const path = require("node:path");
 const { faces } = require("./lib/pub-shape.js");
+const { church } = require("./lib/church-shape.js");
 
 const ROOT = path.join(__dirname, "..");
 const MEASURES = path.join(ROOT, "scripts/pub-shapes.json");
@@ -36,6 +39,8 @@ const { maxFileBytes } = require("./image-budgets.json").places3dShaped;
 const VIEWS = ["front", "side", "back"];
 // The front picture is this tall on the sheet, and the side and back half that.
 const TALL = { front: 256, side: 128, back: 128 };
+// A church's are kept as fine as they were painted, up to this tall.
+const FINE = 512;
 const GAP = 2;
 
 // Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
@@ -139,7 +144,7 @@ const writeJson = (file, pubs, wrap = (p) => p) => fs.writeFileSync(file, `${JSO
 async function main() {
   const [from, ...wanted] = process.argv.slice(2);
   if (!from) throw new Error("Which folder are the elevation pictures in?");
-  const ids = wanted.length ? wanted : fs.readdirSync(from).map((f) => /^(pub-.+)-front\.png$/.exec(f)?.[1]).filter(Boolean).sort();
+  const ids = wanted.length ? wanted : fs.readdirSync(from).map((f) => /^((?:pub|church)-.+)-front\.png$/.exec(f)?.[1]).filter(Boolean).sort();
   const measures = readJson(MEASURES, { pubs: {} });
   const shapes = readJson(SHAPES, {});
   const { chromium } = require("@playwright/test");
@@ -150,7 +155,9 @@ async function main() {
     for (const id of ids) {
       const sources = Object.fromEntries(VIEWS.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
       const read = await page.evaluate(look, sources);
-      if (!measures.pubs[id]) {
+      const m = measures.pubs[id];
+      if (!m && id.startsWith("church-")) throw new Error(`${id}: measure it in scripts/pub-shapes.json first`);
+      if (!m) {
         measures.pubs[id] = guess(read);
         console.log(`${id}: measurements guessed, check them in scripts/pub-shapes.json`);
       }
@@ -158,14 +165,14 @@ async function main() {
       let x = 0;
       for (const view of VIEWS) {
         const { box } = read[view];
-        const scale = TALL[view] / (box[3] - box[1]);
+        const scale = measures.pubs[id].kind === "church" ? Math.min(1, FINE / (box[3] - box[1])) : TALL[view] / (box[3] - box[1]);
         plan[view] = { box, at: [x, 0], scale };
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }
-      const size = [x - GAP, TALL.front];
+      const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
       const made = await page.evaluate(pack, { sources, plan, size, most: maxFileBytes });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
-      shapes[id] = faces(measures.pubs[id], plan, size);
+      shapes[id] = (measures.pubs[id].kind === "church" ? church : faces)(measures.pubs[id], plan, size);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);
     }
   } finally {

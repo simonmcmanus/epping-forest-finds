@@ -7,7 +7,7 @@ import SIZES from 'places-map:pictures';
 import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
-import { adjust } from './buildings.js';
+import { adjust, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
@@ -35,7 +35,7 @@ import * as spots from './spots.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
-import { TOWN_POP } from './stature.js';
+import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
 import { atMost, clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 import { inView as drawnWithin } from './cutouts.js';
@@ -1388,6 +1388,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return pr(q[0] + V.x * H, y + V.y * H, q[1] + V.z * H, c);
   }
   /* where the middle of each of a building's bushes is on the screen (cutouts.js), for tests */
+  function frontOf({ solid: { mesh, shape, heading }, q }) {
+    /* its size, whatever it is squashed or stretched by just now */
+    const to = (shape.deep * (mesh.scale.x + mesh.scale.y)) / 4;
+    return [q[0] + Math.sin(heading) * to, q[1] + Math.cos(heading) * to];
+  }
   function stretched(m) {
     if (!m.mesh) return 1;
     if (m.solid?.on) return m.solid.mesh.scale.y / (m.solid.mesh.scale.x || 1) || 1;
@@ -2336,7 +2341,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* all of them, or those of them that are asked for */
   function furnish(t, locals = unmade(t)) {
     for (const m of locals) {
-      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms });
+      seat(W, m);
+      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms, inWater: W.inWater });
       m.rails = sides(W, m.p, m.stand);
       Object.assign(m, { order: t.marks.length, pop: 0, over: undefined, out: false });
       t.marks.push(m);
@@ -2382,7 +2388,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     every = [...W.marks, ...W.towns.flatMap((t) => t.marks?.filter((m) => m.local) || [])];
     nearest = [...every].sort((a, b) => b.v.Y - a.v.Y);
   }
+  /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down */
+  function dressing() {
+    for (const m of W.marks) {
+      const sheet = shapeSheet(m);
+      if (!sheet || !m.mesh) continue;
+      const raised = up === m.town && !dive.on && !tale.on;
+      if (raised && !m.solid) {
+        solid(m, { art, night: cutNight });
+        art.soon([sheet]).then(changed, changed);
+      } else if (!raised && m.solid && heightOf(m.town) < 0.02) {
+        unshape(m);
+        art.drop(sheet);
+      }
+    }
+  }
   function furnishing() {
+    dressing();
     /* the homepage's story has none of them */
     if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
       up.fetching = true;
@@ -2390,10 +2412,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* a 3D shape's pictures are not left until the move is over, so that it can come up with its town */
       for (const m of W.locals) if (m.town === up) for (const id of shapeSheet(m) ? [m.pic, shapeSheet(m), 'bushes'] : [m.pic]) art[shapeSheet(m) ? 'soon' : 'load']([id]).catch(ignore);
     }
+    /* one a frame where its pubs stand is worked out, so that no frame is long */
+    const next = up && !up.furnished && !dive.on && !tale.on && W.locals.find((m) => m.town === up && m.unsettled);
+    if (next) seat(W, next);
     if (up && !up.furnished && up.rooted && !dive.on && !growth && !tale.on) {
       if (!staging) furnish(up);
       else {
-        const early = unmade(up).filter((m) => shapeSheet(m) && ready(m));
+        const early = unmade(up).filter((m) => shapeSheet(m) && !m.unsettled && ready(m));
         if (early.length) furnish(up, early);
       }
     }
@@ -2450,7 +2475,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Is a building, its painting here, still waiting for its bushes and its shape, so that they do not come after it? Not for
      long: a request can hang, and they come up when they arrive */
   function undressed(m) {
-    if ((!m.bushes || art.settled('bushes')) && (!m.solid || art.settled(shapeSheet(m)))) return false;
+    if ((!m.bushes || art.settled('bushes')) && (!m.local || !m.solid || art.settled(shapeSheet(m)))) return false;
     if (!m.since) {
       m.since = performance.now();
       setTimeout(changed, DRESSING);
@@ -2556,7 +2581,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const home = apart ? m.side : m.local ? Math.max(e, smooth(1.25, 3, near.local[0])) : up ? 1 : Math.max(e, smooth(1.15, 1.9, near.mark[0]));
       if (!apart) m.way = home;
       /* over the app's map all of them face us on their real places */
-      const { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
+      let { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
+      /* a pub with a 3D shape keeps its front where it is, and grows back from it (frontage.js): `rest` as it stands at rest */
+      if (m.front) {
+        const { at, n, deep } = m.front;
+        const back = (pop) => ((deep * m.H * m.size * pop) / 2) * SHAPE_SIZE;
+        /* new ones: the two that came may be one and the same */
+        q = at.map((v, k) => v - n[k] * back(Math.max(m.pop, 0)));
+        rest = at.map((v, k) => v - n[k] * back(TOWN_POP));
+      }
       const over = apart && !m.side ? 0 : e;
       m.rest = [lerp(rest[0], m.p[0], over), lerp(rest[1], m.p[1], over)];
       m.q[0] = lerp(q[0], m.p[0], over);
@@ -3780,12 +3813,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     adjust(by) {
       adjust(W, by);
       /* one that is to be flat gives its shape and its sheet back, also one still on its way */
-      for (const m of W.locals) {
+      for (const m of [...W.marks, ...W.locals]) {
         if (!m.flat) continue;
         if (m.solid) unshape(m);
         art.drop(`shaped/${m.id}`);
       }
       for (const m of every) {
+        /* a shaped pub that already stands is placed again here; the rest as their town is made */
+        seat(W, m);
         m.rails = sides(W, m.p, m.stand);
         if (m.solid) swing(m);
       }
@@ -3995,6 +4030,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         pop: m.pop,
         /* how much taller for its width it is drawn right now than at rest, 1 when it is still: its squash and stretch */
         stretch: stretched(m),
+        /* the middle of the front of a 3D shape, on the land, as it is drawn right now */
+        front: m.solid?.on ? frontOf(m) : null,
         /* drawn as a 3D shape, turned so many degrees from facing south */
         shape: m.solid?.on ? { heading: Math.round((m.solid.heading * 180) / Math.PI) } : null,
         bushes: bushSpots(m),

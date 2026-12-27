@@ -1,6 +1,64 @@
 {
  "about": "Measurements of each pub's three elevation pictures, in pixels of the source PNGs. Edit, then run scripts/build-pub-shapes.js (its header says what each is) and npm run build:places-map.",
  "pubs": {
+  "church-high-beach": {
+   "kind": "church",
+   "heading": -55,
+   "size": 1,
+   "front": {
+    "base": 487,
+    "centre": 256,
+    "wall": [164, 348],
+    "outline": [157, 355],
+    "eave": 357,
+    "apex": 240
+   },
+   "side": {
+    "base": 487,
+    "wall": [62, 356, 464],
+    "eave": 372,
+    "ridge": 269,
+    "roof": [74, 345]
+   },
+   "back": {
+    "base": 487,
+    "wall": [56, 456],
+    "eave": 376,
+    "stone": [196, 392, 218, 470],
+    "gable": {
+     "wall": [171, 341],
+     "eave": 363,
+     "apex": 257
+    }
+   },
+   "chancel": {
+    "half": 70,
+    "eave": 392,
+    "ridge": 314,
+    "roof": [359, 453]
+   },
+   "porch": {
+    "wall": [204, 308],
+    "eave": 420,
+    "apex": 349,
+    "depth": 28,
+    "stone": [208, 424, 228, 486]
+   },
+   "transept": {
+    "at": 30,
+    "half": 78,
+    "out": 18
+   },
+   "tower": {
+    "x": [222, 291],
+    "foot": 300,
+    "top": 184,
+    "spire": 57,
+    "back": 6,
+    "roof": [224, 290],
+    "cross": { "x": [245, 268], "top": 24 }
+   }
+  },
   "pub-black-lion-epping": {
    "front": {
     "wall": [30, 988],
@@ -314,7 +372,7 @@
     "ridge": 90,
     "roof": [76, 436],
     "ridgeRoof": [104, 398],
-    "roofPatch": [117, 104, 143, 128],
+    "roofPatch": [130, 331, 176, 346],
     "gables": [
      { "left": [72, 214], "apex": [257, 32], "right": [440, 214], "tall": true }
     ],
