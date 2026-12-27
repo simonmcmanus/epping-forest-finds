@@ -835,7 +835,9 @@ function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = 
   const step = clear / 4;
   let line = points;
   for (const pond of boxed) {
-    if (!line.some((p, i) => i && touches(pond.box, line[i - 1], p, clear))) continue;
+    // A line that crosses no shore is nowhere in the water, or all of it is: nearly every pond is done with here.
+    if (!line.some((p, i) => i && touches(pond.box, line[i - 1], p, touch)
+      && (touch > 0 || pond.rings.some((ring) => routeSegmentCrossesRing(ring, line[i - 1], p))))) continue;
     // The line in small steps where it is near the pond: how far along it, how far from the shore, and the point of the line before it.
     const steps = [];
     let along = 0;
