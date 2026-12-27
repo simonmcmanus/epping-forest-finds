@@ -1,6 +1,6 @@
 /* How "You" comes onto the homepage's map: a soft shadow gathers on the ground, the bubble falls onto it from above the top of the screen, and its landing is felt. It is squashed and springs
    back on its point, blue rings run out over the land, and the trees and the buildings round it are pushed away from the hit. After that it is the marker that it always was (you.js, which
-   asks for `step` and `bubble` in every frame). The app has none of this. */
+   asks for its `step` in every frame). The app has none of this. */
 import * as T from 'three';
 import { clamp, lerp, smooth } from '../util.js';
 
