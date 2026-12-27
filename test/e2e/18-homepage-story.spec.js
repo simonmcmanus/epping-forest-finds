@@ -5636,10 +5636,14 @@ test.describe("the homepage story", () => {
   for (const [code, after] of [[1, "declined"], [2, "granted"], [3, "granted"]]) {
     test(`a browser that ${{ 1: "refuses", 2: "fails", 3: "is too slow" }[code]} leaves the page as it was, and ${code === 1 ? "that is the answer from then on" : "the answer is kept"}`, async ({ page }) => {
       await visit(page);
-      await page.evaluate((code) => { navigator.geolocation.getCurrentPosition = (_, no, how) => { window.how = how; no({ code }); }; }, code);
+      await page.evaluate((code) => { window.hows = []; navigator.geolocation.getCurrentPosition = (_, no, how) => { window.hows.push(how.timeout); no({ code }); }; }, code);
       await question(page).getByRole("button", { name: "Show me" }).click();
       await expect.poll(() => stored(page)).toBe(after);
-      expect(await page.evaluate(() => window.how.timeout)).toBe(10000);
+      /* it is asked again, twice at most and with longer to answer in, but never after a refusal */
+      const all = code === 1 ? [10000] : [10000, 20000, 30000];
+      await expect.poll(() => page.evaluate(() => window.hows), { timeout: 9000 }).toEqual(all);
+      await page.waitForTimeout(2500);
+      expect(await page.evaluate(() => window.hows)).toEqual(all);
       expect(await shownAt(page)).toBe(null);
       await expect(page.locator(".where")).toHaveCount(0);
       await expect(page.locator("#storyStatus")).toHaveText("");
@@ -5695,10 +5699,62 @@ test.describe("the homepage story", () => {
     await context.setGeolocation({ ...LOUGHTON, accuracy: 20000 });
     await context.grantPermissions(["geolocation"]);
     await visit(page, { said: "granted" });
-    await expect.poll(() => askedTimes(page)).toBe(1);
+    await expect.poll(() => askedTimes(page), "it is asked once more").toBe(2);
     await waitForFrames(page, 30);
-    expect(await shownAt(page)).toBe(null);
+    expect([await askedTimes(page), await shownAt(page)]).toEqual([2, null]);
     await expect(page.locator(".where")).toHaveCount(0);
+  });
+
+  /* `answers`: what the browser comes back with, one after the other: an error's code, or null for the place. `state`: what it says of the permission */
+  const locates = (page, answers, { state = "granted", said = "granted" } = {}) => page.addInitScript(([answers, state, said, coords]) => {
+    window.__unasked = true;
+    if (said) localStorage.setItem("ff-location-v1", said);
+    navigator.permissions.query = async () => ({ state });
+    window.asked = 0;
+    navigator.geolocation.getCurrentPosition = (yes, no) => {
+      const code = answers[Math.min(window.asked++, answers.length - 1)];
+      setTimeout(() => (code ? no({ code }) : yes({ coords })), 20);
+    };
+  }, /** @type {const} */ ([answers, state, said, LOUGHTON]));
+
+  test("with leave given already the place is asked for while the forest is still loading, and handed to it with no scroll and no press", async ({ page }) => {
+    await locates(page, [null], { said: null });
+    const come = await withForestHeld(page);
+    await expect.poll(() => askedTimes(page)).toBe(1);
+    await expect(page.locator(".story")).not.toHaveClass(/\bis-live\b/);
+    await expect(page.locator("#storyStatus"), "nothing is said of a map that is not there").toHaveText("");
+    await come();
+    await expect.poll(() => shownAt(page)).toEqual({ lon: LOUGHTON.longitude, lat: LOUGHTON.latitude });
+    await expect(page.locator("#storyStatus")).toHaveText("You are on the map.");
+    expect([await askedTimes(page), await page.evaluate(() => scrollY)]).toEqual([1, 0]);
+  });
+
+  test("where the browser would still ask, it is not made to before the forest is there", async ({ page }) => {
+    await locates(page, [null], { state: "prompt" });
+    const come = await withForestHeld(page);
+    await waitForFrames(page, 60);
+    expect(await askedTimes(page)).toBe(0);
+    await come();
+    await expect.poll(() => shownAt(page)).toEqual({ lon: LOUGHTON.longitude, lat: LOUGHTON.latitude });
+  });
+
+  test("a place that does not come in time is asked for again, also with the cookie banner up, and is on the map then", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await locates(page, [3, 2, null]);
+    await page.addInitScript(() => localStorage.removeItem("ff-cookie-consent"));
+    await withForest(page);
+    await expect(banner(page)).toBeVisible();
+    await expect.poll(() => shownAt(page), { timeout: 9000 }).toEqual({ lon: LOUGHTON.longitude, lat: LOUGHTON.latitude });
+    expect(await askedTimes(page)).toBe(3);
+    await expect(banner(page)).toBeVisible();
+  });
+
+  test("the place is not asked for on a page without the 3D forest", async ({ page }) => {
+    await locates(page, [null]);
+    await page.goto("/");
+    await expect(page.locator("html")).not.toHaveClass(/\bstory-3d\b/);
+    await waitForFrames(page, 60);
+    expect(await askedTimes(page)).toBe(0);
   });
 
   for (const [width, height] of [[320, 568], [360, 640], [390, 844], [844, 390], [768, 1024]]) {

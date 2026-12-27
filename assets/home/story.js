@@ -2282,8 +2282,10 @@
      (`bootMayRequestLocation`, spec.md "Permissions and Consent"): the browser's question comes only after a press on "Show me", or for one who has said yes
      before. The place itself is kept nowhere but here, and goes nowhere ---------- */
   const WHERE_KEY = "ff-location-v1";
-  /* how long it may take, how long the line for one who is far off stays, and how rough a place is too rough to be shown, in metres */
-  const [SLOW_MS, FAR_MS, ROUGH] = [10000, 6000, 5000];
+  /* how long it may take, each time that it is asked for, how long the line for one who is far off stays, and how rough a place is too rough to be shown, in metres */
+  const [SLOW_MS, FAR_MS, ROUGH] = [[10000, 20000, 30000], 6000, 5000];
+  /* it is asked for again so long after it did not come, and one that the browser has known for no longer than this will do */
+  const [AGAIN_MS, KNOWN_MS] = [1500, 600000];
   let you = null;
   /* the question is still to be asked, in this opening */
   let asks = false;
@@ -2372,26 +2374,44 @@
     putUp(el, steps[0].offsetHeight - foot.offsetTop - foot.offsetHeight - 6);
     setTimeout(() => { if (strip?.el === el) clearAway(); }, FAR_MS);
   }
-  /* one place is enough. Refused, failed or slow, nothing is said */
-  function locate() {
-    navigator.geolocation.getCurrentPosition(({ coords: { longitude: lon, latitude: lat, accuracy } }) => {
-      if (!live || accuracy > ROUGH) return;
-      const metres = api.far({ lon, lat });
-      if (metres) return tellFar(metres);
-      you = { lon, lat };
-      api.resize();
-      wake();
-      say("You are on the map.");
-    }, ({ code }) => { if (code === 1) answered("declined"); }, { timeout: SLOW_MS, maximumAge: 60000 });
+  /* The place, as soon as it is known, and it has been asked for: with leave given already that is while the forest is still on its way */
+  let found = null;
+  let sought = false;
+  const failed = () => story.matches(".is-plain");
+  /* once the forest stands */
+  function showPlace() {
+    if (!found || !grown) return;
+    const metres = api.far(found);
+    if (metres) return tellFar(metres);
+    you = found;
+    api.resize();
+    wake();
+    say("You are on the map.");
   }
-  async function whereabouts() {
-    if (!navigator.geolocation) return;
+  /* One place is enough. A slow or a failed answer, and one that is too rough, is asked for again, and of none of them is anything said. A refusal is the end of it */
+  function locate(nth = 0, rough = false) {
+    if (failed()) return;
+    sought = true;
+    navigator.geolocation.getCurrentPosition(({ coords: { longitude: lon, latitude: lat, accuracy } }) => {
+      if (failed()) return;
+      if (accuracy > ROUGH) return void (rough || locate(nth, true));
+      found = { lon, lat };
+      showPlace();
+    }, ({ code }) => {
+      if (code === 1) answered("declined");
+      else if (nth + 1 < SLOW_MS.length) setTimeout(() => locate(nth + 1, rough), AGAIN_MS);
+    }, { timeout: SLOW_MS[nth], maximumAge: rough ? 0 : KNOWN_MS });
+  }
+  /* `early`: the forest is not there yet. Only a browser that will not ask the reader is asked then */
+  async function whereabouts(early = false) {
+    if (!navigator.geolocation || sought) return;
     let allowed = null;
     try { allowed = (await navigator.permissions.query({ name: "geolocation" })).state; } catch { /* as if it would ask */ }
     /* the app's older answer is one too */
     const said = setting(WHERE_KEY) || (setting("ff-track-v1") === "1" ? "granted" : null);
-    if (!live || allowed === "denied" || said === "declined") return;
-    if (said === "granted" || allowed === "granted") return locate();
+    if (sought || failed() || allowed === "denied" || said === "declined") return;
+    if (allowed === "granted" || (said === "granted" && !early)) return locate();
+    if (early) return;
     asks = !step && !bound;
     ask();
   }
@@ -2494,6 +2514,7 @@
   async function start() {
     herd().catch(() => {});
     askEarly();
+    whereabouts(true);
     await script("/assets/home/forest-3d.js");
     stage = document.createElement("div");
     stage.className = "story-forest";
@@ -2578,6 +2599,7 @@
     grown = true;
     arrive(from);
     stand();
+    showPlace();
     whereabouts();
     await new Promise((resolve) => idle(resolve));
     if (api !== forest) return;

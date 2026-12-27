@@ -368,6 +368,50 @@ test.describe("the homepage's 3D forest", () => {
     for (const f of seen) for (const i of [0, 1]) expect(Math.abs(f.foot[i] - seen.at(-1).foot[i]), "the camera has come to rest").toBeLessThan(8);
   });
 
+  const hears = (page) => page.evaluate((you) => { const w = /** @type {any} */ (window); w.seen.length = 0; w.is.you = you; w.began = performance.now(); w.api.resize(); }, LOUGHTON);
+
+  test("You comes by itself, with no scroll and no press, however late its place is known", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true, wakes: true });
+    await page.waitForFunction(() => /** @type {any} */ (window).seen.at(-1).ms > 6000, null, { timeout: 60_000 });
+    const from = await page.evaluate(() => /** @type {any} */ (window).seen.at(-1).ms);
+    await hears(page);
+    const seen = await comes(page);
+    expect(seen[0].ms - from, "it sets off at once").toBeLessThan(700);
+    expect(seen[0].bottom).toBeLessThan(0);
+  });
+
+  test("You has landed within a second and a half of the forest's waking up, where its place was known by then", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true, is: { you: LOUGHTON }, wakes: true });
+    const seen = await comes(page);
+    expect(seen.find((f) => f.high < f.wide * 0.5).ms).toBeLessThan(1600 + 1500);
+  });
+
+  test("You comes too while the camera creeps on and never rests", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true });
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      let from = 0;
+      (function on() { from ||= performance.now(); w.go({ yaw: 0.25 + ((performance.now() - from) / 1000) * 1.5, pitch: 0.75 }); requestAnimationFrame(on); })();
+    });
+    await waitForFrames(page, 60);
+    await hears(page);
+    await page.waitForFunction(() => { const w = /** @type {any} */ (window); return w.seen.some((f) => f.you) || w.seen.at(-1).ms - w.seen[0].ms > 6000; }, null, { timeout: 60_000 });
+    const [first, began] = await page.evaluate(() => { const w = /** @type {any} */ (window); return [w.seen.find((f) => f.you)?.ms ?? null, w.seen[0].ms]; });
+    expect(first, "it is there").not.toBe(null);
+    expect(first - began).toBeLessThan(2500);
+  });
+
+  test("You is there at once where the movement was stopped before its place was known", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { is: { stopped: true } });
+    await atRest(page);
+    await hears(page);
+    await expect.poll(async () => (await state(page, "you"))[0]?.bubble?.[1] ?? 0, { timeout: 10_000 }).toBeGreaterThan(20);
+  });
+
   test("the You that the way to the cows sets out from drops in quickly, before the way is drawn, and is simply there once that is on its way", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page, { quick: true });

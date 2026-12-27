@@ -31,10 +31,10 @@ const RING = 0.9;
 /* how far the top of the nearest tree is pushed over, as a share of its height, and what a building's spring gets */
 const PUSH = 0.95;
 const KICK = 8;
-/* and the forest has woken up so long ago: its names have their places by then */
-const WOKEN = 0.6;
 /* the camera stands once the place has moved less than this on the screen, in pixels a second, for so long */
 const [STILL, HOLDS] = [14, 0.18];
+/* but a camera that only creeps, or a place that is no more than so many pixels outside of what is clear, is not waited for longer than this */
+const [CREEPS, NEAR, WAITS] = [140, 40, 1.2];
 
 /* What there is of it `t` seconds after it began, written into `out`: `up`, 1 above the screen and 0 on the ground, `wide` and `high`, the bubble's shape, `dot`, how much of the dot there
    is, `shade`, how dark the shadow is, and `hit`, how long ago it landed (below nothing before that). True while there is more to come */
@@ -131,7 +131,7 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
   let how = null;
   let t = 0;
   let stood = 0;
-  let woken = 0;
+  let waited = 0;
   let toned = '';
   const was = new T.Vector2();
   const on = new T.Vector3();
@@ -139,12 +139,12 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
   const due = new Float32Array(W.marks.length).fill(-1);
   function over() {
     how = null;
-    stood = 0;
+    stood = waited = 0;
     land.visible = false;
     hit.value.w = 0;
     due.fill(-1);
   }
-  /* is its place in the part of the screen that is clear, with the camera at rest? */
+  /* is its place in the part of the screen that is clear, with the camera at rest, or has it been near enough to that for long enough? */
   function comes(dt, foot) {
     const { w, h } = size();
     on.copy(foot).project(cam);
@@ -152,10 +152,12 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
     const moved = Math.hypot(x - was.x, y - was.y);
     was.set(x, y);
     const i = host.insets() || {};
-    const seen = x > (i.left || 0) && x < w - (i.right || 0) && y > (i.top || 0) && y < h - (i.bottom || 0);
-    woken = waking() ? 0 : woken + dt;
-    stood = seen && dt > 0 && moved < STILL * dt ? stood + dt : 0;
-    return stood > HOLDS && woken > WOKEN;
+    /* how far inside of what is clear it is */
+    const inside = Math.min(x - (i.left || 0), w - (i.right || 0) - x, y - (i.top || 0), h - (i.bottom || 0) - y);
+    const awake = !waking() && dt > 0;
+    stood = awake && inside > 0 && moved < STILL * dt ? stood + dt : 0;
+    waited = awake && inside > -NEAR && x > 0 && x < w && y > 0 && y < h && moved < CREEPS * dt ? waited + dt : 0;
+    return stood > HOLDS || waited > WAITS;
   }
   function struck(foot, reach) {
     hit.value.set(foot.x, foot.z, 0, PUSH);
@@ -188,7 +190,7 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
       const secs = Math.min(dt, FRAME);
       if (!how) {
         pose.waits = !comes(dt, foot);
-        pose.busy = stood > 0;
+        pose.busy = waited > 0;
         if (pose.waits) return pose;
         how = whose === 'reader' ? WHOLE : SHORT;
         t = 0;

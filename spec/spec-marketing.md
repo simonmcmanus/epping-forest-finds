@@ -855,7 +855,7 @@ nobody is asked twice; no script of the app's is loaded for it.
 | Answer so far | What the homepage does |
 | --- | --- |
 | None | A small card at the opening's foot, where the cookie banner is, once that has been answered and the forest is up: “Show where you are on the map?”, “Your position stays on this device.”, **Not now** and **Show me**. The browser's own question follows only the press on **Show me**. A reader who sets off without an answer is asked no more on that visit, and again on the next |
-| `granted`, or the browser's permission already granted with no answer here | The position is asked for once the forest is up, with no card |
+| `granted`, or the browser's permission already granted with no answer here | With no card, the position is asked for while the forest is still loading, and used as soon as that is up. Where the browser would still ask the reader itself (or does not say), only once the forest is up |
 | `declined`, or blocked in the browser | Nothing |
 
 The card makes room as the cookie banner does (`--consent-space`), so it covers neither
@@ -863,8 +863,9 @@ the cue nor Play, and where a low screen has not the room for all of them it is 
 put up again only once the screen has another size, as when a phone is turned, or on the next visit. It is
 only in the opening, and never with no 3D (so not with data saving) or no location in the browser.
 “You” falls onto the map (owner, 27 Dec 2026; `places-map/src/story/drop.js`, which the app's own map has
-none of). It waits until the forest has woken up, its place is in the part of the screen that is clear and the camera is at
-rest, at whichever stop that is, and plays once per opening of the page. A soft shadow gathers on the ground for
+none of), by itself, with no scroll or press. It waits until the forest has woken up, its place is in the part of the screen that is clear and the camera is at
+rest, at whichever stop that is, but no longer than 1.2 seconds for a camera that only creeps or a place up to 40 pixels outside of what is clear. It lands
+within 1.5 seconds of the forest's waking up when the position is known by then, and plays once per opening of the page. A soft shadow gathers on the ground for
 0.3 seconds, the bubble falls onto it from above the top of the screen in 0.6, larger than it is and speeding up, and the
 landing is over 1.2 seconds later: the bubble is squashed and springs back with its point on the spot, the dot
 comes out, three blue rings run out over the land, some leaves fly up, and the trees and buildings near it are
@@ -876,8 +877,9 @@ while the search is being typed, and is simply there once the way is being drawn
 off than the engine puts “You” beside the land (`far` in `places-map/src/story/story.js`), and
 still in the opening, a line at its foot says “You’re about 12 miles from the forest” for 6
 seconds: to the mile under 20, then to 5, 10 and 100, and “less than a mile” under one. A refusal
-is kept as `declined`. One that fails, takes over 10 seconds or is rougher than 5 km shows
-nothing. The position is asked for once in a visit, stays in the page's memory, and is in no
+is kept as `declined`, and ends it. A position that fails or is slow is asked for again, three times in all (with 10, 20 and 30 seconds to come in),
+and one rougher than 5 km once more; one that the browser has known for up to 10 minutes will do. Nothing is shown or said of any of that.
+One place is enough for a visit. It stays in the page's memory, and is in no
 request, address, storage or analytics.
 
 **The opening** is set as the approved prototype has it. The header (the brand
