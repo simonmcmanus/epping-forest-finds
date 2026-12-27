@@ -1813,6 +1813,21 @@ test.describe("Leytonstone's frame in 2D", () => {
     expect(report.centre, "its centre is on screen").toBe(true);
     expect(report.outside, "no boundary point is off screen").toBe(0);
   });
+  for (const slug of ["leytonstone", "leyton"]) {
+    test(`snapshot: the ${slug} town page, the whole town and its boundary on the 2D map`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, `/places/${slug}/`);
+      // The 3D offer would lie over much of a phone's map.
+      await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
+      await settleCamera(page);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveURL(new RegExp(`/places/${slug}/$`));
+      expect(await page.evaluate((wanted) => loadedTownBySlug(wanted).border.length, slug)).toBeGreaterThan(3);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`town-page-${slug}.png`);
+    });
+  }
   test("choosing Leytonstone from the forest page shows the whole of it too", async ({ page }) => {
     await open(page, "/places/");
     await page.evaluate(() => chooseTown("leytonstone"));
