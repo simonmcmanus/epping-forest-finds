@@ -203,6 +203,10 @@ const SENSOR_WATCHDOG_INTERVAL_MS = 10000;
 // phone has been asleep. Re-registering listeners cannot fix that; physically moving the
 // phone can, so past this long we surface the existing "move your phone" prompt instead.
 const COMPASS_HEADINGLESS_PROMPT_MS = 2500;
+// When the native source's current run of unreliable (negative accuracy) readings began.
+let nativeHeadingUnreliableSince = null;
+// Set while the figure-8 prompt on screen is one an unreliable run raised, so it can be taken down again.
+let nativeHeadingRaisedPrompt = false;
 // Heading sources, worst to best. Chrome on Android fires BOTH `deviceorientationabsolute`
 // (alpha referenced to magnetic north) and `deviceorientation` (alpha referenced to an
 // arbitrary zero picked when the sensor started, and free to drift), and both land in
@@ -2287,6 +2291,9 @@ function applyBoundsToViewport(bounds, options = {}) {
     && state.viewport.scale > 0 && Math.abs(Math.log(targetScale / state.viewport.scale)) < 0.001
     && Math.abs(targetTx - state.viewport.tx) < REFIT_UNCHANGED_CENTRE_EPSILON_PX * pixelRatio()
     && Math.abs(targetTy - state.viewport.ty) < REFIT_UNCHANGED_CENTRE_EPSILON_PX * pixelRatio()) return;
+
+  // A follow with everything comfortably on screen only moves to come materially closer.
+  if (options.minZoomGain > 0 && targetScale < state.viewport.scale * options.minZoomGain) return;
 
   if (options.animate) {
     moveCamera(
@@ -5680,8 +5687,8 @@ function mapHomePill() {
   if (places) return places;
   const town = townMapShowing() ? townFrameScope() : null;
   // A map still turned by hand is off home too, however it got to this screen.
-  if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading)) return { name: `Back to ${town.town.name}`, go: backToTown };
-  if (walkMapExplored() || (state.userHeading && walkScreen() && !walkScreen().navTarget)) return { name: "Back to the walk", go: walkBackToRoute };
+  if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading != null)) return { name: `Back to ${town.town.name}`, go: backToTown };
+  if (walkMapExplored() || (state.userHeading != null && walkScreen() && !walkScreen().navTarget)) return { name: "Back to the walk", go: walkBackToRoute };
   if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan) {
     return communityScreenOpen()
       ? { name: "Back to High Beach", go: recentreCommunityHome }
@@ -7135,6 +7142,8 @@ function setupCompassListeners() {
 // resume can call it again after the plugin was stopped for the background.
 function startNativeHeading() {
   if (!Native.heading) return;
+  nativeHeadingUnreliableSince = null; // time spent stopped is not time spent unreliable
+  if (nativeHeadingRaisedPrompt) hideCompassCalibrationPrompt();
   Native.heading.start(onNativeHeading);
 }
 
@@ -7143,11 +7152,23 @@ function onNativeHeading(reading) {
   // Negative accuracy means invalid, not merely imprecise. Agreement between invalid
   // samples cannot calibrate them, and they must not refresh the last valid heading.
   const accuracy = reading.accuracy;
-  if (!Number.isFinite(accuracy) || accuracy < 0) return;
+  if (!Number.isFinite(accuracy)) return;
+  if (accuracy < 0) {
+    nativeHeadingUnreliableSince ??= performance.now();
+    if (performance.now() - nativeHeadingUnreliableSince > COMPASS_HEADINGLESS_PROMPT_MS
+      && !state.compassCalibrationPromptVisible) {
+      showCompassCalibrationPrompt();
+      nativeHeadingRaisedPrompt = state.compassCalibrationPromptVisible;
+    }
+    return;
+  }
   const heading = Number.isFinite(reading.trueHeading) && reading.trueHeading >= 0
     ? reading.trueHeading
     : reading.magneticHeading;
   if (!Number.isFinite(heading) || heading < 0) return;
+  // Only a prompt an unreliable run raised is taken down here; the calibration gate looks after its own.
+  if (nativeHeadingRaisedPrompt) hideCompassCalibrationPrompt();
+  nativeHeadingUnreliableSince = null;
   if (state.compassHeadingSource < HEADING_SOURCE_NATIVE) {
     state.compassHeadingSource = HEADING_SOURCE_NATIVE;
     discardCompassHeadingFromWorseSource();
@@ -7781,6 +7802,7 @@ function showCompassCalibrationPrompt() {
 
 function hideCompassCalibrationPrompt() {
   state.compassCalibrationPromptVisible = false;
+  nativeHeadingRaisedPrompt = false;
   if (!els.compassCalibrationBanner) return;
   hideWithFade(els.compassCalibrationBanner);
 }
@@ -11061,6 +11083,10 @@ function clearManualCameraOverride() {
 const ROUTE_UNKNOWN_FIT_SLACK = 1.25;
 // A walk filling less of the visible map than this, both across and down, is framed again as the walker goes.
 const SELECTION_FOLLOW_MIN_FILL = 0.6;
+// ...and only if framing it again would bring the map in by at least this much. A small walk can stay under the fill
+// above however it is framed (the closest-view ceiling, a short strip of map, the slack above), and a refit that
+// changes next to nothing only reads as the map twitching. It must exceed ROUTE_UNKNOWN_FIT_SLACK.
+const SELECTION_FOLLOW_MIN_ZOOM_GAIN = 1.3;
 
 function ensureUserAndSelectionVisible(options = {}) {
   const target = selectedCompassTarget();
@@ -11138,6 +11164,7 @@ function ensureUserAndSelectionVisible(options = {}) {
   const focusRect = bestVisibleCanvasRect({
     assumeInspectorOpen: Boolean(options.assumeInspectorOpen),
   });
+  let minZoomGain = 0;
   if (!options.force && shouldAnimate) {
     const edgeMargin = Math.min(focusRect.width, focusRect.height) * 0.14;
 
@@ -11158,7 +11185,10 @@ function ensureUserAndSelectionVisible(options = {}) {
       (Math.max(...screen.map((s) => s.y)) - Math.min(...screen.map((s) => s.y))) / focusRect.height,
     );
 
-    if (!anyNearEdge && fill >= SELECTION_FOLLOW_MIN_FILL) return;
+    if (!anyNearEdge) {
+      if (fill >= SELECTION_FOLLOW_MIN_FILL) return;
+      minZoomGain = SELECTION_FOLLOW_MIN_ZOOM_GAIN;
+    }
   }
 
   // See minSelectionFitScale: the scale at which MIN_SELECTION_VIEW_METRES fills the shorter
@@ -11171,6 +11201,7 @@ function ensureUserAndSelectionVisible(options = {}) {
     cinematic: Boolean(options.cinematic),
     deliberate: Boolean(options.deliberate),
     skipIfScaleUnchanged: Boolean(options.skipIfScaleUnchanged),
+    minZoomGain,
     durationMs: options.durationMs || 800,
     topRoomPx: selectedFitTopRoomPx(focusRect),
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,

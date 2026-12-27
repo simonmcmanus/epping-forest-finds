@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, tapCanvasPoint, setup } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, longPressCanvasPoint, tapCanvasPoint, setup } = require("./helpers");
 
 // A GPS fix inside Epping Forest
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
@@ -753,7 +753,7 @@ test.describe("3D tilt view", () => {
   });
   }
 
-  test("tapping a spot in 3D slides the map there smoothly", async ({ page }) => {
+  test("a long press on a spot in 3D slides the map there smoothly", async ({ page }) => {
     // The browse-origin slide holds the walking-radius circle still and moves the map behind it.
     // Two separate things used to break that in 3D, both reported as the move "jumping" rather
     // than repositioning:
@@ -801,7 +801,7 @@ test.describe("3D tilt view", () => {
       const sample = () => {
         frames.push({ scale: state.viewport.scale, paints });
         paints = 0;
-        if (performance.now() - startedAt < 1200) requestAnimationFrame(sample);
+        if (performance.now() - startedAt < 1800) requestAnimationFrame(sample);
         else {
           window.draw = originalDraw;
           resolve(frames);
@@ -810,13 +810,13 @@ test.describe("3D tilt view", () => {
       requestAnimationFrame(sample);
     }));
 
-    await tapCanvasPoint(page, target);
+    await longPressCanvasPoint(page, target);
     const frames = await samplingDone;
 
     const anchored = await page.evaluate(() => Boolean(state.nearbyAnchor));
-    expect(anchored, "sanity: the tap should have moved the nearby browse origin").toBe(true);
+    expect(anchored, "sanity: the long press should have moved the nearby browse origin").toBe(true);
 
-    // How many animation frames a 1200ms window yields is the machine's business, not this
+    // How many animation frames a 1800ms window (the press itself is the first 450ms or so) yields is the machine's business, not this
     // app's: a 2-vCPU CI runner repainting a full canvas delivers a handful where a dev machine
     // delivers seventy. Requiring three painted samples was really requiring a fast machine, and
     // it is what failed this test on CI while it passed everywhere else. One painted frame is

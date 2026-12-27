@@ -132,8 +132,14 @@ test.describe("rounded text buttons are square like the chips", () => {
 
   test("Back to route", async ({ page }) => {
     await open(page, "/app");
-    await page.evaluate(() => { setRecentreMapButtonLabel(true); els.recentreMapButton.hidden = false; });
-    await expectSquare(page, page.getByRole("button", { name: "Back to route" }));
+    // The button is always on the map and takes its own state back on the next frame: put it in its route shape and
+    // read it in the same step.
+    const radius = await page.evaluate(() => {
+      setRecentreMapButtonLabel(true);
+      els.recentreMapButton.hidden = false;
+      return getComputedStyle(els.recentreMapButton).borderTopLeftRadius;
+    });
+    expect(radius).toBe(await chipRadius(page));
   });
 
   test("Something missing from here?", async ({ page }) => {

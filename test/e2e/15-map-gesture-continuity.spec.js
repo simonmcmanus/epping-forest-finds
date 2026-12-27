@@ -509,7 +509,7 @@ test.describe("Zoom gestures keep the pins on screen", () => {
       const sample = () => { window.__markerCounts.push(buildActiveMapMarkers(worldToScreen, false).length); window.__sampling = requestAnimationFrame(sample); };
       sample();
     });
-    await expect.poll(() => page.evaluate(() => !state.wheelRadiusSettleTimer && state.wheelRadiusTargetMinutes == null)).toBe(true);
+    await expect.poll(() => page.evaluate(() => !zoomGestureLive() && !state.viewportAnimationTo)).toBe(true);
     await waitForUiToSettle(page);
     const result = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return { moves: window.__cameraMoves, counts: window.__markerCounts }; });
     expect(new Set(result.counts).size, `pin/cluster count stays put through the settle ${JSON.stringify(result.counts)}`).toBe(1);

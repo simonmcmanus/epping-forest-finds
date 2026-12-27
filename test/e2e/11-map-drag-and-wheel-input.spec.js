@@ -417,12 +417,12 @@ test.describe("Anchored drag edge cases", () => {
     expect(await page.evaluate(() => state.anchoredDragHold)).toBe(false);
   });
 
-  test("tapping open ground on the anchored Nearby map previews that spot", async ({ page }) => {
+  test("a long press on open ground on the anchored Nearby map previews that spot", async ({ page }) => {
     const box = await openAnchoredNearby(page);
     expect(await page.evaluate(() => state.nearbyAnchor)).toBeFalsy();
     const tap = await findOpenGroundPoint(page, box);
-    await page.mouse.click(tap.clientX, tap.clientY);
-    // handleMapClick on open ground sets a browse anchor (the Nearby view moves to that spot).
+    await page.mouse.click(tap.clientX, tap.clientY, { delay: 600 });
+    // A long press on open ground sets a browse anchor (the Nearby view moves to that spot).
     await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
     expect(await page.evaluate(() => state.selected)).toBeNull();
   });

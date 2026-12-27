@@ -78,12 +78,21 @@ test.describe("walk stop panel fits the phone", () => {
         if (state.stand && !state.checkIn) {
           await expect(page.getByRole("button", { name: /I'm here/ }), "the check-in is there without pulling the sheet up").toBeInViewport({ ratio: 1 });
         }
+        if (state.checkIn) {
+          await expect(page.locator(".walk-stop-panel [data-walk-next]"), "the reward and the next stop show without pulling the sheet up").toBeInViewport({ ratio: 1 });
+          await expect(page.locator(".walk-stop-panel .walk-stop-check").first()).toBeInViewport({ ratio: 1 });
+        }
         await page.locator("#inspectorDragHandle").press("End");
         await waitForUiToSettle(page);
         if (tooMuch(phone, state)) {
           // More than the screen holds beside the map: the sheet scrolls, and its last line can still be reached (nothing is clipped).
-          await page.locator(".walk-stop-panel").evaluate((el) => { el.closest(".inspector-scroll").scrollTop = 1e6; });
-          await expect.poll(() => page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom - el.closest(".inspector-scroll").getBoundingClientRect().bottom)).toBeLessThanOrEqual(0.5);
+          // Scrolled and measured in one step on each try: the panel is redrawn as the register and checks land.
+          await expect.poll(() => page.evaluate(() => {
+            const panel = document.querySelector("#inspector .walk-stop-panel");
+            const scroller = panel.closest(".inspector-scroll");
+            scroller.scrollTop = 1e6;
+            return panel.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+          })).toBeLessThanOrEqual(0.5);
         } else {
           await expect.poll(async () => (await measure(page)).overflow, { message: "the sheet's content fits" }).toBeLessThanOrEqual(0);
         }

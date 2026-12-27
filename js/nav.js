@@ -2989,8 +2989,7 @@ function normalizeWheelPixels(event) {
 }
 
 // The screen's row of the gesture table (MAP_GESTURE_RULES, js/map-gestures.js), from the facts of the screen on show.
-// A town, a walk with no route being navigated, Community, a real selected place and a category survey zoom the map; the
-// rest (Nearby, Filter, Search, Settings, Feedback) resize the walking radius.
+// Every screen zooms the map with a pinch or wheel; the row only says whether a gesture takes the camera as a free pan.
 function mapGesturePolicyNow() {
   const navigated = Boolean(state.selected && selectedCompassTarget());
   return mapGesturePolicy({
@@ -3445,11 +3444,19 @@ function locationButtonState() {
   if (mapHomePill()) return null;
   // Selection before eligibility: a walk or town screen frames places, not the reader.
   if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
+  const browsing = browsingAwayFromReader();
   if (!state.userLocation || !hasRealLocation() || state.farFromForest || !els.mapStage?.classList.contains("map-revealed")) return null;
   if (state.clusterExpanded || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing
     || communityScreenOpen() || (walksPageShowing() && !walkScreen())) return null;
+  if (browsing) return "away";
   if (freePanEligible()) return typeof nav3dOffered === "function" && nav3dOffered() ? "nav-offer" : "following";
   return walkScreen() || (townMapShowing() && !state.selected) ? "show" : null;
+}
+
+// Nearby looking around a long-pressed spot while the reader has a position of their own to return to (not the High
+// Beach stand-in, and not from far outside the forest): the map is not following them.
+function browsingAwayFromReader() {
+  return Boolean(state.nearbyAnchor && hasRealLocation() && !state.farFromForest && !state.selected);
 }
 
 // The words on the button and its name: "" is the plain round control. "Back to route" is on a selected place whose route the map
@@ -3564,7 +3571,10 @@ function syncLocationButton() {
   button.hidden = true;
   setRecentreMapButtonLabel("");
   setRecentreMapButtonBusy(false);
-  if (!hadFocus) return;
+  if (hadFocus) handOnMapButtonFocus();
+}
+
+function handOnMapButtonFocus() {
   // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
   // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
   const heading = secondaryScreenActive() ? document.getElementById("inspectorTitle") : null;
@@ -3786,6 +3796,8 @@ function recentreMap() {
     endFreePan({ fade: true });
   } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
+  // Back to the reader means leaving the spot being browsed too.
+  if (browsingAwayFromReader()) clearNearbyAnchor();
   if (navigationAnchorActive()) {
     if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
   }
@@ -3895,7 +3907,11 @@ function syncNorthButton() {
   // comes back as soon as the reader pans or turns the map.
   const following = !state.freePan && state.userHeading == null && headingUpActive() && Boolean(state.selected && selectedCompassTarget());
   const off = !following && Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5;
-  if (button.hidden === off) button.hidden = !off;
+  if (button.hidden === off) {
+    const hadFocus = !off && document.activeElement === button;
+    button.hidden = !off;
+    if (hadFocus) handOnMapButtonFocus();
+  }
   if (off && button.firstElementChild) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
 }
 
@@ -3983,6 +3999,8 @@ function setupMapCanvasHandlers() {
     turnDrag = null;
     if (state.freePan) schedulePanSettle();
   });
+  // A finger or button on the map stops the north button's turn where it has got to.
+  els.canvas.addEventListener("pointerdown", stopNorthEase);
   els.canvas.addEventListener("pointerdown", (event) => {
     if (startsTurnDrag(event)) {
       turnDrag = { id: event.pointerId, x: event.clientX, heading: mapHeadingNow(), turning: false };
@@ -5000,7 +5018,8 @@ function hideWithFade(el, onDone) {
   el.classList.add("fading-out");
   let done = false;
   const finish = () => {
-    if (done) return;
+    // Showing the element again removes the class, which calls off this pending hide.
+    if (done || !el.classList.contains("fading-out")) return;
     done = true;
     el.hidden = true;
     el.classList.remove("fading-out");

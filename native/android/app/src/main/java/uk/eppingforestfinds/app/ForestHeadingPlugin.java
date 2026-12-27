@@ -6,6 +6,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.os.SystemClock;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -26,6 +27,8 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
     // At most one reading per 50ms, and only when it has moved: SENSOR_DELAY_GAME delivers ~50
     // a second, far more than the map can draw and each one is a message across the bridge.
     private static final long MIN_INTERVAL_MS = 50;
+    // Unreliable readings only need to show that the run is still going.
+    private static final long MIN_UNRELIABLE_INTERVAL_MS = 500;
     private static final float MIN_CHANGE_DEG = 0.5f;
     private static final float UPRIGHT_THRESHOLD = 0.5f;
 
@@ -38,6 +41,9 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
     private Float declination = null;
     private long lastSentAt = 0;
     private float lastSentHeading = Float.NaN;
+    private long lastUnreliableSentAt = 0;
+    // JS has asked for readings and not stopped them: a pause only borrows the sensor back.
+    private boolean wanted = false;
 
     @Override
     public void load() {
@@ -53,20 +59,22 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
     }
 
     @PluginMethod
-    public void start(PluginCall call) {
+    public synchronized void start(PluginCall call) {
         JSObject result = new JSObject();
         if (rotationSensor == null) {
             result.put("started", false);
             call.resolve(result);
             return;
         }
-        sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
+        wanted = true;
+        listen();
         result.put("started", true);
         call.resolve(result);
     }
 
     @PluginMethod
-    public void stop(PluginCall call) {
+    public synchronized void stop(PluginCall call) {
+        wanted = false;
         if (sensorManager != null) sensorManager.unregisterListener(this);
         call.resolve();
     }
@@ -84,10 +92,25 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
         call.resolve();
     }
 
+    private void listen() {
+        // A still phone would otherwise send nothing until it moves.
+        lastSentHeading = Float.NaN;
+        lastSentAt = 0;
+        lastUnreliableSentAt = 0;
+        sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_GAME);
+    }
+
     @Override
-    protected void handleOnPause() {
+    protected synchronized void handleOnPause() {
         // Never hold the sensor while the app is in the background.
         if (sensorManager != null) sensorManager.unregisterListener(this);
+    }
+
+    // The page stays visible through some pauses (a permission dialog, the share sheet, split
+    // screen), so the client never asks again: the sensor has to come back by itself.
+    @Override
+    protected synchronized void handleOnResume() {
+        if (wanted) listen();
     }
 
     @Override
@@ -106,17 +129,25 @@ public class ForestHeadingPlugin extends Plugin implements SensorEventListener {
         float magnetic = normalise((float) Math.toDegrees(orientation[0]));
         float heading = declination == null ? magnetic : normalise(magnetic + declination);
 
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime(); // monotonic: a clock change cannot stall the throttle
         if (now - lastSentAt < MIN_INTERVAL_MS) return;
-        if (!Float.isNaN(lastSentHeading) && Math.abs(shortestDelta(lastSentHeading, heading)) < MIN_CHANGE_DEG) return;
+        double accuracy = accuracyDegrees(event);
+        // Unreliable readings are not held back by the change filter, and are not remembered by it: JS counts
+        // how long they last, and a still phone must send its heading again once the sensor improves.
+        if (accuracy >= 0 && !Float.isNaN(lastSentHeading)
+                && Math.abs(shortestDelta(lastSentHeading, heading)) < MIN_CHANGE_DEG) return;
+        if (accuracy < 0) {
+            if (lastUnreliableSentAt != 0 && now - lastUnreliableSentAt < MIN_UNRELIABLE_INTERVAL_MS) return;
+            lastUnreliableSentAt = now;
+        }
         lastSentAt = now;
-        lastSentHeading = heading;
+        lastSentHeading = accuracy < 0 ? Float.NaN : heading;
 
         JSObject data = new JSObject();
         data.put("trueHeading", declination == null ? -1 : heading);
         data.put("magneticHeading", magnetic);
-        data.put("accuracy", accuracyDegrees(event));
-        data.put("timestamp", now);
+        data.put("accuracy", accuracy);
+        data.put("timestamp", System.currentTimeMillis());
         notifyListeners("heading", data);
     }
 
