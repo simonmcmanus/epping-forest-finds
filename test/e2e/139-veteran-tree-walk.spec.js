@@ -40,6 +40,10 @@ async function openWalkPage(page, hash = "", walkId = WALK.id, { overlayFails = 
 
 const panel = (page) => page.locator(".walk-stop-panel");
 const verifyButton = (page) => panel(page).locator('[data-community-target^="tree:"] .community-verify');
+async function expectNoEmptyRangeBox(card) {
+  for (const box of await card.locator(".community-range:visible").all()) expect((await box.innerText()).trim()).not.toBe("");
+  expect(await card.innerText()).not.toMatch(/\+\s?\d/);
+}
 const treeTile = (page) => panel(page).getByRole("link", { name: /Open this tree/ });
 const headerCoinEarned = (page) => panel(page).locator(".walk-stop-head").getByRole("img", { name: "Coin earned" });
 
@@ -183,8 +187,12 @@ test.describe("some way off a tree stop", () => {
     await expect(card.locator('.community-check[data-tier="far"]')).toBeVisible();
     await card.locator(".community-quiet-toggle").click();
     await expect(verifyButton(page)).toBeVisible();
-    for (const box of await card.locator(".community-range:visible").all()) expect((await box.innerText()).trim()).not.toBe("");
-    expect(await card.innerText()).not.toMatch(/\+\s?\d/);
+    await expectNoEmptyRangeBox(card);
+    // Answer, then reopen the answer: the edit view draws the card again.
+    await verifyButton(page).click();
+    await card.getByRole("button", { name: "Change" }).click();
+    await expect(verifyButton(page)).toBeVisible();
+    await expectNoEmptyRangeBox(card);
   });
 });
 
@@ -196,6 +204,15 @@ test.describe("standing at a tree stop", () => {
     await expect(verifyButton(page)).toBeVisible();
     await expect(panel(page).locator(".walk-stop-verify")).toContainText("Help check this tree");
     expect(await panel(page).locator(".walk-stop-verify").innerText()).not.toMatch(/\+\s?\d/);
+  });
+
+  test("changing an answer at the tree leaves no empty box either", async ({ page }) => {
+    await openWalkPage(page, `#stop-${BEECH_INDEX + 1}`, WALK.id, { entries: { [`tree:${BEECH.tree}`]: { s: "confirmed", n: 2, t: 1 } } });
+    const card = panel(page).locator(".walk-stop-verify");
+    await verifyButton(page).click();
+    await card.getByRole("button", { name: "Change" }).click();
+    await expect(verifyButton(page)).toBeVisible();
+    await expectNoEmptyRangeBox(card);
   });
 
   test("checking in pays nothing; verifying the tree earns its one coin", async ({ page }) => {

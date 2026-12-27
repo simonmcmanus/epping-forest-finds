@@ -2934,7 +2934,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    is the walk's own "+1". */
 :is(.walk-checkpoint-verify, .walk-stop-verify) :is(.community-high-value-lead, .community-verify-note,
   .community-range strong:has(.community-points-inline), .community-range:has(.community-points-inline):not(:has(.community-range-distance)),
-  .community-check[data-tier="far"] .community-range:has(.community-points-inline)) { display: none; }
+  .community-check:not([data-tier="approaching"], [data-tier="near"]) .community-range:has(.community-points-inline)) { display: none; }
 /* A tree stop's description ends with the age, so none of it hides in the capped box's own scroll. */
 .walk-stop-panel:has(.walk-stop-verify) .walk-fact { max-height: none; }
 /* With no chip on the folded row there is room to keep the shield off the title. */
