@@ -2018,6 +2018,47 @@ test.describe("saving for offline: progress", () => {
   });
 });
 
+test.describe("an update on a nearly full phone", () => {
+  const FLAT = ["./data/local-roads.geojson", "./data/trees/chunk-3.json"];
+  const PICTURE = "./data/places-map/trees.webp";
+  // A data release, with what the last one saved, and no room for any file named by `full`.
+  const released = async (full, held) => {
+    const sw = loadServiceWorker({ update: true, network: () => new Response("ok") });
+    const before = await sw.cacheStorage.open("forest-finds-data-0");
+    for (const file of held) await before.put(file, new Response(`saved ${file}`));
+    const name = sw.constant("DATA_CACHE_NAME");
+    const open = sw.cacheStorage.open;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      if (opened !== name) return real;
+      return { ...real, put: async (key, response) => {
+        if (String(key.url || key).includes(full)) throw new DOMException("full", "QuotaExceededError");
+        await real.put(key, response);
+      } };
+    };
+    return { sw, before, cache: await open(name) };
+  };
+
+  for (const file of FLAT) {
+    for (const held of [FLAT, [...FLAT, PICTURE]]) {
+      test(`with no room for ${file} the release does not install, and the old one keeps the flat map (${held.length} files)`, async () => {
+        const { sw, before } = await released(file.slice(1), held);
+        await assert.rejects(sw.dispatchLifecycle("install"), { name: "QuotaExceededError" });
+        await sw.settle();
+        for (const kept of FLAT) assert.equal(await body(await before.match(kept)), `saved ${kept}`);
+      });
+    }
+  }
+
+  test("with no room for a file of the 3D map the release installs, and the flat map is there when it takes over", async () => {
+    const { sw, cache } = await released("places-map", [PICTURE, ...FLAT]);
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    await sw.dispatchLifecycle("activate");
+    for (const kept of FLAT) assert.equal(await body(await cache.match(kept)), `saved ${kept}`);
+  });
+});
+
 test.describe("the 3D map saved for offline", () => {
   const TOWN = "/data/places-map/towns/epping.bin";
   const PICTURE = "/data/places-map/trees.webp";

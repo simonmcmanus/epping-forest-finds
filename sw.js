@@ -1109,7 +1109,9 @@ async function adoptPreviousDataCache(cache) {
         await cache.put(request, response);
         adopted += 1;
       } catch (error) {
-        // No room: it stays where it is, for activate to move, and the release installs all the same.
+        // No room for a file of the 3D map: it stays where it is, for activate to move, and the release installs all the
+        // same. Anything else fails the install, so that the old release stays, with all of its data.
+        if (error?.name !== "QuotaExceededError" || !isPlacesFile(new URL(request.url, self.location.href))) throw error;
       }
     }
   }

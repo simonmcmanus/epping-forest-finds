@@ -2491,7 +2491,8 @@ the 3D map is saved on the phone in the background.
   moved into the new release's data cache with nothing downloaded (`carryData`), and an engine that did not come at install
   goes under the new address as the old copy, marked as old so that it is asked about when next used (`carryCode`). A file
   fetched after the new release was out is not marked (`__places-seen`). Where the phone is full during the update, the flat
-  map's data is copied first and the release still installs.
+  map's data is copied first. A file of the 3D map that does not fit is left for later and the release still installs; where
+  anything else does not fit, the release does not install, and the old one stays with all of its data.
 - **While saving data** a release asks about the engine only for someone who has saved it (the mark), with a conditional
   request. The pictures and towns are not asked about: they are kept, marked as old, used with no signal, and the line says
   "Not saved yet" until "Save now" or a connection that is not saving data refreshes them.
