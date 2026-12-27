@@ -23,12 +23,13 @@ async function mockCommunity(page) {
   await page.route("**/api/community/report", (route) => route.fulfill(json({ ok: true })));
 }
 
-async function openWalkPage(page, hash = "", walkId = WALK.id, { overlayFails = false } = {}) {
+async function openWalkPage(page, hash = "", walkId = WALK.id, { overlayFails = false, entries = null } = {}) {
   await page.clock.setFixedTime(FIXED_NOW);
   await skipOnboarding(page);
   await mockCowApi(page);
   await mockCommunity(page);
-  // A later route wins, so this replaces the mock's overlay.
+  // A later route wins, so these replace the mock's overlay.
+  if (entries) await page.route("**/api/community/overlay", (route) => route.fulfill(json({ generatedAt: 1, entries })));
   if (overlayFails) await page.route("**/api/community/overlay", (route) => route.abort());
   await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
@@ -170,6 +171,21 @@ test("with location off and no community data, the check card has no empty box, 
   await expect(verifyButton(page)).toBeVisible();
   for (const box of await card.locator(".community-range:visible").all()) expect((await box.innerText()).trim()).not.toBe("");
   expect(await card.innerText()).not.toMatch(/\+\s?\d/);
+});
+
+test.describe("some way off a tree stop", () => {
+  // About 300 m south of the beech.
+  test.use({ geolocation: { latitude: BEECH.lat - 0.0027, longitude: BEECH.lon, accuracy: 5 }, permissions: ["geolocation"] });
+
+  test("an already checked tree's card has no empty box, and no points figure", async ({ page }) => {
+    await openWalkPage(page, `#stop-${BEECH_INDEX + 1}`, WALK.id, { entries: { [`tree:${BEECH.tree}`]: { s: "confirmed", n: 2, t: 1 } } });
+    const card = panel(page).locator(".walk-stop-verify");
+    await expect(card.locator('.community-check[data-tier="far"]')).toBeVisible();
+    await card.locator(".community-quiet-toggle").click();
+    await expect(verifyButton(page)).toBeVisible();
+    for (const box of await card.locator(".community-range:visible").all()) expect((await box.innerText()).trim()).not.toBe("");
+    expect(await card.innerText()).not.toMatch(/\+\s?\d/);
+  });
 });
 
 test.describe("standing at a tree stop", () => {
