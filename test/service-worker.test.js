@@ -2189,6 +2189,116 @@ test.describe("the 3D map saved for offline", () => {
     assert.deepEqual(await answered, [{ ok: false, full: false }]);
   });
 
+  test("a saved copy that an update marked as old is asked about, and kept where it has not changed", async () => {
+    let headers;
+    const sw = loadServiceWorker({ network: (url, init) => { headers = init.headers; return new Response(null, { status: 304 }); } });
+    const data = sw.constant("DATA_CACHE_NAME");
+    await put(sw, data, TOWN, "town", { etag: '"a"', "X-Forest-Finds-Old": "1" });
+    assert.deepEqual(await save(sw, TOWN), [{ ok: true }]);
+    assert.equal(new Headers(headers).get("if-none-match"), '"a"');
+    const kept = await (await sw.cacheStorage.open(data)).match(`.${TOWN}`);
+    assert.equal(kept.headers.get("X-Forest-Finds-Old"), null);
+    assert.equal(await body(kept), "town");
+  });
+
+  // Answers that are held until they are let go.
+  const slow = () => {
+    const waiting = [];
+    return { waiting, network: (url) => new Promise((resolve, reject) => waiting.push({ let: () => resolve(served(url)), fail: () => reject(new TypeError("offline")) })) };
+  };
+
+  test("the page's request for a file that is being saved waits for it, and it is downloaded once", async () => {
+    for (const dev of [false, true]) {
+      const { waiting, network } = slow();
+      const sw = loadServiceWorker({ network, dev });
+      const saving = save(sw, TOWN);
+      await until(() => waiting.length === 1);
+      const page = sw.request(TOWN);
+      await sw.settle();
+      assert.equal(waiting.length, 1);
+      waiting[0].let();
+      assert.deepEqual(await saving, [{ ok: true }]);
+      assert.equal(await body((await page).response), `body of ${ORIGIN}${TOWN}`);
+      assert.equal(sw.requested.length, 1, `dev: ${dev}`);
+    }
+  });
+
+  test("a save that fails or stalls does not keep the page from its file", async () => {
+    for (const end of ["fail", "stall"]) {
+      const { waiting, network } = slow();
+      const sw = loadServiceWorker({ network, fastTimers: true });
+      const saving = save(sw, TOWN);
+      await until(() => waiting.length === 1);
+      const page = sw.request(TOWN);
+      if (end === "fail") waiting[0].fail();
+      // The stalled one is waited for 2 s, which fastTimers makes 20 ms.
+      else await new Promise((resolve) => setTimeout(resolve, 40));
+      await until(() => waiting.length === 2);
+      waiting[1].let();
+      assert.equal(await body((await page).response), `body of ${ORIGIN}${TOWN}`, end);
+      if (end === "stall") waiting[0].let();
+      await saving;
+    }
+  });
+
+  test("the page's request for a file never waits for another of its own requests", async () => {
+    for (const dev of [false, true]) {
+      const { waiting, network } = slow();
+      const sw = loadServiceWorker({ network, dev });
+      const first = sw.request(TOWN);
+      await until(() => waiting.length === 1);
+      const second = sw.request(TOWN);
+      await until(() => waiting.length === 2);
+      waiting.forEach((answer) => answer.let());
+      await Promise.all([(await first).response, (await second).response]);
+    }
+  });
+
+  test("a save given up while it was opening the cache does not wait for the page's request", async () => {
+    const { waiting, network } = slow();
+    const sw = loadServiceWorker({ network });
+    const page = sw.request(PICTURE);
+    await until(() => waiting.length === 1);
+    const port = {};
+    let answered = false;
+    const saving = sw.message({ type: "SAVE_FILE", url: `${ORIGIN}${PICTURE}` }, port).then((replies) => { answered = true; return replies; });
+    port.onmessage({ data: "abort" });
+    await sw.settle();
+    assert.equal(answered, true);
+    waiting.splice(0).forEach((answer) => answer.let());
+    await page;
+    assert.deepEqual(await saving, [{ ok: false, full: false }]);
+  });
+
+  test("the page's request for a copy marked as old waits for the save that is renewing it", async () => {
+    const { waiting, network } = slow();
+    const sw = loadServiceWorker({ network });
+    await put(sw, sw.constant("DATA_CACHE_NAME"), TOWN, "old town", { "X-Forest-Finds-Old": "1" });
+    const saving = save(sw, TOWN);
+    await until(() => waiting.length === 1);
+    const page = sw.request(TOWN);
+    await sw.settle();
+    assert.equal(waiting.length, 1);
+    waiting[0].let();
+    await saving;
+    assert.equal(await body((await page).response), `body of ${ORIGIN}${TOWN}`);
+    assert.equal(sw.requested.length, 1);
+  });
+
+  test("a save of a file that the page is fetching waits for it, and it is downloaded once", async () => {
+    const { waiting, network } = slow();
+    const sw = loadServiceWorker({ network });
+    const page = sw.request(PICTURE);
+    await until(() => waiting.length === 1);
+    const saving = save(sw, PICTURE);
+    await sw.settle();
+    assert.equal(waiting.length, 1);
+    waiting[0].let();
+    await page;
+    assert.deepEqual(await saving, [{ ok: true }]);
+    assert.equal(sw.requested.length, 1);
+  });
+
   // An update is waiting while the old worker goes on saving: what it saved then is carried over as the new release takes over.
   for (const saveData of [false, true]) {
     test(`what was saved while a release waited is there with no signal once it takes over${saveData ? ", with data saving on" : ""}`, async () => {
@@ -2214,6 +2324,17 @@ test.describe("the 3D map saved for offline", () => {
       for (const file of [TOWN, PICTURE]) assert.equal((await cache.match(`.${file}`)).headers.get("X-Forest-Finds-Old"), null, `${file} was fetched after the release was out`);
     });
   }
+
+  test("the engine saved with the base set is not asked about by a release while saving data", async () => {
+    const sw = loadServiceWorker({ update: true, saveData: true, network: () => new Response("the new engine") });
+    await sw.message({ type: "SAVE_FILE", url: `${ORIGIN}${engineOf(sw)}`, base: true });
+    assert.equal(await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).match("./__places-saved"), undefined);
+    sw.requested.length = 0;
+    await put(sw, "forest-finds-app-v1", "/js/places-map-3d.js?v=v1", "the engine");
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    assert.equal(sw.requested.filter(({ url }) => url.includes("places-map-3d")).length, 0);
+  });
 
   test("with data saving on, a release still asks about the engine of someone who saved it for offline", async () => {
     const sw = loadServiceWorker({ update: true, saveData: true, network: () => new Response("the new engine") });

@@ -515,6 +515,12 @@ async function isSameReleaseWorker(worker) {
   return (await askWorkerVersion(worker)) === APP_CACHE_VERSION;
 }
 
+// Tells a waiting worker to take over. It does so once the one in charge has nothing left to do, so the 3D map's save stops.
+function tellToTakeOver(worker) {
+  if (typeof offline3dHold === "function") offline3dHold();
+  worker.postMessage({ type: "SKIP_WAITING" });
+}
+
 // The resulting controllerchange is the same release taking over, not news: the handler in
 // setupPwa consumes this marker and shows nothing and reloads nothing.
 let sameReleaseActivationTimer = null;
@@ -531,7 +537,7 @@ function activateSameReleaseSilently(waiting) {
   state.swSameReleaseActivation = true;
   sameReleaseActivationTimer = setTimeout(clearSameReleaseActivation, 15000);
   try {
-    waiting.postMessage({ type: "SKIP_WAITING" });
+    tellToTakeOver(waiting);
   } catch {
     clearSameReleaseActivation();
   }
@@ -593,7 +599,7 @@ async function applySwUpdate() {
     const previousController = navigator.serviceWorker && navigator.serviceWorker.controller;
     state.swPendingReload = true;
     try {
-      state.swWaiting.postMessage({ type: "SKIP_WAITING" });
+      tellToTakeOver(state.swWaiting);
     } catch {
       state.swWaiting = null;
       state.swPendingReload = false;
@@ -728,7 +734,7 @@ function activateDownloadedAppUpdate(waiting) {
   state.swWaiting = waiting;
   state.swPendingReload = true;
   try {
-    waiting.postMessage({ type: "SKIP_WAITING" });
+    tellToTakeOver(waiting);
     return true;
   } catch {
     state.swWaiting = null;
@@ -916,8 +922,11 @@ function renderOfflineSaveStatus() {
 // The worker's answer (on request, and when a sync it was asked for finishes).
 function setOfflineSaveStatus(data) {
   if (!data || !Number.isFinite(data.total)) return;
+  const was = state.offlineSave?.complete;
   state.offlineSave = { cached: data.cached, total: data.total, complete: data.complete === true };
   renderOfflineSaveStatus();
+  // The 3D map's base set waits for this.
+  if (state.offlineSave.complete && !was && typeof offline3dSoon === "function") offline3dSoon();
   if (state.offlineSave.complete) {
     stopOfflineSavePolling();
     showOfflineSavedToastOnce();

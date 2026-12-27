@@ -381,6 +381,7 @@ function placesMapSync({ rising = false } = {}) {
   const screen = placesMapScreen();
   // The reader leaves the screen that was lost: it is tried again the next time it is opened.
   if (s.lost && s.screen === s.lost && screen !== s.lost) placesMapTryAgain();
+  if (screen !== s.screen && typeof offline3dSignal === "function") offline3dSignal();
   s.screen = screen;
   if (screen !== "forest") s.came = placesMapHere();
   placesMapKeep(screen !== "none");
@@ -1303,6 +1304,7 @@ function placesMapMeasure() {
   const s = placesMap3d;
   if (s.size && (state.inspectorDragging || (s.measuredAt && (s.fingers.size || performance.now() - s.measuredAt < 250)))) return false;
   s.measuredAt = performance.now();
+  s.behind = undefined;
   const stage = placesMapStage().getBoundingClientRect();
   const framed = `${stage.width},${stage.height}`;
   const dpr = pixelRatio();
@@ -1340,6 +1342,32 @@ function placesMapMeasure() {
   s.foot = foot;
   placesMapMeasurePill();
   return true;
+}
+
+// Where the panel covers the map for certain, { x, y, w, h } in the stage's pixels: while the map moves the engine leaves that
+// unpainted (`hides`). Null when that is not certain: the panel is being pulled, is on its way, is not there or lets the map
+// through. Read once and kept until the panel changes, not to lay the page out in every frame.
+function placesMapHides() {
+  const s = placesMap3d;
+  if (state.inspectorDragging || els.inspector.hidden || (typeof screenSlideRunning === "function" && screenSlideRunning())) return null;
+  if (s.behind === undefined) s.behind = placesMapBehindPanel();
+  return s.behind || null;
+}
+// Well inside the panel, clear of its rounded corners. Undefined while a transition or an animation of its own runs: asked again.
+function placesMapBehindPanel() {
+  const panel = els.inspector;
+  if (panel.getAnimations().length) return undefined;
+  const look = getComputedStyle(panel);
+  // A colour with no transparency in it is written `rgb(…)`.
+  if (look.visibility !== "visible" || look.opacity !== "1" || !look.backgroundColor.startsWith("rgb(")) return null;
+  const inset = 16 + Math.max(...[look.borderTopLeftRadius, look.borderTopRightRadius, look.borderBottomLeftRadius, look.borderBottomRightRadius].map((r) => parseFloat(r) || 0));
+  const stage = placesMapStage().getBoundingClientRect();
+  const box = panel.getBoundingClientRect();
+  const x = Math.max(0, box.left - stage.left + inset);
+  const y = Math.max(0, box.top - stage.top + inset);
+  const w = Math.min(stage.width, box.right - stage.left - inset) - x;
+  const h = Math.min(stage.height, box.bottom - stage.top - inset) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
 // The way back to all of it, once the reader has zoomed, moved or turned the 3D map: the app's own "back" pill (mapHomePill,
@@ -1497,6 +1525,7 @@ function placesMapHost() {
     waiting: () => placesMapStanding() && document.visibilityState === "visible",
     insets: () => placesMap3d.insets,
     foot: () => placesMap3d.foot,
+    hides: placesMapHides,
     pin: placesMapPin,
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
@@ -1636,9 +1665,10 @@ const PLACES_MAP_PICTURES = "./data/places-map/";
 const PLACES_MAP_FIRST = { trees: 0.12, cows: 0.07, "edge/cliff": 0.06 };
 const PLACES_MAP_SCRIPT_SHARE = 0.33;
 const PLACES_MAP_LAND_SHARE = 0.32;
+// As wide as the engine draws a phone's land: which painted ground this device has.
+function placesMapLandWidth() { return ((placesMapStage() && placesMapStage().clientWidth) || window.innerWidth) < 800 ? "phone" : "wide"; }
 function placesMapFirst() {
-  // As wide as the engine draws a phone's land.
-  const land = (placesMapStage() ? placesMapStage().clientWidth : window.innerWidth) < 800 ? "phone" : "wide";
+  const land = placesMapLandWidth();
   return Object.entries({ [`ground/${land}`]: PLACES_MAP_LAND_SHARE, ...PLACES_MAP_FIRST }).map(([name, share]) => ({ url: `${PLACES_MAP_PICTURES}${name}.webp`, share }));
 }
 function placesMapFetch(url, options) {
@@ -1697,19 +1727,21 @@ async function placesMapFetchAhead() {
   document.addEventListener("visibilitychange", quit);
   const kept = async (url) => { try { return Boolean(await caches.match(new URL(url, document.baseURI).href)); } catch { return false; } };
   const low = { priority: "low", signal: stop.signal };
+  const beingSaved = (url) => typeof offline3dComing === "function" && offline3dComing(url);
   const wide = placesMapStage().clientWidth >= 800;
   const still = placesMapStillLook(prefersReducedMotion() ? "forest" : "land", wide ? "wide" : "phone").src;
   const sure = Boolean(navigator.connection) || placesMapSignalGood();
   // The script and the still picture are found again in the browser's own cache or the service worker's.
   const plain = (url) => fetch(url, low).then((answer) => answer.blob()).then(() => {}, () => {});
   try {
-    if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine()))) await (s.coming = plain(placesMapEngine()));
+    if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine())) && !beingSaved(placesMapEngine())) await (s.coming = plain(placesMapEngine()));
     if (!stop.signal.aborted && !(await kept(still))) await plain(still);
     // The rest waits for the tap where the signal is not known to be good.
     if (!sure) return;
     for (const slug of placesMapTownsInView().slice(0, PLACES_MAP_AHEAD_TOWNS)) if (!stop.signal.aborted) await placesMapStillAhead(slug, "low");
     for (const { url, share } of placesMapFirst()) {
-      if (stop.signal.aborted || s.asked.has(url) || await kept(url)) continue;
+      // One that is being saved for later (js/places-map-offline.js) is not asked for beside that.
+      if (stop.signal.aborted || await kept(url) || s.asked.has(url) || beingSaved(url)) continue;
       const file = placesMapFetch(url, low);
       s.asked.set(url, file);
       if (await file) s.here += share;
@@ -1812,6 +1844,7 @@ async function placesMapBuild() {
     }
   }
   s.loading = false;
+  if (typeof offline3dSignal === "function") offline3dSignal();
   placesMapExploreLink();
   if (s.map || s.still) placesMapSync();
   // 3D navigation is waiting for it, and hears of a failure with the next paint.
@@ -1824,6 +1857,7 @@ function placesMapLoad() {
   if (s.loading || s.failed || !placesMapSupported()) return;
   if (placesMapNoEngine()) { placesMapScriptAgain(); return; }
   s.loading = true;
+  if (typeof offline3dAside === "function") offline3dAside();
   // A town's page is one Back away from the forest: the picture of that is here by then.
   if (!s.still) Object.assign(new Image(), { fetchPriority: "low", src: placesMapStillLook("forest", placesMapStillBox("forest").kind).src });
   // Under the still picture nothing else is waited for.
@@ -1920,11 +1954,16 @@ function wirePlacesMap3d() {
   // The panel can change size with no map repaint of its own (a drag, a rotation). The picture follows once it has settled, as
   // the 2D map does; a new screen size is taken at once.
   if (typeof ResizeObserver === "function") {
-    const measure = () => { placesMap3d.measuredAt = 0; placesMapSchedule(); };
+    const measure = () => { placesMap3d.measuredAt = 0; placesMap3d.behind = undefined; placesMapSchedule(); };
     let settled = 0;
-    new ResizeObserver(() => { clearTimeout(settled); settled = setTimeout(measure, PLACES_MAP_SETTLED_MS); }).observe(els.inspector);
+    // What it hides is out of date at once; where the map stands follows once the size has held still.
+    new ResizeObserver(() => { placesMap3d.behind = undefined; clearTimeout(settled); settled = setTimeout(measure, PLACES_MAP_SETTLED_MS); }).observe(els.inspector);
     new ResizeObserver(measure).observe(placesMapStage());
   }
+  // What the panel hides is read again once it changes (placesMapHides).
+  const moved = (event) => { if (!event || event.target === els.inspector) placesMap3d.behind = undefined; };
+  if (typeof MutationObserver === "function") new MutationObserver(() => moved()).observe(els.inspector, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
+  for (const type of ["transitionrun", "transitionend", "transitioncancel", "animationstart", "animationend", "animationcancel"]) els.inspector.addEventListener?.(type, moved);
   if (window.ForestFindsTheme) window.ForestFindsTheme.onChange(() => {
     placesMapStillPlace();
     if (placesMap3d.map) placesMap3d.map.resize();

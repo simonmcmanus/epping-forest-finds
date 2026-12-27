@@ -104,6 +104,8 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     console,
     performance,
     URL,
+    observed: [],
+    ResizeObserver: class { constructor(run) { this.run = run; } observe(el) { context.observed.push({ el, run: this.run }); } },
     setTimeout: (run, ms) => { timers.set(++timerId, { run, ms }); return timerId; },
     clearTimeout: (id) => timers.delete(id),
     requestAnimationFrame: (run) => frames.push(run),
@@ -2348,4 +2350,25 @@ test("a train on a town raised alone is only shown where that town has rails und
         }
       }
   assert.deepEqual([...bare], []);
+});
+
+test("a panel that changes its size no longer counts as hiding the map, before its new size has settled", async () => {
+  const app = harness();
+  await app.show("/places/");
+  app.run("placesMap3d.behind = { x: 0, y: 0, w: 10, h: 10 }");
+  app.context.observed.find(({ el }) => el === app.context.els.inspector).run();
+  assert.equal(app.run("placesMap3d.behind"), undefined);
+});
+
+test("opening the 3D map has the base saves stand aside, and the save is looked at again as the map comes and as the screen changes", async () => {
+  const app = harness();
+  const heard = [];
+  app.context.offline3dAside = () => heard.push("aside");
+  app.context.offline3dSignal = () => heard.push(app.run("placesMap3d.map") ? "signal, map" : "signal");
+  await app.show("/places/");
+  assert.equal(heard.filter((what) => what === "aside").length, 1);
+  assert.ok(heard.includes("signal, map"), "when the map has come");
+  heard.length = 0;
+  await app.show("/places/loughton/");
+  assert.ok(heard.includes("signal, map"), "when the screen changes");
 });

@@ -804,6 +804,7 @@ function bindSettingsHandlers() {
       const navRow = document.getElementById("settingsNav3dRow");
       if (navRow) navRow.hidden = !map3dToggle.checked;
       if (!map3dToggle.checked && typeof nav3dStop === "function") nav3dStop();
+      if (!map3dToggle.checked && typeof offline3dStop === "function") offline3dStop();
       // Turned back on, what was saved may have gone with it (the engine is given up above).
       if (map3dToggle.checked && typeof nav3dPreferenceOn === "function" && typeof offline3dSwitched === "function") offline3dSwitched(nav3dPreferenceOn());
     });
