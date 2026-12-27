@@ -5,6 +5,7 @@
 "use strict";
 
 const test = require("node:test");
+const holdClockMidHour = require("./helpers/hold-clock");
 const assert = require("node:assert");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -409,7 +410,8 @@ test("no user-supplied value can steer the app redirect", async () => {
 
 const IP = { "x-nf-client-connection-ip": "203.0.113.7" };
 
-test("native-token answers 429 with Retry-After once one network has used its hourly exchanges, and a real exchange still works under the limit", async () => {
+test("native-token answers 429 with Retry-After once one network has used its hourly exchanges, and a real exchange still works under the limit", async (t) => {
+  holdClockMidHour(t);
   await withEnv(async () => {
     const result = await finishNative();
     const ok = await exchange({ code: codeOf(result), verifier: VERIFIER }, IP);

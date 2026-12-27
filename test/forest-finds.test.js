@@ -22509,7 +22509,16 @@ test("a missing place is filed as a place-check issue keyed on its position, and
 
 const reportRateLimit = require("../netlify/functions/lib/report-rate-limit");
 
-test("a device that sends too many reports in an hour is refused with 429 and a Retry-After", async () => {
+// The report caps count per clock hour, so a test that counts up to a cap holds the clock half way through one: a run
+// that crossed into the next hour would start the count again and let the report that should be refused through.
+async function withClockHeld(run) {
+  const realNow = Date.now;
+  const held = Math.floor(realNow() / 3600000) * 3600000 + 1800000;
+  Date.now = () => held;
+  try { return await run(); } finally { Date.now = realNow; }
+}
+
+test("a device that sends too many reports in an hour is refused with 429 and a Retry-After", () => withClockHeld(async () => {
   await withStubbedGithub(
     (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 1, html_url: "https://github.com/x/y/issues/1" })),
     async (handler, calls) => {
@@ -22523,9 +22532,9 @@ test("a device that sends too many reports in an hour is refused with 429 and a 
       assert.equal(calls.filter((c) => c.method === "POST" && c.url.endsWith("/issues")).length, issuesBefore, "a refused report creates no issue");
     }
   );
-});
+}));
 
-test("a network is capped by its address however many device ids it invents, and the whole site by the global cap", async () => {
+test("a network is capped by its address however many device ids it invents, and the whole site by the global cap", () => withClockHeld(async () => {
   await withStubbedGithub(
     (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 1, html_url: "u" })),
     async (handler) => {
@@ -22550,7 +22559,7 @@ test("a network is capped by its address however many device ids it invents, and
   } finally {
     if (original === undefined) delete process.env.REPORT_LIMIT_GLOBAL; else process.env.REPORT_LIMIT_GLOBAL = original;
   }
-});
+}));
 
 test("the rate limit resets each hour, ignores a missing ip or device, and refuses reports to be retried if the store fails", async () => {
   const store = escalationStoreForReports();
@@ -22816,7 +22825,7 @@ test("when the rate-limit store is down, both report endpoints answer a retryabl
   });
 });
 
-test("one network cannot mint endless device ids to confirm its own reports: community reports are capped per address and site-wide", async () => {
+test("one network cannot mint endless device ids to confirm its own reports: community reports are capped per address and site-wide", () => withClockHeld(async () => {
   const reportEndpoint = require("../netlify/functions/community-report");
   const original = { ip: process.env.COMMUNITY_LIMIT_PER_IP, global: process.env.COMMUNITY_LIMIT_GLOBAL };
   process.env.COMMUNITY_LIMIT_PER_IP = "3";
@@ -22843,7 +22852,7 @@ test("one network cannot mint endless device ids to confirm its own reports: com
       if (value === undefined) delete process.env[name]; else process.env[name] = value;
     }
   }
-});
+}));
 
 test("many people behind one mobile-network address can all report, well past one device's hourly allowance", async () => {
   const reportEndpoint = require("../netlify/functions/community-report");

@@ -30,8 +30,22 @@ async function expectFollowing(page) {
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
-async function dragMap(page, box, dx, dy, { release = true, steps = 8 } = {}) {
+// `atOnce` sends the whole drag in one page task, for a map so slow to redraw that the test runner's next move can arrive
+// after LONG_PRESS_MS (js/nav.js): the press is then a long press, which rightly moves the browse spot and zooms in.
+async function dragMap(page, box, dx, dy, { release = true, steps = 8, atOnce = false } = {}) {
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
+  if (atOnce) {
+    await page.evaluate(({ from, dx, dy, steps, release }) => {
+      const fire = (type, part, buttons) => els.canvas.dispatchEvent(new PointerEvent(type, {
+        pointerId: 1, pointerType: "mouse", isPrimary: true, button: type === "pointermove" ? -1 : 0, buttons,
+        clientX: from.x + dx * part, clientY: from.y + dy * part, bubbles: true, cancelable: true,
+      }));
+      fire("pointerdown", 0, 1);
+      for (let i = 1; i <= steps; i++) fire("pointermove", i / steps, 1);
+      if (release) fire("pointerup", 1, 0);
+    }, { from, dx, dy, steps, release });
+    return;
+  }
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   for (let i = 1; i <= steps; i++) await page.mouse.move(from.x + (dx * i) / steps, from.y + (dy * i) / steps);
@@ -2730,8 +2744,30 @@ test.describe("Free pan, limits", () => {
       };
       sample();
     }, aim);
-    await page.mouse.move(aim.clientX, aim.clientY);
-    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    // This is about a jump, not about speed. A zoom pulls a view past the limit back in proportion to how much one frame
+    // zooms, so a long frame or a backlog of notches moves further while still being continuous; a jump is the same size
+    // however short the frame. So frames are a fine fixed step on the page clock, with the notches sent from inside the
+    // page on a fixed frame cadence, which also measures the same on any machine.
+    await page.evaluate(async ({ clientX, clientY }) => {
+      const STEP_MS = 4;
+      const FRAMES_PER_NOTCH = 17;
+      let now = performance.now();
+      let painted = -1;
+      let inFrame = false;
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => nextFrame((real) => {
+        if (real !== painted) { painted = real; now += STEP_MS; }
+        inFrame = true;
+        try { callback(now); } finally { inFrame = false; }
+      });
+      // Between frames the clock reads half way to the coming frame, never that frame's own time: a notch's step and the
+      // next frame's would then be 4ms and zero, and zoomChaseFraction (js/app.js) takes zero as a whole 16ms frame.
+      performance.now = () => now + (inFrame ? 0.1 : STEP_MS / 2);
+      for (let notch = 0; notch < 30; notch += 1) {
+        els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, clientX, clientY, bubbles: true, cancelable: true }));
+        for (let frame = 0; frame < FRAMES_PER_NOTCH; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    }, aim);
     await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
     const steps = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return window.__steps; });
     expect(steps[steps.length - 1].scale, "the wheel carried the view across the threshold").toBeLessThan(steps[0].scale / 1.15);
@@ -3114,13 +3150,17 @@ test.describe("Free pan, limits", () => {
     expect(ground.halfDiagonal, "and the floor is no higher than it needs to be: the visible map's corner is at the cap").toBeGreaterThan(12000 * 0.97);
     // Every move redraws the whole tree layer (about 1 s each here), so one big two-step drag per
     // direction: each overshoots the data's edge, which is what the margin has to stop.
+    let moved = 0;
     for (const [dx, dy] of [[-0.9, 0.5], [0.9, 0.5], [0.9, -0.5], [-0.9, -0.5]]) {
-      await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2 });
+      const before = await page.evaluate(() => `${state.viewport.tx},${state.viewport.ty}`);
+      await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2, atOnce: true });
       const view = await viewAgainstExtent(page);
+      if (`${view.tx},${view.ty}` !== before) moved += 1;
       expectWithinMargin(view, `dragged while zoomed out, ${dx},${dy}`);
       expect(view.scale, `dragging ${dx},${dy} does not zoom`).toBeCloseTo(out.scale, 6);
     }
-    const after = await viewAgainstExtent(page);
+    // A drag into a corner the map already rests in cannot move it, but the drags as a whole must have.
+    expect(moved, "the long drags pan the map").toBeGreaterThan(1);
     await page.mouse.wheel(0, 300);
     await waitForFrames(page, 20);
     expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(out.scale - 1e-6);
