@@ -2676,6 +2676,8 @@ function resetNearbyAnchor() {
     navigateBack();
     return;
   }
+  // On a town this way back frames it whole again, so the map is no longer where the reader moved it.
+  if (townFrameScope()) state.townCameraMovedFor = null;
   clearNearbyAnchor();
 }
 

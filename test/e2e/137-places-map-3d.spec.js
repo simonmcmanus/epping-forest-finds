@@ -9301,7 +9301,11 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
   // The same on the 2D map, for a group of `count` town trees of Woodford put at one spot.
   async function flat(page, count, path = "/places/woodford/nearby/?show=trees") {
     await open(page, path, { force: false });
-    await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+    // The town's own trees: another town's can be in first.
+    await expect.poll(() => page.evaluate(() => {
+      const town = loadedTownBySlug("woodford");
+      return town ? state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).length : 0;
+    })).toBeGreaterThan(20);
     await waitForUiToSettle(page);
     await page.evaluate((n) => {
       const town = loadedTownBySlug("woodford");
@@ -9342,6 +9346,26 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     await waitForUiToSettle(page);
     expect(await cameraAndSpot(page)).toEqual(before);
   });
+
+  for (const way of ["a tap on the ground", "a zoom out"]) {
+    test(`after ${way} folds a spread group on a town's page, the way back frames the town and its pill goes @desktop`, async ({ page }) => {
+      await flat(page, 2);
+      const pins = page.locator(".pin-spread").getByRole("button");
+      await expect(pins).toHaveCount(2);
+      await pins.first().click({ trial: true });
+      const a = await pins.first().boundingBox();
+      if (way === "a zoom out") {
+        await page.mouse.move(a.x, a.y + 120);
+        await page.mouse.wheel(0, 400);
+      } else await page.mouse.click(a.x + 20, a.y + 140);
+      await expect(pins).toHaveCount(0);
+      await waitForUiToSettle(page);
+      await page.locator("#nearbyAnchorBar").getByRole("button", { name: "Back to Woodford" }).click();
+      await expect(page.locator("#nearbyAnchorBar")).toBeHidden();
+      await waitForUiToSettle(page);
+      await expect(page.locator("#walkBackButton")).toBeHidden();
+    });
+  }
 
   test.describe("with a location fix", () => {
     test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.5885, longitude: 0.0195, accuracy: 5 } });
