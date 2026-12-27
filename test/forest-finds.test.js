@@ -12892,7 +12892,7 @@ test("service worker falls back to the cached app shell offline for /nearby/<slu
   // trade-off here rather than precaching every one of them.
   const root = path.join(__dirname, "..");
   const context = {
-    self: { addEventListener: () => {}, skipWaiting: () => {}, clients: { claim: () => {} }, registration: {} },
+    self: { addEventListener: () => {}, skipWaiting: () => {}, clients: { claim: () => {} }, registration: {}, location: new URL("http://localhost/sw.js") },
     importScripts: () => {},
     caches: { open: async () => ({}), match: async () => null, keys: async () => [] },
     fetch: async () => ({ ok: false }),
