@@ -103,6 +103,15 @@ test("on a town, the way back pill undoes a twist", async ({ page }) => {
   expect(await page.evaluate(() => state.userHeading)).toBeNull();
 });
 
+test("a town chosen from a turned map is framed north-up", async ({ page }) => {
+  await openNearby(page);
+  await fingers(page, { turn: -102 });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await page.evaluate(() => chooseTown("loughton"));
+  await expect(page.locator("#inspectorTitle")).toContainText(/loughton/i);
+  await expect.poll(() => bearingUp(page)).toBe(0);
+});
+
 test("a map turned on Nearby still offers the way back once a town is opened", async ({ page }) => {
   await openNearby(page);
   await fingers(page, { turn: -102 });
@@ -544,3 +553,28 @@ test.describe("turning back with motion", () => {
     expectEasedNorth(await bearingFrames(page, () => document.getElementById("walkBackButton").click()));
   });
 });
+
+test.describe("turned map on a walk with no position shared", () => {
+  test.use({ permissions: [] });
+
+  test("opening a stop from a turned walk map shows the stop", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/walks/save-the-forest", { suppressAdventure: true });
+    await page.waitForFunction(() => loadedWalks());
+    await settled(page);
+    for (const stopIndex of [0, 1]) {
+      await fingers(page, { turn: -172 });
+      await expect.poll(() => bearingUp2(page)).toBeGreaterThan(100);
+      await page.evaluate((i) => setWalkView({ stopIndex: i }), stopIndex);
+      await settled(page);
+      await expect.poll(() => page.evaluate((i) => {
+        const stop = loadedWalkById(walkScreen().walkId).stops[i];
+        const at = worldToScreen(projectLonLat(stop.lon, stop.lat));
+        const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        return at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
+      }, stopIndex)).toBe(true);
+    }
+  });
+});
+const bearingUp2 = (page) => page.evaluate(() => Math.round(360 - navigationMapRotationDegrees()) % 360);

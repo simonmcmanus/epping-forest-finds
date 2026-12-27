@@ -3756,6 +3756,11 @@ function easeUserHeadingNorth(aboutView) {
   step();
 }
 
+// A flat screen's framing is solved north-up, so a heading held by hand eases round with a move asked for there.
+function easeHeldHeadingForFit() {
+  if (state.userHeading != null && Math.abs(shortestCompassDelta(mapHeadingNow(), 0)) > 0.5) easeUserHeadingNorth(false);
+}
+
 // The north button: eases to north-up where the map is, and leaves compass heading off.
 function faceNorth() {
   easeUserHeadingNorth(true);

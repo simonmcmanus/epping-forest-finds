@@ -544,6 +544,8 @@ function frameWalk(walk, stopIndex, { animate = true, fit = true, deliberate = t
   syncWalkBackButton();
   // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
   if (!fit) return;
+  // The fit is a north-up one: a map still turned by hand comes round with it, or the stop could be framed off screen.
+  if (deliberate) easeHeldHeadingForFit();
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
   fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate });
 }

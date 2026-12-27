@@ -11322,6 +11322,7 @@ function townsMapStillComing() {
 
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded || townsMapStillComing()) return;
+  if ((options.force || options.deliberate) && tiltFlatScreenActive()) easeHeldHeadingForFit();
   if (state.townChoosing) {
     // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
     if (options.deliberate) state.townsCameraMoved = false;
