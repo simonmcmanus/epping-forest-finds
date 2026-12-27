@@ -90,6 +90,8 @@ test("Save now saves at once, the line follows it, and Settings looks again each
   await page.evaluate(() => window.__worker.release());
   await expect(line(page)).toHaveText("Ready offline");
   await expect(page.locator("#settingsOffline3dSay")).toHaveText("Ready offline");
+  // The look the app takes by itself once at rest is over, or it would save the file again as soon as it is gone.
+  await page.waitForFunction(() => !offline3d.timer && !offline3d.running);
   await page.evaluate(async () => (await caches.open(`forest-finds-data-${DATA_CACHE_VERSION}`)).delete(new URL("./data/places-map/second.webp", document.baseURI).href));
   await page.evaluate(() => navigateInApp("/nearby"));
   await page.evaluate(() => navigateInApp("/settings"));
