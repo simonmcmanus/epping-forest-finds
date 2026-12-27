@@ -431,6 +431,14 @@ test("a double tap held and dragged down zooms in, and dragged up zooms out", as
   }
 });
 
+test("a double tap drag the browser takes away ends, and the pins come back", async ({ page }) => {
+  await ready(page);
+  const spot = await emptySpot(page);
+  await touch(page, [...tapSteps(spot.x, spot.y), ["pointerdown", 1, spot.x, spot.y],
+    ["pointermove", 1, spot.x, spot.y + 12], ["pointermove", 1, spot.x, spot.y + 120], ["lostpointercapture", 1, spot.x, spot.y + 120]]);
+  await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(false);
+});
+
 test("two fingers slid up the map do not pan it", async ({ page }) => {
   await ready(page);
   const before = await view(page);

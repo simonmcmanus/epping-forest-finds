@@ -4052,6 +4052,11 @@ function setupMapCanvasHandlers() {
     const place = Array.from(state.activePointers.keys()).indexOf(event.pointerId);
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
+    // A double-tap-drag zoom ends with its finger, however that finger is lost.
+    if (state.tapZoom?.id === event.pointerId) {
+      if (state.tapZoom.dragging) endFreePanPinch();
+      state.tapZoom = null;
+    }
     const pinchNeverMoved = Boolean(state.freePanPinch && state.freePanPinch.waiting) || _restingPinchEndedEarly;
     if (state.activePointers.size === 0) _restingPinchEndedEarly = false;
     if (state.activePointers.size >= 2 && (place === 0 || place === 1)) rebaseFreePanPinch();
@@ -4140,9 +4145,7 @@ function setupMapCanvasHandlers() {
     const afterLongPress = state.longPressed;
     state.longPressed = false;
     if (tapZoom) {
-      state.tapZoom = null;
-      if (tapZoom.dragging) endFreePanPinch();
-      else if (wasClick) zoomMapStep(TAP_ZOOM_STEP, tapZoom.point);
+      if (!tapZoom.dragging && wasClick) zoomMapStep(TAP_ZOOM_STEP, tapZoom.point);
       return;
     }
     const twoTap = state.twoFingerTap;
@@ -4159,8 +4162,6 @@ function setupMapCanvasHandlers() {
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
-    if (state.tapZoom?.dragging) endFreePanPinch();
-    state.tapZoom = null;
     state.twoFingerTap = null;
     endMapPointer(event);
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
