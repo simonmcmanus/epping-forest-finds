@@ -122,6 +122,18 @@ function areaRings(features) {
     .map((polygon) => polygon.map((ring) => ring.flatMap((pair) => { const { x, y } = toWorld(pair); return [x, y]; })));
 }
 
+/**
+ * The lakes that the 3D map has true to size (places-map/data/water.json: the smallest there, `r` in its units, are drawn larger than they are,
+ * scripts/build-places-land.js), as GeoJSON features. The largest are relations in OpenStreetMap, and data/local-environment.geojson has few of those.
+ */
+function largeLakes(root = APP_ROOT) {
+  const file = path.join(root, "places-map/data/water.json");
+  if (!fs.existsSync(file)) return [];
+  const lonLat = ([x, y]) => [x / 1000 / Math.cos((51.65 * Math.PI) / 180) + 0.035, 51.64 - y / 1000];
+  return JSON.parse(fs.readFileSync(file, "utf8")).filter(({ n, r }) => r > (n ? 0.6 : 0.34))
+    .map(({ n, o, h }) => ({ type: "Feature", properties: { name: n, natural: "water" }, geometry: { type: "Polygon", coordinates: [o, ...h].map((ring) => ring.map(lonLat)) } }));
+}
+
 /** One metre in world units at this latitude. */
 const metresToWorldAt = (latitude) => (Math.PI / 180) / (111320 * Math.cos((latitude * Math.PI) / 180));
 
@@ -187,7 +199,8 @@ function loadNetwork(root = APP_ROOT) {
   // `pathsOnly` is the forest tracks and paths with no road in it: a walk that prefers them tries it first, leg by leg.
   const buildingsFile = path.join(root, "data/local-environment-buildings.geojson");
   const waterFile = path.join(root, "data/local-environment.geojson");
-  const water = fs.existsSync(waterFile) ? JSON.parse(fs.readFileSync(waterFile, "utf8")).features.filter((f) => loadRouting().isRouteWater(f.properties)) : [];
+  const mapped = fs.existsSync(waterFile) ? JSON.parse(fs.readFileSync(waterFile, "utf8")).features.filter((f) => loadRouting().isRouteWater(f.properties)) : [];
+  const water = [...mapped, ...largeLakes(root)];
   const buildings = fs.existsSync(buildingsFile) ? JSON.parse(fs.readFileSync(buildingsFile, "utf8")).features : [];
   const connectorBlocked = buildings.length || water.length ? makeConnectorBlocked({ features: [...buildings, ...water] }) : null;
   const ponds = areaRings(water.filter((f) => loadRouting().isRouteWater(f.properties, true)));
@@ -308,4 +321,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { toWorld, fromWorld, buildNetwork, loadNetwork, routeWalk, computeWalkRoutes, makeConnectorBlocked, areaRings, roundPonds, trailsRoundPonds, loadRouting, pointInRing, segmentCrossesRing, MAX_SNAP_METRES };
+module.exports = { toWorld, fromWorld, buildNetwork, loadNetwork, routeWalk, computeWalkRoutes, makeConnectorBlocked, areaRings, largeLakes, roundPonds, trailsRoundPonds, loadRouting, pointInRing, segmentCrossesRing, MAX_SNAP_METRES };

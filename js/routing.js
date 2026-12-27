@@ -846,29 +846,34 @@ function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = 
       const d = i ? long(a, p) : 0;
       const near = i && touches(pond.box, a, p, clear + ease);
       const parts = near ? Math.max(1, Math.ceil(d / step)) : 1;
+      const piece = { cut: touch > 0 || !near || pond.rings.some((ring) => routeSegmentCrossesRing(ring, a, p)), wet: null };
       for (let k = i ? 1 : 0; k <= (i ? parts : 0); k += 1) {
         const q = k === parts || !i ? p : { x: a.x + ((p.x - a.x) * k) / parts, y: a.y + ((p.y - a.y) * k) / parts };
-        steps.push({ p: q, at: along + (i ? (d * k) / parts : 0), shore: touches(pond.box, q, q, clear) ? routeShoreDistance(pond.rings, q) : Infinity, corner: k === parts || !i });
+        steps.push({ p: q, at: along + (i ? (d * k) / parts : 0), shore: null, piece, corner: k === parts || !i });
       }
       along += d;
     });
+    // The shore is measured only for the steps that are asked for: on a long way beside a large lake those are few.
+    const shoreAt = (one) => (one.shore ??= touches(pond.box, one.p, one.p, clear) ? routeShoreDistance(pond.rings, one.p) : Infinity);
+    // A piece of the line that crosses no shore is in the water with all of its steps, or with none.
+    const isWet = (one) => (one.piece.cut ? shoreAt(one) < touch : (one.piece.wet ??= shoreAt(one) < touch));
     const out = [];
     let kept = 0; // the steps up to here are in `out`
     for (let i = 0; i < steps.length; i += 1) {
-      if (steps[i].shore >= touch) continue;
+      if (!isWet(steps[i])) continue;
       let first = i;
       let last = i;
-      while (first > kept && steps[first].shore < clear && steps[i].at - steps[first].at < clear * 4) first -= 1;
+      while (first > kept && shoreAt(steps[first]) < clear && steps[i].at - steps[first].at < clear * 4) first -= 1;
       let wet = i;
       let deep = 0;
-      while (last < steps.length - 1 && steps[last].shore < clear && steps[last].at - steps[wet].at < clear * 4) {
+      while (last < steps.length - 1 && shoreAt(steps[last]) < clear && steps[last].at - steps[wet].at < clear * 4) {
         last += 1;
-        if (steps[last].shore < touch) wet = last;
+        if (isWet(steps[last])) wet = last;
       }
       const [leaves, comes] = [steps[first].at - ease, steps[last].at + ease];
-      while (first > kept && steps[first - 1].at >= leaves && steps[first - 1].shore >= clear) first -= 1;
-      while (last < steps.length - 1 && steps[last + 1].at <= comes && steps[last + 1].shore >= clear) last += 1;
-      for (let k = first; k <= last; k += 1) deep = Math.max(deep, -steps[k].shore);
+      while (first > kept && steps[first - 1].at >= leaves && shoreAt(steps[first - 1]) >= clear) first -= 1;
+      while (last < steps.length - 1 && steps[last + 1].at <= comes && shoreAt(steps[last + 1]) >= clear) last += 1;
+      for (let k = first; k <= last; k += 1) deep = Math.max(deep, -shoreAt(steps[k]));
       const [from, to] = [steps[first], steps[last]];
       const most = Math.max(to.at - from.at, clear) * longest;
       const others = boxed.filter(({ box }) => touches(box, { x: Math.min(from.p.x, to.p.x) - most, y: Math.min(from.p.y, to.p.y) - most },

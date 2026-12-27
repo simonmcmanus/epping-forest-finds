@@ -14844,6 +14844,65 @@ test("a walk along a path that is mapped a few metres into a pond is drawn along
   assert.equal(app.routeRoundWater(toIt, [pond], options), toIt, "a walk that ends at the pond itself is left alone");
 });
 
+// A footway of 300m that is mapped 4m into the south side of a pond for 40m of it, with the walker at one end and a tree at the other.
+function withPathInPond(check) {
+  resetData(app);
+  const before = { ...app.state };
+  const lat = 51.65;
+  const pond = pondAround(lat, 0.0020, 20);
+  const south = lat - 16 / 111320;
+  app.state.paths = [routingFeature("footway", [[lat - 40 / 111320, 0.0000], [south, 0.0016], [south, 0.0024], [lat - 40 / 111320, 0.0040]])];
+  app.state.routingGraph = app.buildRoutingGraph([], app.state.paths, app.unprojectPoint, app.distanceMetres);
+  app.state.routingGraphReady = true;
+  app.state.selectedRouteCache = null;
+  app.state.userLocation = makePoint(app, lat - 40 / 111320, 0.0000);
+  const tree = { commonName: "Test tree", ...makePoint(app, lat - 40 / 111320, 0.0040) };
+  const [ring] = pond.geometry.coordinates;
+  const metresInPond = () => {
+    const line = app.selectedRoutePoints(tree).map(app.unprojectPoint);
+    let metres = 0;
+    for (let i = 1; i < line.length; i += 1) {
+      for (let k = 0; k < 400; k += 1) {
+        const at = (key) => line[i - 1][key] + ((line[i][key] - line[i - 1][key]) * (k + 0.5)) / 400;
+        const [x, y] = [at("longitude"), at("latitude")];
+        if (x > ring[0][0] && x < ring[1][0] && y > ring[0][1] && y < ring[2][1]) {
+          metres += app.distanceMetres(line[i - 1].latitude, line[i - 1].longitude, line[i].latitude, line[i].longitude) / 400;
+        }
+      }
+    }
+    return metres;
+  };
+  try {
+    check({ pond, tree, metresInPond });
+  } finally {
+    for (const key of ["paths", "routingGraph", "routingGraphReady", "selectedRouteCache", "userLocation", "environmentFeatures"]) app.state[key] = before[key];
+    resetData(app);
+  }
+}
+
+test("the line to a chosen place keeps to the shore where its path is mapped a few metres into a pond", () => {
+  withPathInPond(({ pond, tree, metresInPond }) => {
+    app.state.environmentFeatures = [];
+    assert.ok(metresInPond() > 30, "the path itself is mapped in the water");
+    app.state.selectedRouteCache = null;
+    app.state.environmentFeatures = [pond];
+    assert.equal(metresInPond(), 0);
+    assert.equal(app.selectedRouteIsFallback(tree), false, "it is still the way along the path");
+  });
+});
+
+test("a line that was drawn before the ponds had loaded goes round them once they have, though the walker stands still", () => {
+  withPathInPond(({ pond, metresInPond }) => {
+    app.state.environmentFeatures = [];
+    assert.ok(metresInPond() > 30, "nothing is known of the water yet");
+    app.state.environmentFeatures = [pond];
+    assert.equal(metresInPond(), 0);
+    const held = app.state.selectedRouteCache;
+    metresInPond();
+    assert.equal(app.state.selectedRouteCache, held, "and it is not searched for again in every frame");
+  });
+});
+
 test("the Gardeners Arms on York Hill has a walking route from the nearby road", () => {
   // Real data: the pub's pin is 0.1m outside its own building, and every connector from it used to cross that building.
   const root = path.join(__dirname, "..", "data");

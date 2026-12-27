@@ -25,7 +25,9 @@ const ponds = json("data/local-environment.geojson").features
   .flatMap(({ properties: p, geometry: g }) => (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).map((polygon) => area(p.name || p.id, polygon)));
 /* The forest's own units are thousandths of a degree of latitude from 0.035, 51.64 (places-map/src/util.js) */
 const lonLat = ([x, y]) => [x / 1000 / Math.cos((51.65 * Math.PI) / 180) + 0.035, 51.64 - y / 1000];
-const drawn = json("places-map/data/water.json").map(({ n, o, h }) => area(`${n || "a pond"} as it is drawn`, [o, ...h].map((ring) => ring.map(lonLat))));
+const drawn = json("places-map/data/water.json").map(({ n, r, o, h }) => ({ ...area(`${n || "a pond"} as it is drawn`, [o, ...h].map((ring) => ring.map(lonLat))), lake: r > (n ? 0.6 : 0.34) }));
+/* The smallest are drawn larger than they are, and the others true to size: the app's own data lacks most of the largest lakes */
+ponds.push(...drawn.filter(({ lake }) => lake));
 
 const inside = (ring, [x, y]) => {
   let within = false;
@@ -67,11 +69,13 @@ test("the measure finds a line that goes through a pond, and none beside it or o
 });
 
 test("no walk of the app goes through a pond", () => {
+  const lines = [];
   for (const file of ["data/walks.json", "data/walks-trails.json"]) {
     const walks = json(file).walks.filter(({ route }) => route);
     assert.ok(walks.length > 10, file);
-    dry(walks.map(({ id, route, routeGaps }) => [id, route, routeGaps]), ponds);
+    lines.push(...walks.map(({ id, route, routeGaps }) => [id, route, routeGaps]));
   }
+  dry(lines, ponds);
 });
 
 test("no walk of the homepage, nor the way to it or to the cows, goes through a pond as it is or as the forest draws it", () => {
