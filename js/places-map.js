@@ -1303,6 +1303,7 @@ function placesMapMeasure() {
   const s = placesMap3d;
   if (s.size && (state.inspectorDragging || (s.measuredAt && (s.fingers.size || performance.now() - s.measuredAt < 250)))) return false;
   s.measuredAt = performance.now();
+  s.behind = undefined;
   const stage = placesMapStage().getBoundingClientRect();
   const framed = `${stage.width},${stage.height}`;
   const dpr = pixelRatio();
@@ -1340,6 +1341,32 @@ function placesMapMeasure() {
   s.foot = foot;
   placesMapMeasurePill();
   return true;
+}
+
+// Where the panel covers the map for certain, { x, y, w, h } in the stage's pixels: while the map moves the engine leaves that
+// unpainted (`hides`). Null when that is not certain: the panel is being pulled, is on its way, is not there or lets the map
+// through. Read once and kept until the panel changes, not to lay the page out in every frame.
+function placesMapHides() {
+  const s = placesMap3d;
+  if (state.inspectorDragging || els.inspector.hidden || (typeof screenSlideRunning === "function" && screenSlideRunning())) return null;
+  if (s.behind === undefined) s.behind = placesMapBehindPanel();
+  return s.behind || null;
+}
+// Well inside the panel, clear of its rounded corners. Undefined while a transition or an animation of its own runs: asked again.
+function placesMapBehindPanel() {
+  const panel = els.inspector;
+  if (panel.getAnimations().length) return undefined;
+  const look = getComputedStyle(panel);
+  // A colour with no transparency in it is written `rgb(…)`.
+  if (look.visibility !== "visible" || look.opacity !== "1" || !look.backgroundColor.startsWith("rgb(")) return null;
+  const inset = 16 + Math.max(...[look.borderTopLeftRadius, look.borderTopRightRadius, look.borderBottomLeftRadius, look.borderBottomRightRadius].map((r) => parseFloat(r) || 0));
+  const stage = placesMapStage().getBoundingClientRect();
+  const box = panel.getBoundingClientRect();
+  const x = Math.max(0, box.left - stage.left + inset);
+  const y = Math.max(0, box.top - stage.top + inset);
+  const w = Math.min(stage.width, box.right - stage.left - inset) - x;
+  const h = Math.min(stage.height, box.bottom - stage.top - inset) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
 // The way back to all of it, once the reader has zoomed, moved or turned the 3D map: the app's own "back" pill (mapHomePill,
@@ -1497,6 +1524,7 @@ function placesMapHost() {
     waiting: () => placesMapStanding() && document.visibilityState === "visible",
     insets: () => placesMap3d.insets,
     foot: () => placesMap3d.foot,
+    hides: placesMapHides,
     pin: placesMapPin,
     // On the way into the 2D map there is nothing on the overlay until its pins come.
     onMoved: () => {
@@ -1920,11 +1948,15 @@ function wirePlacesMap3d() {
   // The panel can change size with no map repaint of its own (a drag, a rotation). The picture follows once it has settled, as
   // the 2D map does; a new screen size is taken at once.
   if (typeof ResizeObserver === "function") {
-    const measure = () => { placesMap3d.measuredAt = 0; placesMapSchedule(); };
+    const measure = () => { placesMap3d.measuredAt = 0; placesMap3d.behind = undefined; placesMapSchedule(); };
     let settled = 0;
     new ResizeObserver(() => { clearTimeout(settled); settled = setTimeout(measure, PLACES_MAP_SETTLED_MS); }).observe(els.inspector);
     new ResizeObserver(measure).observe(placesMapStage());
   }
+  // What the panel hides is read again once it changes (placesMapHides).
+  const moved = (event) => { if (!event || event.target === els.inspector) placesMap3d.behind = undefined; };
+  if (typeof MutationObserver === "function") new MutationObserver(() => moved()).observe(els.inspector, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
+  for (const type of ["transitionrun", "transitionend", "transitioncancel", "animationstart", "animationend", "animationcancel"]) els.inspector.addEventListener?.(type, moved);
   if (window.ForestFindsTheme) window.ForestFindsTheme.onChange(() => {
     placesMapStillPlace();
     if (placesMap3d.map) placesMap3d.map.resize();

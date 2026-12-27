@@ -12,7 +12,8 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
-import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle } from './scenery.js';
+import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
+import { behindPanel } from './behind.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
@@ -260,6 +261,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const probe = cam.clone();
   const groups = W.towns.map(() => new T.Group());
   scene.add(...groups);
+  const blind = behindPanel(scene);
+  /* the last picture left out what the panel hides, and how many shadows at the feet of buildings it drew */
+  let masked = false;
+  let shadows = 0;
   const links = new T.Group();
   links.visible = false;
   scene.add(links);
@@ -2852,6 +2857,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       opacity(over, 0);
       dive.stop();
       finish(true);
+      masked = false;
       return false;
     }
     opacity(canvas, fade);
@@ -2967,6 +2973,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* ms until the next frame is wanted: null when nothing would change, or none of it can be seen */
   function gap() {
+    /* another follows one that is not whole, at once */
+    if (masked) return 0;
     if (moving() || (!dive.clear && (london.lively(now) || (kit?.you.lively && !calm())))) return 0;
     if (covered()) return null;
     if (tilting) return 0;
@@ -2998,7 +3006,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       R.shadowMap.needsUpdate = land.shaded = land.late = true;
       land.stale = false;
     } else land.late = false;
+    shadows = footing(W.towns, groups, cam);
+    const under = whole && shown === 1 && fade === 1 && !dive.on && !opening && (grip.busy || gliding || !!flight);
+    masked = blind.cover((under && host.hides?.()) || null, size().w, size().h);
     R.render(scene, cam);
+    blind.done();
   };
 
   /* ---------- finding what is under a point ---------- */
@@ -4126,6 +4138,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         land: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t), p[1]))),
         /* and the foot of its cut edge there */
         foot: (up ? [up] : W.towns).map((t) => t.poly.filter((_, i) => i % 3 === 0).map((p) => pr(p[0], heightOf(t) - DEPTH * lip.value.x, p[1]))),
+        /* how many shadows at the feet of buildings the last frame drew */
+        shadows,
         /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],

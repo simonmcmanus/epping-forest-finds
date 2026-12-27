@@ -116,9 +116,12 @@ export async function country(scene, aniso, turn) {
   const plain = new T.Mesh(new T.PlaneGeometry(4000, 4000), new T.MeshBasicMaterial({ color: HAZE[0], fog: false }));
   plain.rotation.x = -Math.PI / 2;
   plain.position.y = -DEPTH - 0.5;
-  /* both are drawn before anything that is see-through */
-  plain.renderOrder = -2;
-  base.renderOrder = -1;
+  /* Both are drawn after the land and what stands on it, which hide most of them, so that the card paints none of them under those. And
+     before the app's map and anything see-through, the plain first as the fields are blended over it. Where they are as far off as
+     something drawn already, that stays */
+  plain.renderOrder = 0.4;
+  base.renderOrder = 0.5;
+  plain.material.depthFunc = fields.depthFunc = T.LessDepth;
   scene.add(plain, base);
   plain.visible = base.visible = false;
   const sky = new T.Color(HAZE[0]);
@@ -218,8 +221,10 @@ export function lands({ carve, groups, blank, sharp, near, fore, cliff, grain, d
     /* where the edge goes from drawn in to not, a thin piece of the turf can be turned over: it is seen all the same */
     const turf = new T.MeshLambertMaterial({ map: blank, side: T.DoubleSide, shadowSide: T.BackSide });
     t.grazed = { map: { value: nowhere }, box: { value: new T.Vector4() }, near: { value: 0 }, of: '' };
+    /* each building's own, at its `order`; `cast` is what the card is handed of them for a frame (`footing`) */
     t.feet = Array.from({ length: FEET }, () => new T.Vector4());
     t.lies = Array.from({ length: FEET }, () => new T.Vector2(1, 0));
+    t.cast = { feet: t.feet.map((v) => v.clone()), lies: t.lies.map((v) => v.clone()), shod: { value: 0 } };
     t.close = { value: 0 };
     /* how many of the shadows at the foot of buildings there are to draw: a town that stands by itself has more (map.js) */
     t.shod ||= { value: 0 };
@@ -230,9 +235,9 @@ export function lands({ carve, groups, blank, sharp, near, fore, cliff, grain, d
       s.uniforms.grazed = t.grazed.map;
       s.uniforms.grazedBox = t.grazed.box;
       s.uniforms.grazedNear = t.grazed.near;
-      s.uniforms.foot = { value: t.feet };
-      s.uniforms.lies = { value: t.lies };
-      s.uniforms.shod = t.shod;
+      s.uniforms.foot = { value: t.cast.feet };
+      s.uniforms.lies = { value: t.cast.lies };
+      s.uniforms.shod = t.cast.shod;
       s.uniforms.dusk = dusk;
       s.uniforms.sharp = sharp.map;
       s.uniforms.share = sharp.share;
@@ -292,9 +297,13 @@ export function lands({ carve, groups, blank, sharp, near, fore, cliff, grain, d
           float graze=texture2D(grazed,(vec2(gq.x+${PAD[0].toFixed(1)},${PAD[3].toFixed(1)}-gq.y)-grazedBox.xy)*grazedBox.zw).r*mix(.8,.4,grazedNear);
           diffuseColor.rgb=pow(mix(pow(diffuseColor.rgb,vec3(1./2.2)),vec3(.69,.804,.424),graze),vec3(2.2));
           /* the shadow at the foot of a building, which goes, shrinks and lies with it */
-          for(int i=0;i<${FEET};i++){if(i>=shod)break;vec4 m=foot[i];if(m.w<=0.)continue;
-            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);d=vec2(dot(d,lies[i])-m.z*.3,dot(d,vec2(-lies[i].y,lies[i].x))/.5);
-            float k=1.-clamp(length(d)/m.z,0.,1.);diffuseColor.rgb*=1.-m.w*k*k*(3.-2.*k);}
+          for(int i=0;i<${FEET};i++){if(i>=shod)break;vec4 m=foot[i];
+            vec2 d=vec2(gq.x+${PAD[0].toFixed(1)}-m.x,${PAD[3].toFixed(1)}-gq.y-m.y);
+            /* none of it reaches 1.3 of its size from the foot */
+            if(dot(d,d)>=m.z*m.z*1.7)continue;
+            d=vec2(dot(d,lies[i])-m.z*.3,dot(d,vec2(-lies[i].y,lies[i].x))/.5);
+            float far2=dot(d,d);if(far2>=m.z*m.z)continue;
+            float k=1.-sqrt(far2)/m.z;diffuseColor.rgb*=1.-m.w*k*k*(3.-2.*k);}
           float gn=texture2D(grain,gq/3.1).r*.6+texture2D(grain,gq/1.13).r*.4;diffuseColor.rgb*=.62+gn*.78;`,
         );
     };
@@ -310,6 +319,32 @@ export function lands({ carve, groups, blank, sharp, near, fore, cliff, grain, d
     await turn();
   }
   return { make };
+}
+const seen = new T.Frustum();
+const through = new T.Matrix4();
+const round = new T.Sphere();
+/* Each pixel of the turf is tried against every shadow at a foot that the card is handed, so it is handed only those that can show in this
+   frame: of the towns that are drawn, those with some size and strength whose ground is in the view. Returns how many */
+export function footing(towns, groups, cam) {
+  cam.updateMatrixWorld();
+  seen.setFromProjectionMatrix(through.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  let all = 0;
+  for (const t of towns) {
+    if (!t.cast || !t.mesh?.visible || !groups[t.i].visible) continue;
+    let n = 0;
+    for (let i = 0; i < t.shod.value; i++) {
+      const m = t.feet[i];
+      if (!(m.z > 0 && m.w > 0)) continue;
+      round.center.set(m.x, groups[t.i].position.y, m.y);
+      round.radius = m.z * 1.5 + 0.2;
+      if (!seen.intersectsSphere(round)) continue;
+      t.cast.feet[n].copy(m);
+      t.cast.lies[n++].copy(t.lies[i]);
+    }
+    t.cast.shod.value = n;
+    all += n;
+  }
+  return all;
 }
 /* one town's trees and buildings, which stand on its own page too */
 export function standing(t, { W, art, sizes, group, night }) {
