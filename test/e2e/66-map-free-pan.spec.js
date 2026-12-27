@@ -2730,8 +2730,29 @@ test.describe("Free pan, limits", () => {
       };
       sample();
     }, aim);
-    await page.mouse.move(aim.clientX, aim.clientY);
-    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    // This is about a jump, not about speed. A zoom pulls a view past the limit back in proportion to how much one frame
+    // zooms, so a long frame or a backlog of notches moves further while still being continuous; a jump is the same size
+    // however short the frame. So frames are a fine fixed step on the page clock, with the notches sent from inside the
+    // page on a fixed frame cadence, which also measures the same on any machine.
+    await page.evaluate(async ({ clientX, clientY }) => {
+      const STEP_MS = 4;
+      const FRAMES_PER_NOTCH = 17;
+      let now = performance.now();
+      let painted = -1;
+      let inFrame = false;
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => nextFrame((real) => {
+        if (real !== painted) { painted = real; now += STEP_MS; }
+        inFrame = true;
+        try { callback(now); } finally { inFrame = false; }
+      });
+      // Between frames the clock reads the coming frame's time, as an input event handled at its start would.
+      performance.now = () => now + (inFrame ? 0.1 : STEP_MS);
+      for (let notch = 0; notch < 30; notch += 1) {
+        els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, clientX, clientY, bubbles: true, cancelable: true }));
+        for (let frame = 0; frame < FRAMES_PER_NOTCH; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    }, aim);
     await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
     const steps = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return window.__steps; });
     expect(steps[steps.length - 1].scale, "the wheel carried the view across the threshold").toBeLessThan(steps[0].scale / 1.15);
