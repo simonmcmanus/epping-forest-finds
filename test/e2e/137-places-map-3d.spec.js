@@ -5,6 +5,7 @@
 // engine (what the app shows and asks of it); the snapshots use the real one.
 const fs = require("fs");
 const path = require("path");
+const webpSize = require("../../scripts/lib/webp-size.js");
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
 
@@ -9715,6 +9716,29 @@ test.describe("The 3D Places map on a poor connection", () => {
     const before = (await spot(page, "pub-the-bull-cm16")).shape.heading;
     send();
     await expect.poll(async () => (before - (await spot(page, "pub-the-bull-cm16")).shape.heading + 360) % 360).toBe(90);
+  });
+
+  test("a buildings.json that comes late and says shape false turns a standing pub into its painting and gives its sheet back", async ({ page }) => {
+    // the sizes of the textures the graphics card holds, and of those it has let go
+    await page.addInitScript(() => {
+      const proto = WebGL2RenderingContext.prototype;
+      const { bindTexture, texStorage2D, deleteTexture } = proto;
+      const sizes = new Map();
+      let bound;
+      window.__gone = [];
+      proto.bindTexture = function (target, texture) { bound = texture; bindTexture.call(this, target, texture); };
+      proto.texStorage2D = function (...what) { sizes.set(bound, `${what[3]}x${what[4]}`); texStorage2D.apply(this, what); };
+      proto.deleteTexture = function (texture) { window.__gone.push(sizes.get(texture)); deleteTexture.call(this, texture); };
+    });
+    const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", shape: false }] } }));
+    await openReal(page, "/places/theydon-bois/");
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16"))?.shape ?? null).not.toBeNull();
+    const { width, height } = webpSize(fs.readFileSync(path.join(__dirname, "../../data/places-map/shaped/pub-the-bull-cm16.webp")));
+    const given = () => page.evaluate((size) => window.__gone.filter((one) => one === size).length, `${width}x${height}`);
+    expect(await given()).toBe(0);
+    send();
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).shape).toBeNull();
+    await expect.poll(given).toBe(1);
   });
 
   test("a buildings.json that comes late puts a town's moved pubs where one that came in time does", async ({ page }) => {

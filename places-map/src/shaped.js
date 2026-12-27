@@ -103,6 +103,16 @@ export function pose(m, on) {
   return true;
 }
 
+/* the painting again for good, where a late buildings.json says it is to be flat: the shape goes (map.js) */
+export function unshape(m) {
+  pose(m, false);
+  const { mesh } = m.solid;
+  m.mesh.remove(mesh);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  m.solid = null;
+}
+
 /* the corners of the box it takes, [x, y, z] on its town's land, for taps */
 export function shapeBox(m) {
   const { mesh, shape, heading } = m.solid;

@@ -11,7 +11,7 @@ import { adjust } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { pose, shadow, shapeBox, shapeSheet, solid, swing } from './shaped.js';
+import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle } from './scenery.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
@@ -3778,6 +3778,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the owner's sizes and places (buildings.js), where they were not here as the map was made */
     adjust(by) {
       adjust(W, by);
+      /* one that is to be flat gives its shape and its sheet back, also one still on its way */
+      for (const m of W.locals) {
+        if (!m.flat) continue;
+        if (m.solid) unshape(m);
+        art.drop(`shaped/${m.id}`);
+      }
       for (const m of every) {
         m.rails = sides(W, m.p, m.stand);
         if (m.solid) swing(m);
