@@ -3448,6 +3448,18 @@ function routeInView(line, width, height, margin, dash) {
   });
 }
 
+// The selected place where a route to it is drawn, else null. The one rule for the line and for the words of the button
+// that goes back to it (recentreShowsRoute, js/nav.js).
+function selectedRouteTarget() {
+  const target = selectedCompassTarget();
+  // No shared location means no route: the stand-in origin is not where the reader is.
+  if (!canGuideToPlaces() || !target || !state.routingGraphReady) return null;
+  // On a pond's or lake's bank there is no way left to show: the line would run to the nearest road and back.
+  if (target.waterRings && arrivalPillShowsHere()) return null;
+  // No walkable route: say so (the walk chip does) rather than draw a line across houses and gardens.
+  return selectedRouteIsFallback(target) ? null : target;
+}
+
 // The straight line is a fallback, not a placeholder. While the routing graph is still
 // building there is no way to tell yet whether a real walking route exists, so nothing is
 // drawn -- a crow-flies line that flicks over to a winding route a second later reads as the
@@ -3456,14 +3468,8 @@ function routeInView(line, width, height, margin, dash) {
 // `runs`: the parts of it to draw, where not all of it can be (the raised town of the 3D Places map, js/places-map.js), and `inView`: only
 // what is on the canvas is stroked (routeInView), where nothing turns the canvas itself.
 function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [points], { inView = false } = {}) {
-  const target = selectedCompassTarget();
-  // No shared location means no route: the stand-in origin is not where the reader is.
-  if (!canGuideToPlaces() || !target) return;
-  if (!state.routingGraphReady) return;
-  // On a pond's or lake's bank there is no way left to show: the line would run to the nearest road and back.
-  if (target.waterRings && arrivalPillShowsHere()) return;
-  // No walkable route: say so (the walk chip does) rather than draw a line across houses and gardens.
-  if (selectedRouteIsFallback(target)) return;
+  const target = selectedRouteTarget();
+  if (!target) return;
 
   const dpr = pixelRatio();
   const routeLineWidth = MP.routeWidth * dpr;

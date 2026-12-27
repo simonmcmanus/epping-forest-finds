@@ -3419,10 +3419,10 @@ function clearPanSettleTimer() {
   _panSettleTimer = null;
 }
 
-// "Back to route" only where a route to the place is drawn (none when far from the forest, none before the
-// walking graph is ready); otherwise the plain "Recentre map" icon.
+// "Back to route" only where a route to the place is drawn (selectedRouteTarget, js/renderer.js: none far from the forest,
+// none before the walking graph is ready, none on a reached pond); otherwise the plain "Recentre map" icon.
 function recentreShowsRoute() {
-  return Boolean(selectedCompassTarget() && canGuideToPlaces() && state.routingGraphReady);
+  return Boolean(selectedRouteTarget());
 }
 
 function beginFreePan() {

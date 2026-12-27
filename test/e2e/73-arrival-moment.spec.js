@@ -660,6 +660,15 @@ const routePixels = (page) => page.evaluate(() => new Promise((resolve) => {
   }));
 }));
 
+async function dragMap(page) {
+  const box = await page.locator("#mapCanvas").boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 4];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 30, { steps: 5 });
+  await page.mouse.up();
+}
+
 test.describe("walking to a pond's bank", () => {
   test.use({ geolocation: { latitude: 51.57, longitude: 0.012, accuracy: 5 }, permissions: ["geolocation"] });
 
@@ -674,9 +683,14 @@ test.describe("walking to a pond's bank", () => {
     await expect(page.locator(PILL)).not.toHaveText(HERE);
     await expect(page.locator("#inspectorBody .visit-stamp")).toHaveCount(0);
     await expect.poll(() => routePixels(page), { message: "a way to the bank is drawn from 40 m" }).toBeGreaterThan(20);
+    await waitForUiToSettle(page);
+    await dragMap(page);
+    await expect(page.locator("#recentreMapButton")).toHaveAccessibleName("Back to route");
     await walkToSpot(page, context, near);
     await expect(page.locator(PILL)).toHaveText(HERE);
     await expect.poll(() => routePixels(page), { message: "no way is drawn once on the bank" }).toBe(0);
+    // With no way drawn, the button on the dragged map no longer offers one.
+    await expect(page.locator("#recentreMapButton")).toHaveAccessibleName("Recentre map");
     await expect(page.locator("#inspectorBody .visit-stamp-copy .sr-only")).toContainText("Visit");
     await page.goto("/nearby");
     await expect(page.locator(".nearest-item", { hasText: "Hollow Pond" }).first()).toContainText(/\b[3-7]m\b/);
