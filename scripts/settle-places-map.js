@@ -24,7 +24,9 @@ const SIZES_TRIED = [1, 0.92, 0.84, 0.75, 0.66];
 /* kinds of way (scripts/build-places-towns.js): up to this is a main road, then a street, then a yard's way */
 const [MAIN, STREET] = [3, 4];
 /* how much of one building may be behind or before another (locals.js) */
-const OVER = 0.19;
+const OVER = 0.08;
+/* how much of the land's depth is seen as height (settings.js `tilt`, and lower over one town) */
+const SLANT = 0.7;
 /* a railway and its trains, as they are with a town in view (locals.js) */
 const RAIL = 0.45;
 
@@ -100,7 +102,11 @@ async function measure() {
     }
     return { main: main / under.length, street: street / under.length, yard: yard / under.length };
   };
-  const box = ([x, y], t) => [x * co - y * si - t.seen / 2, x * si + y * co - t.high, x * co - y * si + t.seen / 2, x * si + y * co];
+  /* (the camera looks down at a slant, so the land's depth is shorter in the picture than its width) */
+  const box = ([x, y], t) => {
+    const [X, Y] = [x * co - y * si, (x * si + y * co) * SLANT];
+    return [X - t.seen / 2, Y - t.high, X + t.seen / 2, Y];
+  };
   const area = (a) => (a[2] - a[0]) * (a[3] - a[1]);
   const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min(area(a), area(b));
   /* asked in little squares too, as a town's outline is long */

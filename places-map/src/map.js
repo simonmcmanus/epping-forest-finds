@@ -2533,6 +2533,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const raised = up === m.town && !dive.on && !tale.on ? 1 : 0;
       m.full = calm() || m.full === undefined || Math.abs(raised - m.full) < 0.005 ? raised : lerp(m.full, raised, 1 - Math.exp(-8 * dt));
       if (m.full !== raised) stir = Math.max(stir, 1);
+      /* one whose turn to grow has not come is waited for, or the map comes to rest with it small */
+      if (raised && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;

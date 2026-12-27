@@ -70,7 +70,7 @@ test("in a raised town no painted building stands on a main road or mostly on st
     const high = shape ? size : size / SHAPE_SIZE;
     const wide = shape ? shape.wide * size : (high * picture.width) / picture.height;
     const deep = shape ? shape.deep * size : wide / 4;
-    const [X, Y] = [m.p[0] * Math.cos(YAW) - m.p[1] * Math.sin(YAW), m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW)];
+    const [X, Y] = [m.p[0] * Math.cos(YAW) - m.p[1] * Math.sin(YAW), (m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW)) * 0.7];
     const seen = shape ? Math.hypot(shape.wide, shape.deep) * size * 0.85 : wide;
     return { under: footprint(m.p, n, wide, deep), box: [X - seen / 2, Y - high, X + seen / 2, Y] };
   };

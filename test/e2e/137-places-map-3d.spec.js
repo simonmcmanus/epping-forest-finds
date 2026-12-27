@@ -854,7 +854,8 @@ test.describe("The 3D Places map, real engine", () => {
     // Each has two spots, where it stands with the town in view and its real place: one building goes at each, and hardly a tree.
     const { homes, large, trees } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
     expect(homes + large).toBeLessThanOrEqual(2 * own.length);
-    expect(homes + large).toBeGreaterThanOrEqual(own.length);
+    // (one that stands clear of the streets may have no house under it to take)
+    expect(homes + large).toBeGreaterThanOrEqual(own.length / 2);
     expect(trees).toBeLessThanOrEqual(2 * own.length);
     // And so it is in the picture: drawn by themselves, the houses have less of them than they would with no room made.
     expect(await page.evaluate(() => placesMap3d.map.cleared("loughton", "homes")), "houses left out of the picture").toBeGreaterThan(0);
@@ -1002,11 +1003,21 @@ test.describe("The 3D Places map, real engine", () => {
       await page.unroute("**/places-map/buildings.json");
       await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { sizes: own, buildings: [] } }));
       await openReal(page, "/places/theydon-bois/");
-      await expect.poll(async () => (await bull())?.pop || 0).toBeGreaterThan(0.95);
+      // Up, and grown to what it rests at.
+      await expect.poll(async () => (await bull())?.pop || 0).toBeCloseTo(1.12, 2);
       await still();
       const rest = await tall();
-      const { at, top } = await bull();
-      await page.mouse.move(at[0], (at[1] + top[1]) / 2);
+      // On it, clear of the pub next door.
+      const on = await page.evaluate((wanted) => {
+        const { at, top, link } = placesMap3d.map.spots().find((spot) => spot.id === wanted);
+        const [tall, mid] = [at[1] - top[1], at[0]];
+        for (const up of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const side of [0, -0.25, 0.25, -0.4, 0.4]) {
+          const [x, y] = [mid + side * tall, at[1] - up * tall];
+          if (placesMap3d.map.hit(x, y)?.link === link) return [x, y];
+        }
+        return null;
+      }, id);
+      await page.mouse.move(on[0], on[1]);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.over.mark)).toBe(id);
       await still();
       const pointed = await tall();
