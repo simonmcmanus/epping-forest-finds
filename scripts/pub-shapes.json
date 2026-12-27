@@ -2582,6 +2582,603 @@
     }
    ]
   },
+  "pub-gardeners-arms": {
+   "hipped": true,
+   "front": {
+    "wall": [18, 496],
+    "eave": 262,
+    "base": 387,
+    "ridge": 200,
+    "roof": [11, 502],
+    "ridgeRoof": [27, 480],
+    "roofPatch": [48, 210, 160, 254],
+    "gables": [
+     { "left": [366, 262], "apex": [433, 181], "right": [502, 264], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [24, 490],
+    "eave": 258,
+    "base": 387,
+    "ridge": 190,
+    "roof": [18, 494],
+    "ridgeRoof": [27, 485]
+   },
+   "side": {
+    "wall": [166, 341],
+    "base": 389,
+    "eaves": [258, 258],
+    "ridge": 190,
+    "roof": [160, 347],
+    "ridgeRoof": [252, 256]
+   },
+   "chimneys": [
+    { "x": [32, 50], "top": 158, "foot": 210 },
+    { "x": [344, 373], "top": 163, "foot": 210 }
+   ]
+  },
+  "pub-garnon-bushes": {
+   "front": {
+    "wall": [133, 458],
+    "eave": 214,
+    "base": 415,
+    "ridge": 157,
+    "roof": [126, 468],
+    "ridgeRoof": [144, 450]
+   },
+   "back": {
+    "wall": [48, 362],
+    "eave": 214,
+    "base": 417,
+    "ridge": 152,
+    "roof": [40, 376],
+    "ridgeRoof": [58, 362]
+   },
+   "side": {
+    "wall": [218, 390],
+    "base": 418,
+    "eaves": [225, 225],
+    "apex": [306, 160]
+   },
+   "chimneys": [
+    { "x": [145, 176], "top": 105, "foot": 168 },
+    { "x": [412, 442], "top": 105, "foot": 168 }
+   ],
+   "blocks": [
+    {
+     "x": [24, 136],
+     "eave": 318,
+     "top": 258,
+     "z": [-0.8, 0.8],
+     "inset": 28,
+     "side": { "x": [100, 212], "eave": 316, "base": 418 }
+    }
+   ]
+  },
+  "pub-hair-of-the-dog": {
+   "front": {
+    "wall": [30, 482],
+    "eave": 186,
+    "base": 469,
+    "ridge": 86,
+    "roof": [22, 490],
+    "ridgeRoof": [48, 464],
+    "roofPatch": [48, 128, 160, 178],
+    "gables": [
+     { "left": [178, 186], "apex": [257, 102], "right": [337, 186] }
+    ]
+   },
+   "back": {
+    "wall": [29, 483],
+    "eave": 186,
+    "base": 469,
+    "ridge": 85,
+    "roof": [22, 490],
+    "ridgeRoof": [48, 464],
+    "roofPatch": [48, 128, 160, 178],
+    "gables": [
+     { "left": [178, 186], "apex": [257, 102], "right": [337, 186] }
+    ]
+   },
+   "side": {
+    "wall": [82, 429],
+    "base": 488,
+    "eaves": [200, 200],
+    "apex": [256, 110]
+   },
+   "chimneys": [
+    { "x": [44, 78], "top": 50, "foot": 120 },
+    { "x": [437, 470], "top": 50, "foot": 120 }
+   ]
+  },
+  "pub-the-loughton-club": {
+   "hipped": true,
+   "front": {
+    "wall": [67, 446],
+    "eave": 278,
+    "base": 490,
+    "ridge": 184,
+    "roof": [62, 452],
+    "ridgeRoof": [176, 338],
+    "roofPatch": [336, 234, 384, 270],
+    "gables": [
+     { "left": [98, 278], "apex": [158, 210], "right": [210, 278] },
+     { "left": [202, 278], "apex": [257, 234], "right": [312, 278] }
+    ]
+   },
+   "back": {
+    "wall": [50, 462],
+    "eave": 278,
+    "base": 490,
+    "ridge": 198,
+    "roof": [46, 466],
+    "ridgeRoof": [156, 352]
+   },
+   "side": {
+    "wall": [50, 460],
+    "base": 490,
+    "eaves": [278, 278],
+    "ridge": 200,
+    "roof": [46, 468],
+    "ridgeRoof": [160, 350]
+   },
+   "chimneys": [
+    { "x": [96, 130], "top": 154, "foot": 240 },
+    { "x": [382, 416], "top": 154, "foot": 240 },
+    { "x": [208, 304], "top": 10, "foot": 232 }
+   ]
+  },
+  "pub-lokkum-of-woodford": {
+   "flat": true,
+   "front": {
+    "wall": [67, 446],
+    "eave": 58,
+    "base": 482,
+    "ridge": 58,
+    "roof": [67, 446],
+    "ridgeRoof": [67, 446],
+    "roofPatch": [80, 358, 208, 373]
+   },
+   "back": {
+    "wall": [58, 454],
+    "eave": 59,
+    "base": 466,
+    "ridge": 59,
+    "roof": [58, 454],
+    "ridgeRoof": [58, 454]
+   },
+   "side": {
+    "wall": [136, 376],
+    "base": 476,
+    "eaves": [50, 50],
+    "apex": [256, 50]
+   },
+   "chimneys": []
+  },
+  "pub-monkhams": {
+   "hipped": true,
+   "front": {
+    "wall": [18, 494],
+    "eave": 232,
+    "base": 476,
+    "ridge": 86,
+    "roof": [6, 506],
+    "ridgeRoof": [84, 432]
+   },
+   "back": {
+    "wall": [18, 494],
+    "eave": 232,
+    "base": 486,
+    "ridge": 86,
+    "roof": [4, 507],
+    "ridgeRoof": [99, 416]
+   },
+   "side": {
+    "wall": [54, 442],
+    "base": 500,
+    "eaves": [232, 232],
+    "ridge": 84,
+    "roof": [44, 458],
+    "ridgeRoof": [234, 276]
+   },
+   "chimneys": [
+    { "x": [438, 490], "top": 40, "foot": 184 }
+   ]
+  },
+  "pub-the-george": {
+   "hipped": true,
+   "front": {
+    "wall": [20, 490],
+    "eave": 192,
+    "base": 468,
+    "ridge": 102,
+    "roof": [6, 508],
+    "ridgeRoof": [136, 376]
+   },
+   "back": {
+    "wall": [22, 493],
+    "eave": 198,
+    "base": 460,
+    "ridge": 106,
+    "roof": [10, 496],
+    "ridgeRoof": [112, 400]
+   },
+   "side": {
+    "wall": [170, 454],
+    "base": 472,
+    "eaves": [192, 192],
+    "ridge": 98,
+    "roof": [166, 468],
+    "ridgeRoof": [276, 360]
+   },
+   "chimneys": [
+    { "x": [32, 69], "top": 74, "foot": 180 },
+    { "x": [444, 480], "top": 74, "foot": 180 }
+   ]
+  },
+  "pub-woodford-wells-club": {
+   "hipped": true,
+   "front": {
+    "wall": [18, 494],
+    "eave": 203,
+    "base": 386,
+    "ridge": 172,
+    "roof": [29, 484],
+    "ridgeRoof": [150, 362]
+   },
+   "back": {
+    "wall": [21, 492],
+    "eave": 203,
+    "base": 386,
+    "ridge": 170,
+    "roof": [27, 485],
+    "ridgeRoof": [150, 362]
+   },
+   "side": {
+    "wall": [25, 488],
+    "base": 386,
+    "eaves": [203, 203],
+    "ridge": 170,
+    "roof": [30, 437],
+    "ridgeRoof": [146, 348]
+   },
+   "chimneys": []
+  },
+  "pub-bald-faced-stag": {
+   "front": {
+    "wall": [27, 486],
+    "eave": 300,
+    "base": 476,
+    "ridge": 216,
+    "roof": [20, 494],
+    "ridgeRoof": [58, 456],
+    "roofPatch": [196, 220, 240, 240],
+    "gables": [
+     { "left": [20, 302], "apex": [102, 184], "right": [184, 302], "tall": true },
+     { "left": [324, 302], "apex": [406, 184], "right": [494, 302], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [26, 486],
+    "eave": 302,
+    "base": 478,
+    "ridge": 221,
+    "roof": [18, 494],
+    "ridgeRoof": [52, 456],
+    "roofPatch": [208, 226, 240, 256],
+    "gables": [
+     { "left": [18, 312], "apex": [106, 190], "right": [192, 312], "tall": true },
+     { "left": [322, 312], "apex": [410, 190], "right": [492, 312], "tall": true }
+    ]
+   },
+   "side": {
+    "wall": [120, 380],
+    "base": 478,
+    "eaves": [308, 308],
+    "apex": [252, 214],
+    "lettered": true
+   },
+   "chimneys": [
+    { "x": [42, 62], "top": 184, "foot": 220 },
+    { "x": [246, 266], "top": 188, "foot": 220 },
+    { "x": [454, 474], "top": 184, "foot": 220 }
+   ]
+  },
+  "pub-carpenters-arms": {
+   "hipped": true,
+   "front": {
+    "wall": [28, 484],
+    "eave": 200,
+    "base": 478,
+    "ridge": 100,
+    "roof": [18, 494],
+    "ridgeRoof": [218, 312]
+   },
+   "back": {
+    "wall": [28, 484],
+    "eave": 200,
+    "base": 478,
+    "ridge": 98,
+    "roof": [18, 494],
+    "ridgeRoof": [202, 300]
+   },
+   "side": {
+    "wall": [56, 382],
+    "base": 478,
+    "eaves": [200, 200],
+    "ridge": 106,
+    "roof": [46, 390],
+    "ridgeRoof": [206, 216]
+   },
+   "chimneys": [
+    { "x": [130, 176], "top": 50, "foot": 148 }
+   ]
+  },
+  "pub-gunmakers-arms": {
+   "hipped": true,
+   "front": {
+    "wall": [26, 486],
+    "eave": 286,
+    "base": 478,
+    "ridge": 206,
+    "roof": [18, 494],
+    "ridgeRoof": [116, 400],
+    "gables": [
+     { "left": [192, 286], "apex": [268, 190], "right": [344, 286] }
+    ]
+   },
+   "back": {
+    "wall": [24, 488],
+    "eave": 286,
+    "base": 478,
+    "ridge": 206,
+    "roof": [16, 496],
+    "ridgeRoof": [114, 398]
+   },
+   "side": {
+    "wall": [174, 374],
+    "base": 478,
+    "eaves": [286, 286],
+    "ridge": 221,
+    "roof": [166, 384],
+    "ridgeRoof": [252, 298]
+   },
+   "chimneys": [
+    { "x": [26, 54], "top": 180, "foot": 272 },
+    { "x": [456, 486], "top": 180, "foot": 272 }
+   ]
+  },
+  "pub-kings-oak": {
+   "hipped": true,
+   "front": {
+    "wall": [117, 416],
+    "eave": 234,
+    "base": 478,
+    "ridge": 164,
+    "roof": [110, 419],
+    "ridgeRoof": [166, 349],
+    "gables": [
+     { "left": [152, 232], "apex": [214, 150], "right": [280, 232] }
+    ]
+   },
+   "back": {
+    "wall": [82, 381],
+    "eave": 234,
+    "base": 478,
+    "ridge": 164,
+    "roof": [78, 385],
+    "ridgeRoof": [136, 330]
+   },
+   "side": {
+    "wall": [149, 354],
+    "base": 478,
+    "eaves": [234, 234],
+    "ridge": 162,
+    "roof": [144, 362],
+    "ridgeRoof": [206, 350]
+   },
+   "chimneys": [
+    { "x": [142, 166], "top": 130, "foot": 210 },
+    { "x": [306, 330], "top": 130, "foot": 210 },
+    { "x": [379, 402], "top": 158, "foot": 210 }
+   ],
+   "blocks": [
+    {
+     "x": [16, 146],
+     "eave": 390,
+     "top": 350,
+     "z": [-0.8, 1.04],
+     "side": { "x": [136, 324], "eave": 394, "base": 478 }
+    },
+    {
+     "x": [410, 496],
+     "eave": 382,
+     "top": 352,
+     "z": [-0.8, 1.04],
+     "side": { "x": [136, 324], "eave": 394, "base": 478 }
+    }
+   ]
+  },
+  "pub-the-horseshoes": {
+   "front": {
+    "wall": [26, 482],
+    "eave": 254,
+    "base": 476,
+    "ridge": 128,
+    "roof": [20, 492],
+    "ridgeRoof": [34, 482],
+    "roofPatch": [216, 140, 268, 240],
+    "gables": [
+     { "left": [50, 248], "apex": [106, 190], "right": [160, 248] },
+     { "left": [270, 242], "apex": [373, 120], "right": [491, 244], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [26, 488],
+    "eave": 254,
+    "base": 478,
+    "ridge": 130,
+    "roof": [18, 494],
+    "ridgeRoof": [26, 478]
+   },
+   "side": {
+    "wall": [130, 382],
+    "base": 478,
+    "eaves": [258, 258],
+    "apex": [276, 118]
+   },
+   "chimneys": [
+    { "x": [172, 212], "top": 58, "foot": 140 },
+    { "x": [444, 474], "top": 58, "foot": 140 }
+   ]
+  },
+  "pub-the-plough-e4": {
+   "front": {
+    "wall": [24, 456],
+    "eave": 344,
+    "base": 478,
+    "ridge": 294,
+    "roof": [22, 458],
+    "ridgeRoof": [26, 456],
+    "roofPatch": [60, 302, 132, 340],
+    "gables": [
+     { "left": [144, 334], "apex": [181, 298], "right": [218, 334], "tall": true },
+     { "left": [290, 334], "apex": [316, 306], "right": [341, 334], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [62, 478],
+    "eave": 344,
+    "base": 478,
+    "ridge": 294,
+    "roof": [60, 482],
+    "ridgeRoof": [64, 476]
+   },
+   "side": {
+    "wall": [156, 302],
+    "base": 478,
+    "eaves": [344, 344],
+    "apex": [232, 290]
+   },
+   "chimneys": [
+    { "x": [30, 52], "top": 274, "foot": 308 },
+    { "x": [302, 330], "top": 254, "foot": 302 },
+    { "x": [442, 468], "top": 238, "foot": 304 }
+   ],
+   "blocks": [
+    {
+     "x": [18, 494],
+     "eave": 412,
+     "top": 390,
+     "z": [-1.3, 1.4],
+     "inset": 16,
+     "side": { "x": [138, 316], "eave": 412, "base": 478 }
+    }
+   ]
+  },
+  "pub-warren-wood": {
+   "hipped": true,
+   "front": {
+    "wall": [43, 469],
+    "eave": 170,
+    "base": 478,
+    "ridge": 98,
+    "roof": [32, 478],
+    "ridgeRoof": [152, 360]
+   },
+   "back": {
+    "wall": [42, 470],
+    "eave": 171,
+    "base": 478,
+    "ridge": 99,
+    "roof": [32, 480],
+    "ridgeRoof": [160, 352]
+   },
+   "side": {
+    "wall": [116, 436],
+    "base": 478,
+    "eaves": [170, 170],
+    "ridge": 102,
+    "roof": [106, 448],
+    "ridgeRoof": [276, 296],
+    "lettered": true
+   },
+   "chimneys": [
+    { "x": [78, 114], "top": 32, "foot": 144 },
+    { "x": [398, 436], "top": 32, "foot": 144 }
+   ]
+  },
+  "pub-woodbine-inn": {
+   "front": {
+    "wall": [214, 488],
+    "eave": 299,
+    "base": 478,
+    "ridge": 250,
+    "roof": [202, 494],
+    "ridgeRoof": [240, 484],
+    "roofPatch": [376, 254, 396, 292],
+    "gables": [
+     { "left": [204, 293], "apex": [289, 220], "right": [376, 293], "tall": true },
+     { "left": [400, 274], "apex": [429, 242], "right": [458, 274] }
+    ]
+   },
+   "back": {
+    "wall": [22, 314],
+    "eave": 302,
+    "base": 478,
+    "ridge": 254,
+    "roof": [16, 318],
+    "ridgeRoof": [26, 310]
+   },
+   "side": {
+    "wall": [122, 318],
+    "base": 478,
+    "eaves": [298, 298],
+    "apex": [208, 250]
+   },
+   "chimneys": [
+    { "x": [216, 238], "top": 222, "foot": 264 },
+    { "x": [340, 370], "top": 194, "foot": 264 }
+   ],
+   "blocks": [
+    { "x": [98, 214], "eave": 360, "top": 352, "z": [-0.6, 0.9], "inset": 4 },
+    { "x": [20, 98], "eave": 400, "top": 373, "z": [-0.5, 0.8], "inset": 20 }
+   ]
+  },
+  "pub-the-three-colts": {
+   "hipped": true,
+   "front": {
+    "wall": [172, 466],
+    "eave": 274,
+    "base": 478,
+    "ridge": 208,
+    "roof": [160, 478],
+    "ridgeRoof": [276, 360]
+   },
+   "back": {
+    "wall": [50, 354],
+    "eave": 295,
+    "base": 478,
+    "ridge": 208,
+    "roof": [42, 358],
+    "ridgeRoof": [118, 250]
+   },
+   "side": {
+    "wall": [88, 358],
+    "base": 478,
+    "eaves": [276, 276],
+    "ridge": 209,
+    "roof": [77, 368],
+    "ridgeRoof": [212, 242]
+   },
+   "blocks": [
+    { "x": [34, 172], "eave": 375, "top": 342, "z": [-0.6, 1.2], "inset": 62 }
+   ],
+   "chimneys": [
+    { "x": [192, 226], "top": 176, "foot": 248, "z": -0.5 },
+    { "x": [398, 432], "top": 176, "foot": 248, "z": -0.5 }
+   ]
+  },
   "hunting-lodge": {
    "kind": "church",
    "heading": -35,
