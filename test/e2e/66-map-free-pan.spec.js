@@ -314,7 +314,8 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await page.evaluate(() => { focusNearbyOnMapPoint(unprojectPoint(screenToWorld(40, 200)), screenToWorld(40, 200)); });
     await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
-    await expectFollowing(page);
+    // Looking around another spot is not following the reader, so the button offers the way back to them.
+    await expect(page.getByRole("button", { name: "Recentre map" })).toHaveAttribute("aria-pressed", "false");
     await dragMap(page, box, -200, 50);
     await waitForPanSettled(page);
     await page.locator("#settingsToggle").click();
