@@ -5505,7 +5505,8 @@ test.describe("The seams between the towns", () => {
     await page.mouse.move(page.viewportSize().width - 100, 40);
     await page.waitForFunction(() => placesMap3d.map.state.towns.every((town) => Math.abs(town.y) < 0.001) && !placesMap3d.map.state.moving);
     await startDrawing(page);
-    // Until a frame has been drawn there is no line there at all.
+    // The map is at rest, and draws nothing until something asks it to: the app's word of no buses does. Until then there is no line there at all.
+    await page.evaluate(() => placesMap3d.map.buses([]));
     for (const [what, line] of Object.entries({ road, grass })) {
       await expect(async () => {
         const seen = await colours(page, line);
@@ -9087,8 +9088,9 @@ test.describe("The 3D Places map's bridges over the railway", () => {
   test("a bus on its way is seen: its red is on the screen where it is @desktop", async ({ page }) => {
     await open(page, "/places/buckhurst-hill/", { engine: "real" });
     await expect.poll(async () => Boolean(await bridge(page, "Palmerston Road")), { timeout: 15000 }).toBe(true);
-    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "w14", stop: "150042020002", seconds: 47, way: 0 }]));
+    // Drawing is on before the bus is: with less movement wanted the map draws the one frame that has it and then rests, and nothing draws it again.
     await startDrawing(page);
+    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "w14", stop: "150042020002", seconds: 47, way: 0 }]));
     await expect.poll(async () => {
       const [at] = await page.evaluate(() => placesMap3d.map.state.buses);
       if (!at) return 0;
