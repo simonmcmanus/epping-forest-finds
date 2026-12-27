@@ -3203,13 +3203,20 @@ test.describe("The 3D Places map with a category's pins", () => {
     expect(painted).toBeGreaterThan(0);
     expect(places(pubs) + painted).toBe(all);
     await expect(page.locator("#inspector")).toContainText(`${all} pubs`);
-    // The engine has a place where its own building of that place stands, which has not moved.
-    const hall = await page.evaluate(() => {
-      const { longitude, latitude } = state.landmarks.find((item) => placesMapLinks(item).includes(placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").link));
-      return { place: placesMap3d.map.place(longitude, latitude), stands: placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at };
-    });
-    expect(apart(hall.stands, bare)).toBeLessThan(1);
-    expect(apart(hall.place, hall.stands)).toBeLessThan(6);
+    // The hall's building has not moved. A building stands off its own place only as far as it has to, to be off the main roads
+    // (never 500 m), so the nearest of the town's are just where their places are.
+    expect(apart(await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at), bare)).toBeLessThan(1);
+    const { most, off } = await page.evaluate(() => ({
+      most: (500 / 111.2) * placesMap3d.map.state.ppu,
+      off: placesMap3d.map.spots().filter((spot) => spot.seen && spot.t === "loughton").flatMap((spot) => state.landmarks
+        .filter((item) => placesMapLinks(item).includes(spot.link)).map(({ longitude, latitude }) => {
+          const [x, y] = placesMap3d.map.place(longitude, latitude);
+          return Math.hypot(x - spot.at[0], y - spot.at[1]);
+        })),
+    }));
+    expect(off.length).toBeGreaterThan(2);
+    expect(Math.max(...off)).toBeLessThan(most);
+    expect(Math.min(...off)).toBeLessThan(6);
 
     await goTo(page, "/places/loughton/cafes/");
     await settle(page);
@@ -4464,17 +4471,20 @@ test.describe("The 3D Places map shows the way to a place", () => {
   const way = (page) => page.evaluate(`(() => {
     const { map } = placesMap3d;
     const at = (point) => { const { longitude, latitude } = unprojectPoint(point); return map.place(longitude, latitude); };
+    // A painted building that stands for the pub is its marker, a little way off the pin's place where the road is there.
+    const stands = map.spots().find((spot) => spot.seen && placesMapLinks(state.selected.item).includes(spot.link));
     const { away, moving, dist, yaw, led } = map.state;
     return {
       you: map.place(state.userLocation.longitude, state.userLocation.latitude), pub: map.place(state.selected.item.longitude, state.selected.item.latitude),
       line: placesMapRoute(selectedRoutePoints(selectedCompassTarget())).flat().map(at), routed: !selectedRouteIsFallback(selectedCompassTarget()),
-      box: (${clearPart})(), away, moving, dist, yaw, led, heading: state.compassHeading,
+      mark: stands ? [stands.at, stands.top] : null, box: (${clearPart})(), away, moving, dist, yaw, led, heading: state.compassHeading,
     };
   })()`);
-  // "You" and the pin stand about 50 pixels over their points.
-  function expectInView({ you, pub, line, box: [left, top, right, bottom] }, what, by = 1) {
+  // "You" and a pin stand about 50 pixels over their points. A painted building is seen from its foot to its top, and no pin with it.
+  function expectInView({ you, pub, mark, line, box: [left, top, right, bottom] }, what, by = 1) {
     const inside = ([x, y], tall) => x > left - by && x < right + by && y < bottom + by && y - tall > top - by;
-    expect({ you: inside(you, 50), pub: inside(pub, 48), line: line.every((point) => inside(point, 0)) }, `${what}: ${JSON.stringify({ you, pub, box: [left, top, right, bottom] })}`).toEqual({ you: true, pub: true, line: true });
+    const seen = mark ? inside(pub, 0) && mark.every((point) => inside(point, 0)) : inside(pub, 48);
+    expect({ you: inside(you, 50), pub: seen, line: line.every((point) => inside(point, 0)) }, `${what}: ${JSON.stringify({ you, pub, mark, box: [left, top, right, bottom] })}`).toEqual({ you: true, pub: true, line: true });
   }
   // The phone is turned: the app's own smoothing takes it from there.
   const face = (page, degrees) => page.evaluate((to) => {
@@ -4627,9 +4637,9 @@ test.describe("The 3D Places map shows the way to a place", () => {
 
   test("a finger that only rests on the map holds it for that long and does not take it, and with the phone lying still nothing moves", async ({ page }) => {
     await openWay(page, { heading: 90 });
-    // On its pin, where a tap does nothing else.
-    const [x, foot] = (await way(page)).pub;
-    const y = foot - 25;
+    // On its building, or its pin where it has none: a tap there does nothing else.
+    const { pub, mark: [at, top] = [pub, [pub[0], pub[1] - 50]] } = await way(page);
+    const [x, y] = [(at[0] + top[0]) / 2, (at[1] + top[1]) / 2];
     const touch = await page.context().newCDPSession(page);
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] });
     await still(page, 90, 6);
