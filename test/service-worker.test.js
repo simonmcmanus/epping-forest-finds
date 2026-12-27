@@ -134,6 +134,7 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
     handlers.fetch({
       request: { url: `${ORIGIN}${pathname}`, method, mode },
       respondWith: (value) => { responded = Promise.resolve(value); },
+      waitUntil: () => {},
     });
     if (!responded) return { handled: false };
     return { handled: true, response: await responded };
@@ -448,6 +449,62 @@ test.describe("installing", () => {
   test("on a connection slower than 4G a release does not ask about the kept 3D Places map files", async () => {
     for (const effectiveType of ["slow-2g", "2g", "3g"]) assert.equal(askedTowns(await withKeptTowns({ effectiveType })), 0, effectiveType);
     assert.equal(askedTowns(await withKeptTowns({ effectiveType: "4g" })), 12);
+  });
+
+  test("as a release takes over, only the changed 3D Places map files are copied, a few side by side", async () => {
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => {
+        const town = /places-map\/towns\/t(\d+)/.exec(url);
+        if (!town) return new Response("ok");
+        return Number(town[1]) < 8 ? new Response("new town") : new Response(null, { status: 304 });
+      },
+    });
+    const name = sw.constant("DATA_CACHE_NAME");
+    const cache = await sw.cacheStorage.open(name);
+    for (let i = 0; i < 40; i += 1) await cache.put(`./data/places-map/towns/t${i}.bin`, new Response("old town"));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    const open = sw.cacheStorage.open;
+    let writes = 0;
+    let now = 0;
+    let most = 0;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      if (opened !== name) return real;
+      return { ...real, put: async (key, response) => {
+        writes += 1;
+        most = Math.max(most, now += 1);
+        await new Promise((done) => setTimeout(done, 5));
+        await real.put(key, response);
+        now -= 1;
+      } };
+    };
+    await sw.dispatchLifecycle("activate");
+    assert.equal(writes, 8, "an unchanged file is not written again");
+    assert.ok(most > 1 && most <= 4, `${most} written at once`);
+    assert.equal(await body(await cache.match("./data/places-map/towns/t0.bin")), "new town");
+    assert.equal(await body(await cache.match("./data/places-map/towns/t39.bin")), "old town");
+  });
+
+  test("a slow connection does not hold the 3D map's buildings back when they are saved, and the next load has the edit", async () => {
+    const FILE = "/data/places-map/buildings.json";
+    let delay = 900;
+    const sw = loadServiceWorker({
+      network: async () => {
+        await new Promise((done) => setTimeout(done, delay));
+        return new Response("edited", { headers: { "content-type": "application/json" } });
+      },
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(`.${FILE}`, new Response("as it was"));
+    assert.equal(await body((await sw.request(FILE)).response), "as it was");
+    await until(async () => {
+      await new Promise((done) => setTimeout(done, 5));
+      return (await body(await cache.match(`.${FILE}`))) === "edited";
+    });
+    delay = 0;
+    assert.equal(await body((await sw.request(FILE)).response), "edited");
   });
 
   // An update from a release whose picture of the trees is kept, up to the moment the new one takes over.
