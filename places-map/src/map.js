@@ -11,7 +11,7 @@ import { adjust } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { pose, shadow, shapeBox, shapeSheet, solid } from './shaped.js';
+import { pose, shadow, shapeBox, shapeSheet, solid, swing } from './shaped.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle } from './scenery.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
@@ -129,6 +129,8 @@ const WIDEST = 1.6;
 /* directions, or a compass, that come once it is there, or a finger that only held the map: the view goes to where it should be in this long */
 const TURN_IN = 0.7;
 /* while the map turns with the reader, how often the ground is looked at again, in ms */
+/* ms a building whose painting is here waits for its bushes and its shape */
+const DRESSING = 1500;
 const LOOK = 700;
 /* how far they go down: out of sight with whatever stands on them */
 const DOWN = DEPTH + 1.4;
@@ -2357,6 +2359,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (shapeSheet(m)) art.drop(shapeSheet(m));
       large = large.filter((id) => id !== m.pic);
       m.mesh = m.bushes = m.solid = null;
+      m.since = 0;
     }
     t.marks = t.marks.filter((m) => !m.local);
     t.shod.value = t.marks.length;
@@ -2425,11 +2428,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const mix = (k) => [0, 1].map((i) => lerp(a[k][i], b[k][i], smooth(0, 1, m.over)));
     return { q: mix('q'), rest: mix('rest'), turn, foot };
   }
+  /* Is a building, its painting here, still waiting for its bushes and its shape, so that they do not come after it? Not for
+     long: a request can hang, and they come up when they arrive */
+  function undressed(m) {
+    if ((!m.bushes || art.settled('bushes')) && (!m.solid || art.settled(shapeSheet(m)))) return false;
+    if (!m.since) {
+      m.since = performance.now();
+      setTimeout(changed, DRESSING);
+    }
+    return performance.now() - m.since < DRESSING;
+  }
   /* how big a building is to be */
   function wanted(m, small) {
     /* one that only its raised town has is nowhere else, but for the place that is gone to */
     if (m.local && up !== m.town && visit?.m !== m && dive.mark !== m) return 0;
-    if (!art.ready(m.pic) || (m.bushes && !art.settled('bushes')) || (m.solid && !art.settled(shapeSheet(m)))) return 0;
+    if (!art.ready(m.pic) || undressed(m)) return 0;
     const mine = up === m.town;
     if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? TOWN_POP : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
@@ -2444,7 +2457,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* one of them in the opening, with a few leaves off the trees it comes up through. One whose picture is late waits for that */
   function hop(m) {
-    if (!art.ready(m.pic) || (m.bushes && !art.settled('bushes'))) m.born = Math.max(m.born, growth.t);
+    if (!art.ready(m.pic) || undressed(m)) m.born = Math.max(m.born, growth.t);
     const age = growth.t - m.born;
     if (age > 0 && !m.pop) kit.label.burst(m, now, OPENING.leaves, heightOf(m.town));
     m.pop = MARK.at(age);
@@ -3745,7 +3758,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the owner's sizes and places (buildings.js), where they were not here as the map was made */
     adjust(by) {
       adjust(W, by);
-      for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
+      for (const m of every) {
+        m.rails = sides(W, m.p, m.stand);
+        if (m.solid) swing(m);
+      }
       changed();
     },
     /* the real buses, as `busTargets` takes them (buses.js); none, and neither they nor their lines are drawn */

@@ -9622,3 +9622,69 @@ test.describe("The 3D Places map, back from a flat page", () => {
     }
   }
 });
+
+test.describe("The 3D Places map on a poor connection", () => {
+  const spot = (page, id) => page.evaluate((wanted) => placesMap3d.map.spots().find((s) => s.id === wanted), id);
+  const up = async (page, id) => { const s = await spot(page, id); return Boolean(s && s.seen && s.pop > 0.95); };
+  // Holds what is asked for at `url` until `send` is called.
+  async function holdBack(page, url, answer = (route) => route.continue()) {
+    let send;
+    const held = new Promise((done) => { send = done; });
+    await page.route(url, async (route) => { await held; await answer(route); });
+    return () => send();
+  }
+
+  test("a building does not wait long for its bushes or its pub shape on a request that hangs, and they come up when they arrive", async ({ page }) => {
+    const bushes = await holdBack(page, "**/places-map/bushes.webp*");
+    const shapes = await holdBack(page, "**/places-map/shaped/*.webp*");
+    await openReal(page, "/places/theydon-bois/");
+    await expect.poll(() => up(page, "pub-the-bull-cm16"), { timeout: 8000 }).toBe(true);
+    expect((await spot(page, "pub-the-bull-cm16")).bushes).toEqual([]);
+    expect((await spot(page, "pub-the-bull-cm16")).shape).toBeNull();
+    bushes();
+    shapes();
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).bushes.length).toBeGreaterThan(0);
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).shape).not.toBeNull();
+  });
+
+  test("a buildings.json that comes late turns a pub shape that already stands", async ({ page }) => {
+    const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees: 90 }] } }));
+    await openReal(page, "/places/theydon-bois/");
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16"))?.shape ?? null).not.toBeNull();
+    const before = (await spot(page, "pub-the-bull-cm16")).shape.heading;
+    send();
+    await expect.poll(async () => (before - (await spot(page, "pub-the-bull-cm16")).shape.heading + 360) % 360).toBe(90);
+  });
+
+  test("a buildings.json that comes late puts a town's moved pubs where one that came in time does", async ({ page }) => {
+    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton").map((place) => place.id).sort();
+    // The owner's lines here take every one of them to Loughton station, on the railway.
+    let buildings = [];
+    const answer = (route) => route.fulfill({ json: { buildings } });
+    const stands = () => page.evaluate((wanted) => placesMap3d.map.spots().filter((s) => wanted.includes(s.id)).sort((a, b) => a.id.localeCompare(b.id)).map((s) => s.on), ids);
+    const rested = async () => {
+      await expect.poll(async () => (await Promise.all(ids.map((id) => up(page, id)))).every(Boolean)).toBe(true);
+      let last = "";
+      await expect.poll(async () => { const was = last; last = (await stands()).flat().map((v) => v.toFixed(1)).join(); return was === last; }, { intervals: [500] }).toBe(true);
+      return stands();
+    };
+    await page.route("**/places-map/buildings.json", answer);
+    await openReal(page, "/places/loughton/");
+    const station = (await spot(page, "station-loughton")).true;
+    await expect.poll(async () => (await Promise.all(ids.map((id) => up(page, id)))).every(Boolean)).toBe(true);
+    const places = await page.evaluate((wanted) => placesMap3d.map.spots().filter((s) => wanted.includes(s.id)).map((s) => [s.id, s.true]), ids);
+    buildings = places
+      .map(([id, [x, y]]) => ({ id, eastMetres: (station[0] - x) * 111.2, northMetres: (y - station[1]) * 111.2 }));
+    await openReal(page, "/places/loughton/");
+    const inTime = await rested();
+    await page.unroute("**/places-map/buildings.json");
+    const send = await holdBack(page, "**/places-map/buildings.json", answer);
+    await openReal(page, "/places/loughton/");
+    await expect.poll(async () => (await Promise.all(ids.map((id) => up(page, id)))).every(Boolean)).toBe(true);
+    send();
+    // Within some 30 m: each as far from the railway as the other.
+    const late = await rested();
+    expect(late.length).toBe(ids.length);
+    expect(Math.max(...late.map(([x, y], i) => Math.hypot(x - inTime[i][0], y - inTime[i][1])))).toBeLessThan(0.3);
+  });
+});
