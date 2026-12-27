@@ -2354,6 +2354,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one that does not come is left out, and keeps its pin */
       art.load([m.pic]).then(() => {
         changed();
+        arrived(m);
         host.onMonuments?.();
       }, ignore);
     }
@@ -3512,6 +3513,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (flight) flight.low = true;
     return landing();
   }
+  /* The building of the open place has come up after the place was opened: it is what stands for it now, in place of its pin, so it is
+     what the camera frames, as when the place is opened again. A view that the reader has moved stays as it is */
+  function arrived(m) {
+    if (!visit || visit.m || visit.cow !== null || m.town !== visit.town || !visit.links.includes(m.link)) return;
+    const still = !visit.free && !!visit.view && to.dist === visit.view.dist && PARTS.every((k) => to[k] === visit.view[k]);
+    Object.assign(visit, { m, p: m.p });
+    readied(m);
+    if (!still) return;
+    leader.forget();
+    visit.held = true;
+    frame();
+  }
   /* What it is going to see there is on its way before it arrives: the painted fronts, the large picture of the landmark and the ground */
   function readied(m) {
     close1.ask();
@@ -3756,7 +3769,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const beast = cow === null ? null : cowOf(cow, town);
       reset();
       grip.clear();
-      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), cow, stands: !!beast, m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
       /* one whose way there is not as the last one's was: out of the town or into it */
       const way = host.guide?.();
       if (way && !!way.wide === !!up) {
