@@ -677,7 +677,8 @@ test.describe("The 3D Places map, real engine", () => {
     if (isMobile) await expect.poll(() => page.evaluate(() => placesMap3d.map.state.names.filter((name) => name.shown === 1).length)).toBe(12);
     expect(await page.evaluate(() => window.__written), "words on the map besides the names, which are painted apart").toEqual([]);
     const edges = await overTheEdge(page);
-    expect(edges).toHaveLength(6);
+    // Not the branch by Wanstead: it is under the ground, so it does not reach the edge.
+    expect(edges).toHaveLength(5);
     expect(edges.reduce((sum, { clear }) => sum + clear, 0)).toBeGreaterThan(400);
   });
 
