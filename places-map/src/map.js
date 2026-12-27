@@ -2606,7 +2606,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* over the app's map all of them face us on their real places */
       let { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
       /* on its raised town the railway moves it no further than this from its real place */
-      if (m.full && !m.front) [q, rest] = [q, rest].map((to) => railed(to, m.unmoved || m.p, RAILED[m.k] || RAILED.other, m.full));
+      if (m.full && !m.front) {
+        /* its real place, moved as the owner has moved it (buildings.js) */
+        const own = m.unmoved ? [m.unmoved[0] + m.nudge[0], m.unmoved[1] + m.nudge[1]] : m.p;
+        [q, rest] = [q, rest].map((to) => railed(to, own, RAILED[m.k] || RAILED.other, m.full));
+      }
       /* a pub with a 3D shape grows about its middle, which stays on its place */
       if (m.front) [q, rest] = [[...m.p], [...m.p]];
       const over = apart && !m.side ? 0 : e;

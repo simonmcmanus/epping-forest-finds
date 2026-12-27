@@ -89,6 +89,8 @@ export function adjust(W, by) {
     m.sizes = sizes;
     m.scale = scale;
     m.spin = turn;
+    /* the owner's move, in map units */
+    m.nudge = [east * METRE, -north * METRE];
     m.bounce = bounce;
     m.flat = flat;
     /* a pub with a 3D shape faces its road, which is worked out once it is wanted (`seat`) */

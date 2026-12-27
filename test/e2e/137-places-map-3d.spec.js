@@ -2186,7 +2186,8 @@ test.describe("The 3D Places map, moving", () => {
   test("a tapped town springs up as the camera goes in on it, and the others drop away from it, the nearest first @desktop", async ({ page }) => {
     const errors = await openMoving(page, "/places/");
     await tapTown(page);
-    const frames = await film(page, raised("loughton"), 90, 34);
+    // The larger its buildings, the longer their last bounce is still seen: up to 4 seconds here.
+    const frames = await film(page, raised("loughton"), 120, 34);
     await expectTownPage(page, "loughton");
     // It goes past where it comes to rest, and back.
     const high = frames.map((at) => at.high.loughton);
