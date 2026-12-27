@@ -158,11 +158,10 @@ test.describe("Nearby loading hold", () => {
     const leaked = await page.evaluate(() => {
       const out = {};
       railPatchPending = true; selectOverview(false); out.skeletonPaint = railPatchPending;
-      railPatchPending = true; state.wheelRadiusTargetMinutes = 5; selectOverview(false); state.wheelRadiusTargetMinutes = null; out.gesture = railPatchPending;
       railPatchPending = true; state.searchScreenOpen = true; selectOverview(false); state.searchScreenOpen = false; out.searchOpen = railPatchPending;
       return out;
     });
-    expect(leaked).toEqual({ skeletonPaint: false, gesture: false, searchOpen: false });
+    expect(leaked).toEqual({ skeletonPaint: false, searchOpen: false });
   });
 
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {

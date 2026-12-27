@@ -275,6 +275,8 @@ const emptySpot = (page) => page.evaluate(() => {
   }
   return null;
 });
+// The tap is behind us: any press it left running (a long press) or waiting for (a second tap) has had its time.
+const tapHasPassed = (page) => page.waitForFunction(() => performance.now() - state.lastGroundTap.at > LONG_PRESS_MS);
 const view = (page) => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty,
   anchor: Boolean(state.nearbyAnchor), selected: state.selected?.type || null, path: location.pathname }));
 const ready = async (page) => {
@@ -308,7 +310,7 @@ test("a tap on empty map moves nothing, and a long press there moves the browse 
   const spot = await emptySpot(page);
   const before = await view(page);
   await touch(page, tapSteps(spot.x, spot.y));
-  await page.waitForTimeout(700);
+  await tapHasPassed(page);
   expect(await view(page)).toEqual(before);
   await touch(page, [["pointerdown", 1, spot.x, spot.y]]);
   await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
@@ -323,7 +325,7 @@ test("a tap on empty map leaves a selected place selected", async ({ page }) => 
   const spot = await emptySpot(page);
   const before = await view(page);
   await touch(page, tapSteps(spot.x, spot.y));
-  await page.waitForTimeout(700);
+  await tapHasPassed(page);
   expect(await view(page)).toEqual(before);
 });
 
@@ -350,7 +352,7 @@ test("a double tap held and dragged down zooms in, and dragged up zooms out", as
     if (dy > 0) expect(got).toBeGreaterThan(ratio);
     else expect(got).toBeLessThan(ratio);
     await settled(page);
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => !state.lastGroundTap || performance.now() - state.lastGroundTap.at > DOUBLE_TAP_MS);
   }
 });
 
