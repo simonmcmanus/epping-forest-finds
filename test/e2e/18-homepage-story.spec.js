@@ -1652,8 +1652,9 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "walks").locator(".been")).toHaveCount(0);
   });
 
-  /* what a walk's box says while the map draws the way to it from its station */
-  const THERE = { 0: ["The way there", "37 min walk from Loughton station", "3.1km, and the app shows you the way."], [SAVE]: ["The way there", "7 min walk from Loughton station", "620m, and the app shows you the way."] };
+  /* what a walk's box says while the map draws the way to it from its station, or shows the train to the station that it sets out from */
+  const RAIL = (station, of) => ["The way there", `By train to ${station} station`, `${of}, and the walk begins right there.`];
+  const THERE = { 1: RAIL("Chingford", "London Overground"), 2: RAIL("Loughton", "Central line"), 0: ["The way there", "37 min walk from Loughton station", "3.1km, and the app shows you the way."], [SAVE]: ["The way there", "7 min walk from Loughton station", "620m, and the app shows you the way."] };
   /* what each mark on a walk's line is, in the order in which the map comes to them: [the stop or null, the tree or null] */
   const ORDER = [[[0], [1], [2], [null, 0], [3], [4]], [[0], [null, 0], [1], [2], [3]], [[0], [1], [null, 0], [2], [3], [null, 1], [null, 2], [4], [null, 3], [5], [0]]];
   for (const [width, height] of [[390, 664], [390, 844], [1404, 749]]) {
@@ -1677,7 +1678,7 @@ test.describe("the homepage story", () => {
         const walk = WALKS[n];
         const all = stopsOf(walk);
         expect(await markOn(panel), "none has been come to").toEqual([-1, 0]);
-        expect(await toldOn(panel), "and the way there from the station is to be read, or the first stop of a walk from a station").toEqual(walk.way ? THERE[n] : ["Stop 1 of " + all.length, all[0], "The walk sets out here.", ...(n ? [] : ["Your visit is stamped."])]);
+        expect(await toldOn(panel), "and the way there is to be read").toEqual(THERE[n]);
         const [been, trees] = [[], []];
         for (const [i, [at, tree = null]] of order.entries()) {
           if (tree === null) been.push(at);
@@ -1760,10 +1761,47 @@ test.describe("the homepage story", () => {
       await expect(panel.locator(".walk-now")).toBeHidden();
       await expect(panel.locator(".stop-name")).toHaveText(stopsOf(WALKS[n]));
       expect(await seenOf(panel.locator(".walk-list"))).toBe(1);
-      await expect(panel.locator(".walk-from")).toHaveText(n ? [] : ["37 min walk from Loughton station, 3.1km"]);
-      if (!n) await expect(panel.locator(".walk-from")).toBeInViewport({ ratio: 1 });
+      await expect(panel.locator(".walk-from")).toHaveText(["37 min walk from Loughton station, 3.1km", "By train to Chingford station, London Overground", "By train to Loughton station, Central line"][n]);
+      await expect(panel.locator(".walk-from")).toBeInViewport({ ratio: 1 });
       for (const line of await panel.locator(".tells").all()) expect((await box(line)).bottom - (await box(line)).top).toBeGreaterThan(12);
     }
+  });
+
+  /* the plate with a station's name, for the train to a walk */
+  const plateOf = (page) => page.locator(".halts .exhibit");
+  const comesIn = (page, n, at) => page.evaluate((call) => window.__forest.host.onHalt(...call), [n, at]);
+  for (const [width, height, at] of [[390, 664, [250, 190]], [390, 844, [250, 250]], [1404, 749, [1100, 330]]]) {
+    test(`at ${width}x${height} the station's name stands over it while the train to a walk comes in, and goes as "You" gets off`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withMotion(page);
+      await scrollToStop(page, "walks");
+      await expect.poll(() => drawnWalk(page)).toBe(0);
+      await staysHere(page);
+      const plate = plateOf(page);
+      for (const [n, station, of] of [[1, "Chingford", "London Overground"], [2, "Loughton", "Central line"]]) {
+        await pickWalk(page, n);
+        await comesTo(page, n, null, []);
+        await expect(plate).toHaveCSS("opacity", "0");
+        await comesIn(page, n, at);
+        await expect(plate).toHaveText(`${station} ${of}`);
+        await expect(plate).toHaveCSS("opacity", "1");
+        await expect.poll(async () => { const p = await box(plate); return Math.abs((p.left + p.right) / 2 - at[0]) < 2 && at[1] - p.bottom > 10 && at[1] - p.bottom < 50; }, "in the middle over the station").toBe(true);
+        const [p, c] = [await box(plate), await box(card(page, "walks"))];
+        expect(p.left >= 0 && p.right <= width && p.top >= 0, JSON.stringify(p)).toBe(true);
+        expect(width < 800 ? p.bottom <= c.top : p.left >= c.right, "clear of the card").toBe(true);
+        await comesIn(page, null);
+        await expect(plate).toHaveCSS("opacity", "0");
+      }
+    });
+  }
+
+  test("with reduced motion no station's name comes up on the map for a train, and a screen reader never has it twice", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await pickWalk(page, 1);
+    await comesIn(page, 1, [250, 190]);
+    await expect(plateOf(page)).toHaveCSS("opacity", "0");
+    await expect(page.locator(".halts")).toHaveAttribute("aria-hidden", "true");
   });
 
   test("a screen reader has the line about each stop with its name, whatever the map has come to", async ({ page }) => {
@@ -4671,6 +4709,24 @@ test.describe("the homepage story", () => {
       await stopTurns(page).click();
       await expect(stop(page, name).locator(".walk-stop.there.here")).toHaveCSS("opacity", "1");
       await expect(page).toHaveScreenshot(`homepage-story-way-${name}.png`, { caret: "hide" });
+    });
+  }
+
+  for (const colorScheme of ["light", "dark"]) {
+    test(`snapshot: homepage story, the train to the station that a walk sets out from, ${colorScheme} colour scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+      await withForest(page);
+      await scrollToStop(page, "walks");
+      await page.mouse.move(1, 1);
+      await expect.poll(() => drawnWalk(page)).toBe(0);
+      await stopTurns(page).click();
+      await pickWalk(page, 1);
+      await comesTo(page, 1, null, []);
+      const { width } = page.viewportSize();
+      await page.evaluate((at) => window.__forest.host.onHalt(1, at), width < 800 ? [250, 200] : [1000, 330]);
+      await expect(page.locator(".halts .exhibit")).toHaveCSS("opacity", "1");
+      await expect(stop(page, "walks").locator(".walk-way.here .walk-stop.there.here")).toHaveCSS("opacity", "1");
+      await expect(page).toHaveScreenshot(`homepage-story-walk-train-${colorScheme}.png`, { caret: "hide" });
     });
   }
 

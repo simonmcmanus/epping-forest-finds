@@ -2133,21 +2133,22 @@ const RIDE = { ride: [LOOKS.woodford, LOOKS.town], rail: "main", between: ["Wood
 
 // The page over the real land, with a fleet that notes what it is told. `at` moves the page to so far between two looks and lets the camera come after it, for as many frames as asked.
 // `calls` is what the fleet has heard, each with how far off the camera was and whether any of the railway was in view then.
-async function cast(t, screen, { late = false, calm = false, fleet: plain } = {}) {
+async function cast(t, screen, { late = false, calm = false, fleet: plain, host = {}, halted = () => false } = {}) {
   inPage(t);
   const [W, { story }] = await Promise.all([forest(), engine("story/story.js")]);
   const [w, h, insets] = screen;
   const { cam, fit, aim } = lens(screen);
   const everything = () => W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]]));
   const [to, view, calls] = [{ x: 0, z: 0, yaw: 0, pitch: 0.7, dist: 330, free: 1 }, {}, []];
+  const other = lens(screen);
   const line = W.routes.flatMap((r) => Array.from({ length: Math.ceil(r.len) }, (_, d) => W.where(r, d)));
   const railway = () => line.some(([x, z]) => { const q = new T.Vector3(x, 0, z).project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1; });
   const fleet = plain || { lead: null, scripted: (on) => calls.push({ on, dist: view.dist, railway: railway() }) };
   const tale = story({
-    W, london: noLondon(), host: { insets: () => insets, within: (_, work) => work(), veterans: VETERANS }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything, art: { texture: () => new T.Texture() },
-    size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, calm: () => calm, dive: { on: false }, covers: () => true, hop() {}, larger() {}, reframe: () => { if (tale.on) tale.aim(to); return true; },
+    W, london: noLondon(), host: { insets: () => insets, within: (_, work) => work(), veterans: VETERANS, ...host }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything, art: { texture: () => new T.Texture() },
+    size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, calm: () => calm, dive: { on: false }, covers: () => true, hop() {}, larger() {}, reframe: () => { if (tale.on) tale.aim(to); return true; }, aim: (eye, v) => { other.aim(v); eye.copy(other.cam); },
   });
-  const step = (share) => { for (const k of Object.keys(to)) view[k] = view[k] === undefined ? to[k] : view[k] + (to[k] - view[k]) * share; aim(view); tale.step(0.05, 1, view.dist); };
+  const step = (share) => { for (const k of Object.keys(to)) view[k] = view[k] === undefined ? to[k] : view[k] + (to[k] - view[k]) * share; aim(view); tale.step(0.05, 1, view.dist, halted()); };
   step(1);
   if (!late) tale.ready({ fleet });
   const at = (a, b = a, far = 0, frames = 60) => {
@@ -2156,9 +2157,96 @@ async function cast(t, screen, { late = false, calm = false, fleet: plain } = {}
     return told();
   };
   const told = () => calls.map(({ on }) => on);
-  return { tale, at, step, calls, told, ready: () => tale.ready({ fleet }) };
+  return { W, tale, at, step, calls, told, view, cam, ready: () => tale.ready({ fleet }) };
 }
 const ALL = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
+
+/* The walks that set out from a station, with the train that the page's own list has for each, and a fleet of plain trains that the story leads. `play(seconds)` lets time go by as the page
+   and the camera do, and writes down after every frame where the train is, how much of it there is, and where "You" stands */
+const TO_WALKS = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8")).filter(({ id }) => FEATURED.includes(id));
+async function comingIn(t, screen, n, how = {}) {
+  const { leader } = await engine("story/story.js");
+  const [plates, stands, frames] = [[], [], []];
+  const W = await forest();
+  const trains = W.routes.filter(({ trains }) => trains).map((r) => ({ r, d: r.len / 2, dir: 1, lane: 1, v: 5, dwell: 0 }));
+  const fleet = { lead: leader(trains), scripted() {} };
+  const list = structuredClone(TO_WALKS);
+  const { tale, at, view, cam } = await cast(t, screen, { ...how, fleet, host: { onHalt: (id, on) => plates.push(id === null ? null : [id, on]), stand: (to) => stands.push(to) } });
+  document.createElement = lettered;
+  tale.walks(list);
+  const look = (i) => ({ walk: i, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] });
+  const { line, station, from } = list[n].train;
+  const ours = trains.find(({ r }) => r.n === line);
+  const place = (name) => { const { p } = W.stations.find((s) => s.n === name); const all = Array.from({ length: Math.ceil(ours.r.len * 20) }, (_, i) => i / 20); return all.reduce((a, b) => { const far = (d) => Math.hypot(W.where(ours.r, d)[0] - p[0], W.where(ours.r, d)[1] - p[1]); return far(b) < far(a) ? b : a; }); };
+  const secs = tale.stroll(n, { reads: true });
+  const play = (seconds, i = n) => { for (let s = 0; s < seconds - 1e-6; s += 0.05) { at(look(i), look(i), 0, 1); if (!how.calm) fleet.lead.drive(0.05); frames.push({ d: ours.d, here: ours.here ?? 1, led: fleet.lead.has(ours), you: stands.at(-1), plate: plates.at(-1) }); } };
+  return { W, tale, view, cam, list, ours, secs, play, frames, plates, stands, end: place(station), before: place(from) };
+}
+for (const [n, screen] of [[1, SCREENS[1]], [1, SCREENS[4]], [2, SCREENS[1]], [2, SCREENS[4]]]) test(`a walk that sets out from a station begins with its train, which comes in, brakes and stands there, and only then "You" gets off and the walk sets out: ${FEATURED[n]} on ${screen[0]}px`, async (t) => {
+  const { W, tale, cam, list, play, frames, plates, stands, secs, end, before, view } = await comingIn(t, screen, n);
+  const way = Math.sign(end - before);
+  play(5.3);
+  /* it goes out of sight where it was, and is seen again only on its way in */
+  frames.slice(1).forEach(({ d, here }, i) => assert.ok(Math.abs(d - frames[i].d) < 0.6 || frames[i].here < 0.2 || here < 0.2, `it jumps from ${frames[i].d} to ${d}`));
+  const seen = frames.filter(({ here }) => here === 1).slice(-70);
+  seen.slice(1).forEach(({ d }, i) => assert.ok((d - seen[i].d) * way > -1e-3, "it never goes back"));
+  const pace = seen.slice(1).map(({ d }, i) => Math.abs(d - seen[i].d));
+  assert.ok(pace[5] > 0.05, "it is still well on its way");
+  assert.ok(pace.at(-1) < 0.005, "and stands in the end");
+  assert.ok(pace.slice(15).every((v, i, all) => !i || v <= all[i - 1] + 0.004), "braking all the while");
+  assert.ok(Math.abs(seen.at(-1).d - end) < 3, `it stands at ${seen.at(-1).d}, and the station is at ${end}`);
+  /* its name is over it, clear of the card and of the journey's buttons */
+  const [, [x, y]] = plates[0];
+  const [w, h, { left, right, top, bottom }] = screen;
+  assert.equal(plates[0][0], n);
+  assert.ok(x - 115 >= left && x + 115 <= w - right && y - 100 >= top && y <= h - bottom, `${[x, y]}`);
+  const [px, py] = W.stations.find(({ n: name }) => name === list[n].train.station).p;
+  const q = new T.Vector3(px, 0, py).project(cam);
+  assert.ok(Math.hypot(((q.x + 1) / 2) * w - x, ((1 - q.y) / 2) * h - y) < 25, "and it is where the camera then shows the station");
+  /* "You" is there once the train stands, in the place of the name */
+  assert.equal(plates.length, 2);
+  assert.equal(plates[1], null);
+  const off = frames.findIndex(({ you }) => you);
+  assert.ok(off > 0 && Math.abs(frames[off].d - frames.at(-1).d) < 0.05, "nobody gets off a train that still goes");
+  assert.equal(frames[off].plate, null);
+  assert.ok(Math.hypot((frames[off].you.lon - list[n].at[0]) * 69000, (frames[off].you.lat - list[n].at[1]) * 111195) < 60, "at the station");
+  const near = { ...view };
+  play(4);
+  assert.ok(!stands.at(-1), "and is gone once the walk is on its way");
+  assert.ok(Math.hypot(view.x - near.x, view.z - near.z) > 3 && view.pitch > near.pitch + 0.2, "the camera has gone back to all of the walk");
+  assert.equal(frames.at(-1).led, false, "and the train is let go of");
+  const plain = structuredClone(list);
+  delete plain[n].train;
+  tale.stroll(-1);
+  tale.walks(plain);
+  const { TRAIN } = await engine("story/walks.js");
+  assert.ok(Math.abs(secs - tale.stroll(n, { reads: true }) - TRAIN.leads) < 1e-6, "and the page is told how much longer the walk takes");
+});
+
+test("a reader who goes on to another walk while the train comes in leaves nothing of it behind, and it comes in again for one who comes back", async (t) => {
+  const { tale, play, frames, plates, stands } = await comingIn(t, SCREENS[1], 1);
+  play(2.5);
+  assert.deepEqual([frames.at(-1).led, plates.length], [true, 1]);
+  tale.stroll(0, { reads: true });
+  play(1.2, 0);
+  assert.deepEqual([frames.at(-1).led, plates.at(-1)], [false, null]);
+  assert.ok(stands.at(-1)?.lon > 0.05, "You stands where the way to the other walk begins");
+  tale.stroll(1, { reads: true });
+  play(3);
+  assert.equal(frames.at(-1).led, true);
+  assert.equal(plates.at(-1)?.[0], 1);
+});
+
+for (const [who, how] of [["wants no movement", { calm: true }], ["has stopped it", { halted: () => true }]]) test(`for a reader who ${who} the train stands at the platform at once and stays there, with the walk`, async (t) => {
+  const { play, frames, plates, end, view } = await comingIn(t, SCREENS[1], 1, how);
+  play(2);
+  const { dist } = view;
+  assert.ok(Math.abs(frames.at(-1).d - end) < 3);
+  play(8);
+  assert.ok(Math.abs(frames.at(-1).d - end) < 3 && frames.at(-1).led);
+  assert.ok(Math.abs(view.dist - dist) < dist * 0.02, "the camera has nothing to wait for");
+  assert.ok(plates.every((v) => v === null), "and no name comes and goes");
+});
 
 for (const screen of [SCREENS[0], SCREENS[4]]) test(`the story takes the trains over before the camera is near them and gives them back once it has left them, once each time, on ${screen[0]}px`, async (t) => {
   const { at, calls, told } = await cast(t, screen);

@@ -138,8 +138,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         f.dwell = S.trainStop;
       } else if (f.d >= hi) {
         Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: f.span ? AWAY : 2.6 });
-      } else if (f.d <= lo) {
-        Object.assign(f, { d: lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
+      } else if (f.d <= lo && (!stays || f.dir < 0)) {
+        /* one that the story has left right at the end of its line goes on from there */
+        Object.assign(f, { d: stays ? f.d : lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
         if (!stays) f.lane = 1;
       }
     }
@@ -183,7 +184,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         let z = grown(k) * stands(over(f.r, d));
         /* past the edge of the land it has faded away */
         const there = thereOf(W, f.r, d, CAR.L * CAR.K * big);
-        kinds[c.kind].there.setX(c.slot, there);
+        kinds[c.kind].there.setX(c.slot, there * (f.here ?? 1));
         if (!there) z = 0;
         c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
         any ||= c.visible;

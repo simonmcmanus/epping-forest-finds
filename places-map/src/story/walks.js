@@ -33,6 +33,12 @@ const COMES = [0.05, 1.95];
 const LEADS = 2.3;
 const NEARS = [2.1, 3.7];
 const QUIET = 0.72;
+/* One that sets out from a station has its train instead: that comes in from so long after `OFF` until so long, with the station's name over it once the camera is nearly there (`named`).
+   So long after it stands "You" gets off where the name was, and then the walk's own line sets out and the camera draws back to all of the walk */
+export const TRAIN = { named: 0.45, comes: [0.5, 4], off: 0.15, leads: 5.4, nears: [4.9, 6.4] };
+/* how much of its last stretch it still has to go, `k` of the way through that time: it runs in evenly for so long, and then brakes until it stands */
+const EVEN = 0.3;
+export const brakes = (k) => (k < EVEN ? 1 - (2 * k) / (1 + EVEN) : (1 - clamp(k, 0, 1)) ** 2 / (1 - EVEN * EVEN));
 /* The pin that the line has just come to is so much larger than the others for as long as it is the newest, and once it is up it pulses twice, each time by so
    much more and for so long */
 const NEWEST = 0.28;
@@ -256,8 +262,9 @@ export const DASHES = { long: 10, apart: 18, ink: [2.5, 1.5], edge: [4.5, 3] };
 
 /* `settled(id)`: where that walk will be on the screen (story.js), and `tall(m, ppu)`: how tall landmark `m` is drawn from there, in map units, with so many pixels to one of them. `reached(id, n, been)` is told which stop the line of walk `id` has come to, by its place
    among the walk's stops, and all those where it has `been`, and then by which of its trees that pay a coin, and the one that it is at just now, or null.
-   `n` is null too as it sets out and once all of it is told. `comes(id, far)`: how far the line is among all of these, 1.5 half way from the second to the third */
-export function walks({ W, scene, base, night, changed, cam, size, phone, settled = () => null, tall = () => 0, reached = () => {}, comes = () => {} }) {
+   `n` is null too as it sets out and once all of it is told. `comes(id, far)`: how far the line is among all of these, 1.5 half way from the second to the third.
+   `halts(id)`: the train to walk `id` is on its way in, and with null it has come */
+export function walks({ W, scene, base, night, changed, cam, size, phone, settled = () => null, tall = () => 0, reached = () => {}, comes = () => {}, halts = () => {} }) {
   let list = [];
   const extra = {};
   const routes = new Map();
@@ -295,6 +302,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     if (!ways.has(id) && list[id]) ways.set(id, (list[id].way && route(id) && laid(W, list[id].way)) || null);
     return ways.get(id) || null;
   }
+  /* the train that the page has for it, { line, station, from }, where it sets out from its station itself */
+  const trainTo = (id) => (route(id) && list[id].train) || null;
+  const before = (id) => (wayTo(id) ? LEADS : trainTo(id) ? TRAIN.leads : 0);
   /* a picture that keeps its size on the screen, over all else. It is made as it comes up, so they are not all made in one frame */
   function picture({ at, order, draw, what }) {
     const map = new T.CanvasTexture(draw());
@@ -325,7 +335,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     const { colour } = list[id];
     const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, whole: false, plates: [], plan: null, seen: null, head: 0 };
     it.way = trail ? null : wayTo(id);
-    it.off = OFF + (it.way ? LEADS : 0);
+    it.train = trail ? null : trainTo(id);
+    it.off = OFF + (trail ? 0 : before(id));
     it.reads = reads && !trail;
     it.most = most;
     it.pace = paced(it.route, it.reads, it.most);
@@ -353,6 +364,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   const pictures = () => [...now.marks, ...now.beers, ...now.coins, ...now.plates];
   function end() {
     if (!now) return;
+    if (now.called) halts(null);
     for (const o of [...lines, ...dashes]) {
       o.geometry.dispose();
       o.geometry = nothing;
@@ -569,7 +581,16 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     route,
     /* the way to walk `id` from its station, or null, and how much of the way from all of that to the walk itself the camera is to be: 1 for one with none */
     way: wayTo,
-    lead: (id) => (wayTo(id) ? leads.get(id) || 0 : 1),
+    lead: (id) => (before(id) ? leads.get(id) || 0 : 1),
+    train: trainTo,
+    /* The train to the walk that is there: { id, train, far: how much of its last stretch it still has to go, stands, off: "You" is out of it, until the walk's first pin comes up there }, or null once it may go again. One that is
+       there at once, without movement, stays */
+    get arrival() {
+      if (!now?.train || !(now.on > 0) || (leads.get(now.id) >= 1 && !now.stood)) return null;
+      const s = now.age - OFF;
+      const [from, to] = TRAIN.comes;
+      return { id: now.id, train: now.train, far: brakes((s - from) / (to - from)), stands: s >= to, off: s >= to + TRAIN.off && s < TRAIN.leads };
+    },
     /* how far along it the walk that is there comes by a tree, or null with none */
     get by() {
       return now?.by || null;
@@ -606,7 +627,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       if (id !== picked) leads.delete(id);
       [picked, reads, most] = [id, !!how.reads, how.trees ?? Infinity];
       const there = route(id);
-      return there && WAIT + OFF + (wayTo(id) ? LEADS : 0) + paced(there, reads, most).ends + TOLD;
+      return there && WAIT + OFF + before(id) + paced(there, reads, most).ends + TOLD;
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
        (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, { id, head }, and how far along that its line is. That one
@@ -655,6 +676,13 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
         led.going.value = 1 - smooth(0, 0.3, s - COMES[1]);
         led.on.value = u.on.value * lerp(1, QUIET, smooth(...NEARS, s));
         leads.set(now.id, smooth(...NEARS, s));
+      }
+      if (now.train) {
+        now.stood ||= t === 99;
+        const s = now.age - OFF;
+        const near = !now.stood && s > TRAIN.named && s < TRAIN.comes[1] + TRAIN.off;
+        if (near !== !!now.called) halts((now.called = near) ? now.id : null);
+        leads.set(now.id, smooth(...TRAIN.nears, s));
       }
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);

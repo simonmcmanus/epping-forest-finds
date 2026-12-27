@@ -343,6 +343,10 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* it points at the foot of what stands over it */
 .exhibit::before { position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: var(--story-cell); box-shadow: -1px -1px 0 var(--story-edge); content: ""; transform: translateX(-50%) rotate(45deg); }
 /* it comes once the camera has come to rest and the landmark has grown */
+/* that of a station stands over it, with the train and its line under it */
+.halts { transform: translateX(-50%); }
+.exhibit.is-over { max-width: none; white-space: nowrap; margin-bottom: calc(var(--space-5) + var(--space-3)); transform: translateY(var(--space-3)) scale(.9); transform-origin: 50% 100%; }
+.exhibit.is-over::before { top: auto; bottom: -6px; box-shadow: 1px 1px 0 var(--story-edge); }
 .exhibit.here { opacity: 1; transform: none; transition: opacity var(--motion-base) var(--motion-leave), transform var(--motion-entrance) var(--ease-spring) var(--motion-leave); }
 .is-brief .exhibit span, .is-plain .exhibits { display: none; }
 .story.is-leaving .exhibits { opacity: 0; transition: opacity var(--motion-leave) var(--ease-out); }
@@ -662,6 +666,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .walk-stop.tree::after { grid-area: 1 / 2 / span 3; align-self: center; width: 64px; height: 64px; content: ""; }
 /* the dashes that the map has for the way from the station */
 .walk-stop.there .nth::after { width: 54px; border-top: 4px dashed; opacity: .8; content: ""; }
+/* and two rails for one that comes by train */
+.walk-stop.there.by-rail .nth::after { box-sizing: border-box; height: 8px; border-block: 2px solid; }
 .walk-from strong { color: var(--ink); }
 .walk-stop.tree::after { background-image: url("story/coin-front.webp"); }
 /* The app's own visit stamp ("Visit stamp" in its design system) in the ink of the box: a ring that is a little out of round, pressed on by hand, with a mask that thins its ink. It is

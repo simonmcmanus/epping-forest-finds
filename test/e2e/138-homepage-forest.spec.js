@@ -313,7 +313,7 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
-  test("You stands at the station while the way from there to a walk is drawn, and at none for a walk that sets out from a station itself", async ({ page }) => {
+  test("You stands at the station while the way from there to a walk is drawn, and gets off the train at the station that a walk sets out from itself, for as long as the camera is there", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page);
     const you = async () => (await state(page, "you"))[0];
@@ -322,10 +322,12 @@ test.describe("the homepage's 3D forest", () => {
     await page.evaluate(() => /** @type {any} */ (window).api.stroll(0, { reads: true }));
     await go(page, { ...look, walk: 0 });
     await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
-    // The Royal hunting forest sets out from Chingford station itself.
+    // The Royal hunting forest sets out from Chingford station itself, which the train comes to first.
     await page.evaluate(() => /** @type {any} */ (window).api.stroll(1, { reads: true }));
     await go(page, { ...look, walk: 1 });
     await expect.poll(you, { timeout: 30_000 }).toBe(null);
+    await expect.poll(async () => !!(await you()), { timeout: 45_000, intervals: [100] }).toBe(true);
+    await expect.poll(you, { timeout: 45_000 }).toBe(null);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
