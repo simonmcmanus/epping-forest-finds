@@ -9688,3 +9688,38 @@ test.describe("The 3D Places map on a poor connection", () => {
     expect(Math.max(...late.map(([x, y], i) => Math.hypot(x - inTime[i][0], y - inTime[i][1])))).toBeLessThan(0.3);
   });
 });
+
+// The real service worker, as in 37-offline-restart: what a first visit saw in 3D is there again with no signal.
+test.describe("The 3D Places map after a first visit", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("the 3D town seen on a first visit is there again with no signal", async ({ page, context }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("forest-finds-onboarding-v1", "done");
+      localStorage.setItem("ff-cookie-consent", "granted");
+      window.__placesMap3dForce = true;
+      // The worker comes only once the town has been seen, as on a slow first visit: nothing of it has gone through it.
+      const container = navigator.serviceWorker;
+      const register = container.register.bind(container);
+      container.register = (...args) => (container.controller ? register(...args)
+        : new Promise((done) => { window.__register = () => done(register(...args)); }));
+    });
+    const raised = () => page.waitForFunction(() => typeof placesMap3d !== "undefined" && placesMap3d.mode === "town:loughton" && placesMap3d.map
+      && placesMap3d.map.built("loughton").length > 1000
+      && placesMap3d.map.spots().some((spot) => spot.id === "lopping-hall" && spot.seen && spot.pop > 0.95), null, { timeout: 40_000 });
+    await page.goto("/places/loughton/");
+    await raised();
+    expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), "not yet in control").toBe(false);
+    await page.evaluate(() => window.__register());
+    await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
+    await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 60_000 });
+    // What was fetched before the worker was in control is handed to it: the engine, the town and a building among them.
+    await expect.poll(() => page.evaluate(async () => (await Promise.all(["js/places-map-3d.js", "data/places-map/towns/loughton.bin", "data/places-map/lopping-hall.webp"]
+      .map((file) => caches.match(new URL(`/${file}`, location.href).href, { ignoreSearch: true })))).filter(Boolean).length), { timeout: 20_000 }).toBe(3);
+
+    await context.setOffline(true);
+    await page.reload();
+    await raised();
+    await expect(page.locator("#placesMapStage")).toBeVisible();
+  });
+});
