@@ -125,7 +125,7 @@ function areaRings(features) {
 
 /**
  * The lakes that the 3D map has true to size (places-map/data/water.json: the smallest there, `r` in its units, are drawn larger than they are,
- * scripts/build-places-land.js), as GeoJSON features. The largest are relations in OpenStreetMap, and data/local-environment.geojson has few of those.
+ * scripts/build-places-land.js), as GeoJSON features. The reservoirs west of what data/local-environment.geojson covers are only here.
  */
 function largeLakes(root = APP_ROOT) {
   const file = path.join(root, "places-map/data/water.json");

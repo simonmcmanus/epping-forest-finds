@@ -107,7 +107,7 @@ Query file: `data/local-environment.overpassql`
 
 Includes:
 
-- hydrology lines and water/wetland areas
+- hydrology lines and water/wetland areas; lakes that OpenStreetMap maps as multipolygon relations (query in `data/local-environment-relations.overpassql`) are areas with their islands as holes, so the flat map, the ponds list and search, and routing have them
 - nature designations and protected areas
 
 ### Live data

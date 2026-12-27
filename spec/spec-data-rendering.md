@@ -443,8 +443,9 @@ When an item is selected, it gets a pulsing highlight overlay:
     fails for any walk with more than 2 m in a pond.
     Water never costs a place its route: where every way to the paths is over some, the search runs once more with the buildings
     alone, and the connector goes round what it can (`overWater`, `selectedRoutePoints`).
-    Most of the largest lakes are relations in OpenStreetMap and are not in `data/local-environment.geojson` yet, so the
-    live line does not know of them. The script and the test take them from the 3D map (`largeLakes`, `places-map/data/water.json`).
+    Lakes that OpenStreetMap maps as relations are in `data/local-environment.geojson` with their islands as holes. The
+    reservoirs west of the area that file covers are not, so the live line does not know of them. The script and the test
+    also take the large lakes of the 3D map (`largeLakes`, `places-map/data/water.json`).
   - **When no walkable route exists, nothing is drawn and the walk chip says so.** Once the graph is
     built and the search has genuinely failed (either endpoint with no building-free connector to a
     mapped road/path within `maxSnapMetres`, 250m default, or the only route found a pathological

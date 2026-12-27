@@ -82,7 +82,8 @@ The `included` map is the reverse: OSM ids reviewed and kept although they are t
 - `local-environment.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-environment.overpassql`
-  - Contents: hydrology features (streams, rivers, ditches, water areas/wetlands) and nature designation polygons (protected areas, nature reserves, SSSI-related tags), railways, gardens, open land and named localities. Buildings are not in this file; they are in `local-environment-buildings.geojson`. Null-valued properties are omitted and coordinates are rounded to 6 decimal places.
+  - Contents: hydrology features (streams, rivers, ditches, water areas/wetlands) and nature designation polygons (protected areas, nature reserves, SSSI-related tags), railways, gardens, open land and named localities. Buildings are not in this file; they are in `local-environment-buildings.geojson`. Null-valued properties are omitted and coordinates are rounded to 6 decimal places. Water areas that OpenStreetMap maps as multipolygon relations (most large lakes) are polygons with their islands as holes; they come from `local-environment-relations.overpassql`.
+  - Adding relations without fetching the ways again: `python3 scripts/regenerate_local_environment.py --add-relations <Overpass JSON file>` appends the relations in the file to the data as it is. It leaves out any that are there already, any whose outline is there as a way and any wholly outside the queried area.
   - Licence: OpenStreetMap data is available under the Open Data Commons Open Database License (ODbL). Attribute OpenStreetMap contributors when using this layer.
 
 Source endpoint:
