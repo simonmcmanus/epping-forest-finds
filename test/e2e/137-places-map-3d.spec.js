@@ -3521,14 +3521,15 @@ test.describe("The 3D Places map with a place open", () => {
   test("a painted building is its own marker: all of it is seen, it hops when it is reached, and there is no pin @desktop", async ({ page, isMobile }) => {
     await openMoving(page, "/places/loughton/");
     const town = await look(page);
-    const hall = (await spotsOf(page))["lopping-hall"];
+    // One that is stood at its own place: one that is stood farther off leaves the place its pin.
+    const hall = (await spotsOf(page))["pub-gardeners-arms"];
     await press(page, isMobile, middle(hall.at, hall.top));
     const down = await film(page, atPlace("loughton"));
     expectAlways3d(down, ["town", "place"]);
     expect(page.url()).toContain(hall.link);
-    const rests = down.at(-1).marks["lopping-hall"];
-    expect(Math.max(...down.map((at) => at.marks["lopping-hall"])), "a hop").toBeGreaterThan(rests * 1.04);
-    const { at, top } = (await spotsOf(page))["lopping-hall"];
+    const rests = down.at(-1).marks["pub-gardeners-arms"];
+    expect(Math.max(...down.map((at) => at.marks["pub-gardeners-arms"])), "a hop").toBeGreaterThan(rests * 1.04);
+    const { at, top } = (await spotsOf(page))["pub-gardeners-arms"];
     const there = await open3d(page);
     expect(there.marks).toBe(0);
     expect(top[1]).toBeGreaterThan(there.box[1]);
@@ -4485,8 +4486,10 @@ test.describe("The 3D Places map shows the way to a place", () => {
   const way = (page) => page.evaluate(`(() => {
     const { map } = placesMap3d;
     const at = (point) => { const { longitude, latitude } = unprojectPoint(point); return map.place(longitude, latitude); };
-    // A painted building that stands for the pub is its marker, a little way off the pin's place where the road is there.
-    const stands = map.spots().find((spot) => spot.seen && placesMapLinks(state.selected.item).includes(spot.link));
+    // A painted building that stands for the pub is its marker, a little way off the pin's place where the road is there. One
+    // that is stood far off (off) does not: the pub has its pin.
+    const far = map.monuments("loughton").filter((mark) => mark.off).map((mark) => mark.id);
+    const stands = map.spots().find((spot) => spot.seen && !far.includes(spot.id) && placesMapLinks(state.selected.item).includes(spot.link));
     const { away, moving, dist, yaw, led } = map.state;
     return {
       you: map.place(state.userLocation.longitude, state.userLocation.latitude), pub: map.place(state.selected.item.longitude, state.selected.item.latitude),
@@ -9127,19 +9130,26 @@ test.describe("The 3D Places map's shadow under the land", () => {
 test.describe("The 3D Places map's work for each frame", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  // How many painted buildings the graphics card is asked to draw in half a second of a still view. Only a building's picture has
-  // windows to light (`panes`), and each has its own shape in memory.
+  // How many buildings the graphics card is asked to draw in half a second of a still view, each with its own shape in memory. A
+  // building stands as its painting, the only kind with windows to light (`panes`), or as a solid shape, the only kind with a shade
+  // for each face (`tone`), drawn by another call.
   const buildingsDrawn = (page) => page.evaluate(async () => {
     const proto = WebGL2RenderingContext.prototype;
-    const real = proto.drawElementsInstanced;
     const seen = new Set();
-    proto.drawElementsInstanced = function counted(...what) {
-      const program = this.getParameter(this.CURRENT_PROGRAM);
-      if (program && this.getUniformLocation(program, "panes[0]")) seen.add(this.getParameter(this.VERTEX_ARRAY_BINDING));
-      real.apply(this, what);
+    const kinds = {
+      drawElementsInstanced: (gl, program) => gl.getUniformLocation(program, "panes[0]") !== null,
+      drawArrays: (gl, program) => gl.getAttribLocation(program, "tone") >= 0,
     };
+    const real = Object.fromEntries(Object.keys(kinds).map((name) => [name, proto[name]]));
+    for (const [name, isBuilding] of Object.entries(kinds)) {
+      proto[name] = function counted(...what) {
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        if (program && isBuilding(this, program)) seen.add(this.getParameter(this.VERTEX_ARRAY_BINDING));
+        real[name].apply(this, what);
+      };
+    }
     await new Promise((done) => { setTimeout(done, 500); });
-    proto.drawElementsInstanced = real;
+    Object.assign(proto, real);
     return seen.size;
   });
   // Those there are, and those of them with their foot and top on the screen.
