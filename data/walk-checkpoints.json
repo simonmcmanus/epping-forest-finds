@@ -298,7 +298,7 @@
    "order": 2,
    "lat": 51.65142,
    "lon": 0.043851,
-   "alongM": 2918,
+   "alongM": 2923,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
@@ -315,7 +315,7 @@
    "order": 3,
    "lat": 51.642553,
    "lon": 0.032201,
-   "alongM": 4297,
+   "alongM": 4302,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
@@ -332,7 +332,7 @@
    "order": 4,
    "lat": 51.632,
    "lon": 0.017206,
-   "alongM": 6048,
+   "alongM": 6055,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",

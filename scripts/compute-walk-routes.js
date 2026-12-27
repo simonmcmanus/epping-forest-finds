@@ -11,6 +11,7 @@
 // never drawn through a building (data/local-environment-buildings.geojson) or water (data/local-environment.geojson), as in the
 // live navigation line, and a path that is mapped a few metres into a pond is moved along its shore (js/routing.js, "Water").
 // The published route lines in data/walks-trails.json are kept as they are but for that last rule.
+// Where a route has changed, run node scripts/name-walk-checkpoints.js and npm run sync:counts after it.
 // Where the network offers no walk between two stops, that leg is NOT drawn: the route has a gap there
 // (walk.routeGaps lists the route indices that start a new piece) and km counts the drawn pieces only. A walk
 // with no walkable leg at all has no route and no km. Output is deterministic: fixed key order, 5-decimal
