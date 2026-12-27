@@ -16,7 +16,8 @@ import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rus
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
-import { decksOn } from './bridges.js';
+import { cuttings, decksOn } from './bridges.js';
+import { banksOn } from './cutting.js';
 import { seams } from './seams.js';
 import { GONE } from './pace.js';
 import { trains } from './trains.js';
@@ -197,7 +198,10 @@ const STALE = new Error('Seen from somewhere else now');
 export function start({ host, R, canvas, over, art, size, turn, wake, adjusted = new Map() }) {
   const W = buildWorld();
   /* nor does a house or a tree of a town stand on a road's bridge over the line, or just before it (bridges.js) */
-  for (const t of W.towns) (t.under ||= []).push(...decksOn(t.poly));
+  cuttings(W);
+  W.carve = { value: 0.45 };
+  W.flat = 1;
+  for (const t of W.towns) (t.under ||= []).push(...decksOn(t.poly), ...banksOn(t));
   /* the owner's own sizes and places for the buildings (buildings.js) */
   adjust(W, adjusted);
   const g = over.getContext('2d');
@@ -498,7 +502,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     paints.push(grain);
     await turn();
     brush = await brushes(W, turn);
-    const blocks = lands({ groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
+    const blocks = lands({ carve: W.carve, groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
     const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
     await turn();
     /* Asked twice for every carriage in every frame. The map is cut into squares for it: one that no outline goes through is on the
@@ -2101,6 +2105,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const slim = tale.rails(slimOf(ppu));
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
+    W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
     rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu);
     buses.place(out, stands, big, slim, ppu, stationed(), sees, rails.bus);
@@ -3953,7 +3958,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
         bridges:
           kit && up
-            ? kit.rails.bridges(up).map(([name, how, x, y, high]) => ({ name, how, deck: pr(x, heightOf(up) + BED + high, y), track: pr(x, heightOf(up) + BED, y) }))
+            ? kit.rails.bridges(up).map(([name, how, x, y, high, deep]) => ({ name, how, deck: pr(x, heightOf(up) + BED + high, y), track: pr(x, heightOf(up) + BED - deep, y) }))
             : [],
         /* the key of the bus whose way ahead is shown, or null */
         picked: kit?.buses.picked ?? null,

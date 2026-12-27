@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEPTH, PAD, GW, GH, EDGE } from './constants.js';
+import { mouth } from './cutting.js';
 /* From close to the edge is drawn in to a thin lip (`lands` in scenery.js): how far each point of the rounded rim, and of the turf that ends
    at it, then moves out, to the wall under it. The sides come in `ROWS` rows of two triangles for each stretch of the outline, from the foot up, and
    the middle one of those is the wall, which is furthest out */
@@ -110,7 +111,7 @@ function tufted(g, side, walls) {
 }
 /* The turf on top, cut into triangles by the outline itself. ExtrudeGeometry cuts it by the inner edge of the rounded rim, and drawn out to
    the outline those triangles leave holes, through which the cut earth is seen */
-function topped(g) {
+function topped(g, holes) {
   const [lids, side] = [0, 1].map((k) => g.groups.find((x) => x.materialIndex === k));
   const p = g.attributes.position.array;
   const at = (i) => p.subarray(i * 3, i * 3 + 3);
@@ -118,7 +119,15 @@ function topped(g) {
   const out = starts.map((i) => at(i + 6 * ((ROWS - 1) / 2)));
   const inner = starts.map((i) => at(i + 6 * (ROWS - 1) + 2));
   const foot = p.subarray(0, (lids.count / 2) * 3);
-  const top = T.ShapeUtils.triangulateShape(out.map(([x, y]) => new T.Vector2(x, y)), []).flatMap(([a, b, c]) => {
+  /* a cutting's mouth is a hole in the turf. Its points are given north up here, as the outline is */
+  const cut = holes.map((h) => h.map((q) => new T.Vector2(q.x, -q.z)));
+  const all2 = [...out.map(([x, y]) => new T.Vector2(x, y)), ...cut.flat()];
+  const tris = T.ShapeUtils.triangulateShape(all2.slice(0, out.length), cut);
+  for (const h of cut) for (const q of h) {
+    out.push([q.x, q.y]);
+    inner.push([q.x, q.y, inner[0][2]]);
+  }
+  const top = tris.flatMap(([a, b, c]) => {
     const up = (out[b][0] - out[a][0]) * (out[c][1] - out[a][1]) - (out[b][1] - out[a][1]) * (out[c][0] - out[a][0]) > 0;
     return (up ? [a, b, c] : [a, c, b]).flatMap((k) => [...inner[k]]);
   });
@@ -146,7 +155,8 @@ export async function land(t, turn) {
     bevelSegments: 3,
     curveSegments: 1,
   });
-  g = topped(g);
+  const holes = (t.cuts || []).map(mouth);
+  g = topped(g, holes);
   await turn();
   g.translate(0, 0, B - DEPTH);
   g.rotateX(-Math.PI / 2);
@@ -167,5 +177,11 @@ export async function land(t, turn) {
   const walls = along(p, uv, side, t.i);
   g.setAttribute('rim', reach(p, side));
   g.setAttribute('beside', shared(t, p, g.attributes.rim));
+  /* how far each point of a mouth is out from the middle of the line: it closes by that (scenery.js) */
+  const key = (x, z) => `${Math.round(x * 500)},${Math.round(z * 500)}`;
+  const open = new Map(holes.flat().map((q) => [key(q.x, q.z), q.out]));
+  const hole = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > -0.001) hole.set(open.get(key(p.getX(i), p.getZ(i))) || [0, 0], i * 2);
+  g.setAttribute('hole', new T.BufferAttribute(hole, 2));
   return tufted(g, side, walls);
 }
