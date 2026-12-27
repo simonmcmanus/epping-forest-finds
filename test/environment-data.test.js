@@ -60,3 +60,22 @@ test("the big lakes that OpenStreetMap maps as relations are water on the map, w
     assert.ok(!water(island), `the island in ${name} is dry`);
   }
 });
+
+test("every pond and lake has its pin on its own water, and one whose middle is water keeps it there", () => {
+  const { extractWaterFeatures } = require("../scripts/report/map-inventory.js").loadAppRules();
+  const byId = new Map(environment.features.map((f) => [f.id, f]));
+  const wet = ([x, y], rings) => rings.reduce((inside, ring) => ring.slice(1).reduce((now, b, i) => {
+    const a = ring[i];
+    return (a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0] ? !now : now;
+  }, inside), false);
+  const dry = [];
+  for (const pond of extractWaterFeatures(environment.features)) {
+    const { geometry } = byId.get(pond.id);
+    if (geometry.type !== "Polygon") continue;
+    const [outline] = geometry.coordinates;
+    const middle = [0, 1].map((axis) => outline.reduce((sum, c) => sum + c[axis], 0) / outline.length);
+    if (!wet([pond.longitude, pond.latitude], geometry.coordinates)) dry.push(pond.name);
+    else if (wet(middle, geometry.coordinates)) assert.deepEqual([pond.longitude, pond.latitude], middle, `${pond.name} has not moved`);
+  }
+  assert.deepEqual(dry, []);
+});

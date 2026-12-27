@@ -3342,6 +3342,8 @@ function selectedRoutePoints(target) {
       const last = routed.length - 1;
       routed = last < 2 ? round(routed) : [...round(routed.slice(0, 2)), ...routed.slice(2, last - 1), ...round(routed.slice(last - 1)).slice(last === 2 ? 1 : 0)];
     }
+    // The way to a pond or a lake ends on its bank: its pin is out on the water.
+    if (target.featureType === "hydrology_area") routed = routeStopAtShore(routed, routeWaterNear(routeWater(false), [to, to]), clear);
     // A path that is mapped a few metres into a pond is followed along the shore.
     routed = routeRoundWater(routed, routeWaterNear(routeWater(true), routed),
       { clear, deepest: ROUTE_SHORE_DEEPEST_METRES * metre, longest: ROUTE_SHORE_LONGEST, bridges: routeBridges() });

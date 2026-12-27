@@ -14231,6 +14231,21 @@ test("the line to a chosen place keeps to the shore where its path is mapped a f
   });
 });
 
+test("walking directions to a pond end on its bank, not out in the water", () => {
+  withPathInPond(({ pond }) => {
+    // The pond's pin is in the middle of it, 20m from each bank, and the path runs south of the water.
+    const target = { name: "Test pond", featureType: "hydrology_area", ...makePoint(app, 51.65, 0.0020) };
+    app.state.paths = [routingFeature("footway", [[51.65 - 40 / 111320, 0.0000], [51.65 - 40 / 111320, 0.0040]])];
+    app.state.routingGraph = app.buildRoutingGraph([], app.state.paths, app.unprojectPoint, app.distanceMetres);
+    app.state.environmentFeatures = [pond];
+    app.state.selectedRouteCache = null;
+    const end = app.unprojectPoint(app.selectedRoutePoints(target).at(-1));
+    const south = pond.geometry.coordinates[0][0][1];
+    const short = (south - end.latitude) * 111320;
+    assert.ok(short > 1 && short < 5, `the line stops ${short}m short of the water`);
+  });
+});
+
 test("a path that the map has as a bridge or a causeway keeps its line over the water, and one that is no more than drawn there does not", () => {
   withPathInPond(({ pond, metresInPond }) => {
     const [path] = app.state.paths;

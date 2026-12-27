@@ -820,6 +820,31 @@ function routeAlongShore(ponds, from, to, clear, most) {
   return way;
 }
 
+// `points` (a route to a place in the water, {x, y}) ended on the bank: `clear` short of where it last leaves dry land for that
+// water. `ponds` as for routeRoundWater. The same array where it ends on dry land or is nowhere dry.
+function routeStopAtShore(points, ponds, clear) {
+  const end = points[points.length - 1];
+  const rings = ponds.find((pond) => routeShoreDistance(pond, end) < 0);
+  if (!rings) return points;
+  for (let i = points.length - 1; i > 0; i -= 1) {
+    const [a, b] = [points[i - 1], points[i]];
+    if (routeShoreDistance(rings, a) < 0) continue;
+    let first = 1;
+    for (const ring of rings) {
+      for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) {
+        const [dx, dy, ex, ey] = [b.x - a.x, b.y - a.y, ring[k] - ring[j], ring[k + 1] - ring[j + 1]];
+        const across = dx * ey - dy * ex;
+        const t = ((ring[j] - a.x) * ey - (ring[j + 1] - a.y) * ex) / across;
+        const u = ((ring[j] - a.x) * dy - (ring[j + 1] - a.y) * dx) / across;
+        if (t >= 0 && t < first && u >= 0 && u <= 1) first = t;
+      }
+    }
+    const stop = Math.max(0, first - clear / (Math.hypot(b.x - a.x, b.y - a.y) || 1));
+    return [...points.slice(0, i), { x: a.x + (b.x - a.x) * stop, y: a.y + (b.y - a.y) * stop }];
+  }
+  return points;
+}
+
 // `points` (a route, {x, y}) with every stretch that is in one of `ponds` (each its rings, flat: the outline, then its islands) taken
 // round it, `clear` of the shore. All lengths are in the units of the points. `touch`: a stretch this near the shore counts as in it.
 // `ease`: how much earlier the way round leaves the line and how much later it comes back to it, so that it bends gently.

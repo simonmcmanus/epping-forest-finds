@@ -386,6 +386,36 @@ function toRoadFeature(feature) {
 
 // --- Water feature extraction ---
 
+// A point of a water area for its pin (`rings`: the outline, then the islands): the average of the outline where that is in the water
+// and off every island, else the middle of the widest-margined stretch of water on a few lines across it.
+function waterPin(rings) {
+  const average = [0, 1].map((axis) => rings[0].reduce((s, c) => s + c[axis], 0) / rings[0].length);
+  const edges = rings.flatMap((ring) => ring.slice(1).map((b, i) => [ring[i], b]));
+  const crossingsAt = (y) => edges.filter(([a, b]) => (a[1] > y) !== (b[1] > y))
+    .map(([a, b]) => a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1])).sort((a, b) => a - b);
+  if (crossingsAt(average[1]).filter((x) => x > average[0]).length % 2) return average;
+  const narrow = Math.cos((average[1] * Math.PI) / 180); // a degree of longitude, in degrees of latitude
+  const margin = ([x, y]) => edges.reduce((least, [a, b]) => {
+    const [dx, dy, px, py] = [(b[0] - a[0]) * narrow, b[1] - a[1], (x - a[0]) * narrow, y - a[1]];
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    return Math.min(least, Math.hypot(px - t * dx, py - t * dy));
+  }, Infinity);
+  const lats = rings[0].map((c) => c[1]);
+  const [low, high] = [Math.min(...lats), Math.max(...lats)];
+  let best = average;
+  let widest = 0;
+  for (let i = 1; i < 24; i += 1) {
+    const y = low + ((high - low) * i) / 24;
+    const xs = crossingsAt(y);
+    for (let k = 1; k < xs.length; k += 2) {
+      const point = [(xs[k - 1] + xs[k]) / 2, y];
+      const room = margin(point);
+      if (room > widest) [best, widest] = [point, room];
+    }
+  }
+  return best;
+}
+
 function extractWaterFeatures(features) {
   const seen = new Map();
   for (const feature of features) {
@@ -397,9 +427,7 @@ function extractWaterFeatures(features) {
     if (!geom) continue;
     let lat, lng;
     if (geom.type === "Polygon" && geom.coordinates[0] && geom.coordinates[0].length) {
-      const ring = geom.coordinates[0];
-      lng = ring.reduce((s, c) => s + c[0], 0) / ring.length;
-      lat = ring.reduce((s, c) => s + c[1], 0) / ring.length;
+      [lng, lat] = waterPin(geom.coordinates);
     } else if (geom.type === "LineString" && geom.coordinates.length) {
       const mid = geom.coordinates[Math.floor(geom.coordinates.length / 2)];
       lng = mid[0]; lat = mid[1];
