@@ -3203,14 +3203,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   };
   /* seen from this near a tap is on what it is on, not on the whole town */
   const close = () => view.dist < room * CLOSE;
-  /* a bus or a carriage is hit anywhere on what is drawn of it, with a finger's room round it */
-  const reach = () => (always() ? [22, 10] : [14, 4]);
+  /* With the whole forest in view the towns come first: a bus or a train is a few pixels long there, so the tap has to
+     be nearly on it, and only a real one takes it */
+  const afar = () => !up && !close();
+  /* a bus or a carriage is hit anywhere on what is drawn of it, with a finger's room round it: [at least this far from
+     its middle line, this far past what is drawn] */
+  const reach = () => (afar() ? [0, always() ? 8 : 6] : always() ? [22, 10] : [14, 4]);
   /* the live bus under a point */
   const busUnder = (x, y) => kit.buses.at(x, y, ...reach(), pr);
   /* The train under a point: the line it is on, and its id, which is null while it is a made-up one */
   const trainUnder = (x, y) => {
-    const car = busAt(kit.fleet.running.map((c) => shownAs({ ...c, key: c, y: c.y0 }, pr)), x, y, ...reach());
-    return car && { line: lineOf(car.r), id: real.length ? trainAt(W, targetsFor(W, real), [car.x, car.z], car.r) : null };
+    const targets = real.length ? targetsFor(W, real) : null;
+    const idOf = (c) => (targets ? trainAt(W, targets, [c.x, c.z], c.r) : null);
+    const cars = afar() ? kit.fleet.running.filter(idOf) : kit.fleet.running;
+    const car = busAt(cars.map((c) => shownAs({ ...c, key: c, y: c.y0 }, pr)), x, y, ...reach());
+    return car && { line: lineOf(car.r), id: idOf(car) };
   };
   /* a bus or a train: what a tap opens wherever it has got to */
   const riding = (x, y) => busUnder(x, y) || trainUnder(x, y);

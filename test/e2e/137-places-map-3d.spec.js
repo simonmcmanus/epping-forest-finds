@@ -10067,3 +10067,37 @@ test.describe("The 3D Places map with 3D navigation off", () => {
     });
   });
 });
+
+test.describe("The 3D Places map's trains with the whole forest in view", () => {
+  test("a tap on a real train opens its panel, and the hand says so @desktop", async ({ page, isMobile }) => {
+    await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+    await page.route("https://api.tfl.gov.uk/**", (route) => route.abort());
+    await page.route(/api\.tfl\.gov\.uk\/Line\/[a-z,-]*central[a-z,-]*\/Arrivals/, (route) => route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: tflArrivals("T1", "central", [["940GZZLULGN", "Loughton Underground Station", 0], ["940GZZLUDBN", "Debden Underground Station", 180]],
+        { towards: "Epping", platformName: "Eastbound - Platform 2" }),
+    }));
+    await open(page, "/places/", { engine: "real", motion: true });
+    await settled(page, "/places/");
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+    // The real one comes to stand at Loughton station.
+    const at = await page.waitForFunction(() => {
+      const [station] = placesMap3d.map.lies([[0.0553, 51.6414]]).at;
+      const [near] = placesMap3d.map.state.drawnTrains.filter((c) => c.line === "central")
+        .map(({ a, b }) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+        .map((spot) => ({ spot, far: Math.hypot(spot[0] - station[0], spot[1] - station[1]) }))
+        .sort((a, b) => a.far - b.far);
+      const still = near && near.far < 12 && window.__train && Math.hypot(near.spot[0] - window.__train[0], near.spot[1] - window.__train[1]) < 1;
+      window.__train = near?.spot;
+      return still ? near.spot : null;
+    }, null, { timeout: 30000, polling: 500 }).then((found) => found.jsonValue());
+    if (isMobile) await page.touchscreen.tap(...at);
+    else {
+      await page.mouse.move(...at);
+      await expect(page.locator(".places-map-3d-scene")).toHaveCSS("cursor", "pointer");
+      await page.mouse.click(...at);
+    }
+    await expect(page.locator(".transit-screen .transit-title")).toHaveText("Central line");
+    await expect(page.locator(".transit-screen .type")).toHaveText("To Epping");
+  });
+});
