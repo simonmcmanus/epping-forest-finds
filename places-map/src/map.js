@@ -3803,6 +3803,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         art.drop(`shaped/${m.id}`);
       }
       for (const m of every) {
+        /* a shaped pub that already stands is placed again here; the rest as their town is made */
+        seat(W, m);
         m.rails = sides(W, m.p, m.stand);
         if (m.solid) swing(m);
       }
