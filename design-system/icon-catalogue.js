@@ -97,7 +97,7 @@
     { group: "towns", test: "^data/icons/(town-|epping-forest-sign\\.png$)" },
     { group: "brand", test: "^data/icons/(favicon|apple-touch-icon|icon-\\d+|icon-maskable|admin-)|^assets/home/" },
     { group: "navigation", test: "^data/icons/(nearby|settings|feedback|home|filter|ui-search|ui-community|ui-settings-heritage)\\.png$" },
-    { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|national-rail\\.png$|bus\\.png$)" },
+    { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|overground\\.png$|national-rail\\.png$|bus\\.png$)" },
     { group: "ui-glyphs", test: "^data/icons/external-link\\.png$" },
     // Explicit, not a catch-all: a new PNG that matches no rule fails test/icon-inventory.test.js until it is given a group here.
     { group: "categories", test: "^data/icons/(art|beer|blue-plaques|cafe|campsite|celebreties|church|cow|crown|education|event|film|food|ghost|historic|history|legends|literature|medicine|nature|plaques|politics|ponds|restaurant|science|shop|social-history|stories|theatre|waymarked|wwII)\\.png$" },

@@ -1084,7 +1084,7 @@ test("no railway goes down under closed ground, and no cutting is without its fl
   bridges.cuttings(W);
   const hidden = [];
   for (const r of W.routes)
-    for (let d = 0; r.cut && d <= r.len; d += 0.2) {
+    for (let d = r.under; r.cut && d <= r.len; d += 0.2) {
       const p = W.where(r, d),
         town = W.townOf(p);
       if (town && r.cut(d) > 0.15 && !town.cuts.some((pts) => pts.some(([x, y]) => Math.hypot(x - p[0], y - p[1]) < 1.2))) hidden.push(town.slug);
@@ -1109,7 +1109,15 @@ test("no railway goes down under closed ground, and no cutting is without its fl
 });
 
 /* The owner: a pond must not go over a road. Ponds are at their real size, so what a town has lies beside them */
-const inWater = ([x, y], deep = 0.03) => WATER.find((v) => inside([x, y], v.o) && !v.h.some((h) => inside([x, y], h)) && toLine([x, y], v.o) > deep);
+/* a point can only be in a pond whose box it is in, so each square of a unit knows the ponds whose boxes reach it: some two million
+   points are asked about */
+const SQUARES = new Map();
+for (const v of WATER) {
+  const [xs, ys] = [v.o.map((q) => q[0]), v.o.map((q) => q[1])];
+  for (let i = Math.floor(Math.min(...xs)); i <= Math.floor(Math.max(...xs)); i++)
+    for (let j = Math.floor(Math.min(...ys)); j <= Math.floor(Math.max(...ys)); j++) (SQUARES.get(`${i},${j}`) || SQUARES.set(`${i},${j}`, []).get(`${i},${j}`)).push(v);
+}
+const inWater = ([x, y], deep = 0.03) => SQUARES.get(`${Math.floor(x)},${Math.floor(y)}`)?.find((v) => inside([x, y], v.o) && !v.h.some((h) => inside([x, y], h)) && toLine([x, y], v.o) > deep);
 /* footpaths that do cross the water or run along its very edge: a dam, a causeway or a walk on the bank */
 const CROSSINGS = ["Banbury Reservoir", "Connaught Water", "Earl's Path Pond", "Golding's Hill Pond", "High Maynard Reservoir", "Lockwood Reservoir", "Waltham Abbey Gardens Moat", null];
 const along = (p, on) => p.slice(1).some((b, k) => {
@@ -1164,4 +1172,28 @@ test("where a road as it is drawn reaches a pond, the road is above the water", 
   }
   const [water, above] = [done.findLastIndex((d) => d.water), done.findLastIndex((d) => d.road)];
   assert.ok(water >= 0 && above > water, `the last water is drawn at ${water}, the road at ${above}`);
+});
+
+test("Wanstead has its streets, houses and trees over the Central line's tunnel, and no cutting or platform there", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ shapes }, { cuttings }] = [await engine("shapes.js"), await engine("bridges.js")];
+  const W = shapes();
+  cuttings(W);
+  /* the tunnel as OpenStreetMap has it, past Wanstead station and Redbridge */
+  const tunnel = [[0.0188, 51.5726], [0.0239, 51.5741], [0.0286, 51.5756], [0.0394, 51.5766]].map(([lon, lat]) => xy(lon, lat));
+  const wanstead = await read(served("wanstead"));
+  const over = (list) => Array.from({ length: list.n }, (_, i) => toLine([list.x[i], list.y[i]], tunnel)).filter((d) => d < 0.12).length;
+  assert.ok(over(wanstead.trees) + over(wanstead.homes) > 20, `${over(wanstead.homes)} houses and ${over(wanstead.trees)} trees stand over the tunnel`);
+  const land = (name) => W.towns.find((t) => t.slug === name);
+  assert.deepEqual(land("wanstead").cuts, []);
+  const branch = W.routes.find((r) => r.n === "wanstead");
+  const station = W.stations.find((s) => s.n === "Wanstead");
+  assert.ok(station && branch.stops.includes(station.dist.wanstead), "the station is still there, and its trains still call");
+  assert.ok(station.dist.wanstead < branch.under, "under the ground: no platforms or rails");
+  const mouth = W.where(branch, branch.under);
+  assert.equal(W.townOf(mouth).slug, "leytonstone");
+  assert.ok(branch.up.every((p) => W.townOf(p)?.slug !== "wanstead"), "no line over the ground in Wanstead");
+  /* the line goes down to the mouth */
+  assert.ok(branch.cut(branch.under) > 1 && branch.cut(branch.under + 4) === 0);
+  assert.ok(land("leytonstone").cuts.length > 0);
 });

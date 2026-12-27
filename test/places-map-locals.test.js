@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { engine } = require("../scripts/build-places-map.js");
+const webpSize = require("../scripts/lib/webp-size.js");
 
 const ROOT = path.join(__dirname, "..");
 /* drawn with its town in view at this much of its height (stature.js `landmark`, map.js TOWN_POP), a shape at this much of that (shaped.js) */
@@ -42,11 +43,35 @@ test("in a town that stands by itself no pub or church hangs over the edge of it
     const shape = shapes[m.id];
     /* its painting faces the camera, where that is what is drawn */
     const foot = shape && !m.flat ? [] : round(q, high * m.shape, 0, YAW);
-    if (shape) foot.push(...round(q, shape.wide * high * SHAPE, shape.deep * high * SHAPE, (faced[m.id] * Math.PI) / 180));
+    if (shape) foot.push(...round(q, shape.wide * high * SHAPE, shape.deep * high * SHAPE, ((shape.heading ?? faced[m.id]) * Math.PI) / 180));
     if (foot.some((at) => off(m.town, at))) hanging.push(m.id);
     if (off(m.town, m.p)) hanging.push(`${m.id} (from near)`);
   }
   assert.deepEqual(hanging, []);
+});
+
+test("in a raised town no main church that stands as a 3D shape hangs over the edge of its land or stands on the railway", async () => {
+  const [{ buildWorld }, { inPoly, distLine }, { lines, free, grown, sides }, { YAW }, { S }, { adjust, parse }] = await Promise.all(
+    ["world.js", "util.js", "beside.js", "constants.js", "settings.js", "buildings.js"].map(engine));
+  const shapes = require("../places-map/data/shapes.json");
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  const churches = W.marks.filter((m) => shapes[m.id]);
+  assert.deepEqual(churches.map((m) => m.id).sort(), ["church-all-saints", "church-high-beach", "church-loughton", "church-theydon-bois"]);
+  const wrong = [];
+  for (const m of churches) {
+    const shape = shapes[m.id];
+    const high = m.H * RAISED * m.scale;
+    /* drawn where its painting is, on its real place and off the railway by the painting's width (map.js `stood`) */
+    const { width, height } = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${m.pic}.webp`)));
+    const beside = sides(W, m.p, m.p);
+    const { q } = grown(beside.near, m.p, [Math.cos(YAW), -Math.sin(YAW)], (m.H * m.scale * 0.34 * (width / height)) / 2, 1.12, S.hoverOne, 0.45, 0.45);
+    const size = high * (shape.size ?? SHAPE);
+    const foot = round(q, shape.wide * size, shape.deep * size, ((shape.heading - (m.spin || 0)) * Math.PI) / 180);
+    if (foot.some((at) => !inPoly(...at, m.town.poly) || distLine(...at, m.town.poly, true) < 0.05)) wrong.push(`${m.id} over the edge`);
+    if (lines(W, q).some((line) => foot.some((at) => free(line, at, [1, 0], 0, 0.45, 0.45) < 0))) wrong.push(`${m.id} on the railway`);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("a pub with a 3D shape stands back from its road, and off the streets round it, with its town in view", async () => {

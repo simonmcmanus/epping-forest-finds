@@ -73,6 +73,7 @@ const ALLOWED = {
   "js/tree-alerts.js": 2, // the tree alerts Settings line and ask card: fixed sentences that end in the coin picture
   "design-system/design-system.js": 1, // the rule, written out
   "contribute/index.html": 2, // the marketing page's own static table (independent surface: coin picture then "+1", no app code)
+  "index.html": 1, // the homepage's veteran tree sentence (independent surface, plain words, no app code)
 };
 const PATTERNS = [
   /\bto earn\b[^"'`\n]{0,6}\$\{[^}]*(Phrase|Words)/,

@@ -318,7 +318,7 @@ async function setup(page, urlPath = "/nearby") {
  * 02-overview.spec.js does.
  */
 async function tapCanvasPoint(page, canvasPoint, options = {}) {
-  await page.evaluate(({ point, alreadyClient }) => {
+  await page.evaluate(async ({ point, alreadyClient, holdMs }) => {
     const canvas = els.canvas;
     canvas.setPointerCapture = () => {};
     canvas.releasePointerCapture = () => {};
@@ -330,8 +330,14 @@ async function tapCanvasPoint(page, canvasPoint, options = {}) {
       pointerId: 2001, clientX, clientY, bubbles: true, cancelable: true, pointerType: "touch",
     }));
     fire("pointerdown");
+    if (holdMs) await new Promise((resolve) => setTimeout(resolve, holdMs));
     fire("pointerup");
-  }, { point: canvasPoint, alreadyClient: Boolean(options.alreadyClient) });
+  }, { point: canvasPoint, alreadyClient: Boolean(options.alreadyClient), holdMs: options.holdMs || 0 });
+}
+
+/** A finger held still on the map long enough to count as a long press. */
+async function longPressCanvasPoint(page, canvasPoint, options = {}) {
+  await tapCanvasPoint(page, canvasPoint, { ...options, holdMs: 600 });
 }
 
 /**
@@ -742,5 +748,6 @@ module.exports = {
   settleMapIconsAndDraw,
   holdBootReadsOpen,
   tapCanvasPoint,
+  longPressCanvasPoint,
   FIXTURE_TREE,
 };

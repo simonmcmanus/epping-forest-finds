@@ -12,7 +12,7 @@ test("returning app users fetch marketing assets without consulting app caches",
   const context = vm.createContext({
     URL,
     self: {
-      location: { origin: "https://example.test" },
+      location: new URL("https://example.test/sw.js"),
       addEventListener: (name, handler) => { handlers[name] = handler; },
     },
     caches: new Proxy({}, { get() { throw new Error("Marketing must not access caches"); } }),

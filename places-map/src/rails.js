@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, trainsUnder } from './bridges.js';
-import { deepAt } from './cutting.js';
+import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
 import { smooth } from './util.js';
 const PER = 4.8,
@@ -232,6 +232,50 @@ function plain(g, colour, mid, up = 0) {
   g.setAttribute('color', new T.BufferAttribute(a, 3));
   return g;
 }
+/* Where a line goes into its tunnel: a wall of brick across the end of its cutting, with a stone top and a dark arch in it, into which
+   the track and the trains go. Its heights are those of the cutting, so it is as wide, as deep and as flat as that. `p`: the middle of
+   the line there, `[u, v]` the way out of the tunnel */
+function portal(p, [u, v]) {
+  const half = halfAt(MOUTH) + 0.25,
+    open = 1.55,
+    spring = -0.75,
+    foot = -MOUTH,
+    /* a low wall over the ground, no taller: a road goes over the mouth by Leytonstone */
+    top = 0.3;
+  const arched = (w, low) => {
+    const s = new T.Shape();
+    s.moveTo(-w, low);
+    s.lineTo(-w, spring);
+    s.absellipse(0, spring, w, w * 0.45, Math.PI, 0, true);
+    s.lineTo(w, low);
+    return s;
+  };
+  const slab = (w, low, high) => new T.Shape([new T.Vector2(-w, low), new T.Vector2(w, low), new T.Vector2(w, high), new T.Vector2(-w, high)]);
+  const wall = slab(half, foot, top);
+  wall.holes.push(arched(open, foot + 0.001));
+  const band = arched(open + 0.24, foot);
+  band.holes.push(arched(open, foot + 0.001));
+  const coping = slab(half + 0.1, top, top + 0.18);
+  const facing = (shape, out) => {
+    const g = new T.ShapeGeometry(shape, 8);
+    g.translate(0, 0, out);
+    return g;
+  };
+  return [
+    [facing(wall, 0), '#9a5f43'],
+    [facing(band, 0.02), '#d2bd99'],
+    [facing(arched(open, foot), -0.02), '#2b211d'],
+    [facing(coping, 0.04), '#dccdae'],
+  ].map(([g, colour]) => {
+    g.rotateY(Math.atan2(u, v));
+    g.translate(p[0], 0, p[1]);
+    const at = g.attributes.position;
+    /* every height goes by the line's width, as a cutting's does */
+    g.setAttribute('mid', new T.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [p[0], p[1], at.getY(i)]).flat(), 3));
+    for (let i = 0; i < at.count; i++) at.setY(i, 0);
+    return plain(g, colour);
+  });
+}
 export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane, turn }) {
   /* `down`: whether its picture is repeated up and down as well as along */
   const tex = (c, down = true) => {
@@ -334,10 +378,19 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (done.has(key)) continue;
         done.add(key);
         const w = 1.5;
-        const line = r.dips?.length ? fine(s.p) : s.p;
-        const at = along({ a: s.a, p: line });
-        const up = (r.high || r.dips?.length) && at.map((d) => rise(r, d));
-        put('track', strip(line, WIDE, 0.09, s.a, PER, line, up));
+        /* none of it under the ground */
+        if (r.under && s.b <= r.under) continue;
+        const from0 = Math.max(s.a, r.under || 0);
+        const open = from0 > s.a ? [W.where(r, from0), ...s.p.filter((_, i) => along(s)[i] > from0)] : s.p;
+        const line = r.dips?.length || r.under ? fine(open) : open;
+        const at = along({ a: from0, p: line });
+        const up = (r.high || r.dips?.length || r.under) && at.map((d) => rise(r, d));
+        put('track', strip(line, WIDE, 0.09, from0, PER, line, up));
+        if (from0 > s.a) {
+          const [a, b] = [W.where(r, r.under), W.where(r, r.under + 0.6)];
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          for (const g of portal(a, [(b[0] - a[0]) / l, (b[1] - a[1]) / l])) put('plain', g);
+        }
         /* on arches through a town, for as far as it is over the ground: the brick of both its sides, a stone edge to each,
            and a dark floor under the track */
         const [first, last] = up ? [up.findIndex((v) => v > 0.02), up.findLastIndex((v) => v > 0.02)] : [-1, -1];
@@ -377,7 +430,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     for (const r of W.routes)
       for (const at of r.stops) {
         const c = W.where(r, at);
-        if (W.townOf(c) !== t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
+        if (at < r.under || W.townOf(c) !== t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
         seen.push(c);
         const up = rise(r, at);
         for (const sd of [-1, 1])

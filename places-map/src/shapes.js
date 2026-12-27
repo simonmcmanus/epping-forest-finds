@@ -62,10 +62,12 @@ export function shapes() {
   const lines = Object.fromEntries(D.lines.map((r) => [r.n, r.p]));
   /* `startOpen`: a train can go out at that end too, over the edge of the land. `high`: from here to
      here it runs on arches, over the streets and over the Central line. `on`: where it runs on to from its start, past what is known
-     of it */
+     of it. `mouth`: where it goes into its tunnel. From there back to its start it is under the ground: `under` is how far along that is,
+     and `up` is what of it is over the ground. Its trains run there all the same, unseen. OpenStreetMap has the Central line's tunnel from
+     51.5710, 0.0111, where it still lies on the main line; the mouth is a little further on, where the two are apart on this map */
   const defs = [
     { n: 'main', k: 'central', p: [...raw.main, ...south], trains: 2 },
-    { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: 1, on: [0.0663, 51.5765] },
+    { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: 1, on: [0.0663, 51.5765], mouth: [0.0157, 51.57205] },
     { n: 'roding', k: 'central', p: raw.roding, trains: 0 },
     { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1 },
     { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 1, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
@@ -104,7 +106,9 @@ export function shapes() {
       const d = p.map((q) => Math.hypot(q[0] - x, q[1] - y));
       return cum[d.indexOf(Math.min(...d))];
     };
-    return { ...r, p, cum, len: cum[cum.length - 1], stops: [], high: r.high?.map(by) };
+    const under = r.mouth ? by(r.mouth) : 0;
+    const up = under ? p.filter((_, i) => cum[i] >= under) : p;
+    return { ...r, p, cum, len: cum[cum.length - 1], stops: [], high: r.high?.map(by), under, up };
   });
   const where = (r, d) => {
     d = clamp(d, 0, r.len);

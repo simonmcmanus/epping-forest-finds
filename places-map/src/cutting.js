@@ -18,6 +18,9 @@ const CLIMB = 9,
   OTHER = 1,
   EDGE = 1.5,
   STEP = 0.8;
+/* a line comes out of its tunnel (`under`, shapes.js) up a short ramp, `OUT` long at most, from a mouth this deep (rails.js) */
+export const MOUTH = 1.5,
+  OUT = 4;
 export const halfAt = (deep) => FLOOR + LEAN * deep;
 
 /* where on a route [x, y] is: how far along, and how far off */
@@ -39,7 +42,7 @@ function onRoute(W, r, x, y) {
 export function cut(W, crossings) {
   for (const t of W.towns) t.cuts = [];
   for (const r of W.routes) {
-    const meets = crossings.map((c) => ({ c, ...onRoute(W, r, c.x, c.y) })).filter((m) => m.d < 0.6);
+    const meets = crossings.map((c) => ({ c, ...onRoute(W, r, c.x, c.y) })).filter((m) => m.d < 0.6 && m.at >= r.under);
     const level = [
       ...meets.filter((m) => m.c.how === 'level' || (['under', 'unsaid'].includes(m.c.how) && m.c.kind < 6)).map((m) => [m.at - OTHER, m.at + OTHER]),
       ...(r.high ? [[r.high[0] - CLIMB, r.high[1] + CLIMB]] : []),
@@ -95,7 +98,10 @@ export function cut(W, crossings) {
     };
     /* and every station is level from end to end, as deep as the line is at its middle */
     const stops = r.stops.map((s) => [s, dipped(s)]);
-    r.cut = (d) => stops.reduce((deep, [s, at]) => at + (deep - at) * clamp((Math.abs(d - s) - STATION) / 2, 0, 1), dipped(d));
+    const level2 = (d) => stops.reduce((deep, [s, at]) => at + (deep - at) * clamp((Math.abs(d - s) - STATION) / 2, 0, 1), dipped(d));
+    /* the ramp down to a tunnel ends where the next station's platforms begin, and is level from there */
+    const top = r.under ? Math.min(r.under + OUT, ...r.stops.filter((s) => s > r.under).map((s) => s - STATION)) : 0;
+    r.cut = r.under ? (d) => Math.max(level2(d), MOUTH * clamp((top - d) / (top - r.under), 0, 1) ** 1.5) : level2;
     /* the stretches that are cut, for the land to open there */
     let run = null;
     /* `before`, `after`: the points either side of it, where the line is level again. A short one is opened from there to there,
@@ -110,8 +116,8 @@ export function cut(W, crossings) {
       }
       run = null;
     };
-    if (dips.length)
-      for (let d = 0; d <= r.len; d += STEP) {
+    if (dips.length || r.under)
+      for (let d = r.under; d <= r.len; d += STEP) {
         const deep = r.cut(d);
         const [a, p, b] = [-0.4, 0, 0.4].map((o) => W.where(r, d + o));
         const town = deep > 0.03 && W.townOf(p);

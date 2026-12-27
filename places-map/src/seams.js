@@ -19,7 +19,7 @@ const fixed = (list) => list.map((v) => v.toFixed(3));
 
 export function seams(W, size) {
   const [at, along, side, pair, over, index] = [[], [], [], [], [], []];
-  const clear = (p) => (W.routes.some((r) => distLine(...p, r.p, false) < BY_RAIL) ? 0 : OVER);
+  const clear = (p) => (W.routes.some((r) => distLine(...p, r.up, false) < BY_RAIL) ? 0 : OVER);
   for (const t of W.towns) {
     const n = t.poly.length;
     /* each stretch once, by the town that comes first */

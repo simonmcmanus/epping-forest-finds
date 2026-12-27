@@ -19,7 +19,7 @@ async function stretch(page, tokens) {
 // Notes what the map paints: each pin's and group's height and strength, the walking ring's size and the circles round the dot.
 async function recordMap(page) {
   await page.addInitScript(() => {
-    window.__map = { pins: [], rings: [], circles: [] };
+    window.__map = { pins: [], circles: [] };
     document.addEventListener("DOMContentLoaded", () => {
       const wrap = (name, note) => {
         const real = window[name];
@@ -27,7 +27,6 @@ async function recordMap(page) {
       };
       wrap("drawItemPin", (ctx, type, item, x, y) => window.__map.pins.push({ key: `${type} ${Math.round(x)}`, y, alpha: ctx.globalAlpha }));
       wrap("drawClusterMarker", (ctx, x, y, count) => window.__map.pins.push({ key: `group of ${count} ${Math.round(x)}`, y, alpha: ctx.globalAlpha }));
-      wrap("drawWalkingRadiusRimHighlight", (ctx, center, radiusPx) => window.__map.rings.push(radiusPx));
       wrap("traceUserGroundCircle", (ctx, point, radius) => window.__map.circles.push(radius));
     });
   });
@@ -42,7 +41,7 @@ async function cameraStill(page) {
     return same;
   }, { intervals: [500] }).toBe(true);
 }
-const forgetPaints = (page) => page.evaluate(() => { window.__map = { pins: [], rings: [], circles: [] }; });
+const forgetPaints = (page) => page.evaluate(() => { window.__map = { pins: [], circles: [] }; });
 // How far above its resting place (`rest`) any pin was painted in `during`.
 const highestDrop = (during, rest) => {
   const settled = new Map(rest.pins.map((pin) => [pin.key, pin.y]));
@@ -60,7 +59,7 @@ async function paintAtRest(page) {
   await page.evaluate(() => { entranceFinish(); });
   await waitForUiToSettle(page);
   return page.evaluate(() => {
-    window.__map = { pins: [], rings: [], circles: [] };
+    window.__map = { pins: [], circles: [] };
     drawFrame();
     return window.__map;
   });
@@ -283,7 +282,7 @@ test.describe("First-load entrance", () => {
     await expect.poll(() => page.evaluate(() => Boolean(state.freePan))).toBe(true);
   });
 
-  test("the pins drop in, the walking ring grows and the reader's dot ripples", async ({ page }) => {
+  test("the pins drop in and the reader's dot ripples", async ({ page }) => {
     await recordMap(page);
     await stretch(page, ["entrance", "slow"]);
     await open(page);
@@ -295,10 +294,9 @@ test.describe("First-load entrance", () => {
     const during = await painted(page);
     const rest = await paintAtRest(page);
     expect(highestDrop(during, rest)).toBeGreaterThan(5);
-    expect(Math.min(...during.rings)).toBeLessThan(Math.max(...rest.rings) * 0.8);
   });
 
-  test("a later open in the same visit drops the pins in again, without the ring or ripples", async ({ page }) => {
+  test("a later open in the same visit drops the pins in again, without the ripples", async ({ page }) => {
     await recordMap(page);
     await stretch(page, ["slow"]);
     await open(page);
@@ -313,7 +311,6 @@ test.describe("First-load entrance", () => {
     expect(await widestCircle(page)).toBeLessThan(3);
     const rest = await paintAtRest(page);
     expect(highestDrop(during, rest)).toBeGreaterThan(5);
-    expect(Math.min(...during.rings)).toBeGreaterThan(Math.max(...rest.rings) * 0.95);
   });
 
   test("the map is painted at the lighter moving resolution while the entrance runs, then sharp again", async ({ page }) => {

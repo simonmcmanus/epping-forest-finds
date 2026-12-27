@@ -1341,8 +1341,7 @@ button.settings-toggle.has-update::after {
   cursor: pointer;
 }
 
-.walk-radius-floor-note,
-.walk-radius-floor-notice {
+.walk-radius-floor-note {
   color: var(--muted);
   font-weight: 600;
 }
@@ -1588,6 +1587,9 @@ img.inline-icon {
   flex: 1 1 14rem;
   margin: 0;
 }
+
+/* The 3D map's offline line keeps its button's place beside it, so the row never changes height as the state does. */
+.settings-offline-3d .settings-description { flex-basis: 8rem; }
 
 .inspector-body {
   padding: 0 16px 16px;
@@ -3300,19 +3302,6 @@ dd {
 .ledger-mention a {
   color: inherit;
   font-weight: 800;
-}
-
-@keyframes walk-radius-floor-pop {
-  0%   { opacity: 0; transform: translateY(-4px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-.walk-radius-floor-notice {
-  animation: walk-radius-floor-pop var(--motion-base) ease both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .walk-radius-floor-notice { animation: none; }
 }
 
 .named-tree {
@@ -5847,12 +5836,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check { animation: none; }
 }
 
-/* A phone at a stop: the sheet is taller, leaving a strip of map, and the panel is laid out tightly, so nothing has to be scrolled
-   to. One height for every stop, so the header and title stay put between them; a dragged height still wins, and the sheet stays at
-   rest while a permission card (location, cookies, 3D view) sits over the top of the screen. Where the stop still cannot fit (a small phone, a long fact, a
-   tree's facts, large text) the sheet scrolls rather than clipping. */
+/* A phone at a stop: the sheet rests at the same height as every other screen, so the route to the stop and the walker show on the
+   map above it, and the panel is laid out tightly so that pulled up, nothing has to be scrolled to. Where the stop still cannot fit
+   (a small phone, a long fact, a tree's facts, large text) the sheet scrolls rather than clipping. A short phone keeps 370px, so
+   "I'm here" shows under a two-line stop name without pulling the sheet up. */
 @media (max-width: 760px) {
-  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, 620px), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2)); }
+  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, max(50%, 370px)), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
   .inspector.is-walk-stop .walk-stop-panel, .inspector.is-walk-stop .walk-stop-body { gap: var(--space-1); }
   .inspector.is-walk-stop .inspector-body:has(> .walk-stop-panel) { padding-top: 0; padding-bottom: var(--space-1); }
   .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 56px; height: 56px; }

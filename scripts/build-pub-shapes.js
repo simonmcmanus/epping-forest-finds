@@ -42,6 +42,8 @@ const TALL = { front: 256, side: 128, back: 128 };
 // A church's are kept as fine as they were painted, up to this tall.
 const FINE = 512;
 const GAP = 2;
+// What a pub's sheet is painted down to, so that all of them together stay within their budget.
+const PUB_BYTES = 19 * 1024;
 
 // Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
 async function look(sources) {
@@ -106,7 +108,7 @@ function guess(read) {
 }
 
 // Runs in the browser: the three cropped, scaled and laid side by side, as a small webp.
-async function pack({ sources, plan, size, most }) {
+async function pack({ sources, plan, size, most, hard }) {
   const canvas = Object.assign(document.createElement("canvas"), { width: size[0], height: size[1] });
   const pen = canvas.getContext("2d");
   pen.imageSmoothingQuality = "high";
@@ -129,7 +131,11 @@ async function pack({ sources, plan, size, most }) {
   }
   // What is all but solid is solid and all but clear is clear, or the speckle in a painting's edges alone outweighs its colours.
   const painted = pen.getImageData(0, 0, size[0], size[1]);
-  for (let i = 3; i < painted.data.length; i += 4) if (painted.data[i] >= 232) painted.data[i] = 255; else if (painted.data[i] <= 24) painted.data[i] = 0;
+  // A pub's is all one or the other, cut where the map cuts it (shaped.js smooths the edge it draws): the in-between weighs the most.
+  for (let i = 3; i < painted.data.length; i += 4) {
+    const [clear, solid] = hard ? [106, 107] : [24, 232];
+    if (painted.data[i] >= solid) painted.data[i] = 255; else if (painted.data[i] <= clear) painted.data[i] = 0;
+  }
   pen.putImageData(painted, 0, 0);
   let quality = 0.86;
   let file;
@@ -139,7 +145,7 @@ async function pack({ sources, plan, size, most }) {
 }
 
 const readJson = (file, or) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : or);
-const writeJson = (file, pubs, wrap = (p) => p) => fs.writeFileSync(file, `${JSON.stringify(wrap(pubs), null, 1).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (_, list) => `[${list.split(/,\s*/).join(", ")}]`).replace(/\{\s+("(?:x|left)": [^{}]+?)\s+\}/g, (_, body) => `{ ${body.split(/,\s*\n\s*/).join(", ")} }`)}\n`);
+const writeJson = (file, pubs, wrap = (p) => p) => fs.writeFileSync(file, `${JSON.stringify(wrap(pubs), null, 1).replace(/\[\s+((?:[-\d.,\s]|"[a-z]*")+?)\s+\]/g, (_, list) => `[${list.split(/,\s*/).join(", ")}]`).replace(/\{\s+("(?:x|left)": [^{}]+?)\s+\}/g, (_, body) => `{ ${body.split(/,\s*\n\s*/).join(", ")} }`)}\n`);
 
 async function main() {
   const [from, ...wanted] = process.argv.slice(2);
@@ -170,7 +176,8 @@ async function main() {
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }
       const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
-      const made = await page.evaluate(pack, { sources, plan, size, most: maxFileBytes });
+      const pub = measures.pubs[id].kind !== "church";
+      const made = await page.evaluate(pack, { sources, plan, size, most: pub ? PUB_BYTES : maxFileBytes, hard: pub });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
       shapes[id] = (measures.pubs[id].kind === "church" ? church : faces)(measures.pubs[id], plan, size);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);

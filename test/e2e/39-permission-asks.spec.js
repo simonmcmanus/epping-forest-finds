@@ -774,6 +774,26 @@ test.describe("the 3D offer after a blocking card leaves, on iPhone", () => {
     await waitForFrames(page, 30);
     expect(await motionOfferCount(page), "the offer comes up once, not twice").toBe(1);
   });
+  test("the 3D offer never covers a train's panel: it leaves unanswered, waits, and comes back once the panel is closed", async ({ page }) => {
+    await setStored(page, { "ff-track-v1": "0", "ff-location-v1": "granted" });
+    await stubLocation(page, { permission: "granted", answer: "grant" });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view");
+    // A tap on a train, as the 3D map reports it.
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent("places-train-pick", { detail: { id: "T1", line: "central" } })));
+    const panel = page.locator(".transit-screen");
+    await expect(panel.locator(".transit-title")).toHaveText("Central line");
+    await expect(card).toBeHidden();
+    // Whatever else would raise the offer meanwhile, it waits.
+    await page.evaluate(() => showMotionPrompt());
+    await expect(card).toBeHidden();
+    expect(await stored(page, "ff-motion-v1")).toBeNull();
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(card).toContainText("Turn on the 3D view");
+    await waitForFrames(page, 30);
+    expect(await motionOfferCount(page), "once before the panel and once after it").toBe(2);
+  });
 });
 
 test.describe("compass access before any real location", () => {

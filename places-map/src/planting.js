@@ -16,7 +16,7 @@ export function plan(W) {
   const view = (x, y) => [x * co - y * si, x * si + y * co],
     unview = (X, Y) => [X * co + Y * si, -X * si + Y * co];
   const line = [];
-  for (const r of W.routes) for (let i = 0; i < r.p.length; i += 2) line.push(view(...r.p[i]));
+  for (const r of W.routes) for (let i = 0; i < r.up.length; i += 2) line.push(view(...r.up[i]));
   const st = W.stations.map((s) => view(...s.p)),
     wet = W.ponds
       .flatMap((v) => [v.q, ...v.o.filter((_, i) => i % 3 === 0).map((p) => [lerp(v.q[0], p[0], 0.6), lerp(v.q[1], p[1], 0.6)])])
@@ -166,7 +166,7 @@ export function plan(W) {
     }
   /* lineside trees: clumps down both sides of every track, a gap at each station */
   for (const r of W.routes)
-    for (let d = 0.8, i = 0; d < r.len - 0.5; d += 0.95, i++)
+    for (let d = Math.max(0.8, r.under), i = 0; d < r.len - 0.5; d += 0.95, i++)
       for (const sd of [-1, 1]) {
         const a = W.where(r, d - 0.3),
           b = W.where(r, d + 0.3),

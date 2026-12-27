@@ -684,18 +684,7 @@ globalThis.__forestFindsTest = {
   resumeWalkingRadiusGrowBackAfterTrees,
   nearbyRadiusIsEmpty,
   syncSettingsWalkSlider,
-  applyWalkingRadiusGesture,
   normalizeWheelPixels,
-  updateNearbyRadiusWheel,
-  endNearbyRadiusWheel,
-  cancelRadiusChase,
-  zoomInputResizesNearbyRadius,
-  startNearbyRadiusGesture,
-  updateNearbyRadiusGesture,
-  endNearbyRadiusGesture,
-  startNearbyRadiusPinch,
-  updateNearbyRadiusPinch,
-  endNearbyRadiusPinch,
   zoomGestureLive,
   markerGroupingPaused,
   reconcileMarkerPauses,
@@ -710,17 +699,12 @@ globalThis.__forestFindsTest = {
   dropProjectedMarkerCache,
   mapMarkersToPaint,
   markerItemIconSrc,
-  SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
   startFreePanPinch,
   applyFreePanPinch,
-  beginRadiusEntryView,
-  blendRadiusEntryView,
-  RADIUS_ENTRY_NEW_GESTURE_GAP_MS,
-  RADIUS_ENTRY_BLEND_MS,
   beginOverviewFilterPinTransition,
   drawFilterTransitionPins,
-  WHEEL_RADIUS_RATE_PER_PIXEL,
+  WHEEL_ZOOM_RATE_PER_PIXEL,
   TRACKPAD_PINCH_RATE_MULTIPLIER,
   WALKING_RADIUS_MIN_MINUTES,
   WALKING_RADIUS_TIGHT_MIN_MINUTES,
@@ -731,7 +715,6 @@ globalThis.__forestFindsTest = {
   bottomEdgeRadiusFrame,
   bestVisibleCanvasRect,
   walkingRadiusCirclePoints,
-  drawWalkingRadius,
   drawWalkRoute,
   openNearestTownWhenFar,
   showFarFromForestNotice,
@@ -739,10 +722,6 @@ globalThis.__forestFindsTest = {
   walkScreenRuns,
   isUsableWalk,
   walkColourFor,
-  walkingRadiusScreenGeometry,
-  drawWalkingRadiusLimitFeedback,
-  walkingRadiusLimitOpacity,
-  nearbyUserCone,
   selectOverview,
   showEverythingFromNearbyList,
   ensureOverviewTargetsVisible,
@@ -753,6 +732,7 @@ globalThis.__forestFindsTest = {
   maxScaleForHeadingUpPoints,
   maxHeadingUpNavigationScale,
   headingUpFitMarginPx,
+  selectedFitTopRoomPx,
   headingUpFitTiltCamera,
   resolveHeadingUpTargetScale,
   advanceHeadingUpScaleEase,
@@ -838,7 +818,6 @@ globalThis.__forestFindsTest = {
   isNearCanvas,
   findHit,
   focusNearbyOnMapPoint,
-  isOutsideNearestArea,
   updateNearbyAnchorBar,
   nearbyRenderOriginPoint,
   nearbyOriginTransitionActive,
@@ -861,6 +840,7 @@ globalThis.__forestFindsTest = {
   worldToScreenFlat,
   projectCanvasPoint,
   handleMapClick,
+  setBrowseSpotFromPress,
   startCameraOriginTransition,
   toggleWalkPageFilter,
   distanceFromUserToRoad,
@@ -1324,7 +1304,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-town-still.js", "js/town-trains.js", "js/transit.js", "js/places-map.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js", "js/tfl-live-trains.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/places-town-still.js", "js/town-trains.js", "js/transit.js", "js/places-map.js", "js/nav-3d.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js", "js/tfl-live-trains.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -1991,7 +1971,7 @@ test("a cluster's badge is on the visible map when it has a member there", () =>
 });
 
 test("a heading-up or tilted redraw with an unchanged camera reuses the markers, and a moving camera regroups at most every 150 ms", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.0009, 0.0009) });
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
@@ -2050,7 +2030,7 @@ test("a group whose anchor is off the canvas but whose members reach it still pa
 
 // A rotated projection over the Nearby fixture, and a way to read how many times the grouping pass ran.
 function withRotatedMarkerFixture(run) {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.0009, 0.0009) });
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
@@ -2352,7 +2332,7 @@ test("a cluster tap asks for the scale where the group falls into pieces, not wh
 });
 
 test("a tap on a dense cluster asks for a zoom far past the old 220x cap, and strictly splits it", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.baseFitScale = 1;
   const items = [];
   // 8 x 6 places a hundredth of a unit apart (a cluster holds at most 60): each pin needs about 5000x to stand clear.
@@ -2371,7 +2351,7 @@ test("a tap on a dense cluster asks for a zoom far past the old 220x cap, and st
 });
 
 test("the cluster tap's search is bounded in probes however many members the group has, and still splits it", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.baseFitScale = 1;
   const ceiling = app.clusterTapScaleCeiling();
   for (const count of [1155, 5000, 25000]) {
@@ -7757,231 +7737,6 @@ test("Show everything clears the filters, saves them as Everything and returns t
   assertLacksText(app.overviewNearestHtml(), "Excluded");
 });
 
-test("a frame drawn for a visitor on the map paints the walking-radius ring on the harness canvas", () => {
-  resetData(app);
-  useMapBounds(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.userInMapArea = true;
-  // The harness requestAnimationFrame runs draw() from a timer, outside any test, so a canvas
-  // stub missing a method the ring uses crashes the whole run rather than failing one test.
-  assert.doesNotThrow(() => app.draw(), "the ring paints without needing a method the stub lacks");
-});
-
-test("walking radius marker still draws when nearest results use fallback", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.overviewFilters = ["trees"];
-  addFixtureData(app);
-  app.overviewItemsForActiveFilter();
-  assert.equal(app.state.overviewOutsideRadiusFallback, true);
-
-  let arcCount = 0;
-  const ctx = {
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc() { arcCount += 1; },
-    fill() {},
-    fillRect() {},
-    stroke() {},
-    setLineDash() {},
-    createRadialGradient() { return { addColorStop() {} }; },
-    createLinearGradient() { return { addColorStop() {} }; },
-  };
-
-  app.drawWalkingRadius(ctx);
-
-  // One arc for the dimming cutout, one for the rim highlight stroke traced inside it.
-  assert.equal(arcCount, 2);
-});
-
-test("the radius edge breathes while held at either zoom limit and fades on backing off", () => {
-  const isolated = loadAppForTests();
-  resetData(isolated);
-  isolated.state.userLocation = makePoint(isolated, 0, 0);
-  isolated.state.overviewFilters = ["trees"];
-  const floor = isolated.walkingRadiusFloorMinutes();
-  const ctx = createElementStub().getContext();
-  ctx.rect = () => {};
-  let edge = null, pathRadius = null, feedbackRadius = null;
-  ctx.arc = (x, y, radius) => { if (edge == null) edge = radius; pathRadius = radius; };
-  // The core is the first stroke of the feedback; the specular lip that follows sits just inside it.
-  ctx.stroke = () => { if (feedbackRadius == null) feedbackRadius = pathRadius; };
-  const paint = () => {
-    edge = null;
-    isolated.drawWalkingRadius(ctx);
-    feedbackRadius = null;
-    const { center, radiusPx, tilted, dpr } = isolated.walkingRadiusScreenGeometry();
-    isolated.drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
-    return isolated.walkingRadiusLimitOpacity();
-  };
-  const realNow = Date.now;
-  let now = realNow();
-  Date.now = () => now;
-  try {
-    for (const limit of [floor, isolated.WALKING_RADIUS_MAX_MINUTES]) {
-      isolated.applyWalkingRadiusGesture(floor * 2);
-      now += 1000;
-      assert.equal(paint(), 0, "in-range zoom has no red feedback");
-      isolated.applyWalkingRadiusGesture(limit);
-      assert.equal(paint(), 0, "the tint starts transparent");
-      now += 90;
-      const rising = paint();
-      assert.ok(rising > 0 && rising < 0.84, "the border gently fades red");
-      now += 410;
-      const peak = paint();
-      assert.ok(peak > rising && peak >= 0.6 && peak <= 0.84, "the peak is clearly visible");
-      assert.equal(feedbackRadius, edge, "the red core sits on the actual cutout edge, not the inset rim");
-      now += 1000;
-      isolated.applyWalkingRadiusGesture(limit);
-      const trough = paint();
-      assert.ok(trough > 0 && trough < peak, "holding at the limit gently dims rather than switching off");
-      now += 500;
-      assert.ok(paint() > trough, "the next throb grows without restarting the gesture");
-      isolated.applyWalkingRadiusGesture(floor * 2);
-      const atRelease = paint();
-      now += 110;
-      assert.ok(paint() < atRelease, "backing off fades from the current brightness");
-      now += 150;
-      assert.equal(paint(), 0, "the feedback disappears quickly once released");
-    }
-  } finally {
-    Date.now = realNow;
-  }
-});
-
-test("a live pinch keeps the floor it started with while the walking position drifts away from the nearest find", () => {
-  const isolated = loadAppForTests();
-  resetData(isolated);
-  isolated.state.userLocation = makePoint(isolated, 0, 0);
-  isolated.state.overviewFilters = ["trees"];
-  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
-  const startFloor = isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin());
-  const pinchedTo = startFloor + 0.4;
-  isolated.beginZoomGesture("pinch");
-  try {
-    isolated.applyWalkingRadiusGesture(pinchedTo);
-    assert.ok(Math.abs(isolated.state.walkingDistanceMinutes - pinchedTo) < 1e-9);
-    // The glide carries the walker further from the nearest find mid-gesture.
-    isolated.state.userLocation = makePoint(isolated, -0.002, 0);
-    assert.ok(isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin()) > pinchedTo, "sanity: a fresh scan would now sit above the pinch");
-    isolated.applyWalkingRadiusGesture(pinchedTo - 0.1);
-    assert.ok(isolated.state.walkingDistanceMinutes < pinchedTo, "the radius keeps following the fingers inward, never pushed back out");
-    assert.ok(Math.abs(isolated.state.walkingDistanceMinutes - (pinchedTo - 0.1)) < 1e-9);
-  } finally {
-    isolated.endZoomGesture("pinch");
-  }
-  // Once the gesture is over the floor is live again.
-  assert.ok(isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin()) > pinchedTo);
-});
-
-test("becoming far from the forest mid-gesture rescans the floor from the High Beach stand-in", () => {
-  const isolated = loadAppForTests();
-  resetData(isolated);
-  isolated.state.userLocation = makePoint(isolated, 0, 0);
-  isolated.state.farFromForest = false;
-  isolated.state.overviewFilters = ["trees"];
-  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
-  isolated.beginZoomGesture("pinch");
-  try {
-    const live = isolated.applyWalkingRadiusGesture(1);
-    isolated.state.farFromForest = true;
-    const standInFloor = isolated.walkingRadiusFloorMinutes(isolated.nearbyOrigin());
-    assert.ok(standInFloor > live, "sanity: the stand-in origin has a different floor");
-    const far = isolated.applyWalkingRadiusGesture(1);
-    assert.ok(far > live, "the floor now measures from the stand-in");
-  } finally {
-    isolated.endZoomGesture("pinch");
-  }
-});
-
-test("choosing a new Nearby anchor mid-gesture rescans the floor", () => {
-  const isolated = loadAppForTests();
-  resetData(isolated);
-  isolated.state.userLocation = makePoint(isolated, 0, 0);
-  isolated.state.overviewFilters = ["trees"];
-  isolated.state.trees.push({ id: "near-tree", commonName: "Near tree", ...makePoint(isolated, 0.002, 0) });
-  isolated.beginZoomGesture("pinch");
-  try {
-    const first = isolated.applyWalkingRadiusGesture(1);
-    isolated.state.nearbyAnchor = makePoint(isolated, -0.004, 0);
-    const second = isolated.applyWalkingRadiusGesture(1);
-    assert.ok(second > first, "the floor now measures from the chosen anchor");
-  } finally {
-    isolated.endZoomGesture("pinch");
-  }
-});
-
-test("walking radius stays at the camera focus during the cinematic location handoff", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.viewport = { scale: 1000, tx: 0, ty: 0 };
-  app.state.locationRevealAnimationActive = true;
-  app.state.viewportAnimationTo = { scale: 1200, tx: 500, ty: 400 };
-  app.state.locationRevealFocusPoint = { x: 500, y: 400 };
-
-  const arcs = [];
-  app.drawWalkingRadius({
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc(x, y, radius) { arcs.push({ x, y, radius }); },
-    fill() {},
-    stroke() {},
-    createLinearGradient() { return { addColorStop() {} }; },
-  });
-
-  assert.equal(arcs.length, 2);
-  assert.equal(arcs[0].x, 500, "the dimming cutout stays centred on the camera focus");
-  assert.equal(arcs[0].y, 400, "the dimming cutout stays centred on the camera focus");
-  assert.ok(arcs[0].radius < 100, "the handoff should not inflate the radius while moving its centre");
-});
-
-test("walking radius dimming keeps a crisp edge without a canvas blur filter", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  const drawn = { arcs: 0, fills: 0 };
-
-  const ctx = {
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc() { drawn.arcs += 1; },
-    fill() { drawn.fills += 1; },
-    stroke() {},
-    createLinearGradient() { return { addColorStop() {} }; },
-    set filter(value) { throw new Error(`walking-radius blur is not allowed: ${value}`); },
-  };
-
-  app.drawWalkingRadius(ctx);
-  assert.ok(drawn.arcs > 0 && drawn.fills > 0, "the ring and its dimming are actually drawn (so the no-blur check above covered real drawing)");
-});
-
-test("walking radius marker hides in selected-detail mode", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.selected = { type: "tree", item: { ...makePoint(app, 0.001, 0) } };
-
-  let arcCount = 0;
-  app.drawWalkingRadius({
-    save() {},
-    restore() {},
-    beginPath() {},
-    arc() { arcCount += 1; },
-    fill() {},
-    stroke() {},
-    setLineDash() {},
-  });
-
-  assert.equal(arcCount, 0);
-});
-
 test("landmark emoji falls back to useful type icons before location pointer", () => {
   assertShowsImage(app.landmarkEmoji({ category: "parking", categoryTags: ["parking"] }), "landmark-parking.png");
   assertShowsImage(app.landmarkEmoji({ category: "bench", categoryTags: ["bench"] }), "landmark-bench.png");
@@ -8456,31 +8211,6 @@ test("GPS updates leave the map where it was on the settings and report screens"
   }
 });
 
-test("walking radius marker draws on the report (feedback) screen", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.selected = { type: "report", item: null };
-
-  let arcCount = 0;
-  app.drawWalkingRadius({
-    save() {},
-    restore() {},
-    beginPath() {},
-    closePath() {},
-    rect() {},
-    arc() { arcCount += 1; },
-    fill() {},
-    fillRect() {},
-    stroke() {},
-    setLineDash() {},
-    createRadialGradient() { return { addColorStop() {} }; },
-    createLinearGradient() { return { addColorStop() {} }; },
-  });
-
-  // One arc for the dimming cutout, one for the rim highlight stroke traced inside it.
-  assert.equal(arcCount, 2);
-});
-
 test("nothing draws a route line until a destination is actually selected", () => {
   // A dashed line from the user to every nearby match used to be drawn on the Nearby, Filters,
   // Settings and Report screens alike; a fan of them to a dozen pins crowded the map and implied
@@ -8491,7 +8221,7 @@ test("nothing draws a route line until a destination is actually selected", () =
   assert.equal(typeof app.overviewRouteTargets, "undefined", "and so is the target list that fed them");
 });
 
-test("a place's minimized inspector preserves user-controlled map position on GPS updates", () => {
+test("folding a place's panel away does not stop the map following the walk, but a map moved by hand stays put", () => {
   resetData(app);
   app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
@@ -8499,11 +8229,16 @@ test("a place's minimized inspector preserves user-controlled map position on GP
   app.state.viewport = { scale: 1000, tx: 123, ty: 456 };
   app.els.inspector.classList.add("minimized");
 
-  // What each location fix does on a selected place with no compass heading.
+  // The reader has panned or zoomed it, and then what each location fix does with no compass heading.
+  app.state.manualCameraOverrideFor = app.state.selected;
   app.ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
-
   assert.equal(app.state.viewportAnimationTo, null);
   assert.deepEqual(app.state.viewport, { scale: 1000, tx: 123, ty: 456 });
+
+  app.state.manualCameraOverrideFor = null;
+  app.ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
+  assert.notDeepEqual(app.state.viewportAnimationTo, null, "the follow frames the walk again");
+  app.stopViewportAnimation();
 });
 
 test("heading-up viewport alignment defers when camera transition is pending", () => {
@@ -11415,9 +11150,9 @@ test("the automatic grow-back stands off gestures and open selections", () => {
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.walkingDistanceMinutes = 0.5;
 
-  app.state.pinchActive = true;
+  app.beginZoomGesture("pinch");
   assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "a live pinch owns the radius");
-  app.state.pinchActive = false;
+  app.endZoomGesture("pinch");
 
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "an open selection must not be replaced by the nearby list");
@@ -11512,82 +11247,18 @@ function restoreRefitTween() {
   realMoveCamera = null;
 }
 
-function setUpWheelNearby(app) {
+function setUpCloseTreeNearby(app) {
   resetData(app);
   app.state.trees.push({ id: "close-tree", commonName: "Close tree", ...makePoint(app, 0.0009, 0) }); // ~100m
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.walkingDistanceMinutes = 5;
-  app.state.wheelRadiusMinutes = null;
-  app.state.wheelRadiusTargetMinutes = null;
-  app.state.wheelRadiusOvershoot = false;
-  // The glide's frame handle and clock are module-level, so a frame left queued by the previous
-  // test (requestAnimationFrame is a timer here) must not leak into this one.
-  app.cancelRadiusChase();
 }
-
-test("scrolling the wheel resizes the walking radius rather than the map", () => {
-  setUpWheelNearby(app);
-  assert.equal(app.zoomInputResizesNearbyRadius(), true, "the Nearby screen is a screen that draws the ring");
-
-  app.updateNearbyRadiusWheel(wheelEvent(-100)); // one notch "zoom in"
-  const zoomedIn = app.state.walkingDistanceMinutes;
-  assert.ok(zoomedIn < 5, "scrolling in should shrink the ring");
-
-  app.updateNearbyRadiusWheel(wheelEvent(100)); // one notch back out
-  assert.ok(app.state.walkingDistanceMinutes > zoomedIn, "scrolling out should grow it again");
-});
-
-test("a wheel gesture keeps its own running value, so small trackpad deltas still add up", () => {
-  setUpWheelNearby(app);
-
-  // The radius moves continuously -- no value grid to round away to -- so even one tiny delta
-  // nudges it immediately.
-  app.updateNearbyRadiusWheel(wheelEvent(-2, { ctrlKey: true }));
-  const afterOne = app.state.walkingDistanceMinutes;
-  assert.ok(afterOne < 5, "a single trackpad delta already moves the ring");
-  assert.equal(app.state.wheelRadiusMinutes, afterOne, "the gesture's running value matches what was applied");
-
-  // ...and a run of them keeps moving it further in the same direction.
-  for (let i = 0; i < 20; i += 1) app.updateNearbyRadiusWheel(wheelEvent(-2, { ctrlKey: true }));
-  assert.ok(app.state.walkingDistanceMinutes < afterOne, "a continued trackpad pinch should keep shrinking the ring");
-});
-
-test("a trackpad pinch moves the radius further than the same wheel delta", () => {
-  setUpWheelNearby(app);
-  app.updateNearbyRadiusWheel(wheelEvent(-30));
-  const byWheel = app.state.wheelRadiusTargetMinutes;
-
-  setUpWheelNearby(app);
-  app.updateNearbyRadiusWheel(wheelEvent(-30, { ctrlKey: true }));
-  assert.ok(app.state.wheelRadiusTargetMinutes < byWheel, "the trackpad rate should be the faster of the two");
-});
 
 test("normalizeWheelPixels converts line and page deltas to pixels", () => {
   assert.equal(app.normalizeWheelPixels(wheelEvent(120)), 120);
   assert.equal(app.normalizeWheelPixels(wheelEvent(3, { deltaMode: 1 })), 48);
   assert.equal(app.normalizeWheelPixels(wheelEvent(1, { deltaMode: 2 })), 100);
   assert.equal(app.normalizeWheelPixels(wheelEvent(NaN)), 0);
-});
-
-test("the wheel stops at the walking-radius floor and shows the same limit notice the pinch does", () => {
-  setUpWheelNearby(app);
-  const floor = app.walkingRadiusFloorMinutes(app.nearbyOrigin());
-
-  // The ring glides by elapsed time, so the notches are spaced one frame apart on a clock the test drives: left on the
-  // wall clock, a fast machine's 1 ms between calls moves the ring too little to reach the floor.
-  withAppClock(({ at }) => {
-    for (let i = 0; i < 30; i += 1) {
-      at(i * 16);
-      app.updateNearbyRadiusWheel(wheelEvent(-100));
-    }
-    assert.ok(app.state.walkingDistanceMinutes >= floor, "the ring never closes past its own contents");
-    assert.equal(app.state.walkingRadiusAtFloor, true, "scrolling past the floor should raise the notice");
-
-    // The gesture ends on a timeout rather than a pointerup, and clears the transient notice.
-    app.endNearbyRadiusWheel();
-    assert.equal(app.state.walkingRadiusAtFloor, false);
-    assert.equal(app.state.wheelRadiusMinutes, null, "the next scroll starts from where the radius ended up");
-  });
 });
 
 // Runs `run` with the named app functions replaced by counting wrappers (the originals still run)
@@ -11642,53 +11313,6 @@ function withAppClock(run) {
   }
 }
 
-test("a wheel zoom leaves the Nearby list and item scans alone until it settles, then updates them once", () => {
-  setUpWheelNearby(app);
-  app.selectOverview();
-  withCountedCalls(GESTURE_WORK, (counts, flush) => {
-    for (let i = 0; i < 6; i += 1) app.updateNearbyRadiusWheel(wheelEvent(-10, { ctrlKey: true }));
-    assert.equal(app.zoomGestureLive(), true, "the gesture is live while the ring is still gliding");
-    flush();
-    assert.equal(counts.selectOverview, 0, "the list is not rebuilt mid-gesture");
-    assert.equal(counts.refreshNearestTreeForNearbyOrigin, 0, "the nearest item is not rescanned mid-gesture");
-    assert.equal(counts.overviewItemsForActiveFilter, 0, "the in-radius items are not scanned mid-gesture");
-    assert.ok(counts.walkingRadiusFloorMinutes <= 1, `the radius floor is scanned once for the gesture, not per tick (${counts.walkingRadiusFloorMinutes})`);
-    assert.equal(app.zoomGestureLive(), false, "the pins return as soon as the glide arrives, without waiting for the settle timer");
-    assert.equal(counts.selectOverview, 0, "and the list still waits for the settle");
-
-    app.endNearbyRadiusWheel();
-    assert.equal(counts.selectOverview, 1, "the list is rebuilt once when the gesture settles");
-    assert.equal(counts.refreshNearestTreeForNearbyOrigin, 1, "and the nearest item rescanned once");
-    assert.equal(app.zoomGestureLive(), false);
-  });
-});
-
-test("a two-finger pinch leaves the Nearby list and item scans alone until the fingers lift, then updates them once", () => {
-  setUpWheelNearby(app);
-  app.selectOverview();
-  const fingers = (gap) => {
-    app.state.activePointers.clear();
-    app.state.activePointers.set(1, { x: 100 - gap / 2, y: 100 });
-    app.state.activePointers.set(2, { x: 100 + gap / 2, y: 100 });
-  };
-  withCountedCalls(GESTURE_WORK, (counts, flush) => {
-    fingers(100);
-    app.startNearbyRadiusPinch();
-    for (let i = 1; i <= 40; i += 1) { fingers(100 + i * 4); app.updateNearbyRadiusPinch(); }
-    flush();
-    assert.ok(app.state.walkingDistanceMinutes < 5, "sanity: the ring followed the fingers");
-    assert.equal(counts.selectOverview, 0);
-    assert.equal(counts.refreshNearestTreeForNearbyOrigin, 0);
-    assert.equal(counts.overviewItemsForActiveFilter, 0);
-    assert.ok(counts.walkingRadiusFloorMinutes <= 1, `floor scanned once (${counts.walkingRadiusFloorMinutes})`);
-
-    app.endNearbyRadiusPinch();
-    assert.equal(counts.selectOverview, 1, "one list rebuild when the fingers lift");
-    assert.equal(app.zoomGestureLive(), false);
-  });
-  app.state.activePointers.clear();
-});
-
 // Counts history.replaceState calls (the URL writes) around `run`; `fail` makes each one throw the
 // way iOS Safari does once it rate limits them.
 function withReplaceStateCounted(run, { fail = false } = {}) {
@@ -11703,121 +11327,18 @@ function withReplaceStateCounted(run, { fail = false } = {}) {
   try { run(calls); } finally { history.replaceState = original; }
 }
 
-function spreadPinch(flush, from, to, steps) {
-  setFingers(from);
-  app.startNearbyRadiusPinch();
-  for (let i = 1; i <= steps; i += 1) { setFingers(from + (to - from) * (i / steps)); app.updateNearbyRadiusPinch(); flush(); }
-}
-
-test("a many-tick pinch writes the URL once, when the fingers lift, carrying the final radius", () => {
-  setUpWheelNearby(app);
-  app.location.pathname = "/nearby";
-  app.location.search = "";
-  withCountedCalls([], (counts, flush) => withReplaceStateCounted((writes) => {
-    spreadPinch(flush, 100, 220, 60);
-    assert.equal(writes.length, 0, "no URL write per tick");
-    app.endNearbyRadiusPinch();
-    assert.ok(writes.length <= 1, `at most one URL write for the whole gesture (${writes.length})`);
-    assert.match(String(app.location.search), new RegExp(`radius=${app.state.walkingDistanceMinutes}\\b`), "the URL carries the final radius");
-  }));
-  app.location.pathname = "/";
-  app.location.search = "";
-});
-
-test("a wheel run writes the URL once, when it settles, carrying the final radius", () => {
-  setUpWheelNearby(app);
-  app.location.pathname = "/nearby";
-  app.location.search = "";
-  withCountedCalls([], (counts, flush) => withReplaceStateCounted((writes) => {
-    for (let i = 0; i < 6; i += 1) app.updateNearbyRadiusWheel(wheelEvent(-10, { ctrlKey: true }));
-    flush();
-    assert.equal(writes.length, 0, "no URL write while the ring glides");
-    app.endNearbyRadiusWheel();
-    assert.ok(writes.length <= 1, `at most one URL write (${writes.length})`);
-    assert.match(String(app.location.search), new RegExp(`radius=${app.state.walkingDistanceMinutes}\\b`));
-  }));
-  app.location.pathname = "/";
-  app.location.search = "";
-});
-
-test("a URL write that throws at the end of a pinch cannot stop the list or the ring from updating", () => {
-  setUpWheelNearby(app);
-  app.location.pathname = "/nearby";
-  app.location.search = "";
-  app.selectOverview();
-  withCountedCalls(["selectOverview", "requestDraw"], (counts, flush) => withReplaceStateCounted(() => {
-    spreadPinch(flush, 100, 200, 10);
-    assert.doesNotThrow(() => app.endNearbyRadiusPinch());
-    assert.equal(counts.selectOverview, 1, "the list still updates");
-    assert.equal(app.zoomGestureLive(), false);
-  }, { fail: true }));
-  app.location.pathname = "/";
-  app.location.search = "";
-});
-
-test("pinch moves inside one animation frame cost one camera fit, and the last one is the radius applied", () => {
-  setUpWheelNearby(app);
-  withCountedCalls(["ensureOverviewTargetsVisible"], (counts, flush) => {
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    const before = counts.ensureOverviewTargetsVisible;
-    for (let i = 1; i <= 12; i += 1) { setFingers(100 + i * 5); app.updateNearbyRadiusPinch(); }
-    assert.equal(counts.ensureOverviewTargetsVisible, before, "pointer moves alone fit nothing");
-    flush();
-    assert.equal(counts.ensureOverviewTargetsVisible - before, 1, "one fit for the whole frame");
-    const expected = 5 / (160 / 100);
-    assert.ok(Math.abs(app.state.walkingDistanceMinutes - Math.max(expected, app.walkingRadiusFloorMinutes(app.nearbyOrigin()))) < 1e-9,
-      `the applied radius is the last pinch distance ratio (${app.state.walkingDistanceMinutes})`);
-
-    // Lifting between frames applies the last request exactly, without waiting for a frame.
-    setFingers(260);
-    app.updateNearbyRadiusPinch();
-    app.endNearbyRadiusPinch();
-    const floor = app.walkingRadiusFloorMinutes(app.nearbyOrigin());
-    assert.ok(Math.abs(app.state.walkingDistanceMinutes - Math.max(5 / 2.6, floor)) < 1e-9, "the final value is exact");
-    const fitsAtEnd = counts.ensureOverviewTargetsVisible;
-    flush();
-    assert.equal(counts.ensureOverviewTargetsVisible, fitsAtEnd, "no stale frame lands after the end");
-  });
-  app.state.activePointers.clear();
-});
-
-test("a pinch that starts at the floor and hovers there swaps the list once, at the end", () => {
-  setUpWheelNearby(app);
-  app.state.walkingDistanceMinutes = app.walkingRadiusFloorMinutes(app.nearbyOrigin());
-  app.selectOverview();
-  withCountedCalls(["selectOverview"], (counts, flush) => {
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    for (let i = 1; i <= 6; i += 1) { setFingers(100 + i * 40); app.updateNearbyRadiusPinch(); flush(); } // squeezing past the floor
-    assert.equal(app.state.walkingRadiusAtFloor, true, "sanity: the pinch is past the floor");
-    for (let i = 0; i < 6; i += 1) { setFingers(i % 2 ? 160 : 100); app.updateNearbyRadiusPinch(); flush(); } // out and back across it
-    assert.equal(counts.selectOverview, 0, "no list re-render while crossing or hovering at the floor");
-    app.endNearbyRadiusPinch();
-    assert.equal(counts.selectOverview, 1, "the list is swapped once");
-    assert.equal(app.state.walkingRadiusAtFloor, false);
-  });
-  app.state.activePointers.clear();
-});
-
-test("a pinch whose end event never arrives is ended by the safety net: pins return and the list updates once", () => {
-  setUpWheelNearby(app);
-  app.selectOverview();
-  withCountedCalls(["selectOverview"], (counts, flush) => {
-    spreadPinch(flush, 100, 180, 8);
-    assert.equal(app.zoomGestureLive(), true);
-    app.endAllZoomGestures({ dropPointers: true }); // the page was hidden: no pointerup will come
-    assert.equal(app.zoomGestureLive(), false, "the pins are no longer held hidden");
-    assert.equal(app.state.pinchActive, false);
-    assert.equal(app.state.activePointers.size, 0, "the lost fingers are forgotten");
-    assert.equal(counts.selectOverview, 1, "the list updated once");
-    app.endAllZoomGestures();
-    assert.equal(counts.selectOverview, 1, "ending again does nothing more");
-  });
+test("a pinch whose end event never arrives is ended by the safety net: pins return and lost fingers are forgotten", () => {
+  setUpCloseTreeNearby(app);
+  setFingers(100);
+  app.beginZoomGesture("pinch");
+  assert.equal(app.zoomGestureLive(), true);
+  app.endAllZoomGestures({ dropPointers: true }); // the page was hidden: no pointerup will come
+  assert.equal(app.zoomGestureLive(), false, "the pins are no longer held hidden");
+  assert.equal(app.state.activePointers.size, 0, "the lost fingers are forgotten");
 });
 
 test("backgrounding the page drops lost fingers and drag flags when no zoom input is live and there is no free pan", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.endAllZoomGestures({ dropPointers: true });
   assert.equal(app.state.freePan, false, "sanity: no free pan");
   assert.equal(app.zoomGestureLive(), false, "sanity: no zoom input is live");
@@ -11833,7 +11354,7 @@ test("backgrounding the page drops lost fingers and drag flags when no zoom inpu
 });
 
 test("backgrounding the page drops lost fingers and drag flags during a free pan too", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.beginFreePan();
   setFingers(100);
   app.state.dragging = true;
@@ -11849,7 +11370,7 @@ test("backgrounding the page drops lost fingers and drag flags during a free pan
 });
 
 test("a pinch that spreads and carries its middle past the tap slop in one sample pans only by what is past it", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   const landed = { x: 100, y: 100 };
   const moved = { x: 160, y: 100 };
   try {
@@ -11869,7 +11390,7 @@ test("a pinch that spreads and carries its middle past the tap slop in one sampl
 });
 
 test("a repeated gesturestart during a Safari free-pan pinch re-bases it from the current camera", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   const point = { x: 100, y: 100 };
   try {
     app.startFreePanPinch("gesture", point, 1);
@@ -11887,155 +11408,20 @@ test("a repeated gesturestart during a Safari free-pan pinch re-bases it from th
   }
 });
 
-test("a frame stall inside a live radius gesture continues the entry blend; a gap after it ended starts a new one", () => {
-  setUpWheelNearby(app);
-  withAppClock(({ at }) => {
-    const gap = app.RADIUS_ENTRY_NEW_GESTURE_GAP_MS;
-    app.beginZoomGesture("pinch");
-    at(0);
-    const first = app.beginRadiusEntryView();
-    at(gap + 600); // a long stall mid-gesture
-    const second = app.beginRadiusEntryView();
-    assert.equal(second, first, "the same entry carries on");
-    app.endZoomGesture("pinch");
-    at(gap + 600 + gap + 100); // the gesture is over; later another begins
-    app.beginZoomGesture("pinch");
-    const third = app.beginRadiusEntryView();
-    assert.notEqual(third, first, "a new gesture after the gap starts a new entry");
-    app.endZoomGesture("pinch");
-  });
-});
-
-test("a radius zoom whose scale has arrived eases the rest of the way across, with no jump and no step back out", () => {
-  setUpWheelNearby(app);
-  withAppClock(({ at }) => {
-    const origin = app.cameraOriginPoint();
-    const viewWithOriginAt = (scale, x) => ({ scale, tx: x - origin.x * scale, ty: 100 - origin.y * scale });
-    const originX = () => origin.x * app.state.viewport.scale + app.state.viewport.tx;
-    const show = (view) => Object.assign(app.state.viewport, view);
-    app.beginZoomGesture("pinch");
-    at(0);
-    show(viewWithOriginAt(1000, 0));
-    const entry = app.beginRadiusEntryView();
-    let now = 0;
-    const blendTowards = (view) => { show(view); app.blendRadiusEntryView(entry); now += 30; at(now); };
-    for (let i = 0; i < 7; i += 1) blendTowards(viewWithOriginAt(4000, 300));
-    const reached = app.state.viewport.scale;
-    let x = originX();
-    assert.ok(reached > 1000 && reached < 4000 && x > 0 && x < 250, "sanity: part-way there");
-    // From here the fit holds the scale the map has reached; the ring's place on screen is still short of it.
-    let steps = 0;
-    while (originX() < 299.9 && steps < 40) {
-      blendTowards(viewWithOriginAt(reached, 300));
-      assert.equal(app.state.viewport.scale, reached, "the zoom stays where it arrived");
-      const next = originX();
-      assert.ok(next >= x - 1e-6 && next - x < 60, `the map eases across: ${x} to ${next}`);
-      x = next;
-      steps += 1;
-    }
-    assert.ok(steps > 3 && steps < 40, `it takes several frames and ends (${steps})`);
-    app.endZoomGesture("pinch");
-  });
-});
-
-test("a Safari gesturestart with no gestureend is ended by its inactivity watchdog", () => {
-  setUpWheelNearby(app);
-  app.selectOverview();
-  const armed = [];
-  const realSetTimeout = app.swapGlobalFunction("setTimeout", (fn, ms) => { armed.push({ fn, ms }); return armed.length; });
-  const realClearTimeout = app.swapGlobalFunction("clearTimeout", () => {});
-  try {
-    app.startNearbyRadiusGesture();
-    assert.equal(app.zoomGestureLive(), true);
-    const watchdog = armed.filter((timer) => timer.ms === app.SAFARI_GESTURE_IDLE_MS).pop();
-    assert.ok(watchdog, "an inactivity watchdog is armed for the gesture");
-    watchdog.fn(); // the idle time passes with no gesturechange or gestureend
-    assert.equal(app.zoomGestureLive(), false, "the pins come back without a gestureend");
-    assert.equal(app.state.gestureRadiusBaseMinutes, null);
-  } finally {
-    app.swapGlobalFunction("setTimeout", realSetTimeout);
-    app.swapGlobalFunction("clearTimeout", realClearTimeout);
-  }
-});
-
-test("opening a selection in the settle window after a wheel glide arrives keeps the selection", () => {
-  setUpWheelNearby(app);
-  app.selectOverview();
-  withCountedCalls(["selectOverview"], (counts, flush) => {
-    for (let i = 0; i < 6; i += 1) app.updateNearbyRadiusWheel(wheelEvent(-10, { ctrlKey: true }));
-    flush(); // the glide arrives; the settle timer is now pending
-    assert.equal(app.zoomGestureLive(), false);
-    const tree = app.state.trees[0];
-    app.state.selected = { type: "tree", item: tree };
-    app.endAllZoomGestures(); // entering the selection's screen ends whatever is still pending
-    app.endNearbyRadiusWheel(); // and the settle timer firing late must not undo it either
-    assert.equal(counts.selectOverview, 0, "the Nearby list does not replace the selection");
-    assert.equal(app.state.selected && app.state.selected.item, tree);
-    app.state.selected = null;
-  });
-});
-
-test("a filter change mid-gesture refreshes the held radius floor, a GPS fix does not", () => {
-  setUpWheelNearby(app);
-  withCountedCalls(["walkingRadiusFloorMinutes"], (counts, flush) => {
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    for (let i = 1; i <= 5; i += 1) { setFingers(100 + i * 10); app.updateNearbyRadiusPinch(); flush(); }
-    assert.equal(counts.walkingRadiusFloorMinutes, 1, "one scan for an unchanged origin");
-    app.state.userLocation = makePoint(app, 0.0006, 0); // a fix 60 m closer to the tree
-    setFingers(200);
-    app.updateNearbyRadiusPinch();
-    flush();
-    assert.equal(counts.walkingRadiusFloorMinutes, 1, "a moving position does not rescan the held floor");
-    const filters = app.state.overviewFilters;
-    app.state.overviewFilters = [...filters, "landmarks"];
-    setFingers(210);
-    app.updateNearbyRadiusPinch();
-    flush();
-    app.state.overviewFilters = filters;
-    assert.equal(counts.walkingRadiusFloorMinutes, 2, "a filter change measures the floor again");
-    app.endNearbyRadiusPinch();
-  });
-  app.state.activePointers.clear();
-});
-
-test("a pinch and a wheel glide overlapping keep the pins hidden until both are done", () => {
-  setUpWheelNearby(app);
-  withCountedCalls([], (counts, flush) => {
-    app.updateNearbyRadiusWheel(wheelEvent(-10, { ctrlKey: true }));
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    flush(); // the glide arrives
-    assert.equal(app.zoomGestureLive(), true, "the fingers are still down");
-    app.endNearbyRadiusPinch();
-    assert.equal(app.zoomGestureLive(), false, "everything has ended");
-
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    app.updateNearbyRadiusWheel(wheelEvent(-10, { ctrlKey: true }));
-    app.endNearbyRadiusPinch();
-    assert.equal(app.zoomGestureLive(), true, "the glide still holds the gesture after the fingers lift");
-    flush();
-    assert.equal(app.zoomGestureLive(), false);
-    app.endNearbyRadiusWheel();
-  });
-  app.state.activePointers.clear();
-});
-
 test("map pins are neither calculated nor tappable while a pinch is live, and are calculated once afterwards", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   withoutRefitTween();
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
   assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0, "sanity: the nearby tree is a pin");
   withCountedCalls(["buildNearbyIconLookup", "buildMapMarkers"], (counts) => {
     setFingers(100);
-    app.startNearbyRadiusPinch();
+    app.beginZoomGesture("pinch");
     app.state.viewport.scale = 2;
     assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "nothing is tappable mid-gesture");
     assert.equal(counts.buildNearbyIconLookup, 0, "the in-radius icon lookup is not rebuilt mid-gesture");
     assert.equal(counts.buildMapMarkers, 0, "no grouping happens mid-gesture");
-    app.endNearbyRadiusPinch();
+    app.endZoomGesture("pinch");
     assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0, "the pins are back once it ends");
     assert.equal(counts.buildMapMarkers, 1, "and are calculated once");
   });
@@ -12043,7 +11429,7 @@ test("map pins are neither calculated nor tappable while a pinch is live, and ar
 });
 
 test("panning the map moves the existing pins instead of regrouping them every frame", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.0009, 0.0009) });
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
@@ -12080,15 +11466,15 @@ function holdNoPins() {
 }
 
 test("selecting a place while the pins are fading back in still records the outgoing set, from the current opacity", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
     holdNoPins();
     setFingers(100);
-    app.startNearbyRadiusPinch();
+    app.beginZoomGesture("pinch");
     at(1000);
-    app.endNearbyRadiusPinch();
+    app.endZoomGesture("pinch");
     at(1100);
     const midReveal = app.mapPinFadeOpacity();
     assert.ok(midReveal > 0.2 && midReveal < 1, "sanity: the pins are partway through their reveal");
@@ -12101,51 +11487,51 @@ test("selecting a place while the pins are fading back in still records the outg
 });
 
 test("selecting a place during a pause with no pins on screen records no outgoing set", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
     holdNoPins();
     setFingers(100);
-    app.startNearbyRadiusPinch();
+    app.beginZoomGesture("pinch");
     for (const ms of [30, 1000]) {
       at(ms);
       app.state.selectionTransition.outgoingIconLookup = null;
       app.startCameraOriginTransition();
       assert.equal(app.state.selectionTransition.outgoingIconLookup, null, `no exit repaint at ${ms}ms into a pause with nothing held`);
     }
-    app.endNearbyRadiusPinch();
+    app.endZoomGesture("pinch");
   });
 });
 
 test("selecting a place while pins are held through a pause records them as the outgoing set", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
     assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0, "sanity: pins are on the map");
     setFingers(100);
-    app.startNearbyRadiusPinch();
+    app.beginZoomGesture("pinch");
     at(300);
     app.state.selectionTransition.outgoingIconLookup = null;
     app.startCameraOriginTransition();
     assert.ok(app.state.selectionTransition.outgoingIconLookup, "the pins on screen exit in order");
     assert.equal(app.state.selectionTransition.outgoingStartOpacity, 1);
     app.state.selectionTransition.outgoingIconLookup = null;
-    app.endNearbyRadiusPinch();
+    app.endZoomGesture("pinch");
   });
 });
 
 test("pins with nothing held arrive in one ease-out reveal once the pause ends", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
     holdNoPins();
     setFingers(100);
-    app.startNearbyRadiusPinch();
+    app.beginZoomGesture("pinch");
     at(1000);
-    app.endNearbyRadiusPinch();
+    app.endZoomGesture("pinch");
     const back = [];
     for (let t = 0; t <= 260; t += 10) { at(1000 + t); back.push(app.mapPinFadeOpacity()); }
     assert.equal(back[0], 0);
@@ -12158,20 +11544,20 @@ test("pins with nothing held arrive in one ease-out reveal once the pause ends",
 });
 
 test("the town choice leaves no earlier pins to come back during the move to the chosen town", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   withoutRefitTween();
   assert.ok(app.mapMarkersToPaint(app.worldToScreen, false).length > 0, "sanity: pins are on the map");
   app.state.townChoosing = true;
   assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "the towns map shows no pins");
   app.state.townChoosing = false;
   setFingers(100);
-  app.startNearbyRadiusPinch();
+  app.beginZoomGesture("pinch");
   assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "nor do they reappear while the map moves");
-  app.endNearbyRadiusPinch();
+  app.endZoomGesture("pinch");
 });
 
 test("a walk page's chosen pins stay painted while the map zooms", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   withoutRefitTween();
   // The clock is frozen past any reveal the previous test left running, which would hide the held pins.
   withAppClock(({ at }) => {
@@ -12182,9 +11568,9 @@ test("a walk page's chosen pins stay painted while the map zooms", () => {
       const shown = app.mapMarkersToPaint(app.worldToScreen, false).length;
       assert.ok(shown > 0, "sanity: the category's pins are on the walk's map");
       setFingers(100);
-      app.startNearbyRadiusPinch();
+      app.beginZoomGesture("pinch");
       assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, shown);
-      app.endNearbyRadiusPinch();
+      app.endZoomGesture("pinch");
     } finally {
       app.toggleWalkPageFilter("trees");
       app.state.selected = null;
@@ -12193,7 +11579,7 @@ test("a walk page's chosen pins stay painted while the map zooms", () => {
 });
 
 test("while a zoom gesture runs the pins stay painted where the ground is, and are not tappable", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
   withAppClock(({ at }) => {
@@ -12201,7 +11587,7 @@ test("while a zoom gesture runs the pins stay painted where the ground is, and a
     const settled = app.buildActiveMapMarkers(app.worldToScreen, false);
     assert.ok(settled.length > 0, "sanity: a pin is on the map");
     setFingers(100);
-    app.startNearbyRadiusPinch();
+    app.beginZoomGesture("pinch");
     app.state.viewport = { scale: 1, tx: 40, ty: -10 }; // the camera moves under the held pins
     at(1000);
     const painted = app.mapMarkersToPaint(app.worldToScreen, false);
@@ -12212,7 +11598,7 @@ test("while a zoom gesture runs the pins stay painted where the ground is, and a
     });
     assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "nothing is tappable while it is held");
     assert.equal(app.mapPinFadeOpacity(), 1, "at full strength however long the gesture runs");
-    app.endNearbyRadiusPinch();
+    app.endZoomGesture("pinch");
   });
 });
 
@@ -12261,7 +11647,7 @@ function countAppCalls(names, run) {
 }
 
 function setUpCameraTransition() {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   for (let i = 1; i <= 4; i += 1) {
     app.state.trees.push({ id: `near-${i}`, commonName: `Near ${i}`, ...makePoint(app, 0.0002 * i, 0.0001 * i) });
   }
@@ -12384,10 +11770,10 @@ test("a camera move overlapping a zoom gesture keeps the pins visible and one pa
       at(200);
       assert.equal(app.mapPinFadeOpacity(), 1, "held by the move");
       setFingers(100);
-      app.startNearbyRadiusPinch(); // the user pinches while the move is in flight
+      app.beginZoomGesture("pinch"); // the user pinches while the move is in flight
       assert.equal(app.mapPinFadeOpacity(), 1, "and by the gesture");
       if (gestureEndsFirst) {
-        app.endNearbyRadiusPinch();
+        app.endZoomGesture("pinch");
         at(300);
         assert.equal(app.mapPinFadeOpacity(), 1, "the move still shows them");
         assert.equal(app.markerGroupingPaused(), true);
@@ -12397,7 +11783,7 @@ test("a camera move overlapping a zoom gesture keeps the pins visible and one pa
         at(700);
         assert.equal(app.mapPinFadeOpacity(), 1, "the gesture still shows them");
         assert.equal(app.markerGroupingPaused(), true);
-        app.endNearbyRadiusPinch();
+        app.endZoomGesture("pinch");
       }
       assert.equal(app.markerGroupingPaused(), false);
       at(2000);
@@ -12604,7 +11990,7 @@ test("with reduced motion a zooming camera move keeps the pins shown, without fa
 });
 
 test("the outgoing selection markers and the exiting filter pins follow their own opacity, not the zoom fade", () => {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
   const paintedAlphas = () => {
@@ -12633,9 +12019,9 @@ test("the outgoing selection markers and the exiting filter pins follow their ow
     assert.ok(exiting.alphas.some((alpha) => alpha > 0), "sanity: an exiting filter pin paints");
 
     setFingers(100);
-    app.startNearbyRadiusPinch();
+    app.beginZoomGesture("pinch");
     const held = app.swapGlobalFunction("mapPinsHeld", () => false);
-    app.endNearbyRadiusPinch(); // a pause with nothing held ends in a reveal, at opacity 0 on this frame
+    app.endZoomGesture("pinch"); // a pause with nothing held ends in a reveal, at opacity 0 on this frame
     app.swapGlobalFunction("mapPinsHeld", held);
     assert.equal(app.mapPinFadeOpacity(), 0, "sanity: the reveal starts with the pins fully hidden");
     const faded = paintedAlphas();
@@ -12647,53 +12033,6 @@ test("the outgoing selection markers and the exiting filter pins follow their ow
     const selectionExit = paintedAlphas();
     app.drawMapMarkers(selectionExit.ctx, markers, app.worldToScreen, false, { allowSelectionExit: true });
     assert.ok(selectionExit.alphas.some((alpha) => alpha > 0), "the outgoing selection set is not part of the reveal");
-  });
-});
-
-test("a wheel with no location fix still resizes the Nearby ring", () => {
-  setUpWheelNearby(app);
-  app.state.userLocation = null;
-  assert.equal(app.zoomInputResizesNearbyRadius(), true, "the ring sits on the Nearby centre, so the radius still resizes");
-});
-
-test("a wheel over a real selection is left to zoom the map", () => {
-  setUpWheelNearby(app);
-  app.state.selected = { type: "tree", item: app.state.trees[0] };
-  assert.equal(app.zoomInputResizesNearbyRadius(), false, "a selection replaces the ring view entirely");
-  app.state.selected = null;
-});
-
-test("Safari's own trackpad pinch events resize the radius too", () => {
-  setUpWheelNearby(app);
-  app.state.gestureRadiusBaseMinutes = null;
-
-  // Safari sends gesturestart/gesturechange/gestureend with a cumulative scale rather than the
-  // ctrl+wheel Chrome and Firefox report, so without this path a Mac pinch would do nothing.
-  // Each change is applied on the next animation frame (several can arrive inside one).
-  withCountedCalls([], (counts, flush) => {
-    app.startNearbyRadiusGesture();
-    app.updateNearbyRadiusGesture({ scale: 2 }); // fingers spread apart -- zoom in
-    flush();
-    assert.ok(app.state.walkingDistanceMinutes < 5, "spreading apart should close the ring in");
-
-    app.updateNearbyRadiusGesture({ scale: 0.5 }); // and back past where it started
-    flush();
-    assert.ok(app.state.walkingDistanceMinutes > 5, "pinching together should widen it");
-
-    // Measured from where the gesture began, not from the last frame, so it tracks the fingers.
-    app.updateNearbyRadiusGesture({ scale: 1 });
-    flush();
-    assert.equal(app.state.walkingDistanceMinutes, 5, "returning the fingers returns the radius");
-
-    app.endNearbyRadiusGesture();
-    assert.equal(app.state.gestureRadiusBaseMinutes, null);
-    assert.equal(app.state.walkingRadiusAtFloor, false);
-
-    // A stray gesturechange outside a gesture (or a garbage scale) must not move anything.
-    app.updateNearbyRadiusGesture({ scale: 0 });
-    app.updateNearbyRadiusGesture({});
-    flush();
-    assert.equal(app.state.walkingDistanceMinutes, 5);
   });
 });
 
@@ -13554,7 +12893,7 @@ test("service worker falls back to the cached app shell offline for /nearby/<slu
   // trade-off here rather than precaching every one of them.
   const root = path.join(__dirname, "..");
   const context = {
-    self: { addEventListener: () => {}, skipWaiting: () => {}, clients: { claim: () => {} }, registration: {} },
+    self: { addEventListener: () => {}, skipWaiting: () => {}, clients: { claim: () => {} }, registration: {}, location: new URL("http://localhost/sw.js") },
     importScripts: () => {},
     caches: { open: async () => ({}), match: async () => null, keys: async () => [] },
     fetch: async () => ({ ok: false }),
@@ -13593,7 +12932,7 @@ test("service worker never overwrites the installed app shell from a navigation,
       skipWaiting: () => {},
       clients: { claim: () => {} },
       registration: {},
-      location: { origin: "http://localhost:8080" },
+      location: new URL("/sw.js", "http://localhost:8080"),
     },
     importScripts: () => {},
     caches: {
@@ -16504,7 +15843,7 @@ function fitSelectedHeadingUpViewport(app) {
   const point = app.state.userLocation.point;
   app.state.viewport = { scale, tx: focus.x - point.x * scale, ty: focus.y - point.y * scale };
   app.resizeCanvas();
-  return { rect, focus, scale, band: focus.y - (rect.y + app.headingUpFitMarginPx(rect)) };
+  return { rect, focus, scale, band: focus.y - (rect.y + app.selectedFitTopRoomPx(rect)) };
 }
 
 // Fraction of the band the fit set out to fill that `worldPoint` actually occupies once the
@@ -19052,28 +18391,6 @@ test("resizing the walking radius drops an expanded cluster", () => {
   assert.equal(app.state.walkingDistanceMinutes, 10, "the radius the user just chose wins over the group's own, stashed one");
 });
 
-test("pinching/wheeling the walking radius also drops an expanded cluster", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 51.65, 0.05);
-  const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.6500, 0.0500) };
-  const oak2 = { id: "oak2", commonName: "Oak", ...makePoint(app, 51.65001797, 0.0500) };
-  app.state.trees.push(oak1, oak2);
-
-  const cluster = { itemType: "tree", items: [oak1, oak2] };
-  app.focusNearbyOnClusterGroup(cluster);
-  assert.equal(app.state.clusterExpanded, cluster, "sanity: the tap expanded the group");
-
-  // applyWalkingRadiusGesture is the continuous pinch/wheel path -- a separate function from
-  // applyWalkingRadiusChange (the Settings slider), and one that used to leave clusterExpanded
-  // set: the gesture changed state.walkingDistanceMinutes on every move, but
-  // nearbyCameraFitPoints/overviewItemsForActiveFilter kept fitting and listing the tapped
-  // group's own members regardless, since nothing in this path ever cleared it -- the camera
-  // and list silently stopped tracking the gesture.
-  app.applyWalkingRadiusGesture(10);
-  assert.equal(app.state.clusterExpanded, null, "a radius gesture of the user's own choosing exits the group's exact-membership view too");
-  assert.equal(app.state.walkingDistanceMinutes, 10, "the gesture's own radius wins over the group's stashed one");
-});
-
 test("tapping a nearby cluster pans to it at today's zoom, then zooms in -- two tweens, not one", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
@@ -20066,52 +19383,6 @@ test("the radar cone stays on the user dot while browsing another spot in 3D", (
   assert.ok(Math.abs(apex.y - drawnDot.y) < 0.001, "the cone's apex sits on the user dot");
 });
 
-// Geometry drawWalkingRadius works out before handing off to the cone, recreated here so the
-// cone can be exercised without a full canvas-filter-capable context stub.
-function nearbyRingScreenGeometry(app) {
-  app.prepareCanvasForDraw();
-  const origin = app.nearbyRenderOriginPoint();
-  const center = app.worldToScreenFlat(origin);
-  const edge = app.worldToScreenFlat({ x: origin.x + app.walkingRadiusWorldUnits(), y: origin.y });
-  return { center, radiusPx: Math.max(8, Math.hypot(edge.x - center.x, edge.y - center.y)) };
-}
-
-function coneShape(app) {
-  const { center, radiusPx } = nearbyRingScreenGeometry(app);
-  return app.nearbyUserCone(center, radiusPx, false);
-}
-
-test("the cone to the nearby circle is drawn only while browsing a spot the user stands outside of", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 51.665, 0.045);
-  app.state.userInMapArea = true;
-  app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6653, 0.045) });
-
-  assert.equal(coneShape(app), null, "no anchor: the You dot is the circle's own centre");
-
-  // Inside the ring the dot is already in the circle, so there is nothing for a cone to bridge.
-  const near = makePoint(app, 51.6652, 0.0452);
-  app.setNearbyAnchor(near.latitude, near.longitude, near.point);
-  app.state.nearbyOriginTransition = null;
-  assert.equal(coneShape(app), null, "no cone while the user is inside the ring");
-
-  const far = makePoint(app, 51.64, 0.02);
-  app.setNearbyAnchor(far.latitude, far.longitude, far.point);
-  app.state.nearbyOriginTransition = null;
-  const { center, radiusPx } = nearbyRingScreenGeometry(app);
-  const cone = coneShape(app);
-  assert.ok(cone && cone.length > 2, "browsing a distant spot builds the cone back to the user");
-
-  // Apex on the user, far edge on the circle: the wedge bridges exactly the gap between them.
-  const apex = cone[0];
-  const user = app.worldToScreenFlat(app.state.userLocation.point);
-  assert.ok(Math.hypot(apex.x - user.x, apex.y - user.y) < 0.001, "the wedge starts at the You dot");
-  for (const point of cone.slice(1)) {
-    const offRing = Math.abs(Math.hypot(point.x - center.x, point.y - center.y) - radiusPx);
-    assert.ok(offRing < 0.001, "and every other corner sits on the ring itself");
-  }
-});
-
 test("the way back from a browsed spot stays on screen across Nearby, Filters, Settings and Report", () => {
   // The "Use my location" control used to be part of the Nearby list's HTML, so opening any of
   // the three secondary screens -- all of which keep drawing the walking-radius circle around
@@ -20505,7 +19776,7 @@ function addTestStreet(app, longitude) {
   return road;
 }
 
-test("in the nearby view, tapping a street inside the nearest area moves the browse point instead of opening it", () => {
+test("in the nearby view, a tap on a street does nothing and a long press there moves the browse point", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
@@ -20515,13 +19786,16 @@ test("in the nearby view, tapping a street inside the nearest area moves the bro
   app.state.viewport.tx = 500 - app.state.userLocation.point.x * 2000000;
   app.state.viewport.ty = 400 - app.state.userLocation.point.y * 2000000;
 
-  tapMap(app, app.worldToScreen(app.projectLonLat(0.051, 51.65)));
+  const spot = app.worldToScreen(app.projectLonLat(0.051, 51.65));
+  tapMap(app, spot);
+  assert.equal(app.state.nearbyAnchor, null, "a tap on a street leaves the browse point alone");
+  assert.equal(app.setBrowseSpotFromPress(spot), true);
 
   assert.equal(app.state.selected, null, "a street is not a highlighted location, so it is not selected");
-  assert.ok(app.state.nearbyAnchor, "the tap moves the Nearby browse point");
+  assert.ok(app.state.nearbyAnchor, "the long press moves the Nearby browse point");
 });
 
-test("in the nearby view, tapping a street beyond the nearest area moves the nearest area there", () => {
+test("in the nearby view, a long press on a street far away browses that spot, and a tap does not", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
@@ -20533,12 +19807,13 @@ test("in the nearby view, tapping a street beyond the nearest area moves the nea
   app.state.viewport.ty = 400 - app.state.userLocation.point.y * 100000;
 
   const tapLonLat = { latitude: 51.65, longitude: 0.07 };
-  assert.equal(app.isOutsideNearestArea(tapLonLat), true, "sanity: this tap is outside the ring");
-
-  tapMap(app, app.worldToScreen(app.projectLonLat(tapLonLat.longitude, tapLonLat.latitude)));
+  const farSpot = app.worldToScreen(app.projectLonLat(tapLonLat.longitude, tapLonLat.latitude));
+  tapMap(app, farSpot);
+  assert.equal(app.state.nearbyAnchor, null, "a tap moves nothing");
+  app.setBrowseSpotFromPress(farSpot);
 
   assert.equal(app.state.selected, null, "a street out there is somewhere to browse, not navigate to");
-  assert.ok(app.state.nearbyAnchor, "the nearest area moves to the tapped spot");
+  assert.ok(app.state.nearbyAnchor, "the browse point moves to the pressed spot");
   assert.ok(Math.abs(app.state.nearbyAnchor.longitude - 0.07) < 1e-4);
 });
 
@@ -20566,7 +19841,6 @@ test("in the nearby view, tapping a location pin beyond the nearest area selects
   app.state.viewport.ty = 400 - tree.point.y * 100000;
 
   const tapLonLat = { latitude: 51.65, longitude: 0.07 };
-  assert.equal(app.isOutsideNearestArea(tapLonLat), true, "sanity: this tap is outside the ring");
   assert.equal(app.activeIconLookup().tree.has(tree), true, "the all-distances view draws the outside-radius tree");
   const treeTap = pinTapPoint(app, tree.point);
   assert.equal(app.findHit(treeTap, app.screenToWorld(treeTap.x, treeTap.y)).type, "tree", "the outside-radius location is actually drawn and tappable");
@@ -20577,7 +19851,7 @@ test("in the nearby view, tapping a location pin beyond the nearest area selects
   app.stopViewportAnimation();
 });
 
-test("far from the forest, a location beyond the nearest area opens rather than moving the browse point", () => {
+test("far from the forest, a location far away opens rather than moving the browse point", () => {
   resetData(app);
   useSmallForest(app);
   withRealFix(app, 51.508, -0.1281);
@@ -20601,7 +19875,6 @@ test("far from the forest, a location beyond the nearest area opens rather than 
   app.state.viewport.tx = 500 - tree.point.x * 100000;
   app.state.viewport.ty = 400 - tree.point.y * 100000;
 
-  assert.equal(app.isOutsideNearestArea({ latitude: 51.65, longitude: 0.07 }), true, "sanity: the tree is outside the High Beach ring");
   const treeTap = pinTapPoint(app, tree.point);
   assert.equal(app.findHit(treeTap, app.screenToWorld(treeTap.x, treeTap.y)).type, "tree", "the location is drawn and tappable");
   tapMap(app, treeTap);
@@ -20653,19 +19926,6 @@ test("tapping a location from a browsed Nearby anchor keeps the outgoing map dur
   assert.equal(app.state.nearbyOriginTransition, null,
     "selection should cancel the obsolete Nearby-origin transition");
   app.stopViewportAnimation();
-});
-
-test("the nearest area is measured from the browse anchor once one is set, not the GPS fix", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 51.65, 0.05);
-  app.state.trees.push({ id: "t1", commonName: "Oak", ...makePoint(app, 51.6503, 0.05) });
-  const far = { latitude: 51.65, longitude: 0.07 };
-  assert.equal(app.isOutsideNearestArea(far), true);
-
-  app.setNearbyAnchor(far.latitude, far.longitude, app.projectLonLat(far.longitude, far.latitude));
-
-  assert.equal(app.isOutsideNearestArea(far), false, "the ring moved, so that spot is now inside it");
-  assert.equal(app.isOutsideNearestArea({ latitude: 51.65, longitude: 0.05 }), true, "and the GPS fix is now outside");
 });
 
 test("selecting a street navigates to the point on it nearest the user", () => {
@@ -28124,7 +27384,7 @@ test("the other members of a picked group are not tappable, and the selected pla
   assert.notEqual(app.state.selected && app.state.selected.item, trees[2], "tapping where a member was does not select it");
 });
 
-test("a pin outside the group is not tappable while a group place is selected, and a tap on open ground leaves the group", () => {
+test("a pin outside the group is not tappable while a group place is selected, and a tap on open ground leaves the place open", () => {
   const { trees, outsider, key } = siblingGroupFixture();
   app.focusNearbyOnClusterGroup({ itemType: "tree", items: trees });
   app.focusOverviewItem("tree", key(trees[0]));
@@ -28132,9 +27392,9 @@ test("a pin outside the group is not tappable while a group place is selected, a
   const far = pinTapPoint(app, outsider.point);
   assert.notEqual(app.findHit(far, app.screenToWorld(far.x, far.y)).item, outsider);
   const open = { x: 40, y: 40 };
+  const selected = app.state.selected;
   tapMap(app, open);
-  assert.equal(app.state.selected, null);
-  assert.equal(app.activeIconLookup(), app.buildNearbyIconLookup(), "the map is the ordinary Nearby view again");
+  assert.equal(app.state.selected, selected);
 });
 
 // Cross-file invariant: the cow proxy refuses any centre but the app's own (netlify/functions/cows.js).
@@ -31541,58 +30801,6 @@ test("panning or zooming the map out fetches no town tree cell beyond the walkin
   }, fixture);
 });
 
-test("town trees that arrive during a pinch join the Nearby list only after the fingers lift", async () => {
-  setUpWheelNearby(app);
-  await withTownTreeData([], async () => {
-    let deliver;
-    const held = new Promise((resolve) => { deliver = resolve; });
-    const good = app.swapGlobalFunction("fetchMapData", null);
-    app.swapGlobalFunction("fetchMapData", async (url) => {
-      if (url.includes("chunk-")) await held;
-      return good(url);
-    });
-    const filters = app.state.overviewFilters;
-    try {
-      app.state.overviewFilters = ["trees"];
-      app.state.userLocation = makePoint(app, 51.632, 0.0095);
-      app.state.trees = [{ id: "close-tree", commonName: "Close tree", ...makePoint(app, 51.6325, 0.0095) }];
-      app.state.dataLoaded = true;
-      app.selectOverview();
-      await settleTownTrees();
-      setFingers(100);
-      app.startNearbyRadiusPinch();
-      // A clock of the test's own: the file lands, then every timer it sets (the late-data refresh and its debounce) is run
-      // while the fingers are down.
-      const armed = new Map();
-      let timerId = 0;
-      const realSet = app.swapGlobalFunction("setTimeout", (fn) => { armed.set(++timerId, fn); return timerId; });
-      const realClear = app.swapGlobalFunction("clearTimeout", (id) => { armed.delete(id); });
-      try {
-        deliver();
-        await settleTownTrees();
-        for (let round = 0; armed.size && round < 10; round++) {
-          const due = [...armed.values()];
-          armed.clear();
-          due.forEach((fn) => fn());
-        }
-      } finally {
-        app.swapGlobalFunction("setTimeout", realSet);
-        app.swapGlobalFunction("clearTimeout", realClear);
-      }
-      assert.ok(app.state.townTrees.length > 0, "sanity: the file landed mid-pinch");
-      assert.doesNotMatch(visibleTextOf(app.els.inspectorBody.innerHTML), /Field Maple/, "the list is left alone during the pinch");
-      app.endNearbyRadiusPinch();
-      assert.match(visibleTextOf(app.els.inspectorBody.innerHTML), /Field Maple/);
-    } finally {
-      app.endAllZoomGestures({ dropPointers: true });
-      const cancelRefresh = app.swapGlobalFunction("cancelOverviewRefreshAfterData", null);
-      app.swapGlobalFunction("cancelOverviewRefreshAfterData", cancelRefresh);
-      cancelRefresh();
-      app.state.overviewFilters = filters;
-    }
-  });
-});
-
 test("a town's Trees list still says how many places it leaves out, with town trees listed", async () => {
   await withTownTreeData([], async () => {
     withTownCategory(app, () => {
@@ -31819,7 +31027,7 @@ test("a town tree pin works out its species picture once, however often it is re
 });
 
 function paintHeldPins(total, onScreen) {
-  setUpWheelNearby(app);
+  setUpCloseTreeNearby(app);
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
   // Lone pins 80 apart: the first ones across the screen, the rest far off it.
@@ -31832,9 +31040,9 @@ function paintHeldPins(total, onScreen) {
       at(0);
       result.settled = app.buildActiveMapMarkers(app.worldToScreen, false).length;
       setFingers(100);
-      app.startNearbyRadiusPinch();
+      app.beginZoomGesture("pinch");
       result.held = app.mapMarkersToPaint(app.worldToScreen, false).length;
-      app.endNearbyRadiusPinch();
+      app.endZoomGesture("pinch");
     });
     return result;
   } finally {

@@ -93,6 +93,42 @@ function inPoly(x, y, p) {
   }
   return c;
 }
+// Which of many rings hold a point. Only those whose box it is in, found by the square it is in, are gone round, in the order of the list
+class Rings {
+  constructor(rings, cell = 0.5) {
+    this.cell = cell;
+    this.map = new Map();
+    for (const p of rings) {
+      const box = boxOf(p), ring = { p, box };
+      for (let i = Math.floor(box[0] / cell); i <= Math.floor(box[2] / cell); i++)
+        for (let j = Math.floor(box[1] / cell); j <= Math.floor(box[3] / cell); j++) {
+          const k = keyOf(i, j), l = this.map.get(k);
+          l ? l.push(ring) : this.map.set(k, [ring]);
+        }
+    }
+  }
+  find(x, y) {
+    const list = this.map.get(keyOf(Math.floor(x / this.cell), Math.floor(y / this.cell)));
+    if (list) for (const { p, box } of list) if (x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3] && inPoly(x, y, p)) return p;
+    return undefined;
+  }
+  has(x, y) { return this.find(x, y) !== undefined; }
+}
+const keyOf = (i, j) => (i + 32768) * 65536 + (j + 32768);
+// the nearest point to a place on a line through `p`, round again to its start if `closed`: the first of those as near
+function nearestAlong(x, y, p, closed) {
+  let best = null, least = Infinity;
+  for (let i = 0; i < (closed ? p.length : p.length - 1); i++) {
+    const q = nearestOn(x, y, p[i], p[(i + 1) % p.length]);
+    const d = Math.hypot(q[0] - x, q[1] - y);
+    if (d < least) [best, least] = [q, d];
+  }
+  return best;
+}
+// what is asked of the same thing by every town is worked out once
+const once = (of) => { const was = new WeakMap(); return (o) => { let v = was.get(o); if (v === undefined) was.set(o, (v = of(o))); return v; }; };
+const boxedOnce = once(boxOf);
+const centreOnce = once(centre);
 function nearestOn(x, y, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
@@ -184,10 +220,15 @@ class Mask {
 // points by the square they are in, to find those near one
 class Near {
   constructor(cell) { this.cell = cell; this.map = new Map(); }
-  add(x, y, v) { const k = `${Math.floor(x / this.cell)},${Math.floor(y / this.cell)}`; const l = this.map.get(k); l ? l.push(v) : this.map.set(k, [v]); }
-  * by(x, y, r) {
+  add(x, y, v) { const k = keyOf(Math.floor(x / this.cell), Math.floor(y / this.cell)); const l = this.map.get(k); l ? l.push(v) : this.map.set(k, [v]); }
+  by(x, y, r) {
     const n = Math.ceil(r / this.cell), i0 = Math.floor(x / this.cell), j0 = Math.floor(y / this.cell);
-    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) yield* this.map.get(`${i},${j}`) || [];
+    const out = [];
+    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) {
+      const l = this.map.get(keyOf(i, j));
+      if (l) for (let k = 0; k < l.length; k++) out.push(l[k]);
+    }
+    return out;
   }
 }
 
@@ -347,7 +388,8 @@ async function sources() {
   for (const t of trees) if (!t.loose && t.p.every(Number.isFinite)) unclaimed.delete(nearest(crownsBy, t.p, 8 * METRE, (c) => unclaimed.has(c)));
   trees.push(...protect([...loose, ...unclaimed], recorded, orders));
   const sells = JSON.parse(fs.readFileSync(SHOPS, "utf8")).map(([lon, lat]) => xy([lon / 1e5, lat / 1e5]));
-  shared = { map, ways, areas, trees, rows, sells, lidar, osmRows, conifers, protected: orders, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
+  const held = { water: new Rings(map.water), islands: new Rings(map.islands), conifers: new Rings(conifers) };
+  shared = { held, map, ways, areas, trees, rows, sells, lidar, osmRows, conifers, protected: orders, buildings: extra.buildings.map(([kind, levels, flat]) => ({ kind, levels, p: open(pairs(flat).map(xy)) })) };
   return shared;
 }
 function takeShops() {
@@ -383,7 +425,7 @@ const sizeOf = ({ tall, age }) => (tall ? (tall < 5 ? 3 : tall < 9 ? 2 : tall < 
 
 // ---- one town ----
 async function town(slug) {
-  const { map, ways, areas, trees, rows, buildings, sells, lidar, osmRows, conifers } = await sources();
+  const { map, ways, areas, trees, rows, buildings, sells, lidar, osmRows, held } = await sources();
   const t = map.towns.find((o) => o.slug === slug);
   const i = map.towns.indexOf(t);
   const poly = [];
@@ -407,7 +449,7 @@ async function town(slug) {
   // the ways that are on it, cut where they leave it
   const lines = [];
   for (const w of ways) {
-    if (!meets(boxOf(w.p))) continue;
+    if (!meets(boxedOnce(w.p))) continue;
     let run = [];
     const done = () => { if (run.length > 1) lines.push({ kind: w.kind, name: w.name, p: simpler(run, w.kind < 5 ? 0.012 : 0.022) }); run = []; };
     w.p.forEach((q, k) => {
@@ -442,7 +484,15 @@ async function town(slug) {
   };
 
   // the railway, which is smoother on this map than it is
-  const rails = map.routes.map((r) => { const p = []; for (let k = 0; k < r.p.length; k += 2) p.push([r.p[k], r.p[k + 1]]); return p; });
+  /* none of it where it is under the ground (`under`, shapes.js): the streets, houses and trees over a tunnel are as they are */
+  const rails = map.routes.map((r) => {
+    const p = [];
+    for (let k = 0, along = 0; k < r.p.length; k += 2) {
+      if (k) along += Math.hypot(r.p[k] - r.p[k - 2], r.p[k + 1] - r.p[k - 1]);
+      if (along >= (r.under || 0)) p.push([r.p[k], r.p[k + 1]]);
+    }
+    return p;
+  });
   const line = new Mask(reach);
   for (const p of rails) line.line(p, 0.1);
 
@@ -452,7 +502,7 @@ async function town(slug) {
   for (const p of sells) if (meets([...p, ...p])) shops.add(...p, p);
   const homes = [], shapes = [];
   for (const b of buildings) {
-    const c = centre(b.p);
+    const c = centreOnce(b.p);
     if (!land.at(...c) || brink.at(...c) || line.at(...c)) continue;
     const size = Math.abs(area(b.p)) / METRE ** 2;
     if (size < 26 || (b.kind === "shed" && size < 60)) continue;
@@ -472,7 +522,7 @@ async function town(slug) {
   const stand = new Near(1), open = new Mask(reach);
   for (const h of homes) stand.add(h.x, h.y, h);
   for (const o of shapes) stand.add(...o.c, o);
-  for (const a of areas) if (a.kind !== AREAS.grass && meets(boxOf(a.p))) open.fill(a.p);
+  for (const a of areas) if (a.kind !== AREAS.grass && meets(boxedOnce(a.p))) open.fill(a.p);
   for (const r of map.forest) { const p = []; for (let k = 0; k < r.length; k += 2) p.push([r[k], r[k + 1]]); if (meets(boxOf(p))) open.fill(p); }
   const drawnUp = [];
   for (const w of lines) {
@@ -503,7 +553,7 @@ async function town(slug) {
   }
 
   // open land, the largest first so that what lies on it is on top
-  const fields = areas.filter((a) => meets(boxOf(a.p)) && a.p.some((q) => land.at(...q))).map((a) => ({ ...a, p: simplerRing(a.p, 0.02), size: Math.abs(area(a.p)) })).filter((a) => a.p.length > 2 && a.size > 0.0016);
+  const fields = areas.filter((a) => meets(boxedOnce(a.p)) && a.p.some((q) => land.at(...q))).map((a) => ({ ...a, p: simplerRing(a.p, 0.02), size: Math.abs(area(a.p)) })).filter((a) => a.p.length > 2 && a.size > 0.0016);
   const rank = (a) => (a.ground ? 1.5 : a.kind >= AREAS.parking ? 2 : a.kind === AREAS.wood ? 1 : 0);
   fields.sort((a, b) => rank(a) - rank(b) || b.size - a.size);
 
@@ -581,22 +631,24 @@ async function town(slug) {
     const [u, v] = d > 1e-6 ? [(x - q[0]) / d, (y - q[1]) / d] : [(w.a[1] - w.b[1]) / Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), (w.b[0] - w.a[0]) / Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1])];
     return [q[0] + u * far, q[1] + v * far];
   };
+  /* each house as it stands, with its reach, so that one too far off is passed over at once */
+  const turned = once((h) => { const [l, w] = [h.long / 2 + 0.008, h.short / 2 + 0.008]; return { c: Math.cos(h.an), n: Math.sin(h.an), l, w, reach: l * l + w * w + 1e-9 }; });
+  const larger = new Rings(shapes.map((o) => o.p));
   const outOfDoors = ([x, y]) => {
     for (const h of walls.by(x, y, 0.3)) {
-      const [c, n] = [Math.cos(h.an), Math.sin(h.an)];
-      const u = (x - h.x) * c + (y - h.y) * n, v = (y - h.y) * c - (x - h.x) * n;
-      const [l, w] = [h.long / 2 + 0.008, h.short / 2 + 0.008];
+      const { c, n, l, w, reach } = turned(h);
+      const dx = x - h.x, dy = y - h.y;
+      if (dx * dx + dy * dy > reach) continue;
+      const u = dx * c + dy * n, v = dy * c - dx * n;
       if (Math.abs(u) >= l || Math.abs(v) >= w) continue;
       const [a, b] = l - Math.abs(u) < w - Math.abs(v) ? [(u < 0 ? -1 : 1) * (l + 0.001), v] : [u, (v < 0 ? -1 : 1) * (w + 0.001)];
       return [h.x + a * c - b * n, h.y + a * n + b * c];
     }
-    for (const { p } of shapes) {
-      if (!inPoly(x, y, p)) continue;
-      const q = p.map((a, i) => nearestOn(x, y, a, p[(i + 1) % p.length])).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
-      const d = Math.hypot(q[0] - x, q[1] - y) || 1;
-      return [q[0] + ((q[0] - x) / d) * 0.008, q[1] + ((q[1] - y) / d) * 0.008];
-    }
-    return null;
+    const p = larger.find(x, y);
+    if (!p) return null;
+    const q = nearestAlong(x, y, p, true);
+    const d = Math.hypot(q[0] - x, q[1] - y) || 1;
+    return [q[0] + ((q[0] - x) / d) * 0.008, q[1] + ((q[1] - y) / d) * 0.008];
   };
   const stoodAt = (p) => {
     let q = p;
@@ -612,9 +664,9 @@ async function town(slug) {
   const one = new Set();
   /* none stands in a pond: one that is recorded there stands on the bank beside it */
   const ashore = ([x, y]) => {
-    const r = map.water.find((r) => inPoly(x, y, r));
-    if (!r || map.islands.some((r) => inPoly(x, y, r))) return [x, y];
-    const q = r.slice(1).map((b, i) => nearestOn(x, y, r[i], b)).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
+    const r = held.water.find(x, y);
+    if (!r || held.islands.has(x, y)) return [x, y];
+    const q = nearestAlong(x, y, r, false);
     const d = Math.hypot(q[0] - x, q[1] - y) || 1;
     return [q[0] + ((q[0] - x) / d) * 0.03, q[1] + ((q[1] - y) / d) * 0.03];
   };
@@ -632,7 +684,7 @@ async function town(slug) {
   for (const q of known) if (q.kind !== null) mix.add(q.x, q.y, q);
   const like = (x, y, k) => { const l = [...mix.by(x, y, 1)]; return l.length > 5 ? l[Math.floor(k * l.length)].kind : [0, 1, 1, 2, 2, 4, 5][Math.floor(k * 7)]; };
   for (const q of known) if (q.kind === null) q.kind = like(q.x, q.y, rnd(q.x, q.y));
-  const needled = (x, y) => conifers.some((r) => inPoly(x, y, r));
+  const needled = (x, y) => held.conifers.has(x, y);
   /* the other crowns are trees where they stand, of the kind that an order says or of no known kind. None is on a road, a railway or water, or in a house: it goes to the kerb
      or the wall, and where there is no room for it there it is left out */
   const lost = { road: 0, house: 0, rail: 0, water: 0 };
@@ -691,7 +743,7 @@ async function town(slug) {
   /* and the real ones that there is no room for from further off, which are there from close to: a block of their own at the end of the file */
   const there = new Set(all);
   /* the few that are still a step or two inside a pond, where its shore turns sharply or lies between the squares of a mask, are left out */
-  const dry = ({ x, y }) => !map.water.some((r) => inPoly(x, y, r)) || map.islands.some((r) => inPoly(x, y, r));
+  const dry = ({ x, y }) => !held.water.has(x, y) || held.islands.has(x, y);
   const close = known.filter((q) => !there.has(q) && dry(q));
   return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all.filter(dry), close, lost, real: known.length + rowed.length };
 }

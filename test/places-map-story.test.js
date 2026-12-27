@@ -1947,7 +1947,7 @@ test("the app's stand-in for the story answers everything that the story does fo
   const real = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
   // And the other way round: all that the stand-in leaves out is what only the homepage asks for. (Object.keys reads no getter.)
-  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "coin", "ways", "herds", "far", "cheer", "met", "tag", "point", "streets"]);
+  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "coin", "ways", "sights", "herds", "far", "cheer", "met", "tag", "point", "streets"]);
 });
 
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {

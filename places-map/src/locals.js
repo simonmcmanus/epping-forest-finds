@@ -69,7 +69,9 @@ export function spread(W) {
   /* where one that stands at `at` is drawn with its town in view: off the railway, as the map puts it (map.js `stood`) */
   const drawn = (beside, at, wide) => grown(beside.over(at) ? beside.far : beside.near, at, [co, -si], wide / TOWN_POP / 2, TOWN_POP, S.hoverOne, SHOWN, SHOWN).q;
   const taken = [];
-  const wet = (p) => W.water.some((r) => inPoly(...p, r));
+  /* each pond with the box round it, so that one too far off is passed over at once: this is asked very often */
+  const ponds = W.water.map((r) => [r, Math.min(...r.map((q) => q[0])), Math.min(...r.map((q) => q[1])), Math.max(...r.map((q) => q[0])), Math.max(...r.map((q) => q[1]))]);
+  const wet = ([x, y]) => ponds.some(([r, x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && inPoly(x, y, r));
   /* where one stands and how tall, as near its real place as there is room, or null. `inside`: with no part of its foot off the land */
   const place = (m, inside) => {
     const town = W.towns.find((t) => t.slug === m.t);

@@ -240,7 +240,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       const th = Math.max(t.station ? Math.ceil(badgeR() * 2 + 3) : 0, Math.ceil(lines.length * fs * 1.2 + 11));
       return { t, fs, lines, w: tw, h: th, at: spot(t, probe) };
     });
-    const rail = W.routes.filter((r) => r.trains).flatMap((r) => r.p.filter((_, i) => i % 2 === 0).map((p) => pr(p[0], 0, p[1], probe)));
+    const rail = W.routes.filter((r) => r.trains).flatMap((r) => r.up.filter((_, i) => i % 2 === 0).map((p) => pr(p[0], 0, p[1], probe)));
     const along = (e, a) => {
       let n = 0;
       for (let u = 0.12; u < 1; u += 0.11) {

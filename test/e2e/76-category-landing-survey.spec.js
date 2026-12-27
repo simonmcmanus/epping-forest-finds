@@ -96,7 +96,6 @@ test.describe("Category landing without a real location", () => {
         expect(total).toBeGreaterThan(3);
         return outside;
       }, { timeout: 20000 }).toBe(0);
-      await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
     });
   }
 
@@ -212,7 +211,6 @@ test.describe("Category landing without a real location", () => {
     expect(await page.evaluate(() => categoryLandingSurvey())).toBe(false);
     expect(await page.evaluate(() => walkingRadiusOff())).toBe(false);
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(10);
-    expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
   });
 
   test("the plain Nearby screen still uses its radius", async ({ page }) => {
@@ -307,7 +305,6 @@ test.describe("Category landing with a real location", () => {
       await waitForUiToSettle(page);
       await expect(page.locator('[data-action="toggle-radius"]')).toHaveCount(0);
       expect(await page.evaluate(() => walkingRadiusOff())).toBe(true);
-      expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
       await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     });
   }
@@ -330,7 +327,6 @@ test.describe("Category landing with a real location", () => {
     const { total, outside } = await pinsOutsideView(page);
     expect(total).toBeGreaterThan(50);
     expect(outside).toBe(0);
-    expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
     await expectFramedTightly(page);
   });
 

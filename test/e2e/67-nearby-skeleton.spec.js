@@ -158,35 +158,10 @@ test.describe("Nearby loading hold", () => {
     const leaked = await page.evaluate(() => {
       const out = {};
       railPatchPending = true; selectOverview(false); out.skeletonPaint = railPatchPending;
-      railPatchPending = true; state.wheelRadiusTargetMinutes = 5; selectOverview(false); state.wheelRadiusTargetMinutes = null; out.gesture = railPatchPending;
       railPatchPending = true; state.searchScreenOpen = true; selectOverview(false); state.searchScreenOpen = false; out.searchOpen = railPatchPending;
       return out;
     });
-    expect(leaked).toEqual({ skeletonPaint: false, gesture: false, searchOpen: false });
-  });
-
-  test("a radius wheel during the skeleton keeps the hold, then one real render and nothing left busy", { tag: "@desktop" }, async ({ page }) => {
-    await prepare(page);
-    await page.goto("/app.html");
-    await freezeAtPendingLocation(page);
-    await letDatasetsArrive(page);
-    const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
-    await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
-    await page.clock.runFor(2000);
-    const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
-    expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
-    await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
-    await expect(page.locator("#inspectorBody")).toHaveAttribute("aria-busy", "true");
-    await expectRenders(page, 0);
-    await fix(page);
-    await advanceUntil(page, () => rowsVisible(page));
-    await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
-    await page.clock.runFor(3000);
-    await expectRenders(page, 1);
-    // The one real render is at the radius the reader chose.
-    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radiusAfter);
-    await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+    expect(leaked).toEqual({ skeletonPaint: false, searchOpen: false });
   });
 
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {
@@ -466,60 +441,6 @@ test.describe("Nearby loading hold on the static index", () => {
     expect(await page.evaluate(() => { railPatchPending = true; selectOverview(false); return railPatchPending; })).toBe(false);
   });
 
-  test("a radius wheel on the held static list rebuilds it once at the new radius", { tag: "@desktop" }, async ({ page }) => {
-    await prepare(page);
-    await page.goto("/nearby");
-    await expectStaticIndex(page);
-    await freezeAtPendingLocation(page);
-    await letDatasetsArrive(page);
-    const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
-    await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -400, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
-    await page.clock.runFor(2000);
-    const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
-    expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
-    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
-    await expectRenders(page, 1);
-    // The fix then lands. The fixture fix sits at the stand-in's own spot, so the list is unchanged and no new list is
-    // drawn (a fix elsewhere could add one render: the accepted trade-off, never a stale-radius list).
-    await fix(page);
-    await advanceUntil(page, () => page.evaluate(() => !!window.__geo[0] && state.userLocation && !state.userLocation.isDefault));
-    await page.clock.runFor(3000);
-    await expectRenders(page, 1);
-    await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
-  });
-
-  for (const input of ["safari", "pinch"]) {
-    test(`a ${input} radius gesture on the held static list rebuilds it at the new radius`, async ({ page }) => {
-      await prepare(page);
-      await page.goto("/nearby");
-      await expectStaticIndex(page);
-      await freezeAtPendingLocation(page);
-      await letDatasetsArrive(page);
-      const radiusBefore = await page.evaluate(() => state.walkingDistanceMinutes);
-      await page.evaluate((kind) => {
-        const canvas = els.canvas;
-        const x = canvas.clientWidth / 2, y = canvas.clientHeight / 2;
-        if (kind === "safari") {
-          canvas.dispatchEvent(new Event("gesturestart", { bubbles: true, cancelable: true }));
-          const change = new Event("gesturechange", { bubbles: true, cancelable: true });
-          Object.defineProperty(change, "scale", { value: 2 });
-          canvas.dispatchEvent(change);
-          canvas.dispatchEvent(new Event("gestureend", { bubbles: true, cancelable: true }));
-        } else {
-          canvas.setPointerCapture = () => {};
-          canvas.releasePointerCapture = () => {};
-          for (const [type, id, dx] of [["pointerdown", 7101, -40], ["pointerdown", 7102, 40], ["pointermove", 7102, 120], ["pointerup", 7102, 120], ["pointerup", 7101, -40]]) {
-            canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", clientX: x + dx, clientY: y, bubbles: true, cancelable: true }));
-          }
-        }
-      }, input);
-      await page.clock.runFor(2000);
-      expect(await page.evaluate(() => state.walkingDistanceMinutes), "the gesture changed the walking radius").not.toBe(radiusBefore);
-      await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
-      await expectRenders(page, 1);
-    });
-  }
-
   test("a radius wheel on another screen leaves the hold alone, and Nearby still gets its one held render", { tag: "@desktop" }, async ({ page }) => {
     await prepare(page);
     await page.goto("/nearby");
@@ -657,6 +578,8 @@ test.describe("Nearby cues asked for during the hold", () => {
     const scrollTop = () => page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
     const arrive = async () => {
       answer();
+      // The app gives up on a cattle request after 7s, which a slow machine can spend before this point: ask once more.
+      await page.evaluate(() => refreshCowData({ force: true }));
       await expect(page.locator('#inspectorBody .nearest-item[data-overview-type="cow"]').first()).toBeAttached();
       await waitForFrames(page, 20);
     };
@@ -667,6 +590,28 @@ test.describe("Nearby cues asked for during the hold", () => {
     const { row, arrive } = await lateCattle(page);
     await arrive();
     await expect(row).toBeInViewport({ ratio: 0.95 });
+  });
+
+  // Rows off screen are given an estimated height until they are drawn (content-visibility). Where the phone's own font makes
+  // them another height the browser nudges the scroll offset as they are drawn: that is not the reader scrolling.
+  test("a live event cue stays on screen when late cattle arrive on a phone whose rows are taller than the estimate", async ({ page }) => {
+    await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "#inspectorBody .nearest-item { min-height: 6.5rem; }";
+      document.head.append(style);
+    }));
+    const { row, arrive } = await lateCattle(page);
+    await arrive();
+    await expect(row).toBeInViewport({ ratio: 0.95 });
+  });
+
+  test("late cattle positions do not move a cued list while the reader's keyboard focus is on a row", async ({ page }) => {
+    const { row, scrollTop, arrive } = await lateCattle(page);
+    await row.focus();
+    const rest = await scrollTop();
+    await arrive();
+    await expect(row).toBeFocused();
+    expect(await scrollTop(), "the reader's place is kept").toBe(rest);
   });
 
   test("late cattle positions do not move a cued list the reader has scrolled themselves", async ({ page }) => {
