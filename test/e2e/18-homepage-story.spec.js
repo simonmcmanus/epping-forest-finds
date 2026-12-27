@@ -4374,6 +4374,20 @@ test.describe("the homepage story", () => {
   }));
   const last = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("the-last")));
   const PICTURED = /\/still\/town-woodford-/;
+  /* The reader goes into Woodford, and no time goes by for the page until it has the town by itself ready: it goes on without what is not there after 300ms, and a busy
+     computer may take longer than that. The clock stands still after this */
+  async function goIntoWoodford(page) {
+    await pause(page);
+    await page.evaluate(() => {
+      const { decode } = HTMLImageElement.prototype;
+      HTMLImageElement.prototype.decode = async function () {
+        await decode.call(this);
+        window.__decoded = true;
+      };
+    });
+    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await expect.poll(() => page.evaluate(() => window.__decoded === true), "the town's picture is ready").toBe(true);
+  }
   for (const [width, height, colorScheme, chosen] of [[390, 664, "light"], [390, 844, "dark"], [1404, 749, "light"], [1404, 749, "light", "dark"]]) {
     test(`the last that is seen on the way into a town is the picture that the app begins with, in the same place, at ${width} by ${height} in the ${colorScheme} colour scheme${chosen ? `, with ${chosen} chosen in the app` : ""}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
@@ -4392,13 +4406,15 @@ test.describe("the homepage story", () => {
       });
       await page.unroute("**/js/places-map-3d.js**");
       await emptyApp(page);
+      await page.clock.install();
       await withForest(page);
       const come = page.waitForResponse(PICTURED);
       await scrollToStop(page, "woodford");
       await (await come).finished();
       await staysHere(page);
       await keepLast(page);
-      await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+      await goIntoWoodford(page);
+      await page.clock.resume();
       await expect(page).toHaveURL(/\/places\/woodford\/$/);
       const seen = await last(page);
       const handed = await page.evaluate(() => JSON.parse(sessionStorage.getItem("ff-from-forest-still")));
@@ -4433,8 +4449,7 @@ test.describe("the homepage story", () => {
     const come = page.waitForResponse(PICTURED);
     await scrollToStop(page, "woodford");
     await (await come).finished();
-    await pause(page);
-    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await goIntoWoodford(page);
     await expect(async () => {
       await page.clock.runFor(100);
       await expect(page.locator(".town-alone")).toHaveCSS("opacity", "1", { timeout: 200 });
@@ -4445,6 +4460,7 @@ test.describe("the homepage story", () => {
     await page.route("**/assets/home/story/stills.json", (route) => (down ? route.fulfill({ status: 503, body: "" }) : route.continue()));
     await emptyApp(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install();
     await withForest(page);
     const come = page.waitForResponse(PICTURED);
     await scrollToStop(page, "woodford");
@@ -4453,7 +4469,8 @@ test.describe("the homepage story", () => {
     down = false;
     await staysHere(page);
     await keepLast(page);
-    await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
+    await goIntoWoodford(page);
+    await page.clock.resume();
     await expect(page).toHaveURL(/\/places\/woodford\/$/);
     expect(await last(page), "the town by itself").not.toBe(null);
   });
