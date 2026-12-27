@@ -657,8 +657,8 @@ test.describe("Fingers on an open group", () => {
     await openGroupWithCompass(page);
     await touch(page, "pointerdown", 100);
     await touch(page, "pointermove", 102);
-    // Longer than a two-finger tap.
-    await page.waitForTimeout(500);
+    // Held for longer than a two-finger tap.
+    await page.waitForFunction(() => state.twoFingerTap && performance.now() - state.twoFingerTap.at > DOUBLE_TAP_MS);
     await touch(page, "pointerup", 102);
     await waitForFrames(page, 4);
     expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(true);
