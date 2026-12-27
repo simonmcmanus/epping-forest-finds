@@ -114,6 +114,8 @@ function validateStop(stop, where, file = WALKS_FILE, bounds = SANITY_BOUNDS) {
     fail(where, "an approximate stop needs a locationNote saying so");
   }
   if (stop.fact !== undefined && !isNonEmptyString(stop.fact)) fail(where, "fact must be text when present");
+  // A tree stop: the veteran register record number of the tree it is. It pays a coin like a tree checkpoint.
+  if (stop.tree !== undefined && !(Number.isInteger(stop.tree) && stop.tree > 0)) fail(where, "tree must be a register record number");
   if (stop.sourceLinks !== undefined
     && !(Array.isArray(stop.sourceLinks) && stop.sourceLinks.every((url) => typeof url === "string" && /^https:\/\//.test(url)))) {
     fail(where, "sourceLinks must be https URLs");
@@ -174,6 +176,11 @@ function validateWalks(doc, options = {}) {
 
     if (!Array.isArray(walk.stops) || (trails ? walk.stops.length !== 1 : walk.stops.length < 2)) fail(where, trails ? "a trail has one stop, its start" : "a walk needs at least 2 stops");
     walk.stops.forEach((stop, stopIndex) => validateStop(stop, `${where}.stops[${stopIndex}]`, file, bounds));
+    // A loop's route leads back to the first stop, which is not listed again.
+    if (walk.loop !== undefined && (walk.loop !== true || trails)) fail(where, "loop is true or left out, and never on a trail");
+    const trees = walk.stops.map((stop) => stop.tree).filter((tree) => tree !== undefined);
+    if (new Set(trees).size !== trees.length) fail(where, "a tree is a stop only once");
+    if (trails && trees.length) fail(where, "trails have no tree stops");
 
     const { start } = walk;
     const first = walk.stops[0];
@@ -273,8 +280,8 @@ function publicWalk(walk) {
 
 // --- Stable file format --------------------------------------------------------------------------
 
-const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "towns", "routePreference", "routeNote", "start", "stops", "coins", "km", "route", "routeGaps"];
-const STOP_KEY_ORDER = ["name", "dataName", "kind", "lat", "lon", "locationNote", "address", "fact", "accuracy", "confidence", "ref", "folkloreId", "sourceLinks"];
+const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "towns", "loop", "routePreference", "routeNote", "start", "stops", "coins", "km", "route", "routeGaps"];
+const STOP_KEY_ORDER = ["name", "dataName", "kind", "lat", "lon", "locationNote", "address", "fact", "accuracy", "confidence", "ref", "folkloreId", "tree", "sourceLinks"];
 const ROUTE_PAIRS_PER_LINE = 4;
 
 function orderedKeys(object, order) {

@@ -2928,7 +2928,16 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .tree-detail:has(.community-check) > .report-issue:not(:has(textarea)),
 .place-detail:has(.community-check) > .report-issue:not(:has(textarea)) { display: none; }
 .community-describe { grid-column: 1 / -1; justify-self: start; min-height: 44px; text-align: left; }
-.walk-checkpoint-verify .community-describe { display: none; }
+.walk-checkpoint-verify .community-describe, .walk-stop-verify .community-describe { display: none; }
+/* A walk's check card carries no points figure (chip, sentence or range line): the only coin figure beside a walk's tree
+   is the walk's own "+1". */
+:is(.walk-checkpoint-verify, .walk-stop-verify) :is(.community-high-value-lead, .community-verify-note,
+  .community-range strong:has(.community-points-inline), .community-range:has(.community-points-inline):not(:has(.community-range-distance)),
+  .community-check:not([data-tier="approaching"], [data-tier="near"]) .community-range:has(.community-points-inline)) { display: none; }
+/* A tree stop's description ends with the age, so none of it hides in the capped box's own scroll. */
+.walk-stop-panel:has(.walk-stop-verify) .walk-fact { max-height: none; }
+/* With no chip on the folded row there is room to keep the shield off the title. */
+:is(.walk-checkpoint-verify, .walk-stop-verify) .community-check[data-tier="far"] .community-quiet-toggle { column-gap: var(--space-2); }
 
 .nearby-sunset { margin: 16px 0 0; text-align: center; }
 
@@ -5532,6 +5541,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-nav-row { display: grid; gap: var(--space-2); }
 .walk-travel { margin: 0; }
 .walk-stop-heading .walk-chip { margin-top: var(--space-2); } /* the distance chip and the coin chip sit under "Stop N of M", beside the badge */
+.walk-stop-heading > :is(.walk-coin-chip, .walk-coin-state) + .walk-travel { margin-left: var(--space-2); } /* a tree stop: its coin, then the distance */
 .walk-trail { display: grid; gap: var(--space-2); padding: 12px var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); }
 .walk-trail p { margin: 0; }
 .walk-trail-credit { display: grid; gap: var(--space-2); margin-top: var(--space-4); }

@@ -384,7 +384,8 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         // Standing at a tree that pays a coin.
         let atTree = ForestGuide.atCheckedTree(metres: metres(reached), was: atTreeKey == item.key)
         atTreeKey = atTree ? item.key : nil
-        if item.kind == "checkpoint", item.coin == true, atTree, item.verified != true || state!.lastVerified {
+        // A tree checkpoint, or a stop that is a tree (both carry `coin`).
+        if item.coin == true, atTree, item.verified != true || state!.lastVerified {
             content.headline = state!.lastVerified ? "Tree verified. You earned a coin" : "You're at a veteran tree"
             content.detail = "Checked in · \(position(reached))"
             content.url = link(reached)

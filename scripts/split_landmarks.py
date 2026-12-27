@@ -36,7 +36,7 @@ CATEGORY_GROUPS = {
         'filename': 'local-landmarks-historic.geojson',
         'name': 'Historic & Heritage',
         'categories': ['historic', 'memorial', 'monument', 'archaeological_site', 
-                      'ruins', 'castle', 'boundary_stone', 'roman_road', 'plaque']
+                      'ruins', 'castle', 'boundary_stone', 'roman_road', 'plaque', 'milestone']
     },
     'tourism': {
         'filename': 'local-landmarks-tourism.geojson',

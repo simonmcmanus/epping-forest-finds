@@ -31,7 +31,7 @@ function loadAppRules() {
   }
   return vm.runInContext(`({ FILTER_SUBFILTERS, matchesPlaceFilter, iconPath, placeLabelFilterKey, placeIconSlug, filterKindIconSlug, placeTitle, placeHashKey,
     treeVisitKey, treeHashKey, treeDisplayName, treeTagLabel, treeSpeciesIconPath, extractWaterFeatures, waterHashKey, routeParam,
-    TREE_SPECIES_ICON_TOKENS, TOWN_TREE_SPECIES_ICONS, distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, checkpointTitleText, ICON_PATHS,
+    TREE_SPECIES_ICON_TOKENS, TOWN_TREE_SPECIES_ICONS, distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, walkCoinCheckpoints, checkpointTitleText, ICON_PATHS,
     PLACE_FILTER_PRIORITY, PLACE_FILTER_TOPIC_PRIORITY, PLACE_FILTER_FALLBACK_PRIORITY, LANDMARK_TAG_ICONS })`, context);
 }
 
@@ -202,14 +202,14 @@ function build({ out = OUT, androidOut = out === OUT ? ANDROID_OUT : null } = {}
       const km = walk.routeKind ? (walk.km > 0 ? walk.km : 0) : rules.walkLengthKm(walk, rules.distanceMetres);
       if (!(km > 0)) return [];
       const badge = rules.iconPath(walk.icon);
-      const paying = rules.checkpointsFor(walk.id, checkpoints).filter(rules.checkpointEarnsCoin);
+      const paying = rules.walkCoinCheckpoints(walk, rules.checkpointsFor(walk.id, checkpoints)).filter(rules.checkpointEarnsCoin);
       return [{
         id: walk.id, title: walk.title, town: walk.town, km, minutes: Math.max(1, Math.round((km * 1000) / pace)),
         coins: paying.length,
         badge: badge && badge.includes("/walk-badges/") ? picture(walk.icon, badge.replace(/\.png$/, "-96.png")) : icon("walking-large"),
         path: `/walks/${encodeURIComponent(walk.id)}`,
         stops: walk.stops.map((stop) => ({ name: stop.name, lat: round6(stop.lat), lon: round6(stop.lon) })),
-        checkpoints: paying.map((cp) => ({ name: rules.checkpointTitleText(cp), lat: round6(cp.lat), lon: round6(cp.lon), key: `tree:r${cp.feature.recordNumber}` })),
+        checkpoints: paying.map((cp) => ({ name: cp.feature.name ? rules.checkpointTitleText(cp) : walk.stops.find((stop) => stop.tree === cp.feature.recordNumber).name, lat: round6(cp.lat), lon: round6(cp.lon), key: `tree:r${cp.feature.recordNumber}` })),
       }];
     });
 

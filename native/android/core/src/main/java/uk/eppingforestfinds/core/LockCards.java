@@ -167,8 +167,8 @@ public final class LockCards {
             card.lines.add(card.shortText + " \u00b7 " + LockText.time(metres, walk.metresPerMinute()) + " \u00b7 " + position);
         }
         if (here != null && reached != null) {
-            // Standing at a tree that pays a coin.
-            atCoinTree = !reached.isStop() && reached.coin && here.metresTo(reached.lat, reached.lon) <= (wasAtTree ? LEFT_TREE_METRES : Fix.AT_METRES)
+            // Standing at a tree that pays a coin: a tree checkpoint, or a stop that is a tree.
+            atCoinTree = reached.coin && here.metresTo(reached.lat, reached.lon) <= (wasAtTree ? LEFT_TREE_METRES : Fix.AT_METRES)
                     && (!reached.verified || walk.lastVerified());
             card.arrived = atCoinTree;
             if (atCoinTree) {

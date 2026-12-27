@@ -13,14 +13,15 @@ const PHONES = [
   { width: 430, height: 932, top: 59, bottom: 34 },
 ];
 // What cannot fit with the map still showing: a small phone, the longest fact, and a tree with its register facts.
-const tooMuch = (phone, state) => phone.width < 390 || state.checkpoint || state.name === "long-fact";
+const tooMuch = (phone, state) => phone.width < 390 || state.checkpoint || state.name === "long-fact" || state.name === "tree-stop";
 const STATES = [
   { name: "not-reached", walk: "save-the-forest", stop: 0 },
   { name: "in-range", walk: "save-the-forest", stop: 0, stand: true },
   { name: "reward", walk: "save-the-forest", stop: 0, stand: true, checkIn: true },
   { name: "last-stop", walk: "save-the-forest", stop: 2, stand: true },
   { name: "long-fact", walk: "haunted-forest", stop: 1, stand: true },
-  { name: "long-fact-reached", walk: "pollard-trees-trail", stop: 2, stand: true, checkIn: true },
+  { name: "long-fact-reached", walk: "boudica-and-the-hillforts", stop: 1, stand: true, checkIn: true },
+  { name: "tree-stop", walk: "veteran-tree-walk", stop: 5, stand: true },
   { name: "long-name", walk: "wanstead-flats-at-war", stop: 1, stand: true },
   { name: "tree-checkpoint", walk: "save-the-forest", checkpoint: true },
 ];

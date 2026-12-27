@@ -202,6 +202,17 @@
 
 # /walks/<id>/ is the app page itself: walks are a beta feature, so no static page is generated and none is public. Without the beta
 # the app shows the same fallback as /walks. Never indexed (see the X-Robots-Tag header below).
+# The pollard trail was rebuilt as the veteran tree walk (js/router-rules.js does the same for a device that is offline).
+[[redirects]]
+  from = "/walks/pollard-trees-trail"
+  to = "/walks/veteran-tree-walk"
+  status = 301
+
+[[redirects]]
+  from = "/walks/pollard-trees-trail/"
+  to = "/walks/veteran-tree-walk"
+  status = 301
+
 [[redirects]]
   from = "/walks/:id"
   to = "/app.html"

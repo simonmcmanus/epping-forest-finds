@@ -70,11 +70,50 @@ function walkCheckpointTreeHtml(cp) {
 
 // The tree page's own check card (community.js communityTreeCheckHtml, one card, with the walk-then-Verify prompt) for a checkpoint that
 // earns a coin; it leads the checkpoint card, above the facts. A bend or landmark, or an untagged tree, has no card.
-function walkCheckpointVerifyHtml(cp) {
+function walkCheckpointVerifyHtml(cp, options) {
   const feature = cp && cp.feature;
   if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees) || typeof communityTreeCheckHtml !== "function") return "";
   const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
-  return tree && treeIsTagged(tree) ? communityTreeCheckHtml(tree) : "";
+  return tree && treeIsTagged(tree) ? communityTreeCheckHtml(tree, options) : "";
+}
+
+// The register tree a tree stop stands at, or null (any other stop, or the register has not loaded: the loader redraws when it lands).
+function walkStopTree(stop) {
+  return stop && stop.tree != null && Array.isArray(state.trees) ? state.trees.find((item) => String(item.recordNumber) === String(stop.tree)) || null : null;
+}
+
+// The age sentence that ends a tree stop's description: the tree page's own estimate, so the two can never disagree.
+function walkStopAgeText(stop) {
+  const tree = walkStopTree(stop);
+  const age = tree ? estimateTreeAgeFromGirth(tree) : null;
+  return age ? `Estimated age: ${age}.` : "";
+}
+
+// A tree stop's monarch box: the tree page's age and girth card with its history badge.
+function walkStopTreeStoryHtml(stop) {
+  const tree = walkStopTree(stop);
+  const story = tree ? treeDetailParts(tree).measurementStoryHtml : "";
+  return story ? `<div class="tree-embedded">${story}</div>` : "";
+}
+
+// A tree stop's way to its tree: the standard tile, linking to the tree's own page. The tag is in the stop's name; this says which
+// tree opens. Empty for any other stop.
+function walkStopTreeLinkHtml(walk, stopIndex) {
+  const cp = walkTreeStopCheckpoint(walk, stopIndex);
+  if (!cp) return "";
+  const recordNumber = cp.feature.recordNumber;
+  const tree = Array.isArray(state.trees) ? state.trees.find((item) => String(item.recordNumber) === String(recordNumber)) : null;
+  const girth = tree && Number(tree.girthMetres) > 0 ? `girth ${tree.girthMetres} m` : "";
+  const iconHtml = (tree && treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon")) || appIconHtml("tree", "app-icon");
+  return `<ul class="nearest-list related-cards walk-tree-link"><li>${nearestTileHtml({
+    tag: "a", href: `/nearby#tree=${treeHashKey(tree || { recordNumber })}`, classes: "nearby-link", iconHtml,
+    name: "Open this tree", metaParts: [tree ? escapeHtml(tree.commonName || "Veteran tree") : "Veteran tree", girth],
+  })}</li></ul>`;
+}
+
+// The walk's coin trees: its checkpoints (none until they load) and its tree stops (known from the walk itself).
+function walkCoinList(walk) {
+  return walkCoinCheckpoints(walk, walkCheckpointsData ? checkpointsFor(walk.id, walkCheckpointsData) : []);
 }
 
 // A curated walk's one list (stops and tree checkpoints in order along the route, numbered 1..N: walkJourneyItems), or null while
@@ -135,9 +174,10 @@ function walkScreenHtml(walk, screen) {
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [], recordingHtml: walkRecordingRowHtml() }, escapeHtml);
+    const stopTree = walkTreeStopCheckpoint(walk, screen.stopIndex);
+    return walkStopPanelMarkup({ earnedIds: walkCheckpointEarnedIds(walk), coinIconHtml: walkCoinIconHtml(), verifyHtml: stopTree ? walkCheckpointVerifyHtml(stopTree, { stop: true }) : "", treeLinkHtml: walkStopTreeLinkHtml(walk, screen.stopIndex), treeStoryHtml: walkStopTreeStoryHtml(walk.stops[screen.stopIndex]), walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [], recordingHtml: walkRecordingRowHtml() }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, recordingHtml: walkRecordingOverviewHtml(walk, screen), lockRowHtml: typeof walkLockRowHtml === "function" ? walkLockRowHtml(walk) : "" }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, earnedIds: walkCheckpointEarnedIds(walk), recordingHtml: walkRecordingOverviewHtml(walk, screen), lockRowHtml: typeof walkLockRowHtml === "function" ? walkLockRowHtml(walk) : "" }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -224,19 +264,21 @@ function wireWalkCheckpointRetry() {
 // The checkpoints of this walk whose coin is earned: the walker verified the tree (a near VERIFIED report in this device's
 // community log, the one Your Finds lists). Reaching the checkpoint alone pays nothing, so it does not count.
 function walkCheckpointEarnedIds(walk) {
-  if (!walkCheckpointsData || typeof communityReadLocal !== "function") return [];
-  return checkpointEarnedIds(checkpointsFor(walk.id, walkCheckpointsData), communityReadLocal());
+  if (typeof communityReadLocal !== "function") return [];
+  return checkpointEarnedIds(walkCoinList(walk), communityReadLocal());
 }
 // How many of those coins rest on a verify brought over from another device: the Watch does not celebrate them.
 function walkCheckpointBroughtCoins(walk) {
-  if (!walkCheckpointsData || typeof communityReadLocal !== "function") return 0;
+  if (typeof communityReadLocal !== "function") return 0;
   const brought = Object.fromEntries(Object.entries(communityReadLocal()).filter(([, entry]) => entry && (entry.counted || entry.remote)));
-  const checkpoints = checkpointsFor(walk.id, walkCheckpointsData);
+  const checkpoints = walkCoinList(walk);
   return checkpointCoinsEarned(checkpoints, checkpointEarnedIds(checkpoints, brought), walk.id);
 }
 // Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
 function walkCheckpointVerified(key) {
-  if (walkScreen() && walkCheckpointsData) return renderWalkScreen({ inPlace: true });
+  const screen = walkScreen();
+  const open = screen && loadedWalkById(screen.walkId);
+  if (screen && (walkCheckpointsData || (open && walkCoinCheckpoints(open, []).length))) return renderWalkScreen({ inPlace: true });
   if (typeof walkLockSync === "function") walkLockSync();
   publishWatchedCoin(key);
 }
@@ -250,7 +292,7 @@ function publishWatchedCoin(key) {
     if (!walkCheckpointsData) return;
     const walk = loadedWalkById(Native.watch.walkId);
     const pays = (cp) => checkpointEarnsCoin(cp) && `tree:${cp.feature.recordNumber}` === key;
-    if (walk && checkpointsFor(walk.id, walkCheckpointsData).some(pays)) publishWalkSnapshot(walk, { coinOnly: true });
+    if (walk && walkCoinList(walk).some(pays)) publishWalkSnapshot(walk, { coinOnly: true });
   };
   // Just relaunched, the walk's trees may not have been asked for yet.
   if (walkCheckpointsData) publish();
@@ -259,13 +301,12 @@ function publishWatchedCoin(key) {
 // Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {
   ensureWalkCheckpointsLoaded();
-  if (!walkCheckpointsData) return 0;
-  return checkpointCoinsEarned(checkpointsFor(walk.id, walkCheckpointsData), walkCheckpointEarnedIds(walk), walk.id);
+  return checkpointCoinsEarned(walkCoinList(walk), walkCheckpointEarnedIds(walk), walk.id);
 }
-// The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
+// The coins this walk's checkpoints and tree stops can pay in all (checkpoints count once they load): the one figure the tile and the stage page share.
 function walkCheckpointCoinTotalFor(walk) {
   ensureWalkCheckpointsLoaded();
-  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
+  return walkCheckpointCoinTotal(walkCoinList(walk));
 }
 function walkCheckpointsScreenHtml(walk) {
   ensureWalkCheckpointsLoaded();

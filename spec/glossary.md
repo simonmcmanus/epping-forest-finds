@@ -88,7 +88,7 @@ A live animal position from the Nofence open data API. Refreshed every 5 minutes
 One of the v1 places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/places/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
 
 **Walk**
-A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip of the "Events & walks" rail group.
+A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip of the "Events & walks" rail group. A **tree stop** is a stop that is one veteran register tree, seen by its tag number; verifying it pays one coin.
 
 **Trail sign**
 A physical sign at a walk's start carrying a QR code for `/sign/<walk id>`, which redirects to `/walks/<id>?from=sign`. See "Arriving from a trail sign" in spec.md.
