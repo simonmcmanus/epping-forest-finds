@@ -593,6 +593,33 @@ test.describe("turned map on a walk with no position shared", () => {
     }
   });
 });
+test("stepping from one unreached walk stop to the next on a turned map turns it north and shows the stop", async ({ page }) => {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/walks/save-the-forest", { suppressAdventure: true });
+  await page.waitForFunction(() => loadedWalks() && state.userLocation);
+  await settled(page);
+  await page.evaluate(() => setWalkView({ stopIndex: 0 }));
+  await page.waitForFunction(() => walkScreen().navTarget && state.routingGraphReady);
+  await settled(page);
+  for (const [step, stopIndex] of [[() => page.getByRole("button", { name: "Next stop" }).click(), 1],
+    [() => page.locator("[data-walk-segment='2']").click(), 2]]) {
+    await fingers(page, { turn: -172 });
+    await expect.poll(() => bearingUp2(page)).toBeGreaterThan(100);
+    await step();
+    await page.waitForFunction((i) => walkScreen().stopIndex === i, stopIndex);
+    await settled(page);
+    await expect.poll(() => bearingUp2(page)).toBe(0);
+    await expect.poll(() => stopOnScreen(page, stopIndex)).toBe(true);
+  }
+});
+
+const stopOnScreen = (page, stopIndex) => page.evaluate((i) => {
+  const stop = loadedWalkById(walkScreen().walkId).stops[i];
+  const at = worldToScreen(projectLonLat(stop.lon, stop.lat));
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  return at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
+}, stopIndex);
 const bearingUp2 = (page) => page.evaluate(() => Math.round(360 - navigationMapRotationDegrees()) % 360);
 
 test.describe("leaving a long-pressed spot with motion", () => {
