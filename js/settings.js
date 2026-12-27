@@ -363,7 +363,7 @@ function settingsFormHtml() {
     ${typeof settingsBoardNameHtml === "function" ? settingsBoardNameHtml() : ""}
     <section class="settings-section settings-walking">
       <h3 class="settings-section-title">Walking radius</h3>
-      <p class="settings-description">Set your pace. Nearby finds and the circle on your map follow this walking time.</p>
+      <p class="settings-description">Nearby lists finds within this walking time. Press and hold the map on Nearby to look around another spot.</p>
       <label for="settingsWalkMins" class="settings-label">Walking time
         <span class="walk-radius-row">
           <span class="walk-radius-track-wrap">
