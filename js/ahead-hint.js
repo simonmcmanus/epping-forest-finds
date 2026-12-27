@@ -80,6 +80,7 @@ const _aside = {
   key: null, entry: null, find: null, source: null, choiceId: null, word: null, shown: false, hideTimer: null, spot: ASIDE_SPOTS[0], spotTimer: null, lastPose: null, judgedPose: null,
   moving: false, title: "", kind: "", angle: null, text: "", place: "", width: 0, height: 0, room: "", wide: false, wideHeight: 0, tight: false,
   announced: null, announcedAt: -Infinity, announceTimer: null, turnTimer: null,
+  buttonsKey: "", buttonBoxes: [],
 };
 
 // How far round from where the phone points a map point is, -180 to 180. World units keep angles true.
@@ -241,10 +242,17 @@ function asideBox(spot, rect, dpr) {
   return { left, right: left + _aside.width, top, bottom: top + _aside.height };
 }
 
-// The floating buttons on the map stage (the pointer and north buttons): each takes its own taps.
+// The floating buttons on the map stage (the pointer and north buttons): each takes its own taps. Asked on every frame, so
+// their layout is read only when the map's size changes, or which of them show, or the pointer button's side or shape.
 function asideButtonBoxes() {
-  return [els.recentreMapButton, els.northButton].filter((button) => button && !button.hidden)
-    .map(({ offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight }) => ({ left, right: left + offsetWidth, top, bottom: top + offsetHeight }));
+  const buttons = [els.recentreMapButton, els.northButton].filter((button) => button && !button.hidden);
+  const key = [state.canvasLogicalWidth, state.canvasLogicalHeight, ...buttons.map((button) => `${button.id} ${button.className}`)].join("|");
+  if (key !== _aside.buttonsKey) {
+    _aside.buttonsKey = key;
+    _aside.buttonBoxes = buttons.map(({ offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight }) =>
+      ({ left, right: left + offsetWidth, top, bottom: top + offsetHeight }));
+  }
+  return _aside.buttonBoxes;
 }
 
 // Moves only off a pin's head, a button or the robin, or back beside the dot once there is room; judged once each time the map comes to rest.
