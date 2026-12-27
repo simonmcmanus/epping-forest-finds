@@ -10045,7 +10045,7 @@ test.describe("The 3D Places map with 3D navigation off", () => {
 
   test.describe("with a location fix", () => {
     test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.607, longitude: 0.03, accuracy: 5 } });
-    test("a tap on open ground folds spread pins on the flat map @desktop", async ({ page }) => {
+    test("a tap on open ground folds spread pins on the flat map @desktop", async ({ page, isMobile }) => {
       await open(page, "/nearby?show=trees", { engine: "real" });
       await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
       await waitForUiToSettle(page);
@@ -10061,8 +10061,10 @@ test.describe("The 3D Places map with 3D navigation off", () => {
       await expect(stage(page)).toBeHidden();
       await pins.first().click({ trial: true });
       const a = await pins.first().boundingBox();
-      const ground = [a.x + 20, a.y + 140];
-      await page.mouse.click(...ground);
+      // Clear of the sheet: a finger just beside its edge is taken to be meant for it.
+      const ground = [a.x + 20, a.y + 80];
+      if (isMobile) await page.touchscreen.tap(...ground);
+      else await page.mouse.click(...ground);
       await expect(pins).toHaveCount(0);
       await expect(stage(page)).toBeHidden();
     });
