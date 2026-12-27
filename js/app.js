@@ -2943,7 +2943,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   // The settled footprint is a clone-insert-measure-remove (settledExpandedInspectorRect): a full layout flush. A zoom
   // gesture refits the camera every frame, so it reads that footprint once and holds it until the gesture ends.
   // The held rect cannot go stale mid-gesture: the sheet's height is explicit (default or the reader's dragged height,
-  // see settledExpandedInspectorRect), never content-driven, so a Nearby list change during a radius pinch leaves
+  // see settledExpandedInspectorRect), never content-driven, so a Nearby list change during a zoom gesture leaves
   // its settled footprint as it was. A resize clears it (resizeCanvas).
   const holdingForGesture = assumeInspectorOpen && typeof zoomGestureLive === "function" && zoomGestureLive();
   if (holdingForGesture && _gestureSettledOverlapRect !== undefined) return _gestureSettledOverlapRect;
@@ -4381,12 +4381,10 @@ function expandedClusterOverviewEntries(group, latitude, longitude) {
 }
 
 function overviewItemsForActiveFilter() {
-  // nearbyOrigin() everywhere, Filter/Settings/Report included: those screens draw the
-  // walking-radius ring around the browse anchor like the Nearby screen does, and the anchor
-  // can now be moved, reset and resized from them (updateNearbyAnchorBar/startNearbyRadius-
-  // Pinch, js/nav.js). Reading the raw GPS fix here instead left the ring centred on the
-  // browsed spot while the matches inside it were still scanned from wherever the user
-  // actually stood. With no anchor set -- the usual case -- this is the GPS fix as before.
+  // nearbyOrigin() everywhere, Filter/Settings/Report included: those screens keep the browse anchor the
+  // Nearby screen has, and it can be moved or reset from them (updateNearbyAnchorBar, js/nav.js). Reading
+  // the raw GPS fix here instead would scan from wherever the user actually stands, not the browsed spot.
+  // With no anchor set -- the usual case -- this is the GPS fix.
   // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds the map's grouping -- a
   // few-metre GPS wobble re-scanning it was visible as pins jumping while the phone sat still
   // (see its own comment, js/nav.js).
@@ -8511,7 +8509,7 @@ function cameraHeldOffReader() {
 
 function nearbyNavigationAnchorActive() {
   // A walk (not navigated to a stop) holds the camera on itself: no fix, compass tick or drag release
-  // eases it back to the walking ring, so the map stays flat and north-up where the reader left it.
+  // eases it back to the walking-radius framing, so the map stays flat and north-up where the reader left it.
   if (cameraHeldOffReader()) return false;
   // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
   if (townFrameScope() || townsMapStillComing()) return false;
@@ -8991,6 +8989,22 @@ function selectedFitTopRoomPx(focusRect) {
   return covered + Math.max(headingUpFitMarginPx(focusRect), pin);
 }
 
+// The points a selected place's view is framed around: the one list the walker's place beside the walk, its cut-off check
+// and the scale fit all read, so none of them reserves room the others do not. The routing graph is lazy: until it is
+// ready the walk is the straight line, while the eventual route can detour well outside it, so the corners of that line's
+// box, grown by the flat fit's own slack (ensureUserAndSelectionVisible), stand in for it.
+function selectedFitPoints() {
+  const points = selectedNavigationTargetPoints();
+  if (state.routingGraphReady || points.length < 2) return points;
+  const bounds = points.reduce((next, point) => expandBounds(next, point),
+    { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+  const centreX = (bounds.minX + bounds.maxX) / 2;
+  const centreY = (bounds.minY + bounds.maxY) / 2;
+  const halfWidth = ((bounds.maxX - bounds.minX) / 2) * ROUTE_UNKNOWN_FIT_SLACK;
+  const halfHeight = ((bounds.maxY - bounds.minY) / 2) * ROUTE_UNKNOWN_FIT_SLACK;
+  return [-1, 1].flatMap((x) => [-1, 1].map((y) => ({ x: centreX + x * halfWidth, y: centreY + y * halfHeight })));
+}
+
 // The walker and the walk to the selected place as offsets from the walker, turned as the map is (world units; negative
 // y is ahead).
 function selectedWalkOffsets() {
@@ -8999,7 +9013,7 @@ function selectedWalkOffsets() {
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   const offsets = [{ x: 0, y: 0 }];
-  for (const point of selectedNavigationTargetPoints()) {
+  for (const point of selectedFitPoints()) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
     const dx = point.x - origin.x;
     const dy = point.y - origin.y;
@@ -9565,7 +9579,7 @@ function headingUpFitTiltCamera(useFinalBrowseState = false) {
 
 // The edges and the tilt camera one fit is solved against, worked out once however many points are tested against it
 // (headingUpOffsetMaxScale). options: projectTilt, useFinalBrowseState, excludeBehindDuringTilt, topRoomPx, and
-// rotationDegrees (the map's own rotation by default).
+// minRoomPx, and rotationDegrees (the map's own rotation by default).
 function headingUpFitFrame(focus, focusRect, options = {}) {
   // Nearby mode's item cluster is genuinely hidden behind the user during full tilt
   // (isBehindTiltHeading), so excluding those points from the fit is correct there --
@@ -9576,11 +9590,14 @@ function headingUpFitFrame(focus, focusRect, options = {}) {
   // they're behind the user's current heading.
   const excludeBehindDuringTilt = Boolean(state.map3dEnabled) && options.excludeBehindDuringTilt !== false;
   const margin = headingUpFitMarginPx(focusRect);
-  const left = focusRect.x + margin;
-  const right = focusRect.x + focusRect.width - margin;
+  // minRoomPx: the least room each side of the focus is taken to have. A focus on (or past) an edge of the rect would
+  // otherwise leave a point on that side none, and the scale would collapse towards zero to give it some.
+  const minRoom = options.minRoomPx || 0;
+  const left = Math.min(focusRect.x + margin, minRoom ? focus.x - minRoom : Infinity);
+  const right = Math.max(focusRect.x + focusRect.width - margin, minRoom ? focus.x + minRoom : -Infinity);
   // topRoomPx: more room above than the plain margin (pin heads stand above their points).
   const top = focusRect.y + Math.max(margin, options.topRoomPx || 0);
-  const bottom = focusRect.y + focusRect.height - margin;
+  const bottom = Math.max(focusRect.y + focusRect.height - margin, minRoom ? focus.y + minRoom : -Infinity);
   const rotation = Number.isFinite(options.rotationDegrees) ? options.rotationDegrees : currentNavigationMapRotationDegrees();
   const radians = toRadians(rotation);
   const cos = Math.cos(radians);
@@ -9606,9 +9623,8 @@ function headingUpFitFrame(focus, focusRect, options = {}) {
   // divide has shrunk the ground to TILT_FIT_MIN_PERSPECTIVE_SCALE instead, so the
   // farthest fitted point is framed as far out as it can be while still being legible
   // rather than dissolved into the haze.
-  const maxAheadPx = tilt
-    ? Math.min(focus.y - top, tilt.horizonPx * (1 - TILT_FIT_MIN_PERSPECTIVE_SCALE))
-    : focus.y - top;
+  const aheadRoom = Math.max(focus.y - top, minRoom || -Infinity);
+  const maxAheadPx = tilt ? Math.min(aheadRoom, tilt.horizonPx * (1 - TILT_FIT_MIN_PERSPECTIVE_SCALE)) : aheadRoom;
   return { focus, focusRect, left, right, top, bottom, cos, sin, tiltCos, k, maxAheadPx, excludeBehindDuringTilt };
 }
 
@@ -9709,28 +9725,8 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
 
 function maxHeadingUpNavigationScale(focus, focusRect) {
   if (!state.userLocation) return state.viewport.scale;
-  let points = selectedNavigationTargetPoints();
+  const points = selectedFitPoints();
   if (!points.length) return state.viewport.scale;
-  // The routing graph is lazy. Before it is ready, selectedNavigationTargetPoints() is the
-  // straight-line fallback, while the eventual route can detour well outside that line. Give
-  // the first heading-up fit the same room as ensureUserAndSelectionVisible's flat fit, so a
-  // selection does not visibly zoom in and then reverse when the real route arrives.
-  if (!state.routingGraphReady && points.length > 1) {
-    const bounds = points.reduce((next, point) => ({
-      minX: Math.min(next.minX, point.x),
-      minY: Math.min(next.minY, point.y),
-      maxX: Math.max(next.maxX, point.x),
-      maxY: Math.max(next.maxY, point.y),
-    }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
-    const centreX = (bounds.minX + bounds.maxX) / 2;
-    const centreY = (bounds.minY + bounds.maxY) / 2;
-    const halfWidth = ((bounds.maxX - bounds.minX) / 2) * ROUTE_UNKNOWN_FIT_SLACK;
-    const halfHeight = ((bounds.maxY - bounds.minY) / 2) * ROUTE_UNKNOWN_FIT_SLACK;
-    points = [
-      { x: centreX - halfWidth, y: centreY - halfHeight },
-      { x: centreX + halfWidth, y: centreY + halfHeight },
-    ];
-  }
   // See maxScaleForHeadingUpPoints's comment: the selected destination/route stay
   // visible even when behind the user during full tilt, so the fit must keep framing
   // them there too, unlike nearby mode's item cluster.
@@ -9743,6 +9739,7 @@ function maxHeadingUpNavigationScale(focus, focusRect) {
     excludeBehindDuringTilt: false,
     projectTilt: true,
     topRoomPx: selectedFitTopRoomPx(focusRect),
+    minRoomPx: headingUpFitMarginPx(focusRect),
   });
   if (maxScale == null) return state.viewport.scale;
   // See minSelectionFitScale: without a ceiling here, a target close to the user -- or a
@@ -11547,6 +11544,7 @@ function townsMapStillComing() {
 
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded || townsMapStillComing()) return;
+  if ((options.force || options.deliberate) && tiltFlatScreenActive()) easeHeldHeadingForFit();
   if (state.townChoosing) {
     // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
     if (options.deliberate) state.townsCameraMoved = false;

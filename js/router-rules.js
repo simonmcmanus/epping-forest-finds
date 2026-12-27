@@ -25,11 +25,19 @@ function walkPagePathFor(walkId) {
   return `${WALKS_PAGE_PATH}/${encodeURIComponent(walkId)}`;
 }
 
-/** The walk id a /walks/<id> path names, or null for any other path. */
+// Walks that changed id, old to new, so a shared link or sign still opens the walk. netlify.toml and server.js redirect the same.
+// Progress is stored by id, so a rebuilt walk starts afresh.
+const RENAMED_WALK_IDS = { "pollard-trees-trail": "veteran-tree-walk" };
+
+/** The walk id a /walks/<id> path names (a renamed walk's current one), or null for any other path. */
 function walkIdFromPath(pathname) {
   const match = WALK_PATH_PATTERN.exec(String(pathname || ""));
   if (!match) return null;
-  try { return decodeURIComponent(match[1]); } catch { return null; }
+  try {
+    const id = decodeURIComponent(match[1]);
+    // Not Object.hasOwn: iOS 15.0 to 15.3 lack it.
+    return Object.prototype.hasOwnProperty.call(RENAMED_WALK_IDS, id) ? RENAMED_WALK_IDS[id] : id;
+  } catch { return null; }
 }
 // A trail sign's QR code is a walk's address with ?from=sign: the walk id it arrives at, else null.
 function signArrivalWalkId(pathname, search) {

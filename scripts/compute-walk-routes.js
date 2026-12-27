@@ -215,9 +215,11 @@ function routeWalk(walk, network) {
   const route = [];
   const routeGaps = [];
   const storedBlocked = connectorBlocked ? (a, b) => connectorBlocked(storedWorldPoint(a), storedWorldPoint(b)) : null;
-  for (let i = 1; i < walk.stops.length; i += 1) {
-    const from = [walk.stops[i - 1].lon, walk.stops[i - 1].lat];
-    const to = [walk.stops[i].lon, walk.stops[i].lat];
+  // A loop has one more leg, back to the first stop.
+  const stops = walk.loop ? [...walk.stops, walk.stops[0]] : walk.stops;
+  for (let i = 1; i < stops.length; i += 1) {
+    const from = [stops[i - 1].lon, stops[i - 1].lat];
+    const to = [stops[i].lon, stops[i].lat];
     const options = { toLatLon: fromWorld, distanceMetresFn, maxSnapMetres: MAX_SNAP_METRES, connectorBlocked: storedBlocked };
     let points = preferPaths ? findRoutePoints(pathsOnly, toWorld(from), toWorld(to), { ...options, maxSnapMetres: PATH_SNAP_METRES }) : null;
     if (points) pathLegs += 1;
@@ -243,7 +245,7 @@ function routeWalk(walk, network) {
     routeGaps: routeGaps.length ? routeGaps : undefined,
     km: Number(pieces.reduce((sum, piece) => sum + walkDistanceKm(piece), 0).toFixed(2)),
     routeNote: preferPaths
-      ? (pathLegs === walk.stops.length - 1 ? "Follows forest paths and tracks between every stop."
+      ? (pathLegs === stops.length - 1 ? "Follows forest paths and tracks between every stop."
         : pathLegs ? "Follows forest paths and tracks where they join the stops; the rest follows roads." : "No forest path joins these stops, so the route follows roads.")
       : undefined,
   };

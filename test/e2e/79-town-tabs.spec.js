@@ -724,6 +724,7 @@ test.describe("a town's map the reader moves", () => {
     });
     expect(cone, "the cone is long enough to see at the town's zoom (CSS px)").toBeGreaterThan(48);
     await settleMapIconsAndDraw(page);
+    await expect(page.getByRole("button", { name: "Show my location" })).toBeVisible();
     await expect(page).toHaveScreenshot("town-map-radar-cone.png");
   });
 });

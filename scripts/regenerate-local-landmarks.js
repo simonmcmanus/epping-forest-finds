@@ -1,7 +1,8 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { loadCorrections, loadMergedDuplicates, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
+const { loadCorrections, loadLeftOut, loadIncluded, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
+const { landmarkCategory, isHistoric, loadTowns, inATown } = require("./historic-places");
 
 const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, "data");
@@ -13,6 +14,9 @@ const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 const WALKING_SPEED_M_PER_MIN = 3500 / 60;
 const MAX_WALK_MINUTES_FROM_BOUNDARY = 8;
 const MAX_DISTANCE_FROM_BOUNDARY_METRES = WALKING_SPEED_M_PER_MIN * MAX_WALK_MINUTES_FROM_BOUNDARY;
+const MAX_TRANSPORT_WALK_MINUTES_FROM_BOUNDARY = 20;
+const MAX_TRANSPORT_DISTANCE_FROM_BOUNDARY_METRES = WALKING_SPEED_M_PER_MIN * MAX_TRANSPORT_WALK_MINUTES_FROM_BOUNDARY;
+const TRANSPORT_CATEGORIES = new Set(["bus_station", "bus_stop", "taxi", "train_station", "station", "halt", "tram_stop"]);
 
 function postOverpass(queryText) {
   return new Promise((resolve, reject) => {
@@ -87,6 +91,19 @@ function categoryLabel(key) {
     memorial: "Memorial",
     ruins: "Ruins",
     castle: "Castle",
+    restaurant: "Restaurant",
+    convenience: "Convenience Store",
+    supermarket: "Supermarket",
+    grocery: "Grocery Store",
+    general: "General Store",
+    greengrocer: "Greengrocer",
+    butcher: "Butcher",
+    bakery: "Bakery",
+    deli: "Deli",
+    farm: "Farm Shop",
+    pastry: "Pastry Shop",
+    confectionery: "Confectionery",
+    kiosk: "Kiosk",
   };
   return labels[key] || String(key || "place").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
 }
@@ -161,16 +178,15 @@ function nearestBoundaryDistanceMetres(lon, lat, segments, refLatRad) {
   return best;
 }
 
-function toFeature(element, boundarySegments, refLatRad) {
+function toFeature(element, boundarySegments, refLatRad, towns, included) {
   const tags = element.tags || {};
   const longitude = typeof element.lon === "number" ? element.lon : element.center && element.center.lon;
   const latitude = typeof element.lat === "number" ? element.lat : element.center && element.center.lat;
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
 
   const boundaryDistanceMetres = nearestBoundaryDistanceMetres(longitude, latitude, boundarySegments, refLatRad);
-  if (boundaryDistanceMetres > MAX_DISTANCE_FROM_BOUNDARY_METRES) return null;
-
-  const category = tags.amenity
+  const tagCategory = tags.shop
+    || tags.amenity
     || tags.barrier
     || (tags.entrance ? "entrance" : null)
     || tags.railway
@@ -179,6 +195,12 @@ function toFeature(element, boundarySegments, refLatRad) {
     || tags.historic
     || (tags.heritage ? "historic" : null)
     || "place";
+  const chosen = landmarkCategory(tagCategory, tags);
+  if (!chosen) return null;
+  const { category, label } = chosen;
+  const distanceLimit = TRANSPORT_CATEGORIES.has(category) ? MAX_TRANSPORT_DISTANCE_FROM_BOUNDARY_METRES : MAX_DISTANCE_FROM_BOUNDARY_METRES;
+  if (boundaryDistanceMetres > distanceLimit && !included.has(`${element.type}/${element.id}`)
+    && !(isHistoric({ category, historic: tags.historic, heritage: tags.heritage }) && inATown(towns, longitude, latitude))) return null;
   const address = [
     [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" "),
     [tags["addr:city"], tags["addr:postcode"]].filter(Boolean).join(" "),
@@ -199,8 +221,9 @@ function toFeature(element, boundarySegments, refLatRad) {
       osmId: element.id,
       name: tags.name || null,
       category,
-      categoryLabel: categoryLabel(category),
+      categoryLabel: label || categoryLabel(category),
       amenity: tags.amenity || null,
+      shop: tags.shop || null,
       tourism: tags.tourism || null,
       historic: tags.historic || null,
       railway: tags.railway || null,
@@ -211,6 +234,7 @@ function toFeature(element, boundarySegments, refLatRad) {
       phone: tags.phone || tags["contact:phone"] || null,
       address,
       distanceToForestBoundaryMetres: Math.round(boundaryDistanceMetres * 10) / 10,
+      distanceLimitFromForestBoundaryMetres: Math.round(distanceLimit * 10) / 10,
     },
   };
 }
@@ -232,10 +256,14 @@ async function main() {
   const refLatRad = (refLat * Math.PI) / 180;
 
   const corrections = loadCorrections(DATA_DIR);
-  const mergedDuplicates = loadMergedDuplicates(DATA_DIR);
-  const features = (parsed.elements || []).filter((element) => !Object.hasOwn(mergedDuplicates, `${element.type}/${element.id}`)).map((element) => {
-    const feature = toFeature(element, boundarySegments, refLatRad);
+  const leftOut = loadLeftOut(DATA_DIR);
+  const eras = loadEras(DATA_DIR);
+  const towns = loadTowns(DATA_DIR);
+  const included = loadIncluded(DATA_DIR);
+  const features = (parsed.elements || []).filter((element) => !leftOut.has(`${element.type}/${element.id}`)).map((element) => {
+    const feature = toFeature(element, boundarySegments, refLatRad, towns, included);
     if (feature) {
+      if (eras.has(feature.id)) feature.properties.era = eras.get(feature.id);
       feature.properties = correctedProperties(feature.properties, element.tags || {}, corrections);
       const osmCoordinates = feature.geometry.coordinates;
       feature.geometry.coordinates = correctedCoordinates(feature.properties.id, osmCoordinates, corrections);
@@ -248,6 +276,15 @@ async function main() {
     return feature;
   }).filter(Boolean);
 
+  // A "manual/..." place was added by hand and is never in Overpass, so carry it over from the split files.
+  const known = new Set(features.map((feature) => feature.properties.id));
+  for (const feature of loadManualFeatures(DATA_DIR)) {
+    if (!known.has(feature.properties.id)) {
+      known.add(feature.properties.id);
+      features.push(feature);
+    }
+  }
+
   const geojson = {
     type: "FeatureCollection",
     name: "Local landmarks around Epping Forest",
@@ -259,8 +296,10 @@ async function main() {
       bbox: [-0.035, 51.595, 0.145, 51.745],
       distanceFilter: {
         maxMinutesFromForestBoundary: MAX_WALK_MINUTES_FROM_BOUNDARY,
+        maxMinutesFromForestBoundaryTransport: MAX_TRANSPORT_WALK_MINUTES_FROM_BOUNDARY,
         walkingSpeedMPerMin: WALKING_SPEED_M_PER_MIN,
         maxDistanceMetres: Math.round(MAX_DISTANCE_FROM_BOUNDARY_METRES * 10) / 10,
+        maxDistanceMetresTransport: Math.round(MAX_TRANSPORT_DISTANCE_FROM_BOUNDARY_METRES * 10) / 10,
         boundaryFile: "data/epping-forest-land.geojson",
       },
     },
