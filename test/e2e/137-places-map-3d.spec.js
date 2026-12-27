@@ -852,9 +852,9 @@ test.describe("The 3D Places map, real engine", () => {
     expect(own.length).toBeGreaterThan(8);
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     expect([...new Set(asked)].sort(), "only the raised town's").toEqual(own);
-    // A tap on one opens its page.
+    // A tap on one opens its page. Trinity Church, larger and nearer, stands before its lower half: it is tapped where it shows.
     const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
-    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+    await page.mouse.click((at[0] + top[0]) / 2, top[1] + (at[1] - top[1]) * 0.3);
     await expect(page).toHaveURL(new RegExp(link));
     await goTo(page, "/places/");
     await settled(page, "/places/");
