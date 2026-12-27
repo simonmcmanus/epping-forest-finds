@@ -315,7 +315,7 @@
     "ridge": 130,
     "roof": [13, 1010],
     "ridgeRoof": [13, 1010],
-    "roofPatch": [100, 386, 280, 444],
+    "roofPatch": [30, 352, 200, 430],
     "tiled": true
    },
    "back": {

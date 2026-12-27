@@ -48,3 +48,9 @@ test("a tiled roof repeats its patch of tiles near its own size, and is not one 
   const tiles = uv(roofed(true)).filter(([, y]) => y > 0.6);
   assert.ok(tiles.every(([, , , u, v]) => u >= 0.1 && u <= 0.134 && v >= 0.4 && v <= 0.5));
 });
+
+test("a flat roof is painted with the front picture's patch of roof", () => {
+  const made = shape({ flat: true, front: { ...face, ridge: 60, roofPatch: [30, 70, 40, 80] } });
+  const top = made.faces.map(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5))).find((f) => f.every(([, y]) => y === 0.4));
+  assert.deepEqual([...new Set(top.map(([, , , u]) => u))], [0.1, 0.1333]);
+});

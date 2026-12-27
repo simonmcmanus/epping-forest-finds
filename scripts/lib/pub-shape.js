@@ -63,7 +63,7 @@ function faces(m, views, atlas) {
 
   if (flat) {
     for (const x of [-half, half]) add("side", SHADE.side, [[x, 0, -deep, [S.wall[0], S.base]], [x, eave, -deep, [S.wall[0], S.eaves[0]]], [x, eave, deep, [S.wall[1], S.eaves[1]]], [x, 0, deep, [S.wall[1], S.base]]]);
-    const p = m.roofPatch || [F.wall[0], F.eave, F.wall[0] + 40, F.eave + 40];
+    const p = F.roofPatch || [F.wall[0], F.eave, F.wall[0] + 40, F.eave + 40];
     roof("front", SHADE.under, [[-half, eave, -deep, [p[0], p[1]]], [half, eave, -deep, [p[2], p[1]]], [half, eave, deep, [p[2], p[3]]], [-half, eave, deep, [p[0], p[3]]]], p, F.tiled);
   } else if (hipped) {
     // Four slopes: from the outline of the roof at the eaves up to its outline at the top, which may be a ridge. The ends are walls up to
