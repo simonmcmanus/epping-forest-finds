@@ -2484,8 +2484,8 @@ the 3D map is saved on the phone in the background.
 - **What.** `data/places-map/offline.json`, written by `npm run build:places-map` (never by hand; a unit test fails when it is out
   of date): the engine script (asked for by its release's address) and every file under `data/places-map/` that the engine can
   ask for, each with its size, both widths' ground and still pictures included (a phone on its side is 800 px or more and draws
-  as a wide screen does). The homepage's `waking/` pictures and the paintings of places on no town's land are left out. About
-  14 MB. It also names the flat map's data that a way and a walk need (`route`), which is saved with it when missing and is not
+  as a wide screen does). The homepage's `waking/` pictures and the paintings of places on no town's land are left out. The
+  sizes in the file add up to what is saved. It also names the flat map's data that a way and a walk need (`route`), which is saved with it when missing and is not
   counted in the size.
 - **When.** Five seconds after the app is at rest, again when the page is shown again, the signal comes back, a new worker takes
   over, or the switch is turned on. Only what is missing is asked for, three at a time, through the service worker
@@ -2503,7 +2503,7 @@ the 3D map is saved on the phone in the background.
   a picture only when it comes as an image. An older release's engine address is refused.
 - **In Settings**, under the 3D navigation switch while it is on, one line, checked against the caches each time Settings is
   opened: "Saving for offline, 45%" (by size); "Ready offline" (every file and the route data are in the caches); "Not saved
-  yet. About 14 MB." with "Save now" (which saves whatever the connection is, data saving included, also after the 3D map has
+  yet. About N MB." (N from the sizes in `offline.json`) with "Save now" (which saves whatever the connection is, data saving included, also after the 3D map has
   failed in this visit, waits up to 10 seconds for a worker, and goes on by itself after an interruption until the page is
   reloaded); "No connection. 45% saved."; "Couldn't finish saving." with "Try again"; "Not enough space on this
   phone to save it." with "Try again". A screen reader is told each change of state, not each percent.
