@@ -81,7 +81,7 @@
     "root": "data/places-map/shaped",
     "maxHeight": 512,
     "maxFileBytes": 131072,
-    "maxTotalBytes": 2949120,
+    "maxTotalBytes": 4194304,
     "why": "the front, side and back of a painted pub or church on one sheet, for its 3D shape on a raised town: only that town's are downloaded. Each is as fine as it was painted, up to 512 tall (a pub's packed with hard edges, within 112 KB)"
   },
   "places3dStill": {

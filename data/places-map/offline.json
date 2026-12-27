@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1475418
+  "js/places-map-3d.js": 1478630
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -252,6 +252,7 @@
   "data/places-map/shaped/church-theydon-bois.webp": 123620,
   "data/places-map/shaped/church-trinity-loughton.webp": 50790,
   "data/places-map/shaped/church-woodford-methodist.webp": 119014,
+  "data/places-map/shaped/hunting-lodge.webp": 122940,
   "data/places-map/shaped/pub-black-lion-epping.webp": 107820,
   "data/places-map/shaped/pub-george-dragon-epping.webp": 84644,
   "data/places-map/shaped/pub-gravity-well-taproom.webp": 114326,
