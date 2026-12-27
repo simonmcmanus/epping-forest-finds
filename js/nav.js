@@ -2584,16 +2584,24 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   return true;
 }
 
-function clearNearbyAnchor() {
+function clearNearbyAnchor({ slide = true } = {}) {
   if (!state.nearbyAnchor) return;
-  startNearbyOriginTransition(nearbyRenderOriginPoint());
+  if (slide) startNearbyOriginTransition(nearbyRenderOriginPoint());
+  // With no slide the ground stays where it is drawn: a turned map rotates about the origin, which is about to move.
+  const held = !slide && state.userLocation ? state.userLocation.point : null;
+  const heldAt = held && worldToScreenFlat(held);
   state.nearbyAnchor = null;
+  if (held) {
+    const moved = worldToScreenFlat(held);
+    state.viewport.tx += heldAt.x - moved.x;
+    state.viewport.ty += heldAt.y - moved.y;
+  }
   state.outOfRadiusRevealFilters = [];
   // Dismissing the anchor bar is as much an exit from an expanded cluster as tapping open
   // ground is (focusNearbyOnMapPoint) -- left set, the list/map stayed narrowed to a group with
   // no relation to wherever GPS-based browsing resumes.
   exitClusterExpansion();
-  refreshNearbyRadiusView({ animate: false });
+  refreshNearbyRadiusView({ animate: !slide && !prefersReducedMotion(), durationMs: slide ? undefined : ANCHORED_DRAG_RETURN_MS });
   pushNearbyAnchorHistory();
 }
 
@@ -3651,13 +3659,19 @@ function recentreMap() {
   if (locationButtonState() === "show") return showMyLocation();
   stopNorthEase();
   state.userHeading = null;
+  const panned = Boolean(state.freePan);
   if (state.freePan) {
     if (turned != null) state.freePanHeading = turned;
     endFreePan({ fade: true });
   } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
-  // Back to the reader means leaving the spot being browsed too.
-  if (browsingAwayFromReader()) clearNearbyAnchor();
+  // Back to the reader means leaving the spot being browsed too, and that is the whole move: a camera tween started
+  // beside the origin slide would throw the map past the reader for a frame. A slide starts from the spot's own
+  // framing, so a view panned away from it eases from where it is instead.
+  if (browsingAwayFromReader()) {
+    clearNearbyAnchor({ slide: !panned });
+    return;
+  }
   if (navigationAnchorActive()) {
     if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
   }

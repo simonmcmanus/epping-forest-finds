@@ -578,3 +578,42 @@ test.describe("turned map on a walk with no position shared", () => {
   });
 });
 const bearingUp2 = (page) => page.evaluate(() => Math.round(360 - navigationMapRotationDegrees()) % 360);
+
+test.describe("leaving a long-pressed spot with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  for (const panned of [false, true]) {
+    test(`the pointer button brings you back in one smooth move${panned ? " after looking around the spot" : ""}`, async ({ page }) => {
+      await openNearby(page, { headingUp: true });
+      await settled(page);
+      const spot = await emptySpot(page);
+      await touch(page, [["pointerdown", 1, spot.x, spot.y]]);
+      await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+      await touch(page, [["pointerup", 1, spot.x, spot.y]]);
+      await settled(page);
+      if (panned) {
+        await touch(page, [["pointerdown", 1, 200, 200], ["pointermove", 1, 160, 170], ["pointermove", 1, 100, 130], ["pointerup", 1, 100, 130]]);
+        await settled(page);
+      }
+      // Where the reader is drawn on every frame of the move back.
+      const path = await page.evaluate(() => new Promise((resolve) => {
+        const at = () => worldToScreen(state.userLocation.point);
+        const seen = [at()];
+        const started = performance.now();
+        els.recentreMapButton.click();
+        const sample = () => {
+          seen.push(at());
+          if (performance.now() - started < 2500) requestAnimationFrame(sample);
+          else resolve(seen);
+        };
+        requestAnimationFrame(sample);
+      }));
+      const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+      const [from, end] = [path[0], path.at(-1)];
+      expect(gap(from, end)).toBeGreaterThan(50);
+      // Every frame is on the way from where they were drawn to where they land: no overshoot and no jump aside.
+      const strays = path.map((p, i) => [i, Math.round(gap(p, from) + gap(p, end) - gap(from, end))]).filter(([, extra]) => extra > 30);
+      expect(strays, "[frame, px off the way]").toEqual([]);
+    });
+  }
+});
