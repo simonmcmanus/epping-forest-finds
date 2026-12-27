@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.." || exit 0
 # are environmental -- never regenerate the committed snapshots from them
 # (see "BDD browser tests" in spec/agents.md).
 if [ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-}" ]; then
-  for candidate in /opt/pw-browsers/chromium-*/chrome-linux/chrome; do
+  for candidate in /opt/pw-browsers/chromium-*/chrome-linux/chrome /opt/pw-browsers/chromium-*/chrome-linux64/chrome; do
     [ -x "$candidate" ] && echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE=$candidate" && break
   done
 fi

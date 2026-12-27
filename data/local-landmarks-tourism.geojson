@@ -1014,39 +1014,6 @@
     },
     {
       "type": "Feature",
-      "id": "node/7508322035",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0176268,
-          51.574451
-        ]
-      },
-      "properties": {
-        "id": "node/7508322035",
-        "osmType": "node",
-        "osmId": 7508322035,
-        "name": "The High Stone",
-        "category": "information",
-        "categoryLabel": "Information",
-        "amenity": null,
-        "shop": null,
-        "highway": null,
-        "tourism": "information",
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 465.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "node/7620511986",
       "geometry": {
         "type": "Point",
