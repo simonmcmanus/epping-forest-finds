@@ -319,6 +319,8 @@ function toPathFeature(feature) {
     foot,
     horse,
     access,
+    bridge: tags.bridge || null,
+    embankment: tags.embankment || null,
     segments,
     bbox,
     totalLength,
@@ -379,7 +381,7 @@ function toRoadFeature(feature) {
     }
   }
 
-  return { name, ref, roadType, highway, service, segments, bbox };
+  return { name, ref, roadType, highway, service, bridge: tags.bridge || null, embankment: tags.embankment || null, segments, bbox };
 }
 
 // --- Water feature extraction ---

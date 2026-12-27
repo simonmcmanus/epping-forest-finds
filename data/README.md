@@ -69,6 +69,7 @@ The `included` map is the reverse: OSM ids reviewed and kept although they are t
 - `local-paths.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-paths.overpassql`
+  - `bridge` and `embankment` are OpenStreetMap's tags, for the walking routes (a path over water by a bridge stays there). In the present file only the ways over standing water have been looked up (27 December 2026, OpenStreetMap API; `local-roads.geojson` too); the next regeneration adds the rest.
   - Contents: paths, footways, bridleways, byways, permissive paths, waymarked trails, cycleways, and tracks in the Epping Forest area, including names/refs where available.
   - Licence: OpenStreetMap data is available under the Open Data Commons Open Database License (ODbL). Attribute OpenStreetMap contributors when using this layer.
 

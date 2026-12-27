@@ -112,6 +112,8 @@ function toFeature(element) {
       horse: tags.horse || null,
       bicycle: tags.bicycle || null,
       surface: tags.surface || null,
+      bridge: tags.bridge || null,
+      embankment: tags.embankment || null,
       osmcSymbol: tags["osmc:symbol"] || null,
       trailVisibility: tags.trail_visibility || null,
       pathType: classifyPath(tags),
