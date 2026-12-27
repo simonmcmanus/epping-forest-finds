@@ -43,7 +43,8 @@ test("in a town that stands by itself no pub or church hangs over the edge of it
     const shape = shapes[m.id];
     /* its painting faces the camera, where that is what is drawn */
     const foot = shape && !m.flat ? [] : round(q, high * m.shape, 0, YAW);
-    if (shape) foot.push(...round(q, shape.wide * high * SHAPE, shape.deep * high * SHAPE, (faced[m.id] * Math.PI) / 180));
+    /* turned as it is drawn: to its road, and further by the owner's turnDegrees */
+    if (shape) foot.push(...round(q, shape.wide * high * SHAPE, shape.deep * high * SHAPE, (((shape.heading ?? faced[m.id]) - (m.spin || 0)) * Math.PI) / 180));
     if (foot.some((at) => off(m.town, at))) hanging.push(m.id);
     if (off(m.town, m.p)) hanging.push(`${m.id} (from near)`);
   }

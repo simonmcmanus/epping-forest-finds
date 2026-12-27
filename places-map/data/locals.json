@@ -98,5 +98,6 @@
  {"id":"pub-warren-wood","t":"buckhurst-hill","n":"The Warren Wood","x":0.03161,"y":51.63423,"k":"pub","link":"/find/the-warren-wood/","a":0.914},
  {"id":"pub-william-the-conqueror","t":null,"n":"William the Conqueror","x":0.0483,"y":51.55082,"k":"pub","link":"/find/william-the-conqueror/"},
  {"id":"pub-william-the-fourth","t":null,"n":"William The Fourth","x":-0.01129,"y":51.57484,"k":"pub","link":"/find/william-the-fourth/","twin":"pub-king-william-iv"},
- {"id":"pub-woodbine-inn","t":"high-beach","n":"The Woodbine Inn","x":0.0424,"y":51.67863,"k":"pub","link":"/find/the-woodbine-inn/","a":1.043}
+ {"id":"pub-woodbine-inn","t":"high-beach","n":"The Woodbine Inn","x":0.0424,"y":51.67863,"k":"pub","link":"/find/the-woodbine-inn/","a":1.043},
+ {"id":"pub-woodford-wells-club","t":"woodford","n":"Woodford Wells Cricket and Lawn Tennis Club","x":0.02808,"y":51.61492,"k":"pub","link":"/find/woodford-wells-cricket-and-lawn-tennis-club/","a":2.22}
 ]

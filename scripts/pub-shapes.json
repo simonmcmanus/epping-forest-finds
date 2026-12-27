@@ -2269,6 +2269,268 @@
     { "x": [420, 469], "top": 49, "foot": 122 },
     { "x": [202, 297], "top": 98, "foot": 122, "z": 1 }
    ]
+  },
+  "pub-gardeners-arms": {
+   "hipped": true,
+   "front": {
+    "wall": [18, 496],
+    "eave": 262,
+    "base": 387,
+    "ridge": 200,
+    "roof": [11, 502],
+    "ridgeRoof": [27, 480],
+    "roofPatch": [48, 210, 160, 254],
+    "gables": [
+     { "left": [366, 262], "apex": [433, 181], "right": [502, 264], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [24, 490],
+    "eave": 258,
+    "base": 387,
+    "ridge": 190,
+    "roof": [18, 494],
+    "ridgeRoof": [27, 485]
+   },
+   "side": {
+    "wall": [166, 341],
+    "base": 389,
+    "eaves": [258, 258],
+    "ridge": 190,
+    "roof": [160, 347],
+    "ridgeRoof": [252, 256]
+   },
+   "chimneys": [
+    { "x": [32, 50], "top": 158, "foot": 210 },
+    { "x": [344, 373], "top": 163, "foot": 210 }
+   ]
+  },
+  "pub-garnon-bushes": {
+   "front": {
+    "wall": [133, 458],
+    "eave": 214,
+    "base": 415,
+    "ridge": 157,
+    "roof": [126, 468],
+    "ridgeRoof": [144, 450]
+   },
+   "back": {
+    "wall": [48, 362],
+    "eave": 214,
+    "base": 417,
+    "ridge": 152,
+    "roof": [40, 376],
+    "ridgeRoof": [58, 362]
+   },
+   "side": {
+    "wall": [218, 390],
+    "base": 418,
+    "eaves": [225, 225],
+    "apex": [306, 160]
+   },
+   "chimneys": [
+    { "x": [145, 176], "top": 105, "foot": 168 },
+    { "x": [412, 442], "top": 105, "foot": 168 }
+   ],
+   "blocks": [
+    {
+     "x": [24, 136],
+     "eave": 318,
+     "top": 258,
+     "z": [-0.8, 0.8],
+     "inset": 28,
+     "side": { "x": [100, 212], "eave": 316, "base": 418 }
+    }
+   ]
+  },
+  "pub-hair-of-the-dog": {
+   "front": {
+    "wall": [30, 482],
+    "eave": 186,
+    "base": 469,
+    "ridge": 86,
+    "roof": [22, 490],
+    "ridgeRoof": [48, 464],
+    "roofPatch": [48, 128, 160, 178],
+    "gables": [
+     { "left": [178, 186], "apex": [257, 102], "right": [337, 186] }
+    ]
+   },
+   "back": {
+    "wall": [29, 483],
+    "eave": 186,
+    "base": 469,
+    "ridge": 85,
+    "roof": [22, 490],
+    "ridgeRoof": [48, 464],
+    "roofPatch": [48, 128, 160, 178],
+    "gables": [
+     { "left": [178, 186], "apex": [257, 102], "right": [337, 186] }
+    ]
+   },
+   "side": {
+    "wall": [82, 429],
+    "base": 488,
+    "eaves": [200, 200],
+    "apex": [256, 110]
+   },
+   "chimneys": [
+    { "x": [44, 78], "top": 50, "foot": 120 },
+    { "x": [437, 470], "top": 50, "foot": 120 }
+   ]
+  },
+  "pub-the-loughton-club": {
+   "hipped": true,
+   "front": {
+    "wall": [67, 446],
+    "eave": 278,
+    "base": 490,
+    "ridge": 184,
+    "roof": [62, 452],
+    "ridgeRoof": [176, 338],
+    "roofPatch": [336, 234, 384, 270],
+    "gables": [
+     { "left": [98, 278], "apex": [158, 210], "right": [210, 278] },
+     { "left": [202, 278], "apex": [257, 234], "right": [312, 278] }
+    ]
+   },
+   "back": {
+    "wall": [50, 462],
+    "eave": 278,
+    "base": 490,
+    "ridge": 198,
+    "roof": [46, 466],
+    "ridgeRoof": [156, 352]
+   },
+   "side": {
+    "wall": [50, 460],
+    "base": 490,
+    "eaves": [278, 278],
+    "ridge": 200,
+    "roof": [46, 468],
+    "ridgeRoof": [160, 350]
+   },
+   "chimneys": [
+    { "x": [96, 130], "top": 154, "foot": 240 },
+    { "x": [382, 416], "top": 154, "foot": 240 },
+    { "x": [208, 304], "top": 10, "foot": 232 }
+   ]
+  },
+  "pub-lokkum-of-woodford": {
+   "flat": true,
+   "front": {
+    "wall": [67, 446],
+    "eave": 58,
+    "base": 482,
+    "ridge": 58,
+    "roof": [67, 446],
+    "ridgeRoof": [67, 446],
+    "roofPatch": [80, 358, 208, 373]
+   },
+   "back": {
+    "wall": [58, 454],
+    "eave": 59,
+    "base": 466,
+    "ridge": 59,
+    "roof": [58, 454],
+    "ridgeRoof": [58, 454]
+   },
+   "side": {
+    "wall": [136, 376],
+    "base": 476,
+    "eaves": [50, 50],
+    "apex": [256, 50]
+   },
+   "chimneys": []
+  },
+  "pub-monkhams": {
+   "hipped": true,
+   "front": {
+    "wall": [18, 494],
+    "eave": 232,
+    "base": 476,
+    "ridge": 86,
+    "roof": [6, 506],
+    "ridgeRoof": [84, 432]
+   },
+   "back": {
+    "wall": [18, 494],
+    "eave": 232,
+    "base": 486,
+    "ridge": 86,
+    "roof": [4, 507],
+    "ridgeRoof": [99, 416]
+   },
+   "side": {
+    "wall": [54, 442],
+    "base": 500,
+    "eaves": [232, 232],
+    "ridge": 84,
+    "roof": [44, 458],
+    "ridgeRoof": [234, 276]
+   },
+   "chimneys": [
+    { "x": [438, 490], "top": 40, "foot": 184 }
+   ]
+  },
+  "pub-the-george": {
+   "hipped": true,
+   "front": {
+    "wall": [20, 490],
+    "eave": 192,
+    "base": 468,
+    "ridge": 102,
+    "roof": [6, 508],
+    "ridgeRoof": [136, 376]
+   },
+   "back": {
+    "wall": [22, 493],
+    "eave": 198,
+    "base": 460,
+    "ridge": 106,
+    "roof": [10, 496],
+    "ridgeRoof": [112, 400]
+   },
+   "side": {
+    "wall": [170, 454],
+    "base": 472,
+    "eaves": [192, 192],
+    "ridge": 98,
+    "roof": [166, 468],
+    "ridgeRoof": [276, 360]
+   },
+   "chimneys": [
+    { "x": [32, 69], "top": 74, "foot": 180 },
+    { "x": [444, 480], "top": 74, "foot": 180 }
+   ]
+  },
+  "pub-woodford-wells-club": {
+   "hipped": true,
+   "front": {
+    "wall": [18, 494],
+    "eave": 203,
+    "base": 386,
+    "ridge": 172,
+    "roof": [29, 484],
+    "ridgeRoof": [150, 362]
+   },
+   "back": {
+    "wall": [21, 492],
+    "eave": 203,
+    "base": 386,
+    "ridge": 170,
+    "roof": [27, 485],
+    "ridgeRoof": [150, 362]
+   },
+   "side": {
+    "wall": [25, 488],
+    "base": 386,
+    "eaves": [203, 203],
+    "ridge": 170,
+    "roof": [30, 437],
+    "ridgeRoof": [146, 348]
+   },
+   "chimneys": []
   }
  }
 }

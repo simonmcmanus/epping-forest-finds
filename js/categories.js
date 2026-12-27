@@ -321,6 +321,7 @@ const PLACE_PAINTINGS = {
   "/find/william-the-conqueror/": ["pub-william-the-conqueror"],
   "/find/william-the-fourth/": ["pub-william-the-fourth"],
   "/find/the-woodbine-inn/": ["pub-woodbine-inn"],
+  "/find/woodford-wells-cricket-and-lawn-tennis-club/": ["pub-woodford-wells-club"],
 };
 // </place-paintings>
 
