@@ -2354,7 +2354,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one that does not come is left out, and keeps its pin */
       art.load([m.pic]).then(() => {
         changed();
-        arrived(m);
+        cameUp(m);
         host.onMonuments?.();
       }, ignore);
     }
@@ -3515,7 +3515,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* The building of the open place has come up after the place was opened: it is what stands for it now, in place of its pin, so it is
      what the camera frames, as when the place is opened again. A view that the reader has moved stays as it is */
-  function arrived(m) {
+  function cameUp(m) {
     if (!visit || visit.m || visit.cow !== null || m.town !== visit.town || !visit.links.includes(m.link)) return;
     const still = !visit.free && !!visit.view && to.dist === visit.view.dist && PARTS.every((k) => to[k] === visit.view[k]);
     Object.assign(visit, { m, p: m.p });
