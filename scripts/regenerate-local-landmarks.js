@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { loadCorrections, loadLeftOut, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
+const { loadCorrections, loadLeftOut, loadIncluded, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
 const { landmarkCategory, isHistoric, loadTowns, inATown } = require("./historic-places");
 
 const ROOT = process.cwd();
@@ -178,7 +178,7 @@ function nearestBoundaryDistanceMetres(lon, lat, segments, refLatRad) {
   return best;
 }
 
-function toFeature(element, boundarySegments, refLatRad, towns) {
+function toFeature(element, boundarySegments, refLatRad, towns, included) {
   const tags = element.tags || {};
   const longitude = typeof element.lon === "number" ? element.lon : element.center && element.center.lon;
   const latitude = typeof element.lat === "number" ? element.lat : element.center && element.center.lat;
@@ -199,7 +199,7 @@ function toFeature(element, boundarySegments, refLatRad, towns) {
   if (!chosen) return null;
   const { category, label } = chosen;
   const distanceLimit = TRANSPORT_CATEGORIES.has(category) ? MAX_TRANSPORT_DISTANCE_FROM_BOUNDARY_METRES : MAX_DISTANCE_FROM_BOUNDARY_METRES;
-  if (boundaryDistanceMetres > distanceLimit
+  if (boundaryDistanceMetres > distanceLimit && !included.has(`${element.type}/${element.id}`)
     && !(isHistoric({ category, historic: tags.historic, heritage: tags.heritage }) && inATown(towns, longitude, latitude))) return null;
   const address = [
     [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" "),
@@ -259,8 +259,9 @@ async function main() {
   const leftOut = loadLeftOut(DATA_DIR);
   const eras = loadEras(DATA_DIR);
   const towns = loadTowns(DATA_DIR);
+  const included = loadIncluded(DATA_DIR);
   const features = (parsed.elements || []).filter((element) => !leftOut.has(`${element.type}/${element.id}`)).map((element) => {
-    const feature = toFeature(element, boundarySegments, refLatRad, towns);
+    const feature = toFeature(element, boundarySegments, refLatRad, towns, included);
     if (feature) {
       if (eras.has(feature.id)) feature.properties.era = eras.get(feature.id);
       feature.properties = correctedProperties(feature.properties, element.tags || {}, corrections);

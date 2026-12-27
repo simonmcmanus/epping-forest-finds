@@ -21,6 +21,11 @@ function loadLeftOut(dataDir) {
   const excluded = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).excluded || {} : {};
   return new Set([...Object.keys(loadMergedDuplicates(dataDir)), ...Object.keys(excluded)]);
 }
+// OSM ids reviewed and kept however far they are from the forest land or a town.
+function loadIncluded(dataDir) {
+  const file = path.join(dataDir, 'landmark-corrections.json');
+  return new Set(Object.keys(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).included || {} : {}));
+}
 const splitFeatures = (dataDir) => fs.readdirSync(dataDir).filter((n) => /^local-landmarks-.*\.geojson$/.test(n)).sort()
   .flatMap((name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8')).features || []);
 // Places added by hand to the split files.
@@ -51,4 +56,4 @@ function correctedCoordinates(id, coordinates, corrections) {
   const dy = (lat - coordinates[1]) * 110574;
   return Math.hypot(dx, dy) <= MAX_OVERRIDE_METRES ? [lon, lat] : coordinates;
 }
-module.exports = { loadCorrections, loadMergedDuplicates, loadLeftOut, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates };
+module.exports = { loadCorrections, loadMergedDuplicates, loadLeftOut, loadIncluded, loadEras, loadManualFeatures, correctedProperties, correctedCoordinates };

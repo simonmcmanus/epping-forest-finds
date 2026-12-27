@@ -23,6 +23,12 @@ def load_left_out(data_dir):
     return {*load_merged_duplicates(data_dir), *excluded}
 
 
+def load_included(data_dir):
+    """OSM ids reviewed and kept however far they are from the forest land or a town."""
+    path = data_dir / 'landmark-corrections.json'
+    return set(json.loads(path.read_text()).get('included') or {}) if path.exists() else set()
+
+
 def load_eras(data_dir):
     """The researched `era` of each place already on the map, by id. OSM has none, so a refresh carries it over."""
     eras = {}

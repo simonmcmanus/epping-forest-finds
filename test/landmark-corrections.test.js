@@ -63,3 +63,15 @@ test("places left out on review are not on the map", () => {
     assert.ok(reason && /^https:/.test(source), `${id} needs a reason and a source`);
   }
 });
+
+test("places included on review despite their distance are on the map", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", name), "utf8"));
+  const included = Object.entries(read("landmark-corrections.json").included || {});
+  assert.ok(included.length > 0);
+  const onMap = new Set(fs.readdirSync(path.join(__dirname, "..", "data")).filter((n) => /^local-landmarks-.*\.geojson$/.test(n)).flatMap((n) => read(n).features.map((f) => f.properties.id)));
+  for (const [id, { reason, source }] of included) {
+    assert.ok(onMap.has(id), `${id} is missing from the map`);
+    assert.ok(reason && /^https:/.test(source), `${id} needs a reason and a source`);
+  }
+});

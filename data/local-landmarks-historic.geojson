@@ -4742,6 +4742,46 @@
           "verifiedOn": "2026-12-26"
         }
       }
+    },
+    {
+      "type": "Feature",
+      "id": "node/8664240517",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0385386,
+          51.6076708
+        ]
+      },
+      "properties": {
+        "id": "node/8664240517",
+        "osmType": "node",
+        "osmId": 8664240517,
+        "name": "Woodford Green War Memorial",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": null,
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 719.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1920,
+          "basis": "The list entry says it is a First World War memorial of 1920.",
+          "source": "https://britishlistedbuildings.co.uk/101439577-woodford-green-war-memorial-bridge-ward",
+          "verifiedOn": "2026-12-27"
+        }
+      }
     }
   ]
 }

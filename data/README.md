@@ -12,6 +12,8 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 
 The `excluded` map lists OSM ids reviewed and left out (not identifiable, private), with source, date and reason, so a regeneration does not add them.
 
+The `included` map is the reverse: OSM ids reviewed and kept although they are too far from the forest land and outside every town, with source, date and reason. It only lifts the distance rule; the Overpass query must still return the object, and `excluded` or `mergedDuplicates` still leave it out.
+
 ## Sources
 
 - `trees/index.json` and `trees/chunk-*.json`

@@ -166,6 +166,31 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 places = regenerate(Path(directory), executable, script, elements, {'landmark-corrections.json': corrections})
                 self.assertEqual(list(places), ['kept'])
 
+    def test_a_place_included_on_review_is_kept_however_far_from_the_forest_and_towns(self):
+        far = (0.4, 51.7)
+        elements = [{'type': 'node', 'id': i, 'lon': far[0], 'lat': far[1], 'tags': {'historic': 'memorial', 'name': name}}
+                    for i, name in [(1, 'included'), (2, 'not listed')]]
+        note = {'source': 'https://example.org', 'verifiedOn': '2026-12-27', 'reason': 'approved'}
+        corrections = {'corrections': {}, 'included': {'node/1': note}}
+        for executable, script in IMPORTERS:
+            with self.subTest(importer=script), tempfile.TemporaryDirectory() as directory:
+                places = regenerate(Path(directory), executable, script, elements, {'landmark-corrections.json': corrections})
+                self.assertEqual(list(places), ['included'])
+                self.assertGreater(places['included']['distanceToForestBoundaryMetres'], 466.7)
+        with self.subTest(importer='filter'), tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_area(root / 'data')
+            (root / 'data' / 'landmark-corrections.json').write_text(json.dumps(corrections))
+            master = root / 'data' / 'local-landmarks.geojson'
+            master.write_text(json.dumps({'features': [
+                {'geometry': {'type': 'Point', 'coordinates': list(far)},
+                 'properties': {'id': f'node/{i}', 'category': 'memorial', 'distanceToForestBoundaryMetres': 999.0}} for i in (1, 2)]}))
+            run = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'filter_landmarks_by_forest_boundary.py')], cwd=root, capture_output=True, text=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            kept = json.loads(master.read_text())['features']
+            self.assertEqual([f['properties']['id'] for f in kept], ['node/1'])
+            self.assertEqual(kept[0]['properties']['distanceToForestBoundaryMetres'], 999.0)
+
     def test_a_researched_era_survives_regeneration(self):
         era = {'year': 1922, 'basis': 'b', 'source': 'https://example.org', 'verifiedOn': '2026-12-26'}
         corrected = {**era, 'year': 1923}

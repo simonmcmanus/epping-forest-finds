@@ -1206,5 +1206,12 @@
       "verifiedOn": "2026-12-26",
       "reason": "Informal wooden marker placed by family and friends for a private person; private memorial."
     }
+  },
+  "included": {
+    "node/8664240517": {
+      "source": "https://www.openstreetmap.org/node/8664240517",
+      "verifiedOn": "2026-12-27",
+      "reason": "Owner approved this listed war memorial although it is outside every town border and beyond walking distance of the forest land."
+    }
   }
 }

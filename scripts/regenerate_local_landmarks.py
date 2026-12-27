@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import math
 from historic_places import in_a_town, is_historic, landmark_category, load_towns
-from landmark_corrections import load_corrections, load_left_out, load_eras, corrected_properties, corrected_coordinates
+from landmark_corrections import load_corrections, load_left_out, load_included, load_eras, corrected_properties, corrected_coordinates
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
@@ -256,6 +256,7 @@ boundary_grid = grid_segments(project_segments(boundary_segments, ref_lat_rad))
 corrections = load_corrections(DATA)
 left_out = load_left_out(DATA)
 eras = load_eras(DATA)
+included = load_included(DATA)
 towns = load_towns(DATA)
 features = []
 for element in parsed.get("elements", []):
@@ -302,7 +303,7 @@ for element in parsed.get("elements", []):
     boundary_distance_m = nearest_boundary_distance_m(lon, lat, boundary_grid, ref_lat_rad)
     is_within_limit = boundary_distance_m <= distance_limit_m
     town_exempt = is_historic({"category": category, "historic": tags.get("historic"), "heritage": tags.get("heritage")}) and in_a_town(towns, lon, lat)
-    if not is_within_limit and not town_exempt:
+    if not is_within_limit and not town_exempt and f"{element.get('type')}/{element.get('id')}" not in included:
         continue
 
     features.append({

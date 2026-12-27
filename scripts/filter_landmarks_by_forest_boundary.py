@@ -2,6 +2,7 @@ import json
 import math
 from pathlib import Path
 from historic_places import in_a_town, is_historic, load_towns
+from landmark_corrections import load_included
 
 ROOT = Path.cwd()
 landmarks_path = ROOT / "data" / "local-landmarks.geojson"
@@ -118,6 +119,7 @@ def nearest_distance_m(lon, lat):
 
 
 towns = load_towns(ROOT / "data")
+included = load_included(ROOT / "data")
 original_features = landmarks.get("features", [])
 filtered_features = []
 for feature in original_features:
@@ -131,8 +133,9 @@ for feature in original_features:
     distance_m = nearest_distance_m(lon, lat)
     limit_m = TRANSPORT_THRESHOLD_M if (feature.get("properties") or {}).get("category") in TRANSPORT_CATEGORIES else THRESHOLD_M
     if distance_m > limit_m:
-        # Historic places in a town stay; the grid cannot measure that far, so their recorded distance stands.
-        if is_historic(feature.get("properties") or {}) and in_a_town(towns, lon, lat):
+        # Included places and historic places in a town stay; the grid cannot measure that far, so their recorded distance stands.
+        properties = feature.get("properties") or {}
+        if properties.get("id") in included or (is_historic(properties) and in_a_town(towns, lon, lat)):
             filtered_features.append(feature)
         continue
 
