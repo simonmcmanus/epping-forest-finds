@@ -6994,25 +6994,28 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-forest-pointed${suffix}.png`);
     });
 
-    // Two restaurants of Loughton are at one spot, so no zoom parts their pins: a tap on them lists them, over the town.
-    test(`snapshot: a group of pins that no zoom parts, listed over the 3D town, ${theme}`, async ({ page }) => {
-      const pair = ["Bengal Spice", "Forest tandoori"];
-      const face = () => page.evaluate((name) => {
-        const at = placesMap3d.painted.findIndex((marker) => marker.items.some((item) => item.name === name));
-        const box = at < 0 ? null : placesMapPinBoxes()[at];
-        return box ? [box.x + box.w / 2, box.y + box.h / 2] : null;
-      }, pair[0]);
-      await openMoving(page, "/places/loughton/nearby/", { drawn: true });
+    // Two restaurants of Loughton are at one spot: a tap on their pin comes nearer until no zoom would part them, then spreads
+    // them round the spot and lists them. Only the restaurants are chosen: with every category the two are deep in larger groups,
+    // and coming nearer to those leaves them under the sheet.
+    test(`snapshot: two places at one spot, spread over the 3D town and listed, ${theme}`, async ({ page, isMobile }) => {
+      const pair = [/Bengal Spice/, /Forest tandoori/];
+      await openMoving(page, "/places/loughton/restaurants/");
       await noStrip(page);
       await settle(page);
       for (let taps = 0; taps < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); taps += 1) {
-        await page.mouse.click(...(await face()));
+        const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
+        const [x, y] = (await pinsOf(page))[index].face;
+        await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
         await rest(page, (at) => !at.moving);
       }
-      for (const name of pair) await expect(page.locator("#inspectorBody .nearest-name", { hasText: name })).toBeVisible();
-      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(pair.length);
+      await expect(page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)")).toHaveText(pair);
+      await expect(page.locator(".pin-spread-pin")).toHaveCount(pair.length);
+      for (const name of pair) await expect(page.locator(".pin-spread").getByRole("button", { name })).toBeInViewport();
       await expect(stage(page)).toHaveAttribute("data-mode", "town");
-      await expect(stage(page)).toHaveAttribute("data-pins", "");
+      // Drawn only now: software drawing is too slow for every frame of the way in.
+      await startDrawing(page);
+      // A map at rest draws nothing until something asks it to: the app's word of no buses does.
+      await page.evaluate(() => placesMap3d.map.buses([]));
       await settle(page);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-town-group${suffix}.png`);
