@@ -114,3 +114,22 @@ test("in a raised town no painted building stands on a main road or mostly on st
   }
   assert.deepEqual(wrong, [], "npm run settle:places-map puts each on a clear place again");
 });
+
+test("painted buildings stand near their own places, drawn smaller where that keeps them there but never under seven tenths", async () => {
+  const [{ buildWorld }, { adjust, parse, seat }, { xy }] = await Promise.all(["world.js", "buildings.js", "util.js"].map(engine));
+  const own = parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8")));
+  const spots = require("../places-map/data/spots.json");
+  const W = buildWorld();
+  adjust(W, own);
+  for (const m of W.locals) seat(W, m);
+  /* metres from where each really is (and the owner's move) to where it stands */
+  const away = [...W.marks, ...W.locals].filter((m) => m.town).map((m) => {
+    const [x, y] = xy(m.x, m.y);
+    const { east = 0, north = 0 } = own.get(m.id) || {};
+    return Math.hypot(m.p[0] - x - east / 111.2, m.p[1] - y + north / 111.2) * 111.2;
+  }).sort((a, b) => a - b);
+  const near = away.filter((metres) => metres <= 150).length;
+  assert.ok(away[away.length >> 1] <= 150, `half are over ${Math.round(away[away.length >> 1])} m from their places`);
+  assert.ok(near >= away.length * 0.5, `only ${near} of ${away.length} are within 150 m`);
+  assert.deepEqual(Object.entries(spots).filter(([, [, , size]]) => size < 0.7), [], "none is drawn under seven tenths of its size");
+});
