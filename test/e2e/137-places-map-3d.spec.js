@@ -3911,7 +3911,8 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-town${suffix}.png`);
     });
 
-    for (const slug of ["leytonstone", "leyton"]) {
+    // Wanstead station's line is in tunnel: the station stands with no track by it.
+    for (const slug of ["leytonstone", "leyton", "wanstead"]) {
       test(`snapshot: ${slug} raised by itself in 3D, ${theme}`, async ({ page }) => {
         await openStill(page, `/places/${slug}/`);
         await expect(page).toHaveScreenshot(`places-3d-town-${slug}${suffix}.png`);
