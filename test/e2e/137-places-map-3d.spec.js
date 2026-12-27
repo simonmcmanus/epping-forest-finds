@@ -9622,3 +9622,104 @@ test.describe("The 3D Places map, back from a flat page", () => {
     }
   }
 });
+
+test.describe("The 3D Places map on a poor connection", () => {
+  const spot = (page, id) => page.evaluate((wanted) => placesMap3d.map.spots().find((s) => s.id === wanted), id);
+  const up = async (page, id) => { const s = await spot(page, id); return Boolean(s && s.seen && s.pop > 0.95); };
+  // Holds what is asked for at `url` until `send` is called.
+  async function holdBack(page, url, answer = (route) => route.continue()) {
+    let send;
+    const held = new Promise((done) => { send = done; });
+    await page.route(url, async (route) => { await held; await answer(route); });
+    return () => send();
+  }
+
+  test("a building does not wait long for its bushes or its pub shape on a request that hangs, and they come up when they arrive", async ({ page }) => {
+    const bushes = await holdBack(page, "**/places-map/bushes.webp*");
+    const shapes = await holdBack(page, "**/places-map/shaped/*.webp*");
+    await openReal(page, "/places/theydon-bois/");
+    await expect.poll(() => up(page, "pub-the-bull-cm16"), { timeout: 8000 }).toBe(true);
+    expect((await spot(page, "pub-the-bull-cm16")).bushes).toEqual([]);
+    expect((await spot(page, "pub-the-bull-cm16")).shape).toBeNull();
+    bushes();
+    shapes();
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).bushes.length).toBeGreaterThan(0);
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).shape).not.toBeNull();
+  });
+
+  test("a buildings.json that comes late turns a pub shape that already stands", async ({ page }) => {
+    const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees: 90 }] } }));
+    await openReal(page, "/places/theydon-bois/");
+    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16"))?.shape ?? null).not.toBeNull();
+    const before = (await spot(page, "pub-the-bull-cm16")).shape.heading;
+    send();
+    await expect.poll(async () => (before - (await spot(page, "pub-the-bull-cm16")).shape.heading + 360) % 360).toBe(90);
+  });
+
+  test("a buildings.json that comes late puts a town's moved pubs where one that came in time does", async ({ page }) => {
+    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton").map((place) => place.id).sort();
+    // The owner's lines here take every one of them to Loughton station, on the railway.
+    let buildings = [];
+    const answer = (route) => route.fulfill({ json: { buildings } });
+    const stands = () => page.evaluate((wanted) => placesMap3d.map.spots().filter((s) => wanted.includes(s.id)).sort((a, b) => a.id.localeCompare(b.id)).map((s) => s.on), ids);
+    const rested = async () => {
+      await expect.poll(async () => (await Promise.all(ids.map((id) => up(page, id)))).every(Boolean)).toBe(true);
+      let last = "";
+      await expect.poll(async () => { const was = last; last = (await stands()).flat().map((v) => v.toFixed(1)).join(); return was === last; }, { intervals: [500] }).toBe(true);
+      return stands();
+    };
+    await page.route("**/places-map/buildings.json", answer);
+    await openReal(page, "/places/loughton/");
+    const station = (await spot(page, "station-loughton")).true;
+    await expect.poll(async () => (await Promise.all(ids.map((id) => up(page, id)))).every(Boolean)).toBe(true);
+    const places = await page.evaluate((wanted) => placesMap3d.map.spots().filter((s) => wanted.includes(s.id)).map((s) => [s.id, s.true]), ids);
+    buildings = places
+      .map(([id, [x, y]]) => ({ id, eastMetres: (station[0] - x) * 111.2, northMetres: (y - station[1]) * 111.2 }));
+    await openReal(page, "/places/loughton/");
+    const inTime = await rested();
+    await page.unroute("**/places-map/buildings.json");
+    const send = await holdBack(page, "**/places-map/buildings.json", answer);
+    await openReal(page, "/places/loughton/");
+    await expect.poll(async () => (await Promise.all(ids.map((id) => up(page, id)))).every(Boolean)).toBe(true);
+    send();
+    // Within some 30 m: each as far from the railway as the other.
+    const late = await rested();
+    expect(late.length).toBe(ids.length);
+    expect(Math.max(...late.map(([x, y], i) => Math.hypot(x - inTime[i][0], y - inTime[i][1])))).toBeLessThan(0.3);
+  });
+});
+
+// The real service worker, as in 37-offline-restart: what a first visit saw in 3D is there again with no signal.
+test.describe("The 3D Places map after a first visit", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("the 3D town seen on a first visit is there again with no signal", async ({ page, context }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("forest-finds-onboarding-v1", "done");
+      localStorage.setItem("ff-cookie-consent", "granted");
+      window.__placesMap3dForce = true;
+      // The worker comes only once the town has been seen, as on a slow first visit: nothing of it has gone through it.
+      const container = navigator.serviceWorker;
+      const register = container.register.bind(container);
+      container.register = (...args) => (container.controller ? register(...args)
+        : new Promise((done) => { window.__register = () => done(register(...args)); }));
+    });
+    const raised = () => page.waitForFunction(() => typeof placesMap3d !== "undefined" && placesMap3d.mode === "town:loughton" && placesMap3d.map
+      && placesMap3d.map.built("loughton").length > 1000
+      && placesMap3d.map.spots().some((spot) => spot.id === "lopping-hall" && spot.seen && spot.pop > 0.95), null, { timeout: 40_000 });
+    await page.goto("/places/loughton/");
+    await raised();
+    expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), "not yet in control").toBe(false);
+    await page.evaluate(() => window.__register());
+    await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
+    await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 60_000 });
+    // What was fetched before the worker was in control is handed to it: the engine, the town and a building among them.
+    await expect.poll(() => page.evaluate(async () => (await Promise.all(["js/places-map-3d.js", "data/places-map/towns/loughton.bin", "data/places-map/lopping-hall.webp"]
+      .map((file) => caches.match(new URL(`/${file}`, location.href).href, { ignoreSearch: true })))).filter(Boolean).length), { timeout: 20_000 }).toBe(3);
+
+    await context.setOffline(true);
+    await page.reload();
+    await raised();
+    await expect(page.locator("#placesMapStage")).toBeVisible();
+  });
+});

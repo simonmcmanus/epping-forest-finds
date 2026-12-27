@@ -53,9 +53,15 @@ export function solid(m, { art, night }) {
   mesh.renderOrder = 4;
   mesh.visible = false;
   m.mesh.add(mesh);
-  const heading = ((shape.heading - (m.spin || 0)) * Math.PI) / 180;
   const off = m.bushes && Float32Array.from(m.bushes.geometry.attributes.off.array);
-  m.solid = { mesh, shape, heading, off, on: false };
+  m.solid = { mesh, shape, off, on: false };
+  swing(m);
+}
+
+/* as far round as it is to stand, also when the owner's turn comes later (buildings.js): its bushes are put about it again */
+export function swing(m) {
+  m.solid.heading = ((m.solid.shape.heading - (m.spin || 0)) * Math.PI) / 180;
+  m.solid.put = null;
 }
 
 /* a place of the shape, in its own heights, as it is turned: how far east and south of its foot */
