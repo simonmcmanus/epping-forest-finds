@@ -572,7 +572,8 @@ Nearby (and Map setup) can preview what is near a different point without moving
   neither does a press on Search, Filter, Settings, Report, Community, a selection, a walk, a town
   or the town chooser. `state.userLocation` (the real GPS fix) is never modified.
 - **A single tap on open ground, a road or a railway does nothing**, as on other maps, on every
-  screen: it neither relocates, leaves a selection or an expanded group, nor dismisses a screen. A
+  screen: it neither relocates, leaves a selection or an expanded group, nor dismisses a screen (the
+  one exception: over the error a failed boot shows, a tap on the map shows Nearby at that spot). A
   tap on a location pin (tree, added tree, cow, landmark), a waymarked trail, a water or environment
   hit or a label opens it at any distance.
 - **The browse anchor is carried in the URL hash as `near=<lat>,<lon>`**

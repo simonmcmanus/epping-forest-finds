@@ -129,7 +129,11 @@ function handleMapClick(event) {
   const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
   if (walkOnLine) { openWalk(walkOnLine.id); return; }
   const fromLabel = geometryHit.type === "none" && hit.type !== "none";
-  if (!isPinHit && !["water", "environment", "path"].includes(hit.type) && !fromLabel) return "ground";
+  if (!isPinHit && !["water", "environment", "path"].includes(hit.type) && !fromLabel) {
+    // The one tap on ground that does act: it leaves a failed boot's error for Nearby, so the reader is not held on it.
+    if (els.inspectorBody.querySelector("[data-boot-reload]")) focusNearbyOnMapPoint(lonLat, world);
+    return "ground";
+  }
 
   state.clusterZoomed = false;
   appHaptic("select");
