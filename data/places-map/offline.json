@@ -1,11 +1,11 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1467383
+  "js/places-map-3d.js": 1470405
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
-  "data/places-map/buildings.json": 15238,
+  "data/places-map/buildings.json": 15365,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -50,6 +50,7 @@
   "data/places-map/close/local/church-st-mary-loughton.webp": 19906,
   "data/places-map/close/local/church-st-thomas-woodford.webp": 15032,
   "data/places-map/close/local/church-united-free.webp": 13246,
+  "data/places-map/close/local/church-woodford-methodist.webp": 18720,
   "data/places-map/close/local/pub-auctioneer.webp": 14296,
   "data/places-map/close/local/pub-bald-faced-stag.webp": 18204,
   "data/places-map/close/local/pub-belgian-brewer-epping.webp": 18816,
@@ -152,6 +153,7 @@
   "data/places-map/local/church-st-mary-loughton.webp": 4738,
   "data/places-map/local/church-st-thomas-woodford.webp": 4336,
   "data/places-map/local/church-united-free.webp": 4078,
+  "data/places-map/local/church-woodford-methodist.webp": 5244,
   "data/places-map/local/pub-auctioneer.webp": 4370,
   "data/places-map/local/pub-bald-faced-stag.webp": 5304,
   "data/places-map/local/pub-belgian-brewer-epping.webp": 5190,
@@ -243,6 +245,7 @@
   "data/places-map/shaped/church-st-mary-loughton.webp": 127982,
   "data/places-map/shaped/church-st-thomas-woodford.webp": 102052,
   "data/places-map/shaped/church-theydon-bois.webp": 123620,
+  "data/places-map/shaped/church-woodford-methodist.webp": 119014,
   "data/places-map/shaped/pub-black-lion-epping.webp": 107820,
   "data/places-map/shaped/pub-george-dragon-epping.webp": 84644,
   "data/places-map/shaped/pub-gravity-well-taproom.webp": 114326,

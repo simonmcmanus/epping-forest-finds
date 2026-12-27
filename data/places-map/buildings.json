@@ -48,6 +48,7 @@
     { "id": "church-loughton-baptist", "name": "Loughton Baptist Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-mary-loughton", "name": "St Mary the Virgin", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-loughton-methodist", "name": "Loughton Methodist Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "church-woodford-methodist", "name": "Woodford Methodist Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-united-free", "name": "United Free Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-auctioneer", "name": "The Auctioneer", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-bald-faced-stag", "name": "Bald Faced Stag", "scale": 1, "eastMetres": 0, "northMetres": 0 },

@@ -233,6 +233,7 @@ const PLACE_PAINTINGS = {
   "/find/st-nicholas-chapel/": ["church-st-nicholas-chapel"],
   "/find/st-thomas-of-canterbury-church/": ["church-st-thomas-woodford"],
   "/find/united-free-church/": ["church-united-free"],
+  "/find/woodford-methodist-church/": ["church-woodford-methodist"],
   "/find/the-auctioneer/": ["pub-auctioneer"],
   "/find/bald-faced-stag/": ["pub-bald-faced-stag"],
   "/find/the-belgian-brewer-epping/": ["pub-belgian-brewer-epping"],
