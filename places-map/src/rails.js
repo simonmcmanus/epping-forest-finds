@@ -2,7 +2,7 @@
    of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge } from './bridges.js';
+import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, trainsUnder } from './bridges.js';
 import { deepAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
 import { smooth } from './util.js';
@@ -20,6 +20,11 @@ export const lifted = (r, d, slim, flat = 1) => {
   const v = rise(r, d);
   return v * slim * (v < 0 ? flat : 1);
 };
+/* a change in size smaller than this share is not seen, so no bridge is shaped again for it while the view is moving */
+const SEEN = 0.015;
+/* Are the sizes `now` (line, train, pixels a unit, how much a map) other than those `built` for? `much`: by more than what
+   is seen; with 0, at all */
+export const resized = (now, built, much) => !built.length || now.some((v, i) => Math.abs(v - built[i]) > much * (i < 3 ? built[i] : 1));
 /* points close enough along a line for it to bend down and up */
 function fine(p) {
   return p.flatMap((b, i) => {
@@ -291,6 +296,22 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   const bridgeWalls = bridgeMaterial();
   const decks = [];
   let seen = [1, 1, 0];
+  /* the sizes of the frame before, and those the trains go under the level bridges by */
+  const last = [],
+    under = [];
+  let next = 0,
+    drawn = false,
+    flat = false;
+  /* on a map there are no bridges, only the painted road, so none are drawn or shaped */
+  const dress = () => {
+    for (const { town, top, walls } of decks) {
+      /* a deck wears its town's own painting, once that land is made */
+      const turf = town.mesh?.material[0];
+      walls.visible = drawn && !flat;
+      top.visible = drawn && !flat && !!turf;
+      if (turf) worn(top, turf);
+    }
+  };
   await turn();
   const pieces = [];
   const done = new Set();
@@ -434,9 +455,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           q.frustumCulled = false;
           q.visible = false;
           groups[town.i].add(q);
-          pieces.push(q);
         }
-        decks.push({ town, top, place: deck.place });
+        decks.push({ town, top, walls, place: deck.place, built: [] });
       }
     },
     /* how high a bus at [x, y] stands on a bridge, or null under one */
@@ -455,21 +475,39 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       M.track.opacity = bridgeWalls.opacity = v;
     },
     /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
-    narrow(v, afar, big = v, ppu = 1) {
+    /* A bridge's shape is made again only where it is in view (`sees(town)`). While the view moves, only when the sizes have
+       changed by what is seen, and one town a frame; once it rests, exactly */
+    narrow(v, afar, big = v, ppu = 1, sees = () => true) {
       slim.value = v;
       mapped.value = afar;
       seen = [v, big, afar];
       W.carve.value = v * (1 - smooth(0, 0.8, afar));
-      for (const d of decks) d.place(v, big, ppu, afar);
+      flat = afar >= 0.8;
+      const now = [v, big, ppu, afar];
+      const much = resized(now, last, 0) ? SEEN : 0;
+      now.forEach((x, i) => (last[i] = x));
+      dress();
+      if (flat) return;
+      if (resized(now, under, much)) {
+        now.forEach((x, i) => (under[i] = x));
+        trainsUnder(v, big, afar);
+      }
+      for (let k = 0; k < decks.length; k++) {
+        const i = (next + k) % decks.length,
+          d = decks[i];
+        if (!groups[d.town.i].visible || !resized(now, d.built, much) || !sees(d.town)) continue;
+        d.place(v, big, ppu, afar);
+        now.forEach((x, j) => (d.built[j] = x));
+        if (much) {
+          next = i + 1;
+          break;
+        }
+      }
     },
     show(on) {
+      drawn = on;
       for (const q of pieces) q.visible = on;
-      /* a deck wears its town's own painting, once that land is made */
-      for (const { town, top } of decks) {
-        const turf = town.mesh?.material[0];
-        if (!turf) top.visible = false;
-        else worn(top, turf);
-      }
+      dress();
     },
   };
 }

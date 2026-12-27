@@ -963,3 +963,48 @@ test("a road that goes over the railway a unit or more inside its town has a bri
     }
   }
 });
+
+// Phones must not pay for bridges nobody sees: a town's shapes are made again only when that shows (rails.js).
+test("zooming shapes a bridge again only for a town in view, not on a map, and only for a change that is seen", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [rails, bridges, { buildWorld }, T] = [await engine("rails.js"), await engine("bridges.js"), await engine("world.js"), await import("three")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  W.carve = { value: 0.45 };
+  // as much of a canvas as the railway's paintings need
+  const nothing = new Proxy(function () {}, { get: (o, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
+  const was = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => nothing }) };
+  try {
+    const groups = W.towns.map(() => new T.Group());
+    const kit = await rails.railway({ W, groups, links: new T.Group(), shift: (p) => p, depth: 1, aniso: 1, rnd: () => 0.5, lane: 0.6, turn: async () => {} });
+    const town = W.towns.find((t) => t.slug === "walthamstow");
+    await kit.lay(town);
+    const [top, walls] = groups[town.i].children.slice(-2);
+    const made = () => walls.geometry.attributes.position.version;
+    let seen = true;
+    const view = (slim, afar = 0) => kit.narrow(slim, afar, slim, 40, () => seen);
+    kit.show(true);
+    view(0.3);
+    const first = made();
+    seen = false;
+    view(0.2);
+    view(0.2);
+    assert.equal(made(), first, "a town out of view was shaped again");
+    seen = true;
+    view(0.2);
+    assert.ok(made() > first, "a town in view was not shaped");
+    const shaped = made();
+    view(0.201);
+    assert.equal(made(), shaped, "shaped again for a change nobody sees");
+    view(0.201);
+    assert.ok(made() > shaped, "not exact once at rest");
+    const rested = made();
+    view(0.1, 1);
+    view(0.1, 1);
+    assert.equal(made(), rested, "shaped on a map");
+    assert.ok(!walls.visible && !top.visible, "a bridge is drawn on a map");
+  } finally {
+    globalThis.document = was;
+  }
+});
