@@ -3805,6 +3805,9 @@ for (const theme of ["light", "dark"]) {
       await expect(panel.locator(".type")).toHaveText("To Epping");
       await expect(panel.locator(".departure-item")).toHaveText([/Loughton\s*Due/, /Debden\s*3 min/]);
       // The panel alone: the map behind it is on the move.
+      await waitForUiToSettle(page);
+      // The last frame is held: software drawing of a moving map leaves too little time for the picture.
+      await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
       await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-train-panel${suffix}.png`);
     });
 
@@ -6994,26 +6997,31 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-forest-pointed${suffix}.png`);
     });
 
-    // Two restaurants of Loughton are at one spot, so no zoom parts their pins: a tap on them lists them, over the town.
-    test(`snapshot: a group of pins that no zoom parts, listed over the 3D town, ${theme}`, async ({ page }) => {
-      const pair = ["Bengal Spice", "Forest tandoori"];
-      const face = () => page.evaluate((name) => {
-        const at = placesMap3d.painted.findIndex((marker) => marker.items.some((item) => item.name === name));
-        const box = at < 0 ? null : placesMapPinBoxes()[at];
-        return box ? [box.x + box.w / 2, box.y + box.h / 2] : null;
-      }, pair[0]);
-      await openMoving(page, "/places/loughton/nearby/", { drawn: true });
+    // Two restaurants of Loughton are at one spot: a tap on their pin comes nearer until no zoom would part them, then spreads
+    // them round the spot and lists them. Only the restaurants are chosen: with every category the two are deep in larger groups,
+    // and coming nearer to those leaves them under the sheet.
+    test(`snapshot: two places at one spot, spread over the 3D town and listed, ${theme}`, async ({ page, isMobile }) => {
+      const pair = [/Bengal Spice/, /Forest tandoori/];
+      // With reduced motion, as the other still pictures are: nothing sways, so two runs draw the same frame.
+      await openReal(page, "/places/loughton/restaurants/");
       await noStrip(page);
-      await settle(page);
       for (let taps = 0; taps < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); taps += 1) {
-        await page.mouse.click(...(await face()));
-        await rest(page, (at) => !at.moving);
+        const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
+        const [x, y] = (await pinsOf(page))[index].face;
+        await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        await page.waitForFunction(() => !state.viewportAnimationTo && !placesMap3d.map.state.moving);
+        await waitForUiToSettle(page);
       }
-      for (const name of pair) await expect(page.locator("#inspectorBody .nearest-name", { hasText: name })).toBeVisible();
-      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(pair.length);
+      await expect(page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)")).toHaveText(pair);
+      await expect(page.locator(".pin-spread-pin")).toHaveCount(pair.length);
+      for (const name of pair) await expect(page.locator(".pin-spread").getByRole("button", { name })).toBeInViewport();
       await expect(stage(page)).toHaveAttribute("data-mode", "town");
-      await expect(stage(page)).toHaveAttribute("data-pins", "");
-      await settle(page);
+      // Drawn only now: software drawing is too slow for every frame of the way in. A map at rest draws nothing until something
+      // asks it to: the app's word of no buses does.
+      await startDrawing(page);
+      await page.evaluate(() => placesMap3d.map.buses([]));
+      let before = -1;
+      await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-town-group${suffix}.png`);
     });
