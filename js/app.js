@@ -2267,6 +2267,9 @@ function applyBoundsToViewport(bounds, options = {}) {
     && Math.abs(targetTx - state.viewport.tx) < REFIT_UNCHANGED_CENTRE_EPSILON_PX * pixelRatio()
     && Math.abs(targetTy - state.viewport.ty) < REFIT_UNCHANGED_CENTRE_EPSILON_PX * pixelRatio()) return;
 
+  // A follow with everything comfortably on screen only moves to come materially closer.
+  if (options.minZoomGain > 0 && targetScale < state.viewport.scale * options.minZoomGain) return;
+
   if (options.animate) {
     moveCamera(
       { scale: targetScale, tx: targetTx, ty: targetTy },
@@ -10891,6 +10894,10 @@ function clearManualCameraOverride() {
 const ROUTE_UNKNOWN_FIT_SLACK = 1.25;
 // A walk filling less of the visible map than this, both across and down, is framed again as the walker goes.
 const SELECTION_FOLLOW_MIN_FILL = 0.6;
+// ...and only if framing it again would bring the map in by at least this much. A small walk can stay under the fill
+// above however it is framed (the closest-view ceiling, a short strip of map, the slack above), and a refit that
+// changes next to nothing only reads as the map twitching. It must exceed ROUTE_UNKNOWN_FIT_SLACK.
+const SELECTION_FOLLOW_MIN_ZOOM_GAIN = 1.3;
 
 function ensureUserAndSelectionVisible(options = {}) {
   const target = selectedCompassTarget();
@@ -10968,6 +10975,7 @@ function ensureUserAndSelectionVisible(options = {}) {
   const focusRect = bestVisibleCanvasRect({
     assumeInspectorOpen: Boolean(options.assumeInspectorOpen),
   });
+  let minZoomGain = 0;
   if (!options.force && shouldAnimate) {
     const edgeMargin = Math.min(focusRect.width, focusRect.height) * 0.14;
 
@@ -10988,7 +10996,10 @@ function ensureUserAndSelectionVisible(options = {}) {
       (Math.max(...screen.map((s) => s.y)) - Math.min(...screen.map((s) => s.y))) / focusRect.height,
     );
 
-    if (!anyNearEdge && fill >= SELECTION_FOLLOW_MIN_FILL) return;
+    if (!anyNearEdge) {
+      if (fill >= SELECTION_FOLLOW_MIN_FILL) return;
+      minZoomGain = SELECTION_FOLLOW_MIN_ZOOM_GAIN;
+    }
   }
 
   // See minSelectionFitScale: the scale at which MIN_SELECTION_VIEW_METRES fills the shorter
@@ -11001,6 +11012,7 @@ function ensureUserAndSelectionVisible(options = {}) {
     cinematic: Boolean(options.cinematic),
     deliberate: Boolean(options.deliberate),
     skipIfScaleUnchanged: Boolean(options.skipIfScaleUnchanged),
+    minZoomGain,
     durationMs: options.durationMs || 800,
     topRoomPx: selectedFitTopRoomPx(focusRect),
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
