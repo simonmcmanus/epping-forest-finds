@@ -156,13 +156,16 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
   /* London takes its place beside the land first, and the names go round it. Where one of them then has none, or two pointers cross, it is
      tried smaller, and in the end left out */
   function* beside(w, h, area, bird) {
-    for (const width of end ? WIDTHS[phone() ? 'phone' : 'wide'] : []) {
-      const list = yield* places(w, h, area, bird, width);
+    const widths = end ? WIDTHS[phone() ? 'phone' : 'wide'] : [];
+    /* and where no size of it will do, the smallest is tried a third of itself to either side of the line, which still runs into it */
+    const least = widths.at(-1);
+    for (const [width, side] of [...widths.map((v) => [v, 0]), ...(least ? [[least, -1], [least, 1]] : [])]) {
+      const list = yield* places(w, h, area, bird, width, (side * HALF * 2 * width) / 3);
       if (list.london) return list;
     }
     return yield* places(w, h, area, bird);
   }
-  function* places(w, h, area, bird, width) {
+  function* places(w, h, area, bird, width, aside) {
     aim(probe, to);
     /* what the land, the lines and the buildings cover, on a quarter-size grid with running totals */
     const Q = 4;
@@ -220,7 +223,8 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       const long = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
       const [bw, bh] = [2 * HALF * width, HIGH * width];
       for (let by = 0; by < h && !seat; by += 2) {
-        const at = [e[0] + ((e[0] - q[0]) / long) * by, e[1] + ((e[1] - q[1]) / long) * by];
+        const [ux, uy] = [(e[0] - q[0]) / long, (e[1] - q[1]) / long];
+        const at = [e[0] + ux * by + uy * aside, e[1] + uy * by - ux * aside];
         const b = [at[0] - bw / 2, at[1] - bh / 2, bw, bh];
         if (bare([b[0] - CLEAR, b[1] - CLEAR, bw + CLEAR * 2, bh + CLEAR * 2])) continue;
         if (b[0] < area.x || b[0] + bw > area.x + area.w || b[1] < area.y || b[1] + bh > area.y + area.h || (bird && hit(b, [bird.x, bird.y, bird.w, bird.h], 4))) break;
@@ -236,7 +240,7 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
       const th = Math.max(t.station ? Math.ceil(badgeR() * 2 + 3) : 0, Math.ceil(lines.length * fs * 1.2 + 11));
       return { t, fs, lines, w: tw, h: th, at: spot(t, probe) };
     });
-    const rail = W.routes.filter((r) => r.trains).flatMap((r) => r.p.filter((_, i) => i % 2 === 0).map((p) => pr(p[0], 0, p[1], probe)));
+    const rail = W.routes.filter((r) => r.trains).flatMap((r) => r.up.filter((_, i) => i % 2 === 0).map((p) => pr(p[0], 0, p[1], probe)));
     const along = (e, a) => {
       let n = 0;
       for (let u = 0.12; u < 1; u += 0.11) {

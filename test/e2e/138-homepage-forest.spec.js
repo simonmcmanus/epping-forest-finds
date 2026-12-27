@@ -368,6 +368,50 @@ test.describe("the homepage's 3D forest", () => {
     for (const f of seen) for (const i of [0, 1]) expect(Math.abs(f.foot[i] - seen.at(-1).foot[i]), "the camera has come to rest").toBeLessThan(8);
   });
 
+  const hears = (page) => page.evaluate((you) => { const w = /** @type {any} */ (window); w.seen.length = 0; w.is.you = you; w.began = performance.now(); w.api.resize(); }, LOUGHTON);
+
+  test("You comes by itself, with no scroll and no press, however late its place is known", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true, wakes: true });
+    await page.waitForFunction(() => /** @type {any} */ (window).seen.at(-1).ms > 6000, null, { timeout: 60_000 });
+    const from = await page.evaluate(() => /** @type {any} */ (window).seen.at(-1).ms);
+    await hears(page);
+    const seen = await comes(page);
+    expect(seen[0].ms - from, "it sets off at once").toBeLessThan(700);
+    expect(seen[0].bottom).toBeLessThan(0);
+  });
+
+  test("You has landed within a second and a half of the forest's waking up, where its place was known by then", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true, is: { you: LOUGHTON }, wakes: true });
+    const seen = await comes(page);
+    expect(seen.find((f) => f.high < f.wide * 0.5).ms).toBeLessThan(1600 + 1500);
+  });
+
+  test("You comes too while the camera creeps on and never rests", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true });
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      let from = 0;
+      (function on() { from ||= performance.now(); w.go({ yaw: 0.25 + ((performance.now() - from) / 1000) * 1.5, pitch: 0.75 }); requestAnimationFrame(on); })();
+    });
+    await waitForFrames(page, 60);
+    await hears(page);
+    await page.waitForFunction(() => { const w = /** @type {any} */ (window); return w.seen.some((f) => f.you) || w.seen.at(-1).ms - w.seen[0].ms > 6000; }, null, { timeout: 60_000 });
+    const [first, began] = await page.evaluate(() => { const w = /** @type {any} */ (window); return [w.seen.find((f) => f.you)?.ms ?? null, w.seen[0].ms]; });
+    expect(first, "it is there").not.toBe(null);
+    expect(first - began).toBeLessThan(2500);
+  });
+
+  test("You is there at once where the movement was stopped before its place was known", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { is: { stopped: true } });
+    await atRest(page);
+    await hears(page);
+    await expect.poll(async () => (await state(page, "you"))[0]?.bubble?.[1] ?? 0, { timeout: 10_000 }).toBeGreaterThan(20);
+  });
+
   test("the You that the way to the cows sets out from drops in quickly, before the way is drawn, and is simply there once that is on its way", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page, { quick: true });
@@ -402,6 +446,63 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("the walk at Woodford is drawn from the station to the statue and then on to the church, all of it in the clear part of the screen, and nothing of it is left after", async ({ page }) => {
+    test.setTimeout(180_000);
+    const insets = { left: 0, right: 0, top: 60, bottom: 320 };
+    const TOWN = { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] };
+    await forest(page, { drawn: true, insets, is: { calm: true } });
+    await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.sights(await (await fetch("/assets/home/story/sights.json")).json()); await w.api.streets(["woodford"]); });
+    /* The picture of the map where the page asks for this look is kept there under a name. `between`: how much of it is another than in a second one, and between which edges that is */
+    const draw = async (name, look) => {
+      await go(page, look);
+      await atRest(page);
+      const png = (await page.screenshot({ scale: "css" })).toString("base64");
+      await page.evaluate(async ([name, png]) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const g = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        g.drawImage(img, 0, 0);
+        const w = /** @type {any} */ (window);
+        (w.pictures ||= {})[name] = g.getImageData(0, 0, img.width, img.height);
+      }, [name, png]);
+    };
+    const between = (a, b) => page.evaluate(([a, b]) => {
+      const [p, q] = [a, b].map((name) => /** @type {any} */ (window).pictures[name]);
+      const out = { n: 0, left: Infinity, right: -1, top: Infinity, bottom: -1 };
+      for (let i = 0; i < p.data.length; i += 4) {
+        if (![0, 1, 2].some((k) => Math.abs(p.data[i + k] - q.data[i + k]) > 60)) continue;
+        const [x, y] = [(i / 4) % p.width, Math.floor(i / 4 / p.width)];
+        Object.assign(out, { n: out.n + 1, left: Math.min(out.left, x), right: Math.max(out.right, x), top: Math.min(out.top, y), bottom: Math.max(out.bottom, y) });
+      }
+      return out;
+    }, [a, b]);
+    /* the streets of the towns in view have come, and nothing else of the map does */
+    await draw("again", TOWN);
+    await expect.poll(async () => {
+      await draw("station", TOWN);
+      const { n } = await between("again", "station");
+      await draw("again", TOWN);
+      return n + Number(!(await state(page, "detailed"))[0]);
+    }, { intervals: [1500], timeout: 90_000 }).toBe(0);
+    for (const [name, trace] of [["station", 0], ["statue", 1], ["church", 2]]) await draw(String(name), { ...TOWN, trace });
+    expect((await state(page, "you"))[0], "You is at the station").toBeTruthy();
+    const [first, second] = [await between("station", "statue"), await between("statue", "church")];
+    expect(first.n, "to the statue").toBeGreaterThan(200);
+    expect(first.right - first.left, "from the station across the town").toBeGreaterThan(80);
+    expect(second.n, "and to the church").toBeGreaterThan(100);
+    expect(second.top, "which is further up").toBeLessThan(first.top - 20);
+    for (const { left, right, top, bottom } of [first, second]) {
+      expect(left).toBeGreaterThan(0);
+      expect(right).toBeLessThan(390);
+      expect(top).toBeGreaterThan(insets.top);
+      expect(bottom).toBeLessThan(664 - insets.bottom);
+    }
+    await go(page, TOWN);
+    await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
+    await draw("after", TOWN);
+    expect((await between("again", "after")).n, "the map is as it was before").toBeLessThan(60);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("You stands at the station while the way from there to a walk is drawn, and gets off the train at the station that a walk sets out from itself, for as long as the camera is there", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page);
@@ -412,8 +513,8 @@ test.describe("the homepage's 3D forest", () => {
     await go(page, { ...look, walk: 0 });
     await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
     // The Royal hunting forest sets out from Chingford station itself, which the train comes to first.
-    await page.evaluate(() => /** @type {any} */ (window).api.stroll(1, { reads: true }));
-    await go(page, { ...look, walk: 1 });
+    await page.evaluate(() => /** @type {any} */ (window).api.stroll(3, { reads: true }));
+    await go(page, { ...look, walk: 3 });
     await expect.poll(you, { timeout: 30_000 }).toBe(null);
     await expect.poll(async () => !!(await you()), { timeout: 45_000, intervals: [100] }).toBe(true);
     await expect.poll(you, { timeout: 45_000 }).toBe(null);
@@ -642,6 +743,29 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect.poll(async () => (await state(page, "london"))[0], { timeout: 30_000 }).not.toBeNull();
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-train-london-${colorScheme}.png`, { caret: "hide" });
+  });
+}
+
+// And for the same reader, Woodford with the walk from its station to the statue and on to the church.
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  test(`snapshot: homepage story, the walk to Woodford's landmarks on the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await expect(page.locator('.stop[data-stop="woodford"]')).toHaveClass(/\bhere\b/);
+    await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 45_000 }).toBe(true);
+    await atRest(page);
+    await expect(page).toHaveScreenshot(`homepage-story-woodford-walk-${colorScheme}.png`, { caret: "hide" });
   });
 }
 

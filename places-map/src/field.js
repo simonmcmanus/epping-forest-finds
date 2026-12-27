@@ -55,7 +55,7 @@ function ground(t, b, W, plan) {
   const ways = plan.ways.filter((w) => w.kind !== PATH && near(w, 1)).map((w) => ({ ...w, off: wide(w.kind, 1) / 2 + (w.kind === STREAM ? BANK : VERGE) }));
   const areas = plan.areas.filter((a) => (CLOSED.has(a.kind) || a.kind >= 32) && near(a, 0));
   const woods = W.forest.map(boxed).filter((o) => near(o, 0));
-  const rails = W.routes.map((r) => r.p.filter(([x, y]) => x > b[0] - 5 && x < b[2] + 5 && y > b[1] - 5 && y < b[3] + 5)).filter((p) => p.length > 1);
+  const rails = W.routes.map((r) => r.up.filter(([x, y]) => x > b[0] - 5 && x < b[2] + 5 && y > b[1] - 5 && y < b[3] + 5)).filter((p) => p.length > 1);
   /* the towns' sketches have no small streets and no single houses, only the ground that is built on */
   const { built } = plan;
   const lived = (x, y) => {

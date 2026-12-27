@@ -97,7 +97,7 @@ test("a town page asks TfL about trains once, without the 3D map", async () => {
   live();
   live();
   await settle();
-  assert.deepEqual(asked, ["https://api.tfl.gov.uk/Line/central/Arrivals"]);
+  assert.deepEqual(asked, ["https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals"]);
   assert.equal(fed[0], undefined);
   assert.equal(fed.at(-1).length, 1);
 });
@@ -106,7 +106,7 @@ test("with reduced motion the town page still asks TfL and shows the times", asy
   const { live, asked, fed } = page({ reducedMotion: true });
   live();
   await settle();
-  assert.deepEqual(asked, ["https://api.tfl.gov.uk/Line/central/Arrivals"]);
+  assert.deepEqual(asked, ["https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals"]);
   const board = lib().board(fed.at(-1), "Loughton", NOW);
   assert.equal(board.state, "live");
   assert.deepEqual(board.trains, [{ towards: "West Ruislip", due: "1 min" }]);

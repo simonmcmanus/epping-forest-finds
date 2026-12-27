@@ -755,11 +755,12 @@ test.describe("The 3D Places map, real engine", () => {
     let send;
     const held = new Promise((done) => { send = done; });
     await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: { buildings: [{ id: "lopping-hall", scale: 2, eastMetres: 333.6 }] } }); });
+    await page.clock.install();
     await openReal(page, "/places/loughton/");
     const east = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").true[0]);
     const before = await east();
     // Longer than the three seconds it used to be given up after.
-    await page.waitForTimeout(3500);
+    await page.clock.fastForward(3500);
     send();
     await expect.poll(async () => (await east()) - before).toBeCloseTo(3, 2);
   });
@@ -3625,8 +3626,8 @@ for (const theme of ["light", "dark"]) {
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
       const town = /^\/places\/([a-z-]+)\//.exec(path)?.[1];
       // Its painted pubs and churches come once it stands: all of them are there before the picture is taken.
-      if (town) await expect.poll(() => page.evaluate((slug) => { const ids = placesMap3d.map.monuments(slug).map((mark) => mark.id); return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).every((spot) => spot.pop > 0.99); }, town)).toBe(true);
       if (town) await expect.poll(() => page.evaluate((slug) => placesMap3d.map.monuments(slug).length, town)).toBeGreaterThan(2);
+      if (town) await expect.poll(() => page.evaluate((slug) => { const ids = placesMap3d.map.monuments(slug).map((mark) => mark.id); return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).every((spot) => spot.pop > 0.99); }, town)).toBe(true);
       await drawnOut(page);
     }
     // No new frame for half a second.
@@ -3813,7 +3814,7 @@ for (const theme of ["light", "dark"]) {
 
     test(`snapshot: a tapped train's panel with its destination, ${theme}`, async ({ page, isMobile }) => {
       await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
-      await page.route("https://api.tfl.gov.uk/Line/central/Arrivals", (route) => route.fulfill({ json: tflArrivals("T1", "central",
+      await page.route("https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals", (route) => route.fulfill({ json: tflArrivals("T1", "central",
         [["940GZZLULGN", "Loughton Underground Station", 0], ["940GZZLUDBN", "Debden Underground Station", 180]],
         { towards: "Epping", platformName: "Eastbound - Platform 2" }) }));
       // With movement, as a real train is only where it is said to be on a map whose trains move.
@@ -3833,6 +3834,9 @@ for (const theme of ["light", "dark"]) {
       await expect(panel.locator(".type")).toHaveText("To Epping");
       await expect(panel.locator(".departure-item")).toHaveText([/Loughton\s*Due/, /Debden\s*3 min/]);
       // The panel alone: the map behind it is on the move.
+      await waitForUiToSettle(page);
+      // The last frame is held: software drawing of a moving map leaves too little time for the picture.
+      await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
       await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-train-panel${suffix}.png`);
     });
 
@@ -3864,7 +3868,7 @@ for (const theme of ["light", "dark"]) {
 
     // Opened from the town, which stays: with its pin, and with a painted building for one.
     for (const [what, path, name] of [["a pub", "/find/gunmakers-arms/", "place"], ["a painted building", "/nearby#place=id:manual/lopping-hall", "place-building"]]) {
-      test(`snapshot: ${what} opened on the 3D town, ${theme}`, async ({ page }) => {
+      test(`snapshot: ${what} opened on the 3D town with 3D navigation on, ${theme}`, async ({ page }) => {
         // the 3D visit to a place is switched off in the app, and kept for navigation in 3D
         await page.addInitScript(navigateIn3d);
         await openStill(page, "/places/loughton/pubs/");
@@ -4521,7 +4525,7 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a drag takes the map: it neither turns nor follows until the pill brings it back, or the reader walks on", async ({ page, context }) => {
+  test("a drag takes the map: it neither turns nor follows until the pill brings it back", async ({ page, context }) => {
     const errors = await openWay(page, { heading: 90 });
     await expect(pill(page)).toBeHidden();
     const { x, y } = onTheMap(page);
@@ -4548,19 +4552,17 @@ test.describe("The 3D Places map shows the way to a place", () => {
     expectInView(there, "back");
     await expect(pill(page)).toBeHidden();
 
-    // Left alone for long enough and walked on from, it comes back by itself; standing still it does not.
+    // Nothing brings it back by itself, as on the 2D map: not time, and not walking on.
     await fingers(page, along([[x, y]], [[x + 80, y + 20]]));
     await still(page, 180, 12);
     await expect(pill(page)).toBeVisible();
     await still(page, 180, 44, 250);
-    await expect(pill(page)).toBeVisible();
     for (const metres of [215, 205, 195]) {
       await context.setGeolocation(off(metres, 270));
       await page.waitForFunction((longitude) => Math.abs(state.rawUserLocation.longitude - longitude) < 1e-6, off(metres, 270).longitude);
       await still(page, 180, 30);
     }
-    await expect(pill(page)).toBeHidden();
-    expectInView(await way(page), "walked on");
+    await expect(pill(page)).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -6893,9 +6895,10 @@ test.describe("Small repairs to the 3D Places map", () => {
       await picture;
       const ahead = () => asked.some((url) => /places-map\/(ground|trees|cows)|still\/town-/.test(url));
       await expect.poll(() => asked.some((url) => ENGINE.test(url))).toBe(true);
-      // That nothing is fetched can only be seen by giving it the time to be.
+      // The app has had its one look at whether to fetch ahead, and a later request has been and gone: whatever it meant to ask for, it has.
+      await page.waitForFunction(() => placesMap3d.looked, null, { timeout: 20000 });
+      await page.evaluate(() => fetch("/css/base.css").then((answer) => answer.blob()));
       if (fetched) await expect.poll(ahead).toBe(true);
-      else await page.waitForTimeout(1500);
       expect(ahead()).toBe(fetched);
     });
   }
@@ -7021,26 +7024,31 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-forest-pointed${suffix}.png`);
     });
 
-    // Two restaurants of Loughton are at one spot, so no zoom parts their pins: a tap on them lists them, over the town.
-    test(`snapshot: a group of pins that no zoom parts, listed over the 3D town, ${theme}`, async ({ page }) => {
-      const pair = ["Bengal Spice", "Forest tandoori"];
-      await openStill(page, "/places/loughton/nearby/");
-      const face = () => page.evaluate((name) => {
-        const at = placesMap3d.painted.findIndex((marker) => marker.items.some((item) => item.name === name));
-        const box = at < 0 ? null : placesMapPinBoxes()[at];
-        return state.clusterExpanded || !box ? null : [box.x + box.w / 2, box.y + box.h / 2];
-      }, pair[0]);
-      let still = -1;
-      const rested = () => expect.poll(async () => { const was = still; still = await page.evaluate(() => placesMap3d.map.state.frames); return still === was; }, { intervals: [500] }).toBe(true);
+    // Two restaurants of Loughton are at one spot: a tap on their pin comes nearer until no zoom would part them, then spreads
+    // them round the spot and lists them. Only the restaurants are chosen: with every category the two are deep in larger groups,
+    // and coming nearer to those leaves them under the sheet.
+    test(`snapshot: two places at one spot, spread over the 3D town and listed, ${theme}`, async ({ page, isMobile }) => {
+      const pair = [/Bengal Spice/, /Forest tandoori/];
+      // With reduced motion, as the other still pictures are: nothing sways, so two runs draw the same frame.
+      await openReal(page, "/places/loughton/restaurants/");
+      await noStrip(page);
       for (let taps = 0; taps < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); taps += 1) {
-        await page.mouse.click(...(await face()));
-        await rested();
+        const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
+        const [x, y] = (await pinsOf(page))[index].face;
+        await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        await page.waitForFunction(() => !state.viewportAnimationTo && !placesMap3d.map.state.moving);
+        await waitForUiToSettle(page);
       }
-      for (const name of pair) await expect(page.locator("#inspectorBody .nearest-name", { hasText: name })).toBeVisible();
-      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(pair.length);
+      await expect(page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)")).toHaveText(pair);
+      await expect(page.locator(".pin-spread-pin")).toHaveCount(pair.length);
+      for (const name of pair) await expect(page.locator(".pin-spread").getByRole("button", { name })).toBeInViewport();
       await expect(stage(page)).toHaveAttribute("data-mode", "town");
-      await expect(stage(page)).toHaveAttribute("data-pins", "");
-      await rested();
+      // Drawn only now: software drawing is too slow for every frame of the way in. A map at rest draws nothing until something
+      // asks it to: the app's word of no buses does.
+      await startDrawing(page);
+      await page.evaluate(() => placesMap3d.map.buses([]));
+      let before = -1;
+      await expect.poll(async () => { const was = before; before = await page.evaluate(() => placesMap3d.map.state.frames); return before === was; }, { intervals: [500] }).toBe(true);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-town-group${suffix}.png`);
     });
@@ -7161,7 +7169,7 @@ test.describe("A real cow on a raised town", () => {
   });
 
   for (const theme of ["light", "dark"]) {
-    test(`snapshot: a real cow opened on the 3D town, ${theme}`, async ({ page }) => {
+    test(`snapshot: a real cow opened on the 3D town with 3D navigation on, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
       await openReal(page, "/places/high-beach/", { drawn: true });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
@@ -8234,9 +8242,12 @@ test.describe("The 3D Places map makes the likeliest towns ready", () => {
   test("nothing is made ahead on a slow connection", async ({ page }) => {
     const asked = townsAsked(page);
     await page.addInitScript(slowConnection);
+    await page.clock.install();
     await openReal(page, "/places/");
-    // Well past the time that the forest has to rest before anything is made.
-    await page.waitForTimeout(5000);
+    await page.waitForFunction(() => placesMap3d.map.state.detailed && !placesMap3d.map.state.moving);
+    // Well past the time that the forest has to rest before anything is made, and past when it would be asked again.
+    await page.clock.fastForward(60000);
+    await page.evaluate(() => fetch("/css/base.css").then((answer) => answer.blob()));
     expect(asked).toEqual([]);
     expect(await streets(page)).toEqual([]);
   });
@@ -8327,21 +8338,26 @@ test.describe("The 3D Places map's making ahead, broken off", () => {
     await page.route("**/places-map/towns/*.bin", (route) => route.fulfill({ status: 404, body: "not here" }));
     const asked = townsAsked(page);
     await openReal(page, "/places/");
-    const [slug] = await listed(page);
-    for (let i = 0; i < 4; i += 1) {
-      await page.evaluate((town) => placesMap3d.map.named(town), slug);
-      await page.waitForTimeout(400);
-    }
-    expect(asked).toEqual([slug]);
+    const [slug, other] = await listed(page);
+    const refused = page.waitForResponse((response) => response.url().includes(`/towns/${slug}.bin`));
+    await page.evaluate((town) => placesMap3d.map.named(town), slug);
+    await (await refused).finished();
+    for (let i = 0; i < 3; i += 1) await page.evaluate((town) => { placesMap3d.map.named(null); placesMap3d.map.named(town); }, slug);
+    // Another town is asked for after them: any asking again would have come before it.
+    await page.evaluate((town) => placesMap3d.map.named(town), other);
+    await expect.poll(() => asked).toContain(other);
+    expect(asked).toEqual([slug, other]);
   });
 
   test("a town whose row was only brushed by a finger that goes on to scroll is not made", async ({ page }) => {
     await page.addInitScript(slowConnection);
     await openReal(page, "/places/");
-    const brushed = (await listed(page)).at(-1);
+    const list = await listed(page);
+    const [other, brushed] = [list[0], list.at(-1)];
     await page.evaluate((town) => { placesMap3d.map.named(town); placesMap3d.map.named(null); }, brushed);
-    // Longer than the making of a town takes.
-    await page.waitForTimeout(12000);
+    // Another town is pointed at after it, which takes nothing back from a row, and is made: the brushed one would have been first.
+    await page.evaluate((town) => placesMap3d.map.point(town), other);
+    await expect.poll(() => streets(page), { timeout: 30000 }).toContain(other);
     expect(await streets(page)).not.toContain(brushed);
   });
 
@@ -8349,11 +8365,14 @@ test.describe("The 3D Places map's making ahead, broken off", () => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const asked = townsAsked(page);
+    await page.clock.install();
     await openReal(page, "/places/");
     await page.waitForFunction(() => placesMap3d.map.state.detailed);
     await page.evaluate(() => placesMap3d.map.destroy());
     const before = asked.length;
-    await page.waitForTimeout(6000);
+    // Past every timer of its own, and then a request of the page's has been and gone.
+    await page.clock.fastForward(60000);
+    await page.evaluate(() => fetch("/css/base.css").then((answer) => answer.blob()));
     expect(asked.length).toBe(before);
     expect(errors).toEqual([]);
   });
@@ -9491,10 +9510,18 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     expect(new URL(page.url()).pathname).toBe("/places/woodford/nearby/");
   });
 
+  const cameraAndSpot = (page) => page.evaluate(() => ({
+    scale: Math.round(state.viewport.scale), tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty), spot: state.nearbyAnchor && state.nearbyAnchor.latitude,
+  }));
+
   // The same on the 2D map, for a group of `count` town trees of Woodford put at one spot.
-  async function flat(page, count) {
-    await open(page, "/places/woodford/nearby/?show=trees", { force: false });
-    await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+  async function flat(page, count, path = "/places/woodford/nearby/?show=trees") {
+    await open(page, path, { force: false });
+    // The town's own trees: another town's can be in first.
+    await expect.poll(() => page.evaluate(() => {
+      const town = loadedTownBySlug("woodford");
+      return town ? state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).length : 0;
+    })).toBeGreaterThan(20);
     await waitForUiToSettle(page);
     await page.evaluate((n) => {
       const town = loadedTownBySlug("woodford");
@@ -9522,8 +9549,60 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     });
     await waitForUiToSettle(page);
     await expect(pins).toHaveCount(2);
+    const bar = page.locator("#nearbyAnchorBar");
+    const rows = page.locator("#inspectorBody .nearest-item");
+    await expect(bar).toContainText("2 places at this spot");
+    await expect(rows).toHaveCount(2);
+    const before = await cameraAndSpot(page);
     await page.mouse.click((a.x + b.x) / 2, a.y + 140);
     await expect(pins).toHaveCount(0);
+    // The group is left, and neither the map nor the browse point moves.
+    await expect(bar).toContainText("Showing places near your chosen spot");
+    await expect.poll(() => rows.count()).toBeGreaterThan(2);
+    await waitForUiToSettle(page);
+    expect(await cameraAndSpot(page)).toEqual(before);
+  });
+
+  for (const way of ["a tap on the ground", "a zoom out"]) {
+    test(`after ${way} folds a spread group on a town's page, the way back frames the town and its pill goes @desktop`, async ({ page }) => {
+      await flat(page, 2);
+      const pins = page.locator(".pin-spread").getByRole("button");
+      await expect(pins).toHaveCount(2);
+      await pins.first().click({ trial: true });
+      const a = await pins.first().boundingBox();
+      if (way === "a zoom out") {
+        await page.mouse.move(a.x, a.y + 120);
+        await page.mouse.wheel(0, 400);
+      } else await page.mouse.click(a.x + 20, a.y + 140);
+      await expect(pins).toHaveCount(0);
+      await waitForUiToSettle(page);
+      await page.locator("#nearbyAnchorBar").getByRole("button", { name: "Back to Woodford" }).click();
+      await expect(page.locator("#nearbyAnchorBar")).toBeHidden();
+      await waitForUiToSettle(page);
+      await expect(page.locator("#walkBackButton")).toBeHidden();
+    });
+  }
+
+  test.describe("with a location fix", () => {
+    test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.5885, longitude: 0.0195, accuracy: 5 } });
+    for (const [name, path] of [["a town's page", "/places/woodford/nearby/?show=trees"], ["Nearby", "/nearby?show=trees"]]) {
+      test(`folding a spread group opened from ${name} leaves the map where it is, on the next fix too @desktop`, async ({ page, context }) => {
+        await flat(page, 2, path);
+        const pins = page.locator(".pin-spread").getByRole("button");
+        await expect(pins).toHaveCount(2);
+        await pins.first().click({ trial: true });
+        const a = await pins.first().boundingBox();
+        const before = await cameraAndSpot(page);
+        await page.mouse.click(a.x + 20, a.y + 140);
+        await expect(pins).toHaveCount(0);
+        await waitForUiToSettle(page);
+        expect(await cameraAndSpot(page)).toEqual(before);
+        await context.setGeolocation({ latitude: 51.589, longitude: 0.0203, accuracy: 5 });
+        await expect.poll(() => page.evaluate(() => state.userLocation.latitude)).toBe(51.589);
+        await waitForUiToSettle(page);
+        expect(await cameraAndSpot(page)).toEqual(before);
+      });
+    }
   });
 
   test("more than eight at one spot stay one pin, and the panel says how many there are", async ({ page }) => {
@@ -9686,13 +9765,16 @@ test.describe("The 3D Places map, back from a flat page", () => {
   // Counts the frames of /places/ in which the flat map, moved to the whole forest, is what is seen.
   const watch = (page) => page.addInitScript(() => {
     window.__flat = 0;
+    window.__forestDraws = 0;
     const solid = (el) => Boolean(el) && Number(getComputedStyle(el).opacity) > 0.99 && getComputedStyle(el).visibility === "visible";
     const each = () => {
       if (typeof placesMapDrew !== "function") { requestAnimationFrame(each); return; }
       const drew = window.placesMapDrew;
       window.placesMapDrew = () => {
         const seen = !placesMap3d.forced && !placesMapCovering() && !solid(document.querySelector(".places-map-still"));
-        if (seen && window.location.pathname === "/places/" && state.townChoosing && !state.selected) window.__flat += 1;
+        const forest = window.location.pathname === "/places/" && state.townChoosing && !state.selected;
+        if (forest) window.__forestDraws += 1;
+        if (seen && forest) window.__flat += 1;
         drew();
       };
     };
@@ -9729,9 +9811,11 @@ test.describe("The 3D Places map, back from a flat page", () => {
       test(`${way} from a flat page to the forest ${how} never shows the flat map flying out to it @desktop`, async ({ page }) => {
         await atAPage(page, motion);
         if (motion) await raise(page);
+        await page.evaluate(() => { window.__forestDraws = 0; });
         await go(page);
         await expect(page).toHaveURL(/\/places\/$/);
         await there(page);
+        expect(await page.evaluate(() => window.__forestDraws), "the frames of /places/ were watched").toBeGreaterThan(0);
         expect(await page.evaluate(() => window.__flat)).toBe(0);
       });
     }
@@ -9859,5 +9943,186 @@ test.describe("The 3D Places map after a first visit", () => {
     await page.reload();
     await raised();
     await expect(page.locator("#placesMapStage")).toBeVisible();
+  });
+});
+
+test.describe("the Central line's tunnel to Wanstead", () => {
+  // Snaresbrook's station is in Wanstead too, over the ground. Wanstead's own station is under it.
+  test("in Wanstead a train runs past Snaresbrook and none over Wanstead station, which is underground", async ({ page }) => {
+    await open(page, "/places/wanstead/", { engine: "real", motion: true });
+    await settled(page, "/places/wanstead/");
+    // How near the nearest carriage is to each of the two stations on the screen, in pixels.
+    const near = () => page.evaluate(() => {
+      const { at } = placesMap3d.map.lies([[0.0288, 51.5755], [0.0216, 51.5808]]);
+      return at.map(([x, y]) => Math.min(9999, ...placesMap3d.map.state.carriages.map((c) => Math.hypot(c[0] - x, c[1] - y))));
+    });
+    let past = false;
+    for (let i = 0; i < 80 && (i < 40 || !past); i++) {
+      const [wanstead, snaresbrook] = await near();
+      expect(wanstead).toBeGreaterThan(30);
+      past = past || snaresbrook < 30;
+      await page.waitForTimeout(500);
+    }
+    expect(past).toBe(true);
+  });
+});
+
+test.describe("The 3D Places map's trains, tapped", () => {
+  const TRAINS = "https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals";
+  const AT_LOUGHTON = () => tflArrivals("T1", "central", [["940GZZLULGN", "Loughton Underground Station", 0], ["940GZZLUDBN", "Debden Underground Station", 180]],
+    { towards: "Epping", platformName: "Eastbound - Platform 2" });
+  const AT_CHINGFORD = () => tflArrivals("W1", "weaver", [["910GCHINGFD", "Chingford Rail Station", 0], ["910GHGHMSPK", "Highams Park Rail Station", 200]],
+    { destinationName: "London Liverpool Street Rail Station", direction: "", platformName: "Platform 2" });
+
+  // A town with TfL answering `arrivals`, or nothing at all without them. Trains move, as a real one is only where it is
+  // said to be on a map whose trains do.
+  async function town(page, path, arrivals) {
+    await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+    await page.route("https://api.tfl.gov.uk/**", (route) => route.abort());
+    if (arrivals) await page.route(TRAINS, (route) => route.fulfill({ json: arrivals() }));
+    await open(page, path, { engine: "real", motion: true });
+    await settled(page, path);
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+  }
+  // A carriage of `line` that stands still and is clear to be tapped, as it is drawn: its middle and its two ends.
+  const standing = (page, line) => page.waitForFunction((wanted) => {
+    const clear = (at) => document.elementFromPoint(...at)?.matches(".places-map-3d-scene");
+    const found = placesMap3d.map.state.drawnTrains.filter((c) => c.line === wanted)
+      .map(({ a, b }) => ({ a, b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }))
+      .find((c) => clear(c.at));
+    const still = found && window.__train && Math.hypot(found.at[0] - window.__train[0], found.at[1] - window.__train[1]) < 1;
+    window.__train = found?.at;
+    return still ? found : null;
+  }, line, { timeout: 30000, polling: 500 }).then((found) => found.jsonValue());
+  const tap = (page, isMobile, at) => (isMobile ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+  const panel = (page) => page.locator(".transit-screen");
+
+  test("zoomed in, a tap on the end of a train opens its panel with where it goes @desktop", async ({ page, isMobile }) => {
+    await town(page, "/places/loughton/", AT_LOUGHTON);
+    let car = await standing(page, "central");
+    // In to the closest the town is seen from: a few turns of the wheel.
+    const dist = () => page.evaluate(() => placesMap3d.map.state.dist);
+    for (let i = 0, was = Infinity; i < 6 && (await dist()) < was * 0.99; i++) {
+      was = await dist();
+      // At the train, wherever the last turn has taken it.
+      await page.mouse.move(...await page.evaluate(() => { const { a, b } = placesMap3d.map.state.drawnTrains.filter((c) => c.line === "central")[1]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }));
+      await page.mouse.wheel(0, -900);
+      await page.waitForTimeout(800);
+    }
+    await settled(page, "/places/loughton/");
+    car = await standing(page, "central");
+    expect(Math.hypot(car.a[0] - car.b[0], car.a[1] - car.b[1])).toBeGreaterThan(40);
+    // A spot just past the end of the train, further from every carriage's middle than a finger's width.
+    const spot = await page.evaluate(() => {
+      const cars = placesMap3d.map.state.drawnTrains;
+      const middle = (c) => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2];
+      return cars.flatMap((c) => [c.a, c.b].map((end) => [0, 1].map((k) => middle(c)[k] + (end[k] - middle(c)[k]) * 1.35)))
+        .find((at) => cars.every((c) => Math.hypot(at[0] - middle(c)[0], at[1] - middle(c)[1]) > 30) && document.elementFromPoint(...at)?.matches(".places-map-3d-scene")) || null;
+    });
+    expect(spot).not.toBeNull();
+    if (!isMobile) {
+      await page.mouse.move(...spot);
+      await expect(page.locator(".places-map-3d-scene")).toHaveCSS("cursor", "pointer");
+    }
+    await tap(page, isMobile, spot);
+    await expect(panel(page).locator(".transit-title")).toHaveText("Central line");
+    await expect(panel(page).locator(".type")).toHaveText("To Epping");
+  });
+
+  for (const theme of ["light", "dark"]) {
+    const suffix = theme === "dark" ? "-dark" : "";
+    test.describe(`in ${theme} mode`, () => {
+      test.use({ colorScheme: theme });
+
+      test(`snapshot: a tapped Overground train's panel with its destination, ${theme}`, async ({ page, isMobile }) => {
+        await town(page, "/places/chingford/", AT_CHINGFORD);
+        await tap(page, isMobile, (await standing(page, "weaver")).at);
+        await expect(panel(page).locator(".transit-title")).toHaveText("Weaver line");
+        await expect(panel(page).locator(".inspector-title-emoji img")).toHaveAttribute("src", "data/icons/overground.png");
+        await expect(panel(page).locator(".type")).toHaveText("To London Liverpool Street");
+        await expect(panel(page).locator(".departure-item")).toHaveText([/Chingford\s*Due/, /Highams Park\s*3 min/]);
+        await waitForUiToSettle(page);
+        await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+        await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-overground-panel${suffix}.png`);
+      });
+
+      test(`snapshot: a tapped train's panel when TfL cannot be reached, ${theme}`, async ({ page, isMobile }) => {
+        await town(page, "/places/loughton/");
+        await tap(page, isMobile, (await standing(page, "central")).at);
+        await expect(panel(page).locator(".transit-title")).toHaveText("Central line");
+        await expect(panel(page).getByText("Live times are not available right now.")).toBeAttached();
+        await expect(panel(page).locator(".type")).toHaveText("");
+        await expect(panel(page).locator(".departure-item")).toHaveCount(0);
+        await waitForUiToSettle(page);
+        await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+        await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-train-unavailable-panel${suffix}.png`);
+      });
+    });
+  }
+});
+
+// As the app ships, with 3D navigation off.
+test.describe("The 3D Places map with 3D navigation off", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test.describe("with a location fix", () => {
+    test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.607, longitude: 0.03, accuracy: 5 } });
+    test("a tap on open ground folds spread pins on the flat map @desktop", async ({ page, isMobile }) => {
+      await open(page, "/nearby?show=trees", { engine: "real" });
+      await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+      await waitForUiToSettle(page);
+      // Two town trees put at one spot, which no zoom can part.
+      await page.evaluate(() => {
+        const trees = state.townTrees.slice(0, 2);
+        for (const tree of trees) Object.assign(tree, { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
+        focusNearbyOnClusterGroup({ items: trees, itemsByType: { "town-tree": trees } });
+      });
+      await waitForUiToSettle(page);
+      const pins = page.locator(".pin-spread").getByRole("button");
+      await expect(pins).toHaveCount(2);
+      await expect(stage(page)).toBeHidden();
+      await pins.first().click({ trial: true });
+      const a = await pins.first().boundingBox();
+      // Clear of the sheet: a finger just beside its edge is taken to be meant for it.
+      const ground = [a.x + 20, a.y + 80];
+      if (isMobile) await page.touchscreen.tap(...ground);
+      else await page.mouse.click(...ground);
+      await expect(pins).toHaveCount(0);
+      await expect(stage(page)).toBeHidden();
+    });
+  });
+});
+
+test.describe("The 3D Places map's trains with the whole forest in view", () => {
+  test("a tap on a real train opens its panel, and the hand says so @desktop", async ({ page, isMobile }) => {
+    await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+    await page.route("https://api.tfl.gov.uk/**", (route) => route.abort());
+    await page.route(/api\.tfl\.gov\.uk\/Line\/[a-z,-]*central[a-z,-]*\/Arrivals/, (route) => route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: tflArrivals("T1", "central", [["940GZZLULGN", "Loughton Underground Station", 0], ["940GZZLUDBN", "Debden Underground Station", 180]],
+        { towards: "Epping", platformName: "Eastbound - Platform 2" }),
+    }));
+    await open(page, "/places/", { engine: "real", motion: true });
+    await settled(page, "/places/");
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+    // The real one comes to stand at Loughton station.
+    const at = await page.waitForFunction(() => {
+      const [station] = placesMap3d.map.lies([[0.0553, 51.6414]]).at;
+      const [near] = placesMap3d.map.state.drawnTrains.filter((c) => c.line === "central")
+        .map(({ a, b }) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+        .map((spot) => ({ spot, far: Math.hypot(spot[0] - station[0], spot[1] - station[1]) }))
+        .sort((a, b) => a.far - b.far);
+      const still = near && near.far < 12 && window.__train && Math.hypot(near.spot[0] - window.__train[0], near.spot[1] - window.__train[1]) < 1;
+      window.__train = near?.spot;
+      return still ? near.spot : null;
+    }, null, { timeout: 30000, polling: 500 }).then((found) => found.jsonValue());
+    if (isMobile) await page.touchscreen.tap(...at);
+    else {
+      await page.mouse.move(...at);
+      await expect(page.locator(".places-map-3d-scene")).toHaveCSS("cursor", "pointer");
+      await page.mouse.click(...at);
+    }
+    await expect(page.locator(".transit-screen .transit-title")).toHaveText("Central line");
+    await expect(page.locator(".transit-screen .type")).toHaveText("To Epping");
   });
 });

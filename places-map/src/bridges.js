@@ -66,6 +66,9 @@ const UNDER = { decks: { value: Array.from({ length: MOST }, () => new T.Vector4
 
 /* the line goes down into its cuttings (cutting.js), and each crossing learns how deep it is under it */
 export function cuttings(W) {
+  /* over a tunnel there is only the road */
+  const by = (c, open) => W.routes.some((r) => (open ? r.up : r.p).some((p) => Math.hypot(p[0] - c.x, p[1] - c.y) < 0.6));
+  for (const c of CROSSINGS) c.buried = by(c) && !by(c, true);
   const fitted = (list) => {
     cut(W, list);
     for (const c of CROSSINGS) {
@@ -157,7 +160,7 @@ function fit(town, c) {
   const inner = ([x, y], by) => inPoly(x, y, town.poly) && distLine(x, y, town.poly, true) >= by;
   c.room = undefined;
   c.flat = false;
-  c.none = !town || (c.how !== 'over' && !inner([c.x, c.y], CLEAR[c.how] ?? 0));
+  c.none = !town || c.buried || (c.how !== 'over' && !inner([c.x, c.y], CLEAR[c.how] ?? 0));
   if (c.how === 'foot') c.none ||= (c.deep || 0) < SUNK || onRoad(c);
   if (c.how !== 'over' || c.none) return;
   const { at, ends } = along(c),
@@ -375,6 +378,7 @@ function lineBy(W, x, y) {
   let best = { d: 1e9, dir: [1, 0], high: false };
   for (const r of W.routes)
     for (let i = 1; i < r.p.length; i++) {
+      if (r.cum[i] <= r.under) continue;
       const [a, b] = [r.p[i - 1], r.p[i]];
       const [u, v] = [b[0] - a[0], b[1] - a[1]];
       const l = u * u + v * v || 1;

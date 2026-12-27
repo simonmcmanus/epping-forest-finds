@@ -84,10 +84,11 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
   let skipWaitingCalls = 0;
   let matchAllImpl = async () => [{ postMessage: (message) => posted.push(message) }];
 
+  let networkNow = network;
   const fetchImpl = async (input, init = {}) => {
     const url = absolute(input);
     requested.push({ url, init });
-    if (network) return network(url, init);
+    if (networkNow) return networkNow(url, init);
     return new Response(`body of ${url}`, { status: 200 });
   };
   cacheStorage.fetchLog.fetch = fetchImpl;
@@ -140,17 +141,18 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
     return { handled: true, response: await responded };
   }
 
-  async function message(data) {
+  async function message(data, port) {
     const waits = [];
     const replies = [];
-    handlers.message({ data, waitUntil: (p) => waits.push(p), source: { postMessage: (m) => replies.push(m) } });
+    // A port, for a message that is answered on one (SAVE_FILE).
+    handlers.message({ data, waitUntil: (p) => waits.push(p), source: { postMessage: (m) => replies.push(m) }, ports: [Object.assign(port || {}, { postMessage: (m) => replies.push(JSON.parse(JSON.stringify(m))) })] });
     await Promise.all(waits);
     return replies;
   }
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-  return { registration, waitingMessages, setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
+  return { setNetwork: (fn) => { networkNow = fn; }, registration, waitingMessages, setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
 }
 
 const body = async (response) => response.text();
@@ -2013,5 +2015,254 @@ test.describe("saving for offline: progress", () => {
     assert.equal(status.complete, false);
     assert.ok(status.cached < status.total);
     assert.equal(status.syncFinished, true, "the page is told the sync is over, so it can stop asking");
+  });
+});
+
+test("the titles' own font is given from what is saved, with no signal", async () => {
+  const sw = loadServiceWorker({ network: () => { throw new TypeError("offline"); } });
+  const FONT = "/assets/fonts/RobotoSlab-latin-var.woff2";
+  await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).put(`.${FONT}`, new Response("the font"));
+  const { handled, response } = await sw.request(FONT);
+  assert.equal(handled, true);
+  assert.equal(await body(response), "the font");
+  assert.equal((await sw.request("/assets/fonts/another.woff2")).handled, false);
+});
+
+test("a sign-in page given for the titles' font is not kept as it", async () => {
+  const sw = loadServiceWorker({ network: () => new Response("<p>sign in</p>", { headers: { "content-type": "text/html" } }) });
+  const FONT = "/assets/fonts/RobotoSlab-latin-var.woff2";
+  await sw.request(FONT);
+  await sw.settle();
+  assert.equal(await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).match(`.${FONT}`), undefined);
+});
+
+test.describe("an update on a nearly full phone", () => {
+  const FLAT = ["./data/local-roads.geojson", "./data/trees/chunk-3.json"];
+  const PICTURE = "./data/places-map/trees.webp";
+  // A data release, with what the last one saved, and no room for any file named by `full`.
+  const released = async (full, held) => {
+    const sw = loadServiceWorker({ update: true, network: () => new Response("ok") });
+    const before = await sw.cacheStorage.open("forest-finds-data-0");
+    for (const file of held) await before.put(file, new Response(`saved ${file}`));
+    const name = sw.constant("DATA_CACHE_NAME");
+    const open = sw.cacheStorage.open;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      if (opened !== name) return real;
+      return { ...real, put: async (key, response) => {
+        if (String(key.url || key).includes(full)) throw new DOMException("full", "QuotaExceededError");
+        await real.put(key, response);
+      } };
+    };
+    return { sw, before, cache: await open(name) };
+  };
+
+  for (const file of FLAT) {
+    for (const held of [FLAT, [...FLAT, PICTURE]]) {
+      test(`with no room for ${file} the release does not install, and the old one keeps the flat map (${held.length} files)`, async () => {
+        const { sw, before } = await released(file.slice(1), held);
+        await assert.rejects(sw.dispatchLifecycle("install"), { name: "QuotaExceededError" });
+        await sw.settle();
+        for (const kept of FLAT) assert.equal(await body(await before.match(kept)), `saved ${kept}`);
+      });
+    }
+  }
+
+  test("taking over after a data release looks nothing up file by file, so a page is not kept waiting", async () => {
+    const files = Array.from({ length: 200 }, (_, i) => `./data/trees/chunk-${i}.json`);
+    const { sw, cache } = await released("nothing is refused", files);
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    const open = sw.cacheStorage.open;
+    let lookups = 0;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      return { ...real, match: (key) => { lookups += 1; return real.match(key); } };
+    };
+    await sw.dispatchLifecycle("activate");
+    assert.ok(lookups < 20, `${lookups} lookups`);
+    assert.equal(await body(await cache.match(files[199])), `saved ${files[199]}`);
+  });
+
+  test("a 3D map file moved over late is not taken for current where what was here could not be written down", async () => {
+    const LIST = "./data/places-map/offline.json";
+    const sw = loadServiceWorker({ update: true, network: () => new Response("ok") });
+    const before = await sw.cacheStorage.open("forest-finds-data-0");
+    for (const file of [PICTURE, LIST, ...FLAT]) await before.put(file, new Response(`saved ${file}`));
+    const open = sw.cacheStorage.open;
+    let full = true;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      return { ...real, put: async (key, response) => {
+        if (full && /places-map\/(trees\.webp|offline\.json)$|__places-seen$/.test(String(key.url || key))) throw new DOMException("full", "QuotaExceededError");
+        await real.put(key, response);
+      } };
+    };
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    full = false;
+    await sw.dispatchLifecycle("activate");
+    const cache = await open(sw.constant("DATA_CACHE_NAME"));
+    for (const file of [PICTURE, LIST]) assert.equal((await cache.match(file)).headers.get("X-Forest-Finds-Old"), "1", file);
+    for (const file of FLAT) assert.equal((await cache.match(file)).headers.get("X-Forest-Finds-Old"), null, file);
+  });
+
+  test("with no room for a file of the 3D map the release installs, and the flat map is there when it takes over", async () => {
+    const { sw, cache } = await released("places-map", [PICTURE, ...FLAT]);
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    await sw.dispatchLifecycle("activate");
+    for (const kept of FLAT) assert.equal(await body(await cache.match(kept)), `saved ${kept}`);
+  });
+});
+
+// Headers in time, then a body that only ends when the request is given up, with an error, as a real fetch does.
+test("an old copy of the 3D map's engine is used when the new one stops half way", async () => {
+  const sw = loadServiceWorker({
+    fastTimers: true,
+    network: (url, init) => new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(new TextEncoder().encode("par"));
+      init.signal.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+    } }), { headers: { "content-type": "text/javascript" } }),
+  });
+  const address = `/js/places-map-3d.js?v=${sw.constant("APP_CACHE_VERSION")}`;
+  const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+  await cache.put(`.${address}`, new Response("old engine", { headers: { "X-Forest-Finds-Old": "1" } }));
+  assert.equal(await body((await sw.request(address)).response), "old engine");
+});
+
+test.describe("the 3D map saved for offline", () => {
+  const TOWN = "/data/places-map/towns/epping.bin";
+  const PICTURE = "/data/places-map/trees.webp";
+  const LIST = "/data/places-map/offline.json";
+  const offline = () => { throw new TypeError("offline"); };
+  const engineOf = (sw) => `/js/places-map-3d.js${sw.constant("RELEASE_QUERY")}`;
+  const served = (url) => new Response(`body of ${url}`, { headers: { "content-type": url.endsWith(".webp") ? "image/webp" : "application/octet-stream" } });
+  const save = (sw, file) => sw.message({ type: "SAVE_FILE", url: `${ORIGIN}${file}` });
+  const text = async (sw, file) => body((await sw.request(file)).response);
+  const put = async (sw, cache, file, what = "kept", headers) => (await sw.cacheStorage.open(cache)).put(`.${file}`, new Response(what, { headers }));
+  const quota = () => Object.assign(new Error("full"), { name: "QuotaExceededError" });
+  // Puts that the phone has no room for.
+  const full = (sw, when) => {
+    const open = sw.cacheStorage.open;
+    sw.cacheStorage.open = async (name) => {
+      const cache = await open(name);
+      return { ...cache, put: async (key, response) => { if (when(name, absolute(key))) throw quota(); return cache.put(key, response); } };
+    };
+  };
+
+  test("a file the page asks to have saved is served with no signal, cache first as in production", async () => {
+    let down = false;
+    const sw = loadServiceWorker({ network: (url) => (down ? offline() : served(url)) });
+    const files = [TOWN, PICTURE, engineOf(sw)];
+    for (const file of files) assert.deepEqual(await save(sw, file), [{ ok: true }], file);
+    down = true;
+    sw.requested.length = 0;
+    for (const file of files) assert.equal(await text(sw, file), `body of ${ORIGIN}${file}`);
+    assert.equal(sw.requested.length, 0, "the network is not asked");
+  });
+
+  test("only the 3D map's own kinds of file are saved, a picture only as a picture, and no older release's engine", async () => {
+    const sw = loadServiceWorker({ network: (url) => (url.endsWith(".webp") ? new Response("<svg>", { headers: { "content-type": "text/plain" } }) : new Response("x")) });
+    for (const file of [PICTURE, "/js/app.js", "/js/places-map-3d.js?v=v1", "/api/community/overlay", "/data/notes.txt", "/admin.html"]) {
+      assert.deepEqual(await save(sw, file), [{ ok: false }], file);
+    }
+    assert.deepEqual(await sw.message({ type: "SAVE_FILE", url: "https://elsewhere.test/data/x.bin" }), [{ ok: false }]);
+  });
+
+  test("a full phone is said to be full, and a sign-in page is not saved", async () => {
+    const sw = loadServiceWorker();
+    full(sw, () => true);
+    assert.deepEqual(await save(sw, TOWN), [{ ok: false, full: true }]);
+    const portal = loadServiceWorker({ network: () => new Response("<p>sign in</p>", { headers: { "content-type": "text/html" } }) });
+    assert.deepEqual(await save(portal, TOWN), [{ ok: false }]);
+  });
+
+  test("a file that the page gives up on is no longer fetched", async () => {
+    let signal;
+    const sw = loadServiceWorker();
+    const port = {};
+    sw.setNetwork((url, init) => new Promise((resolve, reject) => { signal = init.signal; signal.addEventListener("abort", () => reject(new Error("aborted"))); }));
+    const answered = sw.message({ type: "SAVE_FILE", url: `${ORIGIN}${TOWN}` }, port);
+    await until(() => signal);
+    port.onmessage({ data: "abort" });
+    assert.deepEqual(await answered, [{ ok: false, full: false }]);
+  });
+
+  // An update is waiting while the old worker goes on saving: what it saved then is carried over as the new release takes over.
+  for (const saveData of [false, true]) {
+    test(`what was saved while a release waited is there with no signal once it takes over${saveData ? ", with data saving on" : ""}`, async () => {
+      let down = false;
+      const sw = loadServiceWorker({ update: true, saveData, network: (url) => (down ? offline() : served(url)) });
+      await put(sw, "forest-finds-data-v1", "/data/local-paths.geojson", "paths");
+      await sw.dispatchLifecycle("install");
+      await sw.settle();
+      await put(sw, "forest-finds-data-v1", TOWN, "town");
+      await put(sw, "forest-finds-data-v1", "/data/walks.json", "walks");
+      await put(sw, sw.constant("DATA_CACHE_NAME"), PICTURE, "picture");
+      await put(sw, "forest-finds-app-v1", "/js/places-map-3d.js?v=v1", "the engine");
+      await put(sw, "forest-finds-app-v1", "/__places-saved");
+      down = true;
+      await sw.dispatchLifecycle("activate");
+      await sw.settle();
+      assert.deepEqual((await sw.cacheStorage.keys()).filter((name) => name.endsWith("-v1")), []);
+      assert.equal(await text(sw, TOWN), "town");
+      assert.equal(await text(sw, PICTURE), "picture");
+      assert.equal(await text(sw, "/data/walks.json"), "walks");
+      assert.equal(await text(sw, engineOf(sw)), "the engine");
+      const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+      for (const file of [TOWN, PICTURE]) assert.equal((await cache.match(`.${file}`)).headers.get("X-Forest-Finds-Old"), null, `${file} was fetched after the release was out`);
+    });
+  }
+
+  test("with data saving on, a release still asks about the engine of someone who saved it for offline", async () => {
+    const sw = loadServiceWorker({ update: true, saveData: true, network: () => new Response("the new engine") });
+    await put(sw, "forest-finds-app-v1", "/js/places-map-3d.js?v=v1", "the engine");
+    await put(sw, "forest-finds-app-v1", "/__places-saved");
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    assert.equal(sw.requested.filter(({ url }) => url.includes("places-map-3d")).length, 1);
+    await sw.dispatchLifecycle("activate");
+    assert.equal(await text(sw, engineOf(sw)), "the new engine");
+  });
+
+  test("a phone that fills during a data release keeps the flat map's data first, and still marks what could not be replaced", async () => {
+    const sw = loadServiceWorker({ update: true, network: (url) => (url.includes("places-map") ? new Response("new") : new Response("ok")) });
+    await put(sw, "forest-finds-data-v1", TOWN, "old town");
+    await put(sw, "forest-finds-data-v1", "/data/local-paths.geojson", "paths");
+    const order = [];
+    full(sw, (name, url) => { if (name === sw.constant("DATA_CACHE_NAME")) order.push(url); return url.endsWith("epping.bin"); });
+    await sw.dispatchLifecycle("install");
+    assert.ok(order.indexOf(`${ORIGIN}/data/local-paths.geojson`) < order.indexOf(`${ORIGIN}${TOWN}`), "the flat map's first");
+
+    const two = loadServiceWorker({ update: true, network: () => offline() });
+    const data = two.constant("DATA_CACHE_NAME");
+    for (const file of [TOWN, PICTURE]) await put(two, data, file, "old");
+    await two.cacheStorage.open(two.constant("PLACES_NEXT_NAME"));
+    full(two, (name, url) => name === data && url.endsWith("epping.bin"));
+    await two.dispatchLifecycle("activate");
+    assert.equal((await (await two.cacheStorage.open(data)).match(`.${PICTURE}`)).headers.get("X-Forest-Finds-Old"), "1");
+  });
+
+  test("the list of files is not answered from the saved copy while the new one is on its way", async () => {
+    const sw = loadServiceWorker({
+      network: async () => {
+        await new Promise((done) => setTimeout(done, 900));
+        return new Response("new list", { headers: { "content-type": "application/json" } });
+      },
+    });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(`.${LIST}`, new Response("old list"));
+    assert.equal(await body((await sw.request(LIST)).response), "new list");
+  });
+
+  test("the list of files is asked of the network first, and the saved one is used with no signal", async () => {
+    let list = "first";
+    const sw = loadServiceWorker({ network: () => (list ? new Response(list) : offline()) });
+    assert.equal(await text(sw, LIST), "first");
+    list = "second";
+    assert.equal(await text(sw, LIST), "second");
+    list = "";
+    assert.equal(await text(sw, LIST), "second");
   });
 });

@@ -26,13 +26,13 @@ test("only the homepage's copy of the map can tell the story, so the app carries
     return [...context.api.STORY];
   };
   assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
-  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "herds", "far", "tag", "coin", "met", "cheer", "point", "streets", "asks"]);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "sights", "herds", "far", "tag", "coin", "met", "cheer", "point", "streets", "asks"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shaped|^buildings\.json$/.test(file)).sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shaped|^(buildings|offline)\.json$/.test(file)).sort());
   // The painted pubs and churches of a raised town are not among them: nothing fetches or keeps them ahead of the town that has them.
   // The trees over the still picture while it is on its way, which the app itself shows.
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
@@ -216,9 +216,9 @@ test("Leyton Midland Road rises with Leyton, and no station of Leyton or Leytons
 test("a line is whole right to the edge of the land and gone a very short piece past it, at every edge of the map and of a town raised by itself", async () => {
   const [{ shapes }, { fades, leaving }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
   const W = shapes();
-  // Two lines that have become one by then leave the map at one place: six ends, at five places.
+  // Two lines that have become one by then leave the map at one place: five ends, at four places. The branch by Wanstead ends under the ground.
   fades(W, null, 0, 0);
-  assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 5);
+  assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 4);
   // Each town's lines, and how often they leave its own land: not where one begins, at Epping and at Chingford.
   const cuts = { epping: 1, chingford: 1, "waltham-abbey": 0, "high-beach": 0 };
   for (const up of [null, ...W.towns]) {
@@ -226,7 +226,7 @@ test("a line is whole right to the edge of the land and gone a very short piece 
       fades(W, up, up ? 1 : 0, close);
       const ends = leaving(W);
       const where = `${up ? up.slug : "the map"}, ${close ? "near" : "far"}`;
-      if (!up) assert.equal(ends.length, 6, where);
+      if (!up) assert.equal(ends.length, 5, where);
       else if (up.slug in cuts) assert.equal(ends.length, cuts[up.slug], where);
       const land = (p) => (up ? [up] : W.towns).some((t) => inPoly(...p, t.poly));
       for (const [gone, whole] of ends) {

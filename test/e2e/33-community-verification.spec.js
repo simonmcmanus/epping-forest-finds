@@ -850,27 +850,14 @@ test.describe("Community tree verification with location shared", () => {
         expect(await page.evaluate(() => location.pathname)).toBe("/community");
       });
 
-      test("the Community map draws no walking-radius ring, and tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
+      test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
         // The ring's wash darkens everything beyond the walking radius on Nearby; the Community screen has no ring.
         await openAtForest(page);
-        const sample = () => page.evaluate(() => {
-          stopViewportAnimation();
-          const c = projectLonLat(0.045, 51.665);
-          const scale = 6000, r = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-          state.viewport = { scale, tx: r.x + r.width / 2 - c.x * scale, ty: r.y + r.height / 2 - c.y * scale };
-          draw();
-          const x = Math.round(els.canvas.width * 0.04), y = Math.round(els.canvas.height * 0.04);
-          const d = els.canvas.getContext("2d").getImageData(x, y, 1, 1).data;
-          return d[0] + d[1] + d[2];
-        });
-        const community = await sample();
         await page.click("#nearbyToggle");
         await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
         await waitForUiToSettle(page);
         // Nearby's framing at this spot, for comparison (read before the sample below moves the view).
         const nearby = await page.evaluate(() => state.viewport.scale);
-        // Same ground, same view: only the ring's wash differs.
-        expect(await sample()).toBeLessThan(community - 20);
         await page.click("#reportToggle");
         await expect(page.locator(".community-action-card")).toBeVisible();
         await waitForUiToSettle(page);

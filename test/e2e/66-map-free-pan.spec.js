@@ -23,6 +23,13 @@ const userOnScreen = (page) => page.evaluate(() => {
 
 // Presses on the map, drags by (dx, dy) in CSS pixels and lets go.
 // Each move redraws the map, so a caller on a heavy view can pass fewer steps.
+// At home the pointer button stays on the map, pressed while the map follows the reader.
+async function expectFollowing(page) {
+  const button = page.locator("#recentreMapButton");
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+
 async function dragMap(page, box, dx, dy, { release = true, steps = 8 } = {}) {
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
   await page.mouse.move(from.x, from.y);
@@ -94,12 +101,11 @@ test.describe("Free pan, staying put and the way back", () => {
     expect(after.rotation, "the map keeps the heading it was explored at").toBeCloseTo(rotationBefore, 3);
   });
 
-  test("a drag fades the ring and shows the recentre button, and using it eases back and hides it", async ({ page }) => {
+  test("a drag releases the pointer button, and using it eases back to following", async ({ page }) => {
     const box = await openNearby(page);
     const anchor = await userOnScreen(page);
     const button = page.getByRole("button", { name: "Recentre map" });
-    await expect(button).toBeHidden();
-    expect(await page.evaluate(() => walkingRingOpacity()), "the ring is drawn on Nearby").toBe(1);
+    await expectFollowing(page);
 
     await dragMap(page, box, 150, 100);
     await expect(button).toBeVisible();
@@ -112,10 +118,9 @@ test.describe("Free pan, staying put and the way back", () => {
       || size.x + size.width <= panel.x || size.x >= panel.x + panel.width;
     expect(clear, "the button does not sit under the sheet").toBe(true);
     // Only the ring's drawing fades while the map is panned away.
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
 
     await button.click();
-    await expect(button).toBeHidden();
+    await expectFollowing(page);
     await expect.poll(async () => {
       const now = await userOnScreen(page);
       return Math.hypot(now.x - anchor.x, now.y - anchor.y);
@@ -123,7 +128,6 @@ test.describe("Free pan, staying put and the way back", () => {
     expect(await page.evaluate(() => state.freePan)).toBe(false);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     expect(await page.evaluate(() => state.panReach), "the ring's own pins are back").toBeNull();
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(1);
   });
 });
 
@@ -149,7 +153,6 @@ test.describe("Free pan, heading-up snapshot", () => {
     await dragMap(page, box, -Math.round(box.width * 0.25), Math.round(box.height * 0.05));
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     await waitForPanSettled(page);
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
     // Panned away, and still drawn heading-up at the driven heading.
     expect(await page.evaluate(() => state.freePan)).toBe(true);
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBe(-90);
@@ -301,7 +304,7 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await tapCanvasPoint(page, found.target, { alreadyClient: true });
     await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).toBe(found.target.type);
     expect(await page.evaluate(() => ({ anchor: state.nearbyAnchor, free: state.freePan }))).toEqual({ anchor: null, free: false });
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
   });
 
   test("tapping open ground, or opening a screen, ends free pan", async ({ page }) => {
@@ -311,7 +314,8 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await page.evaluate(() => { focusNearbyOnMapPoint(unprojectPoint(screenToWorld(40, 200)), screenToWorld(40, 200)); });
     await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    // Looking around another spot is not following the reader, so the button offers the way back to them.
+    await expect(page.getByRole("button", { name: "Recentre map" })).toHaveAttribute("aria-pressed", "false");
     await dragMap(page, box, -200, 50);
     await waitForPanSettled(page);
     await page.locator("#settingsToggle").click();
@@ -350,7 +354,7 @@ test.describe("Free pan, a release that never arrives", () => {
 
     await page.getByRole("button", { name: "Recentre map" }).click();
 
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
     await expect.poll(async () => {
       const at = await userOnScreen(page);
       return Math.hypot(at.x - anchor.x, at.y - anchor.y);
@@ -364,7 +368,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.25);
     await waitForFrames(page, 6);
     expect(await page.evaluate(() => ({ free: state.freePan, panPause: _markerPauseSources.has("pan") }))).toEqual({ free: false, panPause: false });
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+    await expectFollowing(page);
   });
 
   test("a drag, and a second one, keep the pins on screen while the map moves and settle on their own new area", async ({ page }) => {
@@ -498,15 +502,16 @@ test.describe("Free pan, repeated drags and the way out", () => {
     }), "the place is inside the visible map").toBe(true);
   });
 
-  test("the recentre button hands focus to the map for a keyboard user, and has a tooltip and clear space", async ({ page }) => {
+  test("the recentre button keeps keyboard focus, and has a tooltip and clear space", async ({ page }) => {
     const box = await openNearby(page);
     await dragMap(page, box, -150, 60);
     const button = page.getByRole("button", { name: "Recentre map" });
     await button.focus();
     await page.keyboard.press("Enter");
-    await expect(button).toBeHidden();
-    expect(await page.evaluate(() => document.activeElement && document.activeElement !== document.body && document.activeElement.id)).toBe("mapCanvas");
+    await expectFollowing(page);
+    await expect(button).toBeFocused();
     // The map has a role and a name to announce, and a focus ring that lies inside the clipped stage.
+    await page.evaluate(() => els.canvas.focus({ focusVisible: true }));
     await expect(page.getByRole("img", { name: /Interactive map/ })).toHaveAttribute("id", "mapCanvas");
     const ring = await page.evaluate(() => {
       const style = getComputedStyle(els.canvas);
@@ -723,19 +728,19 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     expect(Math.hypot(at.x - want.x, at.y - want.y) / dpr, "the ground under the cursor stays under it").toBeLessThan(4);
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
     expect(await listText(page)).toEqual(list);
-    expect(await page.evaluate(() => ({ free: state.freePan, ring: walkingRingOpacity() }))).toEqual({ free: true, ring: 0 });
+    expect(await page.evaluate(() => state.freePan)).toBe(true);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
     await waitForPanSettled(page, before.key);
     expect(await page.evaluate(() => panReachKey()), "the reach covers the new visible area").not.toBe(before.key);
 
-    // Recentre returns to the ring framing, and off a free pan the wheel resizes the walking radius again.
+    // Recentre returns to the ring framing, and the wheel then zooms the map again, still not the walking radius.
     await page.getByRole("button", { name: "Recentre map" }).click();
     await expect.poll(() => page.evaluate(() => !state.freePan && state.viewportAnimationTo == null && !markerGroupingPaused())).toBe(true);
     expect(Math.abs((await page.evaluate(() => state.viewport.scale)) / ringScale - 1)).toBeLessThan(0.02);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
     await page.mouse.wheel(0, -300);
-    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).not.toBe(minutes);
-    expect(await page.evaluate(() => ({ free: state.freePan, ring: walkingRingOpacity() }))).toEqual({ free: false, ring: 1 });
+    await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
   });
 
   test("wheel zoom in free pan stays inside the scale limits, and zoomed right out the pins are scanned for everything on screen", { tag: "@desktop" }, async ({ page }) => {
@@ -900,6 +905,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       const out = [];
       let phase = 0;
       let frame = 0;
+      let downAt = 0;
       const read = () => { const user = worldToScreen(state.userLocation.point); return { scale: state.viewport.scale, x: user.x, y: user.y }; };
       const tick = () => {
         frame += 1;
@@ -911,9 +917,10 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
           send("pointerdown", 6502, 40);
           send("pointermove", 6502, 42);
           send("pointermove", 6501, -42);
-        } else if (phase === 1) {
+          downAt = frame;
+        } else if (phase === 1 && frame - downAt >= 20) {
           phase = 2;
-          // Let go well inside the blend.
+          // Let go inside the blend, but after longer than a two-finger tap (which zooms out) lasts.
           send("pointerup", 6502, 42);
           send("pointerup", 6501, -42);
         }
@@ -950,7 +957,8 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const mid = await midClient(page, 20, 10);
     const world = await worldUnder(page, mid);
     await touch(page, [["pointerdown", 6001, -40, 0], ["pointerdown", 6002, 80, 20]]);
-    await touch(page, [["pointermove", 6002, 40, 20], ["pointermove", 6001, -20, 0], ["pointermove", 6002, 20, 20]]);
+    // Closed along the line between them, so the fingers pinch without twisting.
+    await touch(page, [["pointermove", 6002, 20, 10], ["pointermove", 6001, -30, 5], ["pointermove", 6002, 30, 15]]);
     await waitForFrames(page, 3);
     const during = await page.evaluate(() => ({ scale: state.viewport.scale, free: state.freePan, minutes: state.walkingDistanceMinutes, paused: markerGroupingPaused() }));
     expect(during.scale).toBeLessThan(before * 0.7);
@@ -962,7 +970,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     const dpr = await page.evaluate(() => pixelRatio());
     expect(Math.hypot(at.x - want.x, at.y - want.y) / dpr).toBeLessThan(6);
     expect(await page.evaluate(() => navigationMapRotationDegrees())).toBeCloseTo(rotation, 3);
-    await touch(page, [["pointerup", 6002, 20, 20], ["pointerup", 6001, -20, 0]]);
+    await touch(page, [["pointerup", 6002, 30, 15], ["pointerup", 6001, -30, 5]]);
     expect(await listText(page)).toEqual(list);
     await waitForPanSettled(page);
     expect(await page.evaluate(() => ({ free: state.freePan, minutes: state.walkingDistanceMinutes }))).toEqual({ free: true, minutes });
@@ -1354,7 +1362,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await expect.poll(() => page.evaluate(() => state.clusterExpanded != null)).toBe(true);
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
-    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && state.viewportAnimationTo == null && walkingRingOpacity() === 1)).toBe(true);
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && state.viewportAnimationTo == null)).toBe(true);
   });
 });
 
@@ -1554,11 +1562,9 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
       await page.locator(panel.toggle).click();
       await expect.poll(() => page.evaluate(`(${panel.open})()`)).toBeTruthy();
       await waitForUiToSettle(page);
-      expect(await page.evaluate(() => walkingRingOpacity()), "the ring is drawn before the drag").toBe(1);
       const anchor = await userOnScreen(page);
       await dragMap(page, box, -Math.round(box.width * 0.25), 40);
       await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
-      await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(0);
       const button = page.getByRole("button", { name: "Recentre map" });
       await expect(button).toBeVisible();
       await waitForPanSettled(page);
@@ -1594,7 +1600,6 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
       }).toBeGreaterThan(40);
       expect(await page.evaluate(() => state.freePan)).toBe(false);
       await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !markerGroupingPaused())).toBe(true);
-      await expect.poll(() => page.evaluate(() => walkingRingOpacity())).toBe(1);
       expect(await page.evaluate(`(${panel.open})()`), "the panel stays open").toBeTruthy();
     });
   }
@@ -2195,12 +2200,12 @@ test.describe("Free pan on a selected place", () => {
         || mine.y + mine.height <= theirs.y || mine.y >= theirs.y + theirs.height;
       expect(apart, `the button does not overlap ${selector}`).toBe(true);
     }
-    // From the keyboard it works and hands focus to the map.
+    // From the keyboard it works, and stays focused as the pressed pointer button.
     await recentre(page).focus();
     await expect(recentre(page)).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(recentre(page)).toBeHidden();
-    await expect.poll(() => page.evaluate(() => document.activeElement && document.activeElement.id)).toBe("mapCanvas");
+    await expectFollowing(page);
+    await expect(page.locator("#recentreMapButton")).toBeFocused();
     await dragMap(page, box, -140, -90);
     // Back on Nearby, a pan offers the round Recentre map icon again, with no text.
     await page.evaluate(() => goToInitialView());
@@ -2211,24 +2216,6 @@ test.describe("Free pan on a selected place", () => {
     await expect(icon).toBeVisible();
     await expect(page.locator("#recentreMapButton .recentre-map-label")).toBeHidden();
     await expect(page.getByRole("button", { name: "Back to route" })).toHaveCount(0);
-  });
-
-  test("the walking ring is left alone by a pan on a selected place and by Back to Nearby after it", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    const box = await openSelectedPlace(page);
-    const ringOpacities = [];
-    await page.evaluate(() => {
-      window.__ring = [];
-      const sample = () => { window.__ring.push(walkingRingOpacity()); window.__ringFrame = requestAnimationFrame(sample); };
-      sample();
-    });
-    await dragMap(page, box, -140, -90);
-    await expect(recentre(page)).toBeVisible();
-    await page.evaluate(() => goToInitialView());
-    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
-    await waitForFrames(page, 30);
-    ringOpacities.push(...await page.evaluate(() => { cancelAnimationFrame(window.__ringFrame); return window.__ring; }));
-    expect(Math.min(...ringOpacities), "the ring never faded").toBe(1);
   });
 
   test("a pan survives losing the compass heading: the map stays, Back to route stays and then frames the place", async ({ page, context }) => {
@@ -2384,10 +2371,9 @@ test.describe("Free pan on a selected place", () => {
     // The pan began while the recentre's return was still pending: it settles that at once (the ring's fade back in
     // starts now and takes its short fade to finish, so it is read as arriving, not as already complete).
     expect(await page.evaluate(() => _markerPauseSources.has("pan")), "the pan's pin pause is already settled").toBe(false);
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity()), { message: "the ring fades back in" }).toBe(1);
     await page.evaluate(() => goToInitialView());
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
-    await expect.poll(() => page.evaluate(() => walkingRingOpacity() === 1 && !markerGroupingPaused() && !_markerPauseSources.has("pan")), { message: "the ring and the pins are back on Nearby" }).toBe(true);
+    await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && !_markerPauseSources.has("pan")), { message: "the ring and the pins are back on Nearby" }).toBe(true);
   });
 
   test.describe("on a 320px phone with large text", () => {
@@ -3507,10 +3493,14 @@ test.describe("A finger whose release was lost", () => {
     });
   }
 
-  test("the next tap still moves the browse point", async ({ page }) => {
+  test("the next double tap still zooms in", async ({ page }) => {
     await openNearby(page);
     await touches(page, [["pointerdown", 7001, true, 30, 0]]);
-    await touches(page, [["pointerdown", 7003, true, -150, -20], ["pointerup", 7003, true, -150, -20]]);
-    await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor || state.selected))).toBe(true);
+    const scale = await page.evaluate(() => state.viewport.scale);
+    await touches(page, [
+      ["pointerdown", 7003, true, -150, -20], ["pointerup", 7003, true, -150, -20],
+      ["pointerdown", 7004, true, -150, -20], ["pointerup", 7004, true, -150, -20],
+    ]);
+    await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(scale * 1.5);
   });
 });

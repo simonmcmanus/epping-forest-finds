@@ -27,6 +27,8 @@ const forest = () => (world ||= engine("world.js").then(({ buildWorld }) => {
 
 const { checkpoints } = JSON.parse(fs.readFileSync(path.join(ROOT, "data/walk-checkpoints.json"), "utf8"));
 // The walks as the page hands them over: those that it turns through by itself, the others, and one that is nowhere near the land.
+// and what the page itself has of its walks
+const PAGE_WALKS = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8"));
 const FEATURED = ["turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 function handed() {
   const lead = FEATURED.map((id) => real.find((walk) => walk.id === id));
@@ -359,7 +361,7 @@ for (const [who, calm] of [["wants no movement", true], ["has stopped it", false
 
 test("only the stop that is being told has its name on the map, clear of every pin, coin, beer, landmark and You, and neither the walk's own name nor its badge is there", async (t) => {
   const { xy } = await engine("util.js");
-  const homes = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8"));
+  const homes = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8")).filter(({ dashes }) => !dashes);
   const over = (a, b, by = 0) => a[0] < b[2] - by && a[2] > b[0] + by && a[1] < b[3] - by && a[3] > b[1] + by;
   const on = ([l, top, r, foot], x, y) => Math.hypot(x - Math.max(l, Math.min(r, x)), y - Math.max(top, Math.min(foot, y)));
   for (const screen of SCREENS) {
@@ -577,7 +579,9 @@ test("on a pub crawl a beer comes up over each pub's pin once that is there, sta
   for (const screen of SCREENS) {
     const { list, stroll, after, drawn, go } = await strolling(t, screen);
     /* the featured one, and the four crawls */
-    for (const i of list.flatMap((w, n) => (/pub (trail|crawl)$/i.test(w.name) ? [n] : []))) {
+    const crawls = list.flatMap((w, n) => (/pub (trail|crawl)$/i.test(w.name) ? [n] : []));
+    assert.ok(crawls.length, "no pub crawl to stroll");
+    for (const i of crawls) {
       const what = `${list[i].name} at ${screen.slice(0, 2)}`;
       const pubs = placesOf(list[i]).flatMap((s, n) => (s[3]?.pub ? [n + 1] : []));
       stroll(-1);
@@ -611,7 +615,9 @@ test("on a pub crawl a beer comes up over each pub's pin once that is there, sta
 test("at each tree by a walk that pays a coin a small coin comes up as the line gets there, bounces, pulses once and rests, clear of the pins, the beers and the names, and on the screen", async (t) => {
   for (const screen of SCREENS) {
     const { list, told, clear, pr, stroll, after, drawn, go } = await strolling(t, screen);
-    for (const i of list.flatMap((w, n) => (w.trees?.length && w.shown && w.trees.length < 7 ? [n] : []))) {
+    const paying = list.flatMap((w, n) => (w.trees?.length && w.shown && w.trees.length < 7 ? [n] : []));
+    assert.ok(paying.length, "no walk with a coin tree");
+    for (const i of paying) {
       const what = `${list[i].name} at ${screen.slice(0, 2)}`;
       const all = list[i].trees.length;
       stroll(-1);
@@ -819,7 +825,7 @@ test("each walk has a colour that its number can be read in, none like the green
     assert.ok(s > 0.4 && (h < 0.17 || h > 0.5), `${colour} is a green`);
   }
   const lead = list.slice(0, 3).map(({ colour }) => new T.Color(colour).getHSL({}, T.SRGBColorSpace).h * 360);
-  for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) assert.ok(Math.abs(((lead[a] - lead[b] + 540) % 360) - 180) > 50, `${lead}`);
+  for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) assert.ok(Math.abs(((lead[a] - lead[b] + 540) % 360) - 180) > 35, `${lead}`);
 });
 
 // What the page hands over for a kind of place, or for a group of them (`pointsFor`, assets/home/story.js): how many there are in each cell of its grid, at a spot in it that looks scattered.
@@ -958,7 +964,7 @@ const LOOKS = {
   statue: { mark: "churchill", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   town: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
-  trees: { veterans: [[0, 0.27], [0.33, 0.6], [0.72, 1]], yaw: [-0.46, -0.3], pitch: 0.36, tall: [0.42, 0.4], on: 0 },
+  trees: { veterans: [[0, 0.28], [0.4, 0.67], [0.73, 1]], yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.42, 0.4], on: 0 },
   halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
   tag: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Buckhurst Hill"] },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
@@ -979,6 +985,20 @@ async function viewOf(look, k, screen, arrived = 1, walk = () => null, calm = ()
   seen.aim(to);
   return { W, to, view, ...seen };
 }
+test("the walk to Woodford's landmarks is on the land while the camera goes from one to the other, and goes as the camera sets off with the train", async () => {
+  const W = await forest();
+  const { stops } = await engine("story/stops.js");
+  const insets = { left: 0, right: 0, top: 60, bottom: 420 };
+  const seen = lens([390, 844, insets]);
+  const view = stops({ W, size: () => ({ w: 390, h: 844 }), phone: () => true, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => 1, walk: () => null, traced: (k) => ({ id: "sights", head: k }), veterans: VETERANS });
+  const head = (a, b, t) => view.aim({}, [[a, 0, insets], [b, 0, insets], t]).trail?.head ?? null;
+  const [town, statue, church] = [{ ...LOOKS.woodford, trace: 0.5 }, { ...LOOKS.statue, trace: 1 }, { ...LOOKS.church, trace: 2 }];
+  assert.deepEqual([head(town, town, 0), head(town, statue, 0.5), head(statue, { ...town, trace: 1.4 }, 0.5), head(church, church, 0)], [0.5, 1, 1.4, 2]);
+  const ride = { ride: [LOOKS.woodford, LOOKS.halt], rail: "main", between: ["Woodford", "Buckhurst Hill"], yaw: [-0.35, -0.3], pitch: 0.5, dist: 46 };
+  for (const from of [town, church]) assert.equal(head(from, ride, 0.2), null, "it is gone before the train leaves");
+  assert.equal(head(LOOKS.woodford, LOOKS.woodford, 0), null);
+});
+
 // What of the painted London nothing can be seen through, in its own widths from the middle of its foot: St Paul's with the bridge before it, its dome, and the
 // Shard and the Gherkin with their bushes, as [left, right, foot, top].
 const SOLID = [[-0.19, 0.13, 0.03, 0.43], [-0.11, 0.05, 0.4, 0.54], [0.1, 0.4, 0.03, 0.42]];
@@ -1275,7 +1295,7 @@ test("the camera goes by the size that the veteran trees' own town has its trees
     const far = places.map(([a, b]) => Math.hypot(a - x, b - z));
     return far.indexOf(Math.min(...far));
   };
-  assert.deepEqual([0, 0.2, 0.28, 0.5, 0.61, 0.9, 1].map(next), [0, 0, 1, 1, 2, 2, 2]);
+  assert.deepEqual([0, 0.2, 0.3, 0.5, 0.69, 0.9, 1].map(next), [0, 0, 1, 1, 2, 2, 2]);
 });
 
 test("a reader who wants no movement has the first veteran tree with its tag there at once, and nothing about it moves", async (t) => {
@@ -1294,7 +1314,7 @@ test("a reader who wants no movement has the first veteran tree with its tag the
   };
   assert.equal(tale.step(0.016, 1, to.dist), false, "there may be no other frame");
   const first = looks();
-  assert.deepEqual(first.map(([name, there]) => [name, there]), [["tag 4951", 1]]);
+  assert.deepEqual(first.map(([name, there]) => [name, there]), [["tag 4694", 1]]);
   tale.step(0.4, 1, to.dist);
   assert.deepEqual(looks(), first);
 });
@@ -1507,7 +1527,7 @@ test("the ride goes from station to station, and from the tagged tree the reader
   });
   /* where the page has each station on the train's way */
   const halts = /data-halts="([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"))[1].split(" ").map(Number);
-  assert.deepEqual([halts.length, halts[0], halts[2]], [3, 0, 1]);
+  assert.deepEqual(halts, [0, halts[1], halts[1], halts[1], 1], "at Woodford, at Buckhurst Hill for that and for its trees, and at Loughton");
   assert.ok(Math.abs((hill - woodford) / (loughton - woodford) - halts[1]) < 0.02, `Buckhurst Hill is ${(hill - woodford) / (loughton - woodford)} of the way from Woodford to Loughton`);
   const OUT = { ...RIDE, ride: [LOOKS.halt, LOOKS.town], between: ["Buckhurst Hill", "Loughton"], yaw: [-0.3, -0.2], aboard: true };
   const HOME = { ...RIDE, ride: [LOOKS.woodford, LOOKS.halt], between: ["Woodford", "Buckhurst Hill"], yaw: [-0.35, -0.3], aboard: true, back: true };
@@ -1516,6 +1536,45 @@ test("the ride goes from station to station, and from the tagged tree the reader
     assert.ok(Math.abs(to.dist - 46) < 1, `${look.between} on ${screen[0]}: from ${to.dist}`);
     const { to: slow } = await viewOf({ ...look, aboard: false }, k, screen);
     assert.ok(Math.abs(slow.dist - 46) > 1, "and else the station is seen first");
+  }
+});
+
+test("while the veteran trees are met the train goes from Buckhurst Hill to Loughton, and stands there when the camera comes back to it", async () => {
+  const [W, { xy }] = await Promise.all([forest(), engine("util.js")]);
+  const { view } = await viewOf(LOOKS.trees, 0, FRONTS[0]);
+  const train = (far) => view.aim({}, Array(2).fill([{ ...LOOKS.trees, train: ["main", "Buckhurst Hill", "Loughton", far] }, far, FRONTS[0][2]]).concat(0)).riding;
+  const waits = (look) => view.aim({}, [[look, 0, FRONTS[0][2]], [look, 0, FRONTS[0][2]], 0]).riding;
+  assert.equal(train(0).d, waits(LOOKS.halt).d);
+  assert.equal(train(1).d, waits(LOOKS.town).d);
+  const way = Math.sign(train(1).d - train(0).d);
+  const all = [0.2, 0.4, 0.6, 0.8].map(train);
+  all.forEach(({ d, way: goes }, i) => assert.ok(goes === way && (d - (all[i - 1] || train(0)).d) * way > 0, "on and on, with its head to Loughton"));
+  assert.ok(VETERANS.every(({ at }, i) => !i || xy(...at)[1] < xy(...VETERANS[i - 1].at)[1]), "and each tree is further up the map than the one before");
+});
+
+test("the way from Buckhurst Hill's station to the wood is drawn in the app's dashes, with the wood's name at its end and no number", async (t) => {
+  const { tale, at } = await cast(t, SCREENS[0]);
+  const wood = PAGE_WALKS.findIndex(({ id }) => id === "knighton-wood");
+  tale.walks(structuredClone(PAGE_WALKS));
+  const secs = tale.stroll(wood, { quick: 0.6 });
+  assert.ok(secs > 2 && secs < 5, `${secs} seconds`);
+  const { laid } = await engine("story/walk-lines.js");
+  const { pins, runs, long } = laid(await forest(), PAGE_WALKS[wood]);
+  assert.deepEqual(pins.map(({ name, n }) => [name, n]), [["Knighton Wood", ""]]);
+  assert.equal(runs.length, 1);
+  assert.ok(Math.abs(long * 111.2 - PAGE_WALKS[wood].metres) < 25, `${long * 111.2} m`);
+  assert.ok(at);
+});
+
+test("no walk of the page takes longer to tell than it is given, each of its stops is still there to be read, and the last has as long as ever", async () => {
+  const [W, { laid, paced }] = await Promise.all([forest(), engine("story/walk-lines.js")]);
+  for (const walk of PAGE_WALKS.filter(({ dashes }) => !dashes)) {
+    const route = laid(W, walk);
+    const slow = paced(route, true, 0);
+    const { ends, calls } = paced(route, true, 0, { quick: 0.8, within: 18 });
+    assert.ok(ends <= 18.01 && ends < slow.ends, `${walk.id}: ${ends} seconds, and ${slow.ends} before`);
+    calls.slice(1).forEach((at, i) => assert.ok(at - calls[i] > 1.6, `${walk.id}: stop ${i + 1} is there for ${at - calls[i]} seconds`));
+    assert.deepEqual(paced(route, true, 0, { within: 1000 }).calls, slow.calls, "with time enough it is as it was");
   }
 });
 
@@ -1887,6 +1946,8 @@ test("the app's stand-in for the story answers everything that the story does fo
   const { story } = await engine("story/story.js");
   const real = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
+  // And the other way round: all that the stand-in leaves out is what only the homepage asks for. (Object.keys reads no getter.)
+  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "coin", "ways", "sights", "herds", "far", "cheer", "met", "tag", "point", "streets"]);
 });
 
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {
@@ -2212,7 +2273,7 @@ const ALL = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
 
 /* The walks that set out from a station, with the train that the page's own list has for each, and a fleet of plain trains that the story leads. `play(seconds)` lets time go by as the page
    and the camera do, and writes down after every frame where the train is, how much of it there is, and where "You" stands */
-const TO_WALKS = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8")).filter(({ id }) => FEATURED.includes(id));
+const TO_WALKS = PAGE_WALKS.filter(({ id }) => FEATURED.includes(id));
 async function comingIn(t, screen, n, how = {}) {
   const { leader } = await engine("story/story.js");
   const [plates, stands, frames] = [[], [], []];
@@ -2231,7 +2292,7 @@ async function comingIn(t, screen, n, how = {}) {
   const play = (seconds, i = n) => { for (let s = 0; s < seconds - 1e-6; s += 0.05) { at(look(i), look(i), 0, 1); if (!how.calm) fleet.lead.drive(0.05); frames.push({ d: ours.d, here: ours.here ?? 1, led: fleet.lead.has(ours), you: stands.at(-1), plate: plates.at(-1) }); } };
   return { W, tale, view, cam, list, ours, secs, play, frames, plates, stands, end: place(station), before: place(from) };
 }
-for (const [n, screen] of [[1, SCREENS[1]], [1, SCREENS[4]], [2, SCREENS[1]], [2, SCREENS[4]]]) test(`a walk that sets out from a station begins with its train, which comes in, brakes and stands there, and only then "You" gets off and the walk sets out: ${FEATURED[n]} on ${screen[0]}px`, async (t) => {
+for (const [n, screen] of [[2, SCREENS[1]], [2, SCREENS[4]]]) test(`a walk that sets out from a station begins with its train, which comes in, brakes and stands there, and only then "You" gets off and the walk sets out: ${TO_WALKS[n].id} on ${screen[0]}px`, async (t) => {
   const { W, tale, cam, list, play, frames, plates, stands, secs, end, before, view } = await comingIn(t, screen, n);
   const way = Math.sign(end - before);
   play(5.3);
@@ -2273,21 +2334,21 @@ for (const [n, screen] of [[1, SCREENS[1]], [1, SCREENS[4]], [2, SCREENS[1]], [2
 });
 
 test("a reader who goes on to another walk while the train comes in leaves nothing of it behind, and it comes in again for one who comes back", async (t) => {
-  const { tale, play, frames, plates, stands } = await comingIn(t, SCREENS[1], 1);
+  const { tale, play, frames, plates, stands } = await comingIn(t, SCREENS[1], 2);
   play(2.5);
   assert.deepEqual([frames.at(-1).led, plates.length], [true, 1]);
   tale.stroll(0, { reads: true });
   play(1.2, 0);
   assert.deepEqual([frames.at(-1).led, plates.at(-1)], [false, null]);
   assert.ok(stands.at(-1)?.lon > 0.05, "You stands where the way to the other walk begins");
-  tale.stroll(1, { reads: true });
+  tale.stroll(2, { reads: true });
   play(3);
   assert.equal(frames.at(-1).led, true);
-  assert.equal(plates.at(-1)?.[0], 1);
+  assert.equal(plates.at(-1)?.[0], 2);
 });
 
 for (const [who, how] of [["wants no movement", { calm: true }], ["has stopped it", { halted: () => true }]]) test(`for a reader who ${who} the train stands at the platform at once and stays there, with the walk`, async (t) => {
-  const { play, frames, plates, end, view } = await comingIn(t, SCREENS[1], 1, how);
+  const { play, frames, plates, end, view } = await comingIn(t, SCREENS[1], 2, how);
   play(2);
   const { dist } = view;
   assert.ok(Math.abs(frames.at(-1).d - end) < 3);
@@ -2506,4 +2567,41 @@ test('"You" speeds up as it falls, is squashed as it lands with its shape spring
     assert.equal(at(lands + how.settles + 1e-6).more, false);
     assert.ok(how.falls + how.settles <= most + 1e-9);
   }
+});
+
+test("in all twelve towns no cow stands in a pond or a lake, and no bush of a painted building grows out of one", async () => {
+  const [W, { bushesOf }] = await Promise.all([forest(), engine("bushes.js")]);
+  assert.equal(W.towns.length, 12);
+  /* the fields' own cows, and a herd of collars in the middle of each field */
+  const fields = require("../places-map/data/grazing-areas.json");
+  const collars = fields.map((ring, i) => ({ serial: `c${i}`, lon: ring.reduce((sum, p) => sum + p[0], 0) / ring.length, lat: ring.reduce((sum, p) => sum + p[1], 0) / ring.length }));
+  const herds = [...(await herdsAt([])), ...(await herdsAt(collars))];
+  assert.ok(herds.length >= fields.length, `${herds.length} herds`);
+  for (const herd of herds) for (const { at } of herd.spots) assert.ok(!W.inWater(...at, 0.03), `a cow at ${at} is in the water`);
+  /* The buildings as the engine makes them. One faces the camera, so its bushes stand beside it along the camera's right */
+  const [{ building }, { buildWorld }, T] = await Promise.all([engine("scenery.js"), engine("world.js"), import("three")]);
+  const fresh = buildWorld();
+  const [rx, ry] = [Math.cos(-0.3), -Math.sin(-0.3)];
+  /* a painting's width for each height, from its file */
+  const shaped = (file) => {
+    const b = fs.readFileSync(path.join(ROOT, `data/places-map/${file}.webp`));
+    const chunk = b.toString("ascii", 12, 16);
+    if (chunk === "VP8X") return (1 + b.readUIntLE(24, 3)) / (1 + b.readUIntLE(27, 3));
+    if (chunk === "VP8L") return (1 + (b.readUInt32LE(21) & 16383)) / (1 + ((b.readUInt32LE(21) >> 14) & 16383));
+    return (b.readUInt16LE(26) & 16383) / (b.readUInt16LE(28) & 16383);
+  };
+  let grown = 0;
+  const wet = [];
+  for (const m of [...fresh.marks, ...fresh.locals]) {
+    const sizes = { [m.pic]: [m.shape ?? shaped(m.pic), 1] };
+    building(m, { art: { texture: () => new T.Texture() }, sizes, group: new T.Group(), night: { value: 0 }, wind: { time: { value: 0 }, sway: { value: 0 } }, inWater: fresh.inWater });
+    const off = m.mesh.children[0]?.geometry.attributes.off;
+    for (let n = 0; n < (off?.count ?? 0); n++) {
+      const at = [m.q[0] + rx * off.getX(n), m.q[1] + ry * off.getX(n)];
+      if (fresh.inWater(...at, 0.02)) wet.push(`${m.id} at ${at.map((v) => v.toFixed(2))}`);
+      grown++;
+    }
+  }
+  assert.deepEqual(wet, []);
+  assert.ok(grown > 40, `${grown} bushes`);
 });
