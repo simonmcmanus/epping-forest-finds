@@ -7,7 +7,7 @@ import { follow, pair } from './live.js';
 import { fading, thereOf } from './ends.js';
 import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE } from './constants.js';
-import { rise } from './rails.js';
+import { lifted } from './rails.js';
 import { S } from './settings.js';
 import { clamp, lerp } from './util.js';
 
@@ -196,7 +196,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         c.z = (a[1] + b[1]) / 2;
         c.y = y;
         /* up on its arches, and leaning on the way there */
-        const [high, low] = f.r.high ? [rise(f.r, d + q) * slim, rise(f.r, d - q) * slim] : [0, 0];
+        const [high, low] = [lifted(f.r, d + q, slim, W.flat), lifted(f.r, d - q, slim, W.flat)];
         const back = k === CARS - 1;
         c.y += (high + low) / 2;
         spot.set(c.x, c.y + BED + 0.02 * slim, c.z);
