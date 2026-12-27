@@ -4637,9 +4637,9 @@ test.describe("The 3D Places map shows the way to a place", () => {
 
   test("a finger that only rests on the map holds it for that long and does not take it, and with the phone lying still nothing moves", async ({ page }) => {
     await openWay(page, { heading: 90 });
-    // On its pin, where a tap does nothing else.
-    const [x, foot] = (await way(page)).pub;
-    const y = foot - 25;
+    // On its building, or its pin where it has none: a tap there does nothing else.
+    const { pub, mark: [at, top] = [pub, [pub[0], pub[1] - 50]] } = await way(page);
+    const [x, y] = [(at[0] + top[0]) / 2, (at[1] + top[1]) / 2];
     const touch = await page.context().newCDPSession(page);
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] });
     await still(page, 90, 6);
