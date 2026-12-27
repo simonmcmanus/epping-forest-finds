@@ -415,6 +415,9 @@ for (const side of [90, 270]) {
     });
     await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
     await page.waitForFunction(() => state.selected?.type === "landmark");
+    // The selection's own camera move ends first, or it lands on top of the framing asked for below.
+    await page.waitForFunction(() => !state.viewportAnimationTo && !state.headingUpEntryAnim);
+    await waitForUiToSettle(page);
     await page.evaluate((offset) => {
       const target = selectedCompassTarget().point;
       const user = state.userLocation.point;
