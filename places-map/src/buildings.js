@@ -6,7 +6,8 @@
    painting; and `sizes`, how large it is in a raised town (stature.js `SIZES`), for all of them at the top of the file and for one
    in its line. Anything missing or wrong is the default, so the file can never stop the map. */
 import SHAPES from 'places-map:shapes';
-import { townSize } from './frontage.js';
+import PAINTED from 'places-map:pictures';
+import { BEFORE, screens } from './frontage.js';
 import { METRE } from './plan.js';
 import { SIZES } from './stature.js';
 import { YAW } from './constants.js';
@@ -17,9 +18,7 @@ export const FILE = 'buildings.json';
    until it is given up */
 export const HOLD = 700;
 const WAIT = 30000;
-/* what is cleared at a landmark's foot, in map units (about 111 m): to each side, behind and in front of it */
-const FOOT = { wide: 0.2, back: 0.2, front: 0.25 };
-/* and of the far-off trees, which are as tall as hills: from this far behind its foot to this far in front */
+/* of the far-off trees, which are as tall as hills: from this far behind its foot to this far in front */
 const FAR = { back: 0.5, front: 2.5 };
 
 export async function adjustments(base, wait = WAIT) {
@@ -55,21 +54,18 @@ export function parse(file) {
   return by;
 }
 
-/* Where a pub with a 3D shape stands: `front` is the middle of its front, which keeps still, just off the streets (spots.json), and
-   which way that faces; `p` the middle of it as it is with its town in view, grown back from there. It is left until its town is gone to */
+/* Where a pub with a 3D shape stands: the middle of it on its real place, or just off the road there (spots.json), at every
+   size, and `front.n` which way it faces. It is left until its town is gone to */
 export function seat(W, m) {
   const by = m.unsettled;
   if (!by) return;
   m.unsettled = null;
   const shape = SHAPES[m.id];
   const turn = ((shape.heading - by.spin) * Math.PI) / 180;
-  const n = [Math.sin(turn), Math.cos(turn)];
   const spot = m.spot || m.real;
-  const at = [spot[0] + by.east * METRE, spot[1] - by.north * METRE];
-  const back = (shape.deep * townSize(m, by.scale)) / 2;
   m.unmoved = m.real;
-  m.front = { at, n, deep: shape.deep };
-  m.p = [at[0] - n[0] * back, at[1] - n[1] * back];
+  m.front = { n: [Math.sin(turn), Math.cos(turn)], deep: shape.deep };
+  m.p = [spot[0] + by.east * METRE, spot[1] - by.north * METRE];
   m.stand = [...m.p];
   m.q = [...m.p];
   m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
@@ -84,12 +80,13 @@ export function adjust(W, by) {
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
     const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, sizes = by.sizes || SIZES } = by.get(m.id) || {};
+    m.outline = { shape: SHAPES[m.id], picture: PAINTED[m.pic || m.id] };
     m.sizes = sizes;
     m.scale = scale;
     m.spin = turn;
     m.bounce = bounce;
     m.flat = flat;
-    /* a pub with a 3D shape stands with its front to its road, which is worked out once it is wanted (`seat`) */
+    /* a pub with a 3D shape faces its road, which is worked out once it is wanted (`seat`) */
     /* kept from before anything moved it: a file that comes late places it anew from here */
     m.real ||= [...m.p];
     m.stood ||= [...m.stand];
@@ -114,12 +111,9 @@ export function adjust(W, by) {
     const [X, Y] = view(move(xy(m.x, m.y)));
     m.v = { X, Y, w: m.v.w * scale, up: m.v.up * scale };
     if (!m.town) continue;
-    /* the town's own houses and trees at its foot, when it is come near to (detail.js) */
-    const [fx, fy] = view(m.p);
-    const at = (x, y) => {
-      const [U, V] = view([x, y]);
-      return Math.abs(U - fx) < FOOT.wide * scale && V > fy - FOOT.back * scale && V < fy + FOOT.front * scale;
-    };
+    /* the town's own houses and trees under it and just before it, as large as it is on its raised town (detail.js) */
+    const covers = screens(m, m.p);
+    const at = (x, y, short) => covers(x, y, short === undefined ? BEFORE.tree : BEFORE.house);
     (m.town.under ||= []).push({ at, foot: m.p });
     if (scale === 1 && !east && !north) continue;
     const before = ([U, V]) => Math.abs(U - X) < m.v.w && V > Y - m.v.up && V < Y + 0.4;
