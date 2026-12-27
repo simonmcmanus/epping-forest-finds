@@ -76,3 +76,12 @@ test("words painted on a pub's end wall read the right way round at both ends", 
   assert.deepEqual(ends(true), [true, true]);
   assert.deepEqual(ends(false), [true, false]);
 });
+
+test("an off-centre gable peak on a lettered end wall shows its painted tip at both ends", () => {
+  const made = shape({ side: { ...HOUSE.side, apex: [45, 40], lettered: true } });
+  const tips = [-0.3, 0.3].map((x) => made.faces.map(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5)))
+    /* the end wall: the five corners that all stand on that side */
+    .find((f) => f.length === 5 && f.every((c) => c[0] === x)).find((c) => c[2] === 0));
+  /* the side picture starts 100 along the packed 300 */
+  assert.deepEqual(tips.map((c) => c[3]), [0.4833, 0.4833]);
+});

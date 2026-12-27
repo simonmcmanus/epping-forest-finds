@@ -52,7 +52,7 @@ function faces(m, views, atlas) {
   const flat = !!m.flat;
 
   // The side picture is of the left end, and mirrored at the right one. With words on it (`lettered`) it is turned round there to be read.
-  const endOf = (x) => (S.lettered && x > 0 ? { ...S, wall: [S.wall[1], S.wall[0]], eaves: [S.eaves[1], S.eaves[0]], apex: S.apex && [S.wall[0] + S.wall[1] - S.apex[0], S.apex[1]] } : S);
+  const endOf = (x) => (S.lettered && x > 0 ? { ...S, wall: [S.wall[1], S.wall[0]], eaves: [S.eaves[1], S.eaves[0]] } : S);
   // Front and back walls, from the ground to the eaves. The back picture is seen from behind, so its left is our right.
   const walls = (view, v, z, turn) => {
     add(view, SHADE[view], [
