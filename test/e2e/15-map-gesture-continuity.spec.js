@@ -518,6 +518,9 @@ test.describe("Zoom gestures keep the pins on screen", () => {
     await waitForUiToSettle(page);
     const result = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return { moves: window.__cameraMoves, frames: window.__frames, arrivedAt: window.__arrivedAt }; });
     const counts = (held) => [...new Set(result.frames.filter((frame) => frame.held === held).map((frame) => frame.count))];
+    const held = result.frames.map((frame) => frame.held);
+    expect(held[0], "the pins are still held when the glide arrives").toBe(true);
+    expect(held.filter((value, i) => i > 0 && value !== held[i - 1]), "one swap: held, then built, and never held again").toEqual([false]);
     for (const [held, when] of [[true, "until the settle"], [false, "after it"]]) {
       expect(counts(held), `one pin/cluster count ${when} ${JSON.stringify(result.frames.map((frame) => frame.count))}`).toHaveLength(1);
       expect(counts(held)[0], `pins are painted ${when}`).toBeGreaterThan(0);
