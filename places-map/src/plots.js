@@ -1,19 +1,16 @@
-/* What a pub or church of a raised town (locals.js) takes the place of. Of the town's own things only the one building goes where it
-   stands: the large building that its foot is on, or else the one house nearest to it, and no tree right at its foot. It has two such
-   spots, where it stands with the town in view and where it is from near, and only the one that it is at is cleared. Which buildings
-   those are is worked out when the town is made, and again only where a pub is drawn off its spot (a railway pushes it, beside.js):
-   from then on the graphics card only goes by which spots are taken (`t.stood`, one number for each). */
-import { distLine, inPoly } from './util.js';
+/* What a pub or church of a raised town (locals.js) takes the place of. Of the town's own things only those go that would stand in it
+   or hide it: the houses, large buildings and trees under its foot and just in front of it (frontage.js `screens`), as large as it
+   is at rest. It has two spots, where it stands with the town in view and where it is from near, and only the one that it is at is
+   cleared. What that is is worked out when the town is made, and again only where a pub is drawn off its spot (a railway pushes it,
+   beside.js): from then on the graphics card only goes by which spots are taken (`t.stood`, one number for each). */
+import { BEFORE, screens } from './frontage.js';
+import { inPoly } from './util.js';
 
 /* how many a town can have */
 export const PLOTS = 16;
 /* A thing is marked with the spot that takes it with the town in view, and `REAL` times the one that takes it from near. A spot's
    number is from 1: two for each pub, in that order. 0 is none */
 export const REAL = 64;
-/* how far round its foot nothing may stand, in map units (about 111 m): half a house's width */
-const FOOT = 0.1;
-/* and how far off the one house that it takes the place of may be: about from one house to the next */
-const HOUSE = 0.3;
 /* how far off its spot one may be drawn before what is cleared goes with it */
 const OFF = 0.15;
 
@@ -26,38 +23,26 @@ export const cleared = (mark, stood) => [mark % REAL, Math.floor(mark / REAL)].s
 export function plotsOf(locals) {
   const drawn = new Map(locals.map((m) => [m, [m.stand, m.p]]));
   /* all of them with the town in view, and then all from near */
-  const spots = () => [0, 1].map((near) => locals.map((m) => ({ x: drawn.get(m)[near][0], y: drawn.get(m)[near][1], is: (2 * m.plot + near + 1) * (near ? REAL : 1) })));
-  const at = (x, y) => spots().reduce((mark, list) => mark + (list.find((q) => Math.hypot(x - q.x, y - q.y) <= FOOT)?.is || 0), 0);
+  const spots = () => [0, 1].map((near) => locals.map((m) => ({ covers: screens(m, drawn.get(m)[near]), is: (2 * m.plot + near + 1) * (near ? REAL : 1) })));
+  /* of each of the two, the first that a thing is in the way of */
+  const mark = (lists, is) => lists.reduce((sum, list) => sum + (list.find(is)?.is || 0), 0);
   let known = new WeakMap();
+  let trees = null;
+  const at = (x, y) => mark((trees ||= spots()), (q) => q.covers(x, y, BEFORE.tree));
   const made = (plan) => {
     if (!known.has(plan)) {
       const { homes: h, shapes } = plan;
+      const lists = spots();
       const homes = new Uint16Array(h.n);
+      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => q.covers(h.x[i], h.y[i], BEFORE.house));
       const large = new Map();
-      for (const list of spots()) {
-        const [mine, taken] = [new Set(), new Set()];
-        for (const q of list) {
-          let [best, off] = [null, FOOT];
-          for (const o of shapes) {
-            if (taken.has(o.p)) continue;
-            const d = inPoly(q.x, q.y, o.p) ? 0 : distLine(q.x, q.y, o.p, true);
-            if (d <= off) [best, off] = [o.p, d];
-          }
-          if (best) {
-            taken.add(best);
-            large.set(best, (large.get(best) || 0) + q.is);
-            continue;
-          }
-          [best, off] = [-1, HOUSE];
-          for (let i = 0; i < h.n; i++) {
-            const d = Math.hypot(h.x[i] - q.x, h.y[i] - q.y);
-            if (d <= off && !mine.has(i)) [best, off] = [i, d];
-          }
-          if (best >= 0) {
-            mine.add(best);
-            homes[best] += q.is;
-          }
-        }
+      for (const o of shapes) {
+        const middle = o.p.reduce(([x, y], c) => [x + c[0] / o.p.length, y + c[1] / o.p.length], [0, 0]);
+        const is = mark(lists, (q) => {
+          const spot = drawn.get(locals[Math.floor(((q.is % REAL || q.is / REAL) - 1) / 2)])[q.is < REAL ? 0 : 1];
+          return inPoly(...spot, o.p) || [middle, ...o.p].some((c) => q.covers(c[0], c[1], BEFORE.house));
+        });
+        if (is) large.set(o.p, is);
       }
       known.set(plan, { homes, large });
     }
@@ -68,6 +53,7 @@ export function plotsOf(locals) {
     if (Math.hypot(to[0] - spot[0], to[1] - spot[1]) <= OFF) return false;
     drawn.get(m)[near] = [to[0], to[1]];
     known = new WeakMap();
+    trees = null;
     return true;
   };
   return { at, made, moved };

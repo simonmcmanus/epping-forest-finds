@@ -1,11 +1,11 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1518522
+  "js/places-map-3d.js": 1522275
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
-  "data/places-map/buildings.json": 16254,
+  "data/places-map/buildings.json": 16263,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -283,6 +283,7 @@
   "data/places-map/shaped/pub-the-loughton-club.webp": 102196,
   "data/places-map/shaped/pub-the-owl.webp": 89444,
   "data/places-map/shaped/pub-the-plough-e4.webp": 53646,
+  "data/places-map/shaped/pub-the-three-colts.webp": 90210,
   "data/places-map/shaped/pub-theydon-oak.webp": 102462,
   "data/places-map/shaped/pub-travellers-friend.webp": 70976,
   "data/places-map/shaped/pub-victoria-tavern.webp": 111548,

@@ -470,7 +470,7 @@ test("the pubs painted from three sides stand as 3D shapes, smaller than the mai
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
   const ids = ["gravity-well-taproom", "plume-of-feathers", "queen-victoria", "royal-forest", "royal-oak-ig8", "the-cricketers", "the-foresters-arms", "the-owl", "theydon-oak", "victoria-tavern", "horse-and-well",
     "gardeners-arms", "garnon-bushes", "hair-of-the-dog", "the-loughton-club", "lokkum-of-woodford", "monkhams", "the-george", "woodford-wells-club",
-    "bald-faced-stag", "carpenters-arms", "gunmakers-arms", "the-horseshoes", "the-plough-e4", "warren-wood", "woodbine-inn"];
+    "bald-faced-stag", "carpenters-arms", "gunmakers-arms", "the-horseshoes", "the-plough-e4", "warren-wood", "woodbine-inn", "the-three-colts"];
   for (const id of ids.map((name) => `pub-${name}`)) {
     assert.ok(SHAPES[id], `${id} has no shape`);
     const pub = W.locals.find((local) => local.id === id);
