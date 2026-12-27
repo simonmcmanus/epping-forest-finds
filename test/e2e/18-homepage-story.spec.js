@@ -1813,7 +1813,7 @@ test.describe("the homepage story", () => {
 
   test("a drag that is let go outside the rail, or in another window, lets go of it", { tag: "@desktop" }, async ({ page }) => {
     await railAt(page, 1);
-    const pulled = () => stop(page, "walks").locator(".rail-row").evaluate((el) => [el.classList.contains("is-pulled"), el.style.getPropertyValue("--by")]);
+    const pulled = () => stop(page, "walks").locator(".rail-row").evaluate((el) => [el.classList.contains("is-pulled"), el.style.getPropertyValue("--by") === "" ? null : parseFloat(el.style.getPropertyValue("--by"))]);
     const [x, y] = await midRail(page);
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -1822,17 +1822,17 @@ test.describe("the homepage story", () => {
     await page.mouse.up();
     await page.mouse.move(x - 20, y);
     await page.mouse.move(x - 80, y);
-    expect(await pulled(), "no button is down").toEqual([false, ""]);
+    expect(await pulled(), "no button is down").toEqual([false, null]);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x - 60, y);
-    expect(await pulled()).toEqual([true, "-60px"]);
+    expect(await pulled()).toEqual([true, -60]);
     const was = await inMiddle(page);
     await page.evaluate(() => dispatchEvent(new Event("blur")));
-    expect(await pulled()).toEqual([false, ""]);
+    expect(await pulled()).toEqual([false, null]);
     await page.mouse.move(x - 90, y);
     await page.mouse.up();
-    expect([await pulled(), await inMiddle(page)]).toEqual([[false, ""], was]);
+    expect([await pulled(), await inMiddle(page)]).toEqual([[false, null], was]);
   });
 
   test("a mouse drag that begins on a picture of a card moves the rail, and not the picture", { tag: "@desktop" }, async ({ page }) => {
