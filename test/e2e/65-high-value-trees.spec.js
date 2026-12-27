@@ -966,8 +966,9 @@ test.describe("High-value trees in the Nearby list", () => {
     await page.mouse.move(1, 1);
     await page.mouse.up();
     // Releasing off the button leaves focus on it, and a card holding the walker's focus waits for them. Tapping
-    // on the page's own edge (outside any control) is what makes it idle.
-    await page.locator("#inspectorBody .tree-detail").click({ position: { x: 1, y: 1 } });
+    // plain text on the page, outside the card, is what makes it idle. A small element: the sheet is scrolled down by
+    // now, and a retried click on the top edge of the tall page scrolls that edge under the sheet's handle for good.
+    await page.locator("#inspectorBody .tree-photos h3").click();
     await expect(card, "applied once the card is idle").toHaveClass(/community-check-high-value/);
   });
 
