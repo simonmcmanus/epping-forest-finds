@@ -11,7 +11,7 @@ import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
 import { poller } from '../../../js/tfl-live-trains.js';
 import { cast } from './cast.js';
-import { COWS, ROUTE, wayTo } from './hunt.js';
+import { COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { LEANS, STRETCH, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
@@ -93,6 +93,11 @@ export const storyApi = (tale, touched) => ({
      way to it begins and ends on the map, [lon, lat], how far it is to walk and whether a collar has been reported there (hunt.js). All but the last are null for one that has no way */
   ways(list) {
     tale.ways(list);
+    touched();
+  },
+  /* the walk to Woodford's landmarks, one part of it after the other: { legs: [{ line: [[lon, lat]] }] } */
+  sights(walk) {
+    tale.sights(walk);
     touched();
   },
   herds: () => tale.herds(),
@@ -293,7 +298,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
   const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
   const stands = lens(HIGH, (id) => at(id, 'walk'));
-  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, tall: standing, reached: (id, ...a) => id !== COWS && host.onStop?.(id, ...a), comes: (id, far) => id !== COWS && host.onWalk?.(id, far), halts: (id) => halts(id) });
+  const strolls = walks({ W, scene, base, night, changed, cam, size, phone, settled: stands, tall: standing, reached: (id, ...a) => typeof id === 'number' && host.onStop?.(id, ...a), comes: (id, far) => typeof id === 'number' && host.onWalk?.(id, far), halts: (id) => halts(id) });
   /* The train to a walk that sets out from a station. While it comes in the page has a plate up over that, with its name, and is told where on the stage: [x, y], or null once it is to go */
   const atPlatform = lens(0, (id) => {
     const seen = at(id, 'walk');
@@ -337,6 +342,22 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     const route = strolls.route(COWS);
     return route ? { id: COWS, route } : null;
   }
+  /* How far along the walk to Woodford's landmarks its line is, once the page has handed that over: at 1 it has come to the first of them, at 2 to the second */
+  let sights = null;
+  function traced(k) {
+    const route = sights && strolls.route(SIGHTS);
+    if (!route) return null;
+    if (!sights.ends) {
+      const way = route.runs.flat();
+      sights.ends = [0, ...sights.legs.map(({ line }) => {
+        const [x, y] = xy(...line.at(-1));
+        return way.reduce((a, b) => (Math.hypot(b[0] - x, b[1] - y) < Math.hypot(a[0] - x, a[1] - y) ? b : a))[2];
+      })];
+    }
+    const { ends } = sights;
+    const n = Math.min(Math.floor(k), ends.length - 2);
+    return { id: SIGHTS, head: lerp(ends[n], ends[n + 1], k - n) };
+  }
   const far = (h) => wayOf(h)?.told.metres ?? Infinity;
   const from = (id) => {
     /* "You" gets off the train at the station, and is gone once the walk's own first pin is seen */
@@ -365,7 +386,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* and is "You" out of the train? How large that is drawn */
   let alighted = false;
   let large = RUNS;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, train: strolls.train, lead: strolls.lead, veterans: host.veterans, hunt, far, arrived: (town) => town?.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, train: strolls.train, lead: strolls.lead, veterans: host.veterans, hunt, traced, far, arrived: (town) => town?.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -736,7 +757,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       star = seen.star;
       ({ raised, trail, search, london: visited } = seen);
       /* "You" sets out from the station for the cows, and for a walk that has a way to it from one */
-      const stand = trail?.id === COWS ? laid.start : 'walk' in stop ? from(stop.walk) : null;
+      const stand = trail?.id === COWS ? laid.start : trail ? sights.start : 'walk' in stop ? from(stop.walk) : null;
       host.stand?.(stand);
       falls.turn(stand === null ? 'reader' : trail?.id === COWS ? COWS : null, trail?.head > 0);
       lead?.hold(halting() || riding, calm());
@@ -766,7 +787,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const shown = m.grown > 0 || (!!m.shown && Math.abs(m.pop - 1) > 0.03);
       if (shown !== !!m.shown) m.mesh.material.depthFunc = shown ? T.AlwaysDepth : T.LessEqualDepth;
       m.shown = shown;
-      const over = shown && !!seen?.over;
+      const over = shown && !!(on ? star : seen)?.over;
       if (over !== !!m.first) Object.assign(m.mesh, { renderOrder: over ? OVER : 0 }).material.transparent = over;
       /* (`over` is another matter: on which side of a railway it is, map.js) */
       m.first = over;
@@ -810,6 +831,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       ways = list;
       found = new WeakMap();
       laid = null;
+      if (looking) reframe();
+    },
+    sights({ legs }) {
+      const line = legs.flatMap((leg, i) => (i ? leg.line.slice(1) : leg.line));
+      sights = { legs, start: { lon: line[0][0], lat: line[0][1] } };
+      strolls.lay(SIGHTS, { line, turns: legs.slice(0, -1).map((leg) => leg.line.at(-1)), colour: ROUTE[0], dusky: ROUTE[1] });
       if (looking) reframe();
     },
     /* each is the same one for as long as neither the herds nor the ways change */

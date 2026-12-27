@@ -77,8 +77,9 @@
     history: { ms: 6000, light: "history" },
     /* the train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
     train: { ms: 13000, even: true, look: { rail: "main", between: ["Leytonstone", "Woodford"], pitch: 0.5, dist: 46, london: 0.25 }, streets: ["leyton", "leytonstone", "wanstead", "woodford"] },
-    /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown */
-    woodford: { ms: 14500, look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.5 / 14.5, "churchill"], [8.5 / 14.5, "church-all-saints"]], streets: ["woodford", "buckhurst-hill", "chingford"] },
+    /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown, and between them all of the ground again. Before each the walk to it is
+       drawn from the one before, the first from the station: `walks` says from where to where (sights.json) */
+    woodford: { ms: 17000, walks: [[0.4 / 17, 2.6 / 17], [9 / 17, 11.4 / 17]], look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.6 / 17, "churchill"], [8 / 17, null], [11.4 / 17, "church-all-saints"]], streets: ["woodford", "buckhurst-hill", "chingford"] },
     /* The train stops at Buckhurst Hill, and waits there. From `over` of the way through this the camera goes from it to the tagged tree, in one move that takes `fly` ms, with
        the time held until it is nearly there (`NEARLY`). It is at rest from `finds` on, and only then is the tree looked up (`visit`) */
     tag: { ms: 5400, more: 6500, rest: 3000, over: 800 / 5400, finds: 1200 / 5400, fly: 2000, halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
@@ -154,9 +155,19 @@
   const alights = () => beats[step] === journey && now() === STOPS.tag && !riding() && done < STOPS.tag.over;
   const crosses = () => flown < 1 && beats[step] === journey && now() === STOPS.tag && !riding() && !alights();
   const visit = () => (calm.matches || stopped ? 1 : riding() ? 0 : Math.max(0, (done - STOPS.tag.finds) / (1 - STOPS.tag.finds)));
+  /* How far the walk to Woodford's landmarks has come: at the first of them at 1 and at the second at 2. It is all there with no movement wanted, and for a reader who has stopped that before
+     it set out. A row that is pressed (`part`) has it as far as its own landmark at once, where the card has its rows to be seen */
+  let part = null;
+  function walked() {
+    if (part !== null) return part + 1;
+    const { walks: legs } = STOPS.woodford;
+    const far = calm.matches ? 0 : legs.reduce((sum, [from, to]) => sum + ease(Math.min(1, Math.max(0, (done - from) / (to - from)))), 0);
+    return (calm.matches || stopped) && !far ? legs.length : far;
+  }
+  const strides = () => beats[step] === journey && !journey.on && !riding() && done > 0;
   /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
      under the forest there is no room over it for a caption */
-  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && !(kept && stacked) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
+  const sight = () => (live && beats[step] === journey && !journey.on && !riding() && !calm.matches && part === null && !(kept && stacked) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
   /* its name and what there is to say of it stand under it on the map, as they are in the card's list */
   const exhibits = document.createElement("div");
   exhibits.className = "exhibits";
@@ -222,8 +233,9 @@
   }
   function caption() {
     const id = sight();
-    story.classList.toggle("is-showing", !!id);
-    for (const [name, el] of captions) el.classList.toggle("here", name === id && flown === 1);
+    /* nor does the card's own church stand in its corner while the walk to the other one is on the map */
+    story.classList.toggle("is-showing", !!id || (live && !calm.matches && !stopped && strides()));
+    for (const [name, el] of captions) el.classList.toggle("here", name === id && flown >= NEARLY);
     const up = plated();
     if (up && !plate.matches(".here")) signpost();
     plate.classList.toggle("here", up);
@@ -238,6 +250,9 @@
     }
     /* Loughton's card is as high then, and with the movement stopped it has the town and its walk at once too */
     town.classList.toggle("is-both", stopped && story.matches(".is-told"));
+    /* a row can be pressed only where it is to be seen */
+    const seen = calm.matches || story.matches(".is-told") ? 0 : -1;
+    for (const row of rows) if (row.tabIndex !== seen) row.tabIndex = seen;
   }
 
   /* what one lit thing is called, one and several */
@@ -250,11 +265,13 @@
     stories: ["story", "stories"],
   };
   const ICON_OF = {
-    trees: "tree", oak: "oak", ponds_streams: "ponds", pubs: "beer", restaurants: "restaurant", cafes: "cafe", shops: "shop",
+    trees: "tree", ponds_streams: "ponds", pubs: "beer", restaurants: "restaurant", cafes: "cafe", shops: "shop",
     national_rail: "national-rail", plaques: "blue-plaques", monuments: "monument", ww2: "wwII", churches: "church",
     campsites: "campsite", courts: "court", gyms: "gym", legends: "ghost", film_tv: "film",
-    beech: "tree", hornbeam: "tree", other: "tree", under100: "tree", from100: "tree", from150: "tree", over200: "tree",
+    under100: "tree", from100: "tree", from150: "tree", over200: "tree",
   };
+  /* on the map each kind of the trees has its own leaf. Of the others more are hollies than anything else, as on nature's card */
+  const LEAF_OF = { beech: "beech", oak: "oak", hornbeam: "hornbeam", other: "holly" };
   const GROUPED = { wild: ["trees", "ponds_streams"] };
 
   /* the stage that the page is on its way to, with the place that it has there */
@@ -603,10 +620,11 @@
   function seen(i) {
     const s = now(beats[i]);
     if (beats[i] === journey && riding()) return onRails();
-    if (i === step && sight()) return { mark: sight(), ...SIGHT };
+    if (i === step && sight()) return { mark: sight(), ...SIGHT, trace: walked() };
     if (i === step && strolling()) return FROM_HERE;
     if (i === step && alights()) return s.halt;
     if (!s.look && !stacked && !i && calm.matches) return { share: WIDE.share };
+    if (s === STOPS.woodford) return { ...s.look, trace: i === step || calm.matches ? walked() : 0 };
     if (s === STOPS.trees) return { ...s.look, on: i === step ? telling() : 0 };
     if (s === STOPS.cows) return { ...s.look, hunt: { ...s.look.hunt, out: stacked ? {} : WIDE, ...(i === step ? { known: done >= HUNT.known, picked: done >= HUNT.picked, all: !toured } : {}) } };
     return s.look || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
@@ -695,7 +713,7 @@
       for (let i = 0, at = 0; i < list.length; i += 2) {
         at += list[i];
         cells[at] = (cells[at] || 0) + list[i + 1];
-        if (!icons[at] || list[i + 1] > icons[at][1]) icons[at] = [`${ICONS}${ICON_OF[name] || name}.png`, list[i + 1]];
+        if (!icons[at] || list[i + 1] > icons[at][1]) icons[at] = [LEAF_OF[name] ? `${BASE}leaf-${LEAF_OF[name]}.webp` : `${ICONS}${ICON_OF[name] || name}.png`, list[i + 1]];
       }
     }
     const found = Object.entries(cells).map(([at, n]) => {
@@ -1034,6 +1052,25 @@
     cowCard.classList.add("is-driven");
     for (const [name, on] of [["asked", !!word], ["known", known], ["picked", picked && nearest.far], ["found", there]]) cowCard.classList.toggle(name, on);
   }
+  /* the walk to Woodford's landmarks, for the forest, and its rows, each of which can be pressed for its own part of that */
+  const wantSights = () => want("sights.json", (walk) => {
+    api?.sights?.(walk);
+    looked = "";
+    wake();
+  });
+  const rows = $$("[data-sight]").map((item) => Object.assign(document.createElement("button"), { type: "button", className: "walk-to", textContent: $(".walk-to", item).textContent }));
+  function pressRow(n) {
+    part = n;
+    rows.forEach((row, i) => row.setAttribute("aria-pressed", String(i === n)));
+  }
+  rows.forEach((row, n) => row.addEventListener("click", () => {
+    if (beats[step] !== journey) return goFirst(journey, () => row.click());
+    if (journey.on) turnTo(journey, 0);
+    const [from, shown] = [view(step, done), sight()];
+    pressRow(part === n ? null : n);
+    if (sight() !== shown) [left, flown, leant] = [from, calm.matches ? 1 : 0, 0];
+    wake();
+  }));
   const wantWays = () => want("cow-routes.json", (list) => {
     api?.ways?.(list);
     looked = "";
@@ -1424,6 +1461,7 @@
     const s = now();
     if (calm.matches || stopped) rode = HALTS[journey.on];
     if (!riding()) leg = null;
+    if (part !== null) pressRow(null);
     lit = s.light || null;
     [left, leant] = [from, lean];
     spent = late = 0;
@@ -1447,7 +1485,10 @@
     signs();
     ahead();
     if (live && grown && step) headStart();
-    if (idled) wantWays();
+    if (idled) {
+      wantWays();
+      wantSights();
+    }
     wake();
   }
   /* the beat that the page has been scrolled to is the last whose top has come above this line */
@@ -1599,7 +1640,7 @@
     if (riding()) ride(ms / 1000);
     /* a stop starts once the camera is nearly there, and those that share a card wait for a reader who is on it */
     const [shown, there] = [sight(), alights()];
-    const comes = (flown < NEARLY && !shown && !strolling()) || (beat === journey && riding());
+    const comes = (flown < NEARLY && !shown && !strolling() && !strides()) || (beat === journey && riding());
     const waits = comes || rests(beat) || (beat.tabs.length > 0 && s !== STOPS.tag && attends(beat));
     if (done < 1 && !waits) {
       const from = beat === journey && view(step, done);
@@ -1633,6 +1674,8 @@
     back.append(exhibits, boards);
     const list = $(".veterans", treeCard);
     $(".tree-figures", natureCard).before(leaves);
+    pressRow(null);
+    $$(".sights .walk-to").forEach((words, i) => words.replaceWith(rows[i]));
     const panel = piece("div", "veterans-on");
     list.replaceWith(panel);
     panel.append(list, nextTree);
@@ -2305,6 +2348,7 @@
     const piloting = pilot.contains(at);
     pilot.remove();
     leaves.remove();
+    rows.forEach((row) => row.isConnected && row.replaceWith(Object.assign(document.createElement("span"), { className: "walk-to", textContent: row.textContent })));
     $(".play")?.remove();
     try { api?.destroy(); } catch (e) { console.error(e); }
     api = null;
