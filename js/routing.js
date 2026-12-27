@@ -720,3 +720,170 @@ function connectorBlockedByRings(rings, a, b, metresToWorld, fromWalker = false)
   }
   return false;
 }
+
+
+// --- Water: a walk goes round a pond, never through it ---
+//
+// Shared, like the building guard above, by the live app (js/renderer.js), the walk-route script (scripts/compute-walk-routes.js)
+// and the homepage's generator (scripts/build-home-story.js). Two things put a line in the water. A connector is straight, and is
+// refused where it crosses any water (routeConnectorBlocked). And a mapped path beside a pond can be drawn a few metres into it,
+// because path and shore were surveyed apart: that stretch is moved along the shore. One that goes further in, or whose way round
+// is much longer, is a causeway or a bridge, and stays.
+const ROUTE_SHORE_CLEAR_METRES = 3;
+const ROUTE_SHORE_DEEPEST_METRES = 8;
+const ROUTE_SHORE_LONGEST = 2;
+const ROUTE_RUNNING_WATER = /^(river|canal|lock|stream|ditch|drain|moat)$/;
+
+// Is this environment feature an area of water, and (with `standing`) one that no bridge is expected over? A marsh is neither.
+function isRouteWater(properties, standing = false) {
+  return Boolean(properties) && properties.natural === "water" && !(standing && ROUTE_RUNNING_WATER.test(properties.water || ""));
+}
+
+// How far `p` is from the shore of a pond (`rings`: its outline and then its islands, flat), below 0 in the water.
+function routeShoreDistance(rings, p) {
+  let least = Infinity;
+  let wet = false;
+  for (const ring of rings) {
+    if (routePointInRing(ring, p)) wet = !wet;
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      least = Math.min(least, routePointSegmentDistance(p, ring[j], ring[j + 1], ring[i], ring[i + 1]));
+    }
+  }
+  return wet ? -least : least;
+}
+
+function routePointSegmentDistance(p, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq)) : 0;
+  return Math.hypot(p.x - ax - dx * t, p.y - ay - dy * t);
+}
+
+// True when the segment a-b keeps `clear` from every shore of `ponds`. Its ends are known to be on land.
+function routeSegmentDry(ponds, a, b, clear) {
+  for (const { rings, box } of ponds) {
+    if (Math.max(a.x, b.x) < box[0] - clear || Math.min(a.x, b.x) > box[2] + clear
+      || Math.max(a.y, b.y) < box[1] - clear || Math.min(a.y, b.y) > box[3] + clear) continue;
+    for (const ring of rings) {
+      if (routeSegmentCrossesRing(ring, a, b)) return false;
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        if (routePointSegmentDistance({ x: ring[i], y: ring[i + 1] }, a.x, a.y, b.x, b.y) < clear
+          || routePointSegmentDistance(a, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear
+          || routePointSegmentDistance(b, ring[j], ring[j + 1], ring[i], ring[i + 1]) < clear) return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The shortest way over land from `from` to `to`, `clear` of the shores: from corner to corner of the ponds, each with eight places
+// round it. Both ends may be nearer the shore than that. Null when there is none of at most `most` long.
+function routeAlongShore(ponds, from, to, clear, most) {
+  const ends = [from, to].map((p) => Math.min(clear, ...ponds.map(({ rings }) => routeShoreDistance(rings, p))));
+  if (ends[0] < 0 || ends[1] < 0) return null;
+  const places = [from, to];
+  for (const { rings } of ponds) {
+    for (let i = 0; i < rings[0].length; i += 2) {
+      for (let k = 0; k < 8; k += 1) {
+        const p = { x: rings[0][i] + Math.cos((k * Math.PI) / 4) * clear * 1.09, y: rings[0][i + 1] + Math.sin((k * Math.PI) / 4) * clear * 1.09 };
+        if (Math.hypot(p.x - from.x, p.y - from.y) + Math.hypot(p.x - to.x, p.y - to.y) > most) continue;
+        if (ponds.every((pond) => routeShoreDistance(pond.rings, p) >= clear * 0.99)) places.push(p);
+      }
+    }
+  }
+  const far = places.map((_, i) => (i ? Infinity : 0));
+  const back = places.map(() => -1);
+  const done = new Set();
+  for (;;) {
+    let at = -1;
+    for (let i = 0; i < places.length; i += 1) if (!done.has(i) && far[i] <= most && (at < 0 || far[i] < far[at])) at = i;
+    if (at < 0) return null;
+    if (at === 1) break;
+    done.add(at);
+    for (let i = 1; i < places.length; i += 1) {
+      const d = far[at] + Math.hypot(places[i].x - places[at].x, places[i].y - places[at].y);
+      if (done.has(i) || d >= far[i]) continue;
+      const need = Math.min(clear, at ? clear : ends[0], i === 1 ? ends[1] : clear) * 0.98;
+      if (!routeSegmentDry(ponds, places[at], places[i], need)) continue;
+      far[i] = d;
+      back[i] = at;
+    }
+  }
+  const way = [];
+  for (let i = 1; i >= 0; i = back[i]) way.unshift(places[i]);
+  return way;
+}
+
+// `points` (a route, {x, y}) with every stretch that is in one of `ponds` (each its rings, flat: the outline, then its islands) taken
+// round it, `clear` of the shore. All lengths are in the units of the points. `touch`: a stretch this near the shore counts as in it.
+// `ease`: how much earlier the way round leaves the line and how much later it comes back to it, so that it bends gently.
+// A stretch deeper in than `deepest`, or whose way round is more than `longest` times its length, is left as it is, and so is one that
+// begins or ends in the water: that is where the walk goes to.
+function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = Infinity, longest = 3 }) {
+  if (!points || points.length < 2) return points;
+  const boxed = ponds.map((rings) => {
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < rings[0].length; i += 2) {
+      box[0] = Math.min(box[0], rings[0][i]); box[2] = Math.max(box[2], rings[0][i]);
+      box[1] = Math.min(box[1], rings[0][i + 1]); box[3] = Math.max(box[3], rings[0][i + 1]);
+    }
+    return { rings, box };
+  });
+  const touches = (box, a, b, by) => Math.max(a.x, b.x) >= box[0] - by && Math.min(a.x, b.x) <= box[2] + by
+    && Math.max(a.y, b.y) >= box[1] - by && Math.min(a.y, b.y) <= box[3] + by;
+  const long = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const step = clear / 4;
+  let line = points;
+  for (const pond of boxed) {
+    // A line that crosses no shore is nowhere in the water, or all of it is: nearly every pond is done with here.
+    if (!line.some((p, i) => i && touches(pond.box, line[i - 1], p, touch)
+      && (touch > 0 || pond.rings.some((ring) => routeSegmentCrossesRing(ring, line[i - 1], p))))) continue;
+    // The line in small steps where it is near the pond: how far along it, how far from the shore, and the point of the line before it.
+    const steps = [];
+    let along = 0;
+    line.forEach((p, i) => {
+      const a = line[i - 1];
+      const d = i ? long(a, p) : 0;
+      const near = i && touches(pond.box, a, p, clear + ease);
+      const parts = near ? Math.max(1, Math.ceil(d / step)) : 1;
+      for (let k = i ? 1 : 0; k <= (i ? parts : 0); k += 1) {
+        const q = k === parts || !i ? p : { x: a.x + ((p.x - a.x) * k) / parts, y: a.y + ((p.y - a.y) * k) / parts };
+        steps.push({ p: q, at: along + (i ? (d * k) / parts : 0), shore: touches(pond.box, q, q, clear) ? routeShoreDistance(pond.rings, q) : Infinity, corner: k === parts || !i });
+      }
+      along += d;
+    });
+    const out = [];
+    let kept = 0; // the steps up to here are in `out`
+    for (let i = 0; i < steps.length; i += 1) {
+      if (steps[i].shore >= touch) continue;
+      let first = i;
+      let last = i;
+      while (first > kept && steps[first].shore < clear && steps[i].at - steps[first].at < clear * 4) first -= 1;
+      let wet = i;
+      let deep = 0;
+      while (last < steps.length - 1 && steps[last].shore < clear && steps[last].at - steps[wet].at < clear * 4) {
+        last += 1;
+        if (steps[last].shore < touch) wet = last;
+      }
+      const [leaves, comes] = [steps[first].at - ease, steps[last].at + ease];
+      while (first > kept && steps[first - 1].at >= leaves && steps[first - 1].shore >= clear) first -= 1;
+      while (last < steps.length - 1 && steps[last + 1].at <= comes && steps[last + 1].shore >= clear) last += 1;
+      for (let k = first; k <= last; k += 1) deep = Math.max(deep, -steps[k].shore);
+      const [from, to] = [steps[first], steps[last]];
+      const most = Math.max(to.at - from.at, clear) * longest;
+      const others = boxed.filter(({ box }) => touches(box, { x: Math.min(from.p.x, to.p.x) - most, y: Math.min(from.p.y, to.p.y) - most },
+        { x: Math.max(from.p.x, to.p.x) + most, y: Math.max(from.p.y, to.p.y) + most }, 0));
+      const way = deep <= deepest ? routeAlongShore(others, from.p, to.p, clear, most) : null;
+      if (way) {
+        for (; kept < first; kept += 1) if (steps[kept].corner) out.push(steps[kept].p);
+        out.push(...way);
+        kept = last + 1;
+      }
+      i = last;
+    }
+    for (; kept < steps.length; kept += 1) if (steps[kept].corner) out.push(steps[kept].p);
+    if (out.length === line.length && out.every((p, i) => p === line[i])) continue; // nothing was moved
+    line = out.filter((p, i) => !i || p.x !== out[i - 1].x || p.y !== out[i - 1].y);
+  }
+  return line;
+}

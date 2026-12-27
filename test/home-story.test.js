@@ -295,7 +295,8 @@ test("a featured walk that leaves the data stops the build, by name", (t) => {
   assert.throws(() => story.buildWalks(root), /tells of the walk "loughton-pub-trail"/);
 });
 
-test("each walk's line stays within 3 m of its real route", () => {
+test("each walk's line stays within 3 m of its real route, but beside a pond, which is drawn larger than it is", () => {
+  const ponds = json("places-map/data/water.json").map(({ o }) => o.map(([x, y]) => [x / 1000 / Math.cos((51.65 * Math.PI) / 180) + 0.035, 51.64 - y / 1000]));
   const { walkRoutePieces } = require("../js/walks.js");
   const metres = 111195;
   const k = Math.cos((51.65 * Math.PI) / 180);
@@ -305,6 +306,8 @@ test("each walk's line stays within 3 m of its real route", () => {
     const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
   };
+  const shores = ponds.map((o) => o.map(xy));
+  const crossings = (o, [x, y]) => o.filter(([a, b], i) => i && (b > y) !== (o[i - 1][1] > y) && x < ((o[i - 1][0] - a) * (y - b)) / (o[i - 1][1] - b) + a).length;
   const source = new Map(sourceWalks().map((w) => [w.id, w]));
   for (const walk of onlyWalks()) {
     const real = walkRoutePieces(source.get(walk.id)).sort((a, b) => b.length - a.length)[0] || [];
@@ -312,6 +315,7 @@ test("each walk's line stays within 3 m of its real route", () => {
     let worst = 0;
     for (const point of real) {
       const p = xy(point);
+      if (shores.some((o) => o.some((a, i) => i && away(p, o[i - 1], a) < 80) || crossings(o, p) % 2)) continue;
       worst = Math.max(worst, Math.min(...line.map((a, i) => away(p, a, line[i + 1] || a))));
     }
     assert.ok(worst <= 3, `${walk.id}: ${worst.toFixed(1)} m`);

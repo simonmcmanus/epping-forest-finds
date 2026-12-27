@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m) and stops, in the order of STORY_WALKS. A stop is
+ *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m, and round the ponds as they are drawn) and stops, in the order of STORY_WALKS. A stop is
  *               [lon, lat, name] and, where there is more to it, { pub: true } or { tells: "one line about it" }, and `trees` are
  *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them. How the reader comes to its start is one
  *               of two: `way` on foot, { from: the station, metres, line: [[lon, lat], ...] }, or `train` where it sets out from a station itself, { line: the
@@ -34,7 +34,7 @@ const { formatCount } = require("./count-datasets.js");
 const { notableTrees, townForPoint } = require("../js/towns.js");
 /* the app's own rule for what pays a coin on a walk */
 const { checkpointEarnsCoin } = require("../js/walks.js");
-const { loadNetwork, routeWalk } = require("./compute-walk-routes.js");
+const { loadNetwork, routeWalk, areaRings, roundPonds } = require("./compute-walk-routes.js");
 /* The one line that a walk's panel has for a stop, beside the fact in the walks' data that it was written from. A short fact without one is its own line.
    One that has changed since has none until its line is written anew (test/home-story.test.js names it) */
 const LINES = new Map(require("./home-walk-lines.json").map(({ fact, line }) => [fact, line]));
@@ -253,6 +253,27 @@ function simplify(points, tolerance = ROUTE_TOLERANCE) {
   return [...simplify(points.slice(0, split + 1), tolerance).slice(0, -1), ...simplify(points.slice(split), tolerance)];
 }
 
+/*
+ * The forest draws its ponds as they are in places-map/data/water.json, small ones a good deal larger than they are so that they can be seen
+ * (scripts/build-places-land.js), and a walk that passes such a pond would lie across it. So each line that it draws goes round those: `CLEAR` metres
+ * off the drawn shore, about as much as half of the line's own width there, wherever it is nearer than `TOUCH`, and it leaves its path `EASE` metres before that and after, to bend gently. The way round one may be `LONGEST` times as long.
+ */
+const CLEAR = 22;
+const TOUCH = 12;
+const EASE = 40;
+const LONGEST = 4;
+function drawnPonds(root) {
+  const k = Math.cos((51.65 * Math.PI) / 180);
+  const lonLat = ([x, y]) => [x / 1000 / k + 0.035, 51.64 - y / 1000]; // the forest's own units: places-map/src/util.js
+  const water = read(root, "places-map/data/water.json");
+  return areaRings(water.map(({ o, h }) => ({ geometry: { type: "Polygon", coordinates: [o, ...h].map((ring) => ring.map(lonLat)) } })));
+}
+/** A route as the forest draws it: with fewer points, and off the water, both as it is and as it is drawn. */
+const lineMaker = (root, { ponds }) => {
+  const drawn = drawnPonds(root);
+  return (route) => roundPonds(roundPonds(simplify(route), ponds), drawn, { clear: CLEAR, touch: TOUCH, ease: EASE, deepest: Infinity, longest: LONGEST });
+};
+
 const lineOf = (fact) => LINES.get(fact) ?? (fact?.length <= LINE_LENGTH ? fact : undefined);
 
 /** Which stops are pubs: those that the map has as one, and on a pub walk any other place to eat and drink that it calls at. */
@@ -274,12 +295,12 @@ function coinTrees(root) {
 const allWalks = (root) => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
 
 /** The app's own walking route from the station to where a walk sets out, and how many metres that is. */
-function wayToWalk(id, { lon, lat }, network) {
+function wayToWalk(id, { lon, lat }, network, drawnLine) {
   const { name: from, at } = WALK_WAYS[id];
   const { route, routeGaps } = routeWalk({ stops: [{ lon: at[0], lat: at[1] }, { lon, lat }] }, network);
   if (!route || routeGaps) throw new Error(`There is no walking route from ${from} to the walk "${id}"`);
   const metres = route.slice(1).reduce((sum, [x, y], i) => sum + network.distanceMetresFn(route[i][1], route[i][0], y, x), 0);
-  return { from, metres: Math.round(metres), line: simplify(route) };
+  return { from, metres: Math.round(metres), line: drawnLine(route) };
 }
 
 /** The way to the wood, up to where it comes into that, and how many metres it is. */
@@ -314,6 +335,7 @@ function buildWalks(root) {
     return walk;
   });
   const network = loadNetwork(root);
+  const drawnLine = lineMaker(root, network);
   const five = (n) => Number(n.toFixed(5));
   const isPub = pubFinder(root);
   const treesOf = coinTrees(root);
@@ -332,11 +354,11 @@ function buildWalks(root) {
       km: walk.km ?? null,
       from: walk.start.name,
       at: [walk.start.lon, walk.start.lat],
-      line: simplify(line).map(([lon, lat]) => [five(lon), five(lat)]),
+      line: drawnLine(line).map(([lon, lat]) => [five(lon), five(lat)]),
       // One stop is only the start, which `at` has already.
       ...(walk.stops?.length > 1 ? { stops: walk.stops.map((s) => [five(s.lon), five(s.lat), s.name, ...more(walk, s)]) } : {}),
       ...(trees.length ? { trees } : {}),
-      ...(WALK_WAYS[walk.id] ? { way: wayToWalk(walk.id, walk.start, network) } : {}),
+      ...(WALK_WAYS[walk.id] ? { way: wayToWalk(walk.id, walk.start, network, drawnLine) } : {}),
       ...(WALK_TRAINS[walk.id] ? { train: WALK_TRAINS[walk.id] } : {}),
     };
   });
@@ -346,11 +368,12 @@ function buildWalks(root) {
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
   const network = loadNetwork(root);
+  const drawnLine = lineMaker(root, network);
   const { name: from, at } = COWS_FROM;
   const way = (to) => {
     const { route, routeGaps, km } = routeWalk({ stops: [at, to].map(([lon, lat]) => ({ lon, lat })) }, network);
     if (!route || routeGaps) throw new Error(`There is no walking route from ${from} to the cows at ${to}`);
-    return { line: simplify(route), metres: Math.round(km * 1000) };
+    return { line: drawnLine(route), metres: Math.round(km * 1000) };
   };
   return COW_ROUTES.map(({ to, own }) => ({ from, line: way(to).line, ...(own ? { metres: way(own).metres } : {}) }));
 }
