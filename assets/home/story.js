@@ -532,8 +532,8 @@
       const high = card.offsetHeight;
       el.style.setProperty("--card-high", `${high}px`);
       /* With no movement wanted the journey's card has the most on it. Where the cookie banner leaves too little for that under the buttons in the corner it is not held in view either,
-         or some of its tabs and buttons would always be behind one of those */
-      const taken = beat === journey && calm.matches && stacked && asked ? asked + 52 : 0;
+         or some of its tabs and buttons would always be behind one of those. With this much over it the middle of each tab is clear of them */
+      const taken = beat === journey && calm.matches && stacked && asked ? asked + 28 : 0;
       el.classList.toggle("is-tall", high + 16 > h - taken);
     }
     trim();
