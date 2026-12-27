@@ -938,10 +938,10 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
-  for (const id of ["church-loughton-baptist", "church-st-mary-loughton"]) {
-    test(`${id} stands as a shape of its pictures on raised Loughton, and opens its page`, async ({ page }) => {
+  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"]]) {
+    test(`${id} stands as a shape of its pictures on raised ${named}, and opens its page`, async ({ page }) => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
-      await openReal(page, "/places/loughton/");
+      await openReal(page, `/places/${town}/`);
       await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
       const { at, top, link } = await church();
       await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
