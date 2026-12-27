@@ -73,9 +73,10 @@ const FIRST_SCREEN_FILES = [
 
 test("datasets that land in the same frame cause one overview rebuild and one bounds pass", async ({ page }) => {
   await setup(page);
-  // Paths, roads and the land layers arrive late and each asks for a pass of its own: let them land before counting, so no
-  // late arrival can add a pass inside the window.
-  await page.waitForFunction(() => ["paths", "roads", "environment", "forest"].every((key) => document.querySelector(`[data-load-step="${key}"]`)?.classList.contains("done")), null, { timeout: 60_000 });
+  // Paths, roads and the land layers arrive late and each asks for a pass of its own: let them land, and the refresh the
+  // last one queued run (it is debounced, so it outlives the load step), before counting. Otherwise that refresh can fall
+  // due inside the window, ahead of the burst's pass, and be counted as a second rebuild.
+  await page.waitForFunction(() => ["paths", "roads", "environment", "forest"].every((key) => document.querySelector(`[data-load-step="${key}"]`)?.classList.contains("done")) && dataChangePass === null && !overviewRefreshPending(), null, { timeout: 60_000 });
   const counts = await page.evaluate(async () => {
     let overview = 0;
     let bounds = 0;

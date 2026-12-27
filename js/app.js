@@ -205,6 +205,10 @@ const SENSOR_WATCHDOG_INTERVAL_MS = 10000;
 // phone has been asleep. Re-registering listeners cannot fix that; physically moving the
 // phone can, so past this long we surface the existing "move your phone" prompt instead.
 const COMPASS_HEADINGLESS_PROMPT_MS = 2500;
+// When the native source's current run of unreliable (negative accuracy) readings began.
+let nativeHeadingUnreliableSince = null;
+// Set while the figure-8 prompt on screen is one an unreliable run raised, so it can be taken down again.
+let nativeHeadingRaisedPrompt = false;
 // Heading sources, worst to best. Chrome on Android fires BOTH `deviceorientationabsolute`
 // (alpha referenced to magnetic north) and `deviceorientation` (alpha referenced to an
 // arbitrary zero picked when the sensor started, and free to drift), and both land in
@@ -6963,6 +6967,8 @@ function setupCompassListeners() {
 // resume can call it again after the plugin was stopped for the background.
 function startNativeHeading() {
   if (!Native.heading) return;
+  nativeHeadingUnreliableSince = null; // time spent stopped is not time spent unreliable
+  if (nativeHeadingRaisedPrompt) hideCompassCalibrationPrompt();
   Native.heading.start(onNativeHeading);
 }
 
@@ -6971,11 +6977,23 @@ function onNativeHeading(reading) {
   // Negative accuracy means invalid, not merely imprecise. Agreement between invalid
   // samples cannot calibrate them, and they must not refresh the last valid heading.
   const accuracy = reading.accuracy;
-  if (!Number.isFinite(accuracy) || accuracy < 0) return;
+  if (!Number.isFinite(accuracy)) return;
+  if (accuracy < 0) {
+    nativeHeadingUnreliableSince ??= performance.now();
+    if (performance.now() - nativeHeadingUnreliableSince > COMPASS_HEADINGLESS_PROMPT_MS
+      && !state.compassCalibrationPromptVisible) {
+      showCompassCalibrationPrompt();
+      nativeHeadingRaisedPrompt = state.compassCalibrationPromptVisible;
+    }
+    return;
+  }
   const heading = Number.isFinite(reading.trueHeading) && reading.trueHeading >= 0
     ? reading.trueHeading
     : reading.magneticHeading;
   if (!Number.isFinite(heading) || heading < 0) return;
+  // Only a prompt an unreliable run raised is taken down here; the calibration gate looks after its own.
+  if (nativeHeadingRaisedPrompt) hideCompassCalibrationPrompt();
+  nativeHeadingUnreliableSince = null;
   if (state.compassHeadingSource < HEADING_SOURCE_NATIVE) {
     state.compassHeadingSource = HEADING_SOURCE_NATIVE;
     discardCompassHeadingFromWorseSource();
@@ -7607,6 +7625,7 @@ function showCompassCalibrationPrompt() {
 
 function hideCompassCalibrationPrompt() {
   state.compassCalibrationPromptVisible = false;
+  nativeHeadingRaisedPrompt = false;
   if (!els.compassCalibrationBanner) return;
   hideWithFade(els.compassCalibrationBanner);
 }

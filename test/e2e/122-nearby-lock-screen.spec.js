@@ -3,7 +3,7 @@
 // sheet that asks, the switch in Settings and the list of trees, places and walks handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
 // iOS shell and its ForestWalkActivity plugin; the card itself is the Swift half, on the spec's manual device checklist.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, mockEventsApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, mockEventsApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, holdBootReadsOpen } = require("./helpers");
 
 const HERE = { latitude: 51.665, longitude: 0.045 };
 const STORE_KEY = "ff-nearby-lockscreen-v1";
@@ -289,6 +289,8 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route("**/data/walks*.json*", async (route) => { await held; await route.fallback(); });
+    // The loader gives up on walks after 4s; a slow boot must not spend that while they are held here.
+    await holdBootReadsOpen(page);
     await openNearby(page, { path: "/walks/save-the-forest" });
     // Everything else the question waits for is in place; only the walk itself is still on its way.
     await page.waitForFunction(() => nearbyLockAvailable());

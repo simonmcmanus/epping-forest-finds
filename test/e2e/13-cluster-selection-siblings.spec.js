@@ -66,6 +66,9 @@ const FIND_SMALL_GROUP = `(() => {
 
 async function expandSmallGroup(page, { largest = false } = {}) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  // A new fix is glided to, not jumped to, and the Nearby set (so the groups) follows the position on the
+  // way. Settling does not cover that glide: a group counted during it can lose a member before the tap.
+  await page.waitForFunction(() => state.locationGlide == null);
   await waitForUiToSettle(page);
   let find = FIND_SMALL_GROUP;
   if (largest) find = find.replace("a.items.length - b.items.length", "b.items.length - a.items.length");

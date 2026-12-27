@@ -52,7 +52,8 @@ test.describe("Nearby: something missing from here", () => {
     await expect.poll(() => ledger.length).toBe(1);
     expect(ledger[0]).toMatchObject({ kind: "place", status: "NEW_PLACE", id: sent[0].requestId });
 
-    await page.getByRole("button", { name: "Close" }).click();
+    // The list behind the report can carry the "You're really close" cue on its row, so name the report's own button.
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await page.click("#reportToggle");
     await expect(page.locator(".community-log-item").filter({ hasText: "Test Cafe" })).toContainText("Reported a missing place");
   });
@@ -574,7 +575,7 @@ test.describe("Nearby: something missing from here", () => {
     await waitForFrames(page, 20);
     await expect.poll(() => sent.length).toBe(1);
     await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true })).toBeVisible();
   });
 
   test("Tab and Shift+Tab stay inside the report after a send", async ({ page }) => {
@@ -601,7 +602,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
     await expect.poll(() => sent.length).toBe(1);
 
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await toggle(page).click();
     await page.getByRole("radio", { name: "Something else" }).check();
     await page.locator(".nearby-missing .report-textarea").fill("A second thing, an old gate post");
@@ -820,7 +821,7 @@ test.describe("Nearby missing snapshots", () => {
     await page.locator(".nearby-missing .report-textarea").fill("A gate post");
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true })).toBeVisible();
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-missing-form-sent.png", { fullPage: false });
   });
@@ -835,7 +836,7 @@ test.describe("Nearby missing snapshots", () => {
     await pickPlace(page);
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/saved|queued|back online/i);
-    await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true })).toBeVisible();
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-missing-form-offline-queued.png", { fullPage: false });
   });
