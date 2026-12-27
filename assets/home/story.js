@@ -204,7 +204,7 @@
   function signpost() {
     const h = back.clientHeight;
     const { left, right, top, bottom } = clear(step);
-    exhibits.classList.remove("is-brief");
+    exhibits.classList.remove("is-short", "is-brief");
     laid = "";
     Object.assign(exhibits.style, { left: `${left}px`, right: `${right}px`, bottom: `${Math.max(bottom, h - top - (h - top - bottom) * FOOT - plate.offsetHeight)}px` });
   }
@@ -238,9 +238,9 @@
       laid = key;
       Object.assign(exhibits.style, { left: `${c.left}px`, right: `${c.right}px`, bottom: `${bottom}px` });
       const words = captions.get(id);
-      /* with next to no room it has the name only */
-      exhibits.classList.remove("is-brief");
-      exhibits.classList.toggle("is-brief", h - top - bottom - words.offsetHeight < 84);
+      /* with little room it goes without how far the walk there is, and with next to none it has the name only */
+      exhibits.classList.remove("is-short", "is-brief");
+      for (const less of ["is-short", "is-brief"]) if (h - top - bottom - words.offsetHeight < 84) exhibits.classList.add(less);
       under = words.offsetHeight + 4;
     }
     return { ...c, top, bottom: bottom + under };
@@ -2225,8 +2225,9 @@
     /* the last card on a wide screen never gets to the top of it */
     const foot = scrollY + innerHeight > html.scrollHeight - 2;
     const under = below.findLast((el) => foot || el.getBoundingClientRect().top < innerHeight / 4);
-    /* a question that was linked to stays so while the reader is at the questions */
-    const id = under ? (under.contains(meant()) ? meant() : under).id : [...places].find(([, el]) => el === stages[stageOn()].el)?.[0];
+    /* a question that was linked to stays so while it is to be seen, or the reader is at the questions: on a wide screen another card is beside them */
+    const asked = meant()?.matches(".question") && (under?.contains(meant()) || onScreen(meant())) ? meant() : null;
+    const id = under ? (asked || under).id : [...places].find(([, el]) => el === stages[stageOn()].el)?.[0];
     const name = id ? `#${id}` : "";
     if (name !== location.hash) history.replaceState(history.state, "", name || location.pathname + location.search);
   }

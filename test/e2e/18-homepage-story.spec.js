@@ -2169,7 +2169,8 @@ test.describe("the homepage story", () => {
     const seen = () => facts(page).evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().height >= 50 && row.parentElement.getBoundingClientRect().height > 100).length);
     await expect.poll(seen).toBe(2);
     await expect(facts(page).first()).toBeInViewport({ ratio: 1 });
-    /* a tab goes there at once, with no ride */
+    /* a station goes there at once, with no ride, once the line has brought it onto the card */
+    await expect(tab(page, "loughton")).toBeInViewport({ ratio: 0.99 });
     await tab(page, "loughton").click();
     await page.clock.runFor(2000);
     expect(await trainAt(page)).toBe("Loughton");
@@ -3890,10 +3891,12 @@ test.describe("the homepage story", () => {
   });
 
   /* opened at a stop, with movement, before the forest has come. `come` lets it */
-  async function openedEarly(page, name, reducedMotion = "no-preference", script = STAND_IN) {
+  async function openedEarly(page, name, reducedMotion = "no-preference", script = STAND_IN, stands = false) {
     await page.emulateMedia({ reducedMotion });
     await page.addInitScript(() => { window.__homeForest3dForce = true; });
     if (reducedMotion !== "reduce") await page.clock.install();
+    /* the page's time stands from its very beginning, however long this machine takes to open it */
+    if (stands) await page.clock.pauseAt(Date.now() + 1000);
     const come = await holdBack(page, "**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: script }));
     await page.route("**/api/cows**", (route) => route.abort());
     await page.goto(`/#${name}`, { waitUntil: "domcontentloaded" });
@@ -3918,13 +3921,14 @@ test.describe("the homepage story", () => {
 
   test("a page that is opened at the tagged tree has the whole record where the forest is more than six seconds late or does not come, with its check still to be made and nothing paid", async ({ page }) => {
     const whole = { typed: "1056", whole: true, says: "Check it’s there, win a coin" };
-    await openedEarly(page, "tag");
+    await openedEarly(page, "tag", "no-preference", STAND_IN, true);
     await page.clock.runFor(5000);
     expect((await recordAt(page)).whole).toBe(false);
     await page.clock.runFor(1500);
     await expect.poll(() => recordAt(page), "late").toEqual(whole);
     expect((await drawnCheck(stop(page, "tag").locator(".check"))).tick, "nothing has been checked").toBe(false);
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
+    await page.clock.resume();
     await page.route("**/assets/home/forest-3d.js", (route) => route.abort());
     await page.goto("/?anew#tag");
     await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
@@ -4084,6 +4088,20 @@ test.describe("the homepage story", () => {
     await covered(page);
     await expect(page.locator("#faq-tags")).toHaveAttribute("open", "");
     await expect(page.locator("#faq-tags summary")).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a question that was linked to stays in the address, and open after a refresh, as the page moves a little under it on a wide screen", async ({ page }) => {
+    await page.setViewportSize({ width: 1404, height: 749 });
+    await withForest(page);
+    await openedAt(page, "#faq-tags");
+    const question = page.locator("#faq-tags");
+    await scrollPage(page, await page.evaluate(() => scrollY + 40));
+    await page.waitForTimeout(1200);
+    await expect(question.locator("summary")).toBeInViewport({ ratio: 1 });
+    expect(await hashOf(page)).toBe("#faq-tags");
+    await page.reload();
+    await covered(page);
+    await expect(question).toHaveAttribute("open", "");
   });
 
   test("on a page that is opened at a stop the first Tab goes to what can be pressed on its card", async ({ page }) => {

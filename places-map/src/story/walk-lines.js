@@ -3,10 +3,10 @@
 import { YAW } from '../constants.js';
 import { box, clamp, distLine, smooth, xy } from '../util.js';
 
-/* A walk's colour goes by its place in the list. None is one of the greens of the land or the red of its roofs, each is dark
-   enough for a number to be read in it on a white pin, and the first three, which the page turns through by itself, are the
-   furthest apart */
-export const COLOURS = ['#c4133f', '#7a1fa8', '#1a4fd0', '#a8470a', '#0b6a8f', '#a3127a', '#4a3fc4', '#7d3c1f', '#b3261a'];
+/* A walk's colour goes by its place in the list: Save the forest, Turpin's trail and the pub trail, which the page turns through by itself and
+   which are far apart, and then the royal walk in its purple. None is one of the greens of the land or the red of its roofs, and each is dark
+   enough for a number to be read in it on a white pin */
+export const COLOURS = ['#a8470a', '#c4133f', '#1a4fd0', '#7a1fa8', '#0b6a8f', '#a3127a', '#4a3fc4', '#7d3c1f', '#b3261a'];
 
 const gone = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 

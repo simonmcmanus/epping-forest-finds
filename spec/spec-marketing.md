@@ -395,7 +395,7 @@ no storage has it. At a stop it ends in the stop's name: `#nature`, `#food`,
 `#history`, `#train`, `#woodford`, `#buckhurst`, `#tag`, `#trees`, `#loughton`, `#walks`, `#cows`, `#chingford`,
 `#filters` and, for the waiting list, `#signup`. In the opening it has no name. Below the
 story it has that of the card there (`#ledger`, `#offline`, `#faq`, `#index`), and a
-question that was linked to keeps its own. It is written in place
+question that was linked to keeps its own for as long as it is to be seen. It is written in place
 (`history.replaceState`, with the search and the history's state as they are) 0.4
 seconds after the page has come to rest, so Back leaves the page as it always did.
 A load, a refresh, Back from another page, a link and an address that is typed all
@@ -553,7 +553,7 @@ the card, and so has one who comes to it before the forest is there, on a screen
 at least 600px high; the caption on the map is `aria-hidden`. On a lower screen
 the card with both is taller than the screen. It then grows downwards, and its
 head stays where it is. On a phone the painting on
-the card's edge makes way for the caption, and with next to no room the caption
+the card's edge makes way for the caption. With little room that goes without how far the walk there is, and with next to none it
 has the name only. The facts:
 
 - **Sir Winston Churchill**, unveiled in 1959 with him there: Historic England, list
