@@ -541,6 +541,8 @@ const clickShown = async (page, id) => {
   for (const up of [0.5, 0.75, 0.25, 0.9, 0.1, 1.1]) {
     for (const side of [0, -0.3, 0.3, -0.6, 0.6, -0.9, 0.9, -1.2, 1.2]) {
       const [x, y] = [at[0] + side * tall, at[1] - up * tall];
+      // From off the land each time: the building under the pointer is held through a shift of a few pixels.
+      await page.mouse.move(2, 2);
       await page.mouse.move(x, y);
       await waitForFrames(page, 3);
       if (await page.evaluate(() => placesMap3d.map.state.over.mark) === id) return page.mouse.click(x, y);
@@ -10380,5 +10382,26 @@ test.describe("The 3D Places map's place open apart from its painted building", 
     send();
     await expect.poll(async () => eye(await look(page))).toEqual(inTime);
     await expect.poll(() => pinned(page, NEAR_PUB)).toBe(false);
+  });
+});
+
+test.describe("Buildings that overlap on a raised town", () => {
+  test("a mouse moved from Waltham Abbey's church onto the chapel drawn before it takes the chapel, and a click opens it", async ({ page }) => {
+    await openReal(page, "/places/waltham-abbey/");
+    const spot = (id) => page.evaluate((wanted) => placesMap3d.map.spots().find((s) => s.id === wanted), id);
+    await expect.poll(async () => Boolean((await spot("church-midnight-chapel"))?.shape)).toBe(true);
+    const [abbey, chapel] = [await spot("church-waltham-abbey"), await spot("church-midnight-chapel")];
+    const over = () => page.evaluate(() => placesMap3d.map.state.over.mark);
+    // High on the Abbey church's tower, over the chapel's roof.
+    await page.mouse.move(abbey.at[0], abbey.at[1] - 0.8 * (abbey.at[1] - abbey.top[1]));
+    await expect.poll(over).toBe("church-waltham-abbey");
+    const tall = chapel.at[1] - chapel.top[1];
+    await page.mouse.move(chapel.at[0] - 0.6 * tall, chapel.at[1] - 0.25 * tall);
+    await expect.poll(over).toBe("church-midnight-chapel");
+    // It has grown under the pointer before the button goes down.
+    await expect.poll(async () => (await spot("church-midnight-chapel")).pop).toBeGreaterThan(1.3);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(new RegExp(chapel.link));
   });
 });

@@ -29,6 +29,8 @@
     { "id": "hunting-lodge", "name": "Queen Elizabeth’s Hunting Lodge", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "lopping-hall", "name": "Lopping Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-kings-oak", "name": "The King’s Oak", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -120 },
+    { "id": "arabin-house", "name": "Arabin House", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "copped-hall", "name": "Copped Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "obelisk", "name": "Boudicca’s Obelisk", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "temple", "name": "The Temple", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "ancient-house", "name": "The Ancient House", "scale": 1, "eastMetres": 0, "northMetres": 0 },

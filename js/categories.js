@@ -209,6 +209,8 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/lopping-hall": ["lopping-hall"],
   "/find/kings-oak-hotel-2009/": ["pub-kings-oak", 8, 0, 90, 100],
   "/nearby#place=id:node/3235187235": ["obelisk"],
+  "/nearby#place=id:way/448319488": ["arabin-house"],
+  "/nearby#place=id:way/122135243": ["copped-hall"],
   "/nearby#place=id:way/109883852": ["temple"],
   "/nearby#place=id:manual/the-ancient-house": ["ancient-house"],
   "/nearby#place=id:manual/waltham-forest-town-hall": ["walthamstow-town-hall", 24, 0, 76, 100],
