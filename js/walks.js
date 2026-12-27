@@ -493,7 +493,10 @@ function walkMapPreviewSvg(walk, backdrop, project) {
   // elements in the page, which is what made opening it slow. Same fills and strokes, so the card looks the same.
   const merged = (cls, list, close, attrs = "") => (list.length ? `<path class="${cls}"${attrs} d="${list.map((line) => pathOf(line, close)).join("")}"${close ? "" : ' fill="none"'}/>` : "");
   back += merged("walk-map-forest", limit((b.forest || []).filter(overlaps), 40), true);
-  back += merged("walk-map-water", limit((b.water || []).filter(overlaps), 40), true);
+  // A lake with islands is a drawing of its own, so that they are cut out of it and of no other water.
+  const water = limit((b.water || []).filter(overlaps), 40);
+  back += merged("walk-map-water", water.filter((ring) => !ring.holes), true);
+  for (const ring of water.filter((r) => r.holes)) back += merged("walk-map-water", [ring, ...ring.holes], true, ' fill-rule="evenodd"');
   back += merged("walk-map-stream", limit((b.waterLines || []).filter(overlaps), 40), false);
   back += merged("walk-map-path", limit((b.paths || []).filter(overlaps), 120), false);
   const roadsByWidth = new Map();

@@ -5344,7 +5344,13 @@ function walkBackdropWorld(forestLayer) {
   }
   for (const feature of state.environmentFeatures || []) {
     const type = feature.properties.featureType;
-    if (type === "hydrology_area") for (const ring of ringsOf(feature.geometry)) world.water.push(measured(ring));
+    if (type === "hydrology_area") {
+      for (const [outline, ...islands] of feature.geometry.type === "MultiPolygon" ? feature.geometry.coordinates : [feature.geometry.coordinates]) {
+        const water = measured(outline);
+        if (islands.length) water.points.holes = islands.map((ring) => measured(ring).points);
+        world.water.push(water);
+      }
+    }
     else if (type === "hydrology_line" && feature.geometry.type === "LineString") world.waterLines.push(measured(feature.geometry.coordinates));
   }
   _walkBackdropWorld = world;
