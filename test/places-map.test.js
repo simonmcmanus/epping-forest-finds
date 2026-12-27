@@ -2222,3 +2222,19 @@ test("a 3D map that cannot be had is told by the alert alone, with no \"Flat map
   assert.equal(app.context.said.length, 1);
   assert.deepEqual(told.filter((words) => words === "Flat map"), []);
 });
+
+test("\"Stop 3D\" shows too when the destination is off every town's land, so navigation can be turned off on the map", async () => {
+  const app = await navigating();
+  await app.land();
+  // The walker is on a town's land, the place is not.
+  app.context.townForPoint = (list, lon) => (lon === 1 ? null : TOWNS[0]);
+  app.context.state.userLocation = { longitude: 8, latitude: 2, point: { x: 8, y: 2 } };
+  const towns = [...TOWNS];
+  app.context.loadedTowns = () => towns;
+  await app.settle();
+  await app.land();
+  assert.equal(app.stage.dataset.mode, "hidden");
+  assert.equal(app.run("nav3dButtonState()"), "nav-stop");
+  app.context.canGuideToPlaces = () => false;
+  assert.equal(app.run("nav3dButtonState()"), null, "without a real fix on the map");
+});

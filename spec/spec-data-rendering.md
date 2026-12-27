@@ -2396,7 +2396,7 @@ does, with no `aria-pressed`:
 | 3D being made ready | "3D" with a spinner, `aria-busy` ("Loading 3D, tap to cancel") | Cancels: the map stays flat |
 | Navigating in 3D, following | "Flat" ("Back to the flat map") | Turns navigation off; the flat map is following |
 | Navigating in 3D, 3D map moved by hand | "Back to route" | Follows again, in 3D |
-| Navigating, the walker out of range | "Stop 3D" ("Stop 3D navigation") | Turns navigation off |
+| Navigating, 3D cannot be shown here | "Stop 3D" ("Stop 3D navigation") | Turns navigation off |
 
 A moved flat map has the button as without navigation: one tap follows again. While navigating, the way-back pill does not
 also show.
@@ -2421,8 +2421,8 @@ by default. It is offered to beta members (`communityEnabled()`) and on deploy p
   said on return to the way. The notice goes with the page it was about. On a phone it sits under the pointer and north
   buttons. Navigation turned on before the towns are in waits for them.
 - **Out of range.** A walker more than 700 m from every town's land, or a destination off a town's land, is shown flat. The
-  flag stays on, and 3D comes back within 550 m. For a walker out of range, with a real fix on the map and the towns in, the
-  button turns it off meanwhile; otherwise (no fix, at home, towns still loading) the button is as without navigation.
+  flag stays on, and 3D comes back within 550 m. Whichever end is off the land, with a real fix on the map and the
+  towns in, the button turns it off meanwhile ("Stop 3D"); otherwise (no fix, at home, towns still loading) the button is as without navigation.
 - **Leaving 3D.** The flat camera is framed and following, turned to the compass where there is one, and framed for the panel as it is (open or minimised), before it is
   seen.
   With reduced motion every change is a cut.

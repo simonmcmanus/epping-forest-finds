@@ -237,12 +237,12 @@ function nav3dSettleFlat() {
 function nav3dButtonState() {
   if (!nav3dOn() || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing) return null;
   const screen = placesMapPlace();
-  // A walker out of range can still turn navigation off. Without a real fix on the map, or before the towns are in, the
-  // button is the usual one.
+  // Where 3D cannot be shown, with the walker out of range or the destination off the towns' land, navigation can still be
+  // turned off. Without a real fix on the map, or before the towns are in, the button is the usual one.
   if (!screen) {
     const { selected } = state;
     const heading = selected.type !== "walk" || (Number.isInteger(selected.stopIndex) && !selected.complete);
-    return heading && !state.freePan && loadedTowns() && canGuideToPlaces() && !nav3dWalkerIn() ? "nav-stop" : null;
+    return heading && !state.freePan && loadedTowns() && canGuideToPlaces() && !(nav3dDestination() && nav3dWalkerIn()) ? "nav-stop" : null;
   }
   const s = placesMap3d;
   if (s.map && s.mode.startsWith("place:")) return s.mode === screen && s.away ? "nav-back" : "nav-flat";
