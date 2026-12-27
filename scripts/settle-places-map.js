@@ -18,8 +18,8 @@ const OUT = "places-map/data/spots.json";
 const METRE = 1 / 111.2;
 /* pixels of the screen to a map unit on a phone with a town in view, or a little more than the widest paint of its roads needs */
 const TOWN_PPU = 8.5;
-/* how much clear of the paint its middle is, and the furthest it may step off its place, in map units */
-const [CLEAR, MOST] = [3 * METRE, 60 * METRE];
+/* how much clear of the paint its middle is, in map units */
+const CLEAR = 3 * METRE;
 /* the roads with a carriageway: motorway to residential (scripts/build-places-towns.js) */
 const ROAD = 4;
 /* how much of one may be hidden behind a nearer one before that nearer one is drawn smaller, and the sizes then tried */
@@ -46,21 +46,21 @@ const crosses = (a, b, road) => {
 
 /* `at`, or the nearest place beside the roads that it stands on, without going over one; where every such place is on a road too,
    as between the arms of a fork, the nearest one that is off them all */
-function beside(at, roads, half) {
+function beside(at, roads, half, furthest) {
   const inRoad = (p) => roads.some((road) => off(p, road) < half(road[0]));
   if (!inRoad(at)) return at;
   for (const sameSide of [true, false])
-    for (let r = METRE; r <= MOST; r += METRE)
+    for (let r = METRE; r <= furthest; r += METRE)
       for (let i = 0; i < 180; i++) {
         const turn = (i / 180) * 2 * Math.PI;
         const q = [at[0] + Math.cos(turn) * r, at[1] + Math.sin(turn) * r];
         if (!inRoad(q) && !(sameSide && roads.some((road) => off(at, road) > METRE && crosses(at, q, road)))) return q;
       }
-  throw new Error(`nowhere off the road within 60 m of ${at}`);
+  throw new Error(`nowhere off the road within ${Math.round(furthest / METRE)} m of ${at}`);
 }
 
 async function main() {
-  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy }, { adjust, parse }, { townSize, screens }] = await Promise.all(
+  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy }, { adjust, parse, STEP }, { townSize, screens }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "buildings.js", "frontage.js"].map(engine));
   const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
@@ -80,7 +80,7 @@ async function main() {
     const [x, y] = xy(m.x, m.y);
     const move = [east * METRE, -north * METRE];
     const real = [x + move[0], y + move[1]];
-    const at = beside(real, ways[m.id].filter(([kind]) => kind <= ROAD), half);
+    const at = beside(real, ways[m.id].filter(([kind]) => kind <= ROAD), half, STEP * METRE);
     const shape = !flat && shapes[m.id];
     const n = shape ? (((shape.heading ?? facing[m.id]) - turn) * Math.PI) / 180 : null;
     return { m, scale, move, real, at, shape, n: shape ? [Math.sin(n), Math.cos(n)] : null, k: 1 };
@@ -105,7 +105,11 @@ async function main() {
   const hides = (one) => others(one).some((back) => hidden(box(back, back.k), box(one, one.k)) > OVER);
   for (const k of SMALLER) for (const one of placed) if (hides(one) || others(one).some((other) => covers(one, other))) one.k = k;
   const buries = (one) => one.shape && one.m.k === "church" && others(one).some((other) => covers(one, other) || (other.m.local && hidden(box(other, other.k), box(one, one.k)) > BURIED));
-  for (const k of CHURCH) for (const one of placed) if (buries(one) && (!one.m.local || k >= CHURCH[0])) one.k = k;
+  /* but a main one never smaller than most pubs */
+  const tall = ({ m, scale }, k) => townSize({ ...m, raise: k }, scale);
+  const pubs = placed.filter(({ m }) => m.local && m.k === "pub").map((one) => tall(one, one.k)).sort((a, b) => a - b);
+  const most = pubs[pubs.length >> 1];
+  for (const k of CHURCH) for (const one of placed) if (buries(one) && (one.m.local ? k >= CHURCH[0] : tall(one, k) >= most)) one.k = k;
 
   const spots = {};
   for (const one of placed) {

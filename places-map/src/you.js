@@ -1,5 +1,6 @@
 /* You: a solid marker standing on the land, so it tilts and rises with the map. Trees and buildings can pass in front of it. When something
-   does, it comes up on its stem by as much as shows it above them, and back down once the view is clear. Its foot is the 2D map's blue dot,
+   does, its bubble comes up on its stem by as much as shows it above them, and back down once the view is clear. The stem and the dot are
+   never hidden: a building is far larger than it stands in life, and would take where the reader is with it. Its foot is the 2D map's blue dot,
    lying on the land, and from there a soft cone on the ground shows which way the phone faces while the app knows. */
 import * as T from 'three';
 import { METRE } from './plan.js';
@@ -149,12 +150,12 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
   flat1.translate(0, 0, -0.5);
   const cone = add(new T.Mesh(flat1, new T.MeshBasicMaterial(o(fan))), 19),
     wave = add(new T.Mesh(flat, new T.MeshBasicMaterial(o(ring))), 20),
-    dot = add(new T.Mesh(flat, new T.MeshBasicMaterial(o(disc))), 21);
+    dot = add(new T.Mesh(flat, new T.MeshBasicMaterial({ ...o(disc), depthTest: false })), 21);
   const rod = new T.CylinderGeometry(1, 1, 1, 10);
   rod.translate(0, 0.5, 0);
   const stems = ['#ffffff', `rgb(${tone.replace(/ /g, '')})`].map((c, i) =>
     add(
-      new T.Mesh(rod, new T.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, fog: false, toneMapped: false })),
+      new T.Mesh(rod, new T.MeshBasicMaterial({ color: c, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })),
       22 + i,
     ),
   );

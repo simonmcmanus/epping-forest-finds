@@ -96,7 +96,7 @@ const placesMap3d = {
   // its page. `spot`: where that pin is, which stays there when the others drop in round it again. `place`: what is open there, and
   // `behind`: Settings or the like was over it when the pin was last drawn.
   // `fresh`: they have just come (js/renderer.js, crowdMarkers).
-  pinned: false, fresh: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, behind: false,
+  pinned: false, fresh: false, dropAt: 0, choice: "", old: null, held: false, spot: null, place: null, stays: null, behind: false,
   // The 2D map has been on the screen.
   seen: false,
   // On the way down into the 2D map: { markers }, its own pins. They are not in the picture of it that the land turns into, but
@@ -730,7 +730,10 @@ function placesMapPinTown(standing) {
     s.held = Boolean(item) && (Boolean(placesMapCow()) || !s.map.monuments(placesMapSlug(s.mode)).some((mark) => !mark.off && placesMapLinks(item).includes(mark.link)));
     s.spot = s.held ? item.point : null;
     s.place = state.selected;
+    s.stays = null;
   } else if (s.mode !== "falling") {
+    // On the way back, the pin that was open stays among the town's until the camera is there (placesMapMove).
+    if (s.held) s.stays = s.spot;
     if (!s.held && !placesMapPinsMoving()) s.spot = null;
     s.held = false;
   }
@@ -776,7 +779,7 @@ function placesMapPinsBehind() {
 }
 // The 3D map has gone: the overlay is the 2D map's again.
 function placesMapPinsGone() {
-  Object.assign(placesMap3d, { pinned: false, held: false, old: null, spot: null, dropAt: placesMap3d.landing ? placesMap3d.dropAt : 0, choice: "" });
+  Object.assign(placesMap3d, { pinned: false, held: false, stays: null, old: null, spot: null, dropAt: placesMap3d.landing ? placesMap3d.dropAt : 0, choice: "" });
   placesMapLanded();
   placesMapStage().toggleAttribute("data-pins", false);
 }
@@ -1180,6 +1183,7 @@ function placesMapMove(promise) {
   const done = (landed) => {
     if (move !== s.move) return;
     s.opening = false;
+    placesMapStayed();
     placesMapCards();
     const couldNotLeave = s.leaving && landed === false;
     s.leaving = false;
@@ -1190,6 +1194,14 @@ function placesMapMove(promise) {
   Promise.resolve(promise).then(done, done);
 }
 
+// The camera is back: a pin that only stayed for the way, over its own building, fades out as other pins do.
+function placesMapStayed() {
+  const s = placesMap3d;
+  const { stays, marks, painted } = s;
+  s.stays = null;
+  const going = painted.filter((marker) => marker.items.length === 1 && stays && marker.items[0].point === stays && placesMapLinks(marker.items[0]).some((link) => marks?.has(link)));
+  if (going.length && !prefersReducedMotion()) s.old = { markers: cloneMarkersForReuse(going), at: performance.now() };
+}
 // From a town, or any view of the 2D map, back to the whole forest. Called by openTownPicker before the 2D camera or canvas
 // change, and the 2D canvas is not repainted until the move lands, so the engine has that picture and camera to move from.
 function placesMapLeave() {
@@ -1848,10 +1860,10 @@ function placesMapPinBoxes() {
 
 // The pins without those of places whose monument stands on the raised town.
 function placesMapPins(markers) {
-  const { marks, pinned } = placesMap3d;
+  const { marks, pinned, stays } = placesMap3d;
   if (!pinned) placesMap3d.flat = placesMapChoice();
   if (!marks || !marks.size) return (placesMap3d.painted = markers);
-  return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
+  return (placesMap3d.painted = markers.filter((marker) => marker.items.length !== 1 || (stays && marker.items[0].point === stays) || !placesMapLinks(marker.items[0]).some((link) => marks.has(link))));
 }
 // The addresses that a place can have on a monument. A tree has none.
 function placesMapLinks(item) {

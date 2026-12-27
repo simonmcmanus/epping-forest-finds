@@ -120,7 +120,7 @@ export function shapeBox(m) {
   const [wide, high] = [mesh.scale.x, mesh.scale.y];
   return [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((k) => {
     const [x, z] = turned(heading, i * shape.wide * wide, k * shape.deep * wide);
-    return [[m.q[0] + x, 0, m.q[1] + z], [m.q[0] + x, shape.high * high * (k ? 0.85 : 1), m.q[1] + z]];
+    return [[m.q[0] + x, 0, m.q[1] + z], [m.q[0] + x, shape.high * high * 0.85, m.q[1] + z]];
   }));
 }
 

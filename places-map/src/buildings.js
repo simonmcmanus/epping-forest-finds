@@ -71,8 +71,10 @@ export function seat(W, m) {
   m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
 }
 
-/* metres from its place within which a painted building stands for it */
-const AT_PLACE = 40;
+/* the furthest, in metres, that the settle script (scripts/settle-places-map.js) may step a building off its place, to the roadside */
+export const STEP = 60;
+/* metres from its place within which a painted building stands for it: that step, and a little for the rounding of spots.json */
+const AT_PLACE = STEP + 2;
 
 /* Moves and sizes the buildings of a map (world.js) that have not been yet: their real places and where they stand with all of
    the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
@@ -87,6 +89,8 @@ export function adjust(W, by) {
     m.sizes = sizes;
     m.scale = scale;
     m.spin = turn;
+    /* the owner's move, in map units */
+    m.nudge = [east * METRE, -north * METRE];
     m.bounce = bounce;
     m.flat = flat;
     /* a pub with a 3D shape faces its road, which is worked out once it is wanted (`seat`) */

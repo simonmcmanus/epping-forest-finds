@@ -473,8 +473,9 @@ test.describe("3D navigation on the real 3D map", () => {
     });
   }
 
-  // The painted pub is stood more than 200 m from the real one here, off the roads: it cannot be what the way goes to.
+  // The owner's file stands the painted pub far from the real one here: it cannot be what the way goes to.
   test("a pub whose painted building stands far off keeps its pin where the way ends @desktop", async ({ page }) => {
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-plume-of-feathers", eastMetres: 200 }] } }));
     await openPub(page, { engine: "real" });
     await offer(page).click();
     await rested(page);
