@@ -2,6 +2,7 @@
  {"id":"church-all-saints-epping-upland","t":null,"n":"Church of All Saints","x":0.08897,"y":51.72074,"k":"church","link":"/find/church-of-all-saints-111168/"},
  {"id":"church-all-saints-theydon-garnon","t":null,"n":"Church of All Saints","x":0.12719,"y":51.67391,"k":"church","link":"/find/church-of-all-saints-169440/"},
  {"id":"church-ilford-hospital-chapel","t":null,"n":"Chapel, Ilford Hospital of St Mary and St Thomas of Canterbury","x":0.06929,"y":51.55794,"k":"church","link":"/find/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury/"},
+ {"id":"church-loughton-baptist","t":"loughton","n":"Loughton Baptist Church","x":0.05053,"y":51.64425,"k":"church","link":"/find/loughton-baptist-church/","a":1.302},
  {"id":"church-midnight-chapel","t":"waltham-abbey","n":"Midnight Chapel","x":-0.00244,"y":51.6881,"k":"church","link":"/find/midnight-chapel/","a":0.768},
  {"id":"church-st-barnabas-st-james","t":"walthamstow","n":"Church of St Barnabas and St James the Greater","x":-0.02108,"y":51.57685,"k":"church","link":"/find/church-of-st-barnabas-and-st-james-the-greater/","a":0.773},
  {"id":"church-st-mary-of-eton","t":null,"n":"Church of St Mary of Eton with St Augustine","x":-0.03063,"y":51.5454,"k":"church","link":"/find/church-of-st-mary-of-eton-with-st-augustine/"},

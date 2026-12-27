@@ -74,7 +74,7 @@
     "root": "data/places-map/close/local",
     "maxHeight": 384,
     "maxFileBytes": 28672,
-    "maxTotalBytes": 1572864,
+    "maxTotalBytes": 1582080,
     "why": "the same pubs and churches seen from near, smaller than the buildings of the whole forest: only those in view are downloaded"
   },
   "places3dShaped": {

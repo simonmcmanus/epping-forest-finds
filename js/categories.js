@@ -224,6 +224,7 @@ const PLACE_PAINTINGS = {
   "/find/church-of-all-saints-111168/": ["church-all-saints-epping-upland"],
   "/find/church-of-all-saints-169440/": ["church-all-saints-theydon-garnon"],
   "/find/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury/": ["church-ilford-hospital-chapel"],
+  "/find/loughton-baptist-church/": ["church-loughton-baptist"],
   "/find/midnight-chapel/": ["church-midnight-chapel"],
   "/find/church-of-st-barnabas-and-st-james-the-greater/": ["church-st-barnabas-st-james"],
   "/find/church-of-st-mary-of-eton-with-st-augustine/": ["church-st-mary-of-eton"],
