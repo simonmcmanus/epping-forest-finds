@@ -361,7 +361,7 @@ for (const [who, calm] of [["wants no movement", true], ["has stopped it", false
 
 test("only the stop that is being told has its name on the map, clear of every pin, coin, beer, landmark and You, and neither the walk's own name nor its badge is there", async (t) => {
   const { xy } = await engine("util.js");
-  const homes = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8"));
+  const homes = JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/walks.json"), "utf8")).filter(({ dashes }) => !dashes);
   const over = (a, b, by = 0) => a[0] < b[2] - by && a[2] > b[0] + by && a[1] < b[3] - by && a[3] > b[1] + by;
   const on = ([l, top, r, foot], x, y) => Math.hypot(x - Math.max(l, Math.min(r, x)), y - Math.max(top, Math.min(foot, y)));
   for (const screen of SCREENS) {
@@ -1277,7 +1277,7 @@ test("the camera goes by the size that the veteran trees' own town has its trees
     const far = places.map(([a, b]) => Math.hypot(a - x, b - z));
     return far.indexOf(Math.min(...far));
   };
-  assert.deepEqual([0, 0.2, 0.28, 0.5, 0.61, 0.9, 1].map(next), [0, 0, 1, 1, 2, 2, 2]);
+  assert.deepEqual([0, 0.2, 0.3, 0.5, 0.69, 0.9, 1].map(next), [0, 0, 1, 1, 2, 2, 2]);
 });
 
 test("a reader who wants no movement has the first veteran tree with its tag there at once, and nothing about it moves", async (t) => {
@@ -1524,8 +1524,8 @@ test("the ride goes from station to station, and from the tagged tree the reader
 test("while the veteran trees are met the train goes from Buckhurst Hill to Loughton, and stands there when the camera comes back to it", async () => {
   const [W, { xy }] = await Promise.all([forest(), engine("util.js")]);
   const { view } = await viewOf(LOOKS.trees, 0, FRONTS[0]);
-  const train = (far) => view.aim({}, [[{ ...LOOKS.trees, train: ["main", "Buckhurst Hill", "Loughton", far] }, far, FRONTS[0][2]], null, 0]).riding;
-  const waits = (look) => view.aim({}, [[look, 0, FRONTS[0][2]], null, 0]).riding;
+  const train = (far) => view.aim({}, Array(2).fill([{ ...LOOKS.trees, train: ["main", "Buckhurst Hill", "Loughton", far] }, far, FRONTS[0][2]]).concat(0)).riding;
+  const waits = (look) => view.aim({}, [[look, 0, FRONTS[0][2]], [look, 0, FRONTS[0][2]], 0]).riding;
   assert.equal(train(0).d, waits(LOOKS.halt).d);
   assert.equal(train(1).d, waits(LOOKS.town).d);
   const way = Math.sign(train(1).d - train(0).d);
@@ -1553,8 +1553,8 @@ test("no walk of the page takes longer to tell than it is given, each of its sto
   for (const walk of PAGE_WALKS.filter(({ dashes }) => !dashes)) {
     const route = laid(W, walk);
     const slow = paced(route, true, 0);
-    const { ends, calls } = paced(route, true, 0, { quick: 0.8, within: 12 });
-    assert.ok(ends <= 12.01 && ends < slow.ends, `${walk.id}: ${ends} seconds, and ${slow.ends} before`);
+    const { ends, calls } = paced(route, true, 0, { quick: 0.8, within: 18 });
+    assert.ok(ends <= 18.01 && ends < slow.ends, `${walk.id}: ${ends} seconds, and ${slow.ends} before`);
     calls.slice(1).forEach((at, i) => assert.ok(at - calls[i] > 1.6, `${walk.id}: stop ${i + 1} is there for ${at - calls[i]} seconds`));
     assert.deepEqual(paced(route, true, 0, { within: 1000 }).calls, slow.calls, "with time enough it is as it was");
   }

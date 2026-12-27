@@ -124,7 +124,7 @@ test("the way from Buckhurst Hill's station to the wood is a real one to its edg
   const long = line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot((x - line[i][0]) * 69000, (y - line[i][1]) * 111195), 0);
   assert.ok(Math.abs(long - metres) < metres * 0.03, `${metres} m, and its line is ${long}`);
   assert.ok(Math.hypot((line[0][0] - 0.0468) * 69000, (line[0][1] - 51.6259) * 111195) < 40, "from the station");
-  assert.match(text(stop("buckhurst")), new RegExp(`Lord’s Bushes and Knighton Wood , a piece of Epping Forest, is a ${Math.round(metres / (5000 / 60))} -minute walk from the station`));
+  assert.match(text(stop("buckhurst")), new RegExp(`Knighton Wood and Lord’s Bushes , a piece of Epping Forest, is a ${Math.round(metres / (5000 / 60))} -minute walk from the station`));
 });
 
 test("a page that is built in a later year agrees with itself about how old the trees are", () => {

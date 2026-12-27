@@ -233,27 +233,31 @@ the story, and the map does the rest by itself.
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from, Tube, rail and bus counts | `/nearby/transport/` |
-| Woodford, Loughton | Each town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees). Woodford also has two landmarks, each with its painting and a fact (below), and Loughton the walk that sets out there (Beta), on a panel like those of the walks card: “How about a walk? Let's explore the history of the forest.” | `/places/` and `/places/<town>/` |
-| Buckhurst Hill, tag 1056 | Between the two towns, on the same card: “Find a tree by its tag”, where the tree is (“In Knighton Wood, Buckhurst Hill.”), and a look-up of it: species, girth, estimated age, who reigned when by its girth it took root, that a pollard can be far older, and a coin for checking it (Beta). The same facts are in a visually hidden sentence. | `/nearby/search`, the app's search, which finds a tree by its tag number |
+| Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its painting and a fact (below) | `/places/` and `/places/woodford/` |
+| Buckhurst Hill | The wood near the station by its whole name, Knighton Wood and Lord's Bushes as the City of London has it, that it is a piece of Epping Forest and how long the walk there takes. The minutes are the app's own routing from the station to the edge of the wood (`WOOD` in `scripts/build-home-story.js`) | `/places/buckhurst-hill/` |
+| Tag 1056 | “15,000 trees have a tag”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`), then “They stand all over the forest. Look one up, check it's still there and earn a coin.” and one line that this one is in Knighton Wood. A look-up of it: species, girth, estimated age, and a coin for checking it (Beta). The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
 | Veteran trees | One panel with a real tree: its species, its tag, what is said of its girth, how far round it is and about how old. Then the register by type (beech, oak, hornbeam, others) and by estimated age, with how many trunks that rests on, and that pollards are often older (on a phone lower than 700px, or held sideways, only for a screen reader where the forest is up: the tagged tree's card says it too). Without the forest there are three such panels, one under another. Under it the check of a tree with a coin for it (Beta), as the app pays one for any tree that is checked on the spot | `/nearby/trees/` |
+| Loughton | The town's six figures, as Woodford's | `/places/` and `/places/loughton/` |
+| Walks from Loughton (Beta) | Save the forest, Turpin's trail and the Loughton pub trail, one walk at a time on its panel (below): its question, its badge, name, length, number of stops and what it earns, its way as a line, and the stop that the map has come to. Without the forest: “Go for a walk”, how many walks there are, and the three with their stops by name | `#signup` (join the beta) |
 | Longhorns | “Want to find the cows?”, the collared-longhorn photograph (§7), with the 3D a search for them (below), and the §3.4 wording. A visually hidden sentence says what the search does | `/nearby/cows/` |
-| Walks (Beta) | One walk at a time on its panel (below): its question, its badge, name, length, number of stops and what it earns, its way as a line, and the stop or the tree that the map has come to. Without the forest: “Go for a walk”, how many walks there are, and the three with their stops by name | `#signup` (join the beta) |
+| Chingford (Beta) | “A walk from Chingford”: A royal hunting forest, on the same panel as the walks from Loughton | `#signup` (join the beta) |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
-**Nine beats.** With the 3D forest the thirteen stops are nine beats, and each beat
+**Ten beats.** With the 3D forest the fifteen stops are ten beats, and each beat
 between the hero and the waiting list is one screen of scrolling, but for the one
-of Woodford, Buckhurst Hill and Loughton, which has a screen for each of the three (`data-each`). So
-the whole story is about eleven screens long. Nature, food and history share one
-card, and so do Woodford, Buckhurst Hill and Loughton: a row of tabs across the top of the card
-names them (`data-tab` where that is not the stop's own name), and one of them is on at a time. The tabs of nature, food and history have
+from Woodford to Loughton, which has a screen for each of its five stops (`data-each`). So
+the whole story is about fourteen screens long. Nature, food and history share one
+card, and so do Woodford, Buckhurst Hill, the tagged tree, the veteran trees and Loughton. A row of tabs across the top of the
+first of these cards, and the train's line across the top of the other (below),
+names what is on it, and one of them is on at a time. The tabs of nature, food and history have
 the picture that their kind has on the filters card, and so have the headings of the
 three where every stop has a card of its own. A card taller than the screen scrolls past
 whole. Without the 3D every stop keeps a card of its own, one under another. On a phone with reduced motion the towns' card scrolls past whole too where the cookie
 banner, while it is asked, leaves too little room for it under the journey's buttons (360 and 320px wide), so that each of its
 tabs and buttons can be scrolled to where it can be pressed.
 
-**The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
+**The pictures on the cards.** Nature, food, history, Woodford, Buckhurst Hill and Loughton have a
 small painted piece of the forest standing on the top edge of their card. The train,
 the veteran trees, the tagged tree, the longhorns and the walks have none, as their
 stop shows the thing itself on the map, and neither has the filters stop.
@@ -265,8 +269,8 @@ an engine that fails to load or stops working) the same cards sit over a still
 picture of the forest, `/data/places-map/still/forest-{phone,tall,wide}-{light,dark}.webp`,
 chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
 (nature, food, history, filter groups) or plain figures (towns, tree types and
-ages), the tag look-up is shown already filled in, and the walks card is a short list
-of its three walks. A failure after the 3D has started removes it and
+ages), the tag look-up is shown already filled in, and the cards of the walks are short lists
+of the three from Loughton and the one from Chingford. A failure after the 3D has started removes it and
 returns the page to this state, on the cards as they are laid out by then.
 Nothing on them is held back or faded any more, and nothing marks where the map
 was: the next station, the line and the stop of a walk, the line under a tab. The keyboard's focus goes to the
@@ -343,11 +347,13 @@ not by scrolling, and it plays again when the reader comes back:
 | Food, history | 6 seconds each, and each lights its kind on the map |
 | Train | The train comes out from behind London. As the camera flies to the south end of the land, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) come up from their foot in 0.7 s in front of where the line comes onto the land, so they stand there before the camera rests, clear of the card and the buttons. Nothing of the train is to be seen at first. It then comes out over St Paul's, carriage after carriage and up the line, for about 3 seconds. Once the last carriage is clear they go down into their foot in half a second, the front ones first, and only then the camera rides with the train to Woodford in one move, naming the next stop, and stands there. All of it takes 13 seconds. It is so by the clock and from either side, and a reader who comes back to the stop sees it again from its beginning. London is nowhere else on the homepage: a reader who goes on or back while it stands there sees it go down at once, and nothing brings it up at another stop, in the opening or for a tap. It hides a train there, so it does not burst when it is touched. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train half out from behind London (`london` in the stop's look says how far through that is), and from there Play goes on |
 | Woodford | The train waits at the station for 14.5 seconds: 2.5 of the station, 6 of Churchill's statue and 6 of All Saints' Church |
-| Buckhurst Hill, tag 1056 | The train takes the reader there from Woodford in about 3 seconds and stops. It waits while the camera goes straight over to the tagged oak in Knighton Wood beside it, in one move of 2 seconds that ends with the roofs of Buckhurst Hill behind the wood where the screen has room for them. On the way a plate comes up on the map, “Knighton Wood” with “Buckhurst Hill” under it. The search field waits, empty, until the camera has stood at the tree for half a second (owner, 26 Dec 2026). Then the field is pressed and the number typed in, the plate goes, the tree's tag comes up and beats, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid and flies into the score, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is empty again as they come the next time |
-| Loughton | The camera goes back to right behind the train, which draws away as it is nearly there and is at Loughton 2.5 seconds later. After 3 seconds of the town the walk “Save the forest” is drawn from beside the station, and on the card the figures give way to it. Its line waits at each stop and tree as on the walks card, and the town stays until the map has told it and 2.5 seconds more |
-| Veteran trees | The camera goes low over the woods from one veteran tree to the next, in 20 seconds: a common beech (tag 4951), an English oak (20863) and a hornbeam (4694), a little over 5 seconds at each (below). Each is told of for 2 seconds, then it is checked and pays its coin. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
+| Buckhurst Hill | The train takes the reader there from Woodford in about 3 seconds and stops. The way from the station to the wood is drawn in the app's dashes, with the wood's name at its end, both in the picture. 4 seconds |
+| Tag 1056 | The camera leaves the train at the station and goes over to the tagged oak in Knighton Wood beside it, in one move of 2 seconds that ends with the roofs of Buckhurst Hill behind the wood where the screen has room for them. On the way a plate comes up on the map, “Knighton Wood” with “Buckhurst Hill” under it. The search field waits, empty, until the camera has stood at the tree for half a second (owner, 26 Dec 2026). Then the field is pressed and the number typed in, the plate goes, the tree's tag comes up and beats, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid and flies into the score, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is empty again as they come the next time |
+| Veteran trees | The camera leaves the wood northwards and goes low over the forest from one veteran tree to the next, always further up the map, in 20 seconds: a hornbeam (tag 4694), an English oak (20863) and a common beech (4951), a little over 5 seconds at each (below). Each is told of for 2 seconds, then it is checked and pays its coin. Meanwhile the train goes on to Loughton. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
+| Loughton | The camera comes back to the train, which stands at Loughton station by then, with the town round it. 3 seconds |
+| Walks from Loughton | The three walks, one after another, all from Loughton station. Each takes no more than 20 seconds: the map tells it in 18 at most (`TOLD_IN` in `story.js`, about 17 as they are now), and the last stop then stays for 2 seconds more. The way to where a walk begins takes about 4 seconds of that. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3, and 1.8 at a stop with nothing told. Where that would be longer than the walk's time all of these are shortened alike, to three tenths at the least, and the last stop keeps all of its own (`paced`, `within`, in `walk-lines.js`). A turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
 | Longhorns | Over all of the forest “cow” is typed into a search, the herds come up with how far each is to walk, and the camera comes in with the way to the nearest, in 14 seconds (below) |
-| Walks | The three walks, one after another, each until the map has told it and 2.5 seconds more, and then the journey goes on. None is told by itself a second time: once its line has come to its second stop, a reader who comes back has the next, or, with none left, the one that was on, and the journey goes on past the others. Each is a stage of the journey, so its buttons and the keys go from walk to walk, also back to one that has been told. The line waits at each stop and tree for as long as its name and what the card says of it take to read, 0.28 seconds a word and never less than 3 (`paced` in `walk-lines.js`), and 1.8 at a stop with nothing told, so a turn is as long as the map says that the walk takes (`stroll`). Only the walk that is on is drawn |
+| Chingford | The train comes into Chingford station, and A royal hunting forest sets out from it (below), in the same time as the other walks |
 
 **The journey goes on by itself** (owner, 26 Dec 2026). The opening waits. Once
 the reader has set off, by scrolling, a key, the cue or “Play”, each stop plays and
@@ -381,7 +387,7 @@ the focus is still at the heading of one before.
 
 **The address says where the reader is** (owner, 26 Dec 2026), and nothing else does:
 no storage has it. At a stop it ends in the stop's name: `#nature`, `#food`,
-`#history`, `#train`, `#woodford`, `#tag` (Buckhurst Hill), `#loughton`, `#trees`, `#cows`, `#walks`,
+`#history`, `#train`, `#woodford`, `#buckhurst`, `#tag`, `#trees`, `#loughton`, `#walks`, `#cows`, `#chingford`,
 `#filters` and, for the waiting list, `#signup`. In the opening it has no name. Below the
 story it has that of the card there (`#ledger`, `#offline`, `#faq`, `#index`), and a
 question that was linked to keeps its own. It is written in place
@@ -426,7 +432,7 @@ plate with the wood's name (`data-wood` on the stop, `plated()` in `story.js`) i
 `aria-hidden` as the card says the same, and is not there with reduced motion or once the movement has been stopped. On a low phone its card is set closer than
 elsewhere (`[data-stop="tag"]` in `story.css`), so that the card that it shares with the towns is no higher for it.
 
-**Meeting the veteran trees.** Three real, living trees of the register, one of each of the
+**Meeting the veteran trees.** They come straight after the tagged tree, in the order that they stand from south to north. Three real, living trees of the register, one of each of the
 common kinds, stand in the forest where the register has them, each with the picture of its own kind and a
 little taller than the trees round it (`places-map/src/story/veterans.js`). They are there from when the
 forest is. Each has a small glade of its own, out of which the other trees shrink as the camera comes, and nothing
@@ -505,23 +511,27 @@ camera goes near to the statue, and 6 seconds later to the church. Each grows on
 the map until it fills the room over its caption, a small card with its name and
 a fact that points at its foot, and is itself again as the camera leaves. Then
 the train leaves by itself, with the camera behind it, and stops at Buckhurst Hill
-station. From there the camera goes over to the tagged oak (`halt` and `look` of `tag` in `STOPS`),
-and once its coin is paid and 3 seconds more have gone by it goes back to right behind the train, as from
-a landmark (`aboard`), which rides on to Loughton station, where both stop. No other train of its line comes to stand beside it
-while it waits at a station. A reader who scrolls on to the next of the beat's three screens, or
-presses another tab, sends the train off at once, and scrolling back up, or the tab of
-a stop before, brings them back with it. From Woodford's tab to Loughton's, or back, it goes past Buckhurst Hill. In the middle of a ride
+station. There the way to the wood is drawn (`nearWood()`), and then the camera goes over to the tagged oak and on to the veteran trees, while the
+train stays where it is. It sets out for Loughton as the first of them is met and is there before the last is left (`ONWARD`;
+`train` of a look has two stations and how far it is between them), so that it stands at the station as the camera comes back. No other train of its line comes to stand beside it
+while it waits at a station. A reader who scrolls on from Woodford, or
+presses another station, sends the train off at once, and scrolling back up, or a station
+before, brings them back with it. From Woodford to Loughton, or back, it goes past Buckhurst Hill, and one who goes on from the veteran trees before the train has come in rides the rest with it. In the middle of a ride
 it turns round where it is. Who comes from above finds the train at Woodford, and who
-comes from below at Loughton. The line under Woodford's tab fills over the whole
-wait, and those under the other two as the train rides. Pause holds the train:
-with the landmark that is on, or on its way. While it is paused a tab goes to its town
+comes from below at Loughton. Pause holds the train:
+with the landmark that is on, or on its way. While it is paused a station goes to its town
 at once. Another train that is ahead of it on its track turns back. A card
-taller than the screen has only the one screen, and goes by the clock, the tabs, the
+taller than the screen has only the one screen, and goes by the clock, the stations, the
 buttons and the keys. Each of its stops begins at the head of the card (`placeOf()`), however the
 reader comes to it: with a button or a key, by itself, from below or by the address.
 
-Once the walk has taken the place of Loughton's figures, the ring of a keyboard's focus that is
-at the town's heading is on what the walk asks, as on the walks card.
+**The line across the journey's card** (owner, 27 Dec 2026). It is the train stop's own line, stations and roundel, in the same
+place, carried on to Loughton (`layLine()` and `track()` in `story.js`, `.line` in `story.css`). It shows four stations, and three on a screen narrower than 360px.
+As the train sets out from Woodford those that are passed go off to the left and the coming ones come in at the right, all by the page's clock, and
+then it stays, so that the three that can be pressed are always there. The roundel is where the map's train is, also while that goes on to Loughton
+behind the veteran trees. The station that it is at is in heavier letters, and over the line is “Next stop” with the coming one, or “This stop: Loughton” at the end (not on a screen lower than 700px). Woodford, Buckhurst Hill and Loughton
+are buttons, 44px to press, in a group called “Stations”; the tagged tree and the veteran trees belong to Buckhurst Hill until the train is at Loughton. The line takes no more room at one
+stop than at another. With reduced motion it changes without sliding.
 
 The names and facts are in the card's own markup as a list, so that they are
 there without JavaScript, without the 3D and with reduced motion, as two rows
@@ -620,19 +630,18 @@ it, and the plain page has its checks as they are printed. With reduced motion, 
 the movement stopped, the tick, the coin and the counted score are there from the start. What plays by itself is not announced. The button
 that goes on to the next tree has the tree's words and “Verified. 1 coin for you” read out once.
 
-**The coins and the score.** The first tree that pays a coin, on whichever walk the reader comes to first, stops the line
-and opens its box, which says what coins are for. After that no tree has a box or stops the line, on any walk or again on the same
-one (`stroll(n, { trees })`: at how many of its trees the line waits, 1 or 0); the box of the last stop stays. As the line
+**The coins and the score.** What a coin is for is said once, at the tagged tree. By the walks no tree has a box or stops the line
+(`stroll(n, { trees: 0 })`); the box of the last stop stays. As the line
 comes to a tree a coin springs up from its “+1” on the map (`api.coin(i)`) and flies into the score. The score is a coin and a number
 beside the journey's buttons (`.score`), at the top of a phone and at the foot of a wider screen. It is one score for the visit to the page: the
 tagged tree's coin is its first, then come those of the three veteran trees, and each tree by each walk adds one, once. It counts as each coin lands, and
-is there from when the first coin is on its way until the walks are over (not at the filters, the sign-up or the stops before the towns). It is not kept for another visit.
+is there from when the first coin is on its way until the last walk, from Chingford, is over (not at the filters, the sign-up or the stops before the towns). It is not kept for another visit.
 A reader who goes on while a coin is in the air, or stops the movement, has it at once. With reduced motion, or with the
 movement stopped, no coin flies and the number is right at once. It is `aria-hidden`: the lists say what each walk earns.
 
 **The visit stamp.** As the map comes to a stop, the app's own visit stamp (“Visits 1”, `js/visit-log.js`) is pressed onto the stop's box with
 the app's movement, drawn in the homepage's own CSS (`.walk-stamp`) in the ink of the box and large enough for its word to be read. The first box of the visit
-says what it is: “Your visit is stamped.” Where a round comes back to its first stop the stamp has 2, as in the app. A tree's box has its coin and no stamp. It adds no time to the walk and
+says what it is: “Your visit is stamped.” Where a round comes back to its first stop the stamp has 2, as in the app. By a tree the box stays as it was, with its stamp. It adds no time to the walk and
 no height to the card. The list of all the stops at once (reduced motion, or a walk that is come to with the movement stopped) has no stamps.
 
 **The way to a walk.** A walk that does not set out from a station itself is first walked to with the app. “You” stands at Loughton
@@ -643,13 +652,12 @@ walk is told, and “You” does too unless a pin of the walk would lie over it.
 “37 min walk from Loughton station” and “3.1km, and the app shows you the way.” In the page the same is one line over the walk's stops (`.walk-from`), for a screen reader, on paper,
 without the forest and with reduced motion, where the whole way is on the map from the start and the camera is at the walk.
 The ways are made by the app's own routing as those to the cows are (`WALK_WAYS` in `scripts/build-home-story.js`, `way` in `walks.json`: `from`, `metres`
-and `line`), with the distance and time in the app's own words. Turpin's trail and Save the forest have one from Loughton station. A royal hunting forest and
-the Loughton pub trail set out from a station, so they begin with a train.
+and `line`), with the distance and time in the app's own words. Turpin's trail and Save the forest have one from Loughton station, where the reader has just come with the train, and
+the Loughton pub trail sets out from the station itself. A royal hunting forest begins with a train.
 
-**The train to a walk** (owner, 26 Dec 2026). A royal hunting forest begins at Chingford station, the end of the London Overground's line, and the Loughton pub trail at Loughton station on
-the Central line. As the walk comes on, the camera goes to the station, with its line across the clear part of the screen. A plate with its name, “Chingford” with “London Overground” under it, the same as
+**The train to a walk** (owner, 26 Dec 2026). A royal hunting forest begins at Chingford station, the end of the London Overground's line. As the walk comes on, the camera goes to the station, with its line across the clear part of the screen. A plate with its name, “Chingford” with “London Overground” under it, the same as
 Knighton Wood has, comes up over it (`onHalt`), and the train comes along the last stretch of its line, brakes and stands there, 4 seconds after the walk came on. It is that line's own train as the map
-draws it, orange and white or red and white, and 1.4 times as long as one that waits elsewhere. The plate goes, “You” gets off in its place for about a second, and then the
+draws it, orange and white, and 1.4 times as long as one that waits elsewhere. The plate goes, “You” gets off in its place for about a second, and then the
 first pin comes up, the walk's line sets out and the camera draws back to all of the walk. A walk takes 5.4 seconds longer for it, which the page is told as part of its turn (`stroll`), so its stops, coins, stamps and
 the line round Pause keep their time. The box on the panel says meanwhile: “The way there”, “By train to Chingford station” and “London Overground, and the walk begins right there.” It gives no
 journey time: none is in the data. In the page that is one line over the walk's stops, as for the ways on foot. The train is the story's own (`cast.js`): it fades out where it was and
@@ -658,26 +666,25 @@ behind. With reduced motion, or where the reader comes to the walk with the move
 What each walk has is in `WALK_TRAINS` in `scripts/build-home-story.js` (`train` in `walks.json`: the map's name for the `line`, the `station`, the one that it comes `from`, and what the line is called, `of`), and its times
 in `TRAIN` in `places-map/src/story/walks.js`.
 
-**A walk's panel** is the same on the walks card and on Loughton's (`wayOf` in the script,
+**A walk's panel** is the same at the walks from Loughton and at Chingford (`wayOf` in the script,
 `panel` in `story.js`). It has one walk and one stop at a time, from the top down:
 
 - What it asks, as the card's title, and a line that answers (`ASKS` in the script): “More history? Why not try
   Turpin's trail?”, “Feeling royal? Let's see the lodge built for Henry VIII.”, “Fancy a pint?
   Let's go for a scenic pub crawl.” and, at Loughton, “How about a walk? Let's explore the history of the forest.”
-- The walk: its badge, 80px (64 on a screen lower than 700px, 56 there at Loughton, and smaller on the
+- The walk: its badge, 80px (64 on a screen lower than 700px, and smaller on the
   smallest), its name in the colour that the map draws it in, its length, how many stops, and what it earns.
 - Its way: one line with a dot for each stop and a small coin for each tree that pays, evenly apart, in
   walking order. A round has its first stop at both ends. It fills as the line on the map goes on
   (`onWalk`: how far that is among the marks), and the mark that is on is large, a stop with its number.
 - The stop that is on, in a box of the walk's colour, the largest thing there: “Stop 2 of 5”, its name and what there is to
-  tell of it. A pub has “Time for a pint.” and a pint after it; the first tree has its coin, “By the way”, “English oak, tag 7163” and “Check trees along the way
-  and earn a coin for each.” (below); a first stop with nothing told has “The walk sets out here.” As the map comes to the next, that comes
+  tell of it. A pub has “Time for a pint.” and a pint after it; a first stop with nothing told has “The walk sets out here.” As the map comes to the next, that comes
   in from the side while the one before goes, and its number beats with the pin.
 
 All of a walk's stops lie over one another in the box, and all the walks on the card, so it has the
 height of the tallest from the start and nothing moves but what is told. Before the line has come to any stop the
 way there is to be read, and the last stays until the next walk. There are no tiles, no other walks and no list
-in sight. Three small marks in the card's corner say that there are three walks, and that of the one that is on fills
+in sight. Small dashes in the card's corner say how many walks there are, three at Loughton, and that of the one that is on fills
 as its time runs. On phones the map keeps about the upper 40% of the screen.
 
 The list of the stops stays in the page, with what there is to tell of each: for a screen reader all the time, by name without the
@@ -685,13 +692,6 @@ forest, and whole on paper. With reduced motion it has the place of the line and
 700px high or more. A walk that is come to with the movement stopped has the names in the same room.
 To a screen reader the walks card's heading is “Go for a walk”, each walk's name is a
 heading over its list, and nothing is announced as they take turns.
-
-**The walk on Loughton's card.** The town's figures are there first,
-with the walk named on one line under them. As the map draws the walk its panel fades over to them in
-280 ms, in the same room under the tabs, so that the card stays as high and its two buttons where they
-are, and they are there again when the reader next comes. With reduced motion, where the movement was stopped before (`is-both`),
-without the forest and on paper the figures and the walk are one under the other. Where the forest is up
-then, the names of its stops are on the map, and in the card for a screen reader.
 
 The lines are written by hand from the facts, at most 80 characters each, in
 `scripts/home-walk-lines.json`, beside the fact that each is written from. A legend is
@@ -816,7 +816,7 @@ line speaks only after the reader presses something, and once each to say that t
 moves on by itself, to put the question where the reader is, and to tell where they are, with a press or
 without: “You are on the map.” as their mark comes, or how far they are from the forest (“You’re about 12 miles
 from the forest”); nothing else that goes by itself is announced. A walk that the reader goes to is announced by its name. The
-tabs of a shared card are buttons with `aria-pressed` in a named group. The stops that are not on, and the lists of the walks
+tabs of a shared card, and the stations of the train's line, are buttons with `aria-pressed` in a named group. The stops that are not on, and the lists of the walks
 that are not, are only out of sight: a screen reader reads all of them, as
 on the plain page, and keyboard focus that moves into one of them turns the card
 to it. A card that has been read is shown again while the keyboard is in it.

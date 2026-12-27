@@ -1400,10 +1400,8 @@
   /* gives stop or walk `n` of a beat its turn. A walk that the reader has picked keeps it until they go to another beat */
   function turnTo(beat, n, picked = false, from = beat === beats[step] && view(step, done)) {
     const [was, last] = [face(beat), beat.on];
-    if (beat === beats[step] && now() === STOPS.tag) {
-      complete();
-      hush();
-    }
+    if (beat === beats[step] && now() === STOPS.tag) complete();
+    if (beat === beats[step] && [STOPS.tag, STOPS.trees].includes(now())) hush();
     beat.on = n;
     beat.picked = picked;
     /* the foot of a card taller than the screen is still to be seen with these words */
@@ -1679,9 +1677,9 @@
   function track() {
     const on = AT.findLastIndex((n) => HALTS[n] <= rode);
     const [from, to] = [HALTS[AT[on]], HALTS[AT[on + 1]] ?? 2];
-    const place = FIRST + on + (rode - from) / (to - from);
+    const place = Number((FIRST + on + (rode - from) / (to - from)).toFixed(3));
     const past = step >= beats.indexOf(journey);
-    const key = `${place.toFixed(3)} ${past} ${leg?.to}`;
+    const key = `${place} ${past} ${leg?.to}`;
     if (tracked === key) return;
     tracked = key;
     rails.classList.toggle("is-on", past);

@@ -89,8 +89,8 @@ const WALK_TRAINS = {
 };
 /*
  * The way from Buckhurst Hill's station to the wood that the tagged tree is in, which the map draws in the app's dashes as the train pulls in: the app's own walking route to that
- * tree, as far as the edge of the wood (the City of London's own outline of the forest, data/epping-forest-land.geojson). The card says how many minutes that is. The wood's name is
- * "Lord's Bushes and Knighton Wood", as Natural England's site of that name and the City of London have it. It is the last in walks.json, after the walks.
+ * tree, as far as the edge of the wood (the City of London's own outline of the forest, data/epping-forest-land.geojson). The card says how many minutes that is. The wood's name on
+ * the card is "Knighton Wood and Lord's Bushes", as the City of London, whose wood it is, has it (cityoflondon.gov.uk, the page of the venue of that name, seen on 27 December 2026). It is the last in walks.json, after the walks.
  */
 const WOOD = { id: "knighton-wood", name: "Knighton Wood", from: "Buckhurst Hill" };
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
