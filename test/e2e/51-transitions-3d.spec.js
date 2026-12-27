@@ -401,3 +401,51 @@ test("a link that only changes the category filter refits the Nearby view to the
   expect(Math.abs(result.landed.scale - result.fit.scale) / result.fit.scale, "lands on the framing of the pubs set").toBeLessThan(0.02);
   expect(Math.abs(result.landed.scale - before.scale) / before.scale, "and that is a different framing from before").toBeGreaterThan(0.02);
 });
+
+// The routing graph is lazy, so the first frames of a place follow are framed on the straight line.
+for (const side of [90, 270]) {
+  test(`a place off to the ${side === 90 ? "right" : "left"} is framed with the walker while the route is still being worked out`, async ({ page }) => {
+    await setup(page, "/nearby");
+    await page.evaluate(() => {
+      state.routingGraphReady = false;
+      state.routingGraph = null;
+      state.routingGraphBuilding = true; // held: ensureRoutingGraph starts no build
+      state.map3dEnabled = false;
+      setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+    });
+    await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
+    await page.waitForFunction(() => state.selected?.type === "landmark");
+    await page.evaluate((offset) => {
+      const target = selectedCompassTarget().point;
+      const user = state.userLocation.point;
+      const bearing = Math.atan2(target.x - user.x, -(target.y - user.y)) * 180 / Math.PI;
+      const heading = (bearing - offset + 720) % 360;
+      state.compassHeadingTarget = heading;
+      state.compassHeading = heading;
+      state.renderedNavigationHeading = heading;
+      state.compassLastEventAt = performance.now();
+      alignHeadingUpNavigationViewport({ force: true, animate: false });
+      draw();
+    }, side);
+    const seen = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const inside = (p) => {
+        const at = worldToScreen(p);
+        return at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
+      };
+      const user = worldToScreen(state.userLocation.point);
+      const place = worldToScreen(selectedCompassTarget().point);
+      return {
+        ready: state.routingGraphReady,
+        userInside: inside(state.userLocation.point),
+        placeInside: inside(selectedCompassTarget().point),
+        // How much of the map's shorter side lies between the two: a map zoomed out wildly draws them on top of each other.
+        apart: Math.hypot(place.x - user.x, place.y - user.y) / Math.min(rect.width, rect.height),
+      };
+    });
+    expect(seen.ready, "the route is still not ready").toBe(false);
+    expect(seen.userInside, "walker on screen").toBe(true);
+    expect(seen.placeInside, "place on screen").toBe(true);
+    expect(seen.apart, "not zoomed out wildly").toBeGreaterThan(0.3);
+  });
+}
