@@ -12646,6 +12646,28 @@ test("the inspector back arrow returns to Nearby when the app was opened straigh
   assert.equal(app.state.filterScreenOpen, false, "so the arrow returns to Nearby rather than leaving the site");
 });
 
+test("a walk link whose walks could not be loaded keeps its address while the Walks page redraws, and leaving for Nearby still writes /nearby", () => {
+  resetData(app);
+  resetRouter(app);
+  app.location.pathname = "/walks/golden-hill-trail";
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  try {
+    app.setLoadedWalks(null); // the download gave up
+    app.state.walksPage = true;
+    app.setOverviewFilters(["walks"], { persist: false, render: false });
+    app.syncHashFromSelection();
+    assert.equal(app.location.pathname, "/walks/golden-hill-trail", "the retry still has a walk to open");
+    app.state.walksPage = false;
+    app.setOverviewFilters([], { persist: false, render: false });
+    app.syncHashFromSelection();
+    assert.equal(app.location.pathname, "/nearby", "going to Nearby is the reader's own move");
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.setLoadedWalks(null);
+    app.state.walksPage = false;
+  }
+});
+
 test("the inspector back arrow on a walk opened by a link goes up to the Walks list, never to Nearby", () => {
   resetData(app);
   resetRouter(app, "/walks/golden-hill-trail");

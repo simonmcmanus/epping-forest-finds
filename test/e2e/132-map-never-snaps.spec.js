@@ -77,6 +77,9 @@ async function recordDraws(page) {
     };
     window.__draws = [];
     show();
+    // Only the last draw of a frame is read, and the change may be drawn in this same frame: the starting draw is timed
+    // apart so it is never replaced, while a draw on the next frame is still judged as one frame's move.
+    window.__draws[0].t -= 1;
     window.prepareCanvasForDraw = function (...args) { original.apply(this, args); show(); };
   });
 }
