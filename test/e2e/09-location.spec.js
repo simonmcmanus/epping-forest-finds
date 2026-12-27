@@ -1782,7 +1782,7 @@ test.describe("Walking time chip on place and tree screens", () => {
 test.describe("Walking time chip with no location", () => {
   test.use({ permissions: [] });
 
-  test("with no location a place screen shows no walking time", async ({ page }) => {
+  test("with no location a place screen shows no walking time, only a button to use my location", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
@@ -1794,8 +1794,10 @@ test.describe("Walking time chip with no location", () => {
       showLandmarkDetails(place, distanceFromUser(place));
       return new Promise((r) => setTimeout(r, 900));
     });
-    await expect(page.locator('#inspectorBody [data-live-field="distance"]')).toBeAttached();
-    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveCount(0);
+    const slot = page.locator('#inspectorBody [data-live-field="distance"]');
+    await expect(slot.getByRole("button", { name: "Use my location" })).toBeVisible();
+    await expect(slot).toHaveText(/^\s*Use my location\s*$/);
+    await expect(slot.locator(".walk-chip")).toHaveCount(1);
   });
 });
 
