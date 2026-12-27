@@ -2,13 +2,12 @@
    very short piece past it, where it has nothing under it. A carriage or a bus fades as it crosses the edge, over about its own length */
 import * as T from 'three';
 import { clamp, inPoly, lerp } from './util.js';
+import { SHORT } from './constants.js';
 
 /* how far past the edge a line is gone, in map units: [from far off, from close to] */
 const PAST_EDGE = [0.6, 0.3];
 /* half as wide as a line is drawn, from far off and from close to */
 const HALF = [1.7, 0.5];
-/* a stretch of line shorter than this can be a scrap (below) */
-const SHORT = 4.4;
 /* how much of a carriage's length is still to come to the edge when it begins to fade, and how far past it its middle is when it is gone */
 const [SOON, LATE] = [0.3, 1];
 /* how far past an end a line is still kept out of sight */

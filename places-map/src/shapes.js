@@ -7,19 +7,18 @@ import RIVERS from '../data/rivers.json';
 import { MARKS, GREENS } from './monuments.js';
 import { banksOf } from './rivers.js';
 import { borders } from './borders.js';
-import { PAST } from './constants.js';
+import { PAST, SHORT } from './constants.js';
 import { clamp, xy, inPoly, distLine, box, chaikin, even, relax } from './util.js';
-/* A line along a border can dip over it and back. A neighbour's stretch that short, between two of one town's, has its ends so close that each hides
-   the other stretch (ends.js), so it stays with the town round it. The shortest goes first: what is left between two is then measured as joined.
+/* A line along a border can dip over it and back. A neighbour's stretch shorter than `SHORT`, between two of one town's, has its ends so close that each
+   hides the other stretch (ends.js), so it stays with the town round it. The shortest goes first: what is left between two is then measured as joined.
    `runs`: a line's stretches, town by town, joined where they are and given back */
-const DIP = 4.4;
 export function mend(runs) {
   const long = (i) => runs[i].b - runs[i].a;
   for (;;) {
     let least = 0;
     for (let i = 1; i + 1 < runs.length; i++) {
       const [a, s, b] = runs.slice(i - 1, i + 2);
-      if (s.t && a.t && a.t === b.t && long(i) < DIP && (!least || long(i) < long(least))) least = i;
+      if (s.t && a.t && a.t === b.t && long(i) < SHORT && (!least || long(i) < long(least))) least = i;
     }
     if (!least) return runs;
     const [a, s, b] = runs.slice(least - 1, least + 2);

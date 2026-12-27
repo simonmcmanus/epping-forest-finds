@@ -352,6 +352,7 @@ test("Leyton Midland Road and Leyton Underground stations are in Leyton", () => 
   const places = loadPlaces(RULES, ROOT);
   for (const name of ["Leyton Midland Road", "Leyton"]) {
     const station = places.find((place) => place.category === "station" && place.name === name);
+    assert.ok(station, `there is no station named ${name}`);
     assert.equal(townForPoint(towns, Number(station.longitude), Number(station.latitude))?.slug, "leyton", name);
   }
 });

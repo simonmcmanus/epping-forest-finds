@@ -273,7 +273,7 @@ test("a carriage is whole until its nose is at the edge of the land, and fades e
   assert.ok(seen > 30, `${seen} ends`);
 });
 
-test("a line that dips over a border and back twice by its end is joined up, and the map can still be made", async () => {
+test("a short stretch of a line that dips over a border and back stays with the town round it, the shortest dip first", async () => {
   const { mend } = await engine("shapes.js");
   const [here, there] = [{ slug: "here" }, { slug: "there" }];
   const run = (t, a, b) => ({ t, a, b, p: [[a, 0], [b, 0]] });
