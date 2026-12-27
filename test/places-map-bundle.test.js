@@ -189,6 +189,26 @@ test("every town with a station has its name point to its own, and the trains go
   assert.deepEqual(along, [...along].sort((a, b) => a - b));
 });
 
+test("Leyton Midland Road rises with Leyton, and no station of Leyton or Leytonstone rises without the line under it", async () => {
+  const { shapes } = await engine("shapes.js");
+  const { stations, routes } = shapes();
+  // A station rises with the town that it stands on, and the line under it with the town that has that stretch: where the two differ, a raised town
+  // has platforms with no rails. Midland Road has a step of Leyton's border round it, wide enough to stay there when the outline is smoothed.
+  assert.equal(stations.find((s) => s.n === "Leyton Midland Road").town?.slug, "leyton");
+  const ours = ["leyton", "leytonstone"];
+  const [asked, apart] = [new Set(), []];
+  for (const s of stations) {
+    for (const [line, d] of Object.entries(s.dist || {})) {
+      const under = routes.find((r) => r.n === line).runs.filter((q) => d >= q.a && d <= q.b).map((q) => q.t?.slug);
+      if (![s.town?.slug, ...under].some((slug) => ours.includes(slug))) continue;
+      asked.add(s.n);
+      if (!under.includes(s.town?.slug)) apart.push(`${s.n}, ${s.town?.slug}'s, on the ${line} line, ${under}'s there`);
+    }
+  }
+  assert.deepEqual(apart, []);
+  assert.deepEqual([...asked].sort(), ["Leyton", "Leyton Midland Road", "Leytonstone", "Leytonstone High Road"]);
+});
+
 test("a line is whole right to the edge of the land and gone a very short piece past it, at every edge of the map and of a town raised by itself", async () => {
   const [{ shapes }, { fades, leaving }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
   const W = shapes();
@@ -220,7 +240,7 @@ test("a line is whole right to the edge of the land and gone a very short piece 
 });
 
 test("a carriage is whole until its nose is at the edge of the land, and fades evenly as it crosses it, at every end of a line and every size", async () => {
-  const [{ shapes }, { fades, leaving, thereOf }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
+  const [{ shapes }, { fades, leaving, thereOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
   const W = shapes();
   let seen = 0;
   for (const up of [null, ...W.towns]) {
@@ -241,9 +261,7 @@ test("a carriage is whole until its nose is at the edge of the land, and fades e
           for (const long of [0.3, 1, 2]) {
             const at = (inside) => thereOf(W, r, d - way * inside * long, long);
             const where = `${up ? up.slug : "the map"} ${r.n} at ${d.toFixed(1)}, ${long} long`;
-            // A town's stretch can be shorter than three carriages: near its far side one fades again, so only places well short of that are asked.
-            const short = (inside) => !up || inPoly(...W.where(r, d - way * (inside + 1) * long), up.poly);
-            for (const inside of [3, 1, 0.5, 0.31].filter(short)) assert.ok(at(inside) > 0.99, `${where}: ${inside} inside ${at(inside)}`);
+            for (const inside of [3, 1, 0.5, 0.31]) assert.ok(at(inside) > 0.99, `${where}: ${inside} inside ${at(inside)}`);
             for (const inside of [-1.01, -1.5]) assert.ok(at(inside) < 0.01, `${where}: ${inside} inside ${at(inside)}`);
             for (const share of [0.25, 0.5, 0.75]) assert.ok(Math.abs(at(0.3 - share * 1.3) - (1 - share)) < 0.03, `${where}: ${share} of the way ${at(0.3 - share * 1.3)}`);
           }
@@ -255,11 +273,39 @@ test("a carriage is whole until its nose is at the edge of the land, and fades e
   assert.ok(seen > 30, `${seen} ends`);
 });
 
+test("a line that dips over a border and back twice by its end is joined up, and the map can still be made", async () => {
+  const { mend } = await engine("shapes.js");
+  const [here, there] = [{ slug: "here" }, { slug: "there" }];
+  const run = (t, a, b) => ({ t, a, b, p: [[a, 0], [b, 0]] });
+  // Joining round the last dip leaves nothing after the one before it.
+  const runs = mend([run(here, 0, 10), run(there, 10, 11), run(here, 11, 21), run(there, 21, 22), run(here, 22, 32)]);
+  assert.deepEqual(runs.map((s) => [s.t.slug, s.a, s.b]), [["here", 0, 32]]);
+  assert.deepEqual(runs[0].p.map(([x]) => x), [0, 10, 11, 21, 22, 32]);
+  // The shortest dip is joined first, so the stretch beyond it stays with this town and does not go to the one that it dipped into.
+  const bay = mend([run(here, 0, 5), run(there, 5, 8), run(here, 8, 12), run(there, 12, 30)]);
+  assert.deepEqual(bay.map((s) => [s.t.slug, s.a, s.b]), [["here", 0, 12], ["there", 12, 30]]);
+  // Also where the shortest dip is not the first one along the line.
+  const later = mend([run(there, 0, 18), run(here, 18, 22), run(there, 22, 25), run(here, 25, 30)]);
+  assert.deepEqual(later.map((s) => [s.t.slug, s.a, s.b]), [["there", 0, 18], ["here", 18, 30]]);
+});
+
 test("a town that stands by itself shows the Overground along its land and at its stations", async () => {
-  const [{ shapes }, { fades, thereOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
+  const [{ shapes }, { fades, thereOf, thin, lineOf }] = await Promise.all(["shapes.js", "ends.js"].map(engine));
   const W = shapes();
   // The Overground runs along the border of Leyton and Leytonstone, where a bad line end can take the whole of it away.
   const line = W.routes.find((r) => r.n === "barking");
+  // The ends as the line's shader is given them. It draws none of the line past one, for 14 map units, or however far where that end takes the rest
+  // of the line. `thereOf`, which the trains go by, looks no further than the 14.
+  const material = {}, shader = { uniforms: {}, vertexShader: "", fragmentShader: "" };
+  thin(material, W, "p");
+  material.onBeforeCompile(shader);
+  const { leaves, whose, ebbing } = shader.uniforms;
+  const undrawn = ([x, y]) => whose.value.some((who, i) => {
+    if (i % 2 || !whose.value[i + 1] || Math.round(who) !== lineOf(W, line)) return false;
+    const [ex, ey, u, v] = leaves.value.slice(i * 2, i * 2 + 4);
+    const past = (x - ex) * u + (y - ey) * v;
+    return past > ebbing.value / 2 && (who % 1 > 0.1 || (past < 14 && Math.abs((x - ex) * v - (y - ey) * u) < 3.5));
+  });
   const places = [
     ...line.runs.filter((s) => s.t && s.b - s.a > 4).map((s) => [s.t, (s.a + s.b) / 2, "its stretch"]),
     ...W.stations.filter((s) => s.dist?.barking !== undefined).map((s) => [s.town, s.dist.barking, s.n]),
@@ -270,6 +316,15 @@ test("a town that stands by itself shows the Overground along its land and at it
     for (const close of [0, 1]) {
       fades(W, up, 1, close);
       if (thereOf(W, line, at, 1) < 0.99) gone.push(`${what} on ${up.slug}, ${close ? "near" : "far"}`);
+    }
+  }
+  // Nor is any of a town's stretch left off the screen, but for the last map unit by each end of it.
+  for (const s of line.runs.filter((s) => s.t)) {
+    for (const close of [0, 1]) {
+      fades(W, s.t, 1, close);
+      const off = [];
+      for (let d = s.a + 1; d <= s.b - 1; d += 0.25) if (undrawn(W.where(line, d))) off.push(d);
+      if (off.length) gone.push(`track from ${off[0].toFixed(1)} to ${off.at(-1).toFixed(1)} on ${s.t.slug}, ${close ? "near" : "far"}`);
     }
   }
   assert.deepEqual(gone, []);

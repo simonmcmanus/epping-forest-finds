@@ -347,10 +347,13 @@ test("Whipps Cross Hospital, Hollow Pond and Leyton Flats are in Leytonstone", (
   assert.deepEqual(wrong, []);
 });
 
-test("Leyton Midland Road station is in Leyton", () => {
+test("Leyton Midland Road and Leyton Underground stations are in Leyton", () => {
   const towns = loadTowns(ROOT);
-  const station = loadPlaces(RULES, ROOT).find((place) => place.category === "station" && place.name === "Leyton Midland Road");
-  assert.equal(townForPoint(towns, Number(station.longitude), Number(station.latitude))?.slug, "leyton");
+  const places = loadPlaces(RULES, ROOT);
+  for (const name of ["Leyton Midland Road", "Leyton"]) {
+    const station = places.find((place) => place.category === "station" && place.name === name);
+    assert.equal(townForPoint(towns, Number(station.longitude), Number(station.latitude))?.slug, "leyton", name);
+  }
 });
 
 test("the National Rail and Underground filters list the stations in and beside the new towns", () => {

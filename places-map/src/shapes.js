@@ -9,6 +9,23 @@ import { banksOf } from './rivers.js';
 import { borders } from './borders.js';
 import { PAST } from './constants.js';
 import { clamp, xy, inPoly, distLine, box, chaikin, even, relax } from './util.js';
+/* A line along a border can dip over it and back. A neighbour's stretch that short, between two of one town's, has its ends so close that each hides
+   the other stretch (ends.js), so it stays with the town round it. The shortest goes first: what is left between two is then measured as joined.
+   `runs`: a line's stretches, town by town, joined where they are and given back */
+const DIP = 4.4;
+export function mend(runs) {
+  const long = (i) => runs[i].b - runs[i].a;
+  for (;;) {
+    let least = 0;
+    for (let i = 1; i + 1 < runs.length; i++) {
+      const [a, s, b] = runs.slice(i - 1, i + 2);
+      if (s.t && a.t && a.t === b.t && long(i) < DIP && (!least || long(i) < long(least))) least = i;
+    }
+    if (!least) return runs;
+    const [a, s, b] = runs.slice(least - 1, least + 2);
+    runs.splice(least - 1, 3, { t: a.t, a: a.a, b: b.b, p: [...a.p, ...s.p.slice(1), ...b.p.slice(1)] });
+  }
+}
 export function shapes() {
   const outlines = borders(TOWNS.map((t) => t.border.map((p) => xy(...p))));
   const towns = TOWNS.map((t, i) => {
@@ -163,12 +180,7 @@ export function shapes() {
         cur.b = r.cum[i];
       }
     }
-    /* A line along a border can dip over it and back. A sliver of a neighbour's, too short to have ends of its own (ends.js looks for one 2 units in),
-       stays with the town on both sides of it */
-    for (let i = r.runs.length - 2; i > 0; i--) {
-      const [a, s, b] = r.runs.slice(i - 1, i + 2);
-      if (s.t && a.t && a.t === b.t && s.b - s.a < 2) r.runs.splice(i - 1, 3, { t: a.t, a: a.a, b: b.b, p: [...a.p, ...s.p.slice(1), ...b.p.slice(1)] });
-    }
+    mend(r.runs);
     for (const s of r.runs) if (s.t) (r.spans[s.t.slug] = r.spans[s.t.slug] || []).push([s.a, s.b]);
   }
   const marks = MARKS.map((m, i) => ({
