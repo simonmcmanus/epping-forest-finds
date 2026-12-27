@@ -49,10 +49,10 @@ export function headings(ids, file) {
   }));
 }
 
-/* how far from a pub its roads are wanted, in map units */
+/* how far from a building its roads are wanted, in map units */
 const ROUND = 3.3;
-/* The ways for wheels round each of `ids`, each stretch as [kind, x1, y1, x2, y2], for where its shape is stood (frontage.js) */
-export function roads(ids, file) {
+/* The ways for wheels round each of `ids`, each stretch as [kind, x1, y1, x2, y2], for where it is stood (scripts/settle-places-map.js) */
+export function roads(ids, file, round = ROUND) {
   const plans = new Map();
   const short = (v) => Math.round(v * 100) / 100;
   return Object.fromEntries(ids.map((id) => {
@@ -60,7 +60,7 @@ export function roads(ids, file) {
     if (!m?.t) return [id, []];
     if (!plans.has(m.t)) plans.set(m.t, unpack(Uint8Array.from(file(m.t)).buffer));
     const [x, y] = xy(m.x, m.y);
-    const near = (p) => Math.hypot(p[0] - x, p[1] - y) < ROUND;
+    const near = (p) => Math.hypot(p[0] - x, p[1] - y) < round;
     return [id, (plans.get(m.t)?.ways || []).filter((w) => w.kind <= SERVICE).flatMap(({ kind, p }) =>
       p.slice(1).flatMap((b, i) => ((near(p[i]) || near(b)) && `${p[i].map(short)}` !== `${b.map(short)}` ? [[kind, ...p[i].map(short), ...b.map(short)]] : [])))];
   }));

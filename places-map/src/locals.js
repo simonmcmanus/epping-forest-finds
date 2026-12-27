@@ -1,23 +1,22 @@
 /* Where the pubs and churches that only a raised town has (monuments.js) stand on it. Worked out when the bundle is built (layout.js),
    after everything else, so that nothing else moves for them. Each is as near its real place as it can be at the size it has there with
    its town in view, clear of the other buildings, the railway, the water and the edge of the town's land. Each is EXTRA of a main one
-   its kind (stature.js). From near, where all are
-   small, it is on its real place (map.js). One with a 3D shape stands by its road near its real place at every distance (frontage.js): the spot
-   worked out for it here only keeps the others where they were. No part of its foot, where it is drawn (which is off the railway, beside.js),
+   its kind (stature.js). This says which have room and how tall they are: where each then stands, off the streets, is
+   places-map/data/spots.json (scripts/settle-places-map.js), and this spot is for one that has none there yet. No part of its foot, where it is drawn (which is off the railway, beside.js),
    is off its town's land: one that would hang over the edge is moved in to the nearest free spot, or left out. */
 import { STOOD } from './monuments.js';
 import { free, grown, lines, sides } from './beside.js';
 import { S } from './settings.js';
 import PAINTED from 'places-map:pictures';
 import SHAPES from 'places-map:shapes';
-import { ASHORE, EXTRA, MAIN, SHAPE_SIZE, TOWN_POP } from './stature.js';
+import { ASHORE, EXTRA, FULL, MAIN, SHAPE_SIZE, TOWN_POP } from './stature.js';
 import { YAW } from './constants.js';
 import { distLine, inland, inPoly, xy } from './util.js';
 
 /* how much of the lowest main one of its kind in its town one may be at most: some are lower than a main one usually is */
 const UNDER = 0.9;
 /* how much of that it is drawn with its town in view (`landmark`, stature.js, and TOWN_POP, map.js) */
-const RAISED = 0.34 * TOWN_POP;
+const RAISED = 0.34 * TOWN_POP * FULL;
 /* how much of one may be behind or before another: little, or they are lost among each other */
 const OVER = 0.19;
 /* how far from its real place one is looked for, in map units (about 111 m), and then how far where there is no room so near: closer
