@@ -851,8 +851,17 @@ The card makes room as the cookie banner does (`--consent-space`), so it covers 
 the cue nor Play, and where a low screen has not the room for all of them it is not shown. It is then
 put up again only once the screen has another size, as when a phone is turned, or on the next visit. It is
 only in the opening, and never with no 3D (so not with data saving) or no location in the browser.
+“You” falls onto the map (owner, 27 Dec 2026; `places-map/src/story/drop.js`, which the app's own map has
+none of). It waits until the forest has woken up, its place is in the part of the screen that is clear and the camera is at
+rest, at whichever stop that is, and plays once per opening of the page. A soft shadow gathers on the ground for
+0.3 seconds, the bubble falls onto it from above the top of the screen in 0.6, larger than it is and speeding up, and the
+landing is over 1.2 seconds later: the bubble is squashed and springs back with its point on the spot, the dot
+comes out, three blue rings run out over the land, some leaves fly up, and the trees and buildings near it are
+pushed and spring back. How large it is at the landing and how far the rings run go by the screen's shorter side. It passes
+behind the page's words and the towns' names. With reduced motion, or with the movement stopped, it is simply there.
 On the land “You” stands wherever the camera goes. On the cows' stop the story has its own
-“You” at Loughton station, and the reader's makes way for it: there is only ever one. Further
+“You” at Loughton station, and the reader's makes way for it: there is only ever one. That one drops in too, once, in under 0.7 seconds and with one ring,
+while the search is being typed, and is simply there once the way is being drawn. Off the train to a walk it comes with no fall. Further
 off than the engine puts “You” beside the land (`far` in `places-map/src/story/story.js`), and
 still in the opening, a line at its foot says “You’re about 12 miles from the forest” for 6
 seconds: to the mile under 20, then to 5, 10 and 100, and “less than a mile” under one. A refusal
