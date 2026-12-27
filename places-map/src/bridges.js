@@ -136,7 +136,7 @@ export function decksOn(poly) {
         if (Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) return false;
         const { a, d } = near(x, y);
         /* where the deck has hardly left the ground it is the road as it was */
-        return d < half + size / 2 - 0.03 && h(a) > 0.1;
+        return d < half + size / 2 - 0.03 && h(a) > 0.2 && Math.abs(a) < 3;
       },
     };
   });

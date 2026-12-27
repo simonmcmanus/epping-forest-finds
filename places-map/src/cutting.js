@@ -9,8 +9,8 @@ export const DEEP = 1.3,
   REACH = 14,
   FULL = 3;
 /* half the floor of a cutting, and how far its banks reach out for each unit of depth */
-export const FLOOR = 2.05,
-  LEAN = 0.6;
+export const FLOOR = 1.8,
+  LEAN = 0.4;
 const CLIMB = 9,
   STATION = 2.8,
   /* a station this near a crossing is down in the same cutting */
@@ -132,7 +132,8 @@ export function deepAt(W, c) {
 export const mouth = (pts) =>
   [1, -1].flatMap((s) => (s > 0 ? pts : [...pts].reverse()).map(([x, z, nx, nz, deep]) => ({ x: x + s * nx * halfAt(deep), z: z + s * nz * halfAt(deep), out: [s * nx * halfAt(deep), s * nz * halfAt(deep)] })));
 
-/* no house or tree of a town stands in a cutting or on its banks, as wide as that is from close to (for `without`, plan.js) */
+/* no house or tree of a town stands in a cutting or on its banks, as wide as those are from where each house is seen by
+   itself (for `without`, plan.js). Towns are built right up to the line, so more than that would cost them their houses */
 export function banksOn(t) {
   return t.cuts.map((pts) => {
     const line = pts.map(([x, y]) => [x, y]);
@@ -140,7 +141,7 @@ export function banksOn(t) {
     const long = line.length * STEP;
     return {
       foot: mid,
-      at: (x, y, size = 0.06) => Math.abs(x - mid[0]) < long && Math.abs(y - mid[1]) < long && inPoly(x, y, t.poly) && distLine(x, y, line, false) < 0.45 * halfAt(DEEP) + size / 2 - 0.03,
+      at: (x, y, size = 0.06) => Math.abs(x - mid[0]) < long && Math.abs(y - mid[1]) < long && inPoly(x, y, t.poly) && distLine(x, y, line, false) < 0.21 + size / 2 - 0.03,
     };
   });
 }
