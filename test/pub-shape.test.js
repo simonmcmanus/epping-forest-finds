@@ -41,12 +41,19 @@ test("a flat-roofed pub is as deep as its side picture, whatever that says of an
 
 test("a tiled roof repeats its patch of tiles near its own size, and is not one patch stretched over the whole slope", () => {
   const roofed = (tiled) => shape({ front: { ...face, roofPatch: [30, 40, 40, 50], tiled } });
-  const uv = (made) => made.faces.flatMap(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5)));
-  assert.ok(roofed(true).faces.length > roofed(false).faces.length);
   // the same ground covered, from the same patch of the picture
   assert.deepEqual([roofed(true).wide, roofed(true).deep], [roofed(false).wide, roofed(false).deep]);
-  const tiles = uv(roofed(true)).filter(([, y]) => y > 0.6);
-  assert.ok(tiles.every(([, , , u, v]) => u >= 0.1 && u <= 0.134 && v >= 0.4 && v <= 0.5));
+  // The front slope: all of it in front of the ridge and above the walls' eaves, less their overhang.
+  const slope = (made) => made.faces.map(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5)))
+    .filter((corners) => corners.every(([, y, z]) => y > 0.33 && z >= 0));
+  assert.equal(slope(roofed(false)).length, 1);
+  const tiles = slope(roofed(true));
+  assert.ok(tiles.length > 1, `${tiles.length} tiles`);
+  // every tile is painted with the whole of the patch, and nothing outside it
+  for (const tile of tiles) {
+    assert.deepEqual([...new Set(tile.map(([, , , u]) => u))].sort(), [0.1, 0.1333]);
+    assert.deepEqual([...new Set(tile.map(([, , , , v]) => v))].sort(), [0.4, 0.5]);
+  }
 });
 
 test("a flat roof is painted with the front picture's patch of roof", () => {
