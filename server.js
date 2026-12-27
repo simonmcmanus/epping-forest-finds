@@ -326,6 +326,13 @@ function handleRequest(req, res) {
     return;
   }
 
+  // Mirrors netlify.toml's redirect of a renamed walk.
+  if (/^\/walks\/pollard-trees-trail\/?$/.test(url.pathname)) {
+    res.writeHead(301, { Location: `/walks/veteran-tree-walk${url.search}`, "Cache-Control": "no-store" });
+    res.end();
+    return;
+  }
+
   // Mirrors netlify.toml's /walks/:id rewrites: a walk's generated page is served as the file; a walk with no page is the app shell.
   if (/^\/walks\/[^/]+\/?$/.test(url.pathname)) {
     const walkFile = path.join(ROOT, "walks", url.pathname.split("/")[2], "index.html");
