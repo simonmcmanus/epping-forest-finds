@@ -1034,7 +1034,7 @@
   });
 
   /* ---------- a tree is checked, as in the app: the check is pressed and ticked, the tree shakes itself, its tag turns into a coin that leaps out of it, and that flies into the score.
-     Its shapes, tones and beats are the app's own (js/points-hud.js), and so is what it says ---------- */
+     Its shapes, tones and beats are the app's own, and so is what it says ---------- */
   const SAYS = { ask: $(".said", check).textContent, again: "Check it’s still there", won: "Verified. 1 coin for you" };
   const treeCheck = $(".check", treeCard);
   const eachTree = $(".said", treeCheck).textContent;
