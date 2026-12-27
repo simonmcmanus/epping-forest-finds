@@ -97,6 +97,10 @@ const breath = (s, reads) => {
   return k > 0 && k < 1 ? BREATH * Math.sin(k * BREATHS * Math.PI) ** 2 : 0;
 };
 
+/* A line and nothing else is there in so many seconds, gently at both ends */
+const BARE = 0.75;
+const atOnce = ({ long }) => ({ calls: [], trees: [], marks: [0, long], ends: BARE, at: (age) => long * smooth(0, BARE, age), when: () => 0 });
+
 const canvas = (size) => {
   const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
   const g = c.getContext('2d');
@@ -277,8 +281,11 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   let most = Infinity;
   /* and how quick it is, and in what time all of it is to be told (`paced`) */
   let haste = {};
-  /* that, or the way to the cows */
+  /* only its line is wanted, drawn at once: no pins, coins or names, no train and no way to it, as the page goes by one walk after the other */
+  let bare = false;
+  /* that, or the way to the cows, and if only the line of that is wanted */
   let want = -1;
+  let plain = false;
   /* seconds since that one was asked for */
   let asked = 0;
   /* the walk that there is: { id, route, pace, by, age, on, dusk, marks, beers, coins, plates, told, whole }, with a mark for each of its pins, a beer for
@@ -338,17 +345,20 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   function begin(id, trail) {
     const { colour } = list[id];
     const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, whole: false, plates: [], plan: null, seen: null, head: 0 };
-    it.way = trail ? null : wayTo(id);
-    it.train = trail ? null : trainTo(id);
-    it.off = OFF + (trail ? 0 : before(id));
+    it.bare = plain;
+    it.way = trail || plain ? null : wayTo(id);
+    it.train = trail || plain ? null : trainTo(id);
+    it.off = plain ? 0 : OFF + (trail ? 0 : before(id));
     it.reads = reads && !trail;
     it.most = most;
-    it.pace = paced(it.route, it.reads, it.most, haste);
-    it.marks = it.route.pins.map(({ at, n, reads: secs }, i) => ({ at, t: it.off + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0, secs }));
-    it.beers = it.route.pins.flatMap(({ at, n, pub }, i) => (pub ? [{ i, at, order: 62, what: `beer ${n}`, draw: pint }] : []));
-    it.coins = it.route.trees.map(({ at, i }, n) => ({ at, t: it.off + it.pace.trees[n], order: 63, what: `coin ${i + 1}`, draw: () => purse(coin, colour, it.dusk) }));
+    it.pace = plain ? atOnce(it.route) : paced(it.route, it.reads, it.most, haste);
+    if (plain) it.age = 0;
+    const { pins, trees } = plain ? { pins: [], trees: [] } : it.route;
+    it.marks = pins.map(({ at, n, reads: secs }, i) => ({ at, t: it.off + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0, secs }));
+    it.beers = pins.flatMap(({ at, n, pub }, i) => (pub ? [{ i, at, order: 62, what: `beer ${n}`, draw: pint }] : []));
+    it.coins = trees.map(({ at, i }, n) => ({ at, t: it.off + it.pace.trees[n], order: 63, what: `coin ${i + 1}`, draw: () => purse(coin, colour, it.dusk) }));
     now = it;
-    reached(id, null, [], []);
+    if (!plain) reached(id, null, [], []);
     near();
     const g = ribbon(now.route);
     for (const o of lines) o.geometry = g;
@@ -659,8 +669,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       return [((V.x + 1) / 2) * w + right, ((1 - V.y) / 2) * h + down];
     },
     /* how many seconds it is from then until all of that walk is told, or null with none of it on the land. `how`: { reads, trees: at how many of its trees the line waits, quick,
-       within: the most that this is to be } */
+       within: the most that this is to be }, or { bare: true } for its line and nothing else */
     pick(id, how = {}) {
+      bare = !!how.bare;
       /* the one that the camera leaves is seen as it was until then */
       if (id !== picked) for (const known of [...leads.keys()]) if (known !== picked) leads.delete(known);
       if (id !== picked) leads.delete(id);
@@ -668,7 +679,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       const there = route(id);
       const rest = WAIT + OFF + (there ? before(id) : 0) + TOLD;
       haste = { quick: how.quick, within: (how.within ?? Infinity) - rest };
-      return there && rest + paced(there, reads, most, haste).ends;
+      return there && (bare ? BARE : rest + paced(there, reads, most, haste).ends);
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
        (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, or the walk to Woodford's landmarks, { id, head }, and how far along that its
@@ -678,12 +689,14 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       /* one that is stopped on its way stays where it is, and goes on from there */
       const held = halted && !calm && !trail && now?.id === id && now.age > 0 && now.age < now.off + now.pace.ends + TOLD;
       const t = held ? 0 : calm || halted ? 99 : dt;
-      if (id !== want) {
+      if (id !== want || plain !== (bare && !trail)) {
         want = id;
+        plain = bare && !trail;
         asked = 0;
       }
+      const wanted = () => now.id === want && now.bare === plain;
       asked += t;
-      if (now) now.on = Math.max(0, Math.min(1, now.on + ((now.id === want ? 1 : -1) * (held ? dt : t)) / GOING));
+      if (now) now.on = Math.max(0, Math.min(1, now.on + ((wanted() ? 1 : -1) * (held ? dt : t)) / GOING));
       const follows = trail && !calm && now?.id === trail.id;
       /* back where it set out from it begins again */
       if (now && (!now.on || (follows && trail.head < now.head - 1))) end();
@@ -729,8 +742,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       }
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
+      if (now.bare) return !wanted() || now.on < 1 || (!held && age < ends + 0.4);
       if (!trail) along(drawn * long);
-      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
+      return stand(held ? dt : t, there, px) || !wanted() || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
     },
     objects: () => [...lines, ...dashes, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
     dispose() {
