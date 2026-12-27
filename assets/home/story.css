@@ -789,14 +789,14 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .walk-stop strong { font-size: 1.15rem; }
   .stop-card .walk-stop p { font-size: .92rem; }
 }
-/* On a low screen the two ways on from a town are beside each other: under a forest only where Woodford's card has both its landmarks, and beside one wherever the card is wide enough */
+/* On a low screen the two ways on from a town are beside each other: under a forest only where Woodford's card has both its landmarks, and beside one on a laptop */
 @media (max-width: 639px) and (max-height: 699px) {
   .story-3d .is-told [data-stop="woodford"] .two { flex-wrap: nowrap; justify-content: space-between; margin-top: var(--space-2); font-size: .92rem; }
   .story-3d .is-told [data-stop="woodford"] .two .go { flex: none; width: auto; min-height: var(--press); padding-inline: var(--space-3); font-size: inherit; }
   .story-3d .is-told [data-stop="woodford"] .two .more { margin: 0; white-space: nowrap; }
 }
-@media (orientation: landscape) and (max-height: 760px) {
-  .story-3d :is([data-stop="woodford"], [data-stop="loughton"]) .two { flex-wrap: wrap; column-gap: var(--space-3); justify-content: space-between; margin-top: var(--space-2); font-size: .92rem; }
+@media (min-width: 1200px) and (max-height: 760px) {
+  .story-3d :is([data-stop="woodford"], [data-stop="loughton"]) .two { flex-wrap: nowrap; justify-content: space-between; margin-top: var(--space-2); font-size: .92rem; }
   .story-3d :is([data-stop="woodford"], [data-stop="loughton"]) .two .go { flex: none; width: auto; min-height: var(--press); padding-inline: var(--space-3); font-size: inherit; }
   .story-3d :is([data-stop="woodford"], [data-stop="loughton"]) .two .more { margin: 0; white-space: nowrap; }
 }

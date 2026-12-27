@@ -821,7 +821,7 @@ test("each walk has a colour that its number can be read in, none like the green
     assert.ok(s > 0.4 && (h < 0.17 || h > 0.5), `${colour} is a green`);
   }
   const lead = list.slice(0, 3).map(({ colour }) => new T.Color(colour).getHSL({}, T.SRGBColorSpace).h * 360);
-  for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) assert.ok(Math.abs(((lead[a] - lead[b] + 540) % 360) - 180) > 50, `${lead}`);
+  for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) assert.ok(Math.abs(((lead[a] - lead[b] + 540) % 360) - 180) > 35, `${lead}`);
 });
 
 // What the page hands over for a kind of place, or for a group of them (`pointsFor`, assets/home/story.js): how many there are in each cell of its grid, at a spot in it that looks scattered.

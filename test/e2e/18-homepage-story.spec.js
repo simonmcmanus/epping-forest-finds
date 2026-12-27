@@ -760,12 +760,14 @@ test.describe("the homepage story", () => {
 
   test("a town's card ends as far under its last words as the others do under their button, and a finger has all of the link to itself", async ({ page }) => {
     await withForest(page);
-    /* how far the card goes on under what is last on it: the button's own edge, or the words of a link */
+    /* how far the card goes on under what is lowest on it: the button's own edge, or the words of a link */
     const under = (name) => stop(page, name).locator(".stop-card").evaluate((card) => {
-      const last = [...card.querySelectorAll(".cta-btn, .more")].filter((el) => el.getClientRects().length).at(-1);
-      const words = document.createRange();
-      words.selectNodeContents(last);
-      return card.getBoundingClientRect().bottom - (last.matches(".more") ? words : last).getBoundingClientRect().bottom;
+      const ends = [...card.querySelectorAll(".cta-btn, .more")].filter((el) => el.getClientRects().length).map((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return (el.matches(".more") ? words : el).getBoundingClientRect().bottom;
+      });
+      return card.getBoundingClientRect().bottom - Math.max(...ends);
     });
     const usual = await under("filters");
     for (const name of ["woodford", "loughton"]) {
