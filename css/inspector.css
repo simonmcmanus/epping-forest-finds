@@ -4101,7 +4101,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-status-icon { width: 24px; height: 24px; flex: 0 0 24px; object-fit: contain; }
 .tree-facts .tree-status dd { display: flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 .tree-detail .detail-top-row { padding-bottom: 12px; margin-bottom: 0; gap: 8px; }
-.tree-detail .detail-top-row > [data-live-field="distance"] { flex: 1 1 130px; }
 .tree-detail .detail-top-actions { gap: 8px; }
 .tree-detail .detail-map-link--icon { box-sizing: border-box; width: 40px; height: 40px; min-height: 40px; border-radius: 8px; border-color: var(--line); }
 .tree-detail .walk-chip:not(.nearest-meta .walk-chip) { box-sizing: border-box; width: 100%; justify-content: center; gap: var(--space-1); height: 40px; padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); font-size: 0.88rem; font-weight: 650; }
@@ -4470,10 +4469,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 8px;
 }
 
-.place-detail .detail-top-row > [data-live-field="distance"] {
-  flex: 1 1 130px;
-}
-
 .place-detail .detail-top-actions {
   gap: 8px;
 }
@@ -4513,6 +4508,56 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   content: "";
   position: absolute;
   inset: -4px;
+}
+
+/* The walking pill's slot on a tree or place page. Whether it shares the line with the controls depends only on this
+   basis, never on its words, so the row keeps its height when "Working out the walking route…" becomes the figure.
+   Words that do not fit wrap inside the pill, which is always at least two of its own lines tall (large text). */
+.tree-detail .detail-top-row > [data-live-field="distance"],
+.place-detail .detail-top-row > [data-live-field="distance"] {
+  display: grid; /* no line box around the pill, so a two-line pill adds no baseline space below itself */
+  flex: 1 1 9rem; /* at least this wide, the pending words take two lines at most */
+  min-width: 0;
+}
+
+.tree-detail .detail-top-row [data-live-field="distance"] > .walk-chip,
+.place-detail .detail-top-row [data-live-field="distance"] > .walk-chip {
+  height: auto;
+  min-height: max(40px, calc(2.4em + 2px));
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Pages with no location to measure from leave the slot empty: it takes no line and no gap. */
+.tree-detail .detail-top-row > [data-live-field="distance"]:empty,
+.place-detail .detail-top-row > [data-live-field="distance"]:empty {
+  display: none;
+}
+
+/* The pending words are the longest the pill says, so they get a little more of the narrow slot. */
+.tree-detail .detail-top-row [data-live-field="distance"] > .walk-chip--route-pending,
+.place-detail .detail-top-row [data-live-field="distance"] > .walk-chip--route-pending {
+  padding-inline: var(--space-1);
+}
+
+/* The Check chip's fit probe (communityFitPointerRow) asks whether the pill still fits on one line beside the labelled
+   chip, so for that one measurement the pill's words do not wrap and its slot is as wide as they are. */
+.tree-detail .detail-top-row.community-fit-probe > [data-live-field="distance"],
+.place-detail .detail-top-row.community-fit-probe > [data-live-field="distance"] {
+  min-width: auto;
+}
+
+.tree-detail .detail-top-row.community-fit-probe [data-live-field="distance"] > .walk-chip,
+.place-detail .detail-top-row.community-fit-probe [data-live-field="distance"] > .walk-chip {
+  max-width: none !important; /* not the opening-out animation's first, narrow frame */
+  white-space: nowrap;
+}
+
+/* While the figure opens out from nothing it stays on one line, or the narrow first frames would stack its words. */
+.tree-detail .detail-top-row [data-live-field="distance"] > .walk-chip--enter,
+.place-detail .detail-top-row [data-live-field="distance"] > .walk-chip--enter {
+  white-space: nowrap;
 }
 
 /* The verification action shares the same top-row control geometry as Maps and Share. */
