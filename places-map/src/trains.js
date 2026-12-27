@@ -30,7 +30,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const dir = r.n === 'main' && i ? -1 : 1;
       const units = Array.from({ length: CARS }, (_, k) => {
         const kind = `${r.k === 'central'}-${k === 0 || k === CARS - 1}`;
-        return { kind, slot: cars[kind]++, x: 0, y: 0, z: 0, visible: false };
+        return { kind, r, slot: cars[kind]++, x: 0, y: 0, z: 0, dx: 0, dz: 1, long: 0, wide: 0, high: 0, visible: false };
       });
       fleet.push({ r, cars: units, d, dir, lane: dir, dwell: 0, v: 0 });
     }
@@ -196,10 +196,18 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         c.x = (a[0] + b[0]) / 2;
         c.z = (a[1] + b[1]) / 2;
         c.y = y;
+        /* what of it can be tapped (`shownAs`, buses.js): half the gap to the next is its own */
+        const along = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+        c.dx = (a[0] - b[0]) / along;
+        c.dz = (a[1] - b[1]) / along;
+        c.long = (CAR.S * big * z) / 2;
+        c.wide = (CAR.W * CAR.K * big * z) / 2;
+        c.high = CAR.H * CAR.K * big * z;
         /* up on its arches, and leaning on the way there */
         const [high, low] = [lifted(f.r, d + q, slim, W.flat), lifted(f.r, d - q, slim, W.flat)];
         const back = k === CARS - 1;
         c.y += (high + low) / 2;
+        c.y0 = c.y + BED;
         spot.set(c.x, c.y + BED + 0.02 * slim, c.z);
         spin.setFromEuler(tilt.set((back ? 1 : -1) * Math.atan2(high - low, 2 * q), Math.atan2(a[0] - b[0], a[1] - b[1]) + (back ? Math.PI : 0), 0));
         at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * big : 0));

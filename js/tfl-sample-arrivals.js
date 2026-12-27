@@ -14,6 +14,9 @@
     { id: "sample-1", stations: ["Loughton", "Buckhurst Hill", "Woodford", "South Woodford", "Snaresbrook", "Leytonstone", "Leyton"], start: 0 },
     { id: "sample-2", stations: ["Epping", "Theydon Bois", "Debden", "Loughton"], start: 250 },
     { id: "sample-3", stations: ["Wanstead"], start: 0 },
+    // The Overground's two lines. `ends` is where one goes, towards the first station of its list and towards the last.
+    { id: "sample-4", line: "weaver", stations: ["Chingford", "Highams Park", "Wood Street", "Walthamstow Central", "St James Street (London)"], ends: ["Chingford", "London Liverpool Street"], start: 0 },
+    { id: "sample-5", line: "suffragette", stations: ["Blackhorse Road", "Walthamstow Queens Road", "Leyton Midland Road", "Leytonstone High Road"], ends: ["Gospel Oak", "Woodgrange Park"], start: 0 },
   ];
   const TRAIN_LEG_S = 100;
 
@@ -42,10 +45,10 @@
     return { i, left: Math.ceil(legs[i] - into) };
   }
 
-  // As TfL's /Line/central/Arrivals answers, cut down to what is read. Each train goes to and fro along its stations, with a
+  // As TfL's /Line/central,weaver,suffragette/Arrivals answers, cut down to what is read. Each train goes to and fro along its stations, with a
   // prediction for each station of the next round.
   function trains(now) {
-    return TRAINS.flatMap(({ id, stations, start }) => {
+    return TRAINS.flatMap(({ id, line, ends, stations, start }) => {
       const last = stations.length - 1;
       const round = last ? [...stations.keys(), ...[...stations.keys()].slice(1, -1).reverse()] : [0, 0];
       const { i, left } = due(round.map(() => TRAIN_LEG_S), now / 1000 + start);
@@ -55,7 +58,7 @@
         const at = (i + ahead) % round.length;
         const west = last ? at > 0 && at <= last : at === 0;
         const towards = west ? "West Ruislip" : "Epping";
-        return {
+        const call = {
           vehicleId: id,
           stationName: `${stations[round[at]]} Underground Station`,
           timeToStation: left + ahead * TRAIN_LEG_S,
@@ -64,6 +67,9 @@
           currentLocation,
           timestamp: new Date(now).toISOString(),
         };
+        if (!line) return call;
+        const on = { ...call, lineId: line, stationName: `${stations[round[at]]} Rail Station`, destinationName: `${ends[west ? 1 : 0]} Rail Station` };
+        return { ...on, platformName: "", towards: "", currentLocation: "" };
       });
     });
   }

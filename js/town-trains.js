@@ -26,7 +26,9 @@
     if (arrivals === undefined) return answer("loading");
     const at = serverNow(arrivals, now);
     const fresh = (Array.isArray(arrivals) ? arrivals : []).flatMap((item) => {
-      if (!item || typeof item.stationName !== "string" || !Number.isFinite(item.timeToStation)) return [];
+      // The same answer has the Overground's trains: the block is the Central line's.
+      if (!item || (item.lineId && item.lineId !== "central")) return [];
+      if (typeof item.stationName !== "string" || !Number.isFinite(item.timeToStation)) return [];
       const age = Math.max(0, (at - Date.parse(item.timestamp)) / 1000) || 0;
       return age > STALE_S ? [] : [{ item, seconds: Math.max(0, item.timeToStation - age) }];
     });

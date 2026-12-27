@@ -88,7 +88,7 @@ test("every sample train and bus is one the map can place", async () => {
       assert.ok(routes[bus.line][bus.way].stops.some(([stop]) => stop === bus.stop), `${bus.line} ${bus.stop}`);
     }
   }
-  assert.deepEqual([...lines].sort(), ["main", "wanstead"]);
+  assert.deepEqual([...lines].sort(), ["barking", "chingford", "main", "wanstead"]);
   assert.deepEqual([...new Set(sample().buses(NOW).map((b) => b.lineId))].sort(), [...buses.ROUTES].sort());
 });
 
@@ -120,6 +120,6 @@ test("on a preview the 3D map is given the sample trains and buses, and still is
   vm.runInContext('placesMap3d.map = map; placesMap3d.mode = "forest"; placesMapLive();', context);
   await settle();
   assert.deepEqual(asked, []);
-  assert.equal(heard.live[0]?.length, 3);
+  assert.equal(heard.live[0]?.length, 5);
   assert.equal(heard.buses[0]?.length, 20);
 });

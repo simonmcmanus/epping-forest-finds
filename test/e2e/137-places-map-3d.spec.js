@@ -3783,7 +3783,7 @@ for (const theme of ["light", "dark"]) {
 
     test(`snapshot: a tapped train's panel with its destination, ${theme}`, async ({ page, isMobile }) => {
       await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
-      await page.route("https://api.tfl.gov.uk/Line/central/Arrivals", (route) => route.fulfill({ json: tflArrivals("T1", "central",
+      await page.route("https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals", (route) => route.fulfill({ json: tflArrivals("T1", "central",
         [["940GZZLULGN", "Loughton Underground Station", 0], ["940GZZLUDBN", "Debden Underground Station", 180]],
         { towards: "Epping", platformName: "Eastbound - Platform 2" }) }));
       // With movement, as a real train is only where it is said to be on a map whose trains move.
@@ -9855,4 +9855,97 @@ test.describe("The 3D Places map after a first visit", () => {
     await raised();
     await expect(page.locator("#placesMapStage")).toBeVisible();
   });
+});
+
+test.describe("The 3D Places map's trains, tapped", () => {
+  const TRAINS = "https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals";
+  const AT_LOUGHTON = () => tflArrivals("T1", "central", [["940GZZLULGN", "Loughton Underground Station", 0], ["940GZZLUDBN", "Debden Underground Station", 180]],
+    { towards: "Epping", platformName: "Eastbound - Platform 2" });
+  const AT_CHINGFORD = () => tflArrivals("W1", "weaver", [["910GCHINGFD", "Chingford Rail Station", 0], ["910GHGHMSPK", "Highams Park Rail Station", 200]],
+    { destinationName: "London Liverpool Street Rail Station", direction: "", platformName: "Platform 2" });
+
+  // A town with TfL answering `arrivals`, or nothing at all without them. Trains move, as a real one is only where it is
+  // said to be on a map whose trains do.
+  async function town(page, path, arrivals) {
+    await page.addInitScript(() => { window.__ffLiveTrainsOn = true; });
+    await page.route("https://api.tfl.gov.uk/**", (route) => route.abort());
+    if (arrivals) await page.route(TRAINS, (route) => route.fulfill({ json: arrivals() }));
+    await open(page, path, { engine: "real", motion: true });
+    await settled(page, path);
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+  }
+  // A carriage of `line` that stands still and is clear to be tapped, as it is drawn: its middle and its two ends.
+  const standing = (page, line) => page.waitForFunction((wanted) => {
+    const clear = (at) => document.elementFromPoint(...at)?.matches(".places-map-3d-scene");
+    const found = placesMap3d.map.state.drawnTrains.filter((c) => c.line === wanted)
+      .map(({ a, b }) => ({ a, b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }))
+      .find((c) => clear(c.at));
+    const still = found && window.__train && Math.hypot(found.at[0] - window.__train[0], found.at[1] - window.__train[1]) < 1;
+    window.__train = found?.at;
+    return still ? found : null;
+  }, line, { timeout: 30000, polling: 500 }).then((found) => found.jsonValue());
+  const tap = (page, isMobile, at) => (isMobile ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+  const panel = (page) => page.locator(".transit-screen");
+
+  test("zoomed in, a tap on the end of a train opens its panel with where it goes @desktop", async ({ page, isMobile }) => {
+    await town(page, "/places/loughton/", AT_LOUGHTON);
+    let car = await standing(page, "central");
+    // In to the closest the town is seen from: a few turns of the wheel.
+    const dist = () => page.evaluate(() => placesMap3d.map.state.dist);
+    for (let i = 0, was = Infinity; i < 6 && (await dist()) < was * 0.99; i++) {
+      was = await dist();
+      // At the train, wherever the last turn has taken it.
+      await page.mouse.move(...await page.evaluate(() => { const { a, b } = placesMap3d.map.state.drawnTrains.filter((c) => c.line === "central")[1]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }));
+      await page.mouse.wheel(0, -900);
+      await page.waitForTimeout(800);
+    }
+    await settled(page, "/places/loughton/");
+    car = await standing(page, "central");
+    expect(Math.hypot(car.a[0] - car.b[0], car.a[1] - car.b[1])).toBeGreaterThan(40);
+    // A spot just past the end of the train, further from every carriage's middle than a finger's width.
+    const spot = await page.evaluate(() => {
+      const cars = placesMap3d.map.state.drawnTrains;
+      const middle = (c) => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2];
+      return cars.flatMap((c) => [c.a, c.b].map((end) => [0, 1].map((k) => middle(c)[k] + (end[k] - middle(c)[k]) * 1.35)))
+        .find((at) => cars.every((c) => Math.hypot(at[0] - middle(c)[0], at[1] - middle(c)[1]) > 30) && document.elementFromPoint(...at)?.matches(".places-map-3d-scene")) || null;
+    });
+    expect(spot).not.toBeNull();
+    if (!isMobile) {
+      await page.mouse.move(...spot);
+      await expect(page.locator(".places-map-3d-scene")).toHaveCSS("cursor", "pointer");
+    }
+    await tap(page, isMobile, spot);
+    await expect(panel(page).locator(".transit-title")).toHaveText("Central line");
+    await expect(panel(page).locator(".type")).toHaveText("To Epping");
+  });
+
+  for (const theme of ["light", "dark"]) {
+    const suffix = theme === "dark" ? "-dark" : "";
+    test.describe(`in ${theme} mode`, () => {
+      test.use({ colorScheme: theme });
+
+      test(`snapshot: a tapped Overground train's panel with its destination, ${theme}`, async ({ page, isMobile }) => {
+        await town(page, "/places/chingford/", AT_CHINGFORD);
+        await tap(page, isMobile, (await standing(page, "weaver")).at);
+        await expect(panel(page).locator(".transit-title")).toHaveText("Weaver line");
+        await expect(panel(page).locator(".type")).toHaveText("To London Liverpool Street");
+        await expect(panel(page).locator(".departure-item")).toHaveText([/Chingford\s*Due/, /Highams Park\s*3 min/]);
+        await waitForUiToSettle(page);
+        await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+        await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-overground-panel${suffix}.png`);
+      });
+
+      test(`snapshot: a tapped train's panel when TfL cannot be reached, ${theme}`, async ({ page, isMobile }) => {
+        await town(page, "/places/loughton/");
+        await tap(page, isMobile, (await standing(page, "central")).at);
+        await expect(panel(page).locator(".transit-title")).toHaveText("Central line");
+        await expect(panel(page).getByText("Live times are not available right now.")).toBeAttached();
+        await expect(panel(page).locator(".type")).toHaveText("");
+        await expect(panel(page).locator(".departure-item")).toHaveCount(0);
+        await waitForUiToSettle(page);
+        await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+        await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-train-unavailable-panel${suffix}.png`);
+      });
+    });
+  }
 });
