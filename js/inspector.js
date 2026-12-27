@@ -130,8 +130,15 @@ function handleMapClick(event) {
   if (walkOnLine) { openWalk(walkOnLine.id); return; }
   const fromLabel = geometryHit.type === "none" && hit.type !== "none";
   if (!isPinHit && !["water", "environment", "path"].includes(hit.type) && !fromLabel) {
-    // The one tap on ground that does act: it leaves a failed boot's error for Nearby, so the reader is not held on it.
+    // It leaves a failed boot's error for Nearby, so the reader is not held on it.
     if (els.inspectorBody.querySelector("[data-boot-reload]")) focusNearbyOnMapPoint(lonLat, world);
+    // And it folds a spread group, which leaves the group as a drag does: nothing moves, and the list and anchor bar stop speaking of it.
+    else if (pinSpreadShown()) {
+      exitClusterExpansion({ forgetInHistory: true });
+      selectOverview(false);
+      updateNearbyAnchorBar();
+      requestDraw();
+    }
     return "ground";
   }
   openMapHit(hit);

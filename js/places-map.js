@@ -1550,8 +1550,9 @@ function placesMapOpenTown(slug, at) {
 function placesMapOpen({ kind, link, serial, slug, at }) {
   // A tap on the 3D town while walking to a stop does not leave the walk.
   if (walkScreen()) return;
-  // Open ground with a place open moves Nearby there, as on the 2D map.
   if (kind === "ground") {
+    // While navigating in 3D a tap between the houses does nothing, so one stray tap cannot end it. Otherwise it moves Nearby there.
+    if (placesMapNavigationOn()) return;
     const [longitude, latitude] = at;
     focusNearbyOnMapPoint({ longitude, latitude }, projectLonLat(longitude, latitude));
     requestDraw();

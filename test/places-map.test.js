@@ -780,6 +780,20 @@ test("navigation turned on from the flat map waits for the town with the flat ma
   assert.equal(app.run("nav3dButtonState()"), "nav-flat");
 });
 
+test("a tap on the ground between the houses does not end navigation in 3D, and outside it moves Nearby as before", async () => {
+  const app = await navigating();
+  app.context.focusNearbyOnMapPoint = () => app.calls.push(["browse"]);
+  const tap = () => app.host().onOpen({ kind: "ground", slug: "loughton", at: [1.1, 2.1] });
+  tap();
+  await app.settle();
+  assert.equal(app.calls.filter(([name]) => name === "browse").length, 0);
+  assert.equal(app.run("nav3dButtonState()"), "nav-flat", "still navigating");
+  app.run("nav3dStop()");
+  await app.settle();
+  tap();
+  assert.equal(app.calls.filter(([name]) => name === "browse").length, 1);
+});
+
 test("choosing something else while 3D is on its way cancels it", async () => {
   const app = await navigating({ town: "later" });
   app.context.goTo("/find/hall/");
