@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+// Where each painted building stands in a raised town, so that none stands on a road: npm run settle:places-map writes
+// places-map/data/spots.json, which the 3D map is built with. Run it after adding a building or a road, or changing a
+// building's scale, turn, move or shape in data/places-map/buildings.json.
+//
+// Each takes the clear place nearest to its own (with the owner's move): no part of its foot on a main road, on its town's land,
+// off the railway and the water, not across another building, and as little over streets as can be. Only with no such place near
+// is it drawn a little smaller. Its own place is kept when that is already clear.
+const fs = require("node:fs");
+const path = require("node:path");
+const { engine } = require("./build-places-map.js");
+
+const ROOT = path.join(__dirname, "..");
+const read = (file) => fs.readFileSync(path.join(ROOT, file));
+const OUT = "places-map/data/spots.json";
+
+/* how close the places looked at are, and how far they are looked for, in map units (about 111 m) */
+const STEP = 0.14;
+const CELL = 0.03;
+const NEAR = 2;
+const FAR = 6;
+/* each size that is tried, of its full one */
+const SIZES_TRIED = [1, 0.92, 0.84, 0.75, 0.66];
+/* kinds of way (scripts/build-places-towns.js): up to this is a main road, then a street, then a yard's way */
+const [MAIN, STREET] = [3, 4];
+/* how much of one building may be behind or before another (locals.js) */
+const OVER = 0.19;
+/* a railway and its trains, as they are with a town in view (locals.js) */
+const RAIL = 0.45;
+
+async function measure() {
+  const [{ buildWorld }, { YAW }, stature, { roads }, { inPoly, distLine, xy, inland }, { lines, free }, { adjust, parse }, { townSize }] = await Promise.all(
+    ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js"].map(engine));
+  const shapes = JSON.parse(read("places-map/data/shapes.json"));
+  const headings = (await engine("heading.js")).headings(Object.keys(shapes), (slug) => read(`data/places-map/towns/${slug}.bin`));
+  const W = buildWorld();
+  const webp = require("./lib/webp-size.js");
+  for (const m of [...W.marks, ...W.locals]) Object.assign(m, webp(read(`data/places-map/${m.pic}.webp`)));
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  adjust(W, own);
+  const all = [...W.marks, ...W.locals].filter((m) => m.town);
+  const ways = roads(all.map((m) => m.id), (slug) => read(`data/places-map/towns/${slug}.bin`), FAR + 4);
+  const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
+
+  /* what one takes of the land and of the picture, drawn `k` of its full size, `by` times that when pointed at */
+  const taking = (m, k, by = 1) => {
+    const { scale = 1, turn = 0, flat = false } = own.get(m.id) || {};
+    const size = townSize({ ...m, raise: k }, scale) * by;
+    const shape = !flat && shapes[m.id];
+    if (shape) {
+      const a = (((shape.heading ?? headings[m.id]) - turn) * Math.PI) / 180;
+      return { shaped: true, n: [Math.sin(a), Math.cos(a)], wide: shape.wide * size, deep: shape.deep * size, high: size, seen: Math.hypot(shape.wide, shape.deep) * size * 0.85 };
+    }
+    /* a painting faces the camera, and its foot is a shallow strip */
+    const high = size / stature.SHAPE_SIZE;
+    const wide = (high * m.width) / m.height;
+    return { shaped: false, n: [si, co], wide, deep: wide * 0.25, high, seen: wide };
+  };
+  const points = ([x, y], { n: [nx, ny], wide, deep }) => {
+    const out = [];
+    for (let i = 0; i <= 12; i++) for (let j = 0; j <= 8; j++) {
+      const [a, b] = [(i / 12 - 0.5) * wide, (j / 8 - 0.5) * deep];
+      out.push([x + a * ny + b * nx, y - a * nx + b * ny]);
+    }
+    return out;
+  };
+  /* The painted roads round each, as a raster: which kinds of way lie on each little square. Asked for millions of points */
+  const rasters = new Map();
+  const raster = (id) => {
+    if (rasters.has(id)) return rasters.get(id);
+    const m = all.find((o) => o.id === id);
+    const [cx, cy] = xy(m.x, m.y);
+    const side = Math.ceil((2 * (FAR + 4)) / CELL);
+    const [x0, y0] = [cx - FAR - 4, cy - FAR - 4];
+    const cells = new Uint8Array(side * side);
+    for (const [kind, ax, ay, bx, by] of ways[id]) {
+      const half = stature.kerb(stature.PICTURE, kind) - 0.02;
+      const bit = kind <= MAIN ? 1 : kind === STREET ? 2 : 4;
+      const [dx, dy] = [bx - ax, by - ay];
+      for (let j = Math.max(0, Math.floor((Math.min(ay, by) - half - y0) / CELL)); j < Math.min(side, (Math.max(ay, by) + half - y0) / CELL); j++)
+        for (let i = Math.max(0, Math.floor((Math.min(ax, bx) - half - x0) / CELL)); i < Math.min(side, (Math.max(ax, bx) + half - x0) / CELL); i++) {
+          const [px, py] = [x0 + (i + 0.5) * CELL, y0 + (j + 0.5) * CELL];
+          const u = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+          if (Math.hypot(px - ax - dx * u, py - ay - dy * u) < half) cells[j * side + i] |= bit;
+        }
+    }
+    const at = ([x, y]) => cells[Math.floor((y - y0) / CELL) * side + Math.floor((x - x0) / CELL)] || 0;
+    rasters.set(id, at);
+    return at;
+  };
+  /* how much of its foot lies on main roads, on streets and on yards' ways, 0 to 1 */
+  const roadShare = (m, at, t, under = points(at, t)) => {
+    const read = raster(m.id);
+    let [main, street, yard] = [0, 0, 0];
+    for (const p of under) {
+      const bits = read(p);
+      if (bits & 1) main++;
+      else if (bits & 2) street++;
+      else if (bits & 4) yard++;
+    }
+    return { main: main / under.length, street: street / under.length, yard: yard / under.length };
+  };
+  const box = ([x, y], t) => [x * co - y * si - t.seen / 2, x * si + y * co - t.high, x * co - y * si + t.seen / 2, x * si + y * co];
+  const area = (a) => (a[2] - a[0]) * (a[3] - a[1]);
+  const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min(area(a), area(b));
+  /* asked in little squares too, as a town's outline is long */
+  const landed = new Map();
+  const onSquare = (town, [x, y]) => {
+    const of = landed.get(town) || landed.set(town, new Map()).get(town);
+    const [i, j] = [Math.round(x / 0.06), Math.round(y / 0.06)];
+    const key = i * 100000 + j;
+    let is = of.get(key);
+    if (is === undefined) of.set(key, (is = inPoly(i * 0.06, j * 0.06, town.poly) && distLine(i * 0.06, j * 0.06, town.poly, true) >= 0.1));
+    return is;
+  };
+  const onLand = (m, under) => under.every((p) => onSquare(m.town, p));
+  const offRails = (rails, at, t) => {
+    const across = [t.n[1], -t.n[0]];
+    return !rails.some((line) => [-0.5, 0, 0.5].some((b) => free(line, [at[0] + t.n[0] * t.deep * b, at[1] + t.n[1] * t.deep * b], across, t.wide / 2, RAIL, RAIL) < 0));
+  };
+  const dry = (under) => !under.some((p) => W.inWater(p[0], p[1], 0));
+  /* from a middle to what is kept: the middle of a painting's foot, or of a shape's front */
+  const kept = (at, t) => (t.shaped ? [at[0] + (t.n[0] * t.deep) / 2, at[1] + (t.n[1] * t.deep) / 2] : at);
+  /* its own place, and the owner's move */
+  const home = (m) => {
+    const { east = 0, north = 0 } = own.get(m.id) || {};
+    const real = m.local ? inland(xy(m.x, m.y), m.town.poly, stature.ASHORE) : xy(m.x, m.y);
+    return { real: [real[0] + east / 111.2, real[1] - north / 111.2], move: [east / 111.2, -north / 111.2] };
+  };
+  return { W, all, own, ways, taking, points, roadShare, box, over, onLand, offRails, dry, kept, home, lines, shapes };
+}
+
+module.exports = { measure };
+
+async function main() {
+  const M = await measure();
+  const { W, all, taking, points, roadShare, box, over, onLand, offRails, dry, kept, home, lines } = M;
+  const rings = [];
+  for (let x = -Math.ceil(FAR / STEP); x <= FAR / STEP; x++)
+    for (let y = -Math.ceil(FAR / STEP); y <= FAR / STEP; y++) if (Math.hypot(x, y) * STEP <= FAR) rings.push([x * STEP, y * STEP, Math.hypot(x, y) * STEP]);
+  rings.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
+
+  /* the landmarks of note first, then the shapes, which have the most to clear, each the largest first */
+  const rank = (m) => (m.local ? (M.shapes[m.id] ? 1 : 2) : 0);
+  const order = [...all].sort((a, b) => rank(a) - rank(b) || b.H - a.H || a.id.localeCompare(b.id));
+  const taken = new Map();
+  const spots = {};
+  for (const m of order) {
+    const mine = (taken.get(m.town) || taken.set(m.town, []).get(m.town));
+    const { real, move } = home(m);
+    const search = (k, radius, mostStreet, mostOver, wet = false) => {
+      const t = taking(m, k);
+      const big = taking(m, k, 1.25);
+      let best = null;
+      for (const [dx, dy, away] of rings) {
+        if (away > radius || (best && away >= best.cost)) break;
+        const at = [real[0] + dx, real[1] + dy];
+        if (!onLand(m, [at])) continue;
+        const mineBox = box(at, t);
+        const across = Math.max(0, ...mine.map((other) => over(mineBox, other)));
+        if (across > mostOver) continue;
+        const under = points(at, t);
+        const roadsAt = roadShare(m, at, t, under);
+        if (roadsAt.main > 0 || roadsAt.street > mostStreet) continue;
+        let cost = away + roadsAt.street * 3 + roadsAt.yard * 0.5 + across * (mostOver < 1 ? 1 : 30);
+        if (best && cost >= best.cost) continue;
+        if (!onLand(m, under) || (!wet && !dry(under)) || !offRails(lines(W, at), at, t)) continue;
+        cost += roadShare(m, kept(at, t).map((v, i) => v - (t.shaped ? (big.n[i] * big.deep) / 2 : 0)), big).main * 1.5;
+        if (!best || cost < best.cost) best = { cost, at, t, k, box: mineBox };
+      }
+      return best;
+    };
+    let best = null;
+    for (const k of SIZES_TRIED) if ((best = search(k, NEAR, 0.4, OVER))) break;
+    for (const [mostStreet, mostOver, wet] of [[0.4, OVER], [1, OVER], [1, 0.4], [1, 1, true]]) {
+      if (best) break;
+      /* further off, or smaller: each tenth of its size is worth this many map units */
+      const found = [0.84, 0.66, 0.5].map((k) => search(k, FAR, mostStreet, mostOver, wet)).filter(Boolean);
+      best = found.sort((a, b) => a.cost + (1 - a.k) * 10 - b.cost - (1 - b.k) * 10)[0] || null;
+    }
+    if (!best) {
+      console.error(`${m.id}: no clear place`);
+      continue;
+    }
+    mine.push(best.box);
+    const spot = kept(best.at, best.t);
+    spots[m.id] = [spot[0] - move[0], spot[1] - move[1], best.k].map((v) => Math.round(v * 1000) / 1000);
+    const metres = Math.round(Math.hypot(best.at[0] - real[0], best.at[1] - real[1]) * 111.2);
+    console.log(`${m.t}\t${m.id}\t${metres} m\t${best.k}`);
+  }
+  const lines_ = Object.keys(spots).sort().map((id) => `  ${JSON.stringify(id)}: ${JSON.stringify(spots[id])}`);
+  fs.writeFileSync(path.join(ROOT, OUT), `{\n${lines_.join(",\n")}\n}\n`);
+}
+
+if (require.main === module) main();

@@ -747,6 +747,7 @@ test.describe("The 3D Places map, real engine", () => {
     const usual = await spots(null);
     const own = await spots({ scale: 2, eastMetres: 333.6, northMetres: 0 });
     expect(own.place[0] - usual.place[0], "three map units east").toBeCloseTo(3, 2);
+    expect(own.place[1] - usual.place[1], "and no further north or south").toBeCloseTo(0, 2);
     expect(own.right, "and so further to the right on the screen").toBeGreaterThan(usual.right + 5);
     expect(own.size / usual.size, "twice as large").toBeGreaterThan(1.7);
   });

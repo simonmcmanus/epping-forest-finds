@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const webpSize = require("../scripts/lib/webp-size.js");
 const { engine } = require("../scripts/build-places-map.js");
 
 const ROOT = path.join(__dirname, "..");
@@ -33,7 +34,7 @@ test("in a town that stands by itself no pub or church hangs over the edge of it
   const off = (town, at) => !inPoly(...at, town.poly) || distLine(...at, town.poly, true) < 0.05;
   const hanging = [];
   for (const m of W.locals) {
-    const high = m.H * RAISED * m.scale;
+    const high = m.H * RAISED * m.scale * (m.raise || 1);
     /* where it is drawn with its town in view: off the railway and its trains, which have 0.45 of their width there (map.js `stood`) */
     const beside = sides(W, m.p, m.stand);
     const half = (m.H * m.scale * 0.34 * m.shape) / 2;
@@ -49,33 +50,43 @@ test("in a town that stands by itself no pub or church hangs over the edge of it
   assert.deepEqual(hanging, []);
 });
 
-test("a pub with a 3D shape stands back from its road, and off the streets round it, with its town in view", async () => {
-  const [{ buildWorld }, { adjust, parse, seat }, { townSize, footprint, faced }, { roads }, { distLine }, { kerb, PICTURE }] = await Promise.all(
-    ["world.js", "buildings.js", "frontage.js", "heading.js", "util.js", "stature.js"].map(engine));
+test("in a raised town no painted building stands on a main road or mostly on streets, hangs off its land or hides another", async () => {
+  const [{ buildWorld }, { adjust, parse, seat }, { townSize, footprint }, { roads, headings }, { distLine, inPoly }, { kerb, PICTURE, SHAPE_SIZE }, { YAW }] = await Promise.all(
+    ["world.js", "buildings.js", "frontage.js", "heading.js", "util.js", "stature.js", "constants.js"].map(engine));
   const shapes = require("../places-map/data/shapes.json");
-  const ways = roads(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
-  const lies = { "the road it faces": [], "a main road": [], "streets, for more than two fifths of it": [] };
-  /* a main church is no pub: it stands where its painting does, not back from a road */
-  for (const id of Object.keys(shapes).filter((key) => key.startsWith("pub-"))) {
-    const m = W.locals.find((local) => local.id === id);
-    seat(W, m);
-    const { at, n, deep } = m.front;
+  for (const m of W.locals) seat(W, m);
+  const all = [...W.marks, ...W.locals].filter((m) => m.town);
+  const ways = roads(all.map((m) => m.id), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)), 12);
+  const facing = headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
+  /* its foot on the land as it is drawn at rest with its town in view, and what it takes of the picture */
+  const drawn = (m) => {
     const size = townSize(m, m.scale);
-    const under = footprint([at[0] - (n[0] * deep * size) / 2, at[1] - (n[1] * deep * size) / 2], n, shapes[id].wide * size, deep * size);
-    /* how much of it lies over any of these roads as they are painted */
-    const share = (list) => under.filter((p) => list.some(([kind, ax, ay, bx, by]) => distLine(...p, [[ax, ay], [bx, by]], true) < kerb(PICTURE, kind) - 0.02)).length / under.length;
-    const front = faced(m.unmoved, n, ways[id]);
-    if (share(ways[id].filter(([kind]) => kind === front[0])) > 0.1) lies["the road it faces"].push(id);
-    if (share(ways[id].filter(([kind]) => kind <= 3)) > 0.1) lies["a main road"].push(id);
-    if (share(ways[id].filter(([kind]) => kind === 4)) > 0.4) lies["streets, for more than two fifths of it"].push(id);
+    const shape = !m.flat && shapes[m.id];
+    const picture = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${m.pic}.webp`)));
+    const turn = shape ? (((shape.heading ?? facing[m.id]) - (m.spin || 0)) * Math.PI) / 180 : null;
+    const n = shape ? [Math.sin(turn), Math.cos(turn)] : [Math.sin(YAW), Math.cos(YAW)];
+    const high = shape ? size : size / SHAPE_SIZE;
+    const wide = shape ? shape.wide * size : (high * picture.width) / picture.height;
+    const deep = shape ? shape.deep * size : wide / 4;
+    const [X, Y] = [m.p[0] * Math.cos(YAW) - m.p[1] * Math.sin(YAW), m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW)];
+    const seen = shape ? Math.hypot(shape.wide, shape.deep) * size * 0.85 : wide;
+    return { under: footprint(m.p, n, wide, deep), box: [X - seen / 2, Y - high, X + seen / 2, Y] };
+  };
+  const share = (under, list) => under.filter((p) => list.some(([kind, ax, ay, bx, by]) => distLine(...p, [[ax, ay], [bx, by]], true) < kerb(PICTURE, kind) - 0.03)).length / under.length;
+  const area = (a) => (a[2] - a[0]) * (a[3] - a[1]);
+  const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min(area(a), area(b));
+  const placed = all.map((m) => ({ m, ...drawn(m) }));
+  const wrong = [];
+  for (const { m, under, box } of placed) {
+    /* up to tertiary */
+    const main = share(under, ways[m.id].filter(([kind]) => kind <= 3));
+    const streets = share(under, ways[m.id].filter(([kind]) => kind === 4));
+    if (main > 0.02) wrong.push(`${m.id}: ${Math.round(main * 100)}% on a main road`);
+    if (streets > 0.5) wrong.push(`${m.id}: ${Math.round(streets * 100)}% on streets`);
+    if (under.some((p) => !inPoly(...p, m.town.poly))) wrong.push(`${m.id}: off its town's land`);
+    for (const other of placed) if (other.m.town === m.town && other.m.id > m.id && over(box, other.box) > 0.25) wrong.push(`${m.id} and ${other.m.id}: ${over(box, other.box).toFixed(2)}`);
   }
-  /* Where the roads hem one in there is no place for all of it: The Castle has its town's edge behind it, and the others have main roads
-     before and behind */
-  assert.deepEqual(lies, {
-    "the road it faces": ["pub-george-dragon-epping", "pub-slug-and-lettuce", "pub-the-castle-woodford"],
-    "a main road": ["pub-george-dragon-epping", "pub-slug-and-lettuce", "pub-the-castle-woodford"],
-    "streets, for more than two fifths of it": [],
-  });
+  assert.deepEqual(wrong, [], "npm run settle:places-map puts each on a clear place again");
 });

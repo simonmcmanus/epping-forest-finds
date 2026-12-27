@@ -40,7 +40,7 @@ const CLOSE = 3;
 export const SIZES = { zoomedOut: 1, closeUp: 1, pointed: 1.25 };
 export const fullSize = (m, ppu, town) => {
   const { zoomedOut, closeUp } = m.sizes || SIZES;
-  return FULL * lerp(zoomedOut, closeUp, smooth(0, 1, Math.log(Math.max(1, ppu / town)) / Math.log(CLOSE)));
+  return (m.raise || 1) * FULL * lerp(zoomedOut, closeUp, smooth(0, 1, Math.log(Math.max(1, ppu / town)) / Math.log(CLOSE)));
 };
 /* how far in from the edge of its town's land a pub or church is from near, where its real place is at the edge or just past it */
 export const ASHORE = 0.12;

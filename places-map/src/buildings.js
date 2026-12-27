@@ -6,7 +6,7 @@
    painting; and `sizes`, how large it is in a raised town (stature.js `SIZES`), for all of them at the top of the file and for one
    in its line. Anything missing or wrong is the default, so the file can never stop the map. */
 import SHAPES from 'places-map:shapes';
-import { frontage, townSize } from './frontage.js';
+import { townSize } from './frontage.js';
 import { METRE } from './plan.js';
 import { SIZES } from './stature.js';
 import { YAW } from './constants.js';
@@ -55,20 +55,21 @@ export function parse(file) {
   return by;
 }
 
-/* Where a pub with a 3D shape stands (frontage.js): `p` is the middle of it as it is with its town in view, and `front` the middle
-   of its front, which keeps still, and which way that faces. It takes a while to work out, so it is left until its town is gone to */
+/* Where a pub with a 3D shape stands: `front` is the middle of its front, which keeps still, just off the streets (spots.json), and
+   which way that faces; `p` the middle of it as it is with its town in view, grown back from there. It is left until its town is gone to */
 export function seat(W, m) {
   const by = m.unsettled;
   if (!by) return;
   m.unsettled = null;
-  const real = m.real;
-  const front = frontage(W, { ...m, p: real }, SHAPES[m.id], by);
-  if (!front) return;
-  const at = [front.at[0] + by.east * METRE, front.at[1] - by.north * METRE];
-  const back = (front.deep * townSize(m, by.scale)) / 2;
-  m.unmoved = real;
-  m.front = { ...front, at };
-  m.p = [at[0] - front.n[0] * back, at[1] - front.n[1] * back];
+  const shape = SHAPES[m.id];
+  const turn = ((shape.heading - by.spin) * Math.PI) / 180;
+  const n = [Math.sin(turn), Math.cos(turn)];
+  const spot = m.spot || m.real;
+  const at = [spot[0] + by.east * METRE, spot[1] - by.north * METRE];
+  const back = (shape.deep * townSize(m, by.scale)) / 2;
+  m.unmoved = m.real;
+  m.front = { at, n, deep: shape.deep };
+  m.p = [at[0] - n[0] * back, at[1] - n[1] * back];
   m.stand = [...m.p];
   m.q = [...m.p];
   m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
@@ -89,25 +90,38 @@ export function adjust(W, by) {
     m.bounce = bounce;
     m.flat = flat;
     /* a pub with a 3D shape stands with its front to its road, which is worked out once it is wanted (`seat`) */
+    /* kept from before anything moved it: a file that comes late places it anew from here */
+    m.real ||= [...m.p];
+    m.stood ||= [...m.stand];
     if (m.local && SHAPES[m.id]) {
-      /* kept from before anything moved it: a file that comes late places it anew from here */
-      m.real ||= [...m.p];
       m.unsettled = { scale, spin: turn, east, north };
+      if (scale === 1 && !east && !north) continue;
     }
-    if (scale === 1 && !east && !north) continue;
+    if (!m.spot && scale === 1 && !east && !north) continue;
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
-    m.unmoved = m.p;
-    m.p = move(m.p);
-    m.stand = move(m.stand);
-    m.q = [...m.stand];
+    /* where it stands in a raised town is off its streets (spots.json); the owner's move is from there */
+    m.unmoved = m.real;
+    m.p = move(m.spot || m.real);
     if (m.local) {
+      m.stand = m.spot ? [...m.p] : move(m.stood);
+      m.q = [...m.stand];
       m.v = { Y: view(m.stand)[1] };
       continue;
     }
+    m.stand = move(m.stood);
+    m.q = [...m.stand];
     /* what stands behind a landmark, for the woods and the herds */
     const [X, Y] = view(move(xy(m.x, m.y)));
     m.v = { X, Y, w: m.v.w * scale, up: m.v.up * scale };
     if (!m.town) continue;
+    /* the town's own houses and trees at its foot, when it is come near to (detail.js) */
+    const [fx, fy] = view(m.p);
+    const at = (x, y) => {
+      const [U, V] = view([x, y]);
+      return Math.abs(U - fx) < FOOT.wide * scale && V > fy - FOOT.back * scale && V < fy + FOOT.front * scale;
+    };
+    (m.town.under ||= []).push({ at, foot: m.p });
+    if (scale === 1 && !east && !north) continue;
     const before = ([U, V]) => Math.abs(U - X) < m.v.w && V > Y - m.v.up && V < Y + 0.4;
     m.town.wood = m.town.wood.filter((q) => q.flat || !before(view([q.x, q.y])));
     /* the far-off trees that would stand before it (world.js) */
@@ -116,12 +130,5 @@ export function adjust(W, by) {
       return Math.abs(U - X) < m.v.w && V > Y - FAR.back && V < Y + FAR.front;
     };
     (m.town.before ||= []).push({ at: hides });
-    /* and the town's own, when it is come near to (detail.js) */
-    const [fx, fy] = view(m.p);
-    const at = (x, y) => {
-      const [U, V] = view([x, y]);
-      return Math.abs(U - fx) < FOOT.wide * scale && V > fy - FOOT.back * scale && V < fy + FOOT.front * scale;
-    };
-    (m.town.under ||= []).push({ at, foot: m.p });
   }
 }

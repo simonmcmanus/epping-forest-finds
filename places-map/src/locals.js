@@ -1,9 +1,8 @@
 /* Where the pubs and churches that only a raised town has (monuments.js) stand on it. Worked out when the bundle is built (layout.js),
    after everything else, so that nothing else moves for them. Each is as near its real place as it can be at the size it has there with
    its town in view, clear of the other buildings, the railway, the water and the edge of the town's land. Each is EXTRA of a main one
-   its kind (stature.js). From near, where all are
-   small, it is on its real place (map.js). One with a 3D shape stands by its road near its real place at every distance (frontage.js): the spot
-   worked out for it here only keeps the others where they were. No part of its foot, where it is drawn (which is off the railway, beside.js),
+   its kind (stature.js). This says which have room and how tall they are: where each then stands, off the streets, is
+   places-map/data/spots.json (scripts/settle-places-map.js), and this spot is for one that has none there yet. No part of its foot, where it is drawn (which is off the railway, beside.js),
    is off its town's land: one that would hang over the edge is moved in to the nearest free spot, or left out. */
 import { STOOD } from './monuments.js';
 import { free, grown, lines, sides } from './beside.js';

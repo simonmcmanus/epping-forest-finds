@@ -1,4 +1,5 @@
 /* The map as it runs: the layout worked out when the bundle was built (layout.js), and the herds, which move. */
+import SPOTS from '../data/spots.json';
 import LAYOUT from 'places-map:layout';
 import FOREST from 'places-map:forest';
 import { sketches } from './sketch.js';
@@ -19,6 +20,9 @@ const points = (flat) => {
   for (let i = 0; i < flat.length; i += 2) p.push([flat[i], flat[i + 1]]);
   return p;
 };
+
+/* where one stands in a raised town, off its streets, and how much smaller than full it has to be there (spots.json) */
+const settled = (id) => (SPOTS[id] ? { spot: SPOTS[id].slice(0, 2), raise: SPOTS[id][2] } : {});
 
 export function buildWorld() {
   const plans = sketches(FOREST);
@@ -100,7 +104,7 @@ export function buildWorld() {
   }
   const marks = MARKS.map((m, i) => {
     const [x, y, H, X, Y, w, up] = LAYOUT.marks[m.id];
-    return { ...m, pic: m.id, panes: PANES[m.id], p: xy(m.x, m.y), order: MARKS.slice(0, i).filter((o) => o.t === m.t).length, stand: [x, y], q: [x, y], H, size: 1, bounce: 1, v: { X, Y, w, up }, town: towns.find((t) => t.slug === m.t) };
+    return { ...m, ...settled(m.id), pic: m.id, panes: PANES[m.id], p: xy(m.x, m.y), order: MARKS.slice(0, i).filter((o) => o.t === m.t).length, stand: [x, y], q: [x, y], H, size: 1, bounce: 1, v: { X, Y, w, up }, town: towns.find((t) => t.slug === m.t) };
   });
   /* The pubs and churches that only a raised town has: none of them is in `marks`, which the whole forest goes by. `p` is its real place (or just in from the edge of the land),
      `stand` where it is with its town in view (locals.js), which for one with a 3D shape is `p` too */
@@ -110,7 +114,7 @@ export function buildWorld() {
     /* one with a 3D shape has but the one spot, or it would be seen to jump between them */
     const stand = SHAPES[m.id] ? [...p] : [x, y];
     /* `v.Y`: how far to the front it is, for which of two is pointed at */
-    return { ...m, shape: PAINTED[m.pic][0] / PAINTED[m.pic][1], p, stand, q: [...stand], H, size: 1, bounce: 1, pop: 0, speed: 0, born: 0, v: { Y: stand[0] * Math.sin(YAW) + stand[1] * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
+    return { ...m, ...settled(m.id), shape: PAINTED[m.pic][0] / PAINTED[m.pic][1], p, stand, q: [...stand], H, size: 1, bounce: 1, pop: 0, speed: 0, born: 0, v: { Y: stand[0] * Math.sin(YAW) + stand[1] * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
   });
   /* which of its town's each is (plots.js) */
   locals.forEach((m, i) => (m.plot = locals.slice(0, i).filter((o) => o.town === m.town).length));

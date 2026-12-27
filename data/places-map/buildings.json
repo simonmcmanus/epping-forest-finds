@@ -10,6 +10,7 @@
     "bounce (add it to a line): how much it bounces as it comes up or is tapped. 0 is not at all, 1 is as the main buildings (the usual, if left out), 2 is about twice as much.",
     "shape (add it to a line): for a pub drawn as a 3D shape, false draws its flat painting instead. true, or left out, keeps the shape.",
     "turnDegrees (add it to a line): for a pub drawn as a 3D shape, turns it further round than the road turns it, clockwise seen from above. 180 faces it the other way.",
+    "No building is to stand on a road in a town that is pointed at. After changing a size, turn or move here, ask for npm run settle:places-map to be run: it finds each a clear place again, and your moves are counted from there.",
     "A missing or mistyped entry is ignored, and the building stays where it was."
   ],
   "sizes": { "zoomedOut": 1, "closeUp": 1, "pointed": 1.25 },
