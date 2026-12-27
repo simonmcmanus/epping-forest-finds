@@ -9337,3 +9337,35 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     await expect(page).toHaveScreenshot("pins-spread.png");
   });
 });
+
+test.describe("The arrow towards You and the way-back pill", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("the arrow at the screen's edge keeps clear of the way-back pill, whichever way You are @mobile", async ({ page }) => {
+    await openMoving(page, "/places/buckhurst-hill/");
+    // The reader comes in closer, which brings the pill.
+    await comeIn(page, [195, 180]);
+    await second(page);
+    await film(page, (at) => !at.moving, 200);
+    await second(page);
+    const back = pill(page);
+    await expect(back).toBeVisible();
+    const arrow = page.locator("#townUserArrow");
+    const under = [];
+    let beside = 0;
+    for (let bearing = 0; bearing <= 90; bearing += 3) {
+      await page.evaluate((b) => {
+        const a = (b * Math.PI) / 180;
+        applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.625 + 0.09 * Math.cos(a), longitude: 0.045 + 0.145 * Math.sin(a) } }, { preserveSelection: true });
+        requestDraw();
+      }, bearing);
+      await second(page);
+      await expect(arrow).toBeVisible();
+      const [a, p] = [await arrow.boundingBox(), await back.boundingBox()];
+      if (a.x < p.x + p.width && a.x + a.width > p.x && a.y < p.y + p.height && a.y + a.height > p.y) under.push(bearing);
+      else if (a.x + a.width > p.x) beside += 1;
+    }
+    expect(under, "bearings at which the arrow lies on the pill").toEqual([]);
+    expect(beside, "the arrow does go past the pill's side of the screen").toBeGreaterThan(0);
+  });
+});

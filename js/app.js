@@ -5943,7 +5943,19 @@ function updateTownUserArrow() {
   const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);
   const stage = (els.mapStage || els.canvas).getBoundingClientRect();
   const toCss = stage.width / (state.canvasVisibleWidth || stage.width);
-  arrow.style.transform = `translate(${(cx + dx * t) * toCss}px, ${(cy + dy * t) * toCss}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
+  const x = (cx + dx * t) * toCss;
+  let y = (cy + dy * t) * toCss;
+  // Clear of the way-back pill and of any card over the map: below one at the top, above one at the foot.
+  const clear = 22; // half the arrow, turned, and a little air
+  for (const el of [els.walkBackButton, ...noticeCardElements()]) {
+    if (!el || el.hidden || el.classList.contains("fading-out")) continue;
+    const box = el.getBoundingClientRect();
+    if (!box.height) continue;
+    const top = box.top - stage.top - clear, bottom = box.bottom - stage.top + clear;
+    if (x <= box.left - stage.left - clear || x >= box.right - stage.left + clear || y <= top || y >= bottom) continue;
+    y = top + bottom < (cy * 2) * toCss ? bottom : top;
+  }
+  arrow.style.transform = `translate(${x}px, ${y}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
   // The compass bearing is the direction on the screen less the town's turn.
   const bearing = normalizeDegrees(Math.atan2(dx, -dy) * 180 / Math.PI - (on3d ? on3d.turn : 0));
   const inTown = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
