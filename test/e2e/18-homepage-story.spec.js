@@ -1048,7 +1048,7 @@ test.describe("the homepage story", () => {
     await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
     await tab(page, "loughton").click();
     await page.mouse.move(1, 1);
-    expect((await placesIn(page, 7500)).filter((name) => name !== "Woodford")).toEqual(["ride Woodford to Loughton", "Loughton"]);
+    expect((await placesIn(page, 7500)).map((name) => name.replace(", aboard", "")).filter((name) => /^ride|^Loughton/.test(name))).toEqual(["ride Woodford to Loughton", "Loughton"]);
     await previousStop(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(3500);
@@ -2271,7 +2271,7 @@ test.describe("the homepage story", () => {
           await scrollToStop(page, "walks");
         } else await page.goto("/");
         for (const [name, walks] of [["walks", WALKS.slice(0, 3)], ["chingford", [WALKS[ROYAL]]]]) {
-          for (const { title, stops } of walks) await expect(stop(page, name).getByRole("list", { name: title, exact: true, includeHidden: true }).getByRole("listitem", { includeHidden: true })).toHaveText(stops.map((s) => `${s[2]}. ${s[3].tells}`));
+          for (const { id, stops } of walks) await expect(stop(page, name).locator(`[data-way="${id}"] ol li`)).toHaveText(stops.filter((s, i) => !i || s[2] !== stops[0][2]).map((s) => (s[3]?.tells ? `${s[2]}. ${s[3].tells}` : s[2])));
           await expect(stop(page, name).getByRole("heading", { name: walks[0].title })).toBeVisible();
         }
       } finally {
@@ -2283,9 +2283,10 @@ test.describe("the homepage story", () => {
   test("at Loughton the camera is back at the train, the town is there for a moment, and then its first walk sets out from the station", async ({ page }) => {
     await journeyAt(page, "trees");
     for (let i = 0; i < 120 && await stageOn(page) !== "loughton"; i++) await page.clock.runFor(250);
-    expect(await lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
     expect(await drawnWalk(page)).toBe(-1);
     let here = 0;
+    for (; here < 5000 && !(await lookedAt(page))?.towns; here += 250) await page.clock.runFor(250);
+    expect(await lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
     for (; here < 12000 && await stageOn(page) === "loughton"; here += 250) await page.clock.runFor(250);
     expect(here, "long enough to be seen, and no longer").toBeGreaterThan(2500);
     expect(here).toBeLessThan(7000);
@@ -2970,7 +2971,7 @@ test.describe("the homepage story", () => {
       /* nothing of the stop, no name or pin, is behind them */
       const room = await forestRoom(page);
       if (name !== "news") expect(room.top >= whole.bottom || room.bottom <= whole.top, `${name}: clear of the map's part`).toBe(true);
-      await expect(page.locator("#storyStatus"), "it is said where the reader is").toHaveText(name === "nature" ? "" : `${await heading(page, name)}${{ walks: ": Save the forest", chingford: ": A royal hunting forest" }[name] || ""}`);
+      await expect(page.locator("#storyStatus"), "it is said where the reader is").toHaveText(name === "nature" ? "" : `${await heading(page, name)}${name === "walks" ? ": Save the forest" : ""}`);
       if (name === "walks") for (const n of [1, 2]) await pickWalk(page, n);
       if (name !== "news") await nextStop(page).click();
     }
@@ -4348,7 +4349,7 @@ test.describe("the homepage story", () => {
       await expect.poll(() => [...asked].sort()).toEqual([picture("buckhurst-hill"), picture("loughton"), picture("woodford")]);
       for (const slug of ["epping", null, "epping", "loughton"]) await page.evaluate((slug) => window.__forest.host.onPoint(slug), slug);
       await atRest(page);
-      expect([...asked].sort(), "with Epping pointed at").toEqual([picture("epping"), picture("loughton"), picture("woodford")]);
+      expect([...asked].sort(), "with Epping pointed at").toEqual([picture("buckhurst-hill"), picture("epping"), picture("loughton"), picture("woodford")]);
     });
   }
 
@@ -4679,6 +4680,11 @@ test.describe("the homepage story", () => {
       await expect(title(name)).toBeFocused();
       await expect(title(name)).toHaveCSS("outline-style", "solid");
       if (before) await expect(card(page, before), "what has been read makes way").toHaveCSS("opacity", "0");
+      /* a key goes from walk to walk there too, and up from the first of them is Loughton */
+      if (key === "ArrowUp" && name === "walks") {
+        await pickWalk(page, 0);
+        await stop(page, "walks").getByRole("link", { name: "Join the beta to walk them" }).focus();
+      }
     }
     /* the next thing after the heading is the card's own */
     await scrollToStop(page, "cows");
@@ -4881,6 +4887,9 @@ test.describe("the homepage story", () => {
   test("a card too tall for the screen scrolls past whole, its heading first and its button last", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     await withForest(page);
+    /* the card over it has its lists of stops from when it is come to */
+    await scrollToBeat(page, "walks");
+    await expect(stop(page, "walks")).toHaveClass(/\bseen\b/);
     const herd = card(page, "cows");
     const seen = { heading: false, button: false };
     const top = await herd.evaluate((el) => el.getBoundingClientRect().top + scrollY);

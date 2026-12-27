@@ -91,7 +91,7 @@
        it is checked (`prove`). They stand further and further up the map, and the train goes on to Loughton meanwhile (`goesOn`) */
     trees: { ms: 20000, even: true, fly: 2400, look: { veterans: [[0, 0.28], [0.4, 0.67], [0.73, 1]], yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.42, 0.4] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     /* the town, for as long as its card takes to read. Its walks come after it */
-    loughton: { ms: 3000, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
+    loughton: { ms: 4000, short: true, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* the herds are searched for from over all of the forest, and the camera comes in with the line of the way to the nearest (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25 }, streets: ["high-beach", "loughton"] },
     /* the train waits at the station that all three are walked from */
@@ -1551,6 +1551,8 @@
   const lengths = new Map();
   function time(s, el) {
     if (s.alone && !handled) return s.alone;
+    /* its walks are what there is to read */
+    if (s.short) return s.ms;
     if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .herd + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
@@ -1770,7 +1772,13 @@
         /* a heading has the focus from the page itself */
         if (!event.target.matches("h1, h2")) handle(beat);
         const n = beat === walkBeat ? -1 : beat.stops.findIndex((s) => s.contains(event.target));
-        if (beat.tabs.length && n >= 0 && n !== beat.on) turnTo(beat, n, beat.picked);
+        if (!beat.tabs.length || n < 0 || n === beat.on) return;
+        turnTo(beat, n, beat.picked);
+        /* a card taller than the screen may be lower with this stop, and what has the focus is no longer where the browser has brought it into view */
+        if (beat.el.matches(".is-tall")) requestAnimationFrame(() => {
+          const { top, bottom } = event.target.getBoundingClientRect();
+          if (event.target === document.activeElement && (top < 0 || bottom > innerHeight)) event.target.scrollIntoView({ block: "center", behavior: "instant" });
+        });
       });
     }
     /* whatever has held the journey, it goes on from here */

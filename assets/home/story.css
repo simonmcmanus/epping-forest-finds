@@ -323,7 +323,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .line-window { container-type: inline-size; overflow: hidden; }
 .line-moves { --cols: 4; position: relative; transform: translateX(calc(-100% * (4 - var(--cols)) / var(--cols))); transition: transform calc(var(--motion-slow) * 3) var(--motion-slow) var(--ease-in-out); }
 .line.is-on .line-moves { transform: translateX(calc(-100% * (6 - var(--cols)) / var(--cols))); }
-.line .rail-line { display: flex; margin: 0; font-size: min(.75rem, 5.8cqi); }
+.line .rail-line { display: flex; margin: 0; font-size: min(.75rem, 5.2cqi); }
 /* three have room for their names on the narrowest phones, and with large letters anywhere */
 @container (max-width: 19rem) { .line-moves { --cols: 3; } }
 .line .rail-line li { flex: 0 0 calc(100% / var(--cols)); min-width: 0; }
