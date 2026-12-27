@@ -5086,7 +5086,7 @@ test.describe("the homepage story", () => {
       await expect.poll(() => drawnWalk(page)).toBe(0);
       await comesTo(page, n, null, []);
       await stopTurns(page).click();
-      await expect(stop(page, name).locator(".walk-stop.there.here")).toHaveCSS("opacity", "1");
+      await expect(stop(page, name).locator(".walk-way.here .walk-stop.there.here")).toHaveCSS("opacity", "1");
       await expect(page).toHaveScreenshot(`homepage-story-way-${name}.png`, { caret: "hide" });
     });
   }
@@ -5146,7 +5146,7 @@ test.describe("the homepage story", () => {
       await stopTurns(page).click();
       await comesTo(page, n, 0, [0]);
       await page.evaluate(([n, at]) => window.__forest.host.onStop(n, at, [0, 1, 2].slice(0, at + 1), [0], 0), [n, at]);
-      await expect(stop(page, name).locator(".walk-stop.here")).toHaveCount(1);
+      await expect(stop(page, name).locator(".walk-way.here .walk-stop.here")).toHaveCount(1);
       await picturesIn(stop(page, name));
       await expect(page).toHaveScreenshot(`homepage-story-${name}-tree.png`, { caret: "hide" });
     });
