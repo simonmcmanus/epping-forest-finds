@@ -2493,7 +2493,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.t !== dive.slug) return 0;
       return dive.mark === m ? small * 0.35 : 0;
     }
-    if (mine) return dive.on || now - upAt > m.order * 70 ? TOWN_POP * (m === one ? S.townOne : 1) : 1;
+    if (mine) return dive.on || now - upAt > m.order * 70 ? TOWN_POP * (m === one ? (m.sizes || stature.SIZES).pointed : 1) : 1;
     if (up || !(anim[m.town.i].rising || anim[m.town.i].out === 1)) return 0;
     if (dive.on) return 1;
     if (m === one) return lerp(1.16, S.hoverOne, roomy());
@@ -2529,8 +2529,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* Close to in the app it is as large as the houses round it, but for the one that is open or pointed at. The homepage's stops are
          composed with them large */
       const usual = stature.landmark(ppu, far, framed, m.life, m.small);
-      const normal = tale.on ? usual : stature.sized(m, ppu, far, framed);
-      m.lift = m === one || (visit && visit.m === m) ? usual / normal : 1;
+      /* `full`, 0 to 1: how much it is drawn as in a raised town, full size at every zoom (stature.js `FULL`). It eases over */
+      const raised = up === m.town && !dive.on && !tale.on ? 1 : 0;
+      m.full = calm() || m.full === undefined || Math.abs(raised - m.full) < 0.005 ? raised : lerp(m.full, raised, 1 - Math.exp(-8 * dt));
+      if (m.full !== raised) stir = Math.max(stir, 1);
+      /* one whose turn to grow has not come is waited for, or the map comes to rest with it small */
+      if (raised && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
+      const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
+      const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
+      m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       if (up !== m.town) m.out = false;
       else if (!m.out && goal > 1) {
@@ -3635,7 +3642,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         frame();
         Object.assign(view, to);
         Object.assign(off, middle());
-        for (const m of t.marks) Object.assign(m, { pop: TOWN_POP, speed: 0 });
+        for (const m of t.marks) Object.assign(m, { pop: TOWN_POP, full: 1, speed: 0 });
         anim[t.i].y = S.lift;
         if (!animate) fade = 0;
         return landing();

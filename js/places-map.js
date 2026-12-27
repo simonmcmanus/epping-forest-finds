@@ -75,6 +75,7 @@ const placesMap3d = {
   turned: NaN, turning: 0, turns: false,
   // What was open before Places: the town, and whether it was a view of the map at all.
   came: null,
+  standsFor: null, // the town that the visit began at, where the head had no picture of it up yet
   // The panel for a bus, a stop or a train: TfL's last answers, the stops of the buses shown in it, the address it opened on,
   // and whether it is picking a bus or raising a town itself.
   // `answersLost`: the last thing heard of each feed was that there is no answer. `panelRaised`: the panel brought a folded
@@ -2315,7 +2316,7 @@ function placesMapStillLies(still, from, { size, height, way }) {
 }
 // A spring that has come to rest at 1: past it once by `over`, and back.
 const placesMapSpring = (t, over) => (t >= 1 ? 1 : 1 - Math.exp(Math.log(over) * t * 2.3) * Math.cos(Math.PI * t * 2.3));
-// It springs up once it has arrived. With nothing there before it, in its place.
+// It springs up once it has arrived, but stands where the visit began at its town. With nothing there before it, in its place.
 function placesMapStillRise(still, was) {
   const picture = still.el.firstElementChild;
   const from = prefersReducedMotion() ? null : placesMapStillFrom(still, was);
@@ -2327,8 +2328,9 @@ function placesMapStillRise(still, was) {
     still.there = true;
     still.el.classList.add("is-up");
     // From when it is at rest it goes with the panel.
-    still.up = performance.now() + (prefersReducedMotion() ? 0 : placesMapStillMs("town"));
-    if (prefersReducedMotion()) return;
+    const moves = !still.stands && !prefersReducedMotion();
+    still.up = performance.now() + (moves ? placesMapStillMs("town") : 0);
+    if (!moves) return;
     const steps = 28;
     const zoom = from ? from.zoom : 0.86;
     picture.animate(Array.from({ length: steps + 1 }, (_, i) => {
@@ -2379,7 +2381,8 @@ function placesMapStillUp({ at = false, town = null } = {}) {
   el.addEventListener("click", placesMapStillTap);
   // After a town or a place it is a way back, not the start of a visit, so there is no opening to follow.
   if (s.came && (s.came.slug || s.came.detail)) s.opened = true;
-  s.still = { el, going: false, src: "", slug: town, of: town ? "town" : !at && placesMapOpens() ? "land" : "forest", up: 0 };
+  s.still = { el, going: false, src: "", slug: town, of: town ? "town" : !at && placesMapOpens() ? "land" : "forest", up: 0, stands: Boolean(town) && town === s.standsFor };
+  s.standsFor = null;
   if (was) was.el.after(el);
   else placesMapStage().prepend(el);
   placesMapStillPlace();
@@ -2535,7 +2538,11 @@ if (typeof document !== "undefined" && typeof onTownsPage === "function" && docu
   if (wanted || (onTownsPage() && map3dPreferenceOn() && placesMapSupported())) placesMapCardsWait();
   if (up && wanted) placesMapStillTake(up);
   else if (up) { up.el.remove(); placesMapStage().dataset.mode = "hidden"; }
-  else if (wanted) placesMapStillAhead(slug);
+  else if (wanted) {
+    // Where the app is here before the head's script has put it up, the one that the app puts up stands too.
+    placesMap3d.standsFor = slug;
+    placesMapStillAhead(slug);
+  }
 }
 // A visit that begins at Places: what the forest begins on is on its way before the rest of the app is, its still picture first. On
 // a phone there is only one that it can be.

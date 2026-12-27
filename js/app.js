@@ -911,7 +911,12 @@ async function boot() {
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   // Where /places/ will be a phone's whole screen its sheet goes down now, not when the towns or the 3D map have come.
-  // Where js/places-map.js did not come, only the 3D map is lost.
+  // Where js/places-map.js did not come, only the 3D map is lost: a town's picture that it has not taken over would lie over the flat one.
+  const upStill = typeof placesTownStillTake === "function" && placesTownStillTake();
+  if (upStill) {
+    upStill.el.remove();
+    document.getElementById("placesMapStage").dataset.mode = "hidden";
+  }
   if (typeof placesMapStill === "function") {
     if (onTownsPage()) { placesMapOpenSheet(); placesMapStillUp(); }
     else placesMapStill("none");
