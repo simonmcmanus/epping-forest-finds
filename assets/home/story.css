@@ -693,7 +693,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d .story:not(.is-plain) .walk-turns .here { width: var(--space-5); background: var(--tree); }
 
   /* The rail has its card's whole width, and room over it for the heading and what it leads with. It goes from one walk to the next by itself, or under a finger */
-  .story-3d.story-js .story:not(.is-plain) .walk-rail { --rail-head: 4rem; position: absolute; inset: var(--rail-head) calc(-1 * var(--card-pad)) 0; display: block; container-type: size; overflow: hidden; overflow: clip; touch-action: pan-y; cursor: grab; opacity: 0; visibility: hidden; transition: opacity var(--motion-base), visibility 0s var(--motion-base); }
+  .story-3d.story-js .story:not(.is-plain) .walk-rail { --rail-head: 4rem; -webkit-user-select: none; user-select: none; position: absolute; inset: var(--rail-head) calc(-1 * var(--card-pad)) 0; display: block; container-type: size; overflow: hidden; overflow: clip; touch-action: pan-y; cursor: grab; opacity: 0; visibility: hidden; transition: opacity var(--motion-base), visibility 0s var(--motion-base); }
   .story-3d.story-js .story:not(.is-plain) .is-rail :is(.walk-rail, .walk-turns) { opacity: 1; visibility: visible; transition: opacity var(--motion-base), visibility 0s; }
   .story-3d.story-js .story:not(.is-plain) .is-rail .walk-back { opacity: 0; visibility: hidden; transition: none; }
   .story-3d.story-js .story:not(.is-plain) .is-rail .walk-way * { pointer-events: none; }

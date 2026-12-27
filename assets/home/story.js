@@ -694,17 +694,25 @@
   function settle() {
     const styles = getComputedStyle(html);
     stacked = styles.getPropertyValue("--story-layout").trim() === "stacked";
+    const room = asked;
     asked = parseFloat(styles.getPropertyValue("--consent-space")) || 0;
     const h = back.clientHeight;
+    /* a card further up that is held in view again, or no longer, leaves the page where the reader has it */
+    const top = () => (step > 0 && !bound ? beats[step].el.getBoundingClientRect().top : 0);
+    /* what the banner took under such a card has gone, or come, already (story.css) */
+    const was = top() + (stacked ? (room - asked) * beats.slice(1, Math.max(1, step)).filter(({ el }) => el.matches(".is-tall")).length : 0);
+    let other = false;
     for (const beat of beats.slice(1, -1)) {
       const { el, card } = beat;
       const high = card.offsetHeight;
       el.style.setProperty("--card-high", `${high}px`);
       /* With no movement wanted the journey's card has the most on it. Where the cookie banner leaves too little for that under the buttons in the corner it is not held in view either,
-         or some of its tabs and buttons would always be behind one of those. With this much over it the middle of each tab is clear of them */
-      const taken = beat === journey && calm.matches && stacked && asked ? asked + 28 : 0;
-      el.classList.toggle("is-tall", high + 16 > h - taken);
+         or some of its tabs and buttons would always be behind one of those. With this much over it the middle of each tab is clear of them. The walks' list of all four goes by the same */
+      const taken = !asked || !calm.matches ? 0 : beat === walkBeat ? asked : beat === journey && stacked ? asked + 28 : 0;
+      const before = el.matches(".is-tall");
+      if (el.classList.toggle("is-tall", high + 16 > h - taken) !== before) other = true;
     }
+    if (other && Math.abs(top() - was) > 1) scrollBy({ top: top() - was, behavior: "instant" });
     trim();
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
     story.classList.toggle("no-cue", foot.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
@@ -2358,7 +2366,8 @@
   const stageOf = (el) => stages.findIndex((stage) => stage.el.contains(el));
   /* what the address has brought the page to, and where that was, for as long as the reader is still there */
   let landed = null;
-  const there = () => landed && !bound && Math.abs(scrollY - landed.top) <= 2 && (landed.i < 0 || landed.i === stageOn());
+  /* a browser that keeps what is in view in its place as a card above it grows has gone along with it */
+  const there = () => landed && !bound && (landed.i < 0 || landed.i === stageOn()) && (Math.abs(scrollY - landed.top) <= 2 || (landed.i >= 0 && Math.abs(scrollY - placeOf(stages[landed.i])) <= 2));
   function note() {
     if (step < 0 || there()) return;
     /* the last card on a wide screen never gets to the top of it */

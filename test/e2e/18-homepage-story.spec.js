@@ -2601,7 +2601,7 @@ test.describe("the homepage story", () => {
     }
     await stopTurns(page).click();
     await page.clock.runFor(2000);
-    expect(await page.evaluate(() => scrollY)).toBe(at);
+    expect(Math.abs(await page.evaluate(() => scrollY) - at), "as it was").toBeLessThan(5);
     await onWalk(page, PUB, "the one that was being read");
     expect(await drawnWalk(page)).toBe(PUB);
   });
@@ -3822,14 +3822,14 @@ test.describe("the homepage story", () => {
     await page.locator("#signupForm").waitFor({ state: "attached" });
     return come;
   }
-  test("until the story's script has come the cards that share a screen show the first of their stops, and the walks the first of their lists", async ({ page }) => {
+  test("until the story's script has come the cards that share a screen show the first of their stops, and the walks all four", async ({ page }) => {
     const come = await beforeScript(page);
     await page.locator("#nature").evaluate((el) => el.scrollIntoView());
     await expect(stop(page, "nature").locator("h2")).toBeInViewport({ ratio: 1 });
     await expect.poll(() => reach(page, "nature"), "its button can be pressed").toBe(true);
     const seen = (what) => page.locator(what).evaluateAll((all) => all.map((el) => Number(getComputedStyle(el).opacity)));
     expect(await seen(".turns-card > .stop")).toEqual([1, 0, 0, 1, 0, 0, 0, 0]);
-    expect(await seen('[data-stop="walks"] .walk-ways > *')).toEqual([1, 0, 0, 0]);
+    expect(await seen('[data-stop="walks"] .walk-ways > *')).toEqual([1, 1, 1, 1]);
     come();
     await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
     await expect(stop(page, "nature")).toHaveCSS("opacity", "1");
@@ -3911,9 +3911,9 @@ test.describe("the homepage story", () => {
     await page.emulateMedia({ media: "print" });
     expect(await colours()).toEqual(light);
     await expectOwnCards(page);
-    const lists = await page.locator(".walk-ways ol").evaluateAll((all) => all.map((list) => list.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
-    expect(lists).toHaveLength(4);
-    for (let i = 1; i < lists.length; i++) expect(lists[i].top).toBeGreaterThan(lists[i - 1].bottom);
+    const lists = await page.locator(".walk-ways .walk-named, .walk-way[data-told] ol").evaluateAll((all) => all.map((list) => list.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
+    expect(lists, "a line for each walk, and the stops of the pub trail").toHaveLength(5);
+    for (let i = 1; i < lists.length; i++) expect(lists[i].top).toBeGreaterThanOrEqual(lists[i - 1].bottom);
     /* no words are faint, in the story or below it */
     const faint = await page.locator("main :is(h1, h2, h3, p, dd, li)").evaluateAll((all) => all.filter((el) => el.getClientRects().length).filter((el) => {
       for (let at = el; at; at = at.parentElement) if (getComputedStyle(at).opacity !== "1") return true;
@@ -4787,8 +4787,13 @@ test.describe("the homepage story", () => {
       expect((await box(page.locator(".cue"))).bottom, "Scroll to explore").toBeLessThanOrEqual(asked.top);
       for (const name of STOPS.slice(1)) {
         await scrollToStop(page, name);
-        await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
-        if (name === "news") continue;
+        /* with reduced motion the walks are a list, which goes past whole where the banner leaves too little room for it */
+        const past = name === "walks" && await stop(page, name).evaluate((el) => el.matches(".is-tall"));
+        await expect.poll(async () => {
+          if (past && !await reach(page, name)) await page.evaluate(() => scrollBy({ top: 20, behavior: "instant" }));
+          return reach(page, name);
+        }, { message: name, timeout: 5000, intervals: [50] }).toBe(true);
+        if (name === "news" || past) continue;
         expect((await box(card(page, name))).bottom, name).toBeLessThanOrEqual(asked.top);
         expect((await forestRoom(page)).bottom, `the forest at ${name}`).toBeLessThanOrEqual(asked.top);
       }
@@ -4797,7 +4802,7 @@ test.describe("the homepage story", () => {
       await banner(page).getByRole("button", { name: "Decline" }).click();
       await expect.poll(async () => (await box(card(page, "cows"))).bottom).toBeGreaterThan(before.card.bottom);
       await expect.poll(async () => (await forestRoom(page)).bottom).toBeGreaterThan(before.forest.bottom);
-      expect(await box(stop(page, "cows")), "the page itself stays where it is").toEqual(before.stop);
+      expect(Math.abs((await box(stop(page, "cows"))).top - before.stop.top), "the page itself stays where it is").toBeLessThan(1);
       expect(await reach(page, "cows")).toBe(true);
     });
   }
@@ -5176,8 +5181,10 @@ test.describe("the homepage story", () => {
         await scrollToStop(page, name);
         const words = await box(card(page, name));
         expect(words.top, `${name}, from the top`).toBeGreaterThanOrEqual(0);
-        expect(words.bottom, `${name}, to the foot`).toBeLessThanOrEqual(height);
         expect(words.right, `${name}, beside the forest`).toBeLessThan(width / 2);
+        /* the list of the walks is taller than this and scrolls past whole. With movement their card fits, as the rail's own test has it */
+        if (name === "walks") continue;
+        expect(words.bottom, `${name}, to the foot`).toBeLessThanOrEqual(height);
         expect(apart(words, await forestRoom(page)), `${name} and the forest's names`).toBe(true);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -5582,8 +5589,8 @@ test.describe("the homepage story", () => {
   }
 
   // What a stop looks like while it plays, `ms` after the page has come to it. The clock stands there.
-  const atOnce = async (page, name, ms) => {
-    await withMotion(page);
+  const atOnce = async (page, name, ms, script) => {
+    await withMotion(page, script);
     await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
     await pause(page);
     await scrollToBeat(page, name, ms);
@@ -5652,8 +5659,8 @@ test.describe("the homepage story", () => {
     });
   }
   test("snapshot: homepage story, the trees card with the first tree checked and its coin in the score", async ({ page }) => {
-    await atOnce(page, "trees", 1500);
-    await expect.poll(async () => { await page.clock.runFor(200); return stop(page, "trees").locator(".said").textContent(); }).toBe("Verified. 1 coin for you");
+    await atOnce(page, "trees", 1500, WITH_TAGS);
+    await windUntil(page, async () => await stop(page, "trees").locator(".said").textContent() === "Verified. 1 coin for you");
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(1000);

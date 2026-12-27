@@ -281,7 +281,7 @@ Nothing on them is held back or faded any more, and nothing marks where the map
 was: the next station, the line and the stop of a walk, the line under a tab. The keyboard's focus goes to the
 link that takes a button's place, or to the heading of its stop. Without JavaScript, or if `story.js` does not
 load, the walks card is that list too. Until `story.js` has run, a card that stops share
-shows the first of them, and the walks card the first of its walks. An error while it starts leaves
+shows the first of them, and the walks card the list of all four. An error while it starts leaves
 the plain page, with a card for every stop.
 
 **The still before the 3D.** The page opens on the whole forest, standing, on
@@ -710,7 +710,7 @@ in sight. On phones the map keeps about the upper 40% of the screen.
 
 The list of the stops stays in the page, with what there is to tell of each: for a screen reader all the time, by name without the
 forest, and on paper. With reduced motion there is no rail and no panel: the card has the four one under another as the plain page has them, the pub trail with its stops and
-what is told of them, and the map has that walk's line whole. On a phone of 664px height that is all in view. A walk that is picked with the movement stopped has the names in the room of the line and the box.
+what is told of them, and the map has that walk's line whole. On a phone of 664px height that is all in view. On a phone held sideways, and where the cookie banner leaves too little room while it is asked, it scrolls past whole as any taller card does. A walk that is picked with the movement stopped has the names in the room of the line and the box.
 To a screen reader the walks card's heading is “Go for a walk”, each walk's name is a
 heading over its list, and nothing is announced as they go by.
 
