@@ -453,7 +453,7 @@
     card.addEventListener("click", () => pickCard(i));
     /* the keyboard has it in the middle, and a press opens it */
     card.addEventListener("focus", () => {
-      if (card.matches(":focus-visible") && opened === null && walkBeat.on !== i) byHand(i);
+      if (card.matches(":focus-visible") && opened === null && walkBeat.on !== i) bring(i);
     });
     return card;
   });
@@ -476,12 +476,20 @@
     walkBeat.on = i;
     railRow.style.setProperty("--on", i);
     for (const row of [railCards, walkBeat.tabs, lists]) row.forEach((el, n) => el.classList.toggle("here", n === i));
+    railCards[TOLD].classList.remove("is-pressed");
     if (railed()) stroll();
   }
-  /* and where the reader has brought it there the rail goes on from that one, once it goes by itself again */
-  function byHand(i) {
+  /* how much of the rail's time has gone by as the card in the middle comes there */
+  const railTime = () => (walkBeat.on * RAIL.each) / STOPS.walks.ms;
+  /* The reader has brought it there, by whatever hand: it stays until Play, and then the rail goes on from that one, with the time that it has left */
+  function bring(i) {
+    off = true;
     toMiddle(i);
-    if (railed()) done = (i * RAIL.each) / STOPS.walks.ms;
+    if (railed()) {
+      done = railTime();
+      spent = late = 0;
+    }
+    rest(walkBeat);
   }
   /* What the stop has: the rail with card `i` in the middle, or the panel of walk `open`. With no movement wanted all four are there to be read, and the map has the last. A
      walk that the reader has picked keeps its turn until they go to another beat */
@@ -506,7 +514,6 @@
     if (grows) openUp(way, grows);
     signal();
     if (from) arrive(from);
-    if (open === null && i) byHand(i);
   }
   /* west, south, east and north of all that the four go by */
   const ALL_WALKS = [0.009, 51.6275, 0.062, 51.665];
@@ -531,10 +538,7 @@
     off = true;
     if (live && beats[step] !== walkBeat) return goFirst(walkBeat, () => pickCard(i));
     reach();
-    if (i !== walkBeat.on) {
-      byHand(i);
-      return rest(walkBeat);
-    }
+    if (i !== walkBeat.on) return bring(i);
     const kept = railCards[i].matches(":focus-visible");
     setOutOn(i, i, true);
     if (kept) focusOn($("h3", lists[i]));
@@ -547,14 +551,16 @@
     railCards[TOLD].classList.toggle("is-pressed", at >= RAIL.each * lists.length);
     if (done === 1) setOutOn(TOLD);
   }
-  /* a finger, or a mouse that is held down, moves the rail along, and it goes on to the nearest card */
+  /* A finger, a pen or a mouse that is held down moves the rail along, and it goes on to the nearest card. While it is down (`pulled`) nothing goes by (`attends`) */
   let pulled = null;
   rail.addEventListener("pointerdown", (event) => {
-    if (event.button || !railed()) return;
-    pulled = { x: event.clientX, y: event.clientY, by: 0 };
+    if (event.button || !event.isPrimary || !railed()) return;
+    pulled = { id: event.pointerId, x: event.clientX, y: event.clientY, by: 0 };
   });
   rail.addEventListener("pointermove", (event) => {
-    if (!pulled) return;
+    if (event.pointerId !== pulled?.id) return;
+    /* a button that was let go where the page did not hear of it */
+    if (event.pointerType === "mouse" && !event.buttons) return letGoOf();
     const by = event.clientX - pulled.x;
     if (!pulled.by && (Math.abs(by) < 8 || Math.abs(by) < Math.abs(event.clientY - pulled.y))) return;
     if (!pulled.by) rail.setPointerCapture(event.pointerId);
@@ -564,21 +570,22 @@
     railRow.classList.add("is-pulled");
     railRow.style.setProperty("--by", `${end ? by / 4 : by}px`);
   });
-  const letGoOf = () => {
-    const by = pulled?.by || 0;
+  /* the rail is free again, and has gone `by` so far */
+  function letGoOf(by = 0) {
+    if (!pulled) return;
     pulled = null;
     railRow.classList.remove("is-pulled");
     railRow.style.removeProperty("--by");
-    if (Math.abs(by) < 32) return;
-    const i = Math.min(TOLD, Math.max(0, walkBeat.on - Math.sign(by)));
-    off = true;
-    byHand(i);
-    rest(walkBeat);
-  };
+    if (Math.abs(by) >= 32 && railed()) bring(Math.min(TOLD, Math.max(0, walkBeat.on - Math.sign(by))));
+    else wake();
+  }
+  addEventListener("pointerup", ({ pointerId }) => { if (pointerId === pulled?.id) letGoOf(pulled.by); });
+  addEventListener("pointercancel", ({ pointerId }) => { if (pointerId === pulled?.id) letGoOf(); });
+  addEventListener("blur", () => letGoOf());
+  /* the browser would take a picture along in place of the card that it is on */
+  rail.addEventListener("dragstart", (event) => event.preventDefault());
   /* a browser that does not know `clip` scrolls to a card that has the focus (story.css) */
   rail.addEventListener("scroll", () => { rail.scrollLeft = 0; });
-  rail.addEventListener("pointerup", letGoOf);
-  rail.addEventListener("pointercancel", letGoOf);
   rail.addEventListener("keydown", (event) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!by || !railed()) return;
@@ -1617,7 +1624,7 @@
     /* a reader who has stopped the movement, or wants none, is at the first of the veteran trees, and has the train half out from behind London */
     const rested = calm.matches || (!s.sights && rests(beat));
     /* and from Buckhurst Hill the camera sets out for the tagged tree at once */
-    done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || (s === STOPS.tag && !riding() ? s.over : 0);
+    done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || (railed() ? railTime() : s === STOPS.tag && !riding() ? s.over : 0);
     toured = !rested;
     leaf = "kind";
     sub = due();
@@ -1752,7 +1759,7 @@
   /* the reader is at this card, or at something that lies over the page */
   const dialogs = document.getElementsByTagName("dialog");
   function attends(beat) {
-    if (beat === held || keyed(beat) || [...dialogs].some((d) => d.open)) return true;
+    if (beat === held || (beat === walkBeat && pulled) || keyed(beat) || [...dialogs].some((d) => d.open)) return true;
     const banner = document.getElementById("cookieConsentBanner");
     return !!banner && ((banner.contains(document.activeElement) && document.activeElement.matches(":focus-visible")) || (mouse.matches && banner.matches(":hover")));
   }
@@ -2619,7 +2626,7 @@
     words();
     /* the keyboard's focus is not lost with what goes: the link that takes a button's place has it then, or else the heading of its stop */
     if (piloting) focusOn(titleOf(beats[step].stops[beats[step].on] || beats[step].el));
-    else if (its && !at.isConnected) focusOn(link?.matches("a") ? link : titleOf(its.stops[its.on] || its.el));
+    else if (its && !at.getClientRects().length) focusOn(link?.matches("a") ? link : titleOf(its.stops[its.on] || its.el));
   }
   const script = (src) => new Promise((resolve, reject) => {
     const el = document.createElement("script");

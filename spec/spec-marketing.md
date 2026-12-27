@@ -681,12 +681,12 @@ in `TRAIN` in `places-map/src/story/walks.js`.
 **The rail of walks** (owner, 27 Dec 2026). Each walk is a card in its own colour, as large as the room allows, with its badge, what it asks and a line that answers, its name, length, number of stops
 and coins. One is in the middle and the next peeks in from the side, so that it is plain that there are more. What it asks starts at the same height on every card, and spare room
 goes under it. Four small marks in the corner (`.walk-turns`) say which it is. The cards are buttons in a group named “Walks”. One at the side comes to the middle when it is pressed, with its line on the map,
-and one in the middle opens. A swipe, a drag with the mouse and the left and right arrow keys go one card along, and a card that the keyboard comes to is brought to the middle. After any of these the rail stays
-where it is until “Play”. As a card opens its colour becomes the box of the panel, its badge goes to its place there (`openUp`), and the rest comes up round them. “Other walks” at the head of the panel
+and one in the middle opens. A swipe, a drag with the mouse and the left and right arrow keys go one card along, and a card that the keyboard comes to is brought to the middle. A finger, a pen or a mouse button that is down on the rail holds it for as long as it is there, and lets go of it wherever it is let go. After any of these the rail stays
+where it is until “Play”, which goes on from that card. As a card opens its colour becomes the box of the panel, its badge goes to its place there (`openUp`), and the rest comes up round them. “Other walks” at the head of the panel
 brings the rail back, with that walk in the middle. A walk that was picked stays until the reader goes on. The card has one height on the rail and for every walk. Its sizes go by the room in the card (container queries),
 with plain ones in front for browsers without them (Safari 15).
 
-`#chingford`, which had a stop of its own before, comes to the walks with A royal hunting forest in the middle, and the rail waits there. It is not written into the address any more.
+`#chingford`, which had a stop of its own before, comes to the walks with A royal hunting forest in the middle, and the rail waits there until “Play”, which goes on from it. It is not written into the address any more.
 
 **A walk's panel** is the same for all four (`wayOf` in the script,
 `panel` in `story.js`). It has one stop at a time, from the top down:

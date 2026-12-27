@@ -1725,6 +1725,132 @@ test.describe("the homepage story", () => {
     }
   });
 
+  /* a finger on the glass, which the browser has as one, and not as a mouse */
+  async function touching(page) {
+    const session = await page.context().newCDPSession(page);
+    const send = (type, touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    return { down: (x, y) => send("touchStart", [{ x, y }]), move: (x, y) => send("touchMove", [{ x, y }]), up: () => send("touchEnd", []) };
+  }
+  /* the middle of the rail, clear of its ends */
+  const midRail = async (page) => {
+    const { left, right, top, bottom } = await box(stop(page, "walks").locator(".walk-rail"));
+    return [(left + right) / 2, (top + bottom) / 2];
+  };
+  const inMiddle = (page) => page.evaluate(() => [...document.querySelectorAll(".rail-walk")].findIndex((el) => el.matches(".here")));
+  /* the walks go by on a clock that stands, up to the moment at which card `i` has just come to the middle */
+  async function railAt(page, i) {
+    await withMotion(page);
+    await scrollToStop(page, "walks");
+    await page.mouse.move(1, 1);
+    await pause(page);
+    await windUntil(page, async () => await inMiddle(page) === i && await lineOn(page) === SHOWN[i], 50);
+  }
+
+  for (const [when, i, wait, by, then] of [["as the next card is due", 1, 1000, -90, ROYAL], ["as the pub trail is about to open", 3, 1300, 90, ROYAL]]) {
+    test(`a finger that swipes the rail ${when} holds it, and takes it one card along and no further`, async ({ page }) => {
+      await railAt(page, i);
+      await page.clock.runFor(wait);
+      expect(await inMiddle(page)).toBe(i);
+      const finger = await touching(page);
+      const [x, y] = await midRail(page);
+      await finger.down(x, y);
+      await finger.move(x + by / 3, y);
+      await page.clock.runFor(1500);
+      expect([await inMiddle(page), await drawnWalk(page)], "nothing goes on under it").toEqual([i, -1]);
+      await finger.move(x + by, y);
+      await finger.up();
+      await page.clock.runFor(200);
+      expect(await inMiddle(page)).toBe(SHOWN.indexOf(then));
+      await page.clock.runFor(12000);
+      expect([await lineOn(page), await drawnWalk(page), await stageOn(page)], "and there it stays").toEqual([then, -1, "walks"]);
+      await expect(card(page, "walks")).toHaveClass(/\bis-rail\b/);
+    });
+  }
+
+  test("a finger that only rests on the rail holds it for as long as it is there, and it goes on after", async ({ page }) => {
+    await railAt(page, 0);
+    const finger = await touching(page);
+    const [x, y] = await midRail(page);
+    await finger.down(x, y);
+    /* further than a tap, and not as far as a swipe */
+    await finger.move(x + 26, y);
+    await page.clock.runFor(6000);
+    expect(await inMiddle(page)).toBe(0);
+    await finger.up();
+    await windUntil(page, async () => await inMiddle(page) === 1);
+    await windUntil(page, async () => await drawnWalk(page) === PUB);
+  });
+
+  test("a rail that the keyboard has moved stays there once the reader is elsewhere, until Play, and then goes on to the pub trail and not past it", async ({ page }) => {
+    await railAt(page, 0);
+    await railCard(page, 0).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.clock.runFor(200);
+    expect(await inMiddle(page)).toBe(1);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.clock.runFor(12000);
+    expect([await inMiddle(page), await lineOn(page), await stageOn(page)]).toEqual([1, 1, "walks"]);
+    await startTurns(page).click();
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => document.activeElement.blur());
+    await windUntil(page, async () => await drawnWalk(page) === PUB);
+    expect(await stageOn(page)).toBe("walks");
+  });
+
+  test("on a page that is opened at #chingford Play goes on from that walk, and not from the first", async ({ page }) => {
+    await withMotion(page);
+    await openedAt(page, "#chingford");
+    await expect.poll(() => lineOn(page)).toBe(ROYAL);
+    await cardRests(page);
+    await startTurns(page).click();
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => document.activeElement.blur());
+    await pause(page);
+    const seen = new Set();
+    await windUntil(page, async () => { seen.add(await inMiddle(page)); return await drawnWalk(page) === PUB; });
+    expect([...seen]).toEqual([2, 3]);
+  });
+
+  test("a drag that is let go outside the rail, or in another window, lets go of it", { tag: "@desktop" }, async ({ page }) => {
+    await railAt(page, 1);
+    const pulled = () => stop(page, "walks").locator(".rail-row").evaluate((el) => [el.classList.contains("is-pulled"), el.style.getPropertyValue("--by")]);
+    const [x, y] = await midRail(page);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 4, y - 60);
+    await page.mouse.move(x + 4, 5);
+    await page.mouse.up();
+    await page.mouse.move(x - 20, y);
+    await page.mouse.move(x - 80, y);
+    expect(await pulled(), "no button is down").toEqual([false, ""]);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 60, y);
+    expect(await pulled()).toEqual([true, "-60px"]);
+    const was = await inMiddle(page);
+    await page.evaluate(() => dispatchEvent(new Event("blur")));
+    expect(await pulled()).toEqual([false, ""]);
+    await page.mouse.move(x - 90, y);
+    await page.mouse.up();
+    expect([await pulled(), await inMiddle(page)]).toEqual([[false, ""], was]);
+  });
+
+  test("a mouse drag that begins on a picture of a card moves the rail, and not the picture", { tag: "@desktop" }, async ({ page }) => {
+    await railAt(page, 0);
+    await cardRests(page);
+    await page.evaluate(() => { window.__drags = 0; addEventListener("dragstart", (event) => { if (!event.defaultPrevented) window.__drags++; }); });
+    for (const [picture, i] of [[".pays img", 1], [".walk-badge", 2], [".pays img", 3]]) {
+      const { left, right, top, bottom } = await box(railCard(page, SHOWN[i - 1]).locator(picture));
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (const by of [10, 30, 60, 90]) await page.mouse.move(x - by, y);
+      await page.mouse.up();
+      expect([await inMiddle(page), await page.evaluate(() => window.__drags)], picture).toEqual([i, 0]);
+      await cardRests(page);
+    }
+  });
+
   test("with the keyboard the arrows go from walk to walk, Enter tells the one in the middle, and Other walks brings the reader back to its card", async ({ page }) => {
     await withMotion(page);
     await scrollToStop(page, "walks");
@@ -5065,9 +5191,12 @@ test.describe("the homepage story", () => {
       ["nature", (card) => card.getByRole("button", { name: /oaks/ }), title],
       ["nature", (card) => card.getByRole("button", { name: "By age", exact: true }), title],
       ["filters", (card) => card.getByRole("combobox"), title],
+      ["walks", () => railCard(page, 0), title],
+      ["walks", () => otherWalks(page), title],
     ]) {
       await withForest(page);
       await scrollToBeat(page, name);
+      if (what(stop(page, name)).toString() === otherWalks(page).toString()) await pickWalk(page, 0);
       await what(stop(page, name)).focus();
       await page.evaluate(() => window.__forest.host.onError(new Error("stopped")));
       await expect(then(stop(page, name)), name).toBeFocused();
