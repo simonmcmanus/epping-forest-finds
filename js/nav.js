@@ -1855,6 +1855,10 @@ const RAIL_SCROLL_INTENT_MS = 600;
 // event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
 const RAIL_SCROLL_HOLD_MAX_MS = 3000;
 const RAIL_FOCUS_FREEZE_MS = 400;
+// The reader's own scroll input is under way: a finger, wheel, scrollbar or scroll key on the list just now.
+function readerIsScrollingList(now = performance.now()) {
+  return now < railScroll.holdUntil || now < railScroll.intentUntil;
+}
 const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
 
 function setupRailScrollClose() {
@@ -1933,8 +1937,8 @@ function setupRailScrollClose() {
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
     const now = performance.now();
-    const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
-    if (readerIsScrolling && typeof nearbyCueReaderScrolled === "function") nearbyCueReaderScrolled(top);
+    const readerIsScrolling = readerIsScrollingList(now);
+    if (typeof nearbyCueListScrolled === "function") nearbyCueListScrolled(top, readerIsScrolling);
     if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !railNavElement()) {
       railScroll.run = 0;
       return;

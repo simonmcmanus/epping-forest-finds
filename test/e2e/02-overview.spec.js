@@ -1109,6 +1109,13 @@ test.describe("Pressing a Nearby row", () => {
     });
   }
 
+  /** A place's or tree's page has stopped moving its related cards: the data is in, and the walking route has replaced its wrapped
+   * "Working out" text in the row above them, which otherwise pulls a card out from under a mouse that is about to press it. */
+  async function waitForDetailStill(page) {
+    await waitForNearbyListStable(page);
+    await expect(page.locator("#inspectorBody .walk-chip--pending")).toHaveCount(0);
+  }
+
   async function pressAndHold(page, row) {
     await row.hover();
     await page.mouse.down();
@@ -1286,12 +1293,14 @@ test.describe("Pressing a Nearby row", () => {
     await page.fill("#mapSearchInput", "Railway Bell");
     await page.locator("#mapSearchResults .nearest-item").first().click();
     await expect(page.locator(".place-detail")).toBeVisible();
+    await waitForDetailStill(page);
     expectEngaged(await restHoverPressed(page, page.locator(".place-detail a.nearest-item").first()));
   });
 
   test("pressing a related card on a tree's page responds like a Nearby row, though the card rests flat", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator(".tree-detail")).toBeVisible();
+    await waitForDetailStill(page);
     expectEngaged(await restHoverPressed(page, page.locator(".tree-detail a.nearest-item").first()));
   });
 
@@ -1326,11 +1335,13 @@ test.describe("Pressing a Nearby row", () => {
       await page.fill("#mapSearchInput", "Railway Bell");
       await page.locator("#mapSearchResults .nearest-item").first().click();
       await expect(page.locator(".place-detail")).toBeVisible();
+      await waitForDetailStill(page);
       return page.locator(".place-detail a.nearest-item").first();
     },
     "a related card on a tree's page": async (page) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await expect(page.locator(".tree-detail")).toBeVisible();
+      await waitForDetailStill(page);
       return page.locator(".tree-detail a.nearest-item").first();
     },
   };
