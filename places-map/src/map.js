@@ -2319,10 +2319,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* ---------- the pubs and churches that only a raised town has (monuments.js) ---------- */
   /* Their pictures are asked for as soon as their town is the one gone to, so that they are on their way while it comes up. They are made
-     once it stands by itself, and are given back once it does not: none of them is ever part of the whole forest, or costs it anything */
-  function furnish(t) {
-    t.furnished = true;
-    const locals = W.locals.filter((m) => m.town === t);
+     once it stands by itself, and are given back once it does not: none of them is ever part of the whole forest, or costs it anything. The few
+     drawn as 3D shapes do not wait for that: one whose pictures are there while the town is still coming up is made then, to hop with its landmarks */
+  const unmade = (t) => W.locals.filter((m) => m.town === t && !m.mesh);
+  const holdsLocals = (t) => !!t.marks?.some((m) => m.local);
+  const ready = (m) => art.ready(m.pic) && art.ready(shapeSheet(m)) && art.settled('bushes');
+  /* all of them, or those of them that are asked for */
+  function furnish(t, locals = unmade(t)) {
     for (const m of locals) {
       building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms });
       m.rails = sides(W, m.p, m.stand);
@@ -2341,6 +2344,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     if (locals.some((m) => m.bushes)) art.load(['bushes']).then(changed, changed);
     t.shod.value = t.marks.length;
+    t.furnished = !unmade(t).length;
     relisted();
   }
   function unfurnish(t) {
@@ -2373,16 +2377,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
       up.fetching = true;
       /* one that does not come is asked for again when it is made */
-      for (const m of W.locals) if (m.town === up) for (const id of [m.pic, shapeSheet(m)]) if (id) art.load([id]).catch(ignore);
+      /* a 3D shape's pictures are not left until the move is over, so that it can come up with its town */
+      for (const m of W.locals) if (m.town === up) for (const id of shapeSheet(m) ? [m.pic, shapeSheet(m), 'bushes'] : [m.pic]) art[shapeSheet(m) ? 'soon' : 'load']([id]).catch(ignore);
     }
-    if (up && !up.furnished && up.rooted && !staging && !dive.on && !growth && !tale.on) furnish(up);
+    if (up && !up.furnished && up.rooted && !dive.on && !growth && !tale.on) {
+      if (!staging) furnish(up);
+      else {
+        const early = unmade(up).filter((m) => shapeSheet(m) && ready(m));
+        if (early.length) furnish(up, early);
+      }
+    }
     for (const t of W.towns) {
       /* gone from before it stood */
-      if (t.fetching && !t.furnished && t !== up) {
+      if (t.fetching && !t.furnished && !holdsLocals(t) && t !== up) {
         t.fetching = false;
         for (const m of W.locals) if (m.town === t) for (const id of [m.pic, shapeSheet(m)]) if (id) art.drop(id);
       }
-      if (!t.furnished || t === up || visit?.town === t || (dive.on && dive.slug === t.slug)) continue;
+      if (!(t.furnished || holdsLocals(t)) || t === up || visit?.town === t || (dive.on && dive.slug === t.slug)) continue;
       if (t.marks.every((m) => !m.local || m.pop <= 0.003)) unfurnish(t);
     }
   }
@@ -3923,7 +3934,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       }
     },
     /* the pubs and churches of this raised town that are there to stand in for their pins */
-    locals: (slug) => W.locals.filter((m) => m.t === slug && m.town.furnished && art.ready(m.pic)),
+    locals: (slug) => W.locals.filter((m) => m.t === slug && m.mesh && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */
     markSpots: () =>
       every.map((m) => ({

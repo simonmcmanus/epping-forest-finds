@@ -435,3 +435,13 @@ test("The Bull at Theydon Bois is drawn the size of a main pub", async () => {
   assert.ok(Math.abs(bull.H * bull.scale - MAIN.pub.high) < 0.1, `${bull.H * bull.scale} against ${MAIN.pub.high}`);
   assert.equal(bull.bounce, 1);
 });
+
+test("a pub with a 3D shape is drawn as its flat painting only where its line in data/places-map/buildings.json says shape false", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const flat = (shape) => {
+    const W = buildWorld();
+    adjust(W, parse({ buildings: [{ id: "pub-the-bull-cm16", shape }] }));
+    return W.locals.find(({ id }) => id === "pub-the-bull-cm16").flat;
+  };
+  assert.deepEqual([flat(false), flat(true), flat(undefined), flat("no")], [true, false, false, false]);
+});
