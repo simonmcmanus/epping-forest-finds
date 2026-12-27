@@ -1026,7 +1026,8 @@ test("after a jump from a raised town to the map no train is left sunk at a leve
     both.goUnder([train]);
     const shader = { uniforms: {}, vertexShader: "", fragmentShader: "" };
     train.onBeforeCompile(shader);
-    const under = () => shader.uniforms.lines.value.filter((line) => line.z > 0 || line.w > 0).length;
+    // (those with a line's way are level bridges; the rest of the list is unused)
+    const under = () => shader.uniforms.lines.value.filter((line) => (line.x || line.y) && (line.z > 0 || line.w > 0)).length;
     kit.show(true);
     kit.narrow(0.3, 0, 0.3, 40, () => true);
     assert.ok(under() > 0, "no train goes under any level crossing of a raised town");
