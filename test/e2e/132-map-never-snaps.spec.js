@@ -56,7 +56,7 @@ async function settle(page) {
 
 /** Every frame from now on is 16 ms after the last, whatever the machine is doing, and every draw is recorded. */
 async function recordDraws(page) {
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     if (!window.__frameClock) {
       window.__frameClock = true;
       let now = performance.now();
@@ -78,6 +78,9 @@ async function recordDraws(page) {
     window.__draws = [];
     show();
     window.prepareCanvasForDraw = function (...args) { original.apply(this, args); show(); };
+    // Only the last draw of a frame is read, so the clock moves on before the test changes anything: a draw in the same
+    // frame as the starting one would replace it, and the change would never be seen to happen.
+    await new Promise((done) => window.requestAnimationFrame(done));
   });
 }
 
