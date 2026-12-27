@@ -228,6 +228,7 @@ const PLACE_PAINTINGS = {
   "/find/church-of-st-barnabas-and-st-james-the-greater/": ["church-st-barnabas-st-james"],
   "/find/church-of-st-mary-of-eton-with-st-augustine/": ["church-st-mary-of-eton"],
   "/find/st-nicholas-chapel/": ["church-st-nicholas-chapel"],
+  "/find/st-thomas-of-canterbury-church/": ["church-st-thomas-woodford"],
   "/find/united-free-church/": ["church-united-free"],
   "/find/the-auctioneer/": ["pub-auctioneer"],
   "/find/bald-faced-stag/": ["pub-bald-faced-stag"],
