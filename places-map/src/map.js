@@ -54,6 +54,8 @@ const REST = 33;
 const SETTLED = 1500;
 /* ms between frames while only the live buses move: the rest of the map is asleep */
 const DRIVEN = 500;
+/* and for this long after it fell asleep, in ms: then nothing is drawn until the reader is back */
+const DRIVING = 600000;
 /* the longest step a train takes at once, in s */
 const STEP = 0.12;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
@@ -2108,7 +2110,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const big = tale.train(stature.train(ppu, far, framed));
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
+    bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
     buses.place(out, stands, big, slim, ppu, stationed(), sees, rails.bus);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
@@ -2213,6 +2215,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let stir = 0;
   /* and the bushes, which are not counted in that, or street painting would wait for them: they are drawn as the rest is (REST) */
   let rustling = 0;
+  /* a town's bridges are still to be made again for this size (rails.js): one a frame */
+  let bridging = false;
   function lifting(dt) {
     const f = calm() ? 1 : 1 - Math.pow(0.012, dt);
     const much = up ? 1 : roomy();
@@ -2881,6 +2885,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (covered()) return null;
     if (tilting) return 0;
     const settling =
+      bridging ||
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || [near, fore].some((o) => o.at && o.come.value < 1)));
@@ -2888,8 +2893,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (calm() || (!life && asleep())) {
       if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway() || night.value !== (host.dark() ? 1 : 0)) return REST;
       if (told || !life) attendWay();
-      /* the real buses go on while the rest sleeps, drawn now and then */
-      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && kit?.buses.running.length ? DRIVEN : null;
+      /* the real buses go on while the rest sleeps, drawn now and then: while one in view moves, and not for ever */
+      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && performance.now() - lastSeen < AWAKE + DRIVING && kit?.buses.moved ? DRIVEN : null;
     }
     /* stopped, no longer than what was on its way takes to get there */
     if (host.stopped?.() && !settling && rested > SETTLED) return null;

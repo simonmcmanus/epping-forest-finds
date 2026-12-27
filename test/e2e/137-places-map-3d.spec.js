@@ -9470,3 +9470,29 @@ test.describe("Spread pins and the groups of a raised town", () => {
     expect(before.slice(0, 2)).toEqual(["/places/woodford/nearby/?show=trees", "trees"]);
   });
 });
+
+test.describe("The 3D Places map, asleep with buses on it", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("live buses do not wake a map that sleeps, and after ten minutes asleep they are drawn no more, until the reader is back", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const frames = async (n) => { for (let i = 0; i < n; i += 1) await page.clock.fastForward(100); };
+    const trains = () => page.evaluate(() => JSON.stringify(placesMap3d.map.state.carriages));
+    // Fresh word from TfL each time, the buses due sooner, so that they have somewhere to go. Do they, and do the made-up trains?
+    const moves = async (seconds) => {
+      const at = () => page.evaluate(() => JSON.stringify(placesMap3d.map.state.buses));
+      await page.evaluate((due) => placesMap3d.map.buses(["150042005002", "150042005006", "150042005010", "150042006003"].map((stop, i) => ({ id: `LX${i}`, line: "20", stop, seconds: due, way: 0 }))), seconds);
+      await frames(20);
+      const [was, train] = [await at(), await trains()];
+      await frames(30);
+      return { buses: (await at()) !== was, trains: (await trains()) !== train };
+    };
+    await moves(400);
+    await page.clock.fastForward(130000);
+    expect(await moves(250), "just asleep").toEqual({ buses: true, trains: false });
+    await page.clock.fastForward(600000);
+    expect((await moves(100)).buses, "long asleep").toBe(false);
+    await page.keyboard.press("Shift");
+    expect((await moves(0)).buses, "the reader is back").toBe(true);
+  });
+});

@@ -378,12 +378,13 @@ export async function create(given) {
     /* the real Central line trains, [{ id, station, seconds, east }] (js/tfl-live-trains.js) */
     live(list) {
       map.live(list);
-      touched();
+      /* word of a train or a bus is no sign of the reader: it does not wake a map that sleeps */
+      run();
     },
     /* the real buses, [{ id, line, stop, seconds, way }] (js/tfl-live-buses.js) */
     buses(list) {
       map.buses(list);
-      touched();
+      run();
     },
     hit: (x, y) => map.hit(x, y),
     /* the panel for a bus or a stop of its way (js/transit.js) */
