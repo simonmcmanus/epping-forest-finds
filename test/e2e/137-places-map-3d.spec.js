@@ -755,11 +755,12 @@ test.describe("The 3D Places map, real engine", () => {
     let send;
     const held = new Promise((done) => { send = done; });
     await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: { buildings: [{ id: "lopping-hall", scale: 2, eastMetres: 333.6 }] } }); });
+    await page.clock.install();
     await openReal(page, "/places/loughton/");
     const east = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").true[0]);
     const before = await east();
     // Longer than the three seconds it used to be given up after.
-    await page.waitForTimeout(3500);
+    await page.clock.fastForward(3500);
     send();
     await expect.poll(async () => (await east()) - before).toBeCloseTo(3, 2);
   });
@@ -3596,8 +3597,8 @@ for (const theme of ["light", "dark"]) {
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
       const town = /^\/places\/([a-z-]+)\//.exec(path)?.[1];
       // Its painted pubs and churches come once it stands: all of them are there before the picture is taken.
-      if (town) await expect.poll(() => page.evaluate((slug) => { const ids = placesMap3d.map.monuments(slug).map((mark) => mark.id); return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).every((spot) => spot.pop > 0.99); }, town)).toBe(true);
       if (town) await expect.poll(() => page.evaluate((slug) => placesMap3d.map.monuments(slug).length, town)).toBeGreaterThan(2);
+      if (town) await expect.poll(() => page.evaluate((slug) => { const ids = placesMap3d.map.monuments(slug).map((mark) => mark.id); return placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).every((spot) => spot.pop > 0.99); }, town)).toBe(true);
       await drawnOut(page);
     }
     // No new frame for half a second.
@@ -3835,7 +3836,7 @@ for (const theme of ["light", "dark"]) {
 
     // Opened from the town, which stays: with its pin, and with a painted building for one.
     for (const [what, path, name] of [["a pub", "/find/gunmakers-arms/", "place"], ["a painted building", "/nearby#place=id:manual/lopping-hall", "place-building"]]) {
-      test(`snapshot: ${what} opened on the 3D town, ${theme}`, async ({ page }) => {
+      test(`snapshot: ${what} opened on the 3D town with 3D navigation on, ${theme}`, async ({ page }) => {
         // the 3D visit to a place is switched off in the app, and kept for navigation in 3D
         await page.addInitScript(navigateIn3d);
         await openStill(page, "/places/loughton/pubs/");
@@ -6864,9 +6865,10 @@ test.describe("Small repairs to the 3D Places map", () => {
       await picture;
       const ahead = () => asked.some((url) => /places-map\/(ground|trees|cows)|still\/town-/.test(url));
       await expect.poll(() => asked.some((url) => ENGINE.test(url))).toBe(true);
-      // That nothing is fetched can only be seen by giving it the time to be.
+      // The app has had its one look at whether to fetch ahead, and a later request has been and gone: whatever it meant to ask for, it has.
+      await page.waitForFunction(() => placesMap3d.looked, null, { timeout: 20000 });
+      await page.evaluate(() => fetch("/css/base.css").then((answer) => answer.blob()));
       if (fetched) await expect.poll(ahead).toBe(true);
-      else await page.waitForTimeout(1500);
       expect(ahead()).toBe(fetched);
     });
   }
@@ -6995,23 +6997,19 @@ for (const theme of ["light", "dark"]) {
     // Two restaurants of Loughton are at one spot, so no zoom parts their pins: a tap on them lists them, over the town.
     test(`snapshot: a group of pins that no zoom parts, listed over the 3D town, ${theme}`, async ({ page }) => {
       const pair = ["Bengal Spice", "Forest tandoori"];
-      await openStill(page, "/places/loughton/nearby/");
-      const face = () => page.evaluate((name) => {
-        const at = placesMap3d.painted.findIndex((marker) => marker.items.some((item) => item.name === name));
-        const box = at < 0 ? null : placesMapPinBoxes()[at];
-        return state.clusterExpanded || !box ? null : [box.x + box.w / 2, box.y + box.h / 2];
-      }, pair[0]);
-      let still = -1;
-      const rested = () => expect.poll(async () => { const was = still; still = await page.evaluate(() => placesMap3d.map.state.frames); return still === was; }, { intervals: [500] }).toBe(true);
+      await openMoving(page, "/places/loughton/nearby/", { drawn: true });
+      await noStrip(page);
+      await settle(page);
       for (let taps = 0; taps < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); taps += 1) {
-        await page.mouse.click(...(await face()));
-        await rested();
+        const index = await page.evaluate((name) => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === name)), pair[0]);
+        await page.mouse.click(...(await pinsOf(page))[index].face);
+        await rest(page, (at) => !at.moving);
       }
       for (const name of pair) await expect(page.locator("#inspectorBody .nearest-name", { hasText: name })).toBeVisible();
       await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(pair.length);
       await expect(stage(page)).toHaveAttribute("data-mode", "town");
       await expect(stage(page)).toHaveAttribute("data-pins", "");
-      await rested();
+      await settle(page);
       await waitForUiToSettle(page);
       await expect(page).toHaveScreenshot(`places-3d-town-group${suffix}.png`);
     });
@@ -7132,7 +7130,7 @@ test.describe("A real cow on a raised town", () => {
   });
 
   for (const theme of ["light", "dark"]) {
-    test(`snapshot: a real cow opened on the 3D town, ${theme}`, async ({ page }) => {
+    test(`snapshot: a real cow opened on the 3D town with 3D navigation on, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
       await openReal(page, "/places/high-beach/", { drawn: true });
       await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
@@ -8205,9 +8203,12 @@ test.describe("The 3D Places map makes the likeliest towns ready", () => {
   test("nothing is made ahead on a slow connection", async ({ page }) => {
     const asked = townsAsked(page);
     await page.addInitScript(slowConnection);
+    await page.clock.install();
     await openReal(page, "/places/");
-    // Well past the time that the forest has to rest before anything is made.
-    await page.waitForTimeout(5000);
+    await page.waitForFunction(() => placesMap3d.map.state.detailed && !placesMap3d.map.state.moving);
+    // Well past the time that the forest has to rest before anything is made, and past when it would be asked again.
+    await page.clock.fastForward(60000);
+    await page.evaluate(() => fetch("/css/base.css").then((answer) => answer.blob()));
     expect(asked).toEqual([]);
     expect(await streets(page)).toEqual([]);
   });
@@ -8298,21 +8299,26 @@ test.describe("The 3D Places map's making ahead, broken off", () => {
     await page.route("**/places-map/towns/*.bin", (route) => route.fulfill({ status: 404, body: "not here" }));
     const asked = townsAsked(page);
     await openReal(page, "/places/");
-    const [slug] = await listed(page);
-    for (let i = 0; i < 4; i += 1) {
-      await page.evaluate((town) => placesMap3d.map.named(town), slug);
-      await page.waitForTimeout(400);
-    }
-    expect(asked).toEqual([slug]);
+    const [slug, other] = await listed(page);
+    const refused = page.waitForResponse((response) => response.url().includes(`/towns/${slug}.bin`));
+    await page.evaluate((town) => placesMap3d.map.named(town), slug);
+    await (await refused).finished();
+    for (let i = 0; i < 3; i += 1) await page.evaluate((town) => { placesMap3d.map.named(null); placesMap3d.map.named(town); }, slug);
+    // Another town is asked for after them: any asking again would have come before it.
+    await page.evaluate((town) => placesMap3d.map.named(town), other);
+    await expect.poll(() => asked).toContain(other);
+    expect(asked).toEqual([slug, other]);
   });
 
   test("a town whose row was only brushed by a finger that goes on to scroll is not made", async ({ page }) => {
     await page.addInitScript(slowConnection);
     await openReal(page, "/places/");
-    const brushed = (await listed(page)).at(-1);
+    const list = await listed(page);
+    const [other, brushed] = [list[0], list.at(-1)];
     await page.evaluate((town) => { placesMap3d.map.named(town); placesMap3d.map.named(null); }, brushed);
-    // Longer than the making of a town takes.
-    await page.waitForTimeout(12000);
+    // Another town is pointed at after it, which takes nothing back from a row, and is made: the brushed one would have been first.
+    await page.evaluate((town) => placesMap3d.map.point(town), other);
+    await expect.poll(() => streets(page), { timeout: 30000 }).toContain(other);
     expect(await streets(page)).not.toContain(brushed);
   });
 
@@ -8320,11 +8326,14 @@ test.describe("The 3D Places map's making ahead, broken off", () => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const asked = townsAsked(page);
+    await page.clock.install();
     await openReal(page, "/places/");
     await page.waitForFunction(() => placesMap3d.map.state.detailed);
     await page.evaluate(() => placesMap3d.map.destroy());
     const before = asked.length;
-    await page.waitForTimeout(6000);
+    // Past every timer of its own, and then a request of the page's has been and gone.
+    await page.clock.fastForward(60000);
+    await page.evaluate(() => fetch("/css/base.css").then((answer) => answer.blob()));
     expect(asked.length).toBe(before);
     expect(errors).toEqual([]);
   });
@@ -9657,13 +9666,16 @@ test.describe("The 3D Places map, back from a flat page", () => {
   // Counts the frames of /places/ in which the flat map, moved to the whole forest, is what is seen.
   const watch = (page) => page.addInitScript(() => {
     window.__flat = 0;
+    window.__forestDraws = 0;
     const solid = (el) => Boolean(el) && Number(getComputedStyle(el).opacity) > 0.99 && getComputedStyle(el).visibility === "visible";
     const each = () => {
       if (typeof placesMapDrew !== "function") { requestAnimationFrame(each); return; }
       const drew = window.placesMapDrew;
       window.placesMapDrew = () => {
         const seen = !placesMap3d.forced && !placesMapCovering() && !solid(document.querySelector(".places-map-still"));
-        if (seen && window.location.pathname === "/places/" && state.townChoosing && !state.selected) window.__flat += 1;
+        const forest = window.location.pathname === "/places/" && state.townChoosing && !state.selected;
+        if (forest) window.__forestDraws += 1;
+        if (seen && forest) window.__flat += 1;
         drew();
       };
     };
@@ -9700,9 +9712,11 @@ test.describe("The 3D Places map, back from a flat page", () => {
       test(`${way} from a flat page to the forest ${how} never shows the flat map flying out to it @desktop`, async ({ page }) => {
         await atAPage(page, motion);
         if (motion) await raise(page);
+        await page.evaluate(() => { window.__forestDraws = 0; });
         await go(page);
         await expect(page).toHaveURL(/\/places\/$/);
         await there(page);
+        expect(await page.evaluate(() => window.__forestDraws), "the frames of /places/ were watched").toBeGreaterThan(0);
         expect(await page.evaluate(() => window.__flat)).toBe(0);
       });
     }

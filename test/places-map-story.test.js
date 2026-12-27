@@ -577,7 +577,9 @@ test("on a pub crawl a beer comes up over each pub's pin once that is there, sta
   for (const screen of SCREENS) {
     const { list, stroll, after, drawn, go } = await strolling(t, screen);
     /* the featured one, and the four crawls */
-    for (const i of list.flatMap((w, n) => (/pub (trail|crawl)$/i.test(w.name) ? [n] : []))) {
+    const crawls = list.flatMap((w, n) => (/pub (trail|crawl)$/i.test(w.name) ? [n] : []));
+    assert.ok(crawls.length, "no pub crawl to stroll");
+    for (const i of crawls) {
       const what = `${list[i].name} at ${screen.slice(0, 2)}`;
       const pubs = placesOf(list[i]).flatMap((s, n) => (s[3]?.pub ? [n + 1] : []));
       stroll(-1);
@@ -611,7 +613,9 @@ test("on a pub crawl a beer comes up over each pub's pin once that is there, sta
 test("at each tree by a walk that pays a coin a small coin comes up as the line gets there, bounces, pulses once and rests, clear of the pins, the beers and the names, and on the screen", async (t) => {
   for (const screen of SCREENS) {
     const { list, told, clear, pr, stroll, after, drawn, go } = await strolling(t, screen);
-    for (const i of list.flatMap((w, n) => (w.trees?.length && w.shown && w.trees.length < 7 ? [n] : []))) {
+    const paying = list.flatMap((w, n) => (w.trees?.length && w.shown && w.trees.length < 7 ? [n] : []));
+    assert.ok(paying.length, "no walk with a coin tree");
+    for (const i of paying) {
       const what = `${list[i].name} at ${screen.slice(0, 2)}`;
       const all = list[i].trees.length;
       stroll(-1);
@@ -1887,6 +1891,8 @@ test("the app's stand-in for the story answers everything that the story does fo
   const { story } = await engine("story/story.js");
   const real = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
   for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
+  // And the other way round: all that the stand-in leaves out is what only the homepage asks for. (Object.keys reads no getter.)
+  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "coin", "ways", "herds", "far", "cheer", "met", "tag", "point", "streets"]);
 });
 
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {
