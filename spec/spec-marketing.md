@@ -190,9 +190,10 @@ many street and park trees and protected trees it has, and `agesIn`) and `walks.
 3 m, stops, the `trees` that pay a coin, and how the reader comes to its start: `way` for one that is
 walked to from a station, with `from`, `metres` and `line`, or `train` for one that sets out from a station
 itself, with the forest's name for the railway (`line`), the `station`, the one before it (`from`) and what the page calls the railway (`of`)) of the four walks that the page has a use for (`STORY_WALKS`):
-Turpin's trail, A royal hunting forest and the Loughton pub trail (`FEATURED`), which take
-turns on the walks card in that order, and “Save the forest” of Loughton's card. The build
-fails when one is missing from the data. The number of walks on the page is that of all of them. Each walk's colour
+Save the forest, Turpin's trail and the Loughton pub trail (`FEATURED`), which take
+turns on the card of the walks from Loughton in that order, and A royal hunting forest, which is on Chingford's card. A fifth entry, `knighton-wood`, is no walk: it is the way
+from Buckhurst Hill station to the edge of that wood, which the map draws in dashes (`WOOD`, `dashes`). The build
+fails when a walk is missing from the data. The number of walks on the page is that of all of them. Each walk's colour
 on its panel (`--walk`) is the one the forest draws it in, read from `COLOURS` in
 `places-map/src/story/walk-lines.js`: run the script again when that list changes.
 `test/home-story.test.js` fails when any of them is stale. Tree ages are the
@@ -539,7 +540,7 @@ reader comes to it: with a button or a key, by itself, from below or by the addr
 **The line across the journey's card** (owner, 27 Dec 2026). It is the train stop's own line, stations and roundel, in the same
 place, carried on to Loughton (`layLine()` and `track()` in `story.js`, `.line` in `story.css`). It shows four stations, and three on a screen narrower than 360px.
 As the train sets out from Woodford those that are passed go off to the left and the coming ones come in at the right, all by the page's clock, and
-then it stays, so that the three that can be pressed are always there. The roundel is where the map's train is, also while that goes on to Loughton
+then it stays, so that the three that can be pressed are always there. It does so as soon as the keyboard comes to one of them, too. The roundel is where the map's train is, also while that goes on to Loughton
 behind the veteran trees. The station that it is at is in heavier letters, and over the line is “Next stop” with the coming one, or “This stop: Loughton” at the end (not on a screen lower than 700px). Woodford, Buckhurst Hill and Loughton
 are buttons, 44px to press, in a group called “Stations”; the tagged tree and the veteran trees belong to Buckhurst Hill until the train is at Loughton. The line takes no more room at one
 stop than at another. With reduced motion it changes without sliding.
