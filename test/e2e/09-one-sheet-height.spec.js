@@ -131,7 +131,7 @@ test.describe("one resting sheet height", () => {
 test.describe("walks and the sheet height", () => {
   const sizes = [{ width: 360, height: 640 }, { width: 390, height: 844 }];
   for (const size of sizes) {
-    test(`a walk rests at the normal height and a stop grows the sheet to fit, with the map still showing, at ${size.width}px`, async ({ page }) => {
+    test(`a walk rests at the normal height and a stop keeps it, never under 370px, with the map still showing, at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.addInitScript(() => { localStorage.setItem("ff-location-v1", "declined"); localStorage.setItem("ff-track-v1", "0"); localStorage.setItem("ff-motion-v1", "declined"); });
       await boot(page, "/nearby");
@@ -147,7 +147,8 @@ test.describe("walks and the sheet height", () => {
         if (stopIndex) await page.evaluate((index) => { const s = walkScreen(); openWalk(s.walkId, { stopIndex: index }); }, stopIndex);
         await waitForUiToSettle(page);
         const sheet = await settledSheetHeight(page);
-        expect(sheet, `stop ${stopIndex + 1} is taller than the resting sheet`).toBeGreaterThan(rest);
+        // The usual resting height, so the route shows on the map above; a short phone keeps 370px for "I'm here".
+        expect(sheet, `stop ${stopIndex + 1} rests at the usual height, or 370px on a short phone`).toBe(Math.max(rest, 370));
         atStop = atStop ?? sheet;
         expect(sheet, `stop ${stopIndex + 1}: every stop has one height`).toBe(atStop);
         expect((await page.locator("#inspector").boundingBox()).y, `stop ${stopIndex + 1} leaves map above`).toBeGreaterThan(24);
