@@ -166,15 +166,15 @@ export function leader(fleet) {
    the larger ones that are there before those */
 const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
 export function room(x, y, near, yaw, met = null) {
-  /* and a small one in front of each of the veteran trees that the camera comes by: `met` has their places, and the side that they are seen from */
+  /* and a small one round each of the veteran trees that the camera comes by, wider in front of it: `met` has their places, and the side that they are seen from */
   if (met) for (const [mx, my] of met.places) {
-    const k = MET * (near ? TREE : 0.66);
+    const k = MET * (near ? TREE : 0.9);
     const [dx, dy] = [(x - mx) / k, (y - my) / k];
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) continue;
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) continue;
     if (Math.hypot(dx, dy) < 0.3) return 0;
     const [s, c] = [Math.sin(met.yaw), Math.cos(met.yaw)];
     const [ahead, side] = [dx * s + dy * c, dx * c - dy * s];
-    if (ahead > -0.2 && ahead < 2.2 && Math.abs(side) < 0.8) return 0.5;
+    if (ahead > -0.9 && ahead < 4.6 && Math.abs(side) < 1.15 + 0.1 * Math.max(0, ahead)) return 0.5;
   }
   const k = TAGGED.over * (near ? TREE : 0.66);
   const [dx, dy] = [(x - ox) / k, (y - oy) / k];
@@ -361,7 +361,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* and is "You" out of the train? How large that is drawn */
   let alighted = false;
   let large = RUNS;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, train: strolls.train, lead: strolls.lead, veterans: host.veterans, hunt, far, arrived: () => home.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, train: strolls.train, lead: strolls.lead, veterans: host.veterans, hunt, far, arrived: (town) => town?.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -386,10 +386,11 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let trail = null;
   /* what the search for the cows has come to: { known, picked, near }, or null away from it */
   let search = null;
-  /* the view that the tagged tree's stop ends in, or one of all the veteran trees, and the insets there, from when the camera sets off for it until it leaves */
+  /* the view that the tagged tree's stop ends in, or that of the veteran tree that is come to next, and the insets there, from when the camera sets off for it until it leaves */
   let ahead = null;
-  /* how tall the tagged tree was when the view was last worked out: it comes down to size as its town's streets arrive */
-  let aimedAt = 0;
+  /* how tall the tagged tree and the veteran trees were when the view was last worked out: they come down to size as their town's streets arrive */
+  let aimedAt = '';
+  const heights = () => `${view.oakTall()},${view.metTall()}`;
   let restKey = '';
   let dead = false;
   let now = 0;
@@ -711,7 +712,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       restKey = '';
     },
     aim(to) {
-      aimedAt = view.oakTall();
+      aimedAt = heights();
       led = leads();
       const seen = view.aim(to, looking.mix);
       part = seen.part;
@@ -721,8 +722,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       met.yaw = turned('veterans')?.[0] ?? met.yaw;
       riding = seen.riding;
       const [a, b, t] = looking.mix;
-      const [stop, , insets] = t < LEANS ? a : b;
-      ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
+      const [stop, k, insets] = t < LEANS ? a : b;
+      ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets, k), insets } : null;
       /* seen from so near it needs its large painting */
       if (seen.star && seen.star.m !== star?.m) larger(seen.star.m.id);
       star = seen.star;
@@ -852,7 +853,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       awake(dt);
       players.given(dist);
       visits();
-      if ((comes[0] >= 0 || comes[3] >= 0) && view.oakTall() !== aimedAt) {
+      if ((comes[0] >= 0 || comes[3] >= 0) && heights() !== aimedAt) {
         reframe();
         changed();
       }
