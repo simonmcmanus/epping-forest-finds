@@ -645,9 +645,8 @@ async function walkToSpot(page, context, spot) {
   await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6, spot);
 }
 
-// How many pixels of the map are painted the route line's colour, after a fresh frame.
+// How many pixels of the map are painted the route line's colour, as the app last drew it: no frame is asked for here.
 const routePixels = (page) => page.evaluate(() => new Promise((resolve) => {
-  requestDraw();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const probe = document.createElement("canvas").getContext("2d");
     probe.fillStyle = MP.routeLine;
