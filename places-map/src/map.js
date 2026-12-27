@@ -3024,7 +3024,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function atRest(m, x, y) {
     const yy = up ? heightOf(m.town) : 0;
     const q = m.rest || m.q;
-    const a = pr(q[0], yy, q[1]);
+    const a = inFront(q[0], yy, q[1]);
     const h = a[1] - crown(q, yy, m.H * m.size * (up ? TOWN_POP : 1))[1];
     return onto(m, x, y, a, (h * m.W) / m.H, h);
   }
@@ -3038,6 +3038,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (!rest && !markOn(x, y, false, held)) return found;
     return found && !rest && atRest(found, x, y) ? found : held;
   }
+  /* as `pr`, but no place at all for what is behind the camera or right at it, which would be flung across the whole screen:
+     so a tap is never on a building, a bus or a train that is not in front of the reader */
+  function inFront(x, y, z) {
+    const at = pr(x, y, z);
+    return V.z > -1 && V.z < 1 ? at : [NaN, NaN];
+  }
   /* what is under a point as things stand now; `only`: whether it is this one */
   function markOn(x, y, room, only = null) {
     const on = dive.on;
@@ -3048,7 +3054,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one that is asked about by itself counts at all the size it has grown to; the others do not, so that they are not in each other's way */
       const H = m.H * m.size * (only ? m.pop : Math.min(m.pop, 1.08 * (m.lift || 1)));
       if (H < 0.01 || (on && m.t !== dive.slug) || (up && m.town !== up)) continue;
-      const a = pr(m.q[0], heightOf(m.town), m.q[1]);
+      const a = inFront(m.q[0], heightOf(m.town), m.q[1]);
+      if (Number.isNaN(a[0])) continue;
       const b = crown(m.q, heightOf(m.town), H);
       const raw = (a[1] - b[1]) * 1.02;
       /* never less than a finger needs once a tap is for the building */
@@ -3078,7 +3085,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       for (const c of h.life.cows) {
         if (c.serial === null || c.serial === undefined || c.there < 0.5) continue;
         const q = [c.q[0] + h.dx, c.q[1] + h.dy];
-        const a = pr(q[0], yy, q[1]);
+        const a = inFront(q[0], yy, q[1]);
         const hh = Math.max((dive.on || up) && phone() ? 28 : 14, a[1] - crown(q, yy, h.H * c.k * (c.big || 1) * h.scale)[1]);
         const d = Math.hypot(x - a[0], (y - a[1] + hh / 2) * 1.2);
         if (Math.abs(x - a[0]) < (hh * 1.25) / 2 + 3 && y < a[1] + 4 && y > a[1] - hh - 4 && d < near) {
@@ -3221,13 +3228,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      its middle line, this far past what is drawn] */
   const reach = () => (afar() ? [0, always() ? 8 : 6] : always() ? [22, 10] : [14, 4]);
   /* the live bus under a point */
-  const busUnder = (x, y) => kit.buses.at(x, y, ...reach(), pr);
+  const busUnder = (x, y) => kit.buses.at(x, y, ...reach(), inFront);
   /* The train under a point: the line it is on, and its id, which is null while it is a made-up one */
   const trainUnder = (x, y) => {
     const targets = real.length ? targetsFor(W, real) : null;
     const idOf = (c) => (targets ? trainAt(W, targets, [c.x, c.z], c.r) : null);
     const cars = afar() ? kit.fleet.running.filter(idOf) : kit.fleet.running;
-    const car = busAt(cars.map((c) => shownAs({ ...c, key: c, y: c.y0 }, pr)), x, y, ...reach());
+    const car = busAt(cars.map((c) => shownAs({ ...c, key: c, y: c.y0 }, inFront)), x, y, ...reach());
     return car && { line: lineOf(car.r), id: idOf(car) };
   };
   /* a bus or a train: what a tap opens wherever it has got to */
