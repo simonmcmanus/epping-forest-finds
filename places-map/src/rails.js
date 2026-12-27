@@ -443,7 +443,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     bus: (x, y) => overBridge(CROSSINGS, x, y, ...seen),
     /* a town's bridges over and under the line, as [name, how, x, y, how high its deck is over the track] */
     bridges: (town) =>
-      CROSSINGS.filter((c) => c.how !== 'unsaid' && c.how !== 'tunnel' && W.townOf([c.x, c.y]) === town).map((c) => [
+      CROSSINGS.filter((c) => !c.none && c.how !== 'unsaid' && c.how !== 'tunnel' && W.townOf([c.x, c.y]) === town).map((c) => [
         c.name,
         c.how,
         c.x,

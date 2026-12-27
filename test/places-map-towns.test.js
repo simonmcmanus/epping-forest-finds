@@ -846,3 +846,40 @@ test("a town's bridges cost it less than one house in a hundred, and Walthamstow
     assert.ok(lost < plan.homes.n / 100 && (slug !== "walthamstow" || lost < 60), `${slug} loses ${lost} of ${plan.homes.n} houses`);
   }
 });
+
+// Each town's bridges, as their shape is made (bridges.js), with the line as large as from close to.
+test("no bridge hangs over its town's edge, and a road's bridge lies on its road", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, { buildWorld }] = [await engine("bridges.js"), await engine("world.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const out = [];
+  let drawn = 0;
+  for (const town of W.towns) {
+    const ways = (await read(served(town.slug))).ways;
+    const lines = (kind) => ways.filter((w) => w.kind === kind).map((w) => w.p || w.points);
+    const mine = bridges.CROSSINGS.filter((c) => W.townOf([c.x, c.y]) === town);
+    for (const [name, list, cuts] of [...mine.map((c) => [`${c.how} ${c.name || c.kind}`, [c], []]), ["cuttings", [mine[0]].filter(Boolean), town.cuts]]) {
+      const shape = bridges.bridgeShape(W, list, cuts);
+      if (!shape) continue;
+      for (const [slim, ppu] of [[0.3, 60], [0.45, 20]]) {
+        shape.place(slim, slim, ppu, 0);
+        const half = list[0] && bridges.halfRoad(list[0].kind, ppu);
+        const road = name.startsWith("over") && lines(list[0].kind);
+        let [edge, off] = [0, 0];
+        for (const g of [shape.top, shape.walls]) {
+          const p = g.attributes.position;
+          for (let i = 0; p && i < g.drawRange.count; i++) {
+            const at = [p.getX(i), p.getZ(i)];
+            if (!inside(at, town.poly)) edge++;
+            if (road && !road.some((line) => line.length > 1 && toLine(at, line) <= half + 0.2)) off++;
+          }
+        }
+        if (road && shape.top.drawRange.count) drawn++;
+        if (edge || off) out.push(`${town.slug} ${name} at ${slim}: ${edge} over the edge, ${off} off the road`);
+      }
+    }
+  }
+  assert.deepEqual(out, []);
+  assert.ok(drawn >= 4, `only ${drawn} road bridges are left to see`);
+});

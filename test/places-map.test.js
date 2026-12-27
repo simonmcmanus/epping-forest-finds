@@ -1854,7 +1854,8 @@ test("a road over the railway is a gentle one over a line that has gone down und
   const W = buildWorld();
   bridges.cuttings(W);
   const steepest = Math.tan((6 * Math.PI) / 180);
-  const over = bridges.CROSSINGS.filter((c) => c.how === "over");
+  // those that there is room for in their town: elsewhere the road stays flat
+  const over = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none);
   let cut = 0;
   // as wide as the line is and as large as a train, from close to, in a town's view and with the whole forest in view
   for (const [slim, big] of [[0.07, 0.07], [0.2, 0.2], [0.45, 0.45], [0.3, 0.62]])
@@ -1870,7 +1871,7 @@ test("a road over the railway is a gentle one over a line that has gone down und
         assert.ok(high < 0.42 * (0.12 + 1.78 * big), `${c.name || c.town}: the road still rises ${high.toFixed(2)}`);
       }
     }
-  assert.ok(cut >= 3, `only ${cut} roads have their line in a full cutting`);
+  assert.ok(cut >= 2, `only ${cut} roads have their line in a full cutting`);
   // the two the owner's pictures showed: Palmerston Road at Buckhurst Hill and Abridge Road at Theydon Bois
   for (const name of ["Palmerston Road", "Abridge Road"]) assert.ok(over.some((c) => c.name === name && c.deep > 1.15), `${name}: the line is not down under it`);
   // level from end to end of every station, down in the cutting or on the ground, so that no platform slopes

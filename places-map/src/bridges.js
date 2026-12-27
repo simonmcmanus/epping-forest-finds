@@ -8,7 +8,7 @@
 import * as T from 'three';
 import ROWS from '../data/rail-crossings.json';
 import { BED, GH, GW, PAD } from './constants.js';
-import { box, chaikin, clamp, inPoly, smooth } from './util.js';
+import { box, chaikin, clamp, distLine, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
 import { FLOOR, deepAt, halfAt, cut } from './cutting.js';
 
@@ -25,7 +25,15 @@ const HALF = 1.6,
   /* how far out a bank reaches for its height, and never more than half the road's width */
   SPREAD = 0.4,
   /* a ramp is this many times as long as its bridge is high at least: then a road is never steeper than 6 degrees */
-  GENTLE = 15.2;
+  GENTLE = 15.2,
+  /* how far inside the town's outline all of a bridge stays, for the rounded rim */
+  MARGIN = 0.15,
+  /* a road's bridge is at most this much wider than its road, to each side */
+  OUTER = 0.18,
+  /* how near the outline a footbridge, a way under the line or a level crossing may be and still be drawn: as far as it reaches */
+  CLEAR = { foot: 2.4, under: 1.4, level: 1.4 },
+  /* a road that turns by more than this at one point has its ramp end there */
+  SHARP = Math.cos((40 * Math.PI) / 180);
 const BRICK = '#9d6248',
   SHADED = '#7d4d3a',
   STONE = '#d9ccae',
@@ -36,7 +44,40 @@ export const CROSSINGS = ROWS.map(([town, how, kind, x, y, dx, dy, slant, name, 
 /* the line goes down into its cuttings (cutting.js), and each crossing learns how deep it is under it */
 export function cuttings(W) {
   cut(W, CROSSINGS);
-  for (const c of CROSSINGS) c.deep = deepAt(W, c);
+  for (const c of CROSSINGS) {
+    c.deep = deepAt(W, c);
+    fit(W.townOf([c.x, c.y]), c);
+  }
+}
+/* What of a crossing there is room for in its town: nothing of it hangs over the town's edge. A road's bridge has `room` each way
+   along its road, and is not there at all (`none`) where that is too little to be gentle: the road stays flat */
+function fit(town, c) {
+  const inner = ([x, y], by) => inPoly(x, y, town.poly) && distLine(x, y, town.poly, true) >= by;
+  c.room = undefined;
+  c.none = !town || (c.how !== 'over' && !inner([c.x, c.y], CLEAR[c.how] ?? 0));
+  if (c.how !== 'over' || c.none) return;
+  const { at, ends } = along(c),
+    wide = halfRoad(c.kind, 20) + OUTER;
+  c.room = ends.map((far, i) => {
+    let a = 0;
+    while (a < far && [-wide, 0, wide].every((q) => inner(at((i ? 1 : -1) * Math.min(far, a + 0.1), q), MARGIN))) a += 0.1;
+    return Math.min(a, far);
+  });
+  const h = hump(c, 0.45, 0.45);
+  c.none = Math.min(...h.ends) < Math.max(h.span * 1.2, GENTLE * h.high - 0.01);
+}
+/* a road's own line as far as it goes without turning sharply, from the crossing both ways */
+function straightish(c, p) {
+  let near = 1;
+  for (let i = 2; i < p.length; i++) if (distLine(c.x, c.y, [p[i - 1], p[i]], false) < distLine(c.x, c.y, [p[near - 1], p[near]], false)) near = i;
+  const turns = (i) => {
+    const [u, v] = [[p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]], [p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]]];
+    return u[0] * v[0] + u[1] * v[1] < SHARP * Math.hypot(...u) * Math.hypot(...v);
+  };
+  let [from, to] = [near - 1, near];
+  while (from > 0 && !turns(from)) from--;
+  while (to < p.length - 1 && !turns(to)) to++;
+  return p.slice(from, to + 1);
 }
 
 /* how much of its height a bridge has: from the view of a town out to all of the forest it sinks into the painted road
@@ -49,7 +90,7 @@ const paths = new WeakMap();
 export function along(c) {
   if (paths.has(c)) return paths.get(c);
   const own = c.way ? Array.from({ length: c.way.length / 2 }, (_, i) => [c.way[2 * i], c.way[2 * i + 1]]) : [[c.x - c.dx * 20, c.y - c.dy * 20], [c.x + c.dx * 20, c.y + c.dy * 20]];
-  const p = chaikin(own, false, 3);
+  const p = chaikin(c.way ? straightish(c, own) : own, false, 3);
   const cum = [0];
   for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
   const nearest = (x, y) => {
@@ -96,7 +137,7 @@ export function along(c) {
 }
 
 /* half the road's width as it is painted (streets.js): its width and its edge */
-const halfRoad = (kind, ppu) => (wide(Math.min(kind, 5), Math.max(PICTURE, ppu)) + Math.max(0.018, 1.1 / Math.max(PICTURE, ppu))) / 2;
+export const halfRoad = (kind, ppu) => (wide(Math.min(kind, 5), Math.max(PICTURE, ppu)) + Math.max(0.018, 1.1 / Math.max(PICTURE, ppu))) / 2;
 
 /* A road's hump, with the line as wide as `slim` and a train as large as `big`: a raised cosine to each side, so that there is
    no corner in it anywhere. `h(a)` is the road on it and `low(a)` its underside over the line */
@@ -111,8 +152,9 @@ export function hump(c, slim, big, up = 1) {
   const need = Math.max(0.01, BED + (ROOF + THICK + 0.02) * big - (c.deep || 0) * slim);
   const crown = (ends) => need / Math.cos((Math.PI * TRAIN * span) / (2 * Math.max(span * 1.05, Math.min(...ends)))) ** 2;
   /* and its ramps are long enough to be gentle */
-  const ends = own.map((end) => Math.max(end, GENTLE * crown(own)));
-  const high = crown(ends) * up;
+  /* but never past the end of its road or the edge of its town (`room`) */
+  const ends = own.map((end, i) => Math.min(c.room?.[i] ?? Infinity, Math.max(end, GENTLE * crown(own))));
+  const high = c.none ? 0 : crown(ends) * up;
   const h = (a) => {
     const end = ends[a < 0 ? 0 : 1];
     return Math.abs(a) >= end ? 0 : high * Math.cos((Math.PI * a) / (2 * end)) ** 2;
@@ -133,7 +175,7 @@ const DECK = 3;
 /* What of a town stands on a road's deck, for `without` (plan.js): only a house or a tree whose own ground, `size` across,
    reaches well onto the deck is left out. One that just touches its edge stands at the kerb, and stays */
 export function decksOn(poly) {
-  return CROSSINGS.filter((c) => c.how === 'over' && inPoly(c.x, c.y, poly)).map((c) => {
+  return CROSSINGS.filter((c) => c.how === 'over' && !c.none && inPoly(c.x, c.y, poly)).map((c) => {
     const { near, at } = along(c),
       { h } = hump(c, 0.45, 0.45),
       /* the road from close to, where each house stands by itself */
@@ -158,7 +200,7 @@ export function decksOn(poly) {
    wide as `slim`, a train as large as `big` and so much of it drawn as a map */
 export function overBridge(list, x, y, slim, big, mapped) {
   for (const c of list) {
-    if (c.kind === 6 || (c.how !== 'over' && c.how !== 'under') || Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) continue;
+    if (c.kind === 6 || (c.none && c.how === 'over') || (c.how !== 'over' && c.how !== 'under') || Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) continue;
     if (c.how === 'under') {
       const a = (x - c.x) * c.dx + (y - c.y) * c.dy,
         b = Math.abs((y - c.y) * c.dx - (x - c.x) * c.dy);
@@ -195,7 +237,7 @@ function lineBy(W, x, y) {
    line and the trains are now */
 export function bridgeShape(W, list, cuts = []) {
   const mine = list.flatMap((c) => {
-    if (!['over', 'under', 'foot', 'level'].includes(c.how)) return [];
+    if (c.none || !['over', 'under', 'foot', 'level'].includes(c.how)) return [];
     const line = lineBy(W, c.x, c.y);
     return c.how === 'under' && line.high ? [] : [{ c, dir: c.how === 'under' ? line.dir : [c.dx, c.dy] }];
   });
@@ -348,7 +390,8 @@ export function bridgeShape(W, list, cuts = []) {
           small = c.kind >= 4,
           wall = (small ? 0.06 : 0.09) * big * up,
           /* a bank's reach at a point of the ramp */
-          reach = (a) => Math.min(rise(a) * SPREAD, half),
+          /* (a hair wider than the deck: streets and houses are right beside it) */
+          reach = (a) => Math.min(rise(a) * SPREAD, 0.15),
           t = 0.14 * slim;
         const h = (a) => rise(a) + 0.004,
           /* how far from the middle the banks of the cutting end */
@@ -378,7 +421,7 @@ export function bridgeShape(W, list, cuts = []) {
           }
         };
         /* its shadow on the track, soft to every side */
-        for (const [q0, q1, a0, a1] of [[-half, half * 0.3, 0, 0.32], [half * 0.3, half + 0.5 * big, 0.32, 0.32], [half + 0.5 * big, half + 1.2 * big, 0.32, 0]])
+        for (const [q0, q1, a0, a1] of [[-half, half * 0.3, 0, 0.32], [half * 0.3, half + OUTER / 2, 0.32, 0.32], [half + OUTER / 2, half + OUTER, 0.32, 0]])
           quad([[-span * 0.85, q0, 0.1], [span * 0.85, q0, 0.1], [span * 0.85, q1, 0.1], [-span * 0.85, q1, 0.1]], '#000000', [a0 * up, a0 * up, a1 * up, a1 * up]);
         for (let i = 1; i < steps.length; i++) {
           const [a0, a1] = [steps[i - 1], steps[i]];
@@ -405,7 +448,7 @@ export function bridgeShape(W, list, cuts = []) {
         }
         const down = -(c.deep || 0) * open,
           /* how far the brick goes on along the cutting, each side of the road, and where the banks' tops are */
-          wing = half + t + 0.9 * slim;
+          wing = half + Math.min(t + 0.9 * slim, OUTER);
         if (high >= 0.02)
           for (const e of [-1, 1]) {
             const a = e * span;

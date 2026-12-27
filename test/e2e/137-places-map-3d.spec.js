@@ -4030,7 +4030,7 @@ test.describe("A raised town behind Settings", () => {
   });
 
   test("the pins of a town stay on it behind Settings, go with it, and open their places from there", async ({ page }) => {
-    await openReal(page, "/places/theydon-bois/pubs/");
+    await openReal(page, "/places/theydon-bois/cafes/");
     await settle(page);
     const before = await pinsOf(page);
     expectOnTheirPlaces(before);
@@ -4045,10 +4045,10 @@ test.describe("A raised town behind Settings", () => {
     expect(one, "a pin of one place that a finger can get at").toBeGreaterThan(-1);
     const dist = () => page.evaluate(() => placesMap3d.map.state.dist);
     const far = await dist();
-    await page.mouse.move(...behind[one].at);
+    await page.mouse.move(behind[one].at[0] + 70, behind[one].at[1]);
     await page.mouse.wheel(0, -240);
     await expect.poll(dist).toBeLessThan(far * 0.9);
-    await settled(page, "/places/theydon-bois/pubs/");
+    await settled(page, "/places/theydon-bois/cafes/");
     await waitForFrames(page, 5);
     const moved = await pinsOf(page);
     expectOnTheirPlaces(moved, "moved");
@@ -8992,12 +8992,12 @@ test.describe("The 3D Places map's bridges over the railway", () => {
   });
 
   test("a bus crossing the line stands on the bridge, not on the track @desktop", async ({ page }) => {
-    await open(page, "/places/woodford/", { engine: "real" });
-    await expect.poll(async () => Boolean(await bridge(page, "The Viaduct"))).toBe(true);
+    await open(page, "/places/buckhurst-hill/", { engine: "real" });
+    await expect.poll(async () => Boolean(await bridge(page, "Palmerston Road"))).toBe(true);
     // Due at the stop just past the bridge in as long as it takes to get there from the bridge.
-    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "179", stop: "490015122C", seconds: 77, way: 1 }]));
+    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "w14", stop: "150042020002", seconds: 47, way: 0 }]));
     await expect.poll(async () => {
-      const [road, buses] = [await bridge(page, "The Viaduct"), await page.evaluate(() => placesMap3d.map.state.buses)];
+      const [road, buses] = [await bridge(page, "Palmerston Road"), await page.evaluate(() => placesMap3d.map.state.buses)];
       if (!road || !buses.length) return false;
       const off = ([x, y]) => Math.hypot(buses[0][0] - x, buses[0][1] - y);
       return road.track[1] - road.deck[1] > 3 && off(road.deck) < off(road.track);
@@ -9005,9 +9005,9 @@ test.describe("The 3D Places map's bridges over the railway", () => {
   });
 
   test("a bus on its way is seen: its red is on the screen where it is @desktop", async ({ page }) => {
-    await open(page, "/places/woodford/", { engine: "real" });
-    await expect.poll(async () => Boolean(await bridge(page, "The Viaduct")), { timeout: 15000 }).toBe(true);
-    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "179", stop: "490015122C", seconds: 77, way: 1 }]));
+    await open(page, "/places/buckhurst-hill/", { engine: "real" });
+    await expect.poll(async () => Boolean(await bridge(page, "Palmerston Road")), { timeout: 15000 }).toBe(true);
+    await page.evaluate(() => placesMap3d.map.buses([{ id: "LX0", line: "w14", stop: "150042020002", seconds: 47, way: 0 }]));
     await startDrawing(page);
     await expect.poll(async () => {
       const [at] = await page.evaluate(() => placesMap3d.map.state.buses);
