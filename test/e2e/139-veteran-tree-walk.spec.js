@@ -52,6 +52,12 @@ async function showVerifyCard(page) {
   await expect(treeTile(page)).toBeInViewport({ ratio: 0.95 });
 }
 
+async function showMonarchBox(page) {
+  const box = panel(page).locator(".tree-measurement-story");
+  await box.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(box.locator(".tree-history-badge")).toBeInViewport({ ratio: 1 });
+}
+
 // Scroll the walk page to its tree rows.
 async function showTreeRows(page) {
   const rows = page.locator(".walk-stops-section .walk-stop-row");
@@ -100,10 +106,42 @@ test("a tree stop opens that tree's page, and Back returns to the stop", async (
   await expect(panel(page).locator(".walk-stop-title")).toHaveText(BEECH.name);
 });
 
-test("a tree stop reads check-in, Did you know, check card, then the tree's page, with only the walk's coin figure", async ({ page }) => {
+test("a tree stop gives the tree page's age in its description and shows its monarch box", async ({ page }) => {
+  await openWalkPage(page, `#stop-${BEECH_INDEX + 1}`);
+  const stopStory = panel(page).locator(".tree-measurement-story");
+  await expect(stopStory.locator(".tree-history .tree-history-badge")).toBeVisible();
+  const [age, year, history] = [
+    await stopStory.locator(".tree-age-number").innerText(),
+    await stopStory.locator(".tree-measurements dd small").innerText(),
+    await stopStory.locator(".tree-history p").innerText(),
+  ];
+  const description = panel(page).locator(".walk-fact");
+  await expect(description).toContainText("third widest tagged beech");
+  await expect(description).toContainText(`Estimated age: ${age} years`);
+  await expect(description).toContainText(year);
+  // The age's question mark opens the same explanation as on the tree page.
+  await stopStory.getByRole("button", { name: "How we work out age and girth" }).click();
+  await expect(panel(page).getByRole("dialog")).toContainText("it is an estimate, not a count of rings");
+  await panel(page).getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+  await treeTile(page).click();
+  const treeStory = page.locator("#inspectorBody .tree-detail .tree-measurement-story");
+  await expect(treeStory.locator(".tree-age-number")).toHaveText(age);
+  await expect(treeStory.locator(".tree-measurements dd small")).toHaveText(year);
+  await expect(treeStory.locator(".tree-history p")).toHaveText(history);
+});
+
+test("each tree in the walk's stop list is described with its estimated age", async ({ page }) => {
+  await openWalkPage(page);
+  const rows = page.locator(".walk-stops-section .walk-stop-row");
+  await expect(rows.locator(".walk-stop-fact").filter({ hasText: /Estimated age: ~\d+ years.*\(c\.\d+\)/ })).toHaveCount(TREES.length);
+  await expect(rows.first()).not.toContainText("Estimated age");
+});
+
+test("a tree stop reads check-in, Did you know, monarch box, check card, then the tree's page, with only the walk's coin figure", async ({ page }) => {
   await openWalkPage(page, `#stop-${BEECH_INDEX + 1}`);
   const tops = [];
-  for (const part of [panel(page).locator(".walk-nav-row"), panel(page).locator(".walk-fact"), panel(page).locator(".walk-stop-verify"), treeTile(page)]) {
+  for (const part of [panel(page).locator(".walk-nav-row"), panel(page).locator(".walk-fact"), panel(page).locator(".tree-measurement-story"), panel(page).locator(".walk-stop-verify"), treeTile(page)]) {
     await expect(part).toBeVisible();
     tops.push((await part.boundingBox()).y);
   }
@@ -139,6 +177,9 @@ test.describe("standing at a tree stop", () => {
     await expect(panel(page).getByRole("button", { name: /I'm here/ })).toBeInViewport();
     await settle(page);
     await expect(page).toHaveScreenshot("walk-tree-stop-near.png");
+    await showMonarchBox(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("walk-tree-stop-monarch-box.png");
     await showVerifyCard(page);
     await settle(page);
     await expect(page).toHaveScreenshot("walk-tree-stop-verify-card.png");

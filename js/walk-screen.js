@@ -77,6 +77,25 @@ function walkCheckpointVerifyHtml(cp, options) {
   return tree && treeIsTagged(tree) ? communityTreeCheckHtml(tree, options) : "";
 }
 
+// The register tree a tree stop stands at, or null (any other stop, or the register has not loaded: the loader redraws when it lands).
+function walkStopTree(stop) {
+  return stop && stop.tree != null && Array.isArray(state.trees) ? state.trees.find((item) => String(item.recordNumber) === String(stop.tree)) || null : null;
+}
+
+// The age sentence that ends a tree stop's description: the tree page's own estimate, so the two can never disagree.
+function walkStopAgeText(stop) {
+  const tree = walkStopTree(stop);
+  const age = tree ? estimateTreeAgeFromGirth(tree) : null;
+  return age ? `Estimated age: ${age}.` : "";
+}
+
+// A tree stop's monarch box: the tree page's age and girth card with its history badge.
+function walkStopTreeStoryHtml(stop) {
+  const tree = walkStopTree(stop);
+  const story = tree ? treeDetailParts(tree).measurementStoryHtml : "";
+  return story ? `<div class="tree-embedded">${story}</div>` : "";
+}
+
 // A tree stop's way to its tree: the standard tile, linking to the tree's own page. The tag is in the stop's name; this says which
 // tree opens. Empty for any other stop.
 function walkStopTreeLinkHtml(walk, stopIndex) {
@@ -156,7 +175,7 @@ function walkScreenHtml(walk, screen) {
   }
   if (Number.isInteger(screen.stopIndex)) {
     const stopTree = walkTreeStopCheckpoint(walk, screen.stopIndex);
-    return walkStopPanelMarkup({ earnedIds: walkCheckpointEarnedIds(walk), coinIconHtml: walkCoinIconHtml(), verifyHtml: stopTree ? walkCheckpointVerifyHtml(stopTree, { stop: true }) : "", treeLinkHtml: walkStopTreeLinkHtml(walk, screen.stopIndex), walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [], recordingHtml: walkRecordingRowHtml() }, escapeHtml);
+    return walkStopPanelMarkup({ earnedIds: walkCheckpointEarnedIds(walk), coinIconHtml: walkCoinIconHtml(), verifyHtml: stopTree ? walkCheckpointVerifyHtml(stopTree, { stop: true }) : "", treeLinkHtml: walkStopTreeLinkHtml(walk, screen.stopIndex), treeStoryHtml: walkStopTreeStoryHtml(walk.stops[screen.stopIndex]), walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [], recordingHtml: walkRecordingRowHtml() }, escapeHtml);
   }
   return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, earnedIds: walkCheckpointEarnedIds(walk), recordingHtml: walkRecordingOverviewHtml(walk, screen), lockRowHtml: typeof walkLockRowHtml === "function" ? walkLockRowHtml(walk) : "" }, escapeHtml);
 }
