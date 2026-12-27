@@ -3513,14 +3513,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (flight) flight.low = true;
     return landing();
   }
+  /* what stands for a place: its building in `town`, unless that stands too far off */
+  const builtFor = (town, links) => town.marks.find((o) => !o.off && links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
   /* The building of the open place has come up after the place was opened: it is what stands for it now, in place of its pin, so it is
      what the camera frames, as when the place is opened again. A view that the reader has moved stays as it is */
   function cameUp(m) {
-    if (!visit || visit.m || m.off || visit.cow !== null || m.town !== visit.town || !visit.links.includes(m.link)) return;
+    if (visit && !visit.m && !m.off && m.town === visit.town && visit.links.includes(m.link)) restand();
+  }
+  /* Looks again at what stands for the open place, and where: a building that comes up, or that the owner's file moves */
+  function restand() {
+    if (!visit || visit.cow !== null) return;
     const still = !visit.free && !!visit.view && to.dist === visit.view.dist && PARTS.every((k) => to[k] === visit.view[k]);
-    Object.assign(visit, { m, p: m.p });
+    const m = builtFor(visit.town, visit.links);
+    Object.assign(visit, { m, p: m ? m.p : visit.real });
     readied(m);
-    if (!still) return;
+    if (!still) {
+      visit.view = spotted();
+      visit.near = under0(visit.view).far;
+      return;
+    }
     leader.forget();
     visit.held = true;
     frame();
@@ -3762,14 +3773,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if ((!up && !visit) || !shown) return Promise.resolve(false);
       if (dive.on) return next(() => api.visit({ lon, lat, links, cow }));
       const town = up || visit.town;
-      const m = town.marks.find((o) => !o.off && links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
+      const m = builtFor(town, links);
       const wanders = to.dist !== rests.dist || PARTS.some((k) => to[k] !== rests[k]);
       const from = visit;
       /* a cow is where she is drawn, a little way from her collar */
       const beast = cow === null ? null : cowOf(cow, town);
       reset();
       grip.clear();
-      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), real: xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
       /* one whose way there is not as the last one's was: out of the town or into it */
       const way = host.guide?.();
       if (way && !!way.wide === !!up) {
@@ -3867,7 +3878,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         m.rails = sides(W, m.p, m.stand);
         if (m.solid) swing(m);
       }
+      /* the open place may have its building now, or have lost it, and the app's pin goes by that */
+      restand();
       changed();
+      host.onMonuments?.();
     },
     /* the real buses, as `busTargets` takes them (buses.js); none, and neither they nor their lines are drawn */
     buses(list) {

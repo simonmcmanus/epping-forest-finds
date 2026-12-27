@@ -10229,3 +10229,80 @@ test.describe("A town's picture that the app puts up itself", () => {
     expect(await page.evaluate(() => window.__moved)).toEqual([]);
   });
 });
+
+// The Plume of Feathers is painted more than 40 m from where it is, off the roads; the Gardeners Arms is painted at its place.
+test.describe("The 3D Places map's place open apart from its painted building", () => {
+  test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
+  const FAR_PUB = { id: "pub-plume-of-feathers", slug: "the-plume-of-feathers", page: "/find/the-plume-of-feathers/" };
+  const NEAR_PUB = { id: "pub-gardeners-arms", slug: "gardeners-arms", page: "/find/gardeners-arms/" };
+  const eye = ({ at, dist, yaw, pitch }) => [...at, dist, yaw, pitch].map((value) => Number(value.toFixed(2)));
+  // Whether much is painted over the map in the head of a pin that points at the pub's real place.
+  const pinned = (page, { slug }) => page.evaluate((wanted) => {
+    const { latitude, longitude } = state.landmarks.find((place) => place.findSlug === wanted);
+    const [x, y] = placesMap3d.map.place(longitude, latitude);
+    const over = document.getElementById("overlayCanvas");
+    if (!document.querySelector(".places-map-stage").hasAttribute("data-pins")) return false;
+    const by = over.width / over.getBoundingClientRect().width;
+    const { data } = over.getContext("2d").getImageData((x - 10) * by, (y - 38) * by, 20 * by, 24 * by);
+    return data.filter((value, i) => i % 4 === 3 && value > 200).length / (data.length / 4) > 0.5;
+  }, slug);
+  const stands = (page, { id }) => page.evaluate((wanted) => {
+    const spot = placesMap3d.map.spots().find((one) => one.id === wanted);
+    return Boolean(spot && spot.seen && spot.pop > 0.95);
+  }, id);
+  async function openPlace(page, pub) {
+    await openReal(page, "/places/loughton/pubs/");
+    await expect.poll(() => stands(page, pub), { timeout: 30_000 }).toBe(true);
+    await goTo(page, pub.page);
+    await waitForFrames(page, 4);
+  }
+  // Holds what is asked for at `url` until `send` is called.
+  async function holdBack(page, url, answer = (route) => route.continue()) {
+    let send;
+    const held = new Promise((done) => { send = done; });
+    await page.route(url, async (route) => { await held; await answer(route); });
+    return () => send();
+  }
+
+  // The owner's file moves the building of the open pub, and comes after the pub has been opened.
+  const spots = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/spots.json"), "utf8"));
+  const moves = [
+    { what: "far off has the pub's pin come, and the camera goes to the pub", pub: NEAR_PUB, far: true, line: () => ({ eastMetres: 300 }) },
+    // From where it is painted back to the pub itself.
+    { what: "to the pub takes its pin away, and the camera frames it", pub: FAR_PUB, far: false, line: ([lat, lon]) => ({ eastMetres: ((lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000 - spots[FAR_PUB.id][0]) * 111.2, northMetres: (spots[FAR_PUB.id][1] - (51.64 - lat) * 1000) * 111.2 }) },
+  ];
+  for (const { what, pub, far, line } of moves) {
+    test(`a buildings.json that comes late and moves the open pub's building ${what}`, async ({ page }) => {
+      let buildings = [];
+      const answer = (route) => route.fulfill({ json: { buildings } });
+      await page.route("**/places-map/buildings.json", answer);
+      await openPlace(page, pub);
+      const real = await page.evaluate((slug) => { const at = state.landmarks.find((place) => place.findSlug === slug); return [at.latitude, at.longitude]; }, pub.slug);
+      buildings = [{ id: pub.id, ...line(real) }];
+      await openPlace(page, pub);
+      const inTime = eye(await look(page));
+      await expect.poll(() => pinned(page, pub)).toBe(far);
+      await page.unroute("**/places-map/buildings.json");
+      const send = await holdBack(page, "**/places-map/buildings.json", answer);
+      await openPlace(page, pub);
+      await expect.poll(() => pinned(page, pub)).toBe(!far);
+      expect(eye(await look(page))).not.toEqual(inTime);
+      send();
+      await expect.poll(async () => eye(await look(page))).toEqual(inTime);
+      await expect.poll(() => pinned(page, pub)).toBe(far);
+    });
+  }
+
+  test("a pub opened before its painted building has come up is framed by the building when that comes, in place of its pin", async ({ page }) => {
+    await openPlace(page, NEAR_PUB);
+    const inTime = eye(await look(page));
+    const send = await holdBack(page, `**/places-map/local/${NEAR_PUB.id}.webp*`);
+    await openReal(page, "/places/loughton/pubs/");
+    await goTo(page, NEAR_PUB.page);
+    await expect.poll(() => pinned(page, NEAR_PUB)).toBe(true);
+    expect(eye(await look(page))).not.toEqual(inTime);
+    send();
+    await expect.poll(async () => eye(await look(page))).toEqual(inTime);
+    await expect.poll(() => pinned(page, NEAR_PUB)).toBe(false);
+  });
+});
