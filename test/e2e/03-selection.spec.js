@@ -351,11 +351,45 @@ test.describe("Selection and Inspector", () => {
       // 6 px off the panel's edge: map shows there, but the finger was aiming for the panel.
       const beside = await openGroundAmong(page, offPanel(6));
       expect(beside, "there is open ground just beside the panel").not.toBeNull();
-      for (const holdMs of [0, 600]) {
-        await tapCanvasPoint(page, beside, { alreadyClient: true, holdMs });
-        await waitForFrames(page, 3);
-        expect(await mapPressOutcome(page), `a ${holdMs} ms press just beside the panel leaves the map as it was`).toBe(before);
-      }
+      await tapCanvasPoint(page, beside, { alreadyClient: true, holdMs: 600 });
+      await waitForFrames(page, 3);
+      expect(await mapPressOutcome(page), "a long press just beside the panel leaves the map as it was").toBe(before);
+
+      // Let any double-tap window close, so the next tap cannot be read as the second of a pair.
+      await page.waitForFunction(() => !state.lastGroundTap || performance.now() - state.lastGroundTap.at > DOUBLE_TAP_MS);
+
+      // A tap on a place in that strip opens nothing either. Open ground ignores a tap wherever it is, so the map is slid to
+      // put a lone pin under the finger, where the app's own hit test says a tap would open it.
+      const pinned = await page.evaluate((points) => {
+        stopViewportAnimation();
+        const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+        const dpr = pixelRatio();
+        const lone = buildActiveMapMarkers(worldToScreen, false)
+          .filter((marker) => marker.items.length === 1)
+          .map((marker) => screenToWorld(marker.screenPt.x, marker.screenPt.y));
+        const home = { tx: state.viewport.tx, ty: state.viewport.ty };
+        for (const world of lone) {
+          for (const { clientX, clientY } of points) {
+            if (document.elementFromPoint(clientX, clientY) !== els.canvas) continue;
+            const screen = {
+              x: (clientX - rect.left) * dpr + state.canvasInsetX,
+              y: (clientY - rect.top) * dpr + state.canvasInsetY,
+            };
+            const at = worldToScreen(world);
+            state.viewport.tx += screen.x - at.x;
+            state.viewport.ty += screen.y - at.y;
+            draw();
+            const type = findHit(screen, screenToWorld(screen.x, screen.y)).type;
+            if (!findClusterHit(screen) && ["tree", "cow", "landmark"].includes(type)) return { clientX, clientY };
+            Object.assign(state.viewport, home);
+          }
+        }
+        return null;
+      }, offPanel(6));
+      expect(pinned, "a pin can be put just beside the panel").not.toBeNull();
+      await tapCanvasPoint(page, pinned, { alreadyClient: true });
+      await waitForFrames(page, 3);
+      expect(await mapPressOutcome(page), "a tap on a pin just beside the panel opens nothing").toBe(before);
 
       // The same held finger well clear of the panel still reaches the map.
       const clear = await openGroundAmong(page, [80, 100, 120, 140].flatMap(offPanel));
