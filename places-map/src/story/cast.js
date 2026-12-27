@@ -10,7 +10,8 @@ const FAR = 240;
 /* a train on a line that runs just outside the picture may still reach into it, by this share of half of that */
 const EDGE = 1.15;
 
-export function cast({ W, cam }) {
+/* `rides(look)`: does this look have a train of its own beside those? */
+export function cast({ W, cam, rides = () => false }) {
   let fleet = null;
   let wanted = false;
   let on = false;
@@ -38,7 +39,7 @@ export function cast({ W, cam }) {
     },
     /* The page has moved to `o`. The story has its trains as soon as one of its looks is in the mix, so while the camera is still where it came from */
     scripted(o) {
-      wanted = !!o?.mix.slice(0, 2).some(([look]) => NEEDS.some((key) => key in look));
+      wanted = !!o?.mix.slice(0, 2).some(([look]) => NEEDS.some((key) => key in look) || rides(look));
       if (wanted) tell(true);
     },
     /* It gives them back once none is, and the camera, which comes after the page and is `dist` off, has left them */

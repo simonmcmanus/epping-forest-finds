@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge } from './bridges.js';
+import { deepAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
 import { smooth } from './util.js';
 const PER = 4.8,
@@ -13,7 +14,21 @@ const HIGH = 1.7,
   SPAN = 2.1,
   CLIMB = 9;
 /* how high a line is `d` along it, over the land it lies on */
-export const rise = (r, d) => (r.high ? HIGH * smooth(r.high[0] - CLIMB, r.high[0], d) * (1 - smooth(r.high[1], r.high[1] + CLIMB, d)) : 0);
+export const rise = (r, d) => (r.high ? HIGH * smooth(r.high[0] - CLIMB, r.high[0], d) * (1 - smooth(r.high[1], r.high[1] + CLIMB, d)) : 0) - (r.cut?.(d) || 0);
+/* the same as it is drawn: all of it as much narrower as the line is, and a cutting closes as the view gets like a map (`flat` 0) */
+export const lifted = (r, d, slim, flat = 1) => {
+  const v = rise(r, d);
+  return v * slim * (v < 0 ? flat : 1);
+};
+/* points close enough along a line for it to bend down and up */
+function fine(p) {
+  return p.flatMap((b, i) => {
+    if (!i) return [b];
+    const a = p[i - 1],
+      n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
+    return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]);
+  });
+}
 const cnv = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -201,7 +216,7 @@ function arch(rnd, shut) {
 function plain(g, colour, mid, up = 0) {
   if (mid) {
     const { position } = g.attributes;
-    g.setAttribute('mid', new T.Float32BufferAttribute(Array.from({ length: position.count }, (_, i) => [mid[0], mid[1], position.getY(i) > 0 ? up : 0]).flat(), 3));
+    g.setAttribute('mid', new T.Float32BufferAttribute(Array.from({ length: position.count }, (_, i) => [mid[0], mid[1], up < 0 || position.getY(i) > 0 ? up : 0]).flat(), 3));
   }
   g = g.index ? g.toNonIndexed() : g;
   g.deleteAttribute('uv');
@@ -233,8 +248,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     const narrowed = (s) => {
       Object.assign(s.uniforms, { slim, mapped });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim;')
-        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim;`)
+        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim,mapped;')
+        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim*(mid.z<0.?1.-smoothstep(0.,.8,mapped):1.);`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
     };
@@ -298,8 +313,9 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (done.has(key)) continue;
         done.add(key);
         const w = 1.5;
-        const [line, at] = [s.p, along(s)];
-        const up = r.high && at.map((d) => rise(r, d));
+        const line = r.dips?.length ? fine(s.p) : s.p;
+        const at = along({ a: s.a, p: line });
+        const up = (r.high || r.dips?.length) && at.map((d) => rise(r, d));
         put('track', strip(line, WIDE, 0.09, s.a, PER, line, up));
         /* on arches through a town, for as far as it is over the ground: the brick of both its sides, a stone edge to each,
            and a dark floor under the track */
@@ -406,7 +422,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         pieces.push(q);
         await turn();
       }
-      const deck = town && bridgeShape(W, CROSSINGS.filter((c) => W.townOf([c.x, c.y]) === town));
+      const deck = town && bridgeShape(W, CROSSINGS.filter((c) => W.townOf([c.x, c.y]) === town), town.cuts);
       if (deck) {
         const walls = new T.Mesh(deck.walls, bridgeWalls);
         /* over the track, which is laid on the land without depth of its own */
@@ -427,12 +443,13 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     bus: (x, y) => overBridge(CROSSINGS, x, y, ...seen),
     /* a town's bridges over and under the line, as [name, how, x, y, how high its deck is over the track] */
     bridges: (town) =>
-      CROSSINGS.filter((c) => c.how !== 'unsaid' && c.how !== 'tunnel' && W.townOf([c.x, c.y]) === town).map((c) => [
+      CROSSINGS.filter((c) => !c.none && c.how !== 'unsaid' && c.how !== 'tunnel' && W.townOf([c.x, c.y]) === town).map((c) => [
         c.name,
         c.how,
         c.x,
         c.y,
         overBridge([c], c.x, c.y, ...seen) || 0,
+        (c.deep || 0) * W.carve.value,
       ]),
     fade(v) {
       M.track.opacity = bridgeWalls.opacity = v;
@@ -442,6 +459,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       slim.value = v;
       mapped.value = afar;
       seen = [v, big, afar];
+      W.carve.value = v * (1 - smooth(0, 0.8, afar));
       for (const d of decks) d.place(v, big, ppu, afar);
     },
     show(on) {

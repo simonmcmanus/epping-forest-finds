@@ -26,13 +26,13 @@ test("only the homepage's copy of the map can tell the story, so the app carries
     return [...context.api.STORY];
   };
   assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
-  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "herds", "far", "tag", "coin", "met", "point", "streets", "asks"]);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "herds", "far", "tag", "coin", "met", "cheer", "point", "streets", "asks"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^buildings\.json$/.test(file)).sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shaped|^buildings\.json$/.test(file)).sort());
   // The painted pubs and churches of a raised town are not among them: nothing fetches or keeps them ahead of the town that has them.
   // The trees over the still picture while it is on its way, which the app itself shows.
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
@@ -309,4 +309,46 @@ test("the far-off trees before a moved landmark go, and no other town's", async 
   const moved = trees({ buildings: [{ id: "lopping-hall", scale: 3 }] });
   assert.ok(moved.loughton < usual.loughton);
   assert.deepEqual({ ...moved, loughton: usual.loughton }, usual);
+});
+
+/* The pubs that stand as 3D shapes of their front, side and back pictures (scripts/build-pub-shapes.js). */
+const SHAPES = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"));
+
+test("every pub with a 3D shape is a painted pub of a town, stands on the ground within its own picture, and has its sheet, with none left over", async () => {
+  const { LOCALS, MARKS } = await engine("monuments.js");
+  const painted = [...MARKS, ...LOCALS.filter((place) => place.t)].map((place) => place.id);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/shaped")).sort(), Object.keys(SHAPES).map((id) => `${id}.webp`).sort());
+  for (const [id, shape] of Object.entries(SHAPES)) {
+    assert.ok(painted.includes(id), id);
+    const corners = shape.faces.flatMap(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5)));
+    assert.equal(Math.min(...corners.map((c) => c[1])), 0, `${id} stands on the ground`);
+    assert.ok(corners.every(([, y, , u, v]) => y <= 1.001 && u >= 0 && u <= 1 && v >= 0 && v <= 1), `${id}: every corner is on its sheet`);
+    // Walls to the front and back and to both ends: it is a building, not a board.
+    assert.ok(shape.wide > 0.5 && shape.deep > 0.3, `${id}: ${shape.wide} by ${shape.deep}`);
+  }
+});
+
+test("a pub's front faces the road nearest it and runs along it, a yard's service road only where no road is near", async () => {
+  const { facing } = await engine("heading.js");
+  const way = (kind, ...p) => ({ kind, p });
+  const off = (deg, want) => Math.abs(((deg - want + 540) % 360) - 180);
+  // Down the map is south (0), and east is 90.
+  assert.equal(off(facing([0, 0], [way(4, [-1, 0.2], [1, 0.2])]), 0), 0);
+  assert.equal(off(facing([0, 0], [way(4, [-1, -0.2], [1, -0.2])]), 180), 0);
+  assert.equal(off(facing([0, 0], [way(3, [0.2, -1], [0.2, 1])]), 90), 0);
+  assert.equal(off(facing([0, 0], [way(3, [-0.2, 1], [-0.2, -1])]), -90), 0);
+  // A nearer path or yard road does not turn it, while there is a road near.
+  const road = way(4, [0.3, -1], [0.3, 1]);
+  assert.equal(off(facing([0, 0], [way(6, [-1, 0.1], [1, 0.1]), way(5, [-1, -0.1], [1, -0.1]), road]), 90), 0);
+  assert.equal(off(facing([0, 0], [way(5, [-1, -0.1], [1, -0.1]), way(4, [3, -1], [3, 1])]), 180), 0);
+});
+
+test("a pub with a 3D shape is turned further by its line in data/places-map/buildings.json, and a broken one turns nothing", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const spin = (turnDegrees) => {
+    const W = buildWorld();
+    adjust(W, parse({ buildings: [{ id: "pub-the-bull-cm16", turnDegrees }] }));
+    return W.locals.find(({ id }) => id === "pub-the-bull-cm16").spin;
+  };
+  assert.deepEqual([spin(180), spin(-90), spin("round"), spin(undefined)], [180, -90, 0, 0]);
 });

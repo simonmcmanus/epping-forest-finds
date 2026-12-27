@@ -1085,9 +1085,11 @@ function placesMapPin(x, y) {
   const screen = { x: x * dpr, y: y * dpr };
   const cluster = findClusterHit(screen);
   const group = cluster && !pinDrawnOverCluster(screen, cluster) ? cluster : null;
-  if (!group && findHit(screen, null).type === "none") return null;
+  // A tap on nothing folds a spread group together again (pinSpreadSync, js/renderer.js).
+  if (!group && findHit(screen, null).type === "none") return pinSpreadShown() ? () => pinSpreadFold() : null;
   return () => {
-    if (group && placesMap3d.map.nearer(group.items.map(({ longitude, latitude }) => [longitude, latitude]))) {
+    // Members that stand at one spot are spread at once (pinSpreadSync, js/renderer.js): coming nearer would not part them.
+    if (group && !pinsNeverPart(group) && placesMap3d.map.nearer(group.items.map(({ longitude, latitude }) => [longitude, latitude]))) {
       appHaptic("select");
       return;
     }
@@ -1859,6 +1861,10 @@ function placesMapPoint(slug) {
 
 function wirePlacesMap3d() {
   placesMapPanel();
+  // Zooming out of the town, by wheel or by two fingers, folds a spread group together again (pinSpreadSync, js/renderer.js).
+  const onMap = (event) => placesMapTown(placesMap3d.mode) && !event.target.closest?.("#inspector");
+  document.addEventListener("wheel", (event) => { if (event.deltaY > 0 && onMap(event)) pinSpreadFold(); }, { capture: true, passive: true });
+  document.addEventListener("touchstart", (event) => { if (event.touches.length > 1 && onMap(event)) pinSpreadFold(); }, { capture: true, passive: true });
   // A finger or the mouse has gone down on what leads to a town's page, or the keyboard has come to it.
   // A finger may only be scrolling the list: the browser is given a moment to say so (pointercancel). A mouse or a pen starts at once.
   let touched = 0;

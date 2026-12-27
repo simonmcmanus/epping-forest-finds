@@ -897,6 +897,10 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
           const frames = [];
           window.__flipFrames = frames;
           window.__flipStop = false;
+          // Travel is measured on the screen with one ruler for every frame: the far-from-the-forest card takes part of
+          // the visible map as it comes up, which must not read as the place moving.
+          const first = bestVisibleCanvasRect();
+          const ruler = Math.min(first.width, first.height);
           const sample = () => {
             const target = selectedCompassTarget();
             const r = bestVisibleCanvasRect();
@@ -905,8 +909,8 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
             frames.push({
               at: performance.now(),
               far: state.farFromForest,
-              x: s ? (s.x - r.x) / size : null,
-              y: s ? (s.y - r.y) / size : null,
+              x: s ? s.x / ruler : null,
+              y: s ? s.y / ruler : null,
               offset: s ? Math.hypot(s.x - (r.x + r.width / 2), s.y - (r.y + r.height / 2)) / size : null,
               flatOffset: target ? Math.hypot(worldToScreenFlat(target.point).x - (r.x + r.width / 2), worldToScreenFlat(target.point).y - (r.y + r.height / 2)) / size : null,
               heading: Number.isFinite(state.renderedNavigationHeading) ? state.renderedNavigationHeading : 0,
@@ -1785,7 +1789,7 @@ test.describe("Walking time chip on place and tree screens", () => {
 test.describe("Walking time chip with no location", () => {
   test.use({ permissions: [] });
 
-  test("with no location a place screen shows no walking time", async ({ page }) => {
+  test("with no location a place screen shows no walking time, only a button to use my location", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
@@ -1797,8 +1801,10 @@ test.describe("Walking time chip with no location", () => {
       showLandmarkDetails(place, distanceFromUser(place));
       return new Promise((r) => setTimeout(r, 900));
     });
-    await expect(page.locator('#inspectorBody [data-live-field="distance"]')).toBeAttached();
-    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveCount(0);
+    const slot = page.locator('#inspectorBody [data-live-field="distance"]');
+    await expect(slot.getByRole("button", { name: "Use my location" })).toBeVisible();
+    await expect(slot).toHaveText(/^\s*Use my location\s*$/);
+    await expect(slot.locator(".walk-chip")).toHaveCount(1);
   });
 });
 

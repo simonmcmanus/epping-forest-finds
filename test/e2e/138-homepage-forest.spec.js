@@ -313,7 +313,7 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
-  test("You stands at the station while the way from there to a walk is drawn, and at none for a walk that sets out from a station itself", async ({ page }) => {
+  test("You stands at the station while the way from there to a walk is drawn, and gets off the train at the station that a walk sets out from itself, for as long as the camera is there", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page);
     const you = async () => (await state(page, "you"))[0];
@@ -322,10 +322,12 @@ test.describe("the homepage's 3D forest", () => {
     await page.evaluate(() => /** @type {any} */ (window).api.stroll(0, { reads: true }));
     await go(page, { ...look, walk: 0 });
     await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
-    // The Royal hunting forest sets out from Chingford station itself.
+    // The Royal hunting forest sets out from Chingford station itself, which the train comes to first.
     await page.evaluate(() => /** @type {any} */ (window).api.stroll(1, { reads: true }));
     await go(page, { ...look, walk: 1 });
     await expect.poll(you, { timeout: 30_000 }).toBe(null);
+    await expect.poll(async () => !!(await you()), { timeout: 45_000, intervals: [100] }).toBe(true);
+    await expect.poll(you, { timeout: 45_000 }).toBe(null);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
@@ -446,6 +448,41 @@ test.describe("the homepage's 3D forest", () => {
     expect([near, errors]).toEqual([early, []]);
     /* the trees are themselves seen from near */
     expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.8));
+  });
+
+  test("as the camera comes in from all of the forest and goes back out, no building slides over the land: each is on one of its two places, and changes them once", async ({ page }) => {
+    test.setTimeout(90_000);
+    await forest(page, { quick: true });
+    await waitForFrames(page, 30);
+    // Every frame of the way: where each building stands, for as much of it as there is to see.
+    const way = (look) => page.evaluate((look) => new Promise((done) => {
+      const { api, go } = /** @type {any} */ (window);
+      const seen = [];
+      let still = 0;
+      go(look);
+      (function on() {
+        seen.push(api.spots().map(({ id, on: at, clearing, true: real, pop }) => ({ id, pop, clearing, real, off: [clearing, real].map((p) => Math.hypot(at[0] - p[0], at[1] - p[1])) })));
+        still = api.state.dist === still ? 0 : api.state.dist;
+        if (seen.length < 40 || still || api.spots().some(({ pop }) => Math.abs(pop - 1) > 0.02)) requestAnimationFrame(on);
+        else done(seen);
+      })();
+    }), look);
+    // At rest each is in its clearing, on whichever side of a railway that is.
+    const rests = await page.evaluate(() => window.api.spots().map(({ id, on, clearing }) => [id, Math.hypot(on[0] - clearing[0], on[1] - clearing[1])]));
+    expect(rests.filter(([, off]) => off > 1.5)).toEqual([]);
+    for (const [look, end] of [[{ herd: true, yaw: -0.25, pitch: 0.8, dist: 60 }, 1], [{}, 0]]) {
+      const seen = await way(look);
+      const far = seen[0].flatMap(({ clearing, real }, i) => (Math.hypot(clearing[0] - real[0], clearing[1] - real[1]) > 8 ? [i] : []));
+      expect(far.length).toBeGreaterThan(5);
+      for (const i of far) {
+        const own = seen.map((all) => all[i]).filter(({ pop }) => pop > 0.01);
+        // A railway beside it moves it a little off its place.
+        expect(Math.max(...own.map(({ off }) => Math.min(...off))), `${own[0].id} on its way`).toBeLessThan(4);
+        const sides = own.map(({ off }) => (off[1] < off[0] ? 1 : 0));
+        expect(sides.filter((side, k) => k && side !== sides[k - 1]), own[0].id).toEqual([end]);
+      }
+    }
+    expect(await page.evaluate(() => window.is.errors)).toEqual([]);
   });
 
   test("what the mouse points at beside a line does not go to and fro under a pointer that lies still", async ({ page }) => {

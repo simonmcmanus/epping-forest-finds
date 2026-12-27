@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m), stops and badge, in the order of STORY_WALKS. A stop is
+ *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m) and stops, in the order of STORY_WALKS. A stop is
  *               [lon, lat, name] and, where there is more to it, { pub: true } or { tells: "one line about it" }, and `trees` are
  *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
@@ -80,6 +80,11 @@ const COWS_FROM = LOUGHTON;
 const COW_ROUTES = [{ to: [0.0757, 51.6398] }, { to: [0.0641, 51.6931], own: [0.0755, 51.69] }];
 /* The station that each walk is walked to from, by the walk's id. One with none here sets out from a station itself (test/home-story.test.js) */
 const WALK_WAYS = { "turpins-trail": LOUGHTON, "save-the-forest": LOUGHTON };
+/* and the reader comes to that by train: `line` is the forest's own name for its railway (places-map/src/shapes.js), `from` the station before it, and `of` what the page calls it */
+const WALK_TRAINS = {
+  "royal-hunting-forest": { line: "chingford", station: "Chingford", from: "Highams Park", of: "London Overground" },
+  "loughton-pub-trail": { line: "main", station: "Loughton", from: "Buckhurst Hill", of: "Central line" },
+};
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
 const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail"].map((id, cell) => [id, cell]));
 
@@ -297,11 +302,11 @@ function buildWalks(root) {
       from: walk.start.name,
       at: [walk.start.lon, walk.start.lat],
       line: simplify(line).map(([lon, lat]) => [five(lon), five(lat)]),
-      badge: BADGE_CELLS[walk.id],
       // One stop is only the start, which `at` has already.
       ...(walk.stops?.length > 1 ? { stops: walk.stops.map((s) => [five(s.lon), five(s.lat), s.name, ...more(walk, s)]) } : {}),
       ...(trees.length ? { trees } : {}),
       ...(WALK_WAYS[walk.id] ? { way: wayToWalk(walk.id, walk.start, network) } : {}),
+      ...(WALK_TRAINS[walk.id] ? { train: WALK_TRAINS[walk.id] } : {}),
     };
   });
 }
@@ -388,14 +393,15 @@ function onFoot(metres) {
 }
 
 /** How the walk's start is reached from the station. The page's box says it too, while the map draws that way. */
-const wayThere = ({ way }) => {
+const wayThere = ({ way, train }) => {
+  if (train) return [`      <p class="walk-from by-train"><strong>By train to ${escapeHtml(train.station)} station</strong>, <span>${escapeHtml(train.of)}</span></p>`];
   if (!way) return [];
   const { far, takes } = onFoot(way.metres);
   return [`      <p class="walk-from"><strong>${takes} walk from ${escapeHtml(way.from)}</strong>, <span>${far}</span></p>`];
 };
 
 /** A walk's badge, by its cell in the sheet of them. */
-const badge = (w) => `<i class="walk-badge" style="--col:${w.badge}"></i>`;
+const badge = (w) => `<i class="walk-badge" style="--col:${BADGE_CELLS[w.id]}"></i>`;
 
 /** A stop in the list: its name, and what there is to tell of it. */
 const stopItem = ([, , name, { pub, tells } = {}]) => `<li${pub ? ' class="pub"' : ""}><span class="stop-name">${escapeHtml(name)}</span>${tells ? `<span class="tells">. ${escapeHtml(tells)}</span>` : ""}</li>`;

@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { KINDS, TREE_CELLS } from '../constants.js';
 import { cutouts } from '../cutouts.js';
+import { cheer } from './cheer.js';
 import { lerp, smooth, xy } from '../util.js';
 
 /* how tall each is drawn against the usual height of the trees round it: a little more than those, so that it is one of them and still found at once */
@@ -102,7 +103,7 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
         const label = sprite(tag, 59);
         Object.assign(label, { name: `tag ${tag}` });
         groups[town.i].add(mesh, label);
-        return [{ i, x, y, town, mesh, label, on: 0 }];
+        return [{ i, x, y, town, mesh, label, on: 0, joy: cheer() }];
       });
       ring = sprite(undefined, 58);
       if (trees.length) groups[trees[0].town.i].add(ring);
@@ -127,6 +128,7 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
           at.needsUpdate = more.needsUpdate = true;
           t.mesh.visible = H > 0;
         }
+        busy = t.joy.step(dt, t.mesh, t.x, t.y, H, calm()) || busy;
         const goal = t.i === on && H > 0 ? share : 0;
         t.on = calm() ? goal : lerp(t.on, goal, 1 - Math.exp(-6 * dt));
         if (Math.abs(t.on - goal) < 0.01) t.on = goal;
@@ -143,12 +145,16 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
           s.material.color.setScalar(1 - 0.3 * night.value);
         };
         const swell = calm() || f > 0.5 ? 0 : Math.sin(f * 2 * Math.PI) ** 2;
-        set(t.label, (0.7 + 0.3 * smooth(0, 1, t.on)) * (1 + 0.08 * swell), Math.min(1, t.on * 1.5));
+        set(t.label, (0.7 + 0.3 * smooth(0, 1, t.on)) * (1 + 0.08 * swell), Math.min(1, t.on * 1.5) * t.joy.tag());
         if (t.i !== on || calm()) continue;
         ring.visible = true;
-        set(ring, 1 + f * 0.7, t.on * (1 - f) ** 1.5 * 0.9);
+        set(ring, 1 + f * 0.7, t.on * (1 - f) ** 1.5 * 0.9 * t.joy.tag());
       }
       return busy;
+    },
+    /* it has been checked */
+    cheer(i) {
+      if (!calm()) trees.find((t) => t.i === i)?.joy.start();
     },
     /* where the tag of the one that is told of is on the stage, for who asks what is on the screen */
     told: () => trees.find((t) => t.on > 0.5) || null,

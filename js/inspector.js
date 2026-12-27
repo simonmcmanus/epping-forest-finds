@@ -134,7 +134,11 @@ function handleMapClick(event) {
     if (els.inspectorBody.querySelector("[data-boot-reload]")) focusNearbyOnMapPoint(lonLat, world);
     return "ground";
   }
+  openMapHit(hit);
+}
 
+// What a tap on a pin or a line of the map does: its place opens.
+function openMapHit(hit) {
   state.clusterZoomed = false;
   appHaptic("select");
   // The group this pick belongs to: the one just expanded, or the one the current selection came
