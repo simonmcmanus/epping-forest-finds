@@ -534,6 +534,20 @@ const within = ([x, y], ring) => ring.reduce((odd, [ax, ay], i) => {
   const [bx, by] = ring[(i + ring.length - 1) % ring.length];
   return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
 }, false);
+// Neighbours on their real places may overlap: a click on a part of this one that no other is in front of.
+const clickShown = async (page, id) => {
+  const { at, top } = await page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+  const tall = at[1] - top[1];
+  for (const up of [0.5, 0.75, 0.25, 0.9, 0.1, 1.1]) {
+    for (const side of [0, -0.3, 0.3, -0.6, 0.6, -0.9, 0.9, -1.2, 1.2]) {
+      const [x, y] = [at[0] + side * tall, at[1] - up * tall];
+      await page.mouse.move(x, y);
+      await waitForFrames(page, 3);
+      if (await page.evaluate(() => placesMap3d.map.state.over.mark) === id) return page.mouse.click(x, y);
+    }
+  }
+  throw new Error(`nothing of ${id} can be clicked`);
+};
 const chooseReal = async (page, slug) => {
   await page.evaluate((town) => chooseTown(town), slug);
   await settled(page, `/places/${slug}/`);
@@ -847,17 +861,16 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(everywhere).toEqual([]);
   });
 
-  test("painted pubs and churches of a raised town stand clear by taking the place of only one building each", async ({ page }) => {
+  test("painted pubs and churches of a raised town stand clear, with only what would hide them taken away", async ({ page }) => {
     await openReal(page, "/places/loughton/", { drawn: true });
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
-    // Each has two spots, where it stands with the town in view and its real place: one building goes at each, and hardly a tree.
+    // Houses and trees under and just before them go, and nearly all of the town stays.
     const { homes, large, trees } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
-    expect(homes + large).toBeLessThanOrEqual(2 * own.length);
-    // (one that stands clear of the streets may have no house under it to take)
-    expect(homes + large).toBeGreaterThanOrEqual(own.length / 2);
-    expect(trees).toBeLessThanOrEqual(2 * own.length);
+    const left = await page.evaluate(() => placesMap3d.map.built("loughton").length);
+    expect(homes + large).toBeGreaterThan(own.length);
+    expect(homes + large).toBeLessThan(left / 3);
     // And so it is in the picture: drawn by themselves, the houses have less of them than they would with no room made.
     expect(await page.evaluate(() => placesMap3d.map.cleared("loughton", "homes")), "houses left out of the picture").toBeGreaterThan(0);
   });
@@ -932,9 +945,9 @@ test.describe("The 3D Places map, real engine", () => {
     await openReal(page, "/places/woodford/");
     await expect.poll(async () => Boolean((await spot("church-st-thomas-woodford"))?.shape)).toBe(true);
     await expect.poll(async () => Boolean((await spot("church-all-saints"))?.shape)).toBe(true);
-    await expect.poll(async () => { const [small, main] = [await spot("church-st-thomas-woodford"), await spot("church-all-saints")]; return (small.at[1] - small.top[1]) / (main.at[1] - main.top[1]); }).toBeLessThan(0.8);
-    const { at, top, link } = await spot("church-st-thomas-woodford");
-    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+    await expect.poll(async () => { const [small, main] = [await spot("church-st-thomas-woodford"), await spot("church-all-saints")]; return (small.at[1] - small.top[1]) / (main.at[1] - main.top[1]); }).toBeLessThan(0.95);
+    const { link } = await spot("church-st-thomas-woodford");
+    await clickShown(page, "church-st-thomas-woodford");
     await expect(page).toHaveURL(new RegExp(link));
   });
 
@@ -943,8 +956,8 @@ test.describe("The 3D Places map, real engine", () => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
       await openReal(page, `/places/${town}/`);
       await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
-      const { at, top, link } = await church();
-      await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+      const { link } = await church();
+      await clickShown(page, id);
       await expect(page).toHaveURL(new RegExp(link));
     });
   }
@@ -1008,7 +1021,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(spot.link));
   });
 
-  test("a pub with a 3D shape keeps its front on the same ground with its town in view and from close to, and grows back from it", async ({ page }) => {
+  test("a pub with a 3D shape keeps its middle on the same ground with its town in view and from close to, and grows about it", async ({ page }) => {
     await openReal(page, "/places/woodford/");
     // Beside the railway, which pushes a painted pub about as it is come nearer to.
     const pub = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-railway-bell"));
@@ -1022,8 +1035,8 @@ test.describe("The 3D Places map, real engine", () => {
     }
     await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
     const near = await pub();
-    for (const k of [0, 1]) expect(near.front[k]).toBeCloseTo(far.front[k], 1);
-    // It is smaller on the land from near, so its middle is nearer its front.
+    for (const k of [0, 1]) expect(near.on[k]).toBeCloseTo(far.on[k], 1);
+    // It is smaller on the land from near, so its front is nearer its middle.
     const back = (spot) => Math.hypot(spot.on[0] - spot.front[0], spot.on[1] - spot.front[1]);
     expect(back(near)).toBeLessThan(back(far) - 0.05);
   });

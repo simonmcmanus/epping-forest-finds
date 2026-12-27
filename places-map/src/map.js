@@ -32,6 +32,7 @@ import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, 
 import { font, inside, names } from './names.js';
 import { grown, sides, turned, away } from './beside.js';
 import * as spots from './spots.js';
+import { METRE } from './plan.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
@@ -791,8 +792,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
     ...W.towns.flatMap((t) => Array.from(t.sketch.trees.x, (x, i) => ({ x, z: t.sketch.trees.y[i], h: () => crownOf(t, i), w: () => crownOf(t, i) * 0.75, lift: () => heightOf(t) }))),
     ...every.filter((m) => m.mesh).map((m) => ({
-      x: m.stand[0],
-      z: m.stand[1],
+      /* where it is drawn, which on its raised town is its real place */
+      get x() { return m.q[0]; },
+      get z() { return m.q[1]; },
       h: () => m.H * m.size * Math.max(m.pop, 0.01),
       w: () => m.W * m.size * Math.max(m.pop, 0.01) * 1.25,
       lift: () => heightOf(m.town),
@@ -2433,6 +2435,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (t.marks.every((m) => !m.local || m.pop <= 0.003)) unfurnish(t);
     }
   }
+  /* how far from its real place the railway may leave one on its raised town, in map units (about 111 m): as little as a
+     road's edge does, but for the station, which belongs beside the line */
+  const RAILED = { station: 55 * METRE, other: 30 * METRE };
   /* the size a monument keeps over the app's map */
   const kept = (m, k) => (MONUMENT[phone() ? 0 : 1] * Math.sqrt(m.H / 10.4)) / (m.H * k);
   /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
@@ -2460,6 +2465,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* is something that stands there, or its top, on the screen? */
   const inSight = ([x, y]) => x > -size().w * 0.15 && x < size().w * 1.15 && y > -size().h * 0.05 && y < size().h * 1.4;
   /* `dt`: one that is planned on the other side of a line goes over the rails in one hop when it is time, and never rests on them */
+  /* `to`, or with `full` of the way as far towards it from `from` as `most` */
+  const railed = (to, from, most, full) => {
+    const apart = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const by = apart > most ? lerp(1, most / apart, full) : 1;
+    return [from[0] + (to[0] - from[0]) * by, from[1] + (to[1] - from[1]) * by];
+  };
   function stood(m, home, size, pop, yaw, px, dt = 1e3) {
     const at = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
     const own = m.along && m.rails.near.find((l) => l.n === m.along);
@@ -2594,14 +2605,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!apart) m.way = home;
       /* over the app's map all of them face us on their real places */
       let { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
-      /* a pub with a 3D shape keeps its front where it is, and grows back from it (frontage.js): `rest` as it stands at rest */
-      if (m.front) {
-        const { at, n, deep } = m.front;
-        const back = (pop) => ((deep * m.H * m.size * pop) / 2) * SHAPE_SIZE;
-        /* new ones: the two that came may be one and the same */
-        q = at.map((v, k) => v - n[k] * back(Math.max(m.pop, 0)));
-        rest = at.map((v, k) => v - n[k] * back(TOWN_POP));
-      }
+      /* on its raised town the railway moves it no further than this from its real place */
+      if (m.full && !m.front) [q, rest] = [q, rest].map((to) => railed(to, m.unmoved || m.p, RAILED[m.k] || RAILED.other, m.full));
+      /* a pub with a 3D shape grows about its middle, which stays on its place */
+      if (m.front) [q, rest] = [[...m.p], [...m.p]];
       const over = apart && !m.side ? 0 : e;
       m.rest = [lerp(rest[0], m.p[0], over), lerp(rest[1], m.p[1], over)];
       m.q[0] = lerp(q[0], m.p[0], over);
