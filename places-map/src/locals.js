@@ -10,14 +10,14 @@ import { free, grown, lines, sides } from './beside.js';
 import { S } from './settings.js';
 import PAINTED from 'places-map:pictures';
 import SHAPES from 'places-map:shapes';
-import { ASHORE, EXTRA, MAIN, SHAPE_SIZE, TOWN_POP } from './stature.js';
+import { ASHORE, EXTRA, FULL, MAIN, SHAPE_SIZE, TOWN_POP } from './stature.js';
 import { YAW } from './constants.js';
 import { distLine, inland, inPoly, xy } from './util.js';
 
 /* how much of the lowest main one of its kind in its town one may be at most: some are lower than a main one usually is */
 const UNDER = 0.9;
 /* how much of that it is drawn with its town in view (`landmark`, stature.js, and TOWN_POP, map.js) */
-const RAISED = 0.34 * TOWN_POP;
+const RAISED = 0.34 * TOWN_POP * FULL;
 /* how much of one may be behind or before another: little, or they are lost among each other */
 const OVER = 0.19;
 /* how far from its real place one is looked for, in map units (about 111 m), and then how far where there is no room so near: closer

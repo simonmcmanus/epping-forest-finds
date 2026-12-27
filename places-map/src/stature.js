@@ -32,6 +32,16 @@ export const MAIN = { pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wi
 export const EXTRA = 0.7;
 /* with its town in view a building is drawn this much larger than its size (map.js) */
 export const TOWN_POP = 1.12;
+/* In a raised town every painted building is drawn `FULL` times its size (the size a pointed one used to grow to), and
+   from close to it does not come down among the houses. data/places-map/buildings.json scales that with `sizes`: `zoomedOut`
+   with its town in view, `closeUp` from `CLOSE` times nearer on, and `pointed` on top of either while it is pointed at */
+export const FULL = S.townOne;
+const CLOSE = 3;
+export const SIZES = { zoomedOut: 1, closeUp: 1, pointed: 1.25 };
+export const fullSize = (m, ppu, town) => {
+  const { zoomedOut, closeUp } = m.sizes || SIZES;
+  return FULL * lerp(zoomedOut, closeUp, smooth(0, 1, Math.log(Math.max(1, ppu / town)) / Math.log(CLOSE)));
+};
 /* how far in from the edge of its town's land a pub or church is from near, where its real place is at the edge or just past it */
 export const ASHORE = 0.12;
 /* how tall the front of a pub's 3D shape stands, against its painting's height (shaped.js) */

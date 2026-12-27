@@ -449,3 +449,17 @@ test("a pub with a 3D shape is drawn as its flat painting only where its line in
   };
   assert.deepEqual([flat(false), flat(true), flat(undefined), flat("no")], [true, false, false, false]);
 });
+
+test("a building's sizes are data/places-map/buildings.json's own, then its line's, and a broken one changes nothing", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const sizes = (file) => {
+    const W = buildWorld();
+    adjust(W, parse(file));
+    return [W.locals.find(({ id }) => id === "pub-the-bull-cm16").sizes, W.marks.find(({ id }) => id === "lopping-hall").sizes];
+  };
+  const usual = { zoomedOut: 1, closeUp: 1, pointed: 1.25 };
+  assert.deepEqual(sizes(null), [usual, usual]);
+  assert.deepEqual(sizes({ sizes: { zoomedOut: "big", closeUp: -1 }, buildings: [] }), [usual, usual]);
+  assert.deepEqual(sizes({ sizes: { closeUp: 1.5 }, buildings: [{ id: "pub-the-bull-cm16", sizes: { pointed: 1.1 } }] }),
+    [{ zoomedOut: 1, closeUp: 1.5, pointed: 1.1 }, { ...usual, closeUp: 1.5 }]);
+});

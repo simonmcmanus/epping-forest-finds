@@ -3,10 +3,12 @@
    `northMetres`, how far it is moved; and `turnDegrees`, for a pub with a 3D shape (shaped.js), how much further round it is turned,
    clockwise seen from above; and `bounce`, how much it
    springs and squashes as it comes up or is nudged: 0 not at all, 1 as the buildings do; and `shape`, false to draw a pub that has a 3D shape as its flat
-   painting. Anything missing or wrong is the default, so the file can never stop the map. */
+   painting; and `sizes`, how large it is in a raised town (stature.js `SIZES`), for all of them at the top of the file and for one
+   in its line. Anything missing or wrong is the default, so the file can never stop the map. */
 import SHAPES from 'places-map:shapes';
 import { frontage, townSize } from './frontage.js';
 import { METRE } from './plan.js';
+import { SIZES } from './stature.js';
 import { YAW } from './constants.js';
 import { clamp, xy } from './util.js';
 
@@ -34,16 +36,23 @@ export async function adjustments(base, wait = WAIT) {
 }
 
 const number = (v, or) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
+/* each of `or`'s sizes, as `v` has it where that is a number above nothing */
+const sized = (v, or) => Object.fromEntries(Object.entries(or).map(([key, usual]) => [key, number(v?.[key], 0) > 0 ? clamp(v[key], 0.2, 5) : usual]));
 export function parse(file) {
+  const all = sized(file?.sizes, SIZES);
   const list = Array.isArray(file?.buildings) ? file.buildings : [];
-  return new Map(list.filter((b) => typeof b?.id === 'string').map((b) => [b.id, {
+  const by = new Map(list.filter((b) => typeof b?.id === 'string').map((b) => [b.id, {
     scale: number(b.scale, 1) > 0 ? clamp(number(b.scale, 1), 0.2, 5) : 1,
     east: clamp(number(b.eastMetres, 0), -2000, 2000),
     north: clamp(number(b.northMetres, 0), -2000, 2000),
     turn: number(b.turnDegrees, 0) % 360,
     bounce: clamp(number(b.bounce, 1), 0, 3),
     flat: b.shape === false,
+    sizes: sized(b.sizes, all),
   }]));
+  /* and for one with no line of its own */
+  by.sizes = all;
+  return by;
 }
 
 /* Where a pub with a 3D shape stands (frontage.js): `p` is the middle of it as it is with its town in view, and `front` the middle
@@ -73,7 +82,8 @@ export function adjust(W, by) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
-    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false } = by.get(m.id) || {};
+    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, sizes = by.sizes || SIZES } = by.get(m.id) || {};
+    m.sizes = sizes;
     m.scale = scale;
     m.spin = turn;
     m.bounce = bounce;

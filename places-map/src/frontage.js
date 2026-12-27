@@ -6,7 +6,7 @@
    that the owner's sizes and turns count; the owner's moves come on top. */
 import ROADS from 'places-map:roads';
 import { free, lines } from './beside.js';
-import { SHAPE_SIZE, TOWN_POP, kerb, PICTURE, landmark } from './stature.js';
+import { SHAPE_SIZE, TOWN_POP, kerb, PICTURE, fullSize, landmark } from './stature.js';
 import { YAW } from './constants.js';
 import PAINTED from 'places-map:pictures';
 import { distLine, inPoly } from './util.js';
@@ -16,7 +16,7 @@ const WEIGHT = [4, 4, 4, 4, 1, 0.25];
 /* how far along its road from its real place it is looked for, how far off the kerb its front may stand, in map units (about 111 m) */
 const [ALONG, BACK, STEP] = [1.2, [0, 0.15, 0.4], 0.16];
 /* and how far forward over the kerb, where there is no room behind it */
-const FORWARD = [-0.25, -0.5, -0.75, -1, -1.25, -1.5];
+const FORWARD = [-0.25, -0.5, -0.75, -1, -1.25, -1.5, -1.75, -2, -2.25];
 /* how much of a railway and its trains is kept clear of, as they are with a town in view */
 const RAIL = 0.45;
 /* and how much further off, in map units, it is worth going to have nothing of a street under it */
@@ -25,7 +25,7 @@ const ON_ROAD = 2;
 const ON_MAIN = 3;
 
 /* how large its shape is with its town in view, for one of its own height */
-export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1) * scale * TOWN_POP * SHAPE_SIZE;
+export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1) * fullSize(m, 1, 1) * scale * TOWN_POP * SHAPE_SIZE;
 
 /* the points of a footprint about its middle `c`, `wide` across the front and `deep` from it */
 export function footprint(c, [nx, ny], wide, deep) {
@@ -91,7 +91,7 @@ export function frontage(W, m, shape, { scale, spin }) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   const box = ([x, y], w, high) => [x * co - y * si - w / 2, x * si + y * co - high, x * co - y * si + w / 2, x * si + y * co];
   const mains = W.marks.filter((o) => o.town === m.town).map((o) => {
-    const high = o.H * landmark(1, 0.4, 1) * TOWN_POP;
+    const high = o.H * landmark(1, 0.4, 1) * fullSize(o, 1, 1) * TOWN_POP;
     return box(o.stand, (high * PAINTED[o.pic][0]) / PAINTED[o.pic][1], high);
   });
   /* how much of one of them is behind or before it, 0 to 1 */

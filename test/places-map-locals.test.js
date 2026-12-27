@@ -7,7 +7,7 @@ const { engine } = require("../scripts/build-places-map.js");
 
 const ROOT = path.join(__dirname, "..");
 /* drawn with its town in view at this much of its height (stature.js `landmark`, map.js TOWN_POP), a shape at this much of that (shaped.js) */
-const RAISED = 0.34 * 1.12;
+const RAISED = 0.34 * 1.12 * 1.22;
 const SHAPE = 0.82;
 
 /* every few metres round a box of `wide` by `deep` about `at`, turned by `turn` */
@@ -74,7 +74,7 @@ test("a pub with a 3D shape stands back from its road, and off the streets round
   /* Where the roads hem one in there is no place for all of it: The Castle has its town's edge behind it, and the others have main roads
      before and behind */
   assert.deepEqual(lies, {
-    "the road it faces": ["pub-slug-and-lettuce", "pub-the-castle-woodford"],
+    "the road it faces": ["pub-george-dragon-epping", "pub-slug-and-lettuce", "pub-the-castle-woodford"],
     "a main road": ["pub-george-dragon-epping", "pub-slug-and-lettuce", "pub-the-castle-woodford"],
     "streets, for more than two fifths of it": [],
   });

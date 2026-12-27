@@ -700,7 +700,7 @@ test.describe("The 3D Places map, real engine", () => {
   // How tall a town's buildings are against its land.
   const height = (page, slug) => page.evaluate((town) => Math.max(...placesMap3d.map.spots().filter((spot) => spot.t === town).map(({ at, top }) => at[1] - top[1])) / placesMap3d.map.state.ppu, slug);
 
-  test("a town that is opened gets its own streets and houses, and its landmarks stand among them at a third or so of their height @desktop", async ({ page, isMobile }) => {
+  test("a town that is opened gets its own streets and houses, and its landmarks stand among them at half their height or so @desktop", async ({ page, isMobile }) => {
     const asked = [];
     page.on("request", (request) => { if (/\/places-map\/(towns\/|close\/fronts)/.test(request.url())) asked.push(new URL(request.url()).pathname); });
     // On a phone the painted pubs stand close round the hall, and a tap beside it is on one of them. This is about the landmark, so they stay away.
@@ -724,7 +724,7 @@ test.describe("The 3D Places map, real engine", () => {
     }
     const now = (await height(page, "loughton")) / giant;
     expect(now).toBeGreaterThan(0.2);
-    expect(now).toBeLessThan(0.45);
+    expect(now).toBeLessThan(0.55);
     if (isMobile) { await pill(page).click(); await settled(page, "/places/loughton/"); }
     // Small as it is, a finger that is a little beside it still finds it.
     const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
@@ -990,6 +990,41 @@ test.describe("The 3D Places map, real engine", () => {
     // It is smaller on the land from near, so its middle is nearer its front.
     const back = (spot) => Math.hypot(spot.on[0] - spot.front[0], spot.on[1] - spot.front[1]);
     expect(back(near)).toBeLessThan(back(far) - 0.05);
+  });
+
+  test("a raised town's pubs are as large as data/places-map/buildings.json says at rest and from close to, and larger again when pointed at @desktop", async ({ page }) => {
+    const id = "pub-the-bull-cm16";
+    const bull = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+    const still = () => expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    const tall = async () => { const spot = await bull(); return spot.at[1] - spot.top[1]; };
+    const sizes = async (own) => {
+      await page.unroute("**/places-map/buildings.json");
+      await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { sizes: own, buildings: [] } }));
+      await openReal(page, "/places/theydon-bois/");
+      await expect.poll(async () => (await bull())?.pop || 0).toBeGreaterThan(0.95);
+      await still();
+      const rest = await tall();
+      const { at, top } = await bull();
+      await page.mouse.move(at[0], (at[1] + top[1]) / 2);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.over.mark)).toBe(id);
+      await still();
+      const pointed = await tall();
+      await page.mouse.move(2, 2);
+      for (let i = 0; i < 5; i++) {
+        const spot = await bull();
+        await page.mouse.move(spot.at[0], spot.at[1] - 5);
+        await page.mouse.wheel(0, -200);
+        await waitForFrames(page, 20);
+      }
+      await page.mouse.move(2, 2);
+      await still();
+      return { rest, pointed, near: await tall() };
+    };
+    const usual = await sizes(undefined);
+    expect(usual.pointed / usual.rest, "a quarter larger when pointed at").toBeCloseTo(1.25, 1);
+    const own = await sizes({ zoomedOut: 1.4, closeUp: 1.8 });
+    expect(own.rest / usual.rest, "with its town in view").toBeCloseTo(1.4, 1);
+    expect(own.near / usual.near, "and from close to").toBeCloseTo(1.8, 1);
   });
 
   test("a church with no page of its own stays on the town's page when it is tapped", async ({ page }) => {
