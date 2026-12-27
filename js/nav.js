@@ -2471,6 +2471,9 @@ function restoreNearbyAnchorFromHistory(direction = null) {
       ? { latitude: snapshot.latitude, longitude: snapshot.longitude, point: projectLonLat(snapshot.longitude, snapshot.latitude) }
       : null;
     state.outOfRadiusRevealFilters = [];
+    // Back to the town's own list from a group the raised town came nearer for: the whole town again, by the panel's
+    // button or the device's.
+    if (!cluster && state.clusterExpanded && placesMapGroup()) placesMap3d.map.home();
     if (cluster) {
       // Back/Forward onto an entry written while a group was expanded: expand it again with the
       // radius it had and the real radius it will give back on exit. The entry's URL is just
@@ -2674,7 +2677,6 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
 // list and the town the first group was opened from.
 function resetNearbyAnchor() {
   if (state.clusterExpanded && state.clusterTown && canGoBackInApp()) {
-    if (!state.clusterInner && placesMapGroup()) placesMap3d.map.home();
     navigateBack();
     return;
   }

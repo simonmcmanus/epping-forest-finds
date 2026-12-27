@@ -7110,6 +7110,39 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     expect(errors).toEqual([]);
   });
 
+  test("the device's Back from such a group shows the whole town again, as Back to Loughton does @desktop", async ({ page, isMobile }) => {
+    const errors = await openMoving(page, "/places/loughton/restaurants/");
+    await settle(page);
+    const whole = await look(page);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
+      const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
+      const [x, y] = (await pinsOf(page))[index].face;
+      await (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+      await rest(page, (at) => !at.moving);
+      await settle(page);
+    }
+    await expectTheTwo(page);
+    const near = await look(page);
+    expect(near.dist).toBeLessThan(whole.dist * 0.8);
+    // A group opened from inside that one: one step back keeps the camera where it is.
+    await page.evaluate(() => focusNearbyOnClusterGroup({ items: [state.clusterExpanded.items[0]], itemType: "landmark" }));
+    await rest(page, (at) => !at.moving);
+    await settle(page);
+    await expect(rows(page)).toHaveCount(1);
+    await back(page);
+    await rest(page, (at) => !at.moving);
+    await settle(page);
+    await expectTheTwo(page);
+    expect((await look(page)).dist).toBeCloseTo(near.dist, 0);
+
+    await back(page);
+    await expect(page).toHaveURL(/\/places\/loughton\/restaurants\/$/);
+    await rest(page, pinned("loughton", "/places/loughton/restaurants/"));
+    await settle(page);
+    expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
+    expect(errors).toEqual([]);
+  });
+
   test("on the 2D map it lists its own two places too, and Back to Loughton brings back the list @desktop", async ({ page }) => {
     await open(page, "/places/loughton/restaurants/", { force: false });
     await expect.poll(() => rows(page).count()).toBeGreaterThan(30);
