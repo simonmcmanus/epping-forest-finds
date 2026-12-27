@@ -3290,7 +3290,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const pin = host.pin?.(x, y);
       if (pin) return { now: true, act: pin };
       const m = markAt(x, y);
-      if (m && m === visit.m) return { now: true, act: () => void (!calm() && nudge(m, S.markKick)) };
+      if (m && (m === visit.m || visit?.links.includes(m.link))) return { now: true, act: () => void (!calm() && nudge(m, S.markKick)) };
       if (close() && m && m.link !== `/places/${m.t}/`) return { now: true, act: () => host.onOpen({ kind: 'place', link: m.link, slug: m.t }) };
       const c = close() ? cowAt(x, y) : null;
       if (c) return { now: true, act: () => void (c.cow.serial !== visit.cow && host.onOpen({ kind: 'cow', serial: c.cow.serial, slug: c.herd.town.slug })) };
@@ -3516,7 +3516,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* The building of the open place has come up after the place was opened: it is what stands for it now, in place of its pin, so it is
      what the camera frames, as when the place is opened again. A view that the reader has moved stays as it is */
   function cameUp(m) {
-    if (!visit || visit.m || visit.cow !== null || m.town !== visit.town || !visit.links.includes(m.link)) return;
+    if (!visit || visit.m || m.off || visit.cow !== null || m.town !== visit.town || !visit.links.includes(m.link)) return;
     const still = !visit.free && !!visit.view && to.dist === visit.view.dist && PARTS.every((k) => to[k] === visit.view[k]);
     Object.assign(visit, { m, p: m.p });
     readied(m);
@@ -3762,7 +3762,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if ((!up && !visit) || !shown) return Promise.resolve(false);
       if (dive.on) return next(() => api.visit({ lon, lat, links, cow }));
       const town = up || visit.town;
-      const m = town.marks.find((o) => links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
+      const m = town.marks.find((o) => !o.off && links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
       const wanders = to.dist !== rests.dist || PARTS.some((k) => to[k] !== rests[k]);
       const from = visit;
       /* a cow is where she is drawn, a little way from her collar */
@@ -4056,6 +4056,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         wake(true);
       }
     },
+    /* the landmarks of this town, where they are stood */
+    landmarks: (slug) => W.marks.filter((m) => m.t === slug),
     /* the pubs and churches of this raised town that are there to stand in for their pins */
     locals: (slug) => W.locals.filter((m) => m.t === slug && m.mesh && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */
