@@ -412,8 +412,8 @@ test.describe("the homepage's 3D forest", () => {
     await go(page, { ...look, walk: 0 });
     await expect.poll(async () => !!(await you()), { timeout: 30_000 }).toBe(true);
     // The Royal hunting forest sets out from Chingford station itself, which the train comes to first.
-    await page.evaluate(() => /** @type {any} */ (window).api.stroll(1, { reads: true }));
-    await go(page, { ...look, walk: 1 });
+    await page.evaluate(() => /** @type {any} */ (window).api.stroll(3, { reads: true }));
+    await go(page, { ...look, walk: 3 });
     await expect.poll(you, { timeout: 30_000 }).toBe(null);
     await expect.poll(async () => !!(await you()), { timeout: 45_000, intervals: [100] }).toBe(true);
     await expect.poll(you, { timeout: 45_000 }).toBe(null);

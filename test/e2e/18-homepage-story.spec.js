@@ -1445,7 +1445,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     const names = () => page.evaluate(() => window.__forest.look.names);
     const whole = Number(await hasMouse(page));
-    const near = Object.fromEntries(["train", "woodford", "loughton", "trees", "tag", "cows", "walks"].map((name) => [name, 0]));
+    const near = Object.fromEntries(["train", "woodford", "buckhurst", "loughton", "trees", "tag", "cows", "walks", "chingford"].map((name) => [name, 0]));
     for (const name of STOPS) {
       await scrollToStop(page, name);
       await expect.poll(names, name).toBe(name === "start" ? 1 : near[name] ?? whole);
