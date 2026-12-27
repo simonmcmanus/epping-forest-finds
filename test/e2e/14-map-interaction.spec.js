@@ -199,7 +199,7 @@ test.describe("Map interaction", () => {
       await tapCanvasPoint(page, target, { alreadyClient: true });
       expect(await page.evaluate(() => [state.selected, state.nearbyAnchor])).toEqual([null, null]);
       // Let the double-tap window close: a press straight after a tap is a double tap held.
-      await page.waitForTimeout(400);
+      await page.waitForFunction(() => performance.now() - state.lastGroundTap.at > DOUBLE_TAP_MS);
       await longPressCanvasPoint(page, target, { alreadyClient: true });
 
       const after = await page.evaluate(() => ({
