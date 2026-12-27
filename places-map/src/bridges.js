@@ -8,7 +8,7 @@
 import * as T from 'three';
 import ROWS from '../data/rail-crossings.json';
 import { BED, GH, GW, PAD } from './constants.js';
-import { chaikin, clamp, inPoly, smooth } from './util.js';
+import { box, chaikin, clamp, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
 import { FLOOR, deepAt, halfAt, cut } from './cutting.js';
 
@@ -68,8 +68,13 @@ export function along(c) {
   };
   const zero = nearest(c.x, c.y).s;
   const point = (s) => {
-    let i = 1;
-    while (i < p.length - 1 && cum[i] < s) i++;
+    /* halved down to it: a bridge's walls ask for thousands of points along a road, again in every frame of a flight */
+    let [i, to] = [1, p.length - 1];
+    while (i < to) {
+      const mid = (i + to) >> 1;
+      if (cum[mid] < s) i = mid + 1;
+      else to = mid;
+    }
     const k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
     return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k];
   };
@@ -122,21 +127,28 @@ export function hump(c, slim, big, up = 1) {
   return { span, ends, high, thick, h, low };
 }
 
+/* a deck is this far each way from its crossing at the most, in map units */
+const DECK = 3;
+
 /* What of a town stands on a road's deck, for `without` (plan.js): only a house or a tree whose own ground, `size` across,
    reaches well onto the deck is left out. One that just touches its edge stands at the kerb, and stays */
 export function decksOn(poly) {
   return CROSSINGS.filter((c) => c.how === 'over' && inPoly(c.x, c.y, poly)).map((c) => {
-    const { near } = along(c),
+    const { near, at } = along(c),
       { h } = hump(c, 0.45, 0.45),
       /* the road from close to, where each house stands by itself */
       half = halfRoad(c.kind, 60);
+    /* The box the deck lies in. `near` goes along the whole road, and a town has many thousands of houses and trees:
+       only those by the box are asked about */
+    const deck = box(Array.from({ length: 2 * DECK * 10 + 1 }, (_, i) => at(i / 10 - DECK)));
     return {
       foot: [c.x, c.y],
       at: (x, y, size = 0.06) => {
-        if (Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) return false;
+        const pad = half + size / 2;
+        if (x < deck[0] - pad || x > deck[2] + pad || y < deck[1] - pad || y > deck[3] + pad) return false;
         const { a, d } = near(x, y);
         /* where the deck has hardly left the ground it is the road as it was */
-        return d < half + size / 2 - 0.03 && h(a) > 0.2 && Math.abs(a) < 3;
+        return d < pad - 0.03 && h(a) > 0.2 && Math.abs(a) < DECK;
       },
     };
   });
