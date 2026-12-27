@@ -61,3 +61,18 @@ test("a flat roof is painted with the front picture's patch of roof", () => {
   const top = made.faces.map(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5))).find((f) => f.every(([, y]) => y === 0.4));
   assert.deepEqual([...new Set(top.map(([, , , u]) => u))], [0.1, 0.1333]);
 });
+
+test("words painted on a pub's end wall read the right way round at both ends", () => {
+  const ends = (lettered) => {
+    const made = shape({ side: { ...HOUSE.side, lettered } });
+    return [-0.3, 0.3].map((x) => {
+      const corners = made.faces.map(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all.slice(i * 5, i * 5 + 5))).find((f) => f.length === 5 && f.every((c) => c[0] === x));
+      /* seen from outside, the viewer's right is the front at the left end and the back at the right end */
+      const across = (c) => (x < 0 ? c[2] : -c[2]);
+      const [a, b] = [...corners].sort((p, q) => across(p) - across(q)).filter((c) => c[1] === 0);
+      return b[3] > a[3];
+    });
+  };
+  assert.deepEqual(ends(true), [true, true]);
+  assert.deepEqual(ends(false), [true, false]);
+});

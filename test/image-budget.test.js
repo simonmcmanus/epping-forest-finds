@@ -86,11 +86,12 @@ test("a shaped pub is as sharp from close to as its pictures allow, up to 512px 
   assert.ok(sheets.length >= 19, `found the sheets (${sheets.length})`);
   const tall = sheets.map((name) => [name, webpSize(fs.readFileSync(path.join(ROOT, root, name))).height]);
   // some were painted less than 512 tall, and none is scaled up to it, but every one is well over the 256 they were once cut down to
-  // These two buildings were painted low and wide, under 256 tall on a 512px picture, so that is all there is of them.
-  const low = ["pub-gardeners-arms.webp", "pub-woodford-wells-club.webp"];
+  // These buildings were painted low and wide, under 256 tall on a 512px picture, so that is all there is of them.
+  const low = ["pub-gardeners-arms.webp", "pub-woodford-wells-club.webp", "pub-the-plough-e4.webp"];
   assert.deepEqual(tall.filter(([name, height]) => (height <= 256 && !low.includes(name)) || height > 512), []);
   // Of those painted on larger pictures than 512px, most are 512 tall: the others named here were painted on 512px ones.
-  const small = ["gardeners-arms", "garnon-bushes", "hair-of-the-dog", "the-loughton-club", "lokkum-of-woodford", "monkhams", "the-george", "woodford-wells-club"].map((name) => `pub-${name}.webp`);
+  const small = ["gardeners-arms", "garnon-bushes", "hair-of-the-dog", "the-loughton-club", "lokkum-of-woodford", "monkhams", "the-george", "woodford-wells-club",
+    "bald-faced-stag", "carpenters-arms", "gunmakers-arms", "kings-oak", "the-horseshoes", "the-plough-e4", "warren-wood", "woodbine-inn"].map((name) => `pub-${name}.webp`);
   const large = tall.filter(([name]) => !small.includes(name));
   assert.ok(large.filter(([, height]) => height === 512).length > large.length / 2, "most were painted finer than 512 tall, and are kept at it");
 });

@@ -51,14 +51,15 @@ test("in a town that stands by itself no pub or church hangs over the edge of it
   assert.deepEqual(hanging, []);
 });
 
-test("in a raised town no main church that stands as a 3D shape hangs over the edge of its land or stands on the railway", async () => {
+test("in a raised town no main church, nor the main pub, that stands as a 3D shape hangs over the edge of its land or stands on the railway", async () => {
   const [{ buildWorld }, { inPoly, distLine }, { lines, free, grown, sides }, { YAW }, { S }, { adjust, parse }] = await Promise.all(
     ["world.js", "util.js", "beside.js", "constants.js", "settings.js", "buildings.js"].map(engine));
   const shapes = require("../places-map/data/shapes.json");
+  const faced = (await engine("heading.js")).headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
   const churches = W.marks.filter((m) => shapes[m.id]);
-  assert.deepEqual(churches.map((m) => m.id).sort(), ["church-all-saints", "church-high-beach", "church-loughton", "church-theydon-bois"]);
+  assert.deepEqual(churches.map((m) => m.id).sort(), ["church-all-saints", "church-high-beach", "church-loughton", "church-theydon-bois", "pub-kings-oak"]);
   const wrong = [];
   for (const m of churches) {
     const shape = shapes[m.id];
@@ -68,7 +69,7 @@ test("in a raised town no main church that stands as a 3D shape hangs over the e
     const beside = sides(W, m.p, m.p);
     const { q } = grown(beside.near, m.p, [Math.cos(YAW), -Math.sin(YAW)], (m.H * m.scale * 0.34 * (width / height)) / 2, 1.12, S.hoverOne, 0.45, 0.45);
     const size = high * (shape.size ?? SHAPE);
-    const foot = round(q, shape.wide * size, shape.deep * size, ((shape.heading - (m.spin || 0)) * Math.PI) / 180);
+    const foot = round(q, shape.wide * size, shape.deep * size, (((shape.heading ?? faced[m.id]) - (m.spin || 0)) * Math.PI) / 180);
     if (foot.some((at) => !inPoly(...at, m.town.poly) || distLine(...at, m.town.poly, true) < 0.05)) wrong.push(`${m.id} over the edge`);
     if (lines(W, q).some((line) => foot.some((at) => free(line, at, [1, 0], 0, 0.45, 0.45) < 0))) wrong.push(`${m.id} on the railway`);
   }

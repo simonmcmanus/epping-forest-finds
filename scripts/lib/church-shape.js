@@ -146,6 +146,8 @@ function shaped(m, faces) {
      gable   a house of walls `x` [from, to] by `z` [from, to], to `eave`, under a roof to `ridge` running along `axis`; `front`, `back`,
              `left`, `right` are its walls' pictures (one along the roof's ends is a gable), `roof` its slopes'; `over` their overhang
      lean    an aisle: from `inner` to `outer` x, along `z`, its outer wall to `eave` and its roof up to `top`; `wall`, `roof`
+     hip     a roof sloping on all four sides over walls `x` by `z`, from `eave` (`over` past them) up to `ridge`, `inset` [x, z] in from
+             the walls, flat there with `top` where that leaves any; `roof` is one picture, or [front, back, left, right]
      ring    walls round the corners `plan` [x, z], listed left to right as seen from outside, from `foot` to `eave`, and, with
              an `apex`, a roof up to it: towers, spires, turrets, an apse. `walls` and `roof` are one picture or one for each side
      cross   two flat pictures through each other at [x, z], `y` [from, to], `half` wide to each side */
@@ -198,9 +200,24 @@ function assembled(m, views, atlas) {
       face(roof, [way, 0], [[inner, top, z0], [inner, top, z1], [outer + way * 4, eave - 3, z1], [outer + way * 4, eave - 3, z0]]);
       for (const [tex, z, n] of [[front, z1, 1], [back, z0, -1]]) face(tex, [0, n], [[inner, 0, z], [inner, top, z], [outer, eave, z], [outer, 0, z]]);
     },
+    hip({ x: [x0, x1], z: [z0, z1], eave, ridge, inset: [ix, iz], over = 4, roof, top }) {
+      const [a, b, c, d] = [x0 + ix, x1 - ix, z0 + iz, z1 - iz];
+      const [l, r, k, f, low] = [x0 - over, x1 + over, z0 - over, z1 + over, eave - (over * ridge - over * eave) / Math.max(ix, iz, over, 1)];
+      const slopes = [
+        [[0, 1], [[a, ridge, d], [b, ridge, d], [r, low, f], [l, low, f]]],
+        [[0, -1], [[b, ridge, c], [a, ridge, c], [l, low, k], [r, low, k]]],
+        [[-1, 0], [[a, ridge, c], [a, ridge, d], [l, low, f], [l, low, k]]],
+        [[1, 0], [[b, ridge, d], [b, ridge, c], [r, low, k], [r, low, f]]],
+      ];
+      slopes.forEach(([n, pts], i) => face(Array.isArray(roof?.[0]) ? roof[i] : roof, n, pts));
+      if (top && b > a && d > c) {
+        const [view, u0, v0, u1, v1] = top;
+        out.push([1, [a, ridge, c, u0, v0, view], [b, ridge, c, u1, v0, view], [b, ridge, d, u1, v1, view], [a, ridge, d, u0, v1, view]]);
+      }
+    },
     ring({ plan, closed, foot = 0, eave, apex, walls, roof }) {
       const many = closed ? plan.length : plan.length - 1;
-      const pick = (tex, i) => (Array.isArray(tex?.[0]) ? tex[i % tex.length] : tex);
+      const pick = (tex, i) => (Array.isArray(tex) && typeof tex[0] !== "string" ? tex[i % tex.length] : tex);
       for (let i = 0; i < many; i++) {
         const [[ax, az], [cx, cz]] = [plan[i], plan[(i + 1) % plan.length]];
         const n = toward(cx - ax, cz - az);

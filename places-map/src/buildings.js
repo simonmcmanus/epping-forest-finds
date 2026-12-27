@@ -75,6 +75,9 @@ export function seat(W, m) {
   m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
 }
 
+/* metres from its place within which a painted building stands for it */
+const AT_PLACE = 40;
+
 /* Moves and sizes the buildings of a map (world.js) that have not been yet: their real places and where they stand with all of
    the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
    which map.js takes its size times. A landmark that is moved or enlarged here also clears the houses and trees at its foot, and the far-off
@@ -93,12 +96,15 @@ export function adjust(W, by) {
     /* kept from before anything moved it: a file that comes late places it anew from here */
     m.real ||= [...m.p];
     m.stood ||= [...m.stand];
+    const move = ([x, y]) => [x + east * METRE, y - north * METRE];
+    /* one that stands this far from its place does not stand for it while the place is open: the app's pin is at the real one */
+    const [to, real] = [move(m.spot || m.real), xy(m.x, m.y)];
+    m.off = Math.hypot(to[0] - real[0], to[1] - real[1]) > AT_PLACE * METRE;
     if (m.local && SHAPES[m.id]) {
       m.unsettled = { scale, spin: turn, east, north };
       if (scale === 1 && !east && !north) continue;
     }
     if (!m.spot && scale === 1 && !east && !north) continue;
-    const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     /* where it stands in a raised town is off its streets (spots.json); the owner's move is from there */
     m.unmoved = m.real;
     m.p = move(m.spot || m.real);

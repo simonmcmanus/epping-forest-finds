@@ -51,6 +51,8 @@ function faces(m, views, atlas) {
   const deep = ((S.wall[1] - S.wall[0]) * sideScale) / 2;
   const flat = !!m.flat;
 
+  // The side picture is of the left end, and mirrored at the right one. With words on it (`lettered`) it is turned round there to be read.
+  const endOf = (x) => (S.lettered && x > 0 ? { ...S, wall: [S.wall[1], S.wall[0]], eaves: [S.eaves[1], S.eaves[0]], apex: S.apex && [S.wall[0] + S.wall[1] - S.apex[0], S.apex[1]] } : S);
   // Front and back walls, from the ground to the eaves. The back picture is seen from behind, so its left is our right.
   const walls = (view, v, z, turn) => {
     add(view, SHADE[view], [
@@ -62,13 +64,19 @@ function faces(m, views, atlas) {
   walls("back", B, -deep, -1);
 
   if (flat) {
-    for (const x of [-half, half]) add("side", SHADE.side, [[x, 0, -deep, [S.wall[0], S.base]], [x, eave, -deep, [S.wall[0], S.eaves[0]]], [x, eave, deep, [S.wall[1], S.eaves[1]]], [x, 0, deep, [S.wall[1], S.base]]]);
+    for (const x of [-half, half]) {
+      const E = endOf(x);
+      add("side", SHADE.side, [[x, 0, -deep, [E.wall[0], E.base]], [x, eave, -deep, [E.wall[0], E.eaves[0]]], [x, eave, deep, [E.wall[1], E.eaves[1]]], [x, 0, deep, [E.wall[1], E.base]]]);
+    }
     const p = F.roofPatch || [F.wall[0], F.eave, F.wall[0] + 40, F.eave + 40];
     roof("front", SHADE.under, [[-half, eave, -deep, [p[0], p[1]]], [half, eave, -deep, [p[2], p[1]]], [half, eave, deep, [p[2], p[3]]], [-half, eave, deep, [p[0], p[3]]]], p, F.tiled);
   } else if (hipped) {
     // Four slopes: from the outline of the roof at the eaves up to its outline at the top, which may be a ridge. The ends are walls up to
     // the eaves, and a flat floor closes what a parapet leaves open.
-    for (const x of [-half, half]) add("side", SHADE.side, [[x, 0, -deep, [S.wall[0], S.base]], [x, eave, -deep, [S.wall[0], S.eaves[0]]], [x, eave, deep, [S.wall[1], S.eaves[1]]], [x, 0, deep, [S.wall[1], S.base]]]);
+    for (const x of [-half, half]) {
+      const E = endOf(x);
+      add("side", SHADE.side, [[x, 0, -deep, [E.wall[0], E.base]], [x, eave, -deep, [E.wall[0], E.eaves[0]]], [x, eave, deep, [E.wall[1], E.eaves[1]]], [x, 0, deep, [E.wall[1], E.base]]]);
+    }
     const wide = (r) => (r[1] - r[0]) / 2;
     const [lowX, topX, lowZ, topZ] = [wide(F.roof), wide(F.ridgeRoof), wide(S.roof) * sideScale, wide(S.ridgeRoof) * sideScale];
     for (const [view, v, way] of [["front", F, 1], ["back", B, -1]]) {
@@ -98,9 +106,10 @@ function faces(m, views, atlas) {
     slope("back", B, -1, B.roofPatch);
     // The two gable ends.
     for (const x of [-half, half]) {
+      const E = endOf(x);
       add("side", SHADE.side, [
-        [x, 0, -deep, [S.wall[0], S.base]], [x, eave, -deep, [S.wall[0], S.eaves[0]]], [x, ridge, 0, S.apex],
-        [x, eave, deep, [S.wall[1], S.eaves[1]]], [x, 0, deep, [S.wall[1], S.base]],
+        [x, 0, -deep, [E.wall[0], E.base]], [x, eave, -deep, [E.wall[0], E.eaves[0]]], [x, ridge, 0, E.apex],
+        [x, eave, deep, [E.wall[1], E.eaves[1]]], [x, 0, deep, [E.wall[1], E.base]],
       ]);
     }
   }
