@@ -4,19 +4,18 @@
 // gable, with a lower chancel behind it, a porch before it, a cross gable on the left seen from the front, and a square belfry with an
 // eight-sided spire and its cross. Porch, chancel and transept are left out where the entry has none. y is in heights of the front
 // picture, up to the top of the cross. There is no picture of the far end: the back picture's cross gable stands in for both its gables.
+// A church laid out otherwise (a tower to one side or over the crossing, aisles, transepts, an apse) lists its own `parts` instead,
+// built by `assembled` below.
 
 const round = (v) => Math.round(v * 10000) / 10000;
 const SHADE = { front: 1, side: 0.86, back: 0.92, under: 0.8 };
 const OVER = 4;
 
 function church(m, views, atlas) {
+  if (m.parts) return assembled(m, views, atlas);
   const { front: F, side: S, back: B, porch: P, chancel: C, transept: T, tower: W } = m;
   const unit = views.front.box[3] - views.front.box[1];
-  const uv = (view, [px, py]) => {
-    const { box, at, scale } = views[view];
-    const within = (v, a, b) => Math.max(a, Math.min(b, v));
-    return [(at[0] + (within(px, box[0], box[2]) - box[0]) * scale) / atlas[0], (at[1] + (within(py, box[1], box[3]) - box[1]) * scale) / atlas[1]];
-  };
+  const uv = onSheet(views, atlas);
   const out = [];
   const add = (view, tone, corners) => out.push([tone, ...corners.flatMap(([x, y, z, p]) => [x / unit, y / unit, z / unit, ...uv(view, p)].map(round))]);
   /* a flat rectangle of a picture, [left, top, right, bottom], on corners given from its top left, clockwise */
@@ -121,10 +120,106 @@ function church(m, views, atlas) {
   patch("front", SHADE.front, rect, [[-arm, up, mid], [arm, up, mid], [arm, down, mid], [-arm, down, mid]]);
   patch("front", SHADE.side, rect, [[0, up, mid + arm], [0, up, mid - arm], [0, down, mid - arm], [0, down, mid + arm]]);
 
-  const all = out.flatMap((f) => Array.from({ length: (f.length - 1) / 5 }, (_, i) => f.slice(1 + i * 5, 4 + i * 5)));
+  return shaped(m, out);
+}
+
+/* a point of one of the pictures, in its own pixels, as where it is on the sheet */
+const onSheet = (views, atlas) => (view, [px, py]) => {
+  const { box, at, scale } = views[view];
+  const within = (v, a, b) => Math.max(a, Math.min(b, v));
+  return [(at[0] + (within(px, box[0], box[2]) - box[0]) * scale) / atlas[0], (at[1] + (within(py, box[1], box[3]) - box[1]) * scale) / atlas[1]];
+};
+
+/* `heading` and `size`: how it is turned and drawn (places-map/src/shaped.js), in place of a pub's nearest road and usual size */
+function shaped(m, faces) {
+  const all = faces.flatMap((f) => Array.from({ length: (f.length - 1) / 5 }, (_, i) => f.slice(1 + i * 5, 4 + i * 5)));
   const reach = (k) => round(Math.max(...all.map((q) => Math.abs(q[k]))));
-  /* `heading` and `size`: how it is turned and drawn (places-map/src/shaped.js), in place of a pub's nearest road and usual size */
-  return { wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, heading: m.heading, size: m.size, faces: out };
+  return { wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, heading: m.heading, size: m.size, faces };
+}
+
+/* A church of the parts its entry lists, in the order given. A place is [x, y, z]: x to the right seen from the front, y up from the
+   ground, z towards the front, all in any one unit (the whole is measured to its own height afterwards, and set about its middle).
+   A picture's part is [view, left, top, right, bottom] in its pixels, laid over the face's own width and height as seen from outside;
+   one whose left is past its right is mirrored.
+     card    a painting's own outline stood up flat, facing `side`, `at` so far that way: `pts` of the picture `view`, its column
+             `centre` at `along`, its row `base` on the ground, `scale` [across, up]; `across` below 0 mirrors it
+     gable   a house of walls `x` [from, to] by `z` [from, to], to `eave`, under a roof to `ridge` running along `axis`; `front`, `back`,
+             `left`, `right` are its walls' pictures (one along the roof's ends is a gable), `roof` its slopes'; `over` their overhang
+     lean    an aisle: from `inner` to `outer` x, along `z`, its outer wall to `eave` and its roof up to `top`; `wall`, `roof`
+     ring    walls round the corners `plan` [x, z], listed left to right as seen from outside, from `foot` to `eave`, and, with
+             an `apex`, a roof up to it: towers, spires, turrets, an apse. `walls` and `roof` are one picture or one for each side
+     cross   two flat pictures through each other at [x, z], `y` [from, to], `half` wide to each side */
+const SIDES = { front: [0, 1], back: [0, -1], left: [-1, 0], right: [1, 0] };
+
+function assembled(m, views, atlas) {
+  const uv = onSheet(views, atlas);
+  const out = [];
+  const tone = ([, nz]) => (nz > 0 ? SHADE.side + (SHADE.front - SHADE.side) * nz : SHADE.side + (SHADE.back - SHADE.side) * -nz) ;
+  /* a flat face looking `n` [x, z], with a picture's part laid over it */
+  const face = (tex, n, pts, shade = tone(n)) => {
+    if (!tex) return;
+    const [view, l, t, r, b] = tex;
+    const along = pts.map(([x, , z]) => x * n[1] - z * n[0]);
+    const up = pts.map(([, y]) => y);
+    const share = (v, list) => (v - Math.min(...list)) / (Math.max(...list) - Math.min(...list) || 1);
+    out.push([round(shade), ...pts.map((p, i) => [...p, l + (r - l) * share(along[i], along), b - (b - t) * share(up[i], up), view])]);
+  };
+  const toward = (dx, dz) => [-dz / Math.hypot(dx, dz), dx / Math.hypot(dx, dz)];
+  const made = {
+    card({ view, side, at, along = 0, centre, base, scale: [sx, sy], pts }) {
+      const n = SIDES[side];
+      const flat = n[0] === 0;
+      out.push([round(tone(n)), ...pts.map(([px, py]) => {
+        const h = along + (px - centre) * sx;
+        return [flat ? h : at, (base - py) * sy, flat ? at : h, px, py, view];
+      })]);
+    },
+    gable(g) {
+      const { x: [x0, x1], z: [z0, z1], eave, ridge, axis = "z", foot = 0, over = 4, roof } = g;
+      /* worked out as if the ridge ran to the front, and turned where it runs across */
+      const turn = axis === "x";
+      const [u0, u1, w0, w1] = turn ? [z0, z1, x0, x1] : [x0, x1, z0, z1];
+      const at = (u, y, w) => (turn ? [w, y, u] : [u, y, w]);
+      const look = (nu, nw) => (turn ? [nw, nu] : [nu, nw]);
+      const mid = (u0 + u1) / 2;
+      const ends = turn ? [[g.left, w0, -1], [g.right, w1, 1]] : [[g.back, w0, -1], [g.front, w1, 1]];
+      for (const [tex, w, way] of ends) face(tex, look(0, way), [at(u0, foot, w), at(u0, eave, w), at(mid, ridge, w), at(u1, eave, w), at(u1, foot, w)]);
+      const walls = turn ? [[g.back, u0, -1], [g.front, u1, 1]] : [[g.left, u0, -1], [g.right, u1, 1]];
+      for (const [tex, u, way] of walls) face(tex, look(way, 0), [at(u, eave, w0), at(u, eave, w1), at(u, foot, w1), at(u, foot, w0)]);
+      for (const [u, way] of [[u0, -1], [u1, 1]]) {
+        const [eu, low] = [u + way * over, eave - (over * 3) / 4];
+        const n = look(way, 0);
+        face(Array.isArray(roof?.[0]) ? roof[way < 0 ? 0 : 1] : roof, n, [at(mid, ridge, w0), at(mid, ridge, w1), at(eu, low, w1), at(eu, low, w0)], way > 0 ? SHADE.side : SHADE.back);
+      }
+    },
+    lean({ inner, outer, z: [z0, z1], eave, top, wall, roof, front, back }) {
+      const way = Math.sign(outer - inner);
+      face(wall, [way, 0], [[outer, eave, z0], [outer, eave, z1], [outer, 0, z1], [outer, 0, z0]]);
+      face(roof, [way, 0], [[inner, top, z0], [inner, top, z1], [outer + way * 4, eave - 3, z1], [outer + way * 4, eave - 3, z0]]);
+      for (const [tex, z, n] of [[front, z1, 1], [back, z0, -1]]) face(tex, [0, n], [[inner, 0, z], [inner, top, z], [outer, eave, z], [outer, 0, z]]);
+    },
+    ring({ plan, closed, foot = 0, eave, apex, walls, roof }) {
+      const many = closed ? plan.length : plan.length - 1;
+      const pick = (tex, i) => (Array.isArray(tex?.[0]) ? tex[i % tex.length] : tex);
+      for (let i = 0; i < many; i++) {
+        const [[ax, az], [cx, cz]] = [plan[i], plan[(i + 1) % plan.length]];
+        const n = toward(cx - ax, cz - az);
+        face(pick(walls, i), n, [[ax, eave, az], [cx, eave, cz], [cx, foot, cz], [ax, foot, az]]);
+        if (apex) face(pick(roof, i), n, [[ax, eave, az], apex, [cx, eave, cz]]);
+      }
+    },
+    cross({ at: [x, z], y: [y0, y1], half, tex }) {
+      face(tex, [0, 1], [[x - half, y1, z], [x + half, y1, z], [x + half, y0, z], [x - half, y0, z]]);
+      face(tex, [1, 0], [[x, y1, z + half], [x, y1, z - half], [x, y0, z - half], [x, y0, z + half]]);
+    },
+  };
+  for (const { part, ...rest } of m.parts) made[part](rest);
+
+  const corners = out.flatMap(([, ...c]) => c);
+  const span = (k) => [Math.min(...corners.map((c) => c[k])), Math.max(...corners.map((c) => c[k]))];
+  const unit = span(1)[1];
+  const [mx, mz] = [0, 2].map((k) => (span(k)[0] + span(k)[1]) / 2);
+  return shaped(m, out.map(([shade, ...c]) => [shade, ...c.flatMap(([x, y, z, px, py, view]) => [(x - mx) / unit, y / unit, (z - mz) / unit, ...uv(view, [px, py])].map(round))]));
 }
 
 module.exports = { church };

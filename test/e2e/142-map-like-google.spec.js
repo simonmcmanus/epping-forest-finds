@@ -463,6 +463,36 @@ test("following a route, the pointer button stays on the map", async ({ page }) 
   await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
 });
 
+// Which corner it takes is worked out from the whole route and the page's layout, too much to do in every frame.
+test("while a route is followed, the pointer button's corner is chosen a few times a second and ends clear of the route", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await page.locator(".nearest-item").first().click();
+  await page.waitForFunction(() => selectedCompassTarget() && state.routingGraphReady);
+  await settled(page);
+  await expect(pointer(page)).toBeVisible();
+  const run = await page.evaluate(async () => {
+    const choose = window.routeDrawnUnder;
+    let looks = 0;
+    window.routeDrawnUnder = (box) => { looks += 1; return choose(box); };
+    const startedAt = performance.now();
+    for (let frame = 0; frame < 90; frame += 1) {
+      state.viewport.tx += frame % 2 ? 1 : -1;
+      requestDraw();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    const seconds = (performance.now() - startedAt) / 1000;
+    window.routeDrawnUnder = choose;
+    return { looks, seconds };
+  });
+  // At most two corners looked at, four times a second.
+  expect(run.looks).toBeLessThanOrEqual(Math.ceil(run.seconds * 4 + 1) * 2);
+  await expect.poll(() => page.evaluate(() => {
+    const box = els.recentreMapButton.getBoundingClientRect();
+    const stage = els.mapStage.getBoundingClientRect();
+    return routeDrawnUnder({ left: box.left - stage.left, right: box.right - stage.left, top: box.top - stage.top, bottom: box.bottom - stage.top });
+  })).toBe(false);
+});
+
 for (const [name, open, pill] of [
   ["a walk", async (page) => {
     await page.getByRole("link", { name: "Walks", exact: true }).first().click();

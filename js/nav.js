@@ -3059,7 +3059,8 @@ function startFreePanPinch(kind, point, distance) {
   }
   // Fingers that only rest on the map (a hand holding the phone up) must not stop it following the reader: where the
   // gesture would start a free pan, which holds the map's heading still, it waits for them to move (freePanPinchMoved).
-  const waiting = !state.freePan && freePanEligible() && !townMapShowing();
+  // An open group holds the camera too: they must move before they leave it.
+  const waiting = !state.freePan && (Boolean(state.clusterExpanded) || (freePanEligible() && !townMapShowing()));
   state.freePanPinch = {
     kind,
     waiting,
@@ -3084,6 +3085,9 @@ function takeCameraForPinch() {
   const pinch = state.freePanPinch;
   const point = pinch.from;
   pinch.waiting = false;
+  // As zoomMapStep does: an open group would else frame itself again at the next heading or fix.
+  state.clusterZoomed = false;
+  exitClusterExpansion({ forgetInHistory: true });
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
   if (freePanEligible() && !townMapShowing()) beginFreePan();
@@ -3542,9 +3546,24 @@ function routeDrawnUnder(box) {
 
 // Following a route, the whole walk fills the map, so the button on a phone layout takes whichever top corner is clear of
 // it, and stays there until that one is needed. Desktop keeps its one corner beside the side panel.
-function keepLocationButtonOffRoute(button) {
-  if (typeof placesMapGuides === "function" && placesMapGuides()) nav3dAtRest(() => { if (!button.hidden) chooseLocationButtonSide(button); });
-  else chooseLocationButtonSide(button);
+// The choice reads the page's layout and the whole route, so it is not made in every frame: at most every
+// LOCATION_SIDE_EVERY_MS, with one more after the last frame that asked, and on the 3D town once it is at rest.
+const LOCATION_SIDE_EVERY_MS = 250;
+let _locationSideAt = -Infinity;
+let _locationSideTimer = 0;
+function chooseShownLocationButtonSide() {
+  _locationSideTimer = 0;
+  _locationSideAt = performance.now();
+  const button = els.recentreMapButton;
+  if (!button.hidden) chooseLocationButtonSide(button);
+}
+
+function keepLocationButtonOffRoute() {
+  if (typeof placesMapGuides === "function" && placesMapGuides()) return nav3dAtRest(chooseShownLocationButtonSide);
+  if (_locationSideTimer) return;
+  const wait = _locationSideAt + LOCATION_SIDE_EVERY_MS - performance.now();
+  if (wait > 0) _locationSideTimer = setTimeout(chooseShownLocationButtonSide, wait);
+  else chooseShownLocationButtonSide();
 }
 
 function chooseLocationButtonSide(button) {
@@ -3578,7 +3597,7 @@ function syncLocationButton() {
     }
     setRecentreMapButtonBusy(shown === "nav-wait");
     if (button.hidden) button.hidden = false;
-    keepLocationButtonOffRoute(button);
+    keepLocationButtonOffRoute();
     return;
   }
   if (button.hidden) return;
