@@ -859,7 +859,8 @@ async function refreshPlacesFiles() {
   const ask = async (request) => {
     const old = await cache.match(request);
     const response = await fetch(request.url, { headers: conditionalHeaders(old) });
-    if (response.status === 304) await next.put(request.url, old);
+    // Unchanged: only noted, so that taking over does not write the file again. A copy still marked as old loses its mark.
+    if (response.status === 304) await next.put(request.url, old.headers.has(PLACES_OLD) ? unmarked(old, await old.arrayBuffer()) : new Response(null, { headers: { [PLACES_SAME]: "1" } }));
     else if (usablePlacesFile(response)) await next.put(request.url, response);
   };
   await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
@@ -868,24 +869,58 @@ async function refreshPlacesFiles() {
 }
 
 // As this release takes over, what was fetched for it replaces the old files. One that was not is kept, for no signal, and
-// marked as old, so that it is asked about when it is next used (oldPlacesFile).
+// marked as old, so that it is asked about when it is next used (oldPlacesFile). The page's requests wait for this, so only
+// new or changed copies are written, a few side by side. One that cannot be written (storage full) does not stop the rest.
 const PLACES_OLD = "X-Forest-Finds-Old";
+const PLACES_SAME = "X-Forest-Finds-Same";
+function unmarked(response, body) {
+  const headers = new Headers(response.headers);
+  headers.delete(PLACES_OLD);
+  return new Response(body, { status: response.status, headers });
+}
+function markedOld(response, body) {
+  const headers = new Headers(response.headers);
+  headers.set(PLACES_OLD, "1");
+  return new Response(body, { status: response.status, headers });
+}
+// The new copy could not be written. The old one is taken out, which makes room, and put back marked as old; with no room even
+// for that it stays out, so that it is never taken for current.
+async function leaveAsOld(cache, request) {
+  const old = await cache.match(request);
+  if (!old) return;
+  const marked = markedOld(old, await old.arrayBuffer());
+  await cache.delete(request);
+  await cache.put(request.url, marked);
+}
 async function takePlacesFiles() {
   if (!(await caches.keys()).includes(PLACES_NEXT_NAME)) return;
   const [next, cache] = await Promise.all([caches.open(PLACES_NEXT_NAME), caches.open(DATA_CACHE_NAME)]);
-  for (const request of await keptPlacesFiles(cache)) {
+  const kept = await keptPlacesFiles(cache);
+  const take = async (request) => {
     let file = await next.match(request.url);
+    if (file?.headers.has(PLACES_SAME)) return;
     if (!file) {
       const old = await cache.match(request);
-      const headers = new Headers(old.headers);
-      headers.set(PLACES_OLD, "1");
-      file = new Response(await old.arrayBuffer(), { status: old.status, headers });
+      if (old.headers.has(PLACES_OLD)) return;
+      file = markedOld(old, await old.arrayBuffer());
     }
     await cache.put(request.url, file);
-  }
+  };
+  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
+    while (kept.length) {
+      const request = kept.shift();
+      await take(request).catch(() => leaveAsOld(cache, request)).catch(() => {});
+    }
+  }));
 }
 
-// A marked file that is used: the server is asked, on a good connection. No answer soon, or none, and the old one is used.
+// The whole of an answer's body, read before it is kept or handed on: one that breaks off half way rejects here, while the old
+// copy can still be given.
+async function wholeResponse(response) {
+  return new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers });
+}
+
+// A marked file that is used: the server is asked, on a good connection. No whole answer soon, or none, and the old one is used.
 async function oldPlacesFile(cache, request, old) {
   if (savingData() || slowerThan4g()) return old;
   const stop = new AbortController();
@@ -893,15 +928,14 @@ async function oldPlacesFile(cache, request, old) {
   try {
     const response = await fetch(request.url, { headers: conditionalHeaders(old), signal: stop.signal });
     if (response.status === 304) {
-      const headers = new Headers(old.headers);
-      headers.delete(PLACES_OLD);
-      const same = new Response(await old.arrayBuffer(), { status: old.status, headers });
+      const same = unmarked(old, await old.arrayBuffer());
       await cache.put(request.url, same.clone()).catch(() => {});
       return same;
     }
     if (!usablePlacesFile(response)) return old;
-    await cache.put(request.url, response.clone()).catch(() => {});
-    return response;
+    const whole = await wholeResponse(response);
+    await cache.put(request.url, whole.clone()).catch(() => {});
+    return whole;
   } catch (error) {
     return old;
   } finally {
@@ -1490,9 +1524,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   // The owner's sizes and places for the 3D map's buildings are edited by hand, so an edit shows on the next load with no
-  // new release: asked of the network first, and the saved copy used when that does not answer well or soon.
+  // new release: asked of the network first, and the saved copy used when that does not answer well or soon (freshBuildings).
   if (requestUrl.pathname.endsWith("/data/places-map/buildings.json")) {
-    event.respondWith(freshBuildings(event.request));
+    event.respondWith(freshBuildings(event));
     return;
   }
 
@@ -1552,25 +1586,28 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+// With no saved copy the server gets 2 seconds. With one, the page waits no longer than a moment: the answer still comes
+// in behind, and is kept for the next load.
 const BUILDINGS_TIMEOUT_MS = 2000;
-async function freshBuildings(request) {
+const BUILDINGS_WAIT_MS = 400;
+async function freshBuildings(event) {
+  const { request } = event;
   const cache = await caches.open(DATA_CACHE_NAME);
+  const kept = await cache.match(request.url);
   const stop = new AbortController();
-  const late = setTimeout(() => stop.abort(), BUILDINGS_TIMEOUT_MS);
-  try {
-    const response = await fetch(request.url, { cache: "no-cache", signal: stop.signal });
-    if (usablePlacesFile(response)) {
-      await cache.put(request.url, response.clone()).catch(() => {});
-      return response;
-    }
-    return (await cache.match(request.url)) || response;
-  } catch (error) {
-    const kept = await cache.match(request.url);
-    if (kept) return kept;
-    throw error;
-  } finally {
-    clearTimeout(late);
-  }
+  const late = setTimeout(() => stop.abort(), kept ? DATA_SYNC_RESPONSE_TIMEOUT_MS : BUILDINGS_TIMEOUT_MS);
+  const asked = fetch(request.url, { cache: "no-cache", signal: stop.signal })
+    .then(async (response) => {
+      if (!usablePlacesFile(response)) return kept || response;
+      const whole = await wholeResponse(response);
+      await cache.put(request.url, whole.clone()).catch(() => {});
+      return whole;
+    })
+    .catch((error) => { if (kept) return kept; throw error; })
+    .finally(() => clearTimeout(late));
+  if (!kept) return asked;
+  event.waitUntil(asked);
+  return Promise.race([asked, new Promise((resolve) => setTimeout(resolve, BUILDINGS_WAIT_MS, kept))]);
 }
 
 // A newer release's page asks for its own ?v= URLs while this older worker still controls it: that release's saved

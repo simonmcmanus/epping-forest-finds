@@ -11,8 +11,10 @@ import { YAW } from './constants.js';
 import { clamp, xy } from './util.js';
 
 export const FILE = 'buildings.json';
-/* how long it is waited for, in ms: the map is made without it rather than late */
-const WAIT = 3000;
+/* How long the map waits for it, in ms: it is made without it rather than late, and takes it when it comes. And how long
+   until it is given up */
+export const HOLD = 700;
+const WAIT = 30000;
 /* what is cleared at a landmark's foot, in map units (about 111 m): to each side, behind and in front of it */
 const FOOT = { wide: 0.2, back: 0.2, front: 0.25 };
 /* and of the far-off trees, which are as tall as hills: from this far behind its foot to this far in front */
@@ -50,7 +52,7 @@ export function seat(W, m) {
   const by = m.unsettled;
   if (!by) return;
   m.unsettled = null;
-  const real = m.unmoved || m.p;
+  const real = m.real;
   const front = frontage(W, { ...m, p: real }, SHAPES[m.id], by);
   if (!front) return;
   const at = [front.at[0] + by.east * METRE, front.at[1] - by.north * METRE];
@@ -63,7 +65,7 @@ export function seat(W, m) {
   m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
 }
 
-/* Moves and sizes the buildings of a map that has just been made (world.js): their real places and where they stand with all of
+/* Moves and sizes the buildings of a map (world.js) that have not been yet: their real places and where they stand with all of
    the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
    which map.js takes its size times. A landmark that is moved or enlarged here also clears the houses and trees at its foot, and the far-off
    trees before it */
@@ -77,7 +79,11 @@ export function adjust(W, by) {
     m.bounce = bounce;
     m.flat = flat;
     /* a pub with a 3D shape stands with its front to its road, which is worked out once it is wanted (`seat`) */
-    if (m.local && SHAPES[m.id]) m.unsettled = { scale, spin: turn, east, north };
+    if (m.local && SHAPES[m.id]) {
+      /* kept from before anything moved it: a file that comes late places it anew from here */
+      m.real ||= [...m.p];
+      m.unsettled = { scale, spin: turn, east, north };
+    }
     if (scale === 1 && !east && !north) continue;
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     m.unmoved = m.p;

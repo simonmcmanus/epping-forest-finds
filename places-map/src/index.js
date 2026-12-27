@@ -4,7 +4,7 @@
 import * as T from 'three';
 import LAYOUT from 'places-map:layout';
 import { stopsOf } from './buses.js';
-import { adjustments } from './buildings.js';
+import { adjustments, HOLD } from './buildings.js';
 import { MARKS } from './monuments.js';
 import { start } from './map.js';
 import { hosted, storyApi } from 'places-map:story';
@@ -44,6 +44,8 @@ const screen = (cls) => {
 
 export async function create(given) {
   const host = hosted(given);
+  /* asked for first of all, so that it comes beside what is made and fetched meanwhile */
+  const sizes = adjustments(host.assetBase);
   const canvas = screen('places-map-3d-scene');
   const over = screen('places-map-3d-names');
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
@@ -273,9 +275,11 @@ export async function create(given) {
   }
 
   try {
-    const [adjusted] = await Promise.all([adjustments(host.assetBase), document.fonts?.load(font(20)).catch(() => {})]);
+    const held = Promise.race([sizes, new Promise((done) => setTimeout(done, HOLD))]);
+    const [adjusted] = await Promise.all([held, document.fonts?.load(font(20)).catch(() => {})]);
     await turn();
     map = start({ host, R, canvas, over, art, adjusted, size: () => box, turn, wake: (soon) => map && (soon ? now() : run()) });
+    if (!adjusted) sizes.then((late) => !dead && late.size && map.adjust(late));
   } catch (error) {
     destroy();
     throw error;
@@ -378,12 +382,13 @@ export async function create(given) {
     /* the real Central line trains, [{ id, station, seconds, east }] (js/tfl-live-trains.js) */
     live(list) {
       map.live(list);
-      touched();
+      /* word of a train or a bus is no sign of the reader: it does not wake a map that sleeps */
+      run();
     },
     /* the real buses, [{ id, line, stop, seconds, way }] (js/tfl-live-buses.js) */
     buses(list) {
       map.buses(list);
-      touched();
+      run();
     },
     hit: (x, y) => map.hit(x, y),
     /* the panel for a bus or a stop of its way (js/transit.js) */

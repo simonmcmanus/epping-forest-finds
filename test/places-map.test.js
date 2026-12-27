@@ -1735,12 +1735,16 @@ test("when a building bounces each of its bushes moves for itself, never much sm
   for (let i = 1; i <= 120; i++) {
     last = bushes.step(1.25, 1 / 60);
     for (const [wide, tall] of last.sizes) assert.ok(tall >= 0.86 && wide >= 0.95 && tall <= 1.28 && wide <= 1.1, `${wide} by ${tall}`);
-    if (i === 9) early = last.sizes;
+    if (i === 9) early = structuredClone(last.sizes);
   }
   const talls = early.map(([, tall]) => tall);
   assert.ok(Math.max(...talls) - Math.min(...talls) > 0.02, `at 150 ms they move as one: ${talls}`);
   assert.deepEqual(last.sizes, list.map(() => [1, 1]), "not at rest");
   assert.equal(last.moving, 0);
+  /* at rest nothing is said to have changed, so nothing is sent to be drawn again; the next bounce moves them */
+  assert.equal(bushes.step(1.25, 1 / 60).changed, false);
+  bushes.step(1.5, 1 / 60);
+  assert.equal(bushes.step(1.5, 0.1).changed, true);
 });
 
 test("Loughton station is small beside the trains on its raised town, and at its full size among the others on the whole forest", async () => {

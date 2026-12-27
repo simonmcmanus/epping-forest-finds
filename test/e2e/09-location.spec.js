@@ -1811,6 +1811,27 @@ test.describe("Walking time chip with no location", () => {
     await waitForUiToSettle(page);
     await expect(page).toHaveScreenshot("place-no-location.png");
   });
+
+  test("snapshot: a place after Use my location, while the location is being worked out", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    await gotoAndWaitForMap(page, "/find/carpenters-arms/");
+    await page.waitForFunction(() => state.selected?.item);
+    await page.evaluate(() => {
+      // Nothing answers, so the wait is still on when the picture is taken.
+      navigator.geolocation.getCurrentPosition = () => {};
+      navigator.geolocation.watchPosition = () => 1;
+      state.userLocation = null;
+      showLandmarkDetails(state.selected.item, NaN);
+    });
+    // This browser refused at boot, and says so late: that card is not part of the wait.
+    await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner { display: none !important; }" });
+    await page.locator('#inspectorBody [data-live-field="distance"]').getByRole("button", { name: "Use my location" }).click();
+    await expect(page.getByRole("status", { name: "Working out walking time" })).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("place-location-being-found.png");
+  });
 });
 
 test.describe("A location request that nothing answers", () => {

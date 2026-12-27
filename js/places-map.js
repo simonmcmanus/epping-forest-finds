@@ -1158,8 +1158,12 @@ function placesMapLeave() {
   placesMapStillCovered();
   if (s.still && s.still.slug && (s.still.going || s.mode !== "hidden")) placesMapStillGone();
   if (!s.map || !s.map.has("forest") || s.still) { placesMapStillUp(); return; }
-  // Up out of whatever the 2D map is showing.
-  if (s.mode === "hidden" && !(s.opened && placesMapRises())) return;
+  // Up out of whatever the 2D map is showing. With reduced motion there is no such rise: the still picture comes over it at
+  // once, so the 2D map is never seen moved out to all the towns.
+  if (s.mode === "hidden" && !(s.opened && placesMapRises())) {
+    if (s.came && prefersReducedMotion()) placesMapStillUp();
+    return;
+  }
   s.size = "";
   placesMapMeasure();
   const moved = s.map.leave(placesMapAgain());
