@@ -935,6 +935,17 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
+  for (const id of ["church-loughton-baptist", "church-st-mary-loughton"]) {
+    test(`${id} stands as a shape of its pictures on raised Loughton, and opens its page`, async ({ page }) => {
+      const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+      await openReal(page, "/places/loughton/");
+      await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
+      const { at, top, link } = await church();
+      await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+      await expect(page).toHaveURL(new RegExp(link));
+    });
+  }
+
   test("a building springs and squashes as it comes up by its bounce in data/places-map/buildings.json, and holds still at 0", async ({ page }) => {
     // How far past its size The Bull springs as its town comes up, and how far from its shape it is squashed or stretched.
     const comesUp = async (bounce) => {
