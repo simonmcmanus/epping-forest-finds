@@ -221,12 +221,14 @@ class Mask {
 class Near {
   constructor(cell) { this.cell = cell; this.map = new Map(); }
   add(x, y, v) { const k = keyOf(Math.floor(x / this.cell), Math.floor(y / this.cell)); const l = this.map.get(k); l ? l.push(v) : this.map.set(k, [v]); }
-  * by(x, y, r) {
+  by(x, y, r) {
     const n = Math.ceil(r / this.cell), i0 = Math.floor(x / this.cell), j0 = Math.floor(y / this.cell);
+    const out = [];
     for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) {
       const l = this.map.get(keyOf(i, j));
-      if (l) yield* l;
+      if (l) for (let k = 0; k < l.length; k++) out.push(l[k]);
     }
+    return out;
   }
 }
 
