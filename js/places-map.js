@@ -1664,9 +1664,10 @@ const PLACES_MAP_PICTURES = "./data/places-map/";
 const PLACES_MAP_FIRST = { trees: 0.12, cows: 0.07, "edge/cliff": 0.06 };
 const PLACES_MAP_SCRIPT_SHARE = 0.33;
 const PLACES_MAP_LAND_SHARE = 0.32;
+// As wide as the engine draws a phone's land: which painted ground this device has.
+function placesMapLandWidth() { return ((placesMapStage() && placesMapStage().clientWidth) || window.innerWidth) < 800 ? "phone" : "wide"; }
 function placesMapFirst() {
-  // As wide as the engine draws a phone's land.
-  const land = (placesMapStage() ? placesMapStage().clientWidth : window.innerWidth) < 800 ? "phone" : "wide";
+  const land = placesMapLandWidth();
   return Object.entries({ [`ground/${land}`]: PLACES_MAP_LAND_SHARE, ...PLACES_MAP_FIRST }).map(([name, share]) => ({ url: `${PLACES_MAP_PICTURES}${name}.webp`, share }));
 }
 function placesMapFetch(url, options) {
@@ -1725,19 +1726,21 @@ async function placesMapFetchAhead() {
   document.addEventListener("visibilitychange", quit);
   const kept = async (url) => { try { return Boolean(await caches.match(new URL(url, document.baseURI).href)); } catch { return false; } };
   const low = { priority: "low", signal: stop.signal };
+  const beingSaved = (url) => typeof offline3dComing === "function" && offline3dComing(url);
   const wide = placesMapStage().clientWidth >= 800;
   const still = placesMapStillLook(prefersReducedMotion() ? "forest" : "land", wide ? "wide" : "phone").src;
   const sure = Boolean(navigator.connection) || placesMapSignalGood();
   // The script and the still picture are found again in the browser's own cache or the service worker's.
   const plain = (url) => fetch(url, low).then((answer) => answer.blob()).then(() => {}, () => {});
   try {
-    if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine()))) await (s.coming = plain(placesMapEngine()));
+    if (!window.PlacesMap3d && !s.script && !(await kept(placesMapEngine())) && !beingSaved(placesMapEngine())) await (s.coming = plain(placesMapEngine()));
     if (!stop.signal.aborted && !(await kept(still))) await plain(still);
     // The rest waits for the tap where the signal is not known to be good.
     if (!sure) return;
     for (const slug of placesMapTownsInView().slice(0, PLACES_MAP_AHEAD_TOWNS)) if (!stop.signal.aborted) await placesMapStillAhead(slug, "low");
     for (const { url, share } of placesMapFirst()) {
-      if (stop.signal.aborted || s.asked.has(url) || await kept(url)) continue;
+      // One that is being saved for later (js/places-map-offline.js) is not asked for beside that.
+      if (stop.signal.aborted || await kept(url) || s.asked.has(url) || beingSaved(url)) continue;
       const file = placesMapFetch(url, low);
       s.asked.set(url, file);
       if (await file) s.here += share;

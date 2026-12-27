@@ -2215,6 +2215,17 @@ test.describe("the 3D map saved for offline", () => {
     });
   }
 
+  test("the engine saved with the base set is not asked about by a release while saving data", async () => {
+    const sw = loadServiceWorker({ update: true, saveData: true, network: () => new Response("the new engine") });
+    await sw.message({ type: "SAVE_FILE", url: `${ORIGIN}${engineOf(sw)}`, base: true });
+    assert.equal(await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).match("./__places-saved"), undefined);
+    sw.requested.length = 0;
+    await put(sw, "forest-finds-app-v1", "/js/places-map-3d.js?v=v1", "the engine");
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    assert.equal(sw.requested.filter(({ url }) => url.includes("places-map-3d")).length, 0);
+  });
+
   test("with data saving on, a release still asks about the engine of someone who saved it for offline", async () => {
     const sw = loadServiceWorker({ update: true, saveData: true, network: () => new Response("the new engine") });
     await put(sw, "forest-finds-app-v1", "/js/places-map-3d.js?v=v1", "the engine");
