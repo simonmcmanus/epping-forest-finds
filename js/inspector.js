@@ -1687,7 +1687,12 @@ function selectOverview(animate = false) {
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   const restoreListFocus = animate ? null : holdNearbyListFocus();
-  const keepPlace = preserveScroll ? holdListPlaceForNudge() : null;
+  const holdNudge = preserveScroll ? holdListPlaceForNudge() : null;
+  const holdCue = preserveScroll ? nearbyCueHold() : null;
+  const keepPlace = holdNudge || holdCue ? () => {
+    const nudged = holdNudge ? holdNudge() : 0;
+    return nudged + (holdCue ? holdCue.shift(nudged) : 0);
+  } : null;
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1703,6 +1708,7 @@ function selectOverview(animate = false) {
       armTownListMore();
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll, keepPlace });
+    holdCue?.settle();
   }
   restoreListFocus?.();
   announceFilterNudge();
@@ -2673,13 +2679,44 @@ function nearbyCueRequest(cue) {
   return shown;
 }
 
-// A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
+// A cue below the fold is no use: bring its row into view, but never move a list the reader has scrolled.
 // Runs right after the render that drew the cue (the immediate path above, or the release of the boot hold).
 function nearbyCueRevealRow() {
   if (!els.inspectorBody || typeof els.inspectorBody.querySelector !== "function") return;
   const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
-  const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
+  if (scroller && scroller.scrollTop > 0) return;
+  const row = els.inspectorBody.querySelector(".nearest-item.is-cue");
   if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
+  // Where the reveal left the list: while it is still there, later renders keep the row in view (nearbyCueHold).
+  if (scroller && nearbyCue) nearbyCue.restingTop = scroller.scrollTop;
+}
+
+// The reader's own scroll off the resting position ends the hold for good, even if they come back to it. The reveal's
+// own scroll event reports the resting position itself, so it does not count.
+function nearbyCueReaderScrolled(top) {
+  if (nearbyCue && Math.abs(top - nearbyCue.restingTop) > 1) nearbyCue.restingTop = undefined;
+}
+
+// Late data (cattle positions, say) adds rows above a revealed cue and would push it out of view. Called before a
+// refresh in place rebuilds the list: null unless the list is still where the reveal left it. Otherwise `shift(top)` is
+// how far to scroll, after `moved` px of other adjustment, to have the cued row in view again, and `settle()` records where the list came to rest.
+function nearbyCueHold() {
+  const cue = nearbyCue;
+  const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
+  if (!cue || !cue.shown || !scroller || cue.restingTop === undefined || Math.abs(scroller.scrollTop - cue.restingTop) > 1) return null;
+  // Layout positions, not getBoundingClientRect: the rows may be mid-way through their reorder animation.
+  const down = (node) => { let y = 0; for (let at = node; at; at = at.offsetParent) y += at.offsetTop; return y; };
+  return {
+    shift(moved) {
+      const top = cue.restingTop + moved;
+      const row = els.inspectorBody.querySelector(".nearest-item.is-cue");
+      if (!row) return 0;
+      const rowTop = down(row) - down(scroller);
+      const below = rowTop + row.offsetHeight - top - scroller.clientHeight;
+      return below > 0 ? Math.min(below, rowTop - top) : Math.min(0, rowTop - top);
+    },
+    settle() { cue.restingTop = scroller.scrollTop; },
+  };
 }
 
 // Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this
