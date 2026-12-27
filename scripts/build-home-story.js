@@ -8,7 +8,9 @@
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
  *   walks.json  the walks that the page tells of or that the forest draws: name, length, start, route (to within 3 m) and stops, in the order of STORY_WALKS. A stop is
  *               [lon, lat, name] and, where there is more to it, { pub: true } or { tells: "one line about it" }, and `trees` are
- *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them
+ *               the veteran trees by the way that pay a coin, [lon, lat, kind, tag number], where the walk passes them. How the reader comes to its start is one
+ *               of two: `way` on foot, { from: the station, metres, line: [[lon, lat], ...] }, or `train` where it sets out from a station itself, { line: the
+ *               forest's own name for the railway, station, from: the station before it, of: what the page calls the railway }
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
  *   cow-routes.json  the walk to each of the pastures that the forest shows, all from the same station: { from, line, metres }

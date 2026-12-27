@@ -188,12 +188,15 @@
   board.firstChild.textContent = board.lastChild.textContent = "";
   const boards = Object.assign(exhibits.cloneNode(), { className: "halts" });
   boards.append(board);
+  let boarded = null;
   function halted(n, at) {
-    const { station, of } = walks?.[n]?.train || {};
-    const up = !!(station && at) && !calm.matches;
+    const train = walks?.[n]?.train;
+    const up = !!(train && at) && !calm.matches;
     if (up) {
-      [board.firstChild.textContent, board.lastChild.textContent] = [station, of];
-      Object.assign(boards.style, { left: `${at[0]}px`, bottom: `${back.clientHeight - at[1]}px` });
+      if (boarded !== train) [board.firstChild.textContent, board.lastChild.textContent] = [train.station, train.of];
+      boarded = train;
+      /* it is asked for in every frame, so it is moved from the stage's corner (story.css) and nothing is measured for it */
+      boards.style.transform = `translate(${at[0]}px, ${at[1]}px) translate(-50%, -100%)`;
     }
     board.classList.toggle("here", up);
   }
@@ -653,7 +656,7 @@
     }
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
-    if (live && now() === STOPS.tag && blank) lookup(visit());
+    if (live && now() === STOPS.tag && (blank || unchecked())) lookup(visit());
     if (live && now() === STOPS.cows) hunt(done);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
@@ -914,12 +917,13 @@
   $(".typed", tagCard).after(printed);
   const filled = (u) => (u < 0.42 ? 0 : u < 0.54 ? 1 : u < 0.68 ? 2 : u < 0.8 ? 3 : 4);
   let filledAt = "";
-  function lookup(u) {
+  /* `checks`: the check is made and paid with it, which only the camera at the tree can do */
+  function lookup(u, checks = true) {
     const text = TAG.slice(0, Math.min(TAG.length, Math.max(0, Math.ceil((u - 0.2) / 0.045))));
     const at = filled(u);
     /* the field is pressed half a second after the camera has come to rest */
     const pressed = u >= 0.12;
-    win(at > 3);
+    if (checks) win(at > 3);
     if (filledAt === at + text + pressed) return;
     filledAt = at + text + pressed;
     tagCard.classList.add("is-driven");
@@ -931,6 +935,8 @@
   /* What a reader saw as the forest came, or as they went on, stays as it was until it has been off the screen. Then the map has what is on Woodford's
      two rows, and the record is emptied: it is `blank`, and typed in the next time that its stop is on */
   let blank = false;
+  /* a record that was whole before the forest came still has its check to be made, once the camera has been at the tree for as long as the others wait for theirs */
+  const unchecked = () => !won && !calm.matches && filled(visit()) > 3;
   function clean() {
     kept &&= !journey.on && onScreen($(".sights"));
     if (live && now() !== STOPS.cows && !onScreen(cowCard)) hunt(calm.matches || stopped ? 1 : 0);
@@ -938,7 +944,8 @@
     if (!live || now() === STOPS.tag || (seen && onScreen($(".lookup", tagCard)))) return;
     empty();
   }
-  /* Whoever opens the page at a stop that plays has it wait for the forest, as they do who come there with it: the tree first, and then the search. One that is late is not waited for */
+  /* Whoever opens the page at a stop that plays has it wait for the forest, as they do who come there with it: the tree first, and then the search. One that is late is not waited for:
+     the record is whole then, and its check stays as it is printed until the camera does come to the tree (`unchecked`) */
   const LATE_MS = 6000;
   function await3d() {
     /* one of the trees is on the card at a time, from here on */
@@ -951,7 +958,7 @@
       if (live || story.matches(".is-plain")) return;
       if (now() === STOPS.cows) hunt(1);
       if (!blank) return;
-      lookup(1);
+      lookup(1, false);
       blank = false;
     }, LATE_MS);
   }
@@ -2291,6 +2298,8 @@
     flown = 1;
     clearTimeout(soon);
     press(false);
+    /* and no coin or leaf goes on over the plain page */
+    hush();
     win(false);
     for (const beat of beats) for (const tab of beat.tabs) tab.style.removeProperty("--done");
     const piloting = pilot.contains(at);

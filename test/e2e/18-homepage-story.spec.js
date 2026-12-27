@@ -1660,6 +1660,29 @@ test.describe("the homepage story", () => {
     await expect(scoreOf(page)).toHaveText("1");
   });
 
+  for (const [what, name, says] of [["a veteran tree", "trees", "Check they’re there, win a coin for each"], ["the tagged tree", "tag", "Check it’s there, win a coin"], ["a tree by a walk", "walks", null]]) {
+    test(`where the forest stops working while the coin of ${what} is in the air, that is gone with its leaves at once and nothing comes after it`, async ({ page }) => {
+      const wrong = [];
+      page.on("pageerror", (error) => wrong.push(error.message));
+      await withMotion(page, WITH_TAGS);
+      await scrollToStop(page, name);
+      if (name === "walks") {
+        await expect.poll(() => drawnWalk(page)).toBe(0);
+        await comesToTree(page, 0, 2, 0);
+      }
+      await pause(page);
+      await windUntil(page, async () => (await page.locator(".story-purse .mover").count()) > 0);
+      await page.evaluate(() => window.__forest.host.onError(new Error("lost")));
+      await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
+      expect(await page.locator(".story-purse > *").count(), "nothing flies over the plain page").toBe(0);
+      await page.clock.runFor(4000);
+      await expect(page.locator(".story-purse > *")).toHaveCount(0);
+      await expect(scoreOf(page)).toHaveCount(0);
+      if (says) await expect(stop(page, name).locator(".said")).toHaveText(says);
+      expect(wrong).toEqual([]);
+    });
+  }
+
   test("with reduced motion each veteran tree has its tick, its coin and the counted score at once, and nothing flies", async ({ page }) => {
     await withForest(page, WITH_TAGS);
     await scrollToStop(page, "trees");
@@ -1900,6 +1923,35 @@ test.describe("the homepage story", () => {
       }
     });
   }
+
+  test("the station's name goes with the map as the train comes in, and nothing of the page is measured or written anew for it", async ({ page }) => {
+    await withMotion(page);
+    await scrollToStop(page, "walks");
+    await expect.poll(() => drawnWalk(page)).toBe(0);
+    await staysHere(page);
+    await pickWalk(page, 1);
+    await comesTo(page, 1, null, []);
+    await comesIn(page, 1, [200, 200]);
+    await expect(plateOf(page)).toHaveCSS("opacity", "1");
+    const did = await page.evaluate(() => {
+      const watch = new MutationObserver(() => {});
+      watch.observe(document.querySelector(".halts"), { childList: true, characterData: true, subtree: true });
+      const measured = [];
+      for (const [of, name] of [[Element, "clientHeight"], [Element, "clientWidth"], [HTMLElement, "offsetHeight"]]) {
+        const own = Object.getOwnPropertyDescriptor(of.prototype, name);
+        Object.defineProperty(of.prototype, name, { configurable: true, get() { measured.push(name); return own.get.call(this); } });
+      }
+      for (let i = 1; i <= 20; i++) window.__forest.host.onHalt(1, [200 + i, 200 + 2 * i]);
+      return { measured, written: watch.takeRecords().length };
+    });
+    expect(did).toEqual({ measured: [], written: 0 });
+    const stands = async () => { const p = await box(plateOf(page)); return [Math.round((p.left + p.right) / 2), Math.round(p.bottom)]; };
+    const [x, y] = await stands();
+    expect(x).toBe(220);
+    expect(240 - y).toBeGreaterThan(10);
+    expect(240 - y).toBeLessThan(50);
+    await expect(plateOf(page)).toHaveText("Chingford London Overground");
+  });
 
   test("with reduced motion no station's name comes up on the map for a train, and a screen reader never has it twice", async ({ page }) => {
     await withForest(page);
@@ -3216,6 +3268,9 @@ test.describe("the homepage story", () => {
       await expectOn(page, "tag");
       await expect.poll(() => lookedAt(page), { timeout: 15000 }).toMatchObject({ tagged: true });
       expect(await page.evaluate(() => [...window.__read])).toEqual(["1056, 1"]);
+      await expect(tag.locator(".said"), "its check is made all the same").toHaveText("Verified. 1 coin for you", { timeout: 15000 });
+      await expect(scoreOf(page)).toHaveText("1");
+      expect(await page.evaluate(() => [...window.__read])).toEqual(["1056, 1"]);
       await scrollToBeat(page, "cows");
       await scrollToBeat(page, "tag");
       await expect(tag.locator(".typed")).toHaveText("Tag number");
@@ -3762,11 +3817,11 @@ test.describe("the homepage story", () => {
   });
 
   /* opened at a stop, with movement, before the forest has come. `come` lets it */
-  async function openedEarly(page, name, reducedMotion = "no-preference") {
+  async function openedEarly(page, name, reducedMotion = "no-preference", script = STAND_IN) {
     await page.emulateMedia({ reducedMotion });
     await page.addInitScript(() => { window.__homeForest3dForce = true; });
     if (reducedMotion !== "reduce") await page.clock.install();
-    const come = await holdBack(page, "**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN }));
+    const come = await holdBack(page, "**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: script }));
     await page.route("**/api/cows**", (route) => route.abort());
     await page.goto(`/#${name}`, { waitUntil: "domcontentloaded" });
     await expectOn(page, name);
@@ -3788,17 +3843,71 @@ test.describe("the homepage story", () => {
     expect((await recordAt(page)).whole).toBe(true);
   });
 
-  test("a page that is opened at the tagged tree has the whole record where the forest is more than six seconds late, does not come, or nothing is to move", async ({ page }) => {
-    const whole = { typed: "1056", whole: true, says: "Verified. 1 coin for you" };
+  test("a page that is opened at the tagged tree has the whole record where the forest is more than six seconds late or does not come, with its check still to be made and nothing paid", async ({ page }) => {
+    const whole = { typed: "1056", whole: true, says: "Check it’s there, win a coin" };
     await openedEarly(page, "tag");
     await page.clock.runFor(5000);
     expect((await recordAt(page)).whole).toBe(false);
     await page.clock.runFor(1500);
     await expect.poll(() => recordAt(page), "late").toEqual(whole);
+    expect((await drawnCheck(stop(page, "tag").locator(".check"))).tick, "nothing has been checked").toBe(false);
+    await expect(page.locator(".story-purse > *")).toHaveCount(0);
     await page.route("**/assets/home/forest-3d.js", (route) => route.abort());
     await page.goto("/?anew#tag");
     await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
-    await expect.poll(async () => (({ typed, whole }) => ({ typed, whole }))(await recordAt(page)), "it does not come").toEqual({ typed: "1056", whole: true });
+    await expect.poll(() => recordAt(page), "it does not come").toEqual(whole);
+  });
+
+  test("where the forest comes after the record has been filled in, that stays whole, and the check is made with its celebration once the camera is at the tagged tree, and pays once", async ({ page }) => {
+    const come = await openedEarly(page, "tag", "no-preference", WITH_TAGS);
+    await page.clock.runFor(8000);
+    const whole = { typed: "1056", whole: true, says: "Check it’s there, win a coin" };
+    await expect.poll(() => recordAt(page)).toEqual(whole);
+    come();
+    await covered(page);
+    await pause(page);
+    await expect(scoreOf(page), "nothing is paid as the forest comes").toBeHidden();
+    await windUntil(page, async () => {
+      if ((await page.locator(".story-purse .cheer").count()) > 0) return true;
+      expect(await recordAt(page), "until the camera is there").toEqual(whole);
+      return false;
+    });
+    expect(await lookedAt(page), "the camera is at the tree by then").toMatchObject({ tagged: true });
+    await page.clock.runFor(400);
+    expect(await page.evaluate(() => window.__forest.cheered)).toEqual(["tag"]);
+    await staysHere(page);
+    await page.clock.resume();
+    await expect(scoreOf(page)).toHaveText("1", { timeout: 15000 });
+    expect(await recordAt(page)).toEqual({ ...whole, says: "Verified. 1 coin for you" });
+    await page.clock.runFor(4000);
+    await expect(page.locator(".story-purse > *")).toHaveCount(0);
+    await expect(scoreOf(page)).toHaveText("1");
+    expect(await page.evaluate(() => window.__forest.cheered), "once").toEqual(["tag"]);
+  });
+
+  test("a page that is opened at the veteran trees or at the walks has nothing checked or paid while the forest is late, and pays as the map comes to each", async ({ page }) => {
+    let come = await openedEarly(page, "trees", "no-preference", WITH_TAGS);
+    await page.clock.runFor(8000);
+    expect(await drawnCheck(treeCheck(page))).toEqual({ says: "Check it’s there, win a coin", tick: false, coin: false });
+    await expect(scoreOf(page)).toBeHidden();
+    come();
+    await covered(page);
+    await pause(page);
+    expect(await drawnCheck(treeCheck(page)), "nor as it comes").toEqual({ says: "Check it’s there, win a coin", tick: false, coin: false });
+    await windUntil(page, async () => (await page.locator(".story-purse .cheer").count()) > 0);
+    await page.clock.runFor(400);
+    expect(await page.evaluate(() => window.__forest.cheered)).toEqual([0]);
+    await page.goto("about:blank");
+    come = await openedEarly(page, "walks", "no-preference", WITH_COINS);
+    await page.clock.runFor(8000);
+    await expect(scoreOf(page)).toBeHidden();
+    await expect(page.locator(".walk-stop.is-stamped")).toHaveCount(0);
+    come();
+    await covered(page);
+    await expect.poll(async () => { await page.clock.runFor(200); return drawnWalk(page); }).toBe(0);
+    await expect(scoreOf(page)).toBeHidden();
+    await comesToTree(page, 0, 2, 0);
+    await expect.poll(async () => { await page.clock.runFor(200); return scoreOf(page).textContent(); }).toBe("1");
   });
 
   test("with reduced motion a page that is opened at the tagged tree has the whole record from the start", async ({ page }) => {
@@ -3819,6 +3928,15 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
     await picturesIn(stop(page, "tag"));
     await expect(page).toHaveScreenshot("homepage-story-tag-opened.png", { caret: "hide" });
+  });
+
+  test("snapshot: homepage story, the tagged tree's card on a page that is opened there, with its record whole and its check to be made while the forest is late", async ({ page }) => {
+    await openedEarly(page, "tag");
+    await page.clock.runFor(8000);
+    await expect.poll(() => recordAt(page)).toEqual({ typed: "1056", whole: true, says: "Check it’s there, win a coin" });
+    await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
+    await picturesIn(stop(page, "tag"));
+    await expect(page).toHaveScreenshot("homepage-story-tag-late.png", { caret: "hide" });
   });
 
   test("an address that names nothing here is the opening, and is not kept", async ({ page }) => {
