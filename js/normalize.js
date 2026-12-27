@@ -483,8 +483,11 @@ function extractWaterFeatures(features) {
     byName.set(p.name, named);
     const lakes = named.filter((water) => water.waterRings);
     if (named.length && (!rings || !lakes.length)) continue;
+    const box = rings && boxOf(rings);
+    // Outlines are measured only where the boxes round them are near: 0.002 of a degree is more than WATER_SAME_LAKE_METRES either way.
+    const near = ([west, south, east, north]) => box[0] <= east + 0.002 && box[2] >= west - 0.002 && box[1] <= north + 0.002 && box[3] >= south - 0.002;
     const lake = rings && lakes.find((water) => relationOf(water.id) === relationOf(p.id)
-      || rings[0].some(([lon, lat]) => waterDistanceMetres(lat, lon, { waterRings: water.waterRings }) <= WATER_SAME_LAKE_METRES));
+      || near(water.waterBox) && rings[0].some(([lon, lat]) => waterDistanceMetres(lat, lon, { waterRings: water.waterRings }) <= WATER_SAME_LAKE_METRES));
     if (lake) {
       lake.waterRings = [...lake.waterRings, ...rings];
       lake.waterBox = boxOf(lake.waterRings);
@@ -499,7 +502,7 @@ function extractWaterFeatures(features) {
       latitude: lat,
       longitude: lng,
       point: projectLonLat(lng, lat),
-      ...(rings ? { waterRings: rings, waterBox: boxOf(rings) } : {}),
+      ...(rings ? { waterRings: rings, waterBox: box } : {}),
     });
   }
   return [...byName.values()].flat();
