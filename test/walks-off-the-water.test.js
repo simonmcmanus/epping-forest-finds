@@ -68,6 +68,17 @@ test("the measure finds a line that goes through a pond, and none beside it or o
   assert.deepEqual(wet(line([-50, 20], [150, 20]), pond, [1]), [], "a leg that is not drawn");
 });
 
+test("the paths that the map carries over standing water as bridges stay as they are mapped", () => {
+  const { loadNetwork, roundPonds, largeLakes } = require("../scripts/compute-walk-routes.js");
+  const { ponds: known, bridges } = loadNetwork();
+  assert.ok(largeLakes().length > 20 && bridges.length >= 10);
+  const over = ["data/local-paths.geojson", "data/local-roads.geojson"].flatMap((file) => json(file).features)
+    .filter(({ properties, geometry }) => properties.bridge && wet(geometry.coordinates, ponds).length);
+  assert.ok(over.length >= 8, `${over.length} bridges over ponds and lakes`);
+  for (const { id, geometry: { coordinates: line } } of over) assert.equal(roundPonds(line, known, undefined, bridges), line, id);
+  assert.ok(over.some(({ geometry: { coordinates: line } }) => roundPonds(line, known) !== line), "and some would be moved if nothing were known of the bridges");
+});
+
 test("no walk of the app goes through a pond", () => {
   const lines = [];
   for (const file of ["data/walks.json", "data/walks-trails.json"]) {

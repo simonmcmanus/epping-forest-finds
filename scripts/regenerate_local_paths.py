@@ -128,6 +128,8 @@ def build_geojson(elements):
                 "horse": tags.get("horse"),
                 "bicycle": tags.get("bicycle"),
                 "surface": tags.get("surface"),
+                "bridge": tags.get("bridge"),
+                "embankment": tags.get("embankment"),
                 "osmcSymbol": tags.get("osmc:symbol"),
                 "trailVisibility": tags.get("trail_visibility"),
                 "pathType": path_type,

@@ -437,9 +437,12 @@ When an item is selected, it gets a pulsing highlight overlay:
     the water may leave it. A mapped path that lies a few metres in a pond, because path and shore were surveyed apart, is
     followed 3 m outside the shore instead (`routeRoundWater`, `js/routing.js`), in the line and in its distance. A stretch
     more than 8 m from the shore, or whose way round is over twice as long, is a causeway or a bridge and stays, as does any
-    over running water. `scripts/compute-walk-routes.js` holds the stored walks to the same rules and moves the
+    over running water, and any path or road that OpenStreetMap has as a `bridge` or an `embankment` (`isRouteBridge`; `bridge`
+    and `embankment` in the paths and roads files). `scripts/compute-walk-routes.js` holds the stored walks to the same rules and moves the
     published lines in `data/walks-trails.json` along the shore by the last one only; `test/walks-off-the-water.test.js`
     fails for any walk with more than 2 m in a pond.
+    Water never costs a place its route: where every way to the paths is over some, the search runs once more with the buildings
+    alone, and the connector goes round what it can (`overWater`, `selectedRoutePoints`).
     Most of the largest lakes are relations in OpenStreetMap and are not in `data/local-environment.geojson` yet, so the
     live line does not know of them. The script and the test take them from the 3D map (`largeLakes`, `places-map/data/water.json`).
   - **When no walkable route exists, nothing is drawn and the walk chip says so.** Once the graph is
