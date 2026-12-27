@@ -1,7 +1,7 @@
 /* Where a line leaves the land: at the edge of the map, and of a town that stands raised by itself. A line is whole right to the edge and gone a
    very short piece past it, where it has nothing under it. A carriage or a bus fades as it crosses the edge, over about its own length */
 import * as T from 'three';
-import { clamp, inPoly, lerp } from './util.js';
+import { clamp, inPoly, lerp, smooth } from './util.js';
 import { SHORT } from './constants.js';
 
 /* how far past the edge a line is gone, in map units: [from far off, from close to] */
@@ -65,7 +65,9 @@ function endsOf(W, on, wanted, alone) {
         const rest = alone && way > 0 && edged(W, on, r, s, HALF[0]) !== null;
         const off = edge(W, on, r, way > 0 ? s.b : s.a, way);
         const at = HALF.map((half) => (rest && edged(W, on, r, s, half)) || off);
-        list.push({ r, way, at, rest, p: W.where(r, at[0]) });
+        /* there is no more of this line on the town past this end */
+        const last = rest || !(way > 0 ? r.runs.slice(i + 1) : r.runs.slice(0, i)).some((v) => v.t === s.t && !scrap(r, r.runs.indexOf(v)));
+        list.push({ r, way, at, rest, last, p: W.where(r, at[0]) });
       }
     }
   return list;
@@ -101,14 +103,14 @@ export function fades(W, up, alone, close) {
   whose.value.fill(0);
   const past = lerp(...PAST_EDGE, close);
   state.now = [];
-  state.cuts = list.map(([{ r, way, at, rest }, share], i) => {
+  state.cuts = list.map(([{ r, way, at, rest, last }, share], i) => {
     const d = lerp(...at, close);
     const [p, q] = [W.where(r, d), W.where(r, d - way * 2)];
     const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
     leaves.value.splice(i * 4, 4, ...p, (p[0] - q[0]) / l, (p[1] - q[1]) / l);
     whose.value.splice(i * 2, 2, lineOf(W, r) + (rest ? 0.25 : 0), share);
     if (share === 1) state.now.push([W.where(r, d + way * past), p]);
-    return { r, way, d, share };
+    return { r, way, d, share, last };
   });
   ebbing.value = past;
 }
@@ -121,9 +123,25 @@ export function thereOf(W, r, d, long) {
   for (const cut of stateOf(W).cuts) {
     if (cut.r !== r) continue;
     const inside = (cut.d - d) * cut.way;
-    if (inside > -BEYOND) there = Math.min(there, lerp(1, clamp((inside / long + LATE) / (SOON + LATE), 0, 1), cut.share));
+    /* past the last end of it here there are no rails, however far on: no carriage is there either */
+    if (cut.last || inside > -BEYOND) there = Math.min(there, lerp(1, clamp((inside / long + LATE) / (SOON + LATE), 0, 1), cut.share));
   }
   return there;
+}
+/* How much of the line `r` is drawn at [x, y], 0 to 1: what the shader below works out, for the tests */
+export function inked(W, r, [x, y]) {
+  const { leaves, whose, ebbing } = stateOf(W).uniforms;
+  let e = 1;
+  for (let i = 0; i < MOST; i++) {
+    const [line, share] = [whose.value[i * 2], whose.value[i * 2 + 1]];
+    if (share <= 0 || Math.abs(line - lineOf(W, r)) > 0.5) continue;
+    const [px, py, ux, uy] = leaves.value.slice(i * 4, i * 4 + 4);
+    const [dx, dy] = [x - px, y - py];
+    const to = -(dx * ux + dy * uy);
+    const side = line % 1 > 0.1 ? 0 : Math.abs(dx * uy - dy * ux);
+    if (to > -BEYOND || side === 0) e = Math.min(e, lerp(1, Math.max(smooth(-ebbing.value, 0, to), smooth(3, 4, side)), share));
+  }
+  return e;
 }
 /* For what is drawn many at a time, each as much there as its own `there` says: `n` of them of these shapes, drawn with these materials */
 export function fading(n, geometries, materials) {
