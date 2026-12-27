@@ -2050,6 +2050,22 @@ test.describe("an update on a nearly full phone", () => {
     }
   }
 
+  test("taking over after a data release looks nothing up file by file, so a page is not kept waiting", async () => {
+    const files = Array.from({ length: 200 }, (_, i) => `./data/trees/chunk-${i}.json`);
+    const { sw, cache } = await released("nothing is refused", files);
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    const open = sw.cacheStorage.open;
+    let lookups = 0;
+    sw.cacheStorage.open = async (opened) => {
+      const real = await open(opened);
+      return { ...real, match: (key) => { lookups += 1; return real.match(key); } };
+    };
+    await sw.dispatchLifecycle("activate");
+    assert.ok(lookups < 20, `${lookups} lookups`);
+    assert.equal(await body(await cache.match(files[199])), `saved ${files[199]}`);
+  });
+
   test("with no room for a file of the 3D map the release installs, and the flat map is there when it takes over", async () => {
     const { sw, cache } = await released("places-map", [PICTURE, ...FLAT]);
     await sw.dispatchLifecycle("install");

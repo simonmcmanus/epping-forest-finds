@@ -937,16 +937,21 @@ async function takePlacesFiles() {
 // What the old worker saved while this release waited went into its own data cache, which is about to go: it is moved
 // over, with nothing downloaded.
 async function carryData() {
+  const names = (await caches.keys()).filter((key) => key !== DATA_CACHE_NAME && /^forest-finds-(dev-)?data-/.test(key));
+  if (!names.length) return;
   const cache = await caches.open(DATA_CACHE_NAME);
   const seen = await placesSeen();
-  for (const name of (await caches.keys()).filter((key) => key !== DATA_CACHE_NAME && /^forest-finds-(dev-)?data-/.test(key))) {
+  // The two lists are compared, not each file looked up: every request of the page is waiting for this.
+  const held = new Set((await cache.keys()).map((request) => request.url));
+  for (const name of names) {
     const old = await caches.open(name);
     for (const request of await old.keys()) {
-      if (isDataSyncStateRequest(request) || (await cache.match(request))) continue;
+      if (isDataSyncStateRequest(request) || held.has(request.url)) continue;
       try {
         const file = await old.match(request);
         const stale = seen && seen.has(new URL(request.url, self.location.href).href);
         await cache.put(request, stale ? markedOld(file, await file.arrayBuffer()) : file);
+        held.add(request.url);
         await old.delete(request);
       } catch (error) {}
     }
