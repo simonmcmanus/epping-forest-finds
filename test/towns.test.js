@@ -285,7 +285,7 @@ test("Leytonstone covers the Leytonstone, Cann Hall, Cathall and Forest wards, a
   }
   // Neighbouring areas stay theirs.
   assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
-  assert.deepEqual(leytonstone.bounds, [-0.017126, 51.549923, 0.021523, 51.583809]);
+  assert.deepEqual(leytonstone.bounds, [-0.012846, 51.549923, 0.021523, 51.583809]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
 });
 
@@ -327,6 +327,21 @@ test("each southern town's About tab lists as neighbouring places exactly the to
     const touching = towns.filter((other) => other !== town && sharedBorderMetres(town, other) > 100).map((other) => other.slug);
     assert.deepEqual([...town.neighbours].sort(), touching.sort(), slug);
   }
+});
+
+test("the pubs, the bar and the Jack Cornwell plaque west of Leyton Green are listed under Leyton, and Whipps Cross Hospital stays in Leytonstone", () => {
+  const { towns, grouped } = loadTownPlaces(ROOT);
+  const listedUnder = (id) => towns.filter((town) => Object.values(grouped[town.slug]).flat().some((place) => String(place.id) === id)).map((town) => town.slug);
+  const places = {
+    "Prince of Wales": "way/444200909",
+    "Chop Shop Tavern": "node/13717302373",
+    "Leyton Calling": "node/12847089779",
+    "Jack Cornwell plaque": "folklore-215",
+    "Leyton Midland Road station": "node/6997668561",
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(places).map(([name, id]) => [name, listedUnder(id)])),
+    Object.fromEntries(Object.keys(places).map((name) => [name, ["leyton"]])));
+  assert.equal(townForPoint(towns, 0.0034702, 51.5774342).slug, "leytonstone", "Whipps Cross Hospital");
 });
 
 test("Whipps Cross Hospital, Hollow Pond and Leyton Flats are in Leytonstone", () => {
@@ -849,9 +864,9 @@ test("the map camera frames the same area as before the ward-union borders", () 
     const town = loadTowns().find((t) => t.slug === slug);
     assert.deepEqual(town.cameraBounds || town.bounds, frame, `${slug} camera frame is unchanged`);
   }
-  // Leytonstone's old frame, widened to take in its southern and western wards so its town page shows the whole town.
+  // Leytonstone's old frame, widened to take in its southern wards so its town page shows the whole town.
   const ley = loadTowns().find((t) => t.slug === "leytonstone");
-  assert.deepEqual(ley.cameraBounds, [-0.017126, 51.549923, 0.032644, 51.583809]);
+  assert.deepEqual(ley.cameraBounds, [-0.013125, 51.549923, 0.032644, 51.583809]);
   assert.ok(ley.cameraBounds[0] <= ley.bounds[0] && ley.cameraBounds[1] <= ley.bounds[1] && ley.cameraBounds[2] >= ley.bounds[2] && ley.cameraBounds[3] >= ley.bounds[3], "Leytonstone's camera frame covers all of its bounds");
   assert.ok(extent.every(Number.isFinite));
 });
