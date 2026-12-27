@@ -1,7 +1,7 @@
 // A place picked on a phone: the walking route from You is drawn where it can be seen, however late the permission
 // or the first fix, and whatever card floats over the map.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
 
 const LOUGHTON = { latitude: 51.6417, longitude: 0.0555 };
 const PUB = "carpenters-arms";
@@ -18,12 +18,14 @@ async function phone(page, { choice = null, motion = false, path = "/places/loug
     // An iPhone asks for motion on a tap: that is what raises the "Turn on the 3D view" card.
     if (motion && window.DeviceOrientationEvent) window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
     const waiting = [];
+    const refusals = [];
+    window.__refuse = (code) => { for (const fail of refusals.splice(0)) fail({ code, message: "no" }); };
     let fix = null;
     const position = () => ({ coords: { ...fix, accuracy: 10, speed: null, heading: null }, timestamp: Date.now() });
     window.__fix = (next) => { fix = next; for (const send of waiting) send(position()); };
     const ask = (send) => { waiting.push(send); if (fix) setTimeout(() => send(position()), 0); };
     Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
-      getCurrentPosition: (ok) => { let done = false; ask((p) => { if (!done) { done = true; ok(p); } }); },
+      getCurrentPosition: (ok, fail) => { if (fail) refusals.push(fail); let done = false; ask((p) => { if (!done) { done = true; ok(p); } }); },
       watchPosition: (ok) => { ask(ok); return 1; },
       clearWatch() {},
     } });
@@ -90,6 +92,41 @@ test("the 3D view offer steps aside for a route it would leave no room for, and 
   await expect(offer).toBeVisible();
 });
 
+test("the 3D view offer comes back when a card changes as the place is closed", async ({ page }) => {
+  await phone(page, { choice: "granted", motion: true });
+  await page.evaluate((fix) => window.__fix(fix), LOUGHTON);
+  const offer = page.locator("#consentBanner[aria-label='Turn on 3D view']");
+  await expect(offer).toBeVisible();
+  await openPlace(page);
+  await expect(offer).toBeHidden();
+  await page.evaluate(() => { clearSelectionForNearby(); els.locationInviteBanner.classList.toggle("is-touched"); });
+  await expect(offer).toBeVisible();
+});
+
+// Nothing at all says where the reader is, not even the High Beach stand-in.
+async function placeWithNoLocation(page) {
+  await phone(page, { path: `/find/${PUB}/` });
+  await page.waitForFunction(() => state.selected?.item);
+  await page.locator("#consentBannerDecline").click();
+  await page.evaluate(() => { state.userLocation = null; showLandmarkDetails(state.selected.item, NaN); });
+  return {
+    ask: page.locator(".inspector [data-action='walk-from-my-location']"),
+    spinner: page.getByRole("status", { name: "Working out walking time" }),
+  };
+}
+
+for (const [what, code, says] of [["refused", 1, "Location is off"], ["not found", 2, "Can't find your location"]]) {
+  test(`Use my location with no location at all waits, and when it is ${what} says what to do and offers again`, async ({ page }) => {
+    const { ask, spinner } = await placeWithNoLocation(page);
+    await ask.click();
+    await expect(spinner).toBeVisible();
+    await page.evaluate((code) => window.__refuse(code), code);
+    await expect(page.locator("#consentBanner")).toContainText(says);
+    await expect(spinner).toHaveCount(0);
+    await expect(ask).toBeVisible();
+  });
+}
+
 test("a place picked before location is answered offers directions, and one tap draws them", async ({ page }) => {
   await phone(page);
   await page.locator("#consentBannerDecline").click();
@@ -106,7 +143,7 @@ test("a place picked before location is answered offers directions, and one tap 
 test("a first fix that arrives after the place was picked frames the route from You", async ({ page }) => {
   await phone(page, { choice: "granted" });
   await openPlace(page);
-  await page.waitForTimeout(1500);
+  await waitForUiToSettle(page);
   await page.evaluate((fix) => window.__fix(fix), LOUGHTON);
   await expectRouteInTheOpen(page, "the route from You");
 });
@@ -133,7 +170,7 @@ for (const [from, path] of [["a town", "/places/loughton/"], ["the Nearby list",
   test(`a place picked from ${from} while the first fix is still coming gets its route when it lands`, async ({ page }) => {
     await phone(page, { choice: "granted", path, whileBooting: true });
     await openPlace(page);
-    await page.waitForTimeout(3000);
+    await waitForUiToSettle(page);
     expect(await page.evaluate(() => routerBooting), "still waiting for the fix").toBe(true);
     await page.evaluate((fix) => window.__fix(fix), LOUGHTON);
     await expectRouteInTheOpen(page, "the route from You");
@@ -143,18 +180,18 @@ for (const [from, path] of [["a town", "/places/loughton/"], ["the Nearby list",
 test("a first fix does not take back a map the reader has moved while waiting for it", async ({ page }) => {
   await phone(page, { choice: "granted", whileBooting: true });
   await openPlace(page);
-  await page.waitForTimeout(2500);
+  await waitForUiToSettle(page);
   await page.mouse.move(250, 80);
   await page.mouse.down();
   for (let i = 1; i <= 8; i += 1) await page.mouse.move(250 - i * 12, 80 + i * 8);
   await page.mouse.up();
-  await page.waitForTimeout(1500);
+  await waitForUiToSettle(page);
   const where = () => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round));
   const left = await where();
   expect(await page.evaluate(() => routerBooting), "still waiting for the fix").toBe(true);
   await page.evaluate((fix) => window.__fix(fix), LOUGHTON);
   await page.waitForFunction(() => hasRealLocation() && routerBooting === false);
-  await page.waitForTimeout(2000);
+  await waitForUiToSettle(page);
   expect(await where()).toEqual(left);
 });
 
@@ -183,7 +220,7 @@ const expectCloseIn = (page, message) => expect.poll(
 // The card goes, the place stays close in, and the reader can still zoom out to see where it is.
 async function expectStillCloseInAndFreeToZoomOut(page, dismiss) {
   for (const id of dismiss) await page.locator(id).click();
-  await page.waitForTimeout(1500);
+  await waitForUiToSettle(page);
   await expectCloseIn(page, "once the card has gone");
   await page.mouse.move(195, 100);
   for (let i = 0; i < 8; i += 1) await page.mouse.wheel(0, 500);

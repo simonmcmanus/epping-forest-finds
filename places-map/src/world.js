@@ -10,7 +10,8 @@ import { MARKS, STOOD } from './monuments.js';
 import PAINTED from 'places-map:pictures';
 import { banksOf } from './rivers.js';
 import { TREE_CELLS, YAW } from './constants.js';
-import { box, clamp, distLine, inPoly, insideOf, xy } from './util.js';
+import { box, clamp, distLine, inland, inPoly, insideOf, xy } from './util.js';
+import { ASHORE } from './stature.js';
 
 const points = (flat) => {
   const p = [];
@@ -100,12 +101,12 @@ export function buildWorld() {
     const [x, y, H, X, Y, w, up] = LAYOUT.marks[m.id];
     return { ...m, pic: m.id, panes: PANES[m.id], p: xy(m.x, m.y), order: MARKS.slice(0, i).filter((o) => o.t === m.t).length, stand: [x, y], q: [x, y], H, size: 1, v: { X, Y, w, up }, town: towns.find((t) => t.slug === m.t) };
   });
-  /* The pubs and churches that only a raised town has: none of them is in `marks`, which the whole forest goes by. `p` is its real place,
+  /* The pubs and churches that only a raised town has: none of them is in `marks`, which the whole forest goes by. `p` is its real place (or just in from the edge of the land),
      `stand` where it is with its town in view (locals.js) */
   const locals = STOOD.filter((m) => LAYOUT.locals[m.id]).map((m) => {
     const [x, y, H] = LAYOUT.locals[m.id];
     /* `v.Y`: how far to the front it is, for which of two is pointed at */
-    return { ...m, shape: PAINTED[m.pic][0] / PAINTED[m.pic][1], p: xy(m.x, m.y), stand: [x, y], q: [x, y], H, size: 1, pop: 0, speed: 0, born: 0, v: { Y: x * Math.sin(YAW) + y * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
+    return { ...m, shape: PAINTED[m.pic][0] / PAINTED[m.pic][1], p: inland(xy(m.x, m.y), towns.find((t) => t.slug === m.t).poly, ASHORE), stand: [x, y], q: [x, y], H, size: 1, pop: 0, speed: 0, born: 0, v: { Y: x * Math.sin(YAW) + y * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
   });
   /* which of its town's each is (plots.js) */
   locals.forEach((m, i) => (m.plot = locals.slice(0, i).filter((o) => o.town === m.town).length));

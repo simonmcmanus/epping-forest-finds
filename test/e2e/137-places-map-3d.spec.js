@@ -1177,6 +1177,16 @@ async function film(page, done, most = 90, ms = FRAME) {
   }
   throw new Error(`still going after ${most} frames: ${JSON.stringify(seen.at(-1))}`);
 }
+// The camera has landed: the number of the first of these frames from which it stays where it ends up. `moving` says more than
+// that, as the bushes it has passed may bounce on once it is there, so no camera is timed by it. `of` adds what else has to be at rest.
+const cameraOf = ({ dist, pitch, yaw, at }) => [dist, pitch, yaw, ...at];
+function landed(frames, of = cameraOf) {
+  const end = of(frames.at(-1));
+  const there = (frame) => of(frame).every((value, i) => Math.abs(value - end[i]) <= 0.002 * Math.max(1, Math.abs(end[i])));
+  let first = frames.length - 1;
+  while (first > 0 && there(frames[first - 1])) first -= 1;
+  return first;
+}
 // As long as anything a mouse does on the forest takes to come to rest.
 async function second(page) {
   for (let i = 0; i < 60; i += 1) await page.clock.fastForward(17);
@@ -1421,10 +1431,7 @@ test.describe("The 3D Places map in the reader's hands", () => {
     await expect(pill(page)).toHaveText("Whole forest");
     await pill(page).click();
     const frames = await film(page, (at) => !at.moving, 200);
-    // The camera is what is timed: the bushes it has passed may still be bouncing once it is there.
-    const arrived = frames.findIndex((at) => Math.abs(at.dist - whole.dist) < 0.5);
-    expect(arrived, `the camera: ${frames.map((at) => Math.round(at.dist))}`).toBeGreaterThanOrEqual(0);
-    expect((arrived + 1) * FRAME).toBeLessThan(1000);
+    expect((landed(frames) + 1) * FRAME, `the camera: ${frames.map((at) => Math.round(at.dist))}`).toBeLessThan(1000);
     expect(frames.at(-1).dist).toBeCloseTo(whole.dist, 0);
     await expect(pill(page)).toBeHidden();
     await expect(page).toHaveURL(/\/places\/$/);
@@ -1863,11 +1870,13 @@ test.describe("The 3D Places map's opening", () => {
       for (const [id, { pop }] of Object.entries(frames[come].marks)) expect(pop, id).toBeGreaterThan(0.8);
       expect(last.names).toBe(TOWNS);
     } else expect(Math.max(...frames.map((at) => at.names))).toBe(0);
-    // All of it takes 2.3 seconds, and what still settles after that is at rest within another half.
+    // All of it takes 2.3 seconds, and what still settles after that is at rest within another half: the camera, the towns and their
+    // landmarks. The bushes at the foot of the buildings may tremble on a little longer, so they are not timed.
     const over = seconds(frames.findIndex((at) => at.t === null));
     expect(over).toBeGreaterThan(2.1);
     expect(over).toBeLessThan(2.45);
-    expect(seconds(frames.length)).toBeLessThan(over + 0.55);
+    const rests = landed(frames, (now) => [...cameraOf(now), ...Object.values(now.high), ...Object.values(now.marks).map(({ pop }) => pop)]);
+    expect(seconds(rests + 1)).toBeLessThan(over + 0.55);
     expect(last.dist).toBeCloseTo(last.rest, 1);
     await expect(pill(page)).toBeHidden();
     expect(errors).toEqual([]);
@@ -4790,10 +4799,11 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     await settle(page);
     const before = await names(page);
     await press(page, isMobile, grouped(await pinsOf(page))[0].face);
-    const seen = [];
-    for (let i = 0; i < 80 && !(seen.length > 5 && !(await look(page)).moving); i += 1) {
+    const [seen, flight] = [[], []];
+    for (let i = 0; i < 80 && !(seen.length > 5 && !flight.at(-1).moving); i += 1) {
       await page.clock.fastForward(17);
       seen.push(await names(page));
+      flight.push(await look(page));
     }
     await settle(page);
     const after = await names(page);
@@ -4806,7 +4816,9 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     expect(changes, said).toBeLessThanOrEqual(2);
     // The new ones come in the last third of the way, and nothing changes once it has landed.
     const come = seen.findIndex((now) => JSON.stringify(now) === JSON.stringify(after));
-    expect(come, said).toBeGreaterThan(seen.length / 2);
+    const down = landed(flight);
+    expect(come, `${said}; down at ${down}`).toBeGreaterThan((down * 2) / 3);
+    expect(come, `${said}; down at ${down}`).toBeLessThanOrEqual(down + 1);
   });
 
   test("under a finger the groups hold, those of the land that comes into sight join them, and they are made anew when the map is twice as near", async ({ page }) => {
@@ -5256,7 +5268,9 @@ test.describe("The 3D Places map, a town pointed at in the list", () => {
     await page.mouse.down();
     await page.mouse.up();
     let least = Infinity;
-    for (let i = 0; i < 60 && !raised("loughton")(await look(page)); i += 1) {
+    // Up at once, but at rest only once its streets are made and the far woods have drawn down into them: that is 4 s of this
+    // clock now that the bushes bounce for themselves.
+    for (let i = 0; i < 120 && !raised("loughton")(await look(page)); i += 1) {
       await page.clock.fastForward(50);
       least = Math.min(least, (await heights(page)).loughton || 0);
     }
@@ -9432,5 +9446,87 @@ test.describe("The arrow towards You and the way-back pill", () => {
     }
     expect(under, "bearings at which the arrow lies on the pill").toEqual([]);
     expect(beside, "the arrow does go past the pill's side of the screen").toBeGreaterThan(0);
+  });
+});
+
+test.describe("Spread pins and the groups of a raised town", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // `count` town trees of Woodford of one species put at one spot.
+  const oneSpot = (page) => page.evaluate(() => {
+    const town = loadedTownBySlug("woodford");
+    const here = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude));
+    const first = here.find((tree) => here.some((other) => other !== tree && townTreeName(other) === townTreeName(tree)));
+    const trees = [first, here.find((other) => other !== first && townTreeName(other) === townTreeName(first))];
+    Object.assign(trees[1], { latitude: first.latitude, longitude: first.longitude, point: { ...first.point } });
+    focusNearbyOnClusterGroup({ items: trees, itemsByType: { "town-tree": trees } });
+    return townTreeName(first);
+  });
+
+  async function flatPair(page) {
+    await open(page, "/places/woodford/nearby/?show=trees", { force: false });
+    await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+    await waitForUiToSettle(page);
+    const name = await oneSpot(page);
+    await waitForUiToSettle(page);
+    return name;
+  }
+
+  test("two pins of one species are told apart by name, and Back from the place returns to the pin @desktop", async ({ page }) => {
+    const name = await flatPair(page);
+    const spread = page.locator(".pin-spread");
+    const second = spread.getByRole("button", { name: `${name}, 2 of 2` });
+    await expect(spread.getByRole("button", { name: `${name}, 1 of 2` })).toBeVisible();
+    await second.press("Enter");
+    await expect(page.locator("#inspectorTitle")).toHaveText(name);
+    await expect(spread).toHaveCount(0);
+    await back(page);
+    await expect(second).toBeFocused();
+  });
+
+  test("choosing another place takes the spread pins away on the 2D map @desktop", async ({ page }) => {
+    await flatPair(page);
+    await expect(page.locator(".pin-spread").getByRole("button")).toHaveCount(2);
+    await page.evaluate(() => openTownPicker());
+    await waitForUiToSettle(page);
+    await expect(page.locator(".pin-spread")).toHaveCount(0);
+  });
+
+  test("choosing another place takes the spread pins away on the 3D map @desktop", async ({ page }) => {
+    await page.addInitScript(navigateIn3d);
+    await openMoving(page, "/places/woodford/nearby/?show=trees");
+    await oneSpot(page);
+    await page.clock.runFor(2000);
+    await expect(page.locator(".pin-spread").getByRole("button")).toHaveCount(2);
+    await page.evaluate(() => openTownPicker());
+    await page.clock.runFor(2000);
+    await expect(page.locator(".pin-spread")).toHaveCount(0);
+  });
+
+  test("Back from a group tapped on a raised town returns to the town with its filter on", async ({ page }) => {
+    await page.addInitScript(navigateIn3d);
+    await openMoving(page, "/places/woodford/nearby/?show=trees");
+    await page.evaluate(() => {
+      const town = loadedTownBySlug("woodford");
+      const trees = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).slice(0, 2);
+      Object.assign(trees[1], { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
+      state.townTrees = [...trees];
+      resetMarkerGroupMemory();
+      requestDraw();
+    });
+    await page.clock.runFor(1500);
+    const where = () => page.evaluate(() => [location.pathname + location.search, state.overviewFilters.join(), history.length]);
+    const before = await where();
+    const [x, y] = await page.evaluate(() => {
+      const at = placesMapPinBoxes()[placesMap3d.painted.findIndex((marker) => marker.items.length === 2)];
+      return [at.x + at.w / 2, at.y + at.h / 2];
+    });
+    await page.mouse.click(x, y);
+    await page.clock.runFor(1500);
+    expect((await where()).slice(0, 2)).toEqual(["/nearby?show=trees", "trees"]);
+    await back(page);
+    await page.clock.runFor(1500);
+    expect((await where()).slice(0, 2)).toEqual(before.slice(0, 2));
+    expect(before.slice(0, 2)).toEqual(["/places/woodford/nearby/?show=trees", "trees"]);
   });
 });

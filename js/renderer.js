@@ -4442,6 +4442,8 @@ const PIN_SPREAD_MAX = 8;
 // As near as the raised 3D town goes (nearer(), places-map/src/map.js).
 const PIN_SPREAD_NEAREST = 1.06;
 let _pinSpread = null;
+// The pin a place was opened from: focus goes back to it when the spread comes back.
+let _pinSpreadOpened = null;
 const _pinNeverParts = new WeakMap();
 // Whether the members stay one pin at the closest that the flat map goes.
 function pinsNeverPart(group) {
@@ -4482,11 +4484,18 @@ function pinSpreadSync(markers, toScreen) {
     pinSpreadHide();
     _pinSpread = { group, folded: false, element: pinSpreadElement(marker) };
     els.overlayCanvas.after(_pinSpread.element);
+    _pinSpread.returnTo = _pinSpreadOpened;
+    _pinSpreadOpened = null;
   }
   if (_pinSpread.folded) return markers;
   const dpr = pixelRatio();
   _pinSpread.element.style.left = `${els.overlayCanvas.offsetLeft + marker.screenPt.x / dpr}px`;
   _pinSpread.element.style.top = `${els.overlayCanvas.offsetTop + marker.screenPt.y / dpr}px`;
+  if (_pinSpread.returnTo) {
+    const key = _pinSpread.returnTo;
+    _pinSpread.returnTo = null;
+    [..._pinSpread.element.querySelectorAll("button")].find((button) => button.dataset.key === key)?.focus({ preventScroll: true });
+  }
   return [];
 }
 function pinSpreadElement(marker) {
@@ -4497,7 +4506,11 @@ function pinSpreadElement(marker) {
   // Two go left and right; more go round from the top.
   const from = members.length === 2 ? 180 : -90;
   const radius = members.length > 4 ? 76 : 52;
+  const names = members.map(nearestEntryName);
   members.forEach(({ type, item }, i) => {
+    // Two of one name (trees of one species) are numbered.
+    const same = names.filter((name) => name === names[i]).length;
+    const number = names.slice(0, i + 1).filter((name) => name === names[i]).length;
     const angle = from + (i * 360) / members.length;
     const turn = (angle * Math.PI) / 180;
     const line = uiEl("span", "pin-spread-line");
@@ -4505,14 +4518,18 @@ function pinSpreadElement(marker) {
     line.style.transform = `rotate(${angle}deg)`;
     const button = uiEl("button", "pin-spread-pin");
     button.type = "button";
-    button.setAttribute("aria-label", nearestEntryName({ type, item }));
+    button.setAttribute("aria-label", same > 1 ? `${names[i]}, ${number} of ${same}` : names[i]);
+    button.dataset.key = nearestEntryKey({ type, item });
     button.style.setProperty("--pin-x", `${Math.round(Math.cos(turn) * radius)}px`);
     button.style.setProperty("--pin-y", `${Math.round(Math.sin(turn) * radius)}px`);
     const icon = uiEl("img", "pin-spread-icon");
     icon.src = markerItemIconSrc(type, item);
     icon.alt = "";
     button.append(icon);
-    button.addEventListener("click", () => openMapHit({ type, item }));
+    button.addEventListener("click", () => {
+      _pinSpreadOpened = button.dataset.key;
+      openMapHit({ type, item });
+    });
     root.append(line, button);
   });
   return root;

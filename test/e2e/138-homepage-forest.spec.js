@@ -9,8 +9,8 @@ const { waitForFrames } = require("./helpers");
 
 const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
 const VETERANS = [{ at: [0.043424, 51.669063], tag: "4951", kind: "beech" }, { at: [0.043833, 51.668431], tag: "20863", kind: "oak" }, { at: [0.039368, 51.666818], tag: "4694", kind: "hornbeam" }];
-const RESTS = [[0, 0.25], [0.34, 0.59], [0.77, 1]];
-const MET = { veterans: RESTS, on: 2, yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] };
+const RESTS = [[0, 0.27], [0.33, 0.6], [0.72, 1]];
+const MET = { veterans: RESTS, on: 2, yaw: [-0.46, -0.3], pitch: 0.36, tall: [0.42, 0.4] };
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 /* the search for the cows once the nearest has been picked */
 const SEARCH = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } };
@@ -408,11 +408,35 @@ test.describe("the homepage's 3D forest", () => {
     for (const on of [0, 2]) {
       await page.evaluate(([look, k]) => /** @type {any} */ (window).go(look, k), /** @type {const} */ ([{ ...MET, on }, RESTS[on][0]]));
       await expect.poll(async () => (await met())?.on, { timeout: 45_000 }).toBe(on);
-      await expect.poll(async () => { const { foot, top } = await met(); return Math.abs(foot[0] - 195) < 25 && top[1] > INSETS.top && foot[1] < 664 - INSETS.bottom && foot[1] - top[1] > 50; }, { timeout: 45_000 }).toBe(true);
+      await expect.poll(async () => { const { foot, top } = await met(); return Math.abs(foot[0] - 195) < 25 && top[1] > INSETS.top && foot[1] < 664 - INSETS.bottom && foot[1] - top[1] > 0.33 * (664 - INSETS.top - INSETS.bottom) && foot[1] - top[1] < 0.5 * (664 - INSETS.top - INSETS.bottom); }, { timeout: 45_000 }).toBe(true);
     }
     await go(page, HERD);
     await expect.poll(met, { timeout: 30_000 }).toBe(null);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
+  test("the ground at the next veteran tree is sharp before the camera has come to it from the one before", async ({ page }) => {
+    test.setTimeout(150_000);
+    await forest(page, { quick: true });
+    const [, [, leaves], [comes]] = RESTS;
+    await page.evaluate(([look, k]) => /** @type {any} */ (window).go(look, k), /** @type {const} */ ([{ ...MET, on: 1 }, leaves]));
+    await expect.poll(async () => (await state(page, "detailed"))[0], { timeout: 60_000 }).toBe(true);
+    await expect.poll(async () => (await state(page, "near"))[0], { timeout: 60_000 }).toBeGreaterThan(300);
+    const [was] = await state(page, "near");
+    /* the camera is on its way, and never still, until the ground is there. However slow this computer is, it is then only half way */
+    const [near, moving] = await page.evaluate(([look, insets, half, was]) => new Promise((done) => {
+      const w = /** @type {any} */ (window);
+      let n = 0;
+      (function on() {
+        const at = [look, half + Math.sin(n++ / 12) * 0.02, insets];
+        w.api.look({ mix: [at, at, 0], names: 0 });
+        const { near, moving } = w.api.state;
+        if (near < 300 || near === was) return requestAnimationFrame(on);
+        done([near, moving]);
+      })();
+    }), /** @type {const} */ ([MET, INSETS, (leaves + comes) / 2, was]));
+    expect(near).toBeGreaterThan(300);
+    expect(moving).toBe(true);
   });
 
   for (const [from, look] of /** @type {const} */ ([
@@ -439,7 +463,7 @@ test.describe("the homepage's 3D forest", () => {
         mix(1, 1);
       })();
     }), /** @type {const} */ ([look, INSETS, was]));
-    /* that of the last veteran tree is nearly as fine, but it is of the ground round there */
+    /* that of the last veteran tree is as fine, but it is of the ground round there */
     if (look === HERD) expect(was, "nothing is this fine yet").toBeLessThan(400);
     expect(early).toBeGreaterThan(400);
     expect(moving).toBe(true);
@@ -447,7 +471,7 @@ test.describe("the homepage's 3D forest", () => {
     const [near, dist, errors] = await page.evaluate(() => { const w = /** @type {any} */ (window); return [w.api.state.near, w.api.state.dist, w.is.errors]; });
     expect([near, errors]).toEqual([early, []]);
     /* the trees are themselves seen from near */
-    expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.8));
+    expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.2));
   });
 
   test("as the camera comes in from all of the forest and goes back out, no building slides over the land: each is on one of its two places, and changes them once", async ({ page }) => {

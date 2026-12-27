@@ -65,9 +65,9 @@
   /* Where the land is in each still picture, as shares of it: left, top, right and foot, with nothing to point with and then with a mouse,
      for which the engine keeps more room over the buildings. They are the app's own (`boxes` in PLACES_MAP_STILLS): `npm run sync:counts` writes them */
   const LIES = {
-    phone: [[0.2728, 0.1833, 0.7628, 0.7367], [0.2728, 0.1506, 0.7628, 0.7367]],
-    tall: [[0.3299, 0.2761, 0.6857, 0.7024], [0.3299, 0.2466, 0.6857, 0.7024]],
-    wide: [[0.3286, 0.0943, 0.6714, 0.8158], [0.3286, 0.0401, 0.6714, 0.8158]],
+    phone: [[0.2728, 0.1836, 0.7627, 0.7364], [0.2728, 0.1509, 0.7627, 0.7364]],
+    tall: [[0.3299, 0.2761, 0.6857, 0.7019], [0.3299, 0.2466, 0.6857, 0.7019]],
+    wide: [[0.3286, 0.0943, 0.6714, 0.8149], [0.3286, 0.0401, 0.6714, 0.8149]],
   };
   const STOPS = {
     start: { names: 1 },
@@ -86,7 +86,7 @@
     loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* The camera goes from one veteran tree to the next and is at rest at each from here to there of the way through it, for a little over five seconds, while the card tells of that one and
        it is checked (`prove`) */
-    trees: { ms: 20000, even: true, look: { veterans: [[0, 0.27], [0.33, 0.6], [0.72, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    trees: { ms: 20000, even: true, look: { veterans: [[0, 0.27], [0.33, 0.6], [0.72, 1]], yaw: [-0.46, -0.3], pitch: 0.36, tall: [0.42, 0.4] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     /* the herds are searched for from over all of the forest, and the camera comes in with the line of the way to the nearest (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
@@ -105,9 +105,9 @@
   /* The journey: the train waits at Woodford and takes the reader on to Buckhurst Hill and to Loughton, by the clock, or as soon as they scroll on or press
      a tab. The beat has a screen of scrolling for each of the three, and it does not go back by itself. `rode` is how far the train has come, from 0 to 1,
      and `pace` how much of the way it goes in a second: it draws away, brakes and turns round as a train does. The button that stops the turns
-     stops it on its way too (`braked`). `HALTS`: where each station is on that way */
+     stops it on its way too (`braked`). `HALTS`: where each station is on that way, as the page has it (`data-halts`) */
   const journey = beats.find(({ el }) => "each" in el.dataset);
-  const HALTS = [0, 0.56, 1];
+  const HALTS = journey.el.dataset.halts.split(" ").map(Number);
   const HALT_LOOKS = [STOPS.woodford.look, STOPS.tag.halt, STOPS.loughton.look];
   const LAST = HALTS.length - 1;
   /* The stretch that the train is on: from the station that was behind it as it set out to the one that it goes to, past any between them */
@@ -188,12 +188,15 @@
   board.firstChild.textContent = board.lastChild.textContent = "";
   const boards = Object.assign(exhibits.cloneNode(), { className: "halts" });
   boards.append(board);
+  let boarded = null;
   function halted(n, at) {
-    const { station, of } = walks?.[n]?.train || {};
-    const up = !!(station && at) && !calm.matches;
+    const train = walks?.[n]?.train;
+    const up = !!(train && at) && !calm.matches;
     if (up) {
-      [board.firstChild.textContent, board.lastChild.textContent] = [station, of];
-      Object.assign(boards.style, { left: `${at[0]}px`, bottom: `${back.clientHeight - at[1]}px` });
+      if (boarded !== train) [board.firstChild.textContent, board.lastChild.textContent] = [train.station, train.of];
+      boarded = train;
+      /* it is asked for in every frame, so it is moved from the stage's corner (story.css) and nothing is measured for it */
+      boards.style.transform = `translate(${at[0]}px, ${at[1]}px) translate(-50%, -100%)`;
     }
     board.classList.toggle("here", up);
   }
@@ -653,7 +656,7 @@
     }
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
-    if (live && now() === STOPS.tag && blank) lookup(visit());
+    if (live && now() === STOPS.tag && (blank || unchecked())) lookup(visit());
     if (live && now() === STOPS.cows) hunt(done);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
@@ -914,12 +917,13 @@
   $(".typed", tagCard).after(printed);
   const filled = (u) => (u < 0.42 ? 0 : u < 0.54 ? 1 : u < 0.68 ? 2 : u < 0.8 ? 3 : 4);
   let filledAt = "";
-  function lookup(u) {
+  /* `checks`: the check is made and paid with it, which only the camera at the tree can do */
+  function lookup(u, checks = true) {
     const text = TAG.slice(0, Math.min(TAG.length, Math.max(0, Math.ceil((u - 0.2) / 0.045))));
     const at = filled(u);
     /* the field is pressed half a second after the camera has come to rest */
     const pressed = u >= 0.12;
-    win(at > 3);
+    if (checks) win(at > 3);
     if (filledAt === at + text + pressed) return;
     filledAt = at + text + pressed;
     tagCard.classList.add("is-driven");
@@ -931,6 +935,8 @@
   /* What a reader saw as the forest came, or as they went on, stays as it was until it has been off the screen. Then the map has what is on Woodford's
      two rows, and the record is emptied: it is `blank`, and typed in the next time that its stop is on */
   let blank = false;
+  /* a record that was whole before the forest came still has its check to be made, once the camera has been at the tree for as long as the others wait for theirs */
+  const unchecked = () => !won && !calm.matches && filled(visit()) > 3;
   function clean() {
     kept &&= !journey.on && onScreen($(".sights"));
     if (live && now() !== STOPS.cows && !onScreen(cowCard)) hunt(calm.matches || stopped ? 1 : 0);
@@ -938,7 +944,8 @@
     if (!live || now() === STOPS.tag || (seen && onScreen($(".lookup", tagCard)))) return;
     empty();
   }
-  /* Whoever opens the page at a stop that plays has it wait for the forest, as they do who come there with it: the tree first, and then the search. One that is late is not waited for */
+  /* Whoever opens the page at a stop that plays has it wait for the forest, as they do who come there with it: the tree first, and then the search. One that is late is not waited for:
+     the record is whole then, and its check stays as it is printed until the camera does come to the tree (`unchecked`) */
   const LATE_MS = 6000;
   function await3d() {
     /* one of the trees is on the card at a time, from here on */
@@ -951,7 +958,7 @@
       if (live || story.matches(".is-plain")) return;
       if (now() === STOPS.cows) hunt(1);
       if (!blank) return;
-      lookup(1);
+      lookup(1, false);
       blank = false;
     }, LATE_MS);
   }
@@ -1052,12 +1059,11 @@
   score.setAttribute("aria-hidden", "true");
   const earned = new Set();
   const aloft = new Map();
-  /* the reader has been at the tagged tree, whose record is filled in by itself before that where nothing moves */
+  /* The camera has been at the tagged tree, and pays only from then on: its record is whole before that for a reader who stops the movement, or goes on, on the way there */
   let metTag = false;
   const calmly = () => calm.matches || stopped;
   function keepScore() {
     if (step < 0) return;
-    metTag ||= now() === STOPS.tag;
     if (metTag && check.matches(".won")) earned.add("tag");
     const pays = [stopOf("tag"), town, stopOf("trees")].map((el) => beats.findIndex(({ stops }) => stops.includes(el)));
     score.classList.toggle("is-on", earned.size + aloft.size > 0 && step >= Math.min(...pays) && step <= beats.indexOf(walkBeat));
@@ -1338,7 +1344,11 @@
        that nobody is left with half of it. What was come to while all was stopped is at its end, and plays from its beginning */
     if (beat === journey) braked = stopped;
     if (stopped) {
-      if (now() === STOPS.tag && !riding()) done = 1;
+      if (now() === STOPS.tag && !riding()) {
+        /* from the station the camera still has its way to the tree */
+        if (alights()) [left, flown, leant] = [view(step, done), 0, 0];
+        done = 1;
+      }
       hush();
     } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === due()) arrive(view(step, done));
     wake();
@@ -1511,6 +1521,10 @@
     const stood = !moved && stands();
     stirred = false;
     const on = live && grown && play(ms);
+    if (!metTag && live && grown && now() === STOPS.tag && !riding() && !alights() && flown >= NEARLY) {
+      metTag = true;
+      keepScore();
+    }
     const only = stood && stands() && !stirred;
     if (on) {
       last = time;
@@ -2284,6 +2298,8 @@
     flown = 1;
     clearTimeout(soon);
     press(false);
+    /* and no coin or leaf goes on over the plain page */
+    hush();
     win(false);
     for (const beat of beats) for (const tab of beat.tabs) tab.style.removeProperty("--done");
     const piloting = pilot.contains(at);

@@ -187,7 +187,9 @@ of the walks and the Loughton line into `index.html`, and writes
 `assets/home/story/grid.json` (places, veteran trees by type and age, and water
 in a grid, for the signs), `towns.json` (each town's places by filter group, how
 many street and park trees and protected trees it has, and `agesIn`) and `walks.json` (name, length, start and its name, route to within
-3 m, and stops) of the four walks that the page has a use for (`STORY_WALKS`):
+3 m, stops, the `trees` that pay a coin, and how the reader comes to its start: `way` for one that is
+walked to from a station, with `from`, `metres` and `line`, or `train` for one that sets out from a station
+itself, with the forest's name for the railway (`line`), the `station`, the one before it (`from`) and what the page calls the railway (`of`)) of the four walks that the page has a use for (`STORY_WALKS`):
 Turpin's trail, A royal hunting forest and the Loughton pub trail (`FEATURED`), which take
 turns on the walks card in that order, and “Save the forest” of Loughton's card. The build
 fails when one is missing from the data. The number of walks on the page is that of all of them. Each walk's colour
@@ -390,7 +392,9 @@ bring the page to that stop at once, before the forest is there: with its tab on
 train already at Buckhurst Hill or Loughton where that is the stop, and the stop's time beginning anew.
 A card that plays something waits for the forest there, as it does for a reader who comes from the stop before: at the tagged tree the search is
 empty until the camera stands at the tree, the cows have not been searched for, no veteran tree is checked and no walk is on its way (`await3d()`, `story.js`). If the forest is not there
-after 6 seconds, or does not come, the record and the search are whole. With reduced motion, without JavaScript and without the 3D they are so from the start.
+after 6 seconds, or does not come, the record and the search are whole, but the check of the tagged tree stays as it is printed, with no coin and nothing in the score: nothing has been checked.
+When the forest does come, that record stays whole, and once the camera is at the tree the check is made with its celebration and pays, once. So it does for a reader who had scrolled to the record before the forest came.
+The veteran trees and the walks pay only as the map comes to each. With reduced motion, without JavaScript and without the 3D the record and the search are whole from the start.
 The browser's own way of putting the scroll back is off meanwhile
 (`history.scrollRestoration`), as it knows nothing of the tabs. Cards that are still
 finding their height do not move the page off its stop. A name that is not on the page is
@@ -425,11 +429,11 @@ elsewhere (`[data-stop="tag"]` in `story.css`), so that the card that it shares 
 **Meeting the veteran trees.** Three real, living trees of the register, one of each of the
 common kinds, stand in the forest where the register has them, each with the picture of its own kind and a
 little taller than the trees round it (`places-map/src/story/veterans.js`). They are there from when the
-forest is. The trees that would stand in front of one shrink away as the camera comes, as before the
-tagged tree. The camera is at rest at each, with all of the tree in the clear part of the screen, and goes
-gently from one to the next, a little higher on a long way (`veterans` in `STOPS`, `story.js`, says from
+forest is. Each has a small glade of its own, out of which the other trees shrink as the camera comes, and nothing
+stands in front of it. The camera is at rest at each, near enough that the tree takes about two fifths of the clear
+part of the screen, and goes gently from one to the next, a little higher on a long way (`veterans` in `STOPS`, `story.js`, says from
 when to when it rests). Until the town's own trees have come, when all the trees are drawn larger, it is as much
-further off, so a tree is whole and as tall on the screen from the first. The one that it is at has a tin tag with its number at its foot, in the manner of
+further off, so a tree is whole and as tall on the screen from the first. The one that it is at has a tin tag with its number on its trunk, in the manner of
 the tagged tree's, that comes and goes softly. The colours of the map do not change. The card's panel
 tells of that tree from half way there until half way to the next, with the picture of its kind and its tag
 under that. All three panels lie over one another, so the card keeps its height. The figures of all the trees
@@ -611,7 +615,8 @@ the veteran trees' card has one row for all three: “Check they’re there, win
 A tree by a walk is seen from far off and has a smaller one of 1 second: the coin, three leaves, three sparks and a ring, with no check and no “+1” of
 its own. The shapes, tones and beats are the app's (`js/points-hud.js`), taken over in the page's own tokens: nothing of the app is loaded. One celebration is
 36 pieces of the page at most, moves by `transform` and `opacity` only, and leaves nothing behind. What is strewn is cut off at the card's edge, so none of
-it is over the words. A reader who goes on in the middle, or stops the movement, has the coin at once. With reduced motion, or
+it is over the words. A reader who goes on in the middle, or stops the movement, has the coin at once. Where the 3D stops working in the middle, all that is in the air goes at once with
+it, and the plain page has its checks as they are printed. With reduced motion, or
 the movement stopped, the tick, the coin and the counted score are there from the start. What plays by itself is not announced. The button
 that goes on to the next tree has the tree's words and “Verified. 1 coin for you” read out once.
 

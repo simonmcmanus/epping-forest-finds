@@ -67,6 +67,8 @@ function townsPageLoadReveal() {
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
+  // An opened group, and its spread pins, belong to the screen being left.
+  if (typeof exitClusterExpansion === "function") exitClusterExpansion();
   // Remember whether the sheet was minimised so closing the picker restores it.
   townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
   // Where the 3D map will fill a phone's screen the sheet is at its peek, or as the reader last had it here (js/places-map.js). Everywhere else

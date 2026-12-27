@@ -16,7 +16,7 @@ import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rus
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
-import { cuttings, decksOn } from './bridges.js';
+import { cuttings, decksOn, goUnder } from './bridges.js';
 import { banksOn } from './cutting.js';
 import { seams } from './seams.js';
 import { GONE } from './pace.js';
@@ -35,6 +35,7 @@ import * as spots from './spots.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
+import { TOWN_POP } from './stature.js';
 import { shore } from './shore.js';
 import { atMost, clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 import { inView as drawnWithin } from './cutouts.js';
@@ -179,8 +180,7 @@ const LINGER = 1.3;
    then, with this much of a kick to its land: well past its height, and back */
 const LEAP = 150;
 const LEAP_KICK = 150;
-/* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
-const TOWN_POP = 1.12;
+/* the kick a landmark of a town by itself gets as the town opens */
 const TOWN_KICK = 7;
 /* how dark the shadow at the foot of a building is */
 const SHADE = 0.45;
@@ -522,6 +522,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       return t ? heightOf(t) : 0;
     };
     const fleet = await trains({ W, scene, aniso, night, liftAt, heightOf, turn });
+    goUnder(fleet.meshes.flatMap((m) => m.material));
     const buses = busfleet({ scene, W, groups, aniso, night, heightOf });
     const you = youMarker({
       aniso, calm, font, pr, cam, size, lean, dark: () => host.dark(), blue: () => host.blue?.(),
@@ -2107,7 +2108,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const big = tale.train(stature.train(ppu, far, framed));
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
-    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu);
+    rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
     buses.place(out, stands, big, slim, ppu, stationed(), sees, rails.bus);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);

@@ -5,6 +5,9 @@
 //
 //   node scripts/build-places-buses.js
 //   node scripts/build-places-buses.js --names   only the stop names again, leaving the routes and lines as they are
+//   node scripts/build-places-buses.js --cut leyton leytonstone
+//                                                after those towns' outlines have changed: the lines in the file that run on
+//                                                them are cut into towns again, with nothing asked of TfL
 //
 // The candidates are the day routes with a stop near a town's centre, but for night and school routes. Each town that any of
 // them serves gets the one with the most kilometres on its land, and the rest of the COUNT places go to those with the most
@@ -67,19 +70,20 @@ function inPoly([x, y], p) {
 const townAt = (towns, p) =>
   towns.find((t) => inPoly(p, t.poly)) || towns.find((t) => t.poly.some((a, i) => onSegment(p, a, t.poly[(i + 1) % t.poly.length]).far < EDGE));
 
+// how far along a line each of its points is
+const lengths = (line) => line.reduce((far, p, i) => [...far, i ? far[i - 1] + apart(line[i - 1], p) : 0], []);
+
 // The line as points at most STEP apart, each with how far along it is and which town it is on
-function walk(line, towns) {
+function walk(line, towns, far = lengths(line)) {
   const out = [];
-  let d = 0;
   line.forEach((b, i) => {
     const a = line[i - 1] || b;
-    const l = apart(a, b);
-    const parts = Math.max(1, Math.ceil(l / STEP));
+    const from = i ? far[i - 1] : far[i];
+    const parts = Math.max(1, Math.ceil(apart(a, b) / STEP));
     for (let k = i ? 1 : parts; k <= parts; k++) {
       const p = [a[0] + ((b[0] - a[0]) * k) / parts, a[1] + ((b[1] - a[1]) * k) / parts];
-      out.push({ p, d: d + (l * k) / parts, town: townAt(towns, p)?.slug || null });
+      out.push({ p, d: from + ((far[i] - from) * k) / parts, town: townAt(towns, p)?.slug || null });
     }
-    d += l;
   });
   return out;
 }
@@ -104,6 +108,27 @@ function pieces(points) {
   }
   close();
   return out;
+}
+
+// A way's stretches that run on `slugs`, cut into towns again. Stretches that meet are one line again first, and every point
+// keeps how far along the route the map reckons it to be (places-map/src/buses.js), so the stops stay where they were.
+function recut(stretches, towns, slugs) {
+  const lines = [];
+  for (const piece of stretches) {
+    const points = [], far = [];
+    for (let k = 0; k < piece.p.length; k += 2) {
+      const p = [piece.p[k] / 10, piece.p[k + 1] / 10];
+      far.push(k ? far[far.length - 1] + apart(points[points.length - 1], p) : piece.a / 10);
+      points.push(p);
+    }
+    const line = lines[lines.length - 1];
+    if (line && !apart(line.points[line.points.length - 1], points[0])) {
+      line.points.push(...points.slice(1));
+      line.far.splice(-1, 1, ...far);
+      line.stretches.push(piece);
+    } else lines.push({ points, far, stretches: [piece] });
+  }
+  return lines.flatMap(({ points, far, stretches: was }) => (was.some(({ t }) => slugs.includes(t)) ? pieces(walk(points, towns, far)) : was));
 }
 
 // Where each stop is along the line, going forwards only: routes can pass the same place twice
@@ -162,9 +187,14 @@ function choose(candidates, count) {
   return [...chosen].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 
+// every town's outline as the map draws it
+async function outlines() {
+  const { towns } = await layout();
+  return towns.map((t) => ({ slug: t.slug, poly: Array.from({ length: t.poly.length / 2 }, (_, i) => [t.poly[2 * i], t.poly[2 * i + 1]]) }));
+}
+
 async function main() {
-  const { towns: land } = await layout();
-  const towns = land.map((t) => ({ slug: t.slug, poly: Array.from({ length: t.poly.length / 2 }, (_, i) => [t.poly[2 * i], t.poly[2 * i + 1]]) }));
+  const towns = await outlines();
   const centres = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns;
   const ids = new Set();
   for (const { centre } of centres) {
@@ -213,7 +243,16 @@ async function namesOnly() {
   write({ order: data.order, routes: data.routes, names });
 }
 
-(process.argv.includes("--names") ? namesOnly : main)().catch((error) => {
+async function cutOnly() {
+  const slugs = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const towns = await outlines();
+  if (!slugs.length || slugs.some((slug) => !towns.some((t) => t.slug === slug))) throw new Error("Which towns' outlines have changed?");
+  const data = JSON.parse(fs.readFileSync(OUTPUT, "utf8"));
+  for (const way of Object.values(data.routes).flat()) way.pieces = recut(way.pieces, towns, slugs);
+  write(data);
+}
+
+(process.argv.includes("--cut") ? cutOnly : process.argv.includes("--names") ? namesOnly : main)().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

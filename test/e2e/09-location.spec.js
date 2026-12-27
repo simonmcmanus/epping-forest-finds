@@ -1806,6 +1806,18 @@ test.describe("Walking time chip with no location", () => {
     await expect(slot).toHaveText(/^\s*Use my location\s*$/);
     await expect(slot.locator(".walk-chip")).toHaveCount(1);
   });
+
+  test("snapshot: a place with no location, Use my location", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    await gotoAndWaitForMap(page, "/find/carpenters-arms/");
+    await page.waitForFunction(() => state.selected?.item);
+    await page.evaluate(() => { state.userLocation = null; showLandmarkDetails(state.selected.item, NaN); });
+    await expect(page.locator('#inspectorBody [data-live-field="distance"]').getByRole("button", { name: "Use my location" })).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("place-no-location.png");
+  });
 });
 
 test.describe("A location request that nothing answers", () => {

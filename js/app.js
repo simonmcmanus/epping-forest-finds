@@ -2863,6 +2863,8 @@ function syncNoticeCardRoom() {
   }
   const open = placeDirectionsOpen();
   const key = open ? `${state.selected.type}:${selectedCompassTarget().latitude},${selectedCompassTarget().longitude}` : "";
+  // With no place open the offer never waits, whatever key the observer left behind.
+  if (!open && banner.classList.contains("is-waiting")) banner.classList.remove("is-waiting");
   if (key === (_noticeCardRoomKey || "")) return;
   _noticeCardRoomKey = key;
   let waits = false;
@@ -12931,9 +12933,14 @@ function setLiveWalkFigure(pill, html) {
 }
 
 function updateSelectedDetailFields() {
-  if (!state.selected || !state.userLocation) return;
+  if (!state.selected) return;
   const item = selectedCompassTarget();
   if (!item) return;
+  const distancePill = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="distance"]');
+  // No shared location: there is no walking figure to show, so a place's slot offers to share it. With no position
+  // at all too, so the slot waits on a tap and offers again after a refusal.
+  if (distancePill && !hasRealLocation()) setLiveWalkFigure(distancePill, state.selected.type === "landmark" ? walkAskHtml() : "");
+  if (!state.userLocation) return;
   // Prefer the real road/path route length (matches the drawn route line) once it's
   // available; fall back to the plain straight-line distance otherwise (routing graph
   // still building, item has no routable point e.g. a path/water feature, or no route
@@ -12942,11 +12949,8 @@ function updateSelectedDetailFields() {
   const noWalkableRoute = routedMetres != null && state.routingGraphReady && state.routingGraph && item.point
     && typeof selectedRouteIsFallback === "function" && selectedRouteIsFallback(item);
   const metres = routedMetres != null ? routedMetres : distanceFromUser(item);
-  const distancePill = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="distance"]');
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
-  // No shared location: there is no walking figure to show, so a place's slot offers to share it.
-  if (distancePill && !hasRealLocation()) setLiveWalkFigure(distancePill, state.selected.type === "landmark" ? walkAskHtml() : "");
   // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
   if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
     setLiveWalkFigure(distancePill, walkInfoExpandableHtml(metres));

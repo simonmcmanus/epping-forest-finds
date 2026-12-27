@@ -2279,8 +2279,8 @@ test("a road over the railway is a gentle one over a line that has gone down und
   const W = buildWorld();
   bridges.cuttings(W);
   const steepest = Math.tan((6 * Math.PI) / 180);
-  // those that there is room for in their town: elsewhere the road stays flat
-  const over = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none);
+  // those that there is room for a ramp in: elsewhere the road stays level (places-map-towns.test.js)
+  const over = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none && !c.flat);
   let cut = 0;
   // as wide as the line is, as large as a train and as high as the bridge stands: from close to, in a town's view, and further out, where it has
   // sunk half into the painted road (beyond that it is flat)
@@ -2314,4 +2314,33 @@ test("a road over the railway is a gentle one over a line that has gone down und
         }));
         assert.ok(off < 0.02, `${t.slug}: the floor of a cutting is not where the line is`);
       }
+});
+
+test("a train on a town raised alone is only shown where that town has rails under it, on every line and both ways", async () => {
+  const [{ buildWorld }, ends, { CAR }, { inPoly }] = [await engine("world.js"), await engine("ends.js"), await engine("constants.js"), await engine("util.js")];
+  const W = buildWorld();
+  const bare = new Set();
+  for (const t of W.towns)
+    for (const close of [0, 1])
+      for (const r of W.routes.filter((r) => r.trains && r.runs.some((s) => s.t === t))) {
+        ends.fades(W, t, 1, close);
+        /* the rails that are drawn: this town's stretches of the line, but for what is gone past its ends */
+        const rails = [];
+        for (const s of r.runs.filter((s) => s.t === t))
+          for (let d = s.a; d <= s.b; d += 0.15) if (ends.inked(W, r, W.where(r, d)) >= 0.02) rails.push(W.where(r, d));
+        /* a carriage is there or not by where it is, whichever way it goes */
+        const long = CAR.L * CAR.K;
+        /* as far as a train kept to this town goes (trains.js): a little past its stretch of the line */
+        const own = r.runs.filter((s) => s.t === t);
+        const past = 2.5 * CAR.S + 0.6;
+        for (let d = Math.max(0, Math.min(...own.map((s) => s.a)) - past); d <= Math.min(r.len, Math.max(...own.map((s) => s.b)) + past); d += 0.25) {
+          const there = ends.thereOf(W, r, d, long);
+          if (!there) continue;
+          const p = W.where(r, d);
+          const off = Math.min(...rails.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+          /* one that is all there has them right under it. One that is fading away past their end is within its own length of them */
+          if (off > (there === 1 ? 0.2 : long + 0.6)) bare.add(`${t.slug} ${r.n} at ${Math.round(d)}, ${off.toFixed(1)} from rails`);
+        }
+      }
+  assert.deepEqual([...bare], []);
 });
