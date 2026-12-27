@@ -676,7 +676,7 @@ test.describe("Nearby cues asked for during the hold", () => {
   test("a live event cue stays on screen when late cattle arrive on a phone whose rows are taller than the estimate", async ({ page }) => {
     await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
       const style = document.createElement("style");
-      style.textContent = "#inspectorBody .nearest-item { min-height: 100px; }";
+      style.textContent = "#inspectorBody .nearest-item { min-height: 6.5rem; }";
       document.head.append(style);
     }));
     const { row, arrive } = await lateCattle(page);
