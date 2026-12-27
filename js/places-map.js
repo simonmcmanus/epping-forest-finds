@@ -1446,8 +1446,12 @@ function placesMapPanel() {
     changed: () => {
       const open = window.Transit.isOpen();
       placesMapPanelSheet(open);
-      if (open) s.panelHref = window.location.href;
-      else {
+      // The 3D view offer makes way for the panel, unanswered, and is made again once it has closed.
+      if (open) {
+        dismissMotionPrompt();
+        s.panelHref = window.location.href;
+      } else {
+        showMotionPrompt();
         s.ways.clear();
         placesMapMarkStop(null);
         // The bus that was looked at is let go, so that the next tap on it picks it.

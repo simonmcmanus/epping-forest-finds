@@ -424,6 +424,8 @@ function showMotionPrompt() {
   // The beta welcome is a modal, and the sign-in failed notice would cover the card: the 3D offer waits until they have
   // closed (they call back here).
   if (typeof betaCardsHeld === "function" && betaCardsHeld()) return;
+  // Nor does it cover an open train or bus panel: that calls back here as it closes (js/places-map.js).
+  if (window.Transit?.isOpen()) return;
 
   tearDownConsentCard();
   consentCardTeardown = () => {
@@ -463,7 +465,8 @@ function showMotionPrompt() {
   banner.hidden = false;
 }
 
-// Takes the 3D offer off screen without recording an answer, for a sign arrival that found it already up.
+// Takes the 3D offer off screen without recording an answer, for a sign arrival or a train or bus panel that found it
+// already up.
 function dismissMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || banner.hidden || els.consentBannerAccept?.textContent !== "Turn on 3D view" || els.consentBannerAccept.hidden) return;
