@@ -184,7 +184,8 @@
   }
   /* The station that a walk sets out from has one too, over it, while its train comes in: `at` is where it is on the stage, or with null nothing comes any more */
   const board = Object.assign(plate.cloneNode(true), { className: "exhibit is-over" });
-  const boards = Object.assign(exhibits.cloneNode(), { className: "exhibits halts" });
+  board.firstChild.textContent = board.lastChild.textContent = "";
+  const boards = Object.assign(exhibits.cloneNode(), { className: "halts" });
   boards.append(board);
   function halted(n, at) {
     const { station, of } = walks?.[n]?.train || {};

@@ -247,7 +247,7 @@ card, and so do Woodford, Buckhurst Hill and Loughton: a row of tabs across the 
 names them (`data-tab` where that is not the stop's own name), and one of them is on at a time. The tabs of nature, food and history have
 the picture that their kind has on the filters card, and so have the headings of the
 three where every stop has a card of its own. A card taller than the screen scrolls past
-whole. Without the 3D every stop keeps a card of its own, one under another. On a phone with reduced motion the towns' card does so too where the cookie
+whole. Without the 3D every stop keeps a card of its own, one under another. On a phone with reduced motion the towns' card scrolls past whole too where the cookie
 banner, while it is asked, leaves too little room for it under the journey's buttons (360 and 320px wide), so that each of its
 tabs and buttons can be scrolled to where it can be pressed.
 
