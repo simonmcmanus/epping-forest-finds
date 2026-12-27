@@ -2545,15 +2545,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const home = apart ? m.side : m.local ? Math.max(e, smooth(1.25, 3, near.local[0])) : up ? 1 : Math.max(e, smooth(1.15, 1.9, near.mark[0]));
       if (!apart) m.way = home;
       /* over the app's map all of them face us on their real places */
-      const { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
+      let { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
       /* a pub with a 3D shape keeps its front where it is, and grows back from it (frontage.js): `rest` as it stands at rest */
       if (m.front) {
         const { at, n, deep } = m.front;
         const back = (pop) => ((deep * m.H * m.size * pop) / 2) * SHAPE_SIZE;
-        for (const k of [0, 1]) {
-          q[k] = at[k] - n[k] * back(Math.max(m.pop, 0));
-          rest[k] = at[k] - n[k] * back(TOWN_POP);
-        }
+        /* new ones: the two that came may be one and the same */
+        q = at.map((v, k) => v - n[k] * back(Math.max(m.pop, 0)));
+        rest = at.map((v, k) => v - n[k] * back(TOWN_POP));
       }
       const over = apart && !m.side ? 0 : e;
       m.rest = [lerp(rest[0], m.p[0], over), lerp(rest[1], m.p[1], over)];

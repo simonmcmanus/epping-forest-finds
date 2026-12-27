@@ -952,7 +952,7 @@ test.describe("The 3D Places map, real engine", () => {
     await openReal(page, "/places/woodford/");
     // Beside the railway, which pushes a painted pub about as it is come nearer to.
     const pub = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-railway-bell"));
-    await expect.poll(async () => (await pub())?.pop || 0).toBeGreaterThan(0.95);
+        await expect.poll(async () => (await pub())?.pop || 0).toBeGreaterThan(0.95);
     const far = await pub();
     for (let i = 0; i < 5; i++) {
       const { at } = await pub();
