@@ -750,6 +750,19 @@ test.describe("The 3D Places map, real engine", () => {
     expect(own.size / usual.size, "twice as large").toBeGreaterThan(1.7);
   });
 
+  test("a slow data/places-map/buildings.json does not hold the map up, and its buildings are moved and resized when it comes", async ({ page }) => {
+    let send;
+    const held = new Promise((done) => { send = done; });
+    await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: { buildings: [{ id: "lopping-hall", scale: 2, eastMetres: 333.6 }] } }); });
+    await openReal(page, "/places/loughton/");
+    const east = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").true[0]);
+    const before = await east();
+    // Longer than the three seconds it used to be given up after.
+    await page.waitForTimeout(3500);
+    send();
+    await expect.poll(async () => (await east()) - before).toBeCloseTo(3, 2);
+  });
+
   test("the live town still lies under its still picture when the owner has moved and enlarged its buildings", async ({ page }) => {
     await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: ["lopping-hall", "church-loughton", "station-loughton"].map((id) => ({ id, scale: 3, eastMetres: 1500, northMetres: 1500 })) } }));
     await openReal(page, "/places/loughton/");

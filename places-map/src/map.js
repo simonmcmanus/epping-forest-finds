@@ -3742,6 +3742,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       real = list;
       kit?.fleet.steer(targetsFor(W, real));
     },
+    /* the owner's sizes and places (buildings.js), where they were not here as the map was made */
+    adjust(by) {
+      adjust(W, by);
+      for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
+      changed();
+    },
     /* the real buses, as `busTargets` takes them (buses.js); none, and neither they nor their lines are drawn */
     buses(list) {
       realBuses = list;
