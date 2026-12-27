@@ -3315,7 +3315,8 @@ function selectedRoutePoints(target) {
   const searchBoth = (water) => {
     const blocked = (a, b, walker) => {
       const shut = routeConnectorBlocked(a, b, walker, water);
-      waterShuts = waterShuts || (shut && water && !routeConnectorBlocked(a, b, walker, false));
+      // Only where there is water near can it be the water that shuts it: then the buildings are tried on their own.
+      waterShuts = waterShuts || (shut && water && routeWaterNear(routeWater(false), [a, b]).length > 0 && !routeConnectorBlocked(a, b, walker, false));
       return shut;
     };
     let pinRuleOpensMore = false;
