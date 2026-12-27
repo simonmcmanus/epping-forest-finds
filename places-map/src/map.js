@@ -2394,7 +2394,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* every building there is now */
   function relisted() {
     every = [...W.marks, ...W.towns.flatMap((t) => t.marks?.filter((m) => m.local) || [])];
-    nearest = [...every].sort((a, b) => b.v.Y - a.v.Y);
   }
   /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down */
   function dressing() {
@@ -2790,7 +2789,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* the building whose middle line is nearest, no more than a finger's width away; of two that overlap, the one whose foot is */
   function beside(x, y) {
     let [best, near] = [null, phone() ? 30 : 22];
-    for (const m of nearest) {
+    for (const m of every) {
       if (!m.mesh?.visible) continue;
       const [a, b] = [pr(m.q[0], heightOf(m.town), m.q[1]), crown(m.q, heightOf(m.town), m.H * m.size)];
       const d = Math.hypot(x - a[0], y - clamp(y, b[1], a[1])) + Math.hypot(x - a[0], y - a[1]) * 0.3;
@@ -3040,9 +3039,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const k = Math.cos(m.turn || 0);
     return inside(x, y + Math.tan(m.turn || 0) * Math.sin(view.pitch) * (x - a[0]), [a[0] - (w * k) / 2, a[1] - h, w * k, h]);
   };
-  /* In the forest the building in front wins. Over the app's map each has a finger-sized area, which can overlap
-     another's, so there the nearest wins */
-  let nearest = [...every].sort((a, b) => b.v.Y - a.v.Y);
+  /* How far off a building is drawn at a point of its picture: the face of its 3D shape there, or else the card of its
+     painting, which leans as `crown` has it. Only asked at a tap or a pointer's move, of those that are under it */
+  const MISSED = 1e9;
+  const card = new T.Plane(), flank = new T.Vector3(), upright = new T.Vector3(), foot = new T.Vector3(), struck = new T.Vector3();
+  function depth(m, x, y) {
+    shoot(x, y);
+    const face = m.solid?.on && ray.intersectObject(m.solid.mesh, false)[0];
+    if (face) return face.distance;
+    const a = lean();
+    upright.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(a);
+    upright.y += 1 - a;
+    flank.setFromMatrixColumn(cam.matrixWorld, 0).cross(upright).normalize();
+    card.setFromNormalAndCoplanarPoint(flank, foot.set(m.q[0], heightOf(m.town), m.q[1]));
+    const flat = ray.ray.intersectPlane(card, struck) ? struck.distanceTo(ray.ray.origin) : MISSED;
+    /* where the box of a shape has no face of it, nothing of it is drawn: whatever is, is in front */
+    return m.solid?.on ? MISSED + flat : flat;
+  }
+  /* On the 3D view the building that is drawn in front takes the point. Over the app's map each has a finger-sized area,
+     which can overlap another's, so there the nearest wins */
   /* `room`: with the room that a finger is given round a small one */
   /* is a point on a building as it lies at rest, neither grown nor on a risen town? */
   function atRest(m, x, y) {
@@ -3053,11 +3068,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return onto(m, x, y, a, (h * m.W) / m.H, h);
   }
   /* The building the mouse is on keeps it while the pointer is on it, as it stands now or as it stood at rest. Another takes it
-     only where that one lies at rest and this one does not: so under a still pointer nothing goes to and fro */
+     on a raised town where its picture is drawn in front of that one, or where that one lies at rest and this one does not: so under a still pointer
+     nothing goes to and fro */
   function markAt(x, y, room = true) {
     const found = markOn(x, y, room);
     const held = one?.mesh?.visible && every.includes(one) && (!up || one.town === up) ? one : null;
     if (!held || found === held) return found;
+    /* one that has grown so that a gap in its shape is here keeps the pointer: else it would go to and fro */
+    if (up && found && markOn(x, y, false, found)) {
+      const behind = depth(held, x, y);
+      if (behind < MISSED && depth(found, x, y) < behind) return found;
+    }
     const rest = atRest(held, x, y);
     if (!rest && !markOn(x, y, false, held)) return found;
     return found && !rest && atRest(found, x, y) ? found : held;
@@ -3073,7 +3094,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const on = dive.on;
     let best = null;
     let near = 1e9;
-    for (const m of only ? [only] : nearest) {
+    let fore = null;
+    let front = Infinity;
+    for (const m of only ? [only] : every) {
       if (!m.mesh?.visible) continue;
       /* one that is asked about by itself counts at all the size it has grown to; the others do not, so that they are not in each other's way */
       const H = m.H * m.size * (only ? m.pop : Math.min(m.pop, 1.08 * (m.lift || 1)));
@@ -3089,15 +3112,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const wide = m.bushes ? 1.12 : 1;
       const ww = Math.max((hh * m.W * wide) / m.H, least * 0.9);
       if (!onto(m, x, y, a, ww, hh, least)) continue;
-      /* on a raised town the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
-      if (!on && onto(m, x, y, a, (raw * m.W * wide) / m.H, raw)) return m;
+      /* the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
+      if (!on && onto(m, x, y, a, (raw * m.W * wide) / m.H, raw)) {
+        const off = only ? 0 : depth(m, x, y);
+        if (off < front) [fore, front] = [m, off];
+        continue;
+      }
       const d = Math.hypot(x - a[0], y - a[1] + raw / 2);
       if (d < near) {
         near = d;
         best = m;
       }
     }
-    return best;
+    return fore || best;
   }
   /* a cow from a real collar can be pointed at and opened, like a building. The rest are only scenery */
   function cowAt(x, y) {

@@ -16,7 +16,7 @@
  *   cow-routes.json  the walk to each of the pastures that the forest shows, all from the same station: { from, line, metres }
  *   sights.json  the walk from Woodford's station to the first of the landmarks on its card, and from that on to the next: { from, legs: [{ to, metres, line }, ...] }
  * The last in walks.json is no walk: it is the way from Buckhurst Hill's station to the wood, with `dashes` (WOOD, below).
- * The panel of each walk that the page puts forward is written into index.html too: three on the walks card, and the one on Chingford's.
+ * The panel of each walk that the page puts forward is written into index.html too, all four on the walks card.
  * So are the veteran trees that it introduces, from the register, and what is said of each has to be true there.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
  *
@@ -61,9 +61,11 @@ const ASKS = {
   "royal-hunting-forest": ["Feeling royal?", "Let's see the lodge built for Henry VIII."],
 };
 const STORY_WALKS = Object.keys(ASKS);
-// The one that has Chingford's card, and those of the walks card, which are all from Loughton.
-const FROM_CHINGFORD = "royal-hunting-forest";
-const FEATURED = STORY_WALKS.filter((id) => id !== FROM_CHINGFORD);
+// As they go by on the walks card. The last is the one that is told in full by itself.
+const TOLD = "loughton-pub-trail";
+const FEATURED = [...STORY_WALKS.filter((id) => id !== TOLD), TOLD];
+// A walk that had a stop of its own is still found by the name of that in an old link.
+const NAMES = { "royal-hunting-forest": "chingford" };
 /*
  * The veteran trees that the page introduces after the tagged one, by their tags, in the order that the camera comes to them. All else of them is the register's.
  * `claim`: what is said of its girth among the living trees of its kind that have a tag and a girth, and `first` and `last` the places among them, the
@@ -548,7 +550,7 @@ const lengthOf = (w) => `${w.km.toFixed(1)} km`;
 // One that ends where it begins has that stop once, as it has one pin on the map.
 const isRound = (w) => w.stops.length > 2 && w.stops[0].join() === w.stops.at(-1).join();
 /**
- * The panel of a walk, the same on both cards: what it asks, its badge with its name, length, stops and what it earns, and its stops and trees in a list. story.js shows
+ * The panel of a walk: what it asks, its badge with its name, length, stops and what it earns, and its stops and trees in a list. story.js shows
  * these one at a time as the map comes to them. `n` is its place in walks.json, and so among the walks of the forest.
  */
 function wayOf(walks, w) {
@@ -557,7 +559,7 @@ function wayOf(walks, w) {
   const [ask, answer] = ASKS[w.id];
   const stops = w.stops.slice(0, isRound(w) ? -1 : undefined);
   return [
-    `  <div class="walk-way" data-way="${escapeHtml(w.id)}" data-n="${n}"${isRound(w) ? " data-round" : ""} style="--walk:${colours[n % colours.length]}">`,
+    `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}"${isRound(w) ? " data-round" : ""}${w.id === TOLD ? " data-told" : ""} style="--walk:${colours[n % colours.length]}">`,
     `    <p class="walk-ask"><strong>${escapeHtml(ask)}</strong> <span>${escapeHtml(answer)}</span></p>`,
     `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3><p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
     '    <div class="walk-list">',
@@ -570,8 +572,8 @@ function wayOf(walks, w) {
 }
 const inCard = (lines, by = "          ") => lines.map((line) => `\n${by}${line}`).join("");
 
-/** The walks card, with a panel for each of the walks that take turns there, and Chingford's, which has the one. */
-const walkCard = (walks, ids) => inCard(['<div class="walk-ways">', ...walks.filter(({ id }) => ids.includes(id)).flatMap((w) => wayOf(walks, w)), "</div>"]);
+/** The walks card, with a panel for each of the walks that go by there. */
+const walkCard = (walks) => inCard(['<div class="walk-ways">', ...FEATURED.flatMap((id) => wayOf(walks, walks.find((w) => w.id === id))), "</div>"]);
 
 /** The trees that the page introduces, one under another. story.js shows them in turn as the map comes to each, and tells the map where they are. */
 const meetList = (veterans) => inCard([
@@ -587,8 +589,7 @@ function updatePage(html, { text, bars, walks, trees, veterans }) {
     return `${open}${escapeHtml(text[key])}${close}`;
   });
   out = out.replace(/(data-bar="([\w-]+)" style="--h:)\d+%/g, (whole, open, key) => `${open}${bars[key]}%`);
-  out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks, FEATURED)}${end}`);
-  out = out.replace(/(<!-- story:chingford:start -->)[\s\S]*?(\n[ \t]*<!-- story:chingford:end -->)/, (whole, start, end) => `${start}${walkCard(walks, [FROM_CHINGFORD])}${end}`);
+  out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks)}${end}`);
   out = out.replace(/(<!-- story:veterans:start -->)[\s\S]*?(\n[ \t]*<!-- story:veterans:end -->)/, (whole, start, end) => `${start}${meetList(veterans)}${end}`);
   return out.replace(/(data-town-line="loughton">)[^<]*(<)/, `$1${escapeHtml(trees.loughtonLine)}$2`);
 }
