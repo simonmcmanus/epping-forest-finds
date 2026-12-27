@@ -781,7 +781,8 @@
         "js/categories.js",
         "js/inspector.js",
         "js/map-search.js",
-        "js/renderer.js"
+        "js/renderer.js",
+        "js/watch-destination.js"
       ]
     },
     {
@@ -3636,6 +3637,7 @@
         "js/renderer.js",
         "js/towns.js",
         "js/tree-photos.js",
+        "js/walk-screen.js",
         "js/watch-destination.js"
       ]
     },
@@ -4382,7 +4384,6 @@
         "walk-badge-nazeing-country-walk",
         "walk-badge-oak-trail",
         "walk-badge-ongar-to-moreton-country-walk",
-        "walk-badge-pollard-trees-trail",
         "walk-badge-rowan-trail",
         "walk-badge-royal-hunting-forest",
         "walk-badge-roydon-country-walk",
@@ -4392,6 +4393,7 @@
         "walk-badge-trxo-epping-forest-from-chingford",
         "walk-badge-turpin-in-the-suburbs",
         "walk-badge-turpins-trail",
+        "walk-badge-veteran-tree-walk",
         "walk-badge-waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows",
         "walk-badge-wanstead-flats-at-war",
         "walk-badge-warlies-park-trail",
@@ -5396,30 +5398,6 @@
           "height": 234
         },
         {
-          "file": "data/icons/walk-badges/pollard-trees-trail-192.png",
-          "slug": null,
-          "width": 192,
-          "height": 175
-        },
-        {
-          "file": "data/icons/walk-badges/pollard-trees-trail-384.png",
-          "slug": null,
-          "width": 384,
-          "height": 351
-        },
-        {
-          "file": "data/icons/walk-badges/pollard-trees-trail-96.png",
-          "slug": null,
-          "width": 96,
-          "height": 87
-        },
-        {
-          "file": "data/icons/walk-badges/pollard-trees-trail.png",
-          "slug": "walk-badge-pollard-trees-trail",
-          "width": 256,
-          "height": 234
-        },
-        {
           "file": "data/icons/walk-badges/rowan-trail-192.png",
           "slug": null,
           "width": 192,
@@ -5636,6 +5614,30 @@
           "height": 234
         },
         {
+          "file": "data/icons/walk-badges/veteran-tree-walk-192.png",
+          "slug": null,
+          "width": 192,
+          "height": 175
+        },
+        {
+          "file": "data/icons/walk-badges/veteran-tree-walk-384.png",
+          "slug": null,
+          "width": 384,
+          "height": 351
+        },
+        {
+          "file": "data/icons/walk-badges/veteran-tree-walk-96.png",
+          "slug": null,
+          "width": 96,
+          "height": 87
+        },
+        {
+          "file": "data/icons/walk-badges/veteran-tree-walk.png",
+          "slug": "walk-badge-veteran-tree-walk",
+          "width": 256,
+          "height": 234
+        },
+        {
           "file": "data/icons/walk-badges/waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows-192.png",
           "slug": null,
           "width": 192,
@@ -5790,7 +5792,9 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": []
+      "usedIn": [
+        "js/watch-destination.js"
+      ]
     },
     {
       "id": "data/icons/walk-stat-distance.png",

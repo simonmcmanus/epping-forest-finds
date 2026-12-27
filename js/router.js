@@ -720,11 +720,15 @@ function applySelectionFromHash(announceMissing = true) {
 }
 
 // An old shared link, /nearby#walk=<id>, becomes the walk's own address, /walks/<id>, in place (no extra history entry).
+// A renamed walk's old address is rewritten to its current one the same way.
 function migrateLegacyWalkHash() {
-  if (walkIdFromPath(window.location.pathname)) return;
-  const walkId = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("walk");
+  const { pathname, search, hash } = window.location;
+  const pathId = walkIdFromPath(pathname);
+  const walkId = pathId || new URLSearchParams(hash.replace(/^#/, "")).get("walk");
   if (!walkId) return;
-  try { window.history.replaceState(window.history.state, "", walkPagePathFor(walkId)); } catch {}
+  const address = pathId ? walkPagePathFor(pathId) + search + hash : walkPagePathFor(walkIdFromPath(walkPagePathFor(walkId)));
+  if (pathId && address === pathname.replace(/\/$/, "") + search + hash) return;
+  try { window.history.replaceState(window.history.state, "", address); } catch {}
 }
 
 // --- Opening a screen from outside ------------------------------------------------------

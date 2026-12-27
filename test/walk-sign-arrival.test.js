@@ -36,3 +36,14 @@ test("the sign welcome says where the walker is, names the start and has a close
   assert.match(card.innerHTML, /<span>King(&#0?39;|')s Oak &lt;hut&gt;\. Follow the line to the first stop\.<\/span>/);
   assert.match(card.innerHTML, /aria-label="Close"/);
 });
+
+test("a walk's address still opens on a browser without Object.hasOwn (iOS 15.0 to 15.3)", () => {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const context = vm.createContext({ URLSearchParams });
+  vm.runInContext("delete Object.hasOwn;", context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/router-rules.js"), "utf8"), context);
+  assert.equal(vm.runInContext('walkIdFromPath("/walks/boudica")', context), "boudica");
+  assert.equal(vm.runInContext('walkIdFromPath("/walks/pollard-trees-trail")', context), "veteran-tree-walk");
+});
