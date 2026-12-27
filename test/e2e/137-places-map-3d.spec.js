@@ -912,6 +912,28 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(async () => { const spot = await church(); return spot.seen && spot.shape === null; }).toBe(true);
   });
 
+  for (const [id, town] of [["church-all-saints", "woodford"], ["church-loughton", "loughton"], ["church-theydon-bois", "theydon-bois"]]) {
+    test(`${id} stands as a shape of its pictures on raised ${town}, and as its painting with the whole forest in view`, async ({ page }) => {
+      const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+      await openReal(page, `/places/${town}/`);
+      await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
+      await goTo(page, "/places/");
+      await settled(page, "/places/");
+      await expect.poll(async () => { const spot = await church(); return spot.seen && spot.shape === null; }).toBe(true);
+    });
+  }
+
+  test("St Thomas of Canterbury stands as a shape on raised Woodford, smaller than All Saints there, and opens its page", async ({ page }) => {
+    const spot = (id) => page.evaluate((wanted) => placesMap3d.map.spots().find((one) => one.id === wanted), id);
+    await openReal(page, "/places/woodford/");
+    await expect.poll(async () => Boolean((await spot("church-st-thomas-woodford"))?.shape)).toBe(true);
+    await expect.poll(async () => Boolean((await spot("church-all-saints"))?.shape)).toBe(true);
+    await expect.poll(async () => { const [small, main] = [await spot("church-st-thomas-woodford"), await spot("church-all-saints")]; return (small.at[1] - small.top[1]) / (main.at[1] - main.top[1]); }).toBeLessThan(0.8);
+    const { at, top, link } = await spot("church-st-thomas-woodford");
+    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+    await expect(page).toHaveURL(new RegExp(link));
+  });
+
   test("a building springs and squashes as it comes up by its bounce in data/places-map/buildings.json, and holds still at 0", async ({ page }) => {
     // How far past its size The Bull springs as its town comes up, and how far from its shape it is squashed or stretched.
     const comesUp = async (bounce) => {
