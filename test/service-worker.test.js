@@ -2241,6 +2241,50 @@ test.describe("the 3D map saved for offline", () => {
     }
   });
 
+  test("the page's request for a file never waits for another of its own requests", async () => {
+    for (const dev of [false, true]) {
+      const { waiting, network } = slow();
+      const sw = loadServiceWorker({ network, dev });
+      const first = sw.request(TOWN);
+      await until(() => waiting.length === 1);
+      const second = sw.request(TOWN);
+      await until(() => waiting.length === 2);
+      waiting.forEach((answer) => answer.let());
+      await Promise.all([(await first).response, (await second).response]);
+    }
+  });
+
+  test("a save given up while it was opening the cache does not wait for the page's request", async () => {
+    const { waiting, network } = slow();
+    const sw = loadServiceWorker({ network });
+    const page = sw.request(PICTURE);
+    await until(() => waiting.length === 1);
+    const port = {};
+    let answered = false;
+    const saving = sw.message({ type: "SAVE_FILE", url: `${ORIGIN}${PICTURE}` }, port).then((replies) => { answered = true; return replies; });
+    port.onmessage({ data: "abort" });
+    await sw.settle();
+    assert.equal(answered, true);
+    waiting.splice(0).forEach((answer) => answer.let());
+    await page;
+    assert.deepEqual(await saving, [{ ok: false, full: false }]);
+  });
+
+  test("the page's request for a copy marked as old waits for the save that is renewing it", async () => {
+    const { waiting, network } = slow();
+    const sw = loadServiceWorker({ network });
+    await put(sw, sw.constant("DATA_CACHE_NAME"), TOWN, "old town", { "X-Forest-Finds-Old": "1" });
+    const saving = save(sw, TOWN);
+    await until(() => waiting.length === 1);
+    const page = sw.request(TOWN);
+    await sw.settle();
+    assert.equal(waiting.length, 1);
+    waiting[0].let();
+    await saving;
+    assert.equal(await body((await page).response), `body of ${ORIGIN}${TOWN}`);
+    assert.equal(sw.requested.length, 1);
+  });
+
   test("a save of a file that the page is fetching waits for it, and it is downloaded once", async () => {
     const { waiting, network } = slow();
     const sw = loadServiceWorker({ network });

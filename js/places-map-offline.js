@@ -257,6 +257,7 @@ async function offline3dRun() {
           const answer = await offline3dSave(file.url);
           if (answer.ok) { offline3d.have += file.bytes; inRow = 0; }
           else if (answer.full) full = true;
+          else if (answer.aside) queue.unshift(file);
           // Lost with the signal, or with the page put away: that is no failure, and it goes on from there.
           else if (offline3dCanGoOn()) { failed += 1; inRow += 1; }
           offline3dShow();

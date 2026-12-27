@@ -2359,3 +2359,16 @@ test("a panel that changes its size no longer counts as hiding the map, before i
   app.context.observed.find(({ el }) => el === app.context.els.inspector).run();
   assert.equal(app.run("placesMap3d.behind"), undefined);
 });
+
+test("opening the 3D map has the base saves stand aside, and the save is looked at again as the map comes and as the screen changes", async () => {
+  const app = harness();
+  const heard = [];
+  app.context.offline3dAside = () => heard.push("aside");
+  app.context.offline3dSignal = () => heard.push(app.run("placesMap3d.map") ? "signal, map" : "signal");
+  await app.show("/places/");
+  assert.equal(heard.filter((what) => what === "aside").length, 1);
+  assert.ok(heard.includes("signal, map"), "when the map has come");
+  heard.length = 0;
+  await app.show("/places/loughton/");
+  assert.ok(heard.includes("signal, map"), "when the screen changes");
+});

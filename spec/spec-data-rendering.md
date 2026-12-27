@@ -2507,8 +2507,9 @@ failed), it is the **base set**, so that moving about the map does not wait for 
 - **When.** Five seconds after the app is at rest, again when the page is shown again, the signal comes back, a new worker takes
   over, or the switch is turned on. Only what is missing is asked for, three at a time, through the service worker
   (`SAVE_FILE`), and not while a 3D map is being opened. A file is downloaded once: a request of the page for a 3D map file
-  that is being saved waits for the save, at most 2 seconds, and then, or where the save failed, goes to the network itself;
-  a save of a file that the page is fetching waits for that. A saved copy that an update marked as old is asked about with its
+  that is being saved (also one whose kept copy is marked as old) waits for the save, at most 2 seconds, and then, or where the
+  save failed, goes to the network itself; it never waits for another request of the page. A save of a file that the page is
+  fetching waits for that. A saved copy that an update marked as old is asked about with its
   validators, and stays where it has not changed. It does not start by itself while saving data, on 2G or 3G, where the
   browser does not say (Safari) unless this visit's downloads have shown the signal to be good (`placesMapSignalGood`; looked
   at again when the 3D map has come and when the screen it stands for changes), without

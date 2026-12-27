@@ -523,3 +523,46 @@ test("with no room for the whole map the base set is saved, and Settings goes on
   assert.deepEqual(app.asked.sort(), BASE);
   assert.equal(app.view().status, "full");
 });
+
+test("the app's own save becoming complete starts the base set", async () => {
+  const app = page({ nav: false, saved: false, fast: true });
+  // js/nav.js as it is, which the worker's answer goes to.
+  Object.assign(app.context, { escapeHtml: (text) => text, localStorage: { getItem: () => "1", setItem: () => {} }, map3dPreferenceOn: () => true });
+  app.context.window.innerWidth = 390;
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js/nav.js"), "utf8"), app.context);
+  app.run("requestOfflineSaveStatus = () => {}");
+  await app.save();
+  assert.deepEqual(app.asked, []);
+  app.run("setOfflineSaveStatus({ cached: 2, total: 2, complete: true })");
+  await later(100);
+  assert.deepEqual(app.asked.sort(), BASE);
+});
+
+test("a base save that the whole map's run has joined and that is stood aside is asked for again, not counted as failed", async () => {
+  // The first request for a.webp is not answered.
+  let kept = false;
+  const app = page({ nav: false, answer: (file) => { if (kept || !file.endsWith("a.webp")) return { ok: true }; kept = true; return null; } });
+  const base = app.save();
+  await later();
+  app.context.turnNav(true);
+  const whole = app.save();
+  await later();
+  app.context.placesMapFirst = () => [];
+  app.run("offline3dAside()");
+  await Promise.all([base, whole]);
+  app.run("clearTimeout(offline3d.timer)");
+  assert.equal(app.view().status, "ready");
+  assert.equal(app.asked.filter((file) => file.endsWith("a.webp")).length, 2);
+});
+
+test("a signal shown good later has the base set saved", async () => {
+  let good = false;
+  const app = page({ nav: false, connection: null, fast: true });
+  app.context.placesMapSignalGood = () => good;
+  app.context.map3dPreferenceOn = () => true;
+  await app.save();
+  good = true;
+  app.run("offline3dSignal()");
+  await later(100);
+  assert.deepEqual(app.asked.sort(), BASE);
+});
