@@ -16,7 +16,8 @@ function setWalkStopClass(on) {
 function setBrowseSpotFromPress(screen) {
   if (!isOverviewScreenActive() || state.townChoosing || townMapShowing() || communityScreenOpen()) return false;
   if (typeof walkScreen === "function" && walkScreen()) return false;
-  if (findClusterHit(screen) || userLocationHit(screen)) return false;
+  // Nor is a marker still painted while a camera move holds the old set (as for a tap, handleMapClick).
+  if (tapLandsOnFrozenPaintedMarker(screen) || findClusterHit(screen) || userLocationHit(screen)) return false;
   if (typeof walkStartAtScreenPoint === "function" && walkStartAtScreenPoint(screen)) return false;
   const world = screenToWorld(screen.x, screen.y);
   const pinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark", "water"];

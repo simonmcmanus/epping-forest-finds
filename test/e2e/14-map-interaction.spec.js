@@ -286,8 +286,9 @@ test.describe("Map interaction", () => {
 
       const box = await page.locator("#mapCanvas").boundingBox();
       const before = await framing();
+      // Kept clear of the pointer button in the bottom-left corner of the map.
       const spots = [
-        { x: box.x + 20, y: box.y + box.height - 30 },
+        { x: box.x + 120, y: box.y + box.height - 30 },
         { x: box.x + 20, y: box.y + 30 },
         { x: box.x + box.width * 0.45, y: box.y + box.height - 30 },
       ];
