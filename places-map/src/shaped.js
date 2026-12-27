@@ -87,9 +87,10 @@ export function pose(m, on) {
   mesh.position.set(m.q[0], -0.004, m.q[1]);
   mesh.rotation.y = heading;
   mesh.scale.set(size * (1 - give), size * (1 + give), size * (1 - give));
-  const put = m.bushes && `${m.q},${size}`;
-  if (m.bushes && m.solid.put !== put) {
-    m.solid.put = put;
+  /* what its bushes were last put about: compared as numbers, as this is asked in every frame */
+  const was = m.solid.put;
+  if (m.bushes && !(was && was[0] === m.q[0] && was[1] === m.q[1] && was[2] === size)) {
+    m.solid.put = [m.q[0], m.q[1], size];
     /* its bushes stand about its corners, on the ground, and not about the painting's */
     const { at, off: by } = m.bushes.geometry.attributes;
     for (let i = 0; i < at.count; i++) {

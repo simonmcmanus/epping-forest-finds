@@ -82,6 +82,15 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
   let trees = [];
   let ring = null;
   let now = 0;
+  /* the way up a tag's trunk, kept from frame to frame */
+  const along = new T.Vector3();
+  /* a tag or its ring, `k` of `wide` and so much `there`, on the trunk of the tree at (x, y) that is `H` tall */
+  const set = (s, { x, y }, H, wide, k, there) => {
+    s.position.set(x, -0.017 * H, y).addScaledVector(along, HANGS * H);
+    s.scale.set(wide * k, (wide * k * HIGH) / WIDE, 1);
+    s.material.opacity = there;
+    s.material.color.setScalar(1 - 0.3 * night.value);
+  };
   const sprite = (number, order) => {
     const map = new T.CanvasTexture(plate(number));
     map.colorSpace = T.SRGBColorSpace;
@@ -139,19 +148,13 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
         const pixel = (2 * Math.hypot(e[12] - t.x, e[13], e[14] - t.y) * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
         const wide = Math.min(TAG[phone() ? 0 : 1] * pixel, WIDEST * H);
         /* the painted tree leans back to face us, as the tagged oak does (story.js) */
-        const along = new T.Vector3(e[4] * 0.55, 0.45 + e[5] * 0.55, e[6] * 0.55).normalize();
+        along.set(e[4] * 0.55, 0.45 + e[5] * 0.55, e[6] * 0.55).normalize();
         const f = (now / 1.7) % 1;
-        const set = (s, k, there) => {
-          s.position.set(t.x, -0.017 * H, t.y).addScaledVector(along, HANGS * H);
-          s.scale.set(wide * k, (wide * k * HIGH) / WIDE, 1);
-          s.material.opacity = there;
-          s.material.color.setScalar(1 - 0.3 * night.value);
-        };
         const swell = calm() || f > 0.5 ? 0 : Math.sin(f * 2 * Math.PI) ** 2;
-        set(t.label, (0.7 + 0.3 * smooth(0, 1, t.on)) * (1 + 0.08 * swell), Math.min(1, t.on * 1.5) * t.joy.tag());
+        set(t.label, t, H, wide, (0.7 + 0.3 * smooth(0, 1, t.on)) * (1 + 0.08 * swell), Math.min(1, t.on * 1.5) * t.joy.tag());
         if (t.i !== on || calm()) continue;
         ring.visible = true;
-        set(ring, 1 + f * 0.7, t.on * (1 - f) ** 1.5 * 0.9 * t.joy.tag());
+        set(ring, t, H, wide, 1 + f * 0.7, t.on * (1 - f) ** 1.5 * 0.9 * t.joy.tag());
       }
       return busy;
     },

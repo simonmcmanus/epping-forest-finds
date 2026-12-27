@@ -400,6 +400,37 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   }
   /* the pins step aside from one another, and off the faces of the landmarks that the walk stops at, with room for the one that is larger just now. Pubs leave room for their beers */
   const apart = (on, wide) => parted(footed(now.route, now.route.pins.map(({ at }) => on(...at)), wide), wide + (now.beers.length ? CROWD : 2), faces(on, now.route.pins.flatMap(({ mark }) => mark || [])), wide * (1 + NEWEST));
+  /* Where the pins stand on the screen and where their marks are put, for this frame. `apart` is 40 rounds of stepping aside, so it
+     is asked again only when the camera has moved, or what it goes by has: the size of the marks, the room for beers, or a face */
+  let [noted, anew] = [0, false];
+  const note = (v) => {
+    if (now.last[noted] !== v) {
+      now.last[noted] = v;
+      anew = true;
+    }
+    noted++;
+  };
+  function pinned(place, wide) {
+    const { w, h } = size();
+    const { pins, runs: [[[x, y]]] } = now.route;
+    now.last ||= [];
+    now.stopped ||= pins.flatMap(({ mark }) => mark || []);
+    [noted, anew] = [0, false];
+    cam.matrixWorldInverse.elements.forEach(note);
+    cam.projectionMatrix.elements.forEach(note);
+    for (const v of [w, h, wide, now.beers.length]) note(v);
+    V.set(x, HIGH, y).project(cam);
+    const [ax, ay] = [V.x, V.y];
+    V.set(x + 1, HIGH, y).project(cam);
+    const ppu = Math.hypot(((V.x - ax) * w) / 2, ((V.y - ay) * h) / 2);
+    for (const m of now.stopped) {
+      note(m.p[0]);
+      note(m.p[1]);
+      note(tall(m, ppu));
+    }
+    if (anew || !now.pinned) now.pinned = { on: pins.map(({ at }) => place(...at)), put: apart(place, wide) };
+    return now.pinned;
+  }
   /* where every name goes, worked out from where the camera will be. The one that is up already is made anew when the screen changes */
   function name() {
     const seen = settled(now.id);
@@ -473,8 +504,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       V.set(x, HIGH, y).project(cam);
       return [((V.x + 1) / 2) * w, ((1 - V.y) / 2) * h];
     };
-    const on = pins.map(({ at }) => place(...at));
-    const put = apart(place, wide);
+    const { on, put } = pinned(place, wide);
     const age = now.age - now.off;
     const all = age >= now.pace.ends + TOLD;
     const come = now.pace.calls.filter((t) => age >= t).length;
