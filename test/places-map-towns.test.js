@@ -1109,7 +1109,15 @@ test("no railway goes down under closed ground, and no cutting is without its fl
 });
 
 /* The owner: a pond must not go over a road. Ponds are at their real size, so what a town has lies beside them */
-const inWater = ([x, y], deep = 0.03) => WATER.find((v) => inside([x, y], v.o) && !v.h.some((h) => inside([x, y], h)) && toLine([x, y], v.o) > deep);
+/* a point can only be in a pond whose box it is in, so each square of a unit knows the ponds whose boxes reach it: some two million
+   points are asked about */
+const SQUARES = new Map();
+for (const v of WATER) {
+  const [xs, ys] = [v.o.map((q) => q[0]), v.o.map((q) => q[1])];
+  for (let i = Math.floor(Math.min(...xs)); i <= Math.floor(Math.max(...xs)); i++)
+    for (let j = Math.floor(Math.min(...ys)); j <= Math.floor(Math.max(...ys)); j++) (SQUARES.get(`${i},${j}`) || SQUARES.set(`${i},${j}`, []).get(`${i},${j}`)).push(v);
+}
+const inWater = ([x, y], deep = 0.03) => SQUARES.get(`${Math.floor(x)},${Math.floor(y)}`)?.find((v) => inside([x, y], v.o) && !v.h.some((h) => inside([x, y], h)) && toLine([x, y], v.o) > deep);
 /* footpaths that do cross the water or run along its very edge: a dam, a causeway or a walk on the bank */
 const CROSSINGS = ["Banbury Reservoir", "Connaught Water", "Earl's Path Pond", "Golding's Hill Pond", "High Maynard Reservoir", "Lockwood Reservoir", "Waltham Abbey Gardens Moat", null];
 const along = (p, on) => p.slice(1).some((b, k) => {
