@@ -100,18 +100,14 @@
       <!-- On a town whose frame leaves the reader outside it: points from the town towards where they are (js/app.js updateTownUserArrow). -->
       <div id="townUserArrow" class="town-user-arrow" role="img" aria-label="" hidden><img src="data/icons/map-you-are-here.png" width="28" height="28" alt="" aria-hidden="true"></div>
 
-      <!-- The live walking-radius minutes beside the ring while a pinch or wheel resizes it, and a one-time hint
-           (js/nav.js showRadiusGestureLabel). -->
-      <div id="radiusGestureLabel" class="radius-gesture-label" aria-hidden="true" hidden>
-        <span class="radius-gesture-figure"><span id="radiusGestureIcon" class="radius-gesture-icon" aria-hidden="true"></span><span id="radiusGestureValue" class="radius-gesture-value"></span></span>
-        <span id="radiusGestureHint" class="radius-gesture-hint" hidden>Pinch to change how far you're searching</span>
-      </div>
-
       <!-- Shown while the Nearby map has been dragged away from where it is anchored (free pan,
            js/nav.js); activating it eases the map back. Hidden the rest of the time. -->
       <button type="button" id="recentreMapButton" class="recentre-map-button" aria-label="Recentre map" title="Recentre map" hidden>
         <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
+
+      <!-- Shown while the map is not north-up (js/nav.js syncNorthButton): its arrow points north. -->
+      <button type="button" id="northButton" class="recentre-map-button north-button" aria-label="Face north" title="Face north" hidden><span class="north-arrow" aria-hidden="true">&uarr;</span></button>
 
       <!-- With a live compass on Nearby: something close is behind or beside the reader, who sees only what is ahead
            (js/ahead-hint.js). Opens that place, as its row in the list does. -->
@@ -234,10 +230,10 @@
       <aside id="inspector" class="inspector">
         <div id="inspectorDragHandle" class="inspector-drag-handle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize panel" aria-valuemin="20" aria-valuemax="85" aria-valuenow="50" tabindex="0"></div>
         <!-- Lives in the inspector chrome rather than in the Nearby list's own HTML so the way
-             back from a browsed spot survives every screen that still draws the walking-radius
-             circle behind it (Nearby, Filters, Settings, Report) -- see updateNearbyAnchorBar. -->
+             back from a browsed spot survives every screen that still shows the
+             map behind it (Nearby, Filters, Settings, Report) -- see updateNearbyAnchorBar. -->
         <div id="nearbyAnchorBar" class="nearby-anchor-bar" role="status" hidden>
-          <span class="nearby-anchor-bar-text">Showing places near where you tapped</span>
+          <span class="nearby-anchor-bar-text">Showing places near your chosen spot</span>
           <button class="walk-chip walk-chip-btn" type="button" data-action="reset-nearby-anchor"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span class="nearby-anchor-reset-label">Use my location</span></button>
         </div>
         <!-- Shown once after ?nuke=true when the app could not be refreshed (showRefreshNotice, js/nav.js). Tap to dismiss. -->

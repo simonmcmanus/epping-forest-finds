@@ -490,7 +490,7 @@ const FAINT_BY_DESIGN = {
   light: { waterAreaStroke: 2.06, roadMotorway: 2.06, roadTrunk: 1.65, roadPrimary: 1.09, roadSecondary: 0.99, roadTertiary: 1.06, roadResidential: 1.06, roadService: 1.05, roadAlley: 1.04, roadDefault: 1.05, waterLine: 2.37, pastureStroke: 1.51 },
 };
 const FAINT_REASON = {
-  dark: "roads recede on purpose so the footpaths, pins, labels and ring lead (documented in spec-data-rendering.md): motorway and trunk stay at 3:1, primary and secondary at about 2:1 or better, minor roads fall back further; every path class stays at 3:1",
+  dark: "roads recede on purpose so the footpaths, pins and labels lead (documented in spec-data-rendering.md): motorway and trunk stay at 3:1, primary and secondary at about 2:1 or better, minor roads fall back further; every path class stays at 3:1",
   light: "the light palette is a soft cool-mist map; its roads are soft, pale strokes (still above their pinned floors, which sit just under today's measured values) and its water and pasture lines are soft. The anchor now clears 3:1 and is no longer exempt",
 };
 const LABELS = ["labelInk", "labelGreen", "labelWater", "movedLabelInk", "loadingText"];
@@ -516,17 +516,6 @@ test.describe("Map canvas palette contrast", () => {
         }
       }
       expect(failures, `${theme} map palette (faint by design: ${FAINT_REASON[theme]})`).toEqual([]);
-      // The walking-radius circle's edge line is deliberately calm in dark (the owner asked for half its earlier opacity, 0.31):
-      // about 2.3:1 against the ground, below the 3:1 of information lines, so it is pinned to a floor rather than to 3:1.
-      // The ring is also told apart by the deeper wash outside it. It must not fade further than this.
-      if (theme === "dark") for (const ground of grounds) expect(contrastOver(palette.ringEdge, ground), `ringEdge on ${ground}`).toBeGreaterThanOrEqual(2.2);
-      // The walking-radius limit light (core, halo) is information too: 3:1 against the ground.
-      for (const key of ["limitCore", "limitHalo", "limitHaloInner"]) {
-        for (const ground of grounds) {
-          const r = contrastOver(`rgb(${palette[key]})`, ground);
-          if (theme === "dark") expect(r, `${key} on ${ground}`).toBeGreaterThanOrEqual(3);
-        }
-      }
     });
   }
 });

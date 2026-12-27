@@ -363,7 +363,7 @@ function settingsFormHtml() {
     ${typeof settingsBoardNameHtml === "function" ? settingsBoardNameHtml() : ""}
     <section class="settings-section settings-walking">
       <h3 class="settings-section-title">Walking radius</h3>
-      <p class="settings-description">Set your pace. Nearby finds and the circle on your map follow this walking time.</p>
+      <p class="settings-description">Nearby lists finds within this walking time. Press and hold the map on Nearby to look around another spot.</p>
       <label for="settingsWalkMins" class="settings-label">Walking time
         <span class="walk-radius-row">
           <span class="walk-radius-track-wrap">
@@ -817,7 +817,7 @@ function bindSettingsHandlers() {
     const valueLabel = document.getElementById("settingsWalkMinsValue");
     const floorNote = document.getElementById("settingsWalkMinsFloorNote");
 
-    // applyWalkingRadiusChange (js/nav.js) is the shared path the pinch-to-resize gesture
+    // applyWalkingRadiusChange (js/nav.js) is the shared path the list widen button
     // uses: it re-derives the nearest list and re-fits the camera through
     // ensureOverviewTargetsVisible, so the new radius is framed by whichever fit is
     // actually active (heading-up/3D included). This used to run its own flat, centred

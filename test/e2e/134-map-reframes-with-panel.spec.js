@@ -191,7 +191,8 @@ test.describe("phone", () => {
     await page.evaluate(() => walkSelectStop(0));
     await expect(page.locator(".walk-stop-panel")).toBeVisible();
     await expectFramed(page, "at a stop", { centred: false });
-    expect((await geometry(page)).view.bottom, "the taller walk stop sheet is up").toBeLessThan(200);
+    await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
+    expect((await geometry(page)).view.bottom, "the stop sheet covers the lower half of the screen").toBeLessThan(page.viewportSize().height / 2);
     expect((await geometry(page)).top, "below the status bar").toBeGreaterThan(47);
   });
 
