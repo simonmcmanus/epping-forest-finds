@@ -75,7 +75,7 @@ test("a warmed app restarts from its cached shell and map data without a network
     const { fontWeight } = getComputedStyle(document.getElementById("inspectorTitle"));
     await document.fonts.ready;
     const face = [...document.fonts].find((one) => one.family.replace(/"/g, "") === "Roboto Slab");
-    return { face: face?.status, usable: document.fonts.check(`${fontWeight} 16px "Roboto Slab"`) };
+    return { face: face?.status, usable: document.fonts.check(`${fontWeight} 1em "Roboto Slab"`) };
   })).toEqual({ face: "loaded", usable: true });
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
   // A badge picture still draws with no network.

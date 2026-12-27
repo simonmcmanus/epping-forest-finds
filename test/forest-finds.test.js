@@ -12931,7 +12931,7 @@ test("service worker never overwrites the installed app shell from a navigation,
       skipWaiting: () => {},
       clients: { claim: () => {} },
       registration: {},
-      location: { origin: "http://localhost:8080" },
+      location: new URL("/sw.js", "http://localhost:8080"),
     },
     importScripts: () => {},
     caches: {
