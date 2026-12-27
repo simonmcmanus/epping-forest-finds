@@ -1908,6 +1908,10 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
   walking route…" (`walkRoutePendingHtml()`, `.walk-chip--pending.walk-chip--route-pending`, a spinner and text, `role="status"`) instead of a
   straight-line figure presented as a route. When the graph is ready `updateSelectedDetailFields()` replaces it with the routed figure (or
   "No walking route"). Off the map, with no real fix, or while the pill reads "Here" (arrived) the chip is unchanged.
+  The answer arriving does not move the page. On a tree or place page, whether the walk chip shares the top row with its controls depends only
+  on the slot's fixed basis (`9rem`: it takes a line of its own only where that does not fit beside the controls), never on its words: words that do not fit wrap inside the chip (at least 40px, and always two of its own
+  lines tall, so large text grows both states alike). Only the figure's opening-out animation holds it to one line. A slot left empty (no location to measure from) takes no line or gap. The "Check" chip keeps its label only while the walk chip's
+  words would still fit on one line beside it.
 - **Search.** The "Still loading ..., results may be incomplete" note shows while trees or places load ("Still loading trees") and while paths or
   roads load ("Still loading paths and roads"), so a road or trail name that misses now is not reported as "Nothing on the map matches".
 - **Skeleton.** `nearbySkeletonHtml()` is announced as "Loading places…" through `#inspectorStatus` (the skeleton is not itself a live region; its `.sr-only` line is for browse mode and the shapes stay `aria-hidden`). A failed
