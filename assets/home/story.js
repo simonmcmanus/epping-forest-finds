@@ -1748,7 +1748,11 @@
         /* a heading has the focus from the page itself */
         if (!event.target.matches("h1, h2")) handle(beat);
         const n = beat === walkBeat ? -1 : beat.stops.findIndex((s) => s.contains(event.target));
-        if (beat.tabs.length && n >= 0 && n !== beat.on) turnTo(beat, n, beat.picked);
+        if (!beat.tabs.length || n < 0 || n === beat.on) return;
+        turnTo(beat, n, beat.picked);
+        /* a card taller than the screen is another height for another stop, and what has the focus may have gone out of view with that */
+        const { top, bottom } = event.target.getBoundingClientRect();
+        if (beat === journey && tall() && (top < 0 || bottom > innerHeight)) event.target.scrollIntoView({ block: "center", behavior: "instant" });
       });
     }
     /* whatever has held the journey, it goes on from here */

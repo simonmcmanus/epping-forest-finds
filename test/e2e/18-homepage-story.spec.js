@@ -4776,7 +4776,7 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(1000);
     await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
     await expect(field).toBeFocused();
-    await page.clock.runFor(24000);
+    await page.clock.runFor(26500);
     expect(await trainAt(page)).toBe("Buckhurst Hill");
     await expect(field).toBeFocused();
   });
