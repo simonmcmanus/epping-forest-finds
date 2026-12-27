@@ -5270,7 +5270,9 @@ test.describe("The 3D Places map, a town pointed at in the list", () => {
     await page.mouse.down();
     await page.mouse.up();
     let least = Infinity;
-    for (let i = 0; i < 60 && !raised("loughton")(await look(page)); i += 1) {
+    // Up at once, but at rest only once its streets are made and the far woods have drawn down into them: that is 4 s of this
+    // clock now that the bushes bounce for themselves.
+    for (let i = 0; i < 120 && !raised("loughton")(await look(page)); i += 1) {
       await page.clock.fastForward(50);
       least = Math.min(least, (await heights(page)).loughton || 0);
     }
