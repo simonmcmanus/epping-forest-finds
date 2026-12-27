@@ -4893,8 +4893,10 @@ function pinSpreadSync(markers, toScreen) {
   }
   if (_pinSpread.folded) return markers;
   const dpr = pixelRatio();
-  _pinSpread.element.style.left = `${els.overlayCanvas.offsetLeft + marker.screenPt.x / dpr}px`;
-  _pinSpread.element.style.top = `${els.overlayCanvas.offsetTop + marker.screenPt.y / dpr}px`;
+  // Both offsets are read before either is written, so the page is laid out once.
+  const { offsetLeft, offsetTop } = els.overlayCanvas;
+  _pinSpread.element.style.left = `${offsetLeft + marker.screenPt.x / dpr}px`;
+  _pinSpread.element.style.top = `${offsetTop + marker.screenPt.y / dpr}px`;
   if (_pinSpread.returnTo) {
     const key = _pinSpread.returnTo;
     _pinSpread.returnTo = null;
