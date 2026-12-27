@@ -1,6 +1,6 @@
 /* A painted pub or church of which there are front, side and back pictures stands as a simple 3D shape of them in place of its painting: walls,
-   roof and chimneys (places-map/data/shapes.json, made by scripts/build-pub-shapes.js), its front to its nearest road (heading.js),
-   turned further by `turnDegrees` in data/places-map/buildings.json. Its mesh is a child of the painting's, so it is there, hops and
+   roof and chimneys (places-map/data/shapes.json, made by scripts/build-pub-shapes.js). A pub's front is to its nearest road
+   (heading.js); a church has its own heading (scripts/lib/church-shape.js). Either is turned further by `turnDegrees` in data/places-map/buildings.json. Its mesh is a child of the painting's, so it is there, hops and
    goes as that does; the painting itself is not drawn meanwhile. Over the app's map, and where its sheet does not come, the painting
    stays. Its sheet is fetched and given back with its town (map.js). A main building stands so only while its town is raised. */
 import * as T from 'three';

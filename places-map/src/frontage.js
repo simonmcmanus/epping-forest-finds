@@ -1,4 +1,4 @@
-/* Where a pub with a 3D shape stands (shaped.js). It is drawn far larger than life, larger still from far off, so on its real place it
+/* Where a pub, or one of a town's other churches, with a 3D shape stands (shaped.js); main churches stand where their paintings do. It is drawn far larger than life, larger still from far off, so on its real place it
    would sit across the streets round it. What it keeps still is the middle of its front, just off the road that it faces (the one
    ahead of it, after `turnDegrees`), and it grows backwards from there: the same front at every zoom. Of the places along that road,
    near its real one, it takes the one where the least of it lies over a road, as large as it is with its town in view, on its
