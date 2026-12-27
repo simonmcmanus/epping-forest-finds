@@ -93,7 +93,7 @@ export function laid(W, { line, at, stops = [], trees = [] }) {
   const way = runs.flat();
   const pins = [];
   const calls = [];
-  stops.forEach(([lon, lat, name, { pub = false, tells } = {}], i) => {
+  stops.forEach(([lon, lat, name, { pub = false, tells, n: own } = {}], i) => {
     const p = xy(lon, lat);
     if (!onLand(W, p)) return;
     /* a walk may come by a stop again on its way back, and they are in the order they are walked */
@@ -102,7 +102,7 @@ export function laid(W, { line, at, stops = [], trees = [] }) {
     /* where two parts of the way are as near to it, as at the end of a round, it is the last of them for a stop that is come back to */
     const q = way.filter((v) => v[2] >= from).reduce((a, b) => (gone(b, p) < gone(a, p) + (known < 0 ? 0 : 1e-3) ? b : a));
     calls.push([known < 0 ? pins.length : known, q[2]]);
-    if (known < 0) pins.push({ at: p, d: q[2], n: i + 1, name, pub, mark: W.marks.find((m) => gone(m.p, p) < HALL) || null, reads: tells ? reading(name, tells) : 0 });
+    if (known < 0) pins.push({ at: p, d: q[2], n: own ?? i + 1, name, pub, mark: W.marks.find((m) => gone(m.p, p) < HALL) || null, reads: tells ? reading(name, tells) : 0 });
   });
   /* they are in the order they are walked too */
   const coins = [];
@@ -121,29 +121,35 @@ export function laid(W, { line, at, stops = [], trees = [] }) {
 /* How a walk goes along: easily from one stop to the next, so that it slows down at each, and with time at every one to read its name.
    `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, `calls` when it comes to each of its stops, `trees` when to each of those that
    pay a coin, and `ends` when it is all there. `reads`: a reader has the page beside it, which shows each stop and each such tree as it comes to them, so it goes on from there
-   only once that can have been read, but it waits at no more than `most` of the trees, and goes by the others. `marks` are all of these in the order that it comes to them, as how far along they are */
+   only once that can have been read, but it waits at no more than `most` of the trees, and goes by the others. `quick`: how long it takes over each stretch, as a share, and `within`: all of
+   it is to be told in so many seconds, for which it stays a little shorter at each. `marks` are all of these in the order that it comes to them, as how far along they are */
 const LEG = 1.1;
 const ROUTE = 2.2;
 const SHORT = 0.1;
 /* a stop with nothing told of it has its name to be read */
 const GLANCE = 1.8;
-export function paced({ long, calls, pins, trees = [] }, reads = false, most = Infinity) {
+/* it stays for no less than this much of the time that something takes to read: that goes on while the line is on its way to the next */
+const BRIEF = 0.3;
+export function paced({ long, calls, pins, trees = [] }, reads = false, most = Infinity, { quick = 1, within = Infinity } = {}) {
   const legs = [];
   let [d, t, wait] = [0, 0, 0];
   const go = (to) => {
     t = Math.max(t, wait);
-    const secs = LEG + (ROUTE * (to - d)) / long;
+    const secs = quick * (LEG + (ROUTE * (to - d)) / long);
     legs.push({ d, to, t, secs });
     [d, t] = [to, t + secs];
   };
   /* where nothing is read the line goes by the trees as it goes */
   const halts = [...calls.map(([k, to], i) => ({ to, i, stay: pins[k].reads || GLANCE })), ...(reads ? trees.slice(0, most).map(({ d: to, reads: stay }, i) => ({ to, i, tree: true, stay })) : [])].sort((a, b) => a.to - b.to);
+  /* what is read last is read when it is all there */
+  const reading = halts.slice(0, -1).reduce((sum, { stay }) => sum + stay, 0);
+  const share = reads && reading ? clamp((within - quick * (LEG * halts.length + ROUTE)) / reading, BRIEF, 1) : 1;
   const [times, won] = [[], []];
   halts.forEach(({ to, i, tree, stay }, n) => {
     if (n || to > SHORT) go(to);
     /* it all but stands by then */
     const comes = Math.max(0, t - 0.15);
-    if (reads && stay) wait = comes + stay;
+    if (reads && stay) wait = comes + stay * share;
     (tree ? won : times)[i] = comes;
   });
   if (long - d > SHORT) go(long);
