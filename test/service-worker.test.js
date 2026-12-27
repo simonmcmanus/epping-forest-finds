@@ -2059,6 +2059,21 @@ test.describe("an update on a nearly full phone", () => {
   });
 });
 
+// Headers in time, then a body that only ends when the request is given up, with an error, as a real fetch does.
+test("an old copy of the 3D map's engine is used when the new one stops half way", async () => {
+  const sw = loadServiceWorker({
+    fastTimers: true,
+    network: (url, init) => new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(new TextEncoder().encode("par"));
+      init.signal.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+    } }), { headers: { "content-type": "text/javascript" } }),
+  });
+  const address = `/js/places-map-3d.js?v=${sw.constant("APP_CACHE_VERSION")}`;
+  const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+  await cache.put(`.${address}`, new Response("old engine", { headers: { "X-Forest-Finds-Old": "1" } }));
+  assert.equal(await body((await sw.request(address)).response), "old engine");
+});
+
 test.describe("the 3D map saved for offline", () => {
   const TOWN = "/data/places-map/towns/epping.bin";
   const PICTURE = "/data/places-map/trees.webp";
