@@ -99,7 +99,7 @@
     { "id": "pub-slug-and-lettuce", "name": "Slug and Lettuce", "scale": 1.43, "eastMetres": 0, "northMetres": 0, "turnDegrees": 180, "bounce": 1 },
     { "id": "pub-the-800-club", "name": "The 800 Club", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-the-bull-cm16", "name": "The Bull", "scale": 1.43, "eastMetres": 0, "northMetres": 0, "turnDegrees": 180, "bounce": 1 },
-    { "id": "pub-the-castle-woodford", "name": "The Castle", "scale": 1.43, "eastMetres": 60, "northMetres": 0, "bounce": 1 },
+    { "id": "pub-the-castle-woodford", "name": "The Castle", "scale": 1.43, "eastMetres": 85, "northMetres": 0, "bounce": 1 },
     { "id": "pub-the-cricketers", "name": "The Cricketers", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-the-foresters-arms", "name": "The Foresters Arms", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-the-george", "name": "The George", "scale": 1, "eastMetres": 0, "northMetres": 0 },
