@@ -194,7 +194,7 @@
    "front": {
     "wall": [35, 990],
     "eave": 325,
-    "base": 988,
+    "base": 987,
     "ridge": 142,
     "roof": [36, 990],
     "ridgeRoof": [48, 960]
