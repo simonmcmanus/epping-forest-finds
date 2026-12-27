@@ -1687,7 +1687,12 @@ function selectOverview(animate = false) {
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   const restoreListFocus = animate ? null : holdNearbyListFocus();
-  const keepPlace = preserveScroll ? holdListPlaceForNudge() : null;
+  const holdNudge = preserveScroll ? holdListPlaceForNudge() : null;
+  const holdCue = preserveScroll ? nearbyCueHold() : null;
+  const keepPlace = holdNudge || holdCue ? () => {
+    const nudged = holdNudge ? holdNudge() : 0;
+    return nudged + (holdCue ? holdCue.shift(nudged) : 0);
+  } : null;
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1703,6 +1708,7 @@ function selectOverview(animate = false) {
       armTownListMore();
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll, keepPlace });
+    holdCue?.settle();
   }
   restoreListFocus?.();
   announceFilterNudge();
@@ -2673,13 +2679,68 @@ function nearbyCueRequest(cue) {
   return shown;
 }
 
-// A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
+// A cue below the fold is no use: bring its row into view, but never move a list the reader has scrolled.
 // Runs right after the render that drew the cue (the immediate path above, or the release of the boot hold).
 function nearbyCueRevealRow() {
   if (!els.inspectorBody || typeof els.inspectorBody.querySelector !== "function") return;
   const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
-  const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
+  if (scroller && scroller.scrollTop > 0) return;
+  const row = els.inspectorBody.querySelector(".nearest-item.is-cue");
   if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
+  // Where the reveal left the list: while it is still there, later renders keep the row in view (nearbyCueHold).
+  if (scroller && nearbyCue) nearbyCue.restingTop = scroller.scrollTop;
+}
+
+// Focus on a row or control of the list: the reader is on it, so a refresh leaves the list where it is.
+function nearbyListHasFocus() {
+  return Boolean(els.inspectorBody && document.activeElement && els.inspectorBody.contains(document.activeElement));
+}
+
+// The reader's own scroll off the resting position (or the keyboard focus moving down the list) ends the hold for good, even
+// if they come back to it. Any other scroll is the browser holding the rows still while those above settle to their real
+// height (scroll anchoring), so the resting position goes with it.
+function nearbyCueListScrolled(top, byReader) {
+  const cue = nearbyCue;
+  if (!cue || cue.restingTop === undefined || Math.abs(top - cue.restingTop) <= 1) return;
+  cue.restingTop = byReader || nearbyListHasFocus() ? undefined : top;
+}
+
+// Late data (cattle positions, say) adds rows above a revealed cue and would push it out of view. Called before a
+// refresh in place rebuilds the list: null unless the cued row is on screen in a list the reader has neither scrolled nor
+// focused since the reveal. Otherwise `shift(moved)` is how far to scroll, after `moved` px of other adjustment, to have the
+// cued row in view again, and `settle()` records where the list came to rest.
+function nearbyCueHold() {
+  const cue = nearbyCue;
+  const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
+  if (!cue || !cue.shown || !scroller || cue.restingTop === undefined) return null;
+  if (nearbyListHasFocus()) {
+    cue.restingTop = undefined;
+    return null;
+  }
+  const from = scroller.scrollTop;
+  // A scroll whose event has not been heard yet.
+  if (Math.abs(from - cue.restingTop) > 1 && readerIsScrollingList()) return null;
+  // Layout positions, not getBoundingClientRect: the rows may be mid-way through their reorder animation.
+  const down = (node) => { let y = 0; for (let at = node; at; at = at.offsetParent) y += at.offsetTop; return y; };
+  const cuedRow = () => {
+    const row = els.inspectorBody.querySelector(".nearest-item.is-cue");
+    if (!row) return null;
+    const top = down(row) - down(scroller);
+    return { top, bottom: top + row.offsetHeight };
+  };
+  // Off screen before the refresh: something other than the late rows moved it, so it is not brought back.
+  const was = cuedRow();
+  if (!was || was.bottom <= from || was.top >= from + scroller.clientHeight) return null;
+  return {
+    shift(moved) {
+      const top = from + moved;
+      const row = cuedRow();
+      if (!row) return 0;
+      const below = row.bottom - top - scroller.clientHeight;
+      return below > 0 ? Math.min(below, row.top - top) : Math.min(0, row.top - top);
+    },
+    settle() { cue.restingTop = scroller.scrollTop; },
+  };
 }
 
 // Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this
