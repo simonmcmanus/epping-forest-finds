@@ -2477,3 +2477,33 @@ test("a tree that has been checked swings and stretches on its spring, is itself
   joy.step(0.02, mesh, 3, 4, 2, true);
   assert.deepEqual([uniforms.sway.value, uniforms.amp.value, uniforms.pop.value, joy.tag()], [0, 0, 1, 1], "with no movement wanted it stands");
 });
+
+test('"You" speeds up as it falls, is squashed as it lands with its shape springing back, and is over in time', async () => {
+  const { fall, WHOLE, SHORT } = await engine("story/drop.js");
+  for (const [how, most] of [[WHOLE, 1.8], [SHORT, 0.7]]) {
+    const at = (t) => {
+      const out = {};
+      const more = fall(t, how, out);
+      return { ...out, more };
+    };
+    assert.equal(at(0).up, 1, "it begins above the screen");
+    assert.equal(at(0).dot, 0, "with no dot on the ground");
+    const lands = how.gathers + how.falls;
+    const steps = Array.from({ length: 10 }, (_, i) => at(how.gathers + (how.falls * i) / 10).up - at(how.gathers + (how.falls * (i + 1)) / 10).up);
+    steps.slice(1).forEach((step, i) => assert.ok(step > steps[i], "each part of the way is faster than the one before"));
+    assert.ok(Math.abs(at(lands).up) < 1e-9);
+    const after = Array.from({ length: 200 }, (_, i) => at(lands + (how.settles * i) / 200));
+    assert.ok(after.every(({ up }) => Math.abs(up) < 1e-9), "its point stays on the spot");
+    const flat = after.map(({ high, wide }) => high / wide);
+    assert.ok(Math.min(...flat) < 0.45, "it is squashed");
+    assert.ok(Math.min(...after.map(({ high }) => high)) > 0.2, "but never to nothing");
+    assert.ok(Math.max(...flat.slice(flat.indexOf(Math.min(...flat)))) > 1.15, "and springs up again");
+    /* no jump at the moment that it lands, nor at the end */
+    for (const key of ["high", "wide"]) assert.ok(Math.abs(at(lands - 1e-4)[key] - at(lands + 1e-4)[key]) < 0.02, key);
+    const end = at(lands + how.settles - 1e-6);
+    for (const key of ["high", "wide", "dot"]) assert.ok(Math.abs(end[key] - 1) < 0.02, `${key} is ${end[key]} at the end`);
+    assert.ok(end.shade < 0.01 && end.more);
+    assert.equal(at(lands + how.settles + 1e-6).more, false);
+    assert.ok(how.falls + how.settles <= most + 1e-9);
+  }
+});
