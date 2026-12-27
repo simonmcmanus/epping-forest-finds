@@ -14,7 +14,8 @@
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
  *   cow-routes.json  the walk to each of the pastures that the forest shows, all from the same station: { from, line, metres }
- * The last in it is no walk: it is the way from Buckhurst Hill's station to the wood, with `dashes` (WOOD, below).
+ *   sights.json  the walk from Woodford's station to the first of the landmarks on its card, and from that on to the next: { from, legs: [{ to, metres, line }, ...] }
+ * The last in walks.json is no walk: it is the way from Buckhurst Hill's station to the wood, with `dashes` (WOOD, below).
  * The panel of each walk that the page puts forward is written into index.html too: three on the walks card, and the one on Chingford's.
  * So are the veteran trees that it introduces, from the register, and what is said of each has to be true there.
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
@@ -90,9 +91,11 @@ const WALK_TRAINS = {
 /*
  * The way from Buckhurst Hill's station to the wood that the tagged tree is in, which the map draws in the app's dashes as the train pulls in: the app's own walking route to that
  * tree, as far as the edge of the wood (the City of London's own outline of the forest, data/epping-forest-land.geojson). The card says how many minutes that is. The wood's name on
- * the card is "Knighton Wood and Lord's Bushes", as the City of London, whose wood it is, has it (cityoflondon.gov.uk, the page of the venue of that name, seen on 27 December 2026). It is the last in walks.json, after the walks.
+ * the card is "Knighton Wood and Lord's Bushes", as the City of London, whose wood it is, has it (cityoflondon.gov.uk, the venue of that name in the site's own search, seen on 27 December 2026). It is the last in walks.json, after the walks.
  */
 const WOOD = { id: "knighton-wood", name: "Knighton Wood", from: "Buckhurst Hill" };
+/* The walk that is shown at Woodford, from its station to one landmark after the other, by their names in the forest (places-map/src/monuments.js, which has where they stand) */
+const SIGHT_WALK = { from: { name: "Woodford station", at: [0.03402, 51.60681] }, to: ["churchill", "church-all-saints"] };
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
 const BADGE_CELLS = Object.fromEntries(["save-the-forest", "royal-hunting-forest", "turpins-trail", "haunted-forest", "loughton-pub-trail"].map((id, cell) => [id, cell]));
 
@@ -378,6 +381,28 @@ function buildCowRoutes(root) {
   return COW_ROUTES.map(({ to, own }) => ({ from, line: way(to).line, ...(own ? { metres: way(own).metres } : {}) }));
 }
 
+/** The app's own walking route from Woodford's station to each of the landmarks on its card in turn. */
+function buildSights(root) {
+  const network = loadNetwork(root);
+  const drawnLine = lineMaker(root, network);
+  const drawn = fs.readFileSync(path.join(root, "places-map/src/monuments.js"), "utf8");
+  let { name, at } = SIGHT_WALK.from;
+  const legs = SIGHT_WALK.to.map((id) => {
+    const found = new RegExp(`id: '${id}',[^}]*?x: ([\\d.-]+),\\s*y: ([\\d.-]+),`).exec(drawn);
+    if (!found) throw new Error(`places-map/src/monuments.js has no "${id}"`);
+    const to = [Number(found[1]), Number(found[2])];
+    const { route, routeGaps } = routeWalk({ stops: [at, to].map(([lon, lat]) => ({ lon, lat })) }, network);
+    if (!route || routeGaps) throw new Error(`There is no walking route from ${name} to "${id}"`);
+    [name, at] = [id, to];
+    const metres = route.slice(1).reduce((sum, [x, y], i) => sum + network.distanceMetresFn(route[i][1], route[i][0], y, x), 0);
+    return { to: id, metres: Math.round(metres), line: drawnLine(route) };
+  });
+  return { from: SIGHT_WALK.from.name, legs };
+}
+
+/** What each landmark's row says of the walk to it, in the words of the walks' own panels. */
+const sightWords = ({ legs }) => Object.fromEntries(legs.map(({ to, metres }, i) => [`walk-${to}`, `${onFoot(metres).takes} ${i ? "further on" : "walk from the station"}`]));
+
 /* ---------- the figures in the page ---------- */
 const escapeHtml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -576,10 +601,11 @@ function build(root = ROOT, year = new Date().getFullYear()) {
   const data = collect(root, year);
   const towns = buildTowns(root, data);
   const walks = buildWalks(root);
+  const sights = buildSights(root);
   const top = Math.max(...AGES.map(([k]) => data.counts[k]));
   const loughtonShare = (towns.loughton.keys.trees || 0) / (data.counts.beech + data.counts.oak + data.counts.hornbeam + data.counts.other);
   const page = {
-    text: { ...figures(root, data, towns, walks), ...tagRecord(data, year) },
+    text: { ...figures(root, data, towns, walks), ...tagRecord(data, year), ...sightWords(sights) },
     bars: Object.fromEntries(AGES.map(([k]) => [k, Math.max(6, Math.round((100 * data.counts[k]) / top))])),
     walks,
     veterans: data.veterans,
@@ -590,6 +616,7 @@ function build(root = ROOT, year = new Date().getFullYear()) {
     [`${DIR}/towns.json`]: `${JSON.stringify({ agesIn: year, towns })}\n`,
     [`${DIR}/walks.json`]: `${JSON.stringify(walks)}\n`,
     [`${DIR}/cow-routes.json`]: `${JSON.stringify(buildCowRoutes(root))}\n`,
+    [`${DIR}/sights.json`]: `${JSON.stringify(sights)}\n`,
     [`${DIR}/stills.json`]: `${buildStills(root)}\n`,
   };
   return { page, files };

@@ -981,6 +981,20 @@ async function viewOf(look, k, screen, arrived = 1, walk = () => null, calm = ()
   seen.aim(to);
   return { W, to, view, ...seen };
 }
+test("the walk to Woodford's landmarks is on the land while the camera goes from one to the other, and goes as the camera sets off with the train", async () => {
+  const W = await forest();
+  const { stops } = await engine("story/stops.js");
+  const insets = { left: 0, right: 0, top: 60, bottom: 420 };
+  const seen = lens([390, 844, insets]);
+  const view = stops({ W, size: () => ({ w: 390, h: 844 }), phone: () => true, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => 1, walk: () => null, traced: (k) => ({ id: "sights", head: k }), veterans: VETERANS });
+  const head = (a, b, t) => view.aim({}, [[a, 0, insets], [b, 0, insets], t]).trail?.head ?? null;
+  const [town, statue, church] = [{ ...LOOKS.woodford, trace: 0.5 }, { ...LOOKS.statue, trace: 1 }, { ...LOOKS.church, trace: 2 }];
+  assert.deepEqual([head(town, town, 0), head(town, statue, 0.5), head(statue, { ...town, trace: 1.4 }, 0.5), head(church, church, 0)], [0.5, 1, 1.4, 2]);
+  const ride = { ride: [LOOKS.woodford, LOOKS.halt], rail: "main", between: ["Woodford", "Buckhurst Hill"], yaw: [-0.35, -0.3], pitch: 0.5, dist: 46 };
+  for (const from of [town, church]) assert.equal(head(from, ride, 0.2), null, "it is gone before the train leaves");
+  assert.equal(head(LOOKS.woodford, LOOKS.woodford, 0), null);
+});
+
 // What of the painted London nothing can be seen through, in its own widths from the middle of its foot: St Paul's with the bridge before it, its dome, and the
 // Shard and the Gherkin with their bushes, as [left, right, foot, top].
 const SOLID = [[-0.19, 0.13, 0.03, 0.43], [-0.11, 0.05, 0.4, 0.54], [0.1, 0.4, 0.03, 0.42]];

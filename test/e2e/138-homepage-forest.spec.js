@@ -402,6 +402,63 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("the walk at Woodford is drawn from the station to the statue and then on to the church, all of it in the clear part of the screen, and nothing of it is left after", async ({ page }) => {
+    test.setTimeout(180_000);
+    const insets = { left: 0, right: 0, top: 60, bottom: 320 };
+    const TOWN = { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] };
+    await forest(page, { drawn: true, insets, is: { calm: true } });
+    await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.sights(await (await fetch("/assets/home/story/sights.json")).json()); await w.api.streets(["woodford"]); });
+    /* The picture of the map where the page asks for this look is kept there under a name. `between`: how much of it is another than in a second one, and between which edges that is */
+    const draw = async (name, look) => {
+      await go(page, look);
+      await atRest(page);
+      const png = (await page.screenshot({ scale: "css" })).toString("base64");
+      await page.evaluate(async ([name, png]) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const g = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        g.drawImage(img, 0, 0);
+        const w = /** @type {any} */ (window);
+        (w.pictures ||= {})[name] = g.getImageData(0, 0, img.width, img.height);
+      }, [name, png]);
+    };
+    const between = (a, b) => page.evaluate(([a, b]) => {
+      const [p, q] = [a, b].map((name) => /** @type {any} */ (window).pictures[name]);
+      const out = { n: 0, left: Infinity, right: -1, top: Infinity, bottom: -1 };
+      for (let i = 0; i < p.data.length; i += 4) {
+        if (![0, 1, 2].some((k) => Math.abs(p.data[i + k] - q.data[i + k]) > 60)) continue;
+        const [x, y] = [(i / 4) % p.width, Math.floor(i / 4 / p.width)];
+        Object.assign(out, { n: out.n + 1, left: Math.min(out.left, x), right: Math.max(out.right, x), top: Math.min(out.top, y), bottom: Math.max(out.bottom, y) });
+      }
+      return out;
+    }, [a, b]);
+    /* the streets of the towns in view have come, and nothing else of the map does */
+    await draw("again", TOWN);
+    await expect.poll(async () => {
+      await draw("station", TOWN);
+      const { n } = await between("again", "station");
+      await draw("again", TOWN);
+      return n + Number(!(await state(page, "detailed"))[0]);
+    }, { intervals: [1500], timeout: 90_000 }).toBe(0);
+    for (const [name, trace] of [["station", 0], ["statue", 1], ["church", 2]]) await draw(String(name), { ...TOWN, trace });
+    expect((await state(page, "you"))[0], "You is at the station").toBeTruthy();
+    const [first, second] = [await between("station", "statue"), await between("statue", "church")];
+    expect(first.n, "to the statue").toBeGreaterThan(200);
+    expect(first.right - first.left, "from the station across the town").toBeGreaterThan(80);
+    expect(second.n, "and to the church").toBeGreaterThan(100);
+    expect(second.top, "which is further up").toBeLessThan(first.top - 20);
+    for (const { left, right, top, bottom } of [first, second]) {
+      expect(left).toBeGreaterThan(0);
+      expect(right).toBeLessThan(390);
+      expect(top).toBeGreaterThan(insets.top);
+      expect(bottom).toBeLessThan(664 - insets.bottom);
+    }
+    await go(page, TOWN);
+    await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
+    await draw("after", TOWN);
+    expect((await between("again", "after")).n, "the map is as it was before").toBeLessThan(60);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("You stands at the station while the way from there to a walk is drawn, and gets off the train at the station that a walk sets out from itself, for as long as the camera is there", async ({ page }) => {
     test.setTimeout(120_000);
     await forest(page);
@@ -642,6 +699,29 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect.poll(async () => (await state(page, "london"))[0], { timeout: 30_000 }).not.toBeNull();
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-train-london-${colorScheme}.png`, { caret: "hide" });
+  });
+}
+
+// And for the same reader, Woodford with the walk from its station to the statue and on to the church.
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  test(`snapshot: homepage story, the walk to Woodford's landmarks on the 3D forest, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await expect(page.locator('.stop[data-stop="woodford"]')).toHaveClass(/\bhere\b/);
+    await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 45_000 }).toBe(true);
+    await atRest(page);
+    await expect(page).toHaveScreenshot(`homepage-story-woodford-walk-${colorScheme}.png`, { caret: "hide" });
   });
 }
 

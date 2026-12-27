@@ -14,6 +14,7 @@
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
    { walk: i }  that walk on the land, with its pins, fitted, but no nearer than shows what is round it
+   { box, trace: k }  that ground with the walk to its landmarks (`sights.json`), which has come to the first of them at 1 and to the second at 2. A { mark } has it too
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits, or [line, station, next, how far from the first to the second] for one
    that goes on meanwhile. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
@@ -141,7 +142,7 @@ export const STRETCH = 7;
 const PLATFORM = { round: 11, pitch: 0.62, turns: 0.75 };
 export const NAMED = [230, 112];
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, way = () => null, train = () => null, lead = () => 1, veterans = [], hunt = () => null, far = () => Infinity, arrived, calm = () => false }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, way = () => null, train = () => null, lead = () => 1, veterans = [], hunt = () => null, traced = () => null, far = () => Infinity, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall a tree that is met is from near: those round it are larger until its town's own have come */
   let ends = false;
@@ -230,7 +231,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const most = Math.min(KNOWN, (h - top - bottom) * MOST);
     const [[l, foot], [r, head]] = [xy(o.box[0], o.box[1]), xy(o.box[2], o.box[3])];
     const marks = W.marks.filter(({ p }) => p[0] > l && p[0] < r && p[1] > head && p[1] < foot);
-    return marks.map((m) => ({ m, px: most * Math.sqrt(m.H / Math.max(...marks.map((v) => v.H))) }));
+    return marks.map((m) => ({ m, px: most * Math.sqrt(m.H / Math.max(...marks.map((v) => v.H))), over: 'trace' in o }));
   }
   /* the station where a train waits, with those */
   function halt(o, marks, yaw, pitch, share) {
@@ -362,6 +363,12 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
 
   /* one stop's view, `k` of the way through it. `ride` is told of the train to follow */
   function view(o, k, insets, ride, settles = true) {
+    if ('trace' in o) {
+      const { trace, ...rest } = o;
+      const seen = view(rest, k, insets, ride, settles);
+      /* its line goes on behind the landmark that it has come to */
+      return { ...seen, ...(seen.star ? { star: { ...seen.star, over: true } } : {}), trail: traced(trace) };
+    }
     const eye = (x, z, more) => ({ x, z, dist: o.dist, yaw: o.yaw ?? YAW, pitch: o.pitch, free: 1, stand: o.train ? 1 : 0, ...more });
     if (o.train) {
       const { r, all } = line(o.train[0]);
@@ -498,8 +505,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const [here, there] = [t < 0.5 ? a : b, t < LEANS ? u : v];
     return {
       raised: raised(here[0], here[2]),
-      /* the way to the cows is there from when the camera sets off for that until it is well on its way to something else */
-      trail: there.trail || (t < 0.6 && u.trail) || null,
+      /* the way to the cows is there from when the camera sets off for that until it is well on its way to something else, and that to Woodford's landmarks until the train is to leave */
+      trail: there.trail || (t < 0.6 && !b[0].ride && u.trail) || null,
       /* and so is what the search has found: { known, picked }, and how much of the way in to the nearest the camera is (`near`) */
       search: there.search || (t < 0.6 && u.search) || null,
       /* the train that is followed is in place before we reach it, and runs on once we leave it. One that rides is where the ride has it from the start */
