@@ -522,6 +522,38 @@ test.describe("the homepage story", () => {
     await expect(page.locator("#storyStatus")).toHaveText("Showing 200 or more on the map");
   });
 
+  test("the list of nature's trees that is not shown is not reached with the Tab key or by a screen reader, and the one that is shown is", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "nature");
+    const nature = stop(page, "nature");
+    const byAge = nature.getByRole("button", { name: "By age", exact: true });
+    /* what the Tab key comes to in the two lists, from the card's title on */
+    const tabbed = async () => {
+      await nature.locator("h2").evaluate((el) => { el.tabIndex = -1; el.focus(); });
+      const at = [];
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press("Tab");
+        const tile = await page.evaluate(() => {
+          const el = document.activeElement;
+          const list = el.closest("[data-leaf]");
+          return el.closest('[data-stop="nature"]') ? (list ? `${list.dataset.leaf}: ${el.lastElementChild.textContent}` : "") : null;
+        });
+        if (tile === null) break;
+        if (tile) at.push(tile);
+      }
+      return at;
+    };
+    const [kinds, ages] = [["beeches", "oaks", "hornbeams", "others"], ["under 100", "100 to 149", "150 to 199", "200 or more"]];
+    const read = (names) => Promise.all(names.map((name) => nature.getByRole("button", { name }).count()));
+    await expect.poll(() => read([...kinds, ...ages])).toEqual([1, 1, 1, 1, 0, 0, 0, 0]);
+    expect(await tabbed()).toEqual(kinds.map((name) => `kind: ${name}`));
+    await scrollToStop(page, "nature");
+    await byAge.click();
+    await expect.poll(() => leafOf(page)).toEqual({ seen: "age", marked: "" });
+    await expect.poll(() => read([...kinds, ...ages])).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(await tabbed()).toEqual(ages.map((name) => `age: ${name}`));
+  });
+
   test("a kind that the reader picks on nature's card holds the journey there, and by age it goes on from the youngest", async ({ page }) => {
     await withMotion(page);
     await scrollToStop(page, "nature");
@@ -800,8 +832,8 @@ test.describe("the homepage story", () => {
     return { rode: from + (to - from) * k, back: !!look.back };
   });
   /* at Woodford, with the camera there, on a clock that stands */
-  const atWoodford = async (page) => {
-    await withMotion(page);
+  const atWoodford = async (page, script) => {
+    await withMotion(page, script);
     await scrollToBeat(page, "woodford");
     await page.mouse.move(1, 1);
     await pause(page);
@@ -876,8 +908,8 @@ test.describe("the homepage story", () => {
   });
 
   /* at Buckhurst Hill's station, with the camera about to leave it for the tagged tree */
-  async function atTheStation(page) {
-    await atWoodford(page);
+  async function atTheStation(page, script) {
+    await atWoodford(page, script);
     await scrollToBeat(page, "tag");
     await windUntil(page, async () => (await lookedAt(page))?.box?.[0] === 0.0385);
   }
@@ -3327,6 +3359,44 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "tag");
     await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you", { timeout: 15000 });
     await expect(scoreOf(page)).toHaveText("1");
+  });
+
+  /* on the way from the station to the tagged tree, on a clock that stands */
+  async function onTheWay(page) {
+    await atTheStation(page, WITH_COINS.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
+    await windUntil(page, async () => { const { way } = await seenAtTag(page); return way > 0.2 && way < 1; }, 50);
+  }
+  for (const [how, leaves, back] of [
+    ["with a tab", (page) => tab(page, "loughton").click(), (page) => tab(page, "tag").click()],
+    ["with Next", (page) => pilot(page).getByRole("button", { name: "Next stop" }).click(), (page) => scrollToBeat(page, "tag", 200)],
+    ["by scrolling", (page) => scrollToBeat(page, "trees", 50), (page) => scrollToBeat(page, "tag", 200)],
+  ]) test(`a reader who leaves the tagged tree ${how} before the camera has come to it is paid nothing for it, and sees it looked up and paid when they come back`, async ({ page }) => {
+    await onTheWay(page);
+    await leaves(page);
+    await windUntil(page, async () => await stageOn(page) !== "tag", 50);
+    await expect(stop(page, "tag").locator(".typed"), "nobody is left with half of its record").toHaveText(/^(1056|Tag number)$/);
+    await expect(scoreOf(page)).toBeHidden();
+    await page.clock.runFor(2500);
+    await back(page);
+    await page.clock.runFor(200);
+    await expect(stop(page, "tag").locator(".typed")).toHaveText("Tag number");
+    await expect(scoreOf(page)).not.toHaveText("1");
+    /* the train may go back to the station first, and from there the camera goes over to the tree */
+    await windUntil(page, async () => (await page.locator(".story-purse .cheer").count()) > 0);
+    /* the coin flies by the browser's own clock */
+    await page.clock.resume();
+    await expect(scoreOf(page)).toHaveText("1", { timeout: 15000 });
+  });
+  test("a reader who stops the movement on the way to the tagged tree has its whole record at once, and is paid when the camera has come to it", async ({ page }) => {
+    await onTheWay(page);
+    await stopTurns(page).click();
+    await page.clock.runFor(50);
+    await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
+    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
+    await expect(scoreOf(page)).toBeHidden();
+    await windUntil(page, async () => (await scoreOf(page).textContent()) === "1");
+    await expect(scoreOf(page)).toBeVisible();
+    await expect(page.locator(".story-purse > *")).toHaveCount(0);
   });
 
   test("with reduced motion the score has the right number at once, and no coin flies", async ({ page }) => {

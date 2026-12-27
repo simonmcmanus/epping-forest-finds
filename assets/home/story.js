@@ -1052,12 +1052,11 @@
   score.setAttribute("aria-hidden", "true");
   const earned = new Set();
   const aloft = new Map();
-  /* the reader has been at the tagged tree, whose record is filled in by itself before that where nothing moves */
+  /* The camera has been at the tagged tree, and pays only from then on: its record is whole before that for a reader who stops the movement, or goes on, on the way there */
   let metTag = false;
   const calmly = () => calm.matches || stopped;
   function keepScore() {
     if (step < 0) return;
-    metTag ||= now() === STOPS.tag;
     if (metTag && check.matches(".won")) earned.add("tag");
     const pays = [stopOf("tag"), town, stopOf("trees")].map((el) => beats.findIndex(({ stops }) => stops.includes(el)));
     score.classList.toggle("is-on", earned.size + aloft.size > 0 && step >= Math.min(...pays) && step <= beats.indexOf(walkBeat));
@@ -1338,7 +1337,11 @@
        that nobody is left with half of it. What was come to while all was stopped is at its end, and plays from its beginning */
     if (beat === journey) braked = stopped;
     if (stopped) {
-      if (now() === STOPS.tag && !riding()) done = 1;
+      if (now() === STOPS.tag && !riding()) {
+        /* from the station the camera still has its way to the tree */
+        if (alights()) [left, flown, leant] = [view(step, done), 0, 0];
+        done = 1;
+      }
       hush();
     } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === due()) arrive(view(step, done));
     wake();
@@ -1511,6 +1514,10 @@
     const stood = !moved && stands();
     stirred = false;
     const on = live && grown && play(ms);
+    if (!metTag && live && grown && now() === STOPS.tag && !riding() && !alights() && flown >= NEARLY) {
+      metTag = true;
+      keepScore();
+    }
     const only = stood && stands() && !stirred;
     if (on) {
       last = time;
