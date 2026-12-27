@@ -2407,7 +2407,7 @@ or far from the forest, there is no reader to return to: the button after a drag
 again. While following a
 route on a phone layout it moves to the other top corner if the walker, route or pin would be drawn under it (on the 3D town,
 where its camera draws them; there the side is chosen only once the reader has faced one way for 0.6 seconds, not while the map
-turns).
+turns). On the flat map it is chosen at most four times a second, and once more after the map stops.
 
 With 3D navigation switched on the same button is also the way into and out of 3D, as a labelled pill that says what a tap
 does, with no `aria-pressed`:
