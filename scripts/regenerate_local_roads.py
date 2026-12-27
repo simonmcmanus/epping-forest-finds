@@ -77,6 +77,8 @@ def convert_to_geojson(overpass_data):
                 'ref': tags.get('ref'),
                 'maxspeed': tags.get('maxspeed'),
                 'surface': tags.get('surface'),
+                'bridge': tags.get('bridge'),
+                'embankment': tags.get('embankment'),
                 'lanes': tags.get('lanes'),
                 'oneway': tags.get('oneway'),
             }

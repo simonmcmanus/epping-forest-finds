@@ -3189,11 +3189,24 @@ function routeWaterNear(water, points) {
 // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
 const metresToRouteWorld = (latitude) => 1 / (111320 * Math.cos(latitude * Math.PI / 180));
 
-function routeConnectorBlocked(a, b, fromWalker = false) {
+// The bridges and causeways of the map, each piece as a flat line, sorted out once for each set of paths and roads.
+let _routeBridges = { paths: null, roads: null, lines: [] };
+function routeBridges() {
+  const { paths, roads } = state;
+  if (_routeBridges.paths !== paths || _routeBridges.roads !== roads) {
+    const lines = [...(paths || []), ...(roads || [])].filter(isRouteBridge)
+      .flatMap(({ segments }) => segments.map((segment) => segment.flatMap(({ x, y }) => [x, y])));
+    _routeBridges = { paths, roads, lines };
+  }
+  return _routeBridges.lines;
+}
+
+// `water` false: only the buildings count (see selectedRoutePoints).
+function routeConnectorBlocked(a, b, fromWalker = false, water = true) {
   const buildings = state.buildingFeatures;
   const from = unprojectPoint(a);
   const metresToWorld = metresToRouteWorld(from.latitude);
-  const rings = routeWaterNear(routeWater(false), [a, b]).map(([outline]) => outline);
+  const rings = water ? routeWaterNear(routeWater(false), [a, b]).map(([outline]) => outline) : [];
   for (const feature of buildings && buildings.length ? buildingsBetween(buildings, from, unprojectPoint(b)) : []) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) rings.push(polygon[0]);
@@ -3227,7 +3240,7 @@ function selectedRouteHeld(cache, from, movedMetres) {
   // a row of houses between the walker and the old joining point.
   if (headMoved) {
     cache.checkedHead = from;
-    if (!routeConnectorBlocked(from, cache.tail[0], cache.fromWalker)) cache.clearHead = from;
+    if (!routeConnectorBlocked(from, cache.tail[0], cache.fromWalker, !cache.overWater)) cache.clearHead = from;
   }
   if (cache.clearHead === cache.checkedHead) return [from, ...cache.tail];
   if (!(searchAgeMs < SELECTED_ROUTE_CROSSING_MIN_MS)) return null;
@@ -3298,22 +3311,40 @@ function selectedRoutePoints(target) {
   // The walker's own first leg is held to the stricter rule; the pin rule is only for when that leaves no way out, and
   // is searched only if it would let the walker onto a path the stricter rule refused (otherwise the answer is the same).
   let fromWalker = true;
-  let pinRuleOpensMore = false;
-  let routed = search((a, b) => {
-    if (a !== from) return routeConnectorBlocked(a, b);
-    if (!routeConnectorBlocked(a, b, true)) return false;
-    pinRuleOpensMore = pinRuleOpensMore || !routeConnectorBlocked(a, b);
-    return true;
-  });
-  if (!routed && pinRuleOpensMore) {
+  let waterShuts = false;
+  const searchBoth = (water) => {
+    const blocked = (a, b, walker) => {
+      const shut = routeConnectorBlocked(a, b, walker, water);
+      waterShuts = waterShuts || (shut && water && !routeConnectorBlocked(a, b, walker, false));
+      return shut;
+    };
+    let pinRuleOpensMore = false;
+    fromWalker = true;
+    const found = search((a, b) => {
+      if (a !== from) return blocked(a, b, false);
+      if (!blocked(a, b, true)) return false;
+      pinRuleOpensMore = pinRuleOpensMore || !blocked(a, b, false);
+      return true;
+    });
+    if (found || !pinRuleOpensMore) return found;
     fromWalker = false;
-    routed = search(routeConnectorBlocked);
-  }
-  // A path that is mapped a few metres into a pond is followed along the shore.
+    return search((a, b) => blocked(a, b, false));
+  };
+  let routed = searchBoth(true);
+  // Water never costs a place its route: where every way to the paths is over some, the shortest is taken, and goes round what it can.
+  const overWater = !routed && waterShuts;
+  if (overWater) routed = searchBoth(false);
   if (routed) {
     const metre = metresToRouteWorld(unprojectPoint(from).latitude);
+    const clear = ROUTE_SHORE_CLEAR_METRES * metre;
+    if (overWater) {
+      const round = (leg) => routeRoundWater(leg, routeWaterNear(routeWater(false), leg), { clear, longest: ROUTE_SHORE_LONGEST_CONNECTOR });
+      const last = routed.length - 1;
+      routed = last < 2 ? round(routed) : [...round(routed.slice(0, 2)), ...routed.slice(2, last - 1), ...round(routed.slice(last - 1)).slice(last === 2 ? 1 : 0)];
+    }
+    // A path that is mapped a few metres into a pond is followed along the shore.
     routed = routeRoundWater(routed, routeWaterNear(routeWater(true), routed),
-      { clear: ROUTE_SHORE_CLEAR_METRES * metre, deepest: ROUTE_SHORE_DEEPEST_METRES * metre, longest: ROUTE_SHORE_LONGEST });
+      { clear, deepest: ROUTE_SHORE_DEEPEST_METRES * metre, longest: ROUTE_SHORE_LONGEST, bridges: routeBridges() });
   }
   // routed already starts at `from`; drop it so the head stays live between recomputes.
   const tail = routed ? routed.slice(1) : [to];
@@ -3329,6 +3360,7 @@ function selectedRoutePoints(target) {
     tail,
     routed: Boolean(routed),
     fromWalker,
+    overWater,
     failures,
     lostJoin,
     lostJoinClear: false,

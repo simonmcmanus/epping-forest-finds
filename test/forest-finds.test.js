@@ -503,6 +503,7 @@ globalThis.__forestFindsTest = {
   nearestRoutingNode,
   routeConnectorBlocked,
   routeRoundWater,
+  isRouteBridge,
   dijkstraPath,
   ensureRoutingGraph,
   selectedRoutePoints,
@@ -14227,6 +14228,60 @@ test("the line to a chosen place keeps to the shore where its path is mapped a f
     app.state.environmentFeatures = [pond];
     assert.equal(metresInPond(), 0);
     assert.equal(app.selectedRouteIsFallback(tree), false, "it is still the way along the path");
+  });
+});
+
+test("a path that the map has as a bridge or a causeway keeps its line over the water, and one that is no more than drawn there does not", () => {
+  withPathInPond(({ pond, metresInPond }) => {
+    const [path] = app.state.paths;
+    app.state.environmentFeatures = [];
+    const mapped = metresInPond();
+    app.state.environmentFeatures = [pond];
+    for (const [tags, stays] of [[{}, false], [{ bridge: "yes" }, true], [{ bridge: "boardwalk" }, true], [{ embankment: "yes" }, true], [{ bridge: "no" }, false]]) {
+      app.state.paths = [{ ...path, bridge: null, embankment: null, ...tags }];
+      app.state.selectedRouteCache = null;
+      assert.equal(metresInPond(), stays ? mapped : 0, JSON.stringify(tags));
+    }
+  });
+  const line = { type: "LineString", coordinates: [[0, 51.65], [0.001, 51.65]] };
+  for (const read of [app.toPathFeature, app.toRoadFeature]) {
+    assert.equal(app.isRouteBridge(read({ properties: { highway: "path", bridge: "yes" }, geometry: line })), true);
+    assert.equal(app.isRouteBridge(read({ properties: { highway: "path" }, geometry: line })), false);
+  }
+});
+
+test("a place that can be reached only over water still has its route, and the line goes round a pond that is in the way", () => {
+  withPathInPond(({ tree }) => {
+    const lat = 51.65;
+    // The walker stands south of a long water 10m wide, and the only path is north of it.
+    const metre = 1 / 111320;
+    app.state.paths = [routingFeature("footway", [[lat, 0.0000], [lat, 0.0040]])];
+    app.state.routingGraph = app.buildRoutingGraph([], app.state.paths, app.unprojectPoint, app.distanceMetres);
+    app.state.userLocation = makePoint(app, lat - 40 * metre, 0.0010);
+    const target = { ...tree, ...makePoint(app, lat, 0.0040) };
+    const water = (west, east) => ({ type: "Feature", properties: { featureType: "hydrology_area", natural: "water" }, geometry: { type: "Polygon", coordinates: [
+      [[west, lat - 25 * metre], [east, lat - 25 * metre], [east, lat - 15 * metre], [west, lat - 15 * metre], [west, lat - 25 * metre]]] } });
+    const river = water(-0.02, 0.03);
+    app.state.environmentFeatures = [river];
+    app.state.selectedRouteCache = null;
+    const over = app.selectedRoutePoints(target);
+    assert.equal(app.selectedRouteIsFallback(target), false, "the river takes no route away");
+    // A step along the bank does not make it search again.
+    const held = app.state.selectedRouteCache;
+    app.state.userLocation = makePoint(app, lat - 40 * metre, 0.00102);
+    assert.equal(app.selectedRoutePoints(target).length, over.length);
+    assert.equal(app.state.selectedRouteCache, held);
+    app.state.userLocation = makePoint(app, lat - 40 * metre, 0.0010);
+    app.state.environmentFeatures = [water(0.0007, 0.0013)];
+    app.state.selectedRouteCache = null;
+    const line = app.selectedRoutePoints(target);
+    assert.equal(app.selectedRouteIsFallback(target), false);
+    for (let i = 1; i < line.length; i += 1) {
+      for (let k = 0; k <= 100; k += 1) {
+        const { latitude, longitude } = app.unprojectPoint({ x: line[i - 1].x + ((line[i].x - line[i - 1].x) * k) / 100, y: line[i - 1].y + ((line[i].y - line[i - 1].y) * k) / 100 });
+        assert.ok(!(longitude > 0.0007 && longitude < 0.0013 && latitude > lat - 25 * metre && latitude < lat - 15 * metre), "round the pond");
+      }
+    }
   });
 });
 

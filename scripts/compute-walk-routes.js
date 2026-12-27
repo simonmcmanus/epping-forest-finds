@@ -140,15 +140,15 @@ const metresToWorldAt = (latitude) => (Math.PI / 180) / (111320 * Math.cos((lati
 
 /**
  * A route ([lon, lat] points) taken along the shore where it is drawn a little way into one of `ponds`. The same array where it is nowhere.
- * `rule` is routeRoundWater's own, in metres (js/routing.js): the app's where there is none.
+ * One that goes over by one of `bridges` (flat lines) stays. `rule` is routeRoundWater's own, in metres (js/routing.js): the app's where there is none.
  */
-function roundPonds(route, ponds, rule) {
+function roundPonds(route, ponds, rule, bridges = []) {
   const { routeRoundWater, ...shore } = loadRouting();
   const { clear, touch = 0, ease = 0, deepest, longest } = rule || { clear: shore.ROUTE_SHORE_CLEAR_METRES, deepest: shore.ROUTE_SHORE_DEEPEST_METRES, longest: shore.ROUTE_SHORE_LONGEST };
   if (!route || route.length < 2) return route;
   const metre = metresToWorldAt(route[0][1]);
   const world = route.map(toWorld);
-  const dry = routeRoundWater(world, ponds, { clear: clear * metre, touch: touch * metre, ease: ease * metre, deepest: deepest * metre, longest });
+  const dry = routeRoundWater(world, ponds, { clear: clear * metre, touch: touch * metre, ease: ease * metre, deepest: deepest * metre, longest, bridges });
   if (dry.length === world.length && dry.every((p, i) => p.x === world[i].x && p.y === world[i].y)) return route;
   return dry.map((point) => { const { longitude, latitude } = fromWorld(point); return [round(longitude), round(latitude)]; });
 }
@@ -159,7 +159,7 @@ function loadRouting() {
   if (!routing) {
     const context = vm.createContext({ console });
     vm.runInContext(fs.readFileSync(path.join(APP_ROOT, "js/routing.js"), "utf8"), context, { filename: "js/routing.js" });
-    routing = vm.runInContext("({ buildRoutingGraph, findRoutePoints, connectorBlockedByRings, isRouteWater, routeRoundWater, ROUTE_SHORE_CLEAR_METRES, ROUTE_SHORE_DEEPEST_METRES, ROUTE_SHORE_LONGEST })", context);
+    routing = vm.runInContext("({ buildRoutingGraph, findRoutePoints, connectorBlockedByRings, isRouteWater, isRouteBridge, routeRoundWater, ROUTE_SHORE_CLEAR_METRES, ROUTE_SHORE_DEEPEST_METRES, ROUTE_SHORE_LONGEST })", context);
   }
   return routing;
 }
@@ -205,7 +205,9 @@ function loadNetwork(root = APP_ROOT) {
   const buildings = fs.existsSync(buildingsFile) ? JSON.parse(fs.readFileSync(buildingsFile, "utf8")).features : [];
   const connectorBlocked = buildings.length || water.length ? makeConnectorBlocked({ features: [...buildings, ...water] }) : null;
   const ponds = areaRings(water.filter((f) => loadRouting().isRouteWater(f.properties, true)));
-  return { ...buildNetwork(roads, paths), pathsOnly: buildNetwork({ features: [] }, paths).graph, towns: loadTowns(root), connectorBlocked, ponds };
+  const bridges = [...paths.features, ...roads.features].filter((f) => loadRouting().isRouteBridge(f.properties))
+    .flatMap((f) => lineSegments(f.geometry).map((line) => line.flatMap((pair) => { const { x, y } = toWorld(pair); return [x, y]; })));
+  return { ...buildNetwork(roads, paths), pathsOnly: buildNetwork({ features: [] }, paths).graph, towns: loadTowns(root), connectorBlocked, ponds, bridges };
 }
 
 const round = (value) => Number(value.toFixed(COORDINATE_DECIMALS));
@@ -222,7 +224,7 @@ function storedWorldPoint(point) {
  * of the point after each jump. With no walkable leg at all route, routeGaps and km are undefined.
  */
 function routeWalk(walk, network) {
-  const { graph, distanceMetresFn, pathsOnly, connectorBlocked, ponds = [] } = network;
+  const { graph, distanceMetresFn, pathsOnly, connectorBlocked, ponds = [], bridges = [] } = network;
   const preferPaths = walk.routePreference === "forest-paths" && pathsOnly;
   let pathLegs = 0;
   const { findRoutePoints } = loadRouting();
@@ -240,7 +242,7 @@ function routeWalk(walk, network) {
       const leg = roundPonds(points.map((point) => {
         const { longitude, latitude } = fromWorld(point);
         return [round(longitude), round(latitude)];
-      }), ponds);
+      }), ponds, undefined, bridges);
       // The previous leg already ended on this stop.
       route.push(...(route.length ? leg.slice(1) : leg));
     } else {
@@ -288,8 +290,8 @@ function computeWalkRoutes(doc, network) {
 }
 
 /** The trails file with its route lines off the water. Everything else in it is as published. */
-function trailsRoundPonds(doc, ponds) {
-  return { ...doc, walks: doc.walks.map((walk) => (walk.route ? { ...walk, route: roundPonds(walk.route, ponds) } : walk)) };
+function trailsRoundPonds(doc, { ponds, bridges }) {
+  return { ...doc, walks: doc.walks.map((walk) => (walk.route ? { ...walk, route: roundPonds(walk.route, ponds, undefined, bridges) } : walk)) };
 }
 
 function main(argv) {
@@ -297,7 +299,7 @@ function main(argv) {
   const network = loadNetwork();
   const trails = path.join(APP_ROOT, TRAILS_FILE);
   const trailsText = fs.readFileSync(trails, "utf8");
-  const nextTrails = `${JSON.stringify(trailsRoundPonds(JSON.parse(trailsText), network.ponds))}${trailsText.endsWith("\n") ? "\n" : ""}`;
+  const nextTrails = `${JSON.stringify(trailsRoundPonds(JSON.parse(trailsText), network))}${trailsText.endsWith("\n") ? "\n" : ""}`;
   const file = path.join(APP_ROOT, WALKS_FILE);
   const doc = JSON.parse(fs.readFileSync(file, "utf8"));
   const next = serializeWalks(computeWalkRoutes(doc, network));

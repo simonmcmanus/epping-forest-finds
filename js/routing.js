@@ -728,15 +728,21 @@ function connectorBlockedByRings(rings, a, b, metresToWorld, fromWalker = false)
 // and the homepage's generator (scripts/build-home-story.js). Two things put a line in the water. A connector is straight, and is
 // refused where it crosses any water (routeConnectorBlocked). And a mapped path beside a pond can be drawn a few metres into it,
 // because path and shore were surveyed apart: that stretch is moved along the shore. One that goes further in, or whose way round
-// is much longer, is a causeway or a bridge, and stays.
+// is much longer, is a causeway or a bridge, and stays, as does any path that the map has as one (isRouteBridge).
 const ROUTE_SHORE_CLEAR_METRES = 3;
 const ROUTE_SHORE_DEEPEST_METRES = 8;
 const ROUTE_SHORE_LONGEST = 2;
+const ROUTE_SHORE_LONGEST_CONNECTOR = 8;
 const ROUTE_RUNNING_WATER = /^(river|canal|lock|stream|ditch|drain|moat)$/;
 
 // Is this environment feature an area of water, and (with `standing`) one that no bridge is expected over? A marsh is neither.
 function isRouteWater(properties, standing = false) {
   return Boolean(properties) && properties.natural === "water" && !(standing && ROUTE_RUNNING_WATER.test(properties.water || ""));
+}
+
+// Does the map say that this path or road is carried over what is under it? By the OSM tags `bridge` (also a boardwalk) and `embankment`.
+function isRouteBridge(properties) {
+  return ["bridge", "embankment"].some((key) => properties && properties[key] && properties[key] !== "no");
 }
 
 // How far `p` is from the shore of a pond (`rings`: its outline and then its islands, flat), below 0 in the water.
@@ -817,9 +823,10 @@ function routeAlongShore(ponds, from, to, clear, most) {
 // `points` (a route, {x, y}) with every stretch that is in one of `ponds` (each its rings, flat: the outline, then its islands) taken
 // round it, `clear` of the shore. All lengths are in the units of the points. `touch`: a stretch this near the shore counts as in it.
 // `ease`: how much earlier the way round leaves the line and how much later it comes back to it, so that it bends gently.
+// `bridges`: lines (flat) of the bridges and causeways; a stretch that goes over the water by one stays as it is.
 // A stretch deeper in than `deepest`, or whose way round is more than `longest` times its length, is left as it is, and so is one that
 // begins or ends in the water: that is where the walk goes to.
-function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = Infinity, longest = 3 }) {
+function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = Infinity, longest = 3, bridges = [] }) {
   if (!points || points.length < 2) return points;
   const boxed = ponds.map((rings) => {
     const box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -833,6 +840,10 @@ function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = 
     && Math.max(a.y, b.y) >= box[1] - by && Math.min(a.y, b.y) <= box[3] + by;
   const long = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   const step = clear / 4;
+  const onBridge = (p) => bridges.some((bridge) => {
+    for (let i = 2; i < bridge.length; i += 2) if (routePointSegmentDistance(p, bridge[i - 2], bridge[i - 1], bridge[i], bridge[i + 1]) < step) return true;
+    return false;
+  });
   let line = points;
   for (const pond of boxed) {
     // A line that crosses no shore is nowhere in the water, or all of it is: nearly every pond is done with here.
@@ -878,7 +889,8 @@ function routeRoundWater(points, ponds, { clear, touch = 0, ease = 0, deepest = 
       const most = Math.max(to.at - from.at, clear) * longest;
       const others = boxed.filter(({ box }) => touches(box, { x: Math.min(from.p.x, to.p.x) - most, y: Math.min(from.p.y, to.p.y) - most },
         { x: Math.max(from.p.x, to.p.x) + most, y: Math.max(from.p.y, to.p.y) + most }, 0));
-      const way = deep <= deepest ? routeAlongShore(others, from.p, to.p, clear, most) : null;
+      const crosses = bridges.length > 0 && steps.slice(i, wet + 1).some((one) => isWet(one) && onBridge(one.p));
+      const way = deep <= deepest && !crosses ? routeAlongShore(others, from.p, to.p, clear, most) : null;
       if (way) {
         for (; kept < first; kept += 1) if (steps[kept].corner) out.push(steps[kept].p);
         out.push(...way);
