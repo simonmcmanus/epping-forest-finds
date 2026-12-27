@@ -202,6 +202,11 @@ on. Each walk's badge is fixed by walk id in `BADGE_CELLS`, its place in the row
 `walk-badges.webp` (192px each, drawn from `data/icons/walk-badges/`, 74 KB). The weekly Ledger job
 (`weekly-ledger.yml`) commits the story files with the other count changes.
 
+**No line goes through a pond.** The forest draws small ponds larger than they are, to be seen, so a walk beside one
+would lie across it. The script takes every line that the forest draws (the walks, the ways to them and to the cows) round
+the ponds as they are drawn (`places-map/data/water.json`), 16 m off the shore, wherever it is within 8 m of one. Only the
+line moves: lengths and minutes are those of the real route. `test/walks-off-the-water.test.js` holds all of them to it.
+
 The three veteran trees that the page introduces are in the script by their tags only (`MEET`), each
 with what is said of its girth. Its species, place, girth, age and age group are the register's
 (`data/trees`), and are written into the card between `story:veterans:start` and `:end`. The build
