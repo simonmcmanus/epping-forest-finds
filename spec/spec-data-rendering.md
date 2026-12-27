@@ -573,7 +573,9 @@ Nearby (and Map setup) can preview what is near a different point without moving
   `focusNearbyOnMapPoint`/`setNearbyAnchor` in `js/nav.js`), and the nearby list and framing move
   there. A press on a pin, a label, a cluster, the "You" dot or a walk's line does not relocate, and
   neither does a press on Search, Filter, Settings, Report, Community, a selection, a walk, a town
-  or the town chooser. `state.userLocation` (the real GPS fix) is never modified.
+  or the town chooser. `state.userLocation` (the real GPS fix) is never modified. A press
+  held for the long-press time still counts when a busy page delivers the release before it could act: it runs
+  on release (a walk's line then stays unfaded, and the release opens nothing).
 - **A single tap on open ground, a road or a railway does nothing**, as on other maps, on every
   screen: it neither relocates, leaves a selection or an expanded group, nor dismisses a screen (the
   one exception: over the error a failed boot shows, a tap on the map shows Nearby at that spot). A

@@ -4299,6 +4299,7 @@ function setupMapHoverHandlers() {
   // empty Nearby ground (touch or mouse) it moves the browse spot there. The tap that would follow opens nothing.
   let pressTimer = null;
   let pressFrom = null;
+  let runPress = null;
   const endPress = () => {
     clearTimeout(pressTimer);
     pressTimer = null;
@@ -4313,14 +4314,16 @@ function setupMapHoverHandlers() {
     if (state.tapZoom) return;
     const screen = canvasPoint(event);
     const touch = event.pointerType !== "mouse";
-    pressFrom = { x: event.clientX, y: event.clientY };
-    pressTimer = setTimeout(() => {
+    pressFrom = { x: event.clientX, y: event.clientY, id: event.pointerId, at: event.timeStamp };
+    runPress = (released) => {
+      clearTimeout(pressTimer);
       pressTimer = null;
       if (state.activePointers.size !== 1 || state.moved || state.multiTouchOccurred) return;
       const walk = touch && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
       if (walk) {
         state.longPressed = true;
-        setWalkFocus(walk.id);
+        // A lifted finger is holding nothing to fade the other walks for.
+        if (!released) setWalkFocus(walk.id);
         return;
       }
       if (!setBrowseSpotFromPress(screen)) return;
@@ -4328,8 +4331,14 @@ function setupMapHoverHandlers() {
       // The finger (still down) must not drag the camera back off the spot's own move.
       state.dragging = false;
       appHaptic("select");
-    }, LONG_PRESS_MS);
+    };
+    pressTimer = setTimeout(runPress, LONG_PRESS_MS, false);
   });
+  // A busy page can deliver the release before the overdue timer: the press was still held long enough, so it
+  // runs now, in the capture phase so the tap handler sees state.longPressed.
+  els.canvas.addEventListener("pointerup", (event) => {
+    if (pressTimer !== null && event.pointerId === pressFrom.id && event.timeStamp - pressFrom.at >= LONG_PRESS_MS) runPress(true);
+  }, { capture: true });
   els.canvas.addEventListener("pointermove", (event) => {
     if (!pressFrom) return;
     if (Math.hypot(event.clientX - pressFrom.x, event.clientY - pressFrom.y) > LONG_PRESS_SLOP) endPress();

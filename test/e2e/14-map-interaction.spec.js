@@ -308,6 +308,26 @@ test.describe("Map interaction", () => {
     });
   });
 
+  test.describe("A busy page", () => {
+    test("a long press released before the page could time it still moves the nearest area", async ({ page }) => {
+      await setup(page);
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await waitForViewportToSettle(page);
+      const box = await page.locator("#mapCanvas").boundingBox();
+
+      // Stands in for a busy page: the press's timer is overdue but never gets to run before the finger's release
+      // arrives. (Playwright's paused clock would freeze event timestamps too.)
+      await page.evaluate(() => {
+        const realSetTimeout = window.setTimeout.bind(window);
+        window.setTimeout = (fn, ms, ...args) => realSetTimeout(ms === LONG_PRESS_MS ? () => {} : fn, ms, ...args);
+      });
+      await page.mouse.click(box.x + 20, box.y + 30, { delay: 600 });
+
+      expect(await page.evaluate(() => Boolean(state.nearbyAnchor)), "the held press moves the nearest area").toBe(true);
+      await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
+    });
+  });
+
   test.describe("Browsing in 3D", () => {
     // Drives the same state the compass/orientation handlers write, matching 13-tilt-3d.spec.js,
     // so this exercises the real projection rather than a test-only path.
