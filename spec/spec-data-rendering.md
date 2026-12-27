@@ -2446,3 +2446,34 @@ by default. It is offered to beta members (`communityEnabled()`), on local serve
   route. A next stop in a town that is not ready yet keeps the old view until it is. The list of stops and checkpoints are flat.
 - **Screen readers.** The polite status `#aheadHintStatus` says, once each, "Loading the 3D map" (after 0.7 seconds of
   waiting), "3D map showing" and "Flat map". A 3D map that cannot be had is told by its alert alone.
+- **With no signal.** Once saved (below), the 3D map opens cold with no signal in any town, for a way to a place, a walk's
+  start and High Beach alike.
+
+#### The 3D map saved for offline
+
+`js/places-map-offline.js`. While 3D navigation is offered, switched on and 3D view is on and supported (`nav3dEnabled`), all of
+the 3D map is saved on the phone in the background.
+
+- **What.** `data/places-map/offline.json`, written by `npm run build:places-map` (never by hand; a unit test fails when it is out
+  of date): the engine script (asked for by its release's address), every file under `data/places-map/` that the engine can ask
+  for, each with its size, and for this width only the ground and still pictures (`phone` under 800 px, else `wide`; still
+  pictures in both themes). The homepage's `waking/` pictures and the paintings of places on no town's land are left out. About
+  12 MB on a phone and 12.4 MB on a wider screen. It also names the flat map's data that a way and a walk need (`route`), which
+  is saved with it when missing and is not counted in the size.
+- **When.** Five seconds after the app is at rest, again when the page is shown again, the signal comes back, a new worker takes
+  over, or the switch is turned on. Only what the caches lack is asked for, three at a time, through the service worker
+  (`SAVE_FILE`), and not while a 3D map is being opened. It needs a controlling worker. It does not start by itself while saving
+  data, on 2G or 3G, or, where the browser does not say (Safari), unless this visit's downloads have shown the signal to be good
+  (`placesMapSignalGood`). It stops when the page is hidden or offline and goes on from there later; the caches are the only
+  state. A file that fails waits for the next run. With less than the missing files and 10 MB to spare, or when the cache says
+  it is full, it stops, and nothing already saved is removed. It asks for persistent storage (`requestPersistentStorage`).
+- **In Settings**, under the 3D navigation switch while it is on, one line, checked against the caches each time Settings is
+  opened: "Saving for offline, 45%" (by size); "Ready offline" (every file and the route data are in the caches); "Not saved
+  yet. About 12 MB." with "Save now" (which saves whatever the connection is, and goes on by itself after an interruption until
+  the page is reloaded); "No connection. 45% saved."; "Couldn't finish saving." with "Try again"; "Not enough space on this
+  phone to save it." with "Try again". A screen reader is told each change of state, not each percent.
+- **The iPhone app** has the files in it (`native/scripts/sync-www.js`): the line reads "Ready offline" and nothing is fetched.
+- **Keeping it.** The files live where the worker looks for them (the engine in the app cache, the rest in the data cache), so
+  they are served cache first, carried into a new data release and re-asked for on a new app release like any 3D file
+  (`refreshPlacesFiles`). `offline.json`, like `buildings.json`, is asked of the network first. A file new to a release is
+  missing from the caches, so the next run fetches it.

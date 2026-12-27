@@ -804,10 +804,16 @@ function bindSettingsHandlers() {
       const navRow = document.getElementById("settingsNav3dRow");
       if (navRow) navRow.hidden = !map3dToggle.checked;
       if (!map3dToggle.checked && typeof nav3dStop === "function") nav3dStop();
+      // Turned back on, what was saved may have gone with it (the engine is given up above).
+      if (map3dToggle.checked && typeof nav3dPreferenceOn === "function" && typeof offline3dSwitched === "function") offline3dSwitched(nav3dPreferenceOn());
     });
   }
   const nav3dToggle = document.getElementById("settingsNav3dToggle");
-  if (nav3dToggle) nav3dToggle.addEventListener("change", () => setNav3dPreference(nav3dToggle.checked));
+  if (nav3dToggle) nav3dToggle.addEventListener("change", () => {
+    setNav3dPreference(nav3dToggle.checked);
+    if (typeof offline3dSwitched === "function") offline3dSwitched(nav3dToggle.checked);
+  });
+  if (typeof bindOffline3dSetting === "function") bindOffline3dSetting();
   const lockRow = document.getElementById("settingsNearbyLockRow");
   if (lockRow) lockRow.addEventListener("change", (event) => nearbyLockSet(event.target.checked));
   const screenToggle = document.getElementById("settingsKeepScreenOnToggle");

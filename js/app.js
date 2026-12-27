@@ -5804,6 +5804,7 @@ wireTapHaptics();
 
 wireTownPickerEvents();
 if (typeof wirePlacesMap3d === "function") wirePlacesMap3d();
+if (typeof wirePlacesMapOffline === "function") wirePlacesMapOffline();
 if (window.TownTrains && typeof placesMapLive === "function") window.TownTrains.wire(els.inspectorBody, placesMapLive);
 
 // Choosing a town is a map view: every town's area is drawn (js/renderer.js drawTownChoiceAreas) and a tap inside one

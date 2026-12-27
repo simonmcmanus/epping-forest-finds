@@ -35,7 +35,7 @@ function nav3dEnabled() { return nav3dPreferenceOn() && nav3dAllowed() && places
 // Under 3D view in Settings. Hidden with 3D view off.
 function nav3dSettingHtml() {
   if (!nav3dAllowed() || !placesMapSupported()) return "";
-  return `<div id="settingsNav3dRow"${map3dPreferenceOn() ? "" : " hidden"}><label class="settings-switch"><span><strong>3D navigation <span class="community-pill">Beta</span></strong><span class="settings-description">A 3D button on the map when you're heading somewhere. Starting a walk turns it on.</span></span><input type="checkbox" id="settingsNav3dToggle"${nav3dPreferenceOn() ? " checked" : ""}></label></div>`;
+  return `<div id="settingsNav3dRow"${map3dPreferenceOn() ? "" : " hidden"}><label class="settings-switch"><span><strong>3D navigation <span class="community-pill">Beta</span></strong><span class="settings-description">A 3D button on the map when you're heading somewhere. Starting a walk turns it on.</span></span><input type="checkbox" id="settingsNav3dToggle"${nav3dPreferenceOn() ? " checked" : ""}></label>${typeof offline3dSettingHtml === "function" ? offline3dSettingHtml() : ""}</div>`;
 }
 
 // The name the flag is kept under: a walk is one for all of its stops. "" for anything that cannot be navigated to in 3D.

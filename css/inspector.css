@@ -1588,6 +1588,9 @@ img.inline-icon {
   margin: 0;
 }
 
+/* The 3D map's offline line keeps its button's place beside it, so the row never changes height as the state does. */
+.settings-offline-3d .settings-description { flex-basis: 8rem; }
+
 .inspector-body {
   padding: 0 16px 16px;
   position: relative;
