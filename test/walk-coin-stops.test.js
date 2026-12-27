@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const data = require("../data/walk-checkpoints.json");
 const { checkpointsFor } = require("../js/walk-checkpoints.js");
-const { walkJourneyItems, walkDetailMarkup, walkCheckpointCoinTotal } = require("../js/walks.js");
+const { walkJourneyItems, walkDetailMarkup, walkStopPanelMarkup, walkCheckpointCoinTotal, walkCoinCheckpoints, checkpointEarnedIds, checkpointCoinsEarned } = require("../js/walks.js");
 
 const COIN_TREE_M = 15;
 const COIN_TREE_WIDE_M = 25;
@@ -47,7 +47,9 @@ function distToRouteM(route, lon, lat) {
   return best;
 }
 
-const treeStops = (id) => checkpointsFor(id, data).filter((cp) => cp.feature.type === "veteran-tree");
+// The coin trees a walk offers: its tree checkpoints and, on a walk whose stops are trees, those stops.
+const walkWithId = (id) => [...curated, ...trails].find((w) => w.id === id);
+const treeStops = (id) => walkCoinCheckpoints(walkWithId(id), checkpointsFor(id, data)).filter((cp) => cp.feature.type === "veteran-tree");
 const coinTrees = [...register.values()].filter((t) => hasRealTag(t) && t.location && t.location.wgs84 && !/dead|lost|fallen|felled/i.test(t.status || "") && !/almost dead/i.test(t.comments || ""));
 const hasTreeBeside = (walk) => coinTrees.some((t) => distToRouteM(walk.route, t.location.wgs84.longitude, t.location.wgs84.latitude) <= COIN_TREE_M);
 
@@ -76,7 +78,8 @@ test("coin stops: a walk with no tagged tree beside its route offers no coin", (
 
 test("coin stops: a coin stop added for coins is a tagged tree within 25 m of the route (15 m for most), no duplicates, in walking order", () => {
   const added = data.checkpoints.filter((cp) => cp.coinStop);
-  assert.ok(added.length >= 20, `${added.length} coin stops added`);
+  const treeStopCount = curated.flatMap((walk) => walk.stops).filter((stop) => stop.tree).length;
+  assert.ok(added.length + treeStopCount >= 20, `${added.length} coin stops added, ${treeStopCount} tree stops`);
   const seen = new Set();
   for (const cp of added) {
     const walk = routed.find((w) => w.id === cp.walk);
@@ -98,7 +101,7 @@ test("coin stops: a coin stop added for coins is a tagged tree within 25 m of th
   const wide = added.filter((cp) => cp.feature.treeOffsetM > COIN_TREE_M);
   assert.ok(wide.length <= added.length * 0.1, `${wide.length} of ${added.length} coin stops are 16-25 m from the route`);
   // No curated walk is a legacy one: every tree it has was placed by the coin-stop rule.
-  for (const walk of curated) for (const cp of treeStops(walk.id)) assert.ok(cp.feature.treeOffsetM <= COIN_TREE_WIDE_M, `${walk.id} tree is beside the route`);
+  for (const walk of curated) for (const cp of checkpointsFor(walk.id, data)) assert.ok(cp.feature.treeOffsetM <= COIN_TREE_WIDE_M, `${walk.id} tree is beside the route`);
 });
 
 function routeTotalM(route) {
@@ -138,9 +141,9 @@ test("coin stops: the Haunted Forest has no long stretch without a stop or a tre
 });
 
 test("coin stops: no curated walk keeps a gap over 1200 m except where no tagged tree stands in it", () => {
-  // Save the Forest's first leg (1384 m, Lopping Hall to the churchyard) and two stretches of the Pollard Trees trail (up to 1751 m) have no tagged
-  // tree within 25 m of the route that is also 250 m from both ends of the gap.
-  const known = { "save-the-forest": 1400, "pollard-trees-trail": 1800 };
+  // Save the Forest's first leg (1384 m, Lopping Hall to the churchyard) has no tagged tree within 25 m of the route that is also
+  // 250 m from both ends of the gap.
+  const known = { "save-the-forest": 1400 };
   for (const walk of curated.filter((w) => Array.isArray(w.route) && w.route.length > 1 && treeStops(w.id).length)) {
     const largest = Math.max(...journeyGaps(walk));
     assert.ok(largest <= (known[walk.id] || GAP_TARGET_M), `${walk.id} has a ${Math.round(largest)} m gap`);
@@ -173,4 +176,38 @@ test("coin stops: a curated walk's page is one numbered list of stops and trees,
   assert.equal((page.match(/class="walk-stop-num[ \"]/g) || []).length, 5, "five numbered stops");
   assert.deepEqual([...page.matchAll(/<span class="walk-stop-number" aria-hidden="true">(\d+)</g)].map((m) => Number(m[1])), [1, 2, 3, 4, 5]);
   assert.equal((page.match(/walk-checkpoint-reward/g) || []).length, 2, "a coin chip on each tree");
+});
+
+// --- The veteran tree walk: its stops are the trees -------------------------------------------------------------------------
+const TREE_WALK = curated.find((w) => w.id === "pollard-trees-trail");
+const esc = (s) => String(s);
+const chips = (html) => (html.match(/walk-checkpoint-reward/g) || []).length;
+
+test("veteran tree walk: the page lists each tree once, by tag number, and offers one coin for each", () => {
+  const trees = TREE_WALK.stops.filter((stop) => stop.tree);
+  const list = walkCoinCheckpoints(TREE_WALK, checkpointsFor(TREE_WALK.id, data));
+  assert.equal(walkCheckpointCoinTotal(list), trees.length, "one coin per tree, none for the car park or finishing");
+  assert.ok(trees.length >= 7 && trees.length <= 9);
+  for (const tag of ["4951", "20863", "4694"]) assert.ok(trees.some((stop) => stop.name.endsWith(`tag ${tag}`)), `tree ${tag}`);
+  const journey = walkJourneyItems(TREE_WALK, checkpointsFor(TREE_WALK.id, data));
+  assert.equal(journey.length, TREE_WALK.stops.length, "no tree is listed again as a checkpoint");
+  const progress = { status: "not-started", reached: [], count: 0, total: TREE_WALK.stops.length };
+  const page = walkDetailMarkup({ walk: TREE_WALK, progress, summary: "", stats: [], coinIconHtml: "<i></i>", checkpointCoinTotal: trees.length }, esc);
+  for (const stop of trees) assert.equal(page.split(stop.name).length - 1, 1, `${stop.name} once`);
+  assert.equal(chips(page), trees.length, "a coin chip on each tree, none on the car park");
+});
+
+test("veteran tree walk: verifying a stop's tree earns its coin; reaching the stop alone does not", () => {
+  const list = walkCoinCheckpoints(TREE_WALK, []);
+  const [first] = list;
+  const local = { [`tree:${first.feature.recordNumber}`]: { status: "VERIFIED" } };
+  assert.equal(checkpointCoinsEarned(list, checkpointEarnedIds(list, {}), TREE_WALK.id), 0);
+  const earnedIds = checkpointEarnedIds(list, local);
+  assert.equal(checkpointCoinsEarned(list, earnedIds, TREE_WALK.id), 1);
+  const index = TREE_WALK.stops.findIndex((stop) => stop.tree === first.feature.recordNumber);
+  const progress = { status: "started", reached: [index], count: 1, total: TREE_WALK.stops.length };
+  const panel = (ids) => walkStopPanelMarkup({ walk: TREE_WALK, progress, stopIndex: index, earnedIds: ids, coinIconHtml: "<i></i>" }, esc);
+  assert.match(panel([]), /Coin pending|walk-checkpoint-reward/);
+  assert.doesNotMatch(panel([]), /Coin earned/);
+  assert.match(panel(earnedIds), /Coin earned/);
 });

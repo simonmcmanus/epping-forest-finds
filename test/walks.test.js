@@ -206,6 +206,12 @@ const folkloreCoordinates = (record) => ({
 });
 const STOP_TOLERANCE_METRES = 5;
 
+// The veteran tree register by record number: a tree stop (stop.tree) names its tree there.
+const REGISTER = new Map();
+for (const file of fs.readdirSync(path.join(ROOT, "data/trees")).filter((name) => /^chunk-.*\.json$/.test(name))) {
+  for (const tree of JSON.parse(fs.readFileSync(path.join(ROOT, "data/trees", file), "utf8")).trees) REGISTER.set(tree.recordNumber, tree);
+}
+
 function dataRecord(stop) {
   if (stop.ref) {
     const feature = LANDMARKS.get(stop.ref);
@@ -226,7 +232,8 @@ function dataRecord(stop) {
 test("every stop is a real place in data/**, by name and by coordinates", () => {
   for (const walk of DOC.walks) {
     for (const stop of walk.stops) {
-      assert.ok(stop.ref || stop.folkloreId, `${walk.id}: ${stop.name} names no data record`);
+      assert.ok(stop.ref || stop.folkloreId || stop.tree, `${walk.id}: ${stop.name} names no data record`);
+      if (stop.tree) continue; // checked against the register below
       const found = dataRecord(stop);
       assert.equal(stop.dataName || stop.name, found.name, `${walk.id}: ${stop.name} does not match its record's name`);
       assert.ok(metres(stop, found) <= STOP_TOLERANCE_METRES, `${walk.id}: ${stop.name} is ${Math.round(metres(stop, found))} m from its record`);
@@ -237,11 +244,51 @@ test("every stop is a real place in data/**, by name and by coordinates", () => 
 
 test("every stated fact is the data's own wording", () => {
   for (const walk of DOC.walks) {
-    for (const stop of walk.stops.filter((s) => s.fact)) {
+    for (const stop of walk.stops.filter((s) => s.fact && !s.tree)) {
       const { text } = dataRecord(stop);
       assert.ok(text.includes(stop.fact), `${walk.id}: the fact for ${stop.name} is not in its data record`);
     }
   }
+});
+
+test("every tree stop is a tagged, living register tree, at its recorded spot, with its tag in its name", () => {
+  const stops = DOC.walks.flatMap((walk) => walk.stops).filter((stop) => stop.tree);
+  assert.ok(stops.length >= 8);
+  for (const stop of stops) {
+    const tree = REGISTER.get(stop.tree);
+    assert.ok(tree, `${stop.name}: no register record ${stop.tree}`);
+    assert.ok(Number(tree.tagNumber) > 0, `${stop.name} has no tag`);
+    assert.doesNotMatch(`${tree.status} ${tree.comments || ""}`, /dead|lost|fallen|felled/i, stop.name);
+    assert.ok(stop.name.endsWith(`tag ${tree.tagNumber}`), `${stop.name} does not show tag ${tree.tagNumber}`);
+    const at = { lat: tree.location.wgs84.latitude, lon: tree.location.wgs84.longitude };
+    assert.ok(metres(stop, at) <= STOP_TOLERANCE_METRES, `${stop.name} is away from its tree`);
+    assert.ok(stop.fact.includes(`${tree.girthMetres} m round`), `${stop.name}: the fact does not give the recorded girth`);
+  }
+});
+
+// The comparisons a tree stop's fact may make, recomputed from the register (living, tagged trees of the same species).
+test("every comparison in a tree stop's fact holds in the register", () => {
+  const living = [...REGISTER.values()].filter((tree) => Number(tree.tagNumber) > 0 && !/dead|lost|fallen|felled/i.test(tree.status || ""));
+  const WORDS = { "widest": 0, "third widest": 2, "fifth widest": 4 };
+  let checked = 0;
+  for (const stop of DOC.walks.flatMap((walk) => walk.stops).filter((s) => s.tree)) {
+    const tree = REGISTER.get(stop.tree);
+    const peers = living.filter((other) => other.commonName === tree.commonName);
+    const wider = peers.filter((other) => other.girthMetres > tree.girthMetres).length;
+    const median = peers.map((other) => other.girthMetres).sort((a, b) => a - b)[Math.floor(peers.length / 2)];
+    const rank = /the (widest|third widest|fifth widest) tagged/.exec(stop.fact);
+    if (rank) { assert.equal(wider, WORDS[rank[1]], stop.name); checked += 1; }
+    if (stop.fact.includes("Only six tagged")) { assert.equal(wider, 6, stop.name); checked += 1; }
+    if (stop.fact.includes("20 widest")) { assert.ok(wider < 20, stop.name); checked += 1; }
+    const times = /more than (twice|two and a half times) the girth/.exec(stop.fact);
+    if (times) { assert.ok(tree.girthMetres > median * (times[1] === "twice" ? 2 : 2.5), stop.name); checked += 1; }
+  }
+  assert.equal(checked, 7);
+});
+
+test("validation rejects the same tree as two stops", () => {
+  assert.throws(() => validateWalks(mutated("pollard-trees-trail", (w) => { w.stops[2].tree = w.stops[1].tree; }), OPTIONS), /only once/);
+  assert.throws(() => validateWalks(mutated("pollard-trees-trail", (w) => { w.stops[1].tree = "4694"; }), OPTIONS), /record number/);
 });
 
 test("a stop with an approximate location in the data says so, and traditions say it in the set words", () => {
