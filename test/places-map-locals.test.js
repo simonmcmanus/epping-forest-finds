@@ -105,3 +105,76 @@ test("a pub with a 3D shape stands back from its road, and off the streets round
     "streets, for more than two fifths of it": [],
   });
 });
+
+/* every shaped building as the map draws it with its town in view: where its mesh stands, how large, and which way round (shaped.js `pose`) */
+async function footprints() {
+  const [{ buildWorld }, { adjust, parse, seat }, { sides, grown }, { YAW }, { S }, { SHAPE_SIZE, TOWN_POP, landmark }, { headings }] = await Promise.all(
+    ["world.js", "buildings.js", "beside.js", "constants.js", "settings.js", "stature.js", "heading.js"].map(engine));
+  const shapes = require("../places-map/data/shapes.json");
+  const faced = headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  return [...W.marks, ...W.locals].filter((m) => shapes[m.id] && !m.flat).map((m) => {
+    const shape = shapes[m.id];
+    const pop = landmark(1, 0.4, 1) * m.scale * TOWN_POP;
+    const size = pop * m.H * (shape.size ?? SHAPE_SIZE);
+    let q = m.p;
+    if (m.local) {
+      seat(W, m);
+      const { at, n, deep } = m.front;
+      const back = (deep * pop * m.H * SHAPE_SIZE) / 2;
+      q = [at[0] - n[0] * back, at[1] - n[1] * back];
+    } else {
+      /* a main church stands where its painting does, off the railway by the painting's width (map.js `stood`) */
+      const { width, height } = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${m.pic}.webp`)));
+      q = grown(sides(W, m.p, m.p).near, m.p, [Math.cos(YAW), -Math.sin(YAW)], (m.H * m.scale * 0.34 * (width / height)) / 2, TOWN_POP, S.hoverOne, 0.45, 0.45).q;
+    }
+    const turn = (((shape.heading ?? faced[m.id]) - (m.spin || 0)) * Math.PI) / 180;
+    const corners = shape.faces.flatMap(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => [all[i * 5], all[i * 5 + 2]]));
+    const [x0, x1] = [Math.min(...corners.map((c) => c[0])), Math.max(...corners.map((c) => c[0]))];
+    const [z0, z1] = [Math.min(...corners.map((c) => c[1])), Math.max(...corners.map((c) => c[1]))];
+    const outline = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [
+      q[0] + (x * Math.cos(turn) + z * Math.sin(turn)) * size,
+      q[1] + (z * Math.cos(turn) - x * Math.sin(turn)) * size,
+    ]);
+    return { m, outline, W };
+  });
+}
+
+/* two convex outlines lie over each other unless some side of one of them has all of the other beyond it */
+const overlap = (a, b) => ![a, b].some((poly) => poly.some(([x, y], i) => {
+  const [u, v] = poly[(i + 1) % poly.length];
+  const span = (of) => of.map(([p, q]) => p * (v - y) + q * (x - u));
+  const [mine, theirs] = [span(a), span(b)];
+  return Math.max(...mine) <= Math.min(...theirs) || Math.max(...theirs) <= Math.min(...mine);
+}));
+
+test("no 3D pub or church stands on top of another", async () => {
+  const all = await footprints();
+  assert.ok(all.length >= 26, `${all.length}`);
+  const over = all.flatMap((a, i) => all.slice(i + 1).filter((b) => overlap(a.outline, b.outline)).map((b) => `${a.m.id} on ${b.m.id}`));
+  assert.deepEqual(over, []);
+});
+
+test("no 3D pub or church hangs over the edge of its land or has a railway track under it", async () => {
+  const { inPoly, distLine } = await engine("util.js");
+  const hanging = [];
+  const tracked = [];
+  for (const { m, outline, W } of await footprints()) {
+    /* every side of it in steps, not its corners only */
+    const points = outline.flatMap(([x, y], i) => {
+      const [u, v] = outline[(i + 1) % 4];
+      return Array.from({ length: 12 }, (_, k) => [x + ((u - x) * k) / 12, y + ((v - y) * k) / 12]);
+    });
+    if (points.some((at) => !inPoly(...at, m.town.poly) || distLine(...at, m.town.poly, true) < 0.05)) hanging.push(m.id);
+    const near = ([x, y]) => inPoly(x, y, outline) || distLine(x, y, outline, true) < 0.35;
+    const under = W.routes.some((r) => r.p.slice(1).some(([x, y], i) => {
+      const [u, v] = r.p[i];
+      return Array.from({ length: 31 }, (_, k) => [u + ((x - u) * k) / 30, v + ((y - v) * k) / 30]).some(near);
+    }));
+    if (under) tracked.push(m.id);
+  }
+  assert.deepEqual(hanging, []);
+  /* the Gravity Well is in a railway arch */
+  assert.deepEqual(tracked, ["pub-gravity-well-taproom"]);
+});
