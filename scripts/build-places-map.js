@@ -43,7 +43,7 @@ const once = (name, make) => {
 const mapPlugin = {
   name: "places-map",
   setup(build) {
-    build.onResolve({ filter: /^places-map:(layout|pictures|forest|fields|shapes)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
+    build.onResolve({ filter: /^places-map:(layout|pictures|forest|fields|shapes|roads)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
     build.onLoad({ filter: /.*/, namespace: "places-map" }, async ({ path: name }) => {
       if (name === "layout") return { contents: await once(name, layout), loader: "json" };
       // Every town from far off, cut from the files it has from near.
@@ -55,6 +55,11 @@ const mapPlugin = {
         const shapes = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"));
         const heading = (await engine("heading.js")).headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)));
         return Object.fromEntries(Object.entries(shapes).map(([id, shape]) => [id, { ...shape, heading: heading[id] }]));
+      }), loader: "json" };
+      // The streets round each of those pubs, for where its shape stands (places-map/src/frontage.js).
+      if (name === "roads") return { contents: await once(name, async () => {
+        const ids = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8")));
+        return (await engine("heading.js")).roads(ids, (slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)));
       }), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
       // is left out of the map (places-map/src/monuments.js).

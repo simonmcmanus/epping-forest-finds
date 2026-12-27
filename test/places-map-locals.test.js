@@ -22,13 +22,14 @@ function round([x, y], wide, deep, turn) {
 }
 
 test("in a town that stands by itself no pub or church hangs over the edge of its land, from far or from near", async () => {
-  const [{ buildWorld }, { YAW }, { inPoly, distLine }, { headings }, { sides, grown }, { S }, { adjust, parse }] = await Promise.all(
+  const [{ buildWorld }, { YAW }, { inPoly, distLine }, { headings }, { sides, grown }, { S }, { adjust, parse, seat }] = await Promise.all(
     ["world.js", "constants.js", "util.js", "heading.js", "beside.js", "settings.js", "buildings.js"].map(engine));
   const shapes = require("../places-map/data/shapes.json");
   const faced = headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
   const W = buildWorld();
   /* as data/places-map/buildings.json moves and sizes them: a 3D shape stands on its real place, and is kept on the land by its line */
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  for (const m of W.locals) seat(W, m);
   const off = (town, at) => !inPoly(...at, town.poly) || distLine(...at, town.poly, true) < 0.05;
   const hanging = [];
   for (const m of W.locals) {
@@ -36,13 +37,44 @@ test("in a town that stands by itself no pub or church hangs over the edge of it
     /* where it is drawn with its town in view: off the railway and its trains, which have 0.45 of their width there (map.js `stood`) */
     const beside = sides(W, m.p, m.stand);
     const half = (m.H * m.scale * 0.34 * m.shape) / 2;
-    const { q } = grown(beside.over(m.stand) ? beside.far : beside.near, m.stand, [Math.cos(YAW), -Math.sin(YAW)], half, 1.12, S.hoverOne, 0.45, 0.45);
-    /* its painting faces the camera */
-    const foot = round(q, high * m.shape, 0, YAW);
+    /* one with a 3D shape stands where its front is (frontage.js), and nothing moves it from there */
+    const { q } = m.front ? { q: m.p } : grown(beside.over(m.stand) ? beside.far : beside.near, m.stand, [Math.cos(YAW), -Math.sin(YAW)], half, 1.12, S.hoverOne, 0.45, 0.45);
     const shape = shapes[m.id];
+    /* its painting faces the camera, where that is what is drawn */
+    const foot = shape && !m.flat ? [] : round(q, high * m.shape, 0, YAW);
     if (shape) foot.push(...round(q, shape.wide * high * SHAPE, shape.deep * high * SHAPE, (faced[m.id] * Math.PI) / 180));
     if (foot.some((at) => off(m.town, at))) hanging.push(m.id);
     if (off(m.town, m.p)) hanging.push(`${m.id} (from near)`);
   }
   assert.deepEqual(hanging, []);
+});
+
+test("a pub with a 3D shape stands back from its road, and off the streets round it, with its town in view", async () => {
+  const [{ buildWorld }, { adjust, parse, seat }, { townSize, footprint, faced }, { roads }, { distLine }, { kerb, PICTURE }] = await Promise.all(
+    ["world.js", "buildings.js", "frontage.js", "heading.js", "util.js", "stature.js"].map(engine));
+  const shapes = require("../places-map/data/shapes.json");
+  const ways = roads(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  const lies = { "the road it faces": [], "a main road": [], "streets, for more than two fifths of it": [] };
+  for (const id of Object.keys(shapes)) {
+    const m = W.locals.find((local) => local.id === id);
+    seat(W, m);
+    const { at, n, deep } = m.front;
+    const size = townSize(m, m.scale);
+    const under = footprint([at[0] - (n[0] * deep * size) / 2, at[1] - (n[1] * deep * size) / 2], n, shapes[id].wide * size, deep * size);
+    /* how much of it lies over any of these roads as they are painted */
+    const share = (list) => under.filter((p) => list.some(([kind, ax, ay, bx, by]) => distLine(...p, [[ax, ay], [bx, by]], true) < kerb(PICTURE, kind) - 0.02)).length / under.length;
+    const front = faced(m.unmoved, n, ways[id]);
+    if (share(ways[id].filter(([kind]) => kind === front[0])) > 0.1) lies["the road it faces"].push(id);
+    if (share(ways[id].filter(([kind]) => kind <= 3)) > 0.1) lies["a main road"].push(id);
+    if (share(ways[id].filter(([kind]) => kind === 4)) > 0.4) lies["streets, for more than two fifths of it"].push(id);
+  }
+  /* Where the roads hem one in there is no place for all of it: The Castle has its town's edge behind it, and the others have main roads
+     before and behind */
+  assert.deepEqual(lies, {
+    "the road it faces": ["pub-slug-and-lettuce", "pub-the-castle-woodford"],
+    "a main road": ["pub-george-dragon-epping", "pub-slug-and-lettuce", "pub-the-castle-woodford"],
+    "streets, for more than two fifths of it": [],
+  });
 });
