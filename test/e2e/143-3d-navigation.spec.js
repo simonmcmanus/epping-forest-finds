@@ -71,7 +71,8 @@ async function walkTo(page, context, where) {
   await context.setGeolocation(where);
   await page.waitForFunction(([latitude, longitude]) => Math.abs(state.rawUserLocation.latitude - latitude) < 1e-6 && Math.abs(state.rawUserLocation.longitude - longitude) < 1e-6, [where.latitude, where.longitude]);
 }
-const navigating3d = (page) => expect(stage(page)).toHaveAttribute("data-mode", "place");
+// The real engine makes its town in software here: about 5.5 seconds from the tap to the 3D map on an idle machine.
+const navigating3d = (page) => expect(stage(page)).toHaveAttribute("data-mode", "place", { timeout: 30_000 });
 const isFlat = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidden");
 const rested = (page) => page.waitForFunction(() => { const { map } = placesMap3d; return Boolean(map?.state) && map.state.fade === 1 && !map.state.moving && map.state.led; }, null, { timeout: 30_000, polling: 100 });
 // A finger or the mouse moves the 3D map.
