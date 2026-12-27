@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1410605
+  "js/places-map-3d.js": 1410592
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -234,14 +234,14 @@
   "data/places-map/shaped/church-loughton.webp": 125988,
   "data/places-map/shaped/church-st-thomas-woodford.webp": 102052,
   "data/places-map/shaped/church-theydon-bois.webp": 123620,
-  "data/places-map/shaped/pub-black-lion-epping.webp": 32522,
-  "data/places-map/shaped/pub-george-dragon-epping.webp": 32176,
-  "data/places-map/shaped/pub-hollybush-loughton.webp": 29986,
-  "data/places-map/shaped/pub-railway-bell.webp": 28534,
-  "data/places-map/shaped/pub-slug-and-lettuce.webp": 32342,
-  "data/places-map/shaped/pub-the-bull-cm16.webp": 31936,
-  "data/places-map/shaped/pub-the-castle-woodford.webp": 27028,
-  "data/places-map/shaped/pub-travellers-friend.webp": 27792,
+  "data/places-map/shaped/pub-black-lion-epping.webp": 207754,
+  "data/places-map/shaped/pub-george-dragon-epping.webp": 151154,
+  "data/places-map/shaped/pub-hollybush-loughton.webp": 199046,
+  "data/places-map/shaped/pub-railway-bell.webp": 188018,
+  "data/places-map/shaped/pub-slug-and-lettuce.webp": 196168,
+  "data/places-map/shaped/pub-the-bull-cm16.webp": 235322,
+  "data/places-map/shaped/pub-the-castle-woodford.webp": 127676,
+  "data/places-map/shaped/pub-travellers-friend.webp": 118884,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 51158,
   "data/places-map/still/forest-phone-light.webp": 83382,

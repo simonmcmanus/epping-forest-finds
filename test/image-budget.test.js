@@ -80,6 +80,13 @@ for (const [which, budget, count] of [["", "places3d", 28], [" shaped pubs'", "p
   });
 }
 
+test("a shaped pub is as sharp from close to as its pictures allow, up to 512px tall", () => {
+  const { root } = BUDGETS.places3dShaped;
+  const sheets = fs.readdirSync(path.join(ROOT, root)).filter((name) => name.startsWith("pub-"));
+  assert.ok(sheets.length >= 8, `found the sheets (${sheets.length})`);
+  assert.deepEqual(sheets.map((name) => [name, webpSize(fs.readFileSync(path.join(ROOT, root, name))).height]).filter(([, height]) => height !== 512), []);
+});
+
 test("the 3D Places map's painted land is as fine as it is seen, one picture for a phone and one for a wider map, within their budgets", () => {
   const { root, maxHeight, maxFileBytes, maxTotalBytes } = BUDGETS.places3dGround;
   const names = fs.readdirSync(path.join(ROOT, root)).sort();
