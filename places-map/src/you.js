@@ -23,7 +23,7 @@ const
   /* a new fix no further off than this, in map units, is a step: it goes there over the ground */
   STEPS = 4;
 const short = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
-export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, facing, dark, blue, opened }) {
+export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, facing, dark, blue, opened, drop }) {
   /* `night`: which of the two they are painted in; `tone`: that blue */
   let night = !!dark(),
     tone = '';
@@ -160,9 +160,12 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
   );
   const bubble = add(new T.Sprite(new T.SpriteMaterial(o(pin))), 24);
   bubble.center.set(0.5, 0.02);
+  /* on the homepage it falls onto the map (story/drop.js) */
+  if (drop) root.add(drop.land);
   const up = new T.Vector3(),
     fwd = new T.Vector3(),
-    foot = new T.Vector3();
+    foot = new T.Vector3(),
+    top0 = new T.Vector3();
   /* over the whole forest it is as wide as this, in map units */
   const wide = (px) => Math.min(Math.max(7.4, 36 / px), 76 / px);
   /* `y`: how far up it is, in pixels of the page, with its speed, and how far it wants to be */
@@ -178,7 +181,9 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
     face = 0,
     glow = 0,
     busy = false,
-    shape = { W: 0, px: 1, len: 0, height: 0 };
+    shape = { W: 0, px: 1, len: 0, height: 0 },
+    /* how it comes down, where it does */
+    falls = null;
   /* how many pixels of the page a map unit takes just where it stands: the land of a raised town is much nearer the camera than the open ground */
   function here() {
     cam.getWorldDirection(fwd);
@@ -225,6 +230,8 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       more = alone ? 8 : 0;
     return Math.abs(pin[0] - p[0]) < W + more && p[1] - goal - W * RATIO < pin[1] + more && p[1] > pin[1] - W - more;
   }
+  /* how far over its place the falling bubble is, in pixels of the page: at first all of it is above the top of the screen */
+  const above = () => falls.up * (((1 - top0.copy(foot).project(cam).y) / 2) * size().h + shape.W * RATIO * 2);
   return {
     root,
     textures: [pin, disc, ring, fan],
@@ -268,10 +275,11 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       const p = pr(foot.x, foot.y, foot.z),
         a = (face * Math.PI) / 180,
         q = pr(foot.x + Math.sin(a) * 0.05, foot.y, foot.z - Math.cos(a) * 0.05),
-        W = shape.W * full * 0.964;
+        W = shape.W * full * 0.964,
+        [wide1, tall1, high1] = falls ? [falls.wide, falls.high, above()] : [1, 1, 0];
       return {
         foot: p,
-        bubble: full > 0.02 ? [p[0] - W / 2, p[1] - y - shape.W * full * RATIO * 0.96, W, shape.W * full * RATIO * 0.94] : null,
+        bubble: full > 0.02 ? [p[0] - (W * wide1) / 2, p[1] - y - high1 - shape.W * full * RATIO * tall1 * 0.96, W * wide1, shape.W * full * RATIO * tall1 * 0.94] : null,
         rise: y,
         cone: glow ? { there: glow, long: shape.len, points: (Math.atan2(q[0] - p[0], p[1] - q[1]) * 180) / Math.PI } : null,
       };
@@ -303,6 +311,13 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       const px = here(),
         W = lerp(wide(open) * px, WIDE, raised),
         D = lerp(W * 0.42, DOT, raised) * shown;
+      falls = drop?.step(dt, foot, W / px, tone) || null;
+      if (falls?.waits) {
+        /* its time has not come: it is `fresh` until then */
+        root.visible = went = false;
+        busy = falls.busy;
+        return;
+      }
       rest = still && !went ? rest + 1 : 0;
       const want = rest < 40 || fresh ? clear(W, px) : goal;
       const before = [y, full, face, glow];
@@ -326,8 +341,10 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
           y += (v * dt) / 4;
         }
       }
+      /* it comes down to the ground, and up from there on its stem */
+      if (falls && falls.hit < 0) y = v = 0;
       fresh = false;
-      busy = went || Math.abs(y - before[0]) > 0.1 || full !== before[1] || Math.abs(face - before[2]) > 0.15 || glow !== before[3];
+      busy = !!falls?.busy || went || Math.abs(y - before[0]) > 0.1 || full !== before[1] || Math.abs(face - before[2]) > 0.15 || glow !== before[3];
       went = false;
       const size1 = smooth(0, 1, full),
         H = (W * shown * size1) / px,
@@ -342,13 +359,22 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       bubble.scale.set(H * (1 - by), H * RATIO * (1 - by), 1);
       bubble.position.set((cam.position.x - on[0]) * by, lerp(top, cam.position.y - foot.y, by), (cam.position.z - on[1]) * by);
       dot.scale.setScalar(D / px);
+      if (drop) {
+        bubble.material.depthTest = !falls;
+        if (falls) {
+          bubble.scale.x *= falls.wide;
+          bubble.scale.y *= falls.high;
+          bubble.position.addScaledVector(up, above() / px);
+          dot.scale.multiplyScalar(falls.dot);
+        }
+      }
       stems.forEach((m, i) => {
         const r = H * (i ? 0.026 : 0.05);
         m.visible = y * shown * size1 > 2;
         m.scale.set(r, top + H * 0.06, r);
       });
       wave.scale.setScalar((D / px) * (0.7 + u * 1.9));
-      wave.material.opacity = (1 - u) * lerp(1, 0.6, raised);
+      wave.material.opacity = (1 - u) * lerp(1, 0.6, raised) * (falls ? smooth(0.7, 1.2, falls.hit) : 1);
       const len = Math.min(size().w * 0.45, Math.max(CONE * px, LEAST * raised)) * shown;
       shape.len = len;
       cone.visible = glow > 0.01 && len > D * 0.6;

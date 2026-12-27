@@ -15,6 +15,7 @@ import { COWS, ROUTE, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { LEANS, STRETCH, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
+import { PUSHED, drop } from './drop.js';
 import { OVER as MET, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
 import { HIGH, walks } from './walks.js';
@@ -185,17 +186,20 @@ export function room(x, y, near, yaw, met = null) {
   const [ahead, side] = [dx * s + dy * c, dx * c - dy * s];
   return ahead > -0.35 && ahead < 6 && Math.abs(side) < 0.72 + 0.62 * Math.max(0, ahead) ? 0.5 : 1;
 }
+/* with nothing falling onto the land (drop.js) */
+const STILL = { hit: { value: new T.Vector4(0, 0, 99, 0) }, span: { value: 1 } };
 /* Teaches a town's trees (cutouts.js) to make way: for the tagged oak (`room`, by how much of its `glade` there is), and for the walk that
-   is there, shrinking to a little over a third as its head has come by them (`path`, how far along it that is, against `trod`) */
-export function dress(mesh, near, trod, glade = { value: 0 }, yaw = 0, met = null) {
+   is there, shrinking to a little over a third as its head has come by them (`path`, how far along it that is, against `trod`). They are pushed by what falls onto the land (`hit` and `span`, drop.js) */
+export function dress(mesh, near, trod, glade = { value: 0 }, yaw = 0, met = null, { hit, span } = STILL) {
   const { geometry, material } = mesh;
   const at = geometry.attributes.at;
   geometry.setAttribute('room', new T.InstancedBufferAttribute(Float32Array.from({ length: at.count }, (_, i) => room(at.getX(i), at.getZ(i), near, yaw, met)), 1));
   geometry.setAttribute('path', new T.InstancedBufferAttribute(new Float32Array(at.count).fill(NEVER), 1));
-  Object.assign(material.uniforms, { trod, glade });
+  Object.assign(material.uniforms, { trod, glade, hit, span });
   material.vertexShader = material.vertexShader
-    .replace('void main(){', 'attribute float path,room;uniform vec2 trod;uniform float glade;\n      void main(){')
-    .replace('float gr=grow*', 'float gr=clamp(room*2.-glade,0.,1.)*(1.-.62*trod.y*smoothstep(0.,1.5,trod.x-path))*grow*');
+    .replace('void main(){', `attribute float path,room;uniform vec2 trod;uniform float glade;${PUSHED.uniforms}\n      void main(){`)
+    .replace('float gr=grow*', 'float gr=clamp(room*2.-glade,0.,1.)*(1.-.62*trod.y*smoothstep(0.,1.5,trod.x-path))*grow*')
+    .replace('vec3 p=a+', `${PUSHED.glsl}vec3 p=a+hp+`);
   material.needsUpdate = true;
   mesh.userData.story = { near, yaw, turned: met?.yaw, by: null, open: false };
 }
@@ -405,6 +409,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
      told, and a soft wave wakes it (wave.js). `t` is how long that has been on, in seconds ---------- */
   let waking = null;
   const calls = wave(W);
+  /* "You" falls onto the map the first time that it is seen there */
+  const falls = drop({ W, cam, size, host, calm, night, waking: () => !!waking });
   function awake(dt) {
     if (!waking || !covers()) return;
     if (waking.done) {
@@ -619,7 +625,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     for (const t of W.towns) {
       for (const [mesh, near] of [[t.trees, false], [t.far?.trees, false], [t.fine?.trees, true]]) {
         if (!mesh) continue;
-        if (!mesh.userData.story) dress(mesh, near, trod, glade, facing, met);
+        if (!mesh.userData.story) dress(mesh, near, trod, glade, facing, met, falls);
         const { story: s } = mesh.userData;
         /* there are thousands of trees, and only those of the towns with a glade in them know its side */
         const [its, theirs] = (glades[t.i] ??= [[[ox, oy]], others.places].map((places) => hasGlade(t.box, places)));
@@ -693,6 +699,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         riding = star = ahead = trail = search = visited = null;
         raised = [];
         host.stand?.(null);
+        falls.turn('reader');
         lead?.hold(null);
       }
       if (!reframe()) return null;
@@ -729,13 +736,16 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       star = seen.star;
       ({ raised, trail, search, london: visited } = seen);
       /* "You" sets out from the station for the cows, and for a walk that has a way to it from one */
-      host.stand?.(trail?.id === COWS ? laid.start : 'walk' in stop ? from(stop.walk) : null);
+      const stand = trail?.id === COWS ? laid.start : 'walk' in stop ? from(stop.walk) : null;
+      host.stand?.(stand);
+      falls.turn(stand === null ? 'reader' : trail?.id === COWS ? COWS : null, trail?.head > 0);
       lead?.hold(halting() || riding, calm());
     },
+    drop: falls,
     /* a town's name with no place that is clean and near enough for this is left out */
     few: FEW,
     /* the trees of a town make way from the first frame, and need no other shader for it later */
-    dress: (mesh) => dress(mesh, false, trod, glade, facing, met),
+    dress: (mesh) => dress(mesh, false, trod, glade, facing, met, falls),
     apart: (h) => apart(h),
     /* a herd that the story has come to see is large enough to be looked at: `real` is its share of its full size, `px`
        what the whole of that takes on the screen. It does not draw in as it is come near to, and all of its cows are there */
