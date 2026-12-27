@@ -35,7 +35,8 @@ function walkIdFromPath(pathname) {
   if (!match) return null;
   try {
     const id = decodeURIComponent(match[1]);
-    return Object.hasOwn(RENAMED_WALK_IDS, id) ? RENAMED_WALK_IDS[id] : id;
+    // Not Object.hasOwn: iOS 15.0 to 15.3 lack it.
+    return Object.prototype.hasOwnProperty.call(RENAMED_WALK_IDS, id) ? RENAMED_WALK_IDS[id] : id;
   } catch { return null; }
 }
 // A trail sign's QR code is a walk's address with ?from=sign: the walk id it arrives at, else null.

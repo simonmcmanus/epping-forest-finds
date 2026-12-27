@@ -23,11 +23,13 @@ async function mockCommunity(page) {
   await page.route("**/api/community/report", (route) => route.fulfill(json({ ok: true })));
 }
 
-async function openWalkPage(page, hash = "", walkId = WALK.id) {
+async function openWalkPage(page, hash = "", walkId = WALK.id, { overlayFails = false } = {}) {
   await page.clock.setFixedTime(FIXED_NOW);
   await skipOnboarding(page);
   await mockCowApi(page);
   await mockCommunity(page);
+  // A later route wins, so this replaces the mock's overlay.
+  if (overlayFails) await page.route("**/api/community/overlay", (route) => route.abort());
   await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
   await gotoAndWaitForMap(page, `/walks/${walkId}${hash}`);
@@ -149,6 +151,25 @@ test("a tree stop reads check-in, Did you know, monarch box, check card, then th
   // The community's "up to +3" chip would contradict the walk's +1.
   await expect(panel(page).locator(".community-high-value-lead")).toHaveCount(1);
   await expect(panel(page).locator(".community-high-value-lead")).toBeHidden();
+});
+
+test("on a wide screen a tree stop's whole description, age included, is on show", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // The longest description on the walk.
+  const longest = WALK.stops.reduce((best, stop, index) => (stop.tree && (stop.fact.length > (WALK.stops[best]?.fact?.length || 0)) ? index : best), 1);
+  await openWalkPage(page, `#stop-${longest + 1}`);
+  const fact = panel(page).locator(".walk-fact");
+  await expect(fact).toContainText("Estimated age");
+  expect(await fact.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+test("with location off and no community data, the check card has no empty box, and no points figure", async ({ page }) => {
+  await openWalkPage(page, `#stop-${BEECH_INDEX + 1}`, WALK.id, { overlayFails: true });
+  const card = panel(page).locator(".walk-stop-verify");
+  await card.locator(".community-quiet-toggle").click();
+  await expect(verifyButton(page)).toBeVisible();
+  for (const box of await card.locator(".community-range:visible").all()) expect((await box.innerText()).trim()).not.toBe("");
+  expect(await card.innerText()).not.toMatch(/\+\s?\d/);
 });
 
 test.describe("standing at a tree stop", () => {
