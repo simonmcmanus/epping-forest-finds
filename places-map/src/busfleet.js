@@ -2,7 +2,7 @@
    (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
    Each town has its own stretches of that line, which rise and sink with its land. */
 import * as T from 'three';
-import { FADE, ROUTES, ahead, arise, behind, busAt, busTargets, crossing, drive, picking, risen, steer } from './buses.js';
+import { FADE, ROUTES, ahead, arise, behind, busAt, busTargets, crossing, drive, picking, risen, shownAs, steer } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
 import { fading } from './ends.js';
 import { clamp, cnv, lerp, texture } from './util.js';
@@ -228,7 +228,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       at.setPosition(0, 0, 0);
       lay.multiplyMatrices(FLAT, at).setPosition(spot.x, spot.y - 0.02, spot.z);
       shade.setMatrixAt(n, lay);
-      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, middle: (H * shrunk) / 2 });
+      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, dx, dz: dy, long: (L * shrunk) / 2, wide: (WIDE * shrunk) / 2, high: H * shrunk, middle: (H * shrunk) / 2 });
       n++;
     }
     arise(come);
@@ -258,8 +258,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     place,
     /* how far along its way the bus `key` is, or undefined where there is no such bus */
     reached: (key) => fleet.get(key)?.d,
-    /* the bus within `reach` pixels of a point of the screen, or null; `screen(x, y, z)` is where a point of the scene is */
-    at: (x, y, reach, screen) => busAt(shown.map((b) => ({ key: b.key, at: screen(b.x, b.y + b.middle, b.z) })), x, y, reach),
+    /* the bus a point of the screen is on (`busAt`, buses.js), or null; `screen(x, y, z)` is where a point of the scene is */
+    at: (x, y, reach, slack, screen) => busAt(shown.map((b) => shownAs(b, screen)), x, y, reach, slack),
     /* a tap on the bus `key`, or on none (null) */
     pick(key) {
       marked = null;

@@ -21,8 +21,8 @@ import { banksOn } from './cutting.js';
 import { seams } from './seams.js';
 import { GONE } from './pace.js';
 import { trains } from './trains.js';
-import { busAt } from './buses.js';
-import { targetsFor, trainAt } from './live.js';
+import { busAt, shownAs } from './buses.js';
+import { lineOf, targetsFor, trainAt } from './live.js';
 import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
@@ -3187,32 +3187,35 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   };
   /* seen from this near a tap is on what it is on, not on the whole town */
   const close = () => view.dist < room * CLOSE;
-  /* the live bus under a point, with a finger's room round it */
-  const busUnder = (x, y) => kit.buses.at(x, y, always() ? 22 : 14, pr);
-  /* the real train under a point, by its id: none while they all pretend */
+  /* a bus or a carriage is hit anywhere on what is drawn of it, with a finger's room round it */
+  const reach = () => (always() ? [22, 10] : [14, 4]);
+  /* the live bus under a point */
+  const busUnder = (x, y) => kit.buses.at(x, y, ...reach(), pr);
+  /* The train under a point: the line it is on, and its id, which is null while it is a made-up one */
   const trainUnder = (x, y) => {
-    if (!real.length) return null;
-    const car = busAt(kit.fleet.running.map((c) => ({ key: c, at: pr(c.x, c.y, c.z) })), x, y, always() ? 22 : 14);
-    return car && trainAt(W, targetsFor(W, real), [car.x, car.z]);
+    const car = busAt(kit.fleet.running.map((c) => shownAs({ ...c, key: c, y: c.y0 }, pr)), x, y, ...reach());
+    return car && { line: lineOf(car.r), id: real.length ? trainAt(W, targetsFor(W, real), [car.x, car.z], car.r) : null };
   };
-  /* a bus or a real train: what a tap opens wherever it has got to */
+  /* a bus or a train: what a tap opens wherever it has got to */
   const riding = (x, y) => busUnder(x, y) || trainUnder(x, y);
+  /* what a press went down on: it may have moved on by the time the finger is lifted */
+  let pressed = null;
   /* the app's panel for a bus or a train goes by these (js/places-map.js) */
   const announce = (type, detail) => document.dispatchEvent(new CustomEvent(type, { detail }));
   /* What a tap here does, and whether at once: it may be the first of two, which come nearer. Null for nothing */
-  function tapped(x, y) {
+  function tapped(x, y, rode) {
     /* a tap on a bus shows the way it has still to go; on it again, or anywhere else, takes that away. The app's pins and
        the towns' names stand over it */
     const covered = up || visit ? !!host.pin?.(x, y) : !!kit.label.townAt(x, y);
-    const bus = covered ? null : busUnder(x, y);
+    const bus = covered ? null : rode?.bus || busUnder(x, y);
     if (bus) return { now: true, act: () => {
       kit.buses.pick(bus);
       /* the same one again lets it go */
       if (!kit.buses.picked) announce('places-map-tap');
     } };
     kit.buses.pick(null);
-    const train = covered ? null : trainUnder(x, y);
-    if (train) return { now: true, act: () => announce('places-train-pick', { id: train }) };
+    const train = covered ? null : rode?.train || trainUnder(x, y);
+    if (train) return { now: true, act: () => announce('places-train-pick', train) };
     announce('places-map-tap');
     if (up) {
       /* the app's own pins stand over everything on the land */
@@ -3286,6 +3289,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const [x, y] = [e.offsetX, e.offsetY];
       const touch = e.pointerType !== 'mouse';
       const stops = takeOver();
+      pressed = null;
       canvas.setPointerCapture(e.pointerId);
       const first = !grip.size;
       const how = grip.down(e.pointerId, x, y, { touch, stops, turns: !touch && (e.button === 2 || e.shiftKey), once: london.over(x, y) });
@@ -3299,7 +3303,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         return;
       }
       /* what is under a bus or a train is left alone */
-      if (riding(x, y)) {
+      pressed = { bus: busUnder(x, y), train: trainUnder(x, y) };
+      if (pressed.bus || pressed.train) {
         press = one = null;
         return;
       }
@@ -3349,7 +3354,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       else if (did === null) cursor('grab');
       if (did?.whole) return void api.home({ whole: true });
       if (!did || did.twice || e.button === 2 || !live() || !settledIn()) return;
-      const tap = tapped(x, y);
+      const tap = tapped(x, y, pressed);
       if (!tap) return;
       if (did.held || tap.now) return tap.act();
       /* what it is on stays pressed until then */
@@ -3840,8 +3845,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!live() || !settledIn()) return null;
       const key = busUnder(x, y);
       if (key) return { kind: 'bus', key };
-      const id = trainUnder(x, y);
-      if (id) return { kind: 'train', id };
+      const train = trainUnder(x, y);
+      if (train) return { kind: 'train', ...train };
       return up ? under(x, y) : null;
     },
     /* the picked bus is let go, as the app's panel for it is closed */
@@ -4043,6 +4048,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
+        /* each carriage as it is drawn: from one end to the other (`a`, `b`), half its width (`r`) and its line */
+        drawnTrains: kit ? kit.fleet.running.map((c) => ({ ...shownAs({ ...c, key: 0, y: c.y0 }, pr), line: lineOf(c.r) })) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
         /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
         bridges:

@@ -1332,7 +1332,7 @@ function placesMapBusHeard(event) {
   placesMapMarkStop(null);
   window.Transit?.open({ kind: "bus", line: bus.line, id: bus.id });
 }
-function placesMapTrainHeard(event) { window.Transit?.open({ kind: "train", id: event.detail.id }); }
+function placesMapTrainHeard(event) { window.Transit?.open({ kind: "train", id: event.detail.id, line: event.detail.line }); }
 
 // --- The panel for a bus, a stop or a train (js/transit.js) -----------------------------------------------------------
 // What TfL last answered. Undefined while the first answer is awaited, null when there has never been one: a later answer

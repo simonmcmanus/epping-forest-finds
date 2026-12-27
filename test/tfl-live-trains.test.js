@@ -36,15 +36,15 @@ test("predictions more than two minutes old are not used", () => {
 });
 
 test("a request that fails in any way gives nothing", async () => {
-  const { fetchCentralArrivals } = tfl();
+  const { fetchTrainArrivals } = tfl();
   const answers = [
     async () => { throw new TypeError("offline"); },
     async () => ({ ok: false, json: async () => [] }),
     async () => ({ ok: true, json: async () => { throw new SyntaxError("html"); } }),
     async () => ({ ok: true, json: async () => ({ message: "rate limit" }) }),
   ];
-  for (const fetch of answers) assert.equal(await fetchCentralArrivals({ fetch }), null);
-  assert.deepEqual(await fetchCentralArrivals({ fetch: async () => ({ ok: true, json: async () => FIXTURE }) }), FIXTURE);
+  for (const fetch of answers) assert.equal(await fetchTrainArrivals({ fetch }), null);
+  assert.deepEqual(await fetchTrainArrivals({ fetch: async () => ({ ok: true, json: async () => FIXTURE }) }), FIXTURE);
 });
 
 function setup({ onLine = true, saveData = false, visibility = "visible", webdriver = false, answer = FIXTURE } = {}) {
@@ -93,7 +93,7 @@ test("while the map is on screen TfL is asked again about every 45 seconds, send
   t.poller.start();
   await t.settle();
   assert.equal(t.asked.length, 1);
-  assert.equal(t.asked[0].url, "https://api.tfl.gov.uk/Line/central/Arrivals");
+  assert.equal(t.asked[0].url, "https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals");
   assert.equal(t.asked[0].options.credentials, "omit");
   assert.equal(t.asked[0].options.referrerPolicy, "no-referrer");
   assert.deepEqual(t.heard, [["Leytonstone", "Epping"]]);
@@ -385,4 +385,66 @@ test("a train that is left right at the end of its line, nearer to it than the o
   const { most } = it.run(2);
   assert.ok(most < pace * 1.2 + 0.2, `it jumps by ${most}`);
   assert.ok(apart(it.run(20).at, stood) > 5, "and it does not stay there");
+});
+
+// As TfL's answer for the Weaver and Suffragette lines, cut down to what is read.
+const over = (lineId, vehicleId, stationName, timeToStation, destinationName) => ({
+  vehicleId, lineId, stationName: `${stationName} Rail Station`, destinationName: `${destinationName} Rail Station`, timeToStation,
+  platformName: "Platform 2", direction: "", currentLocation: "", towards: "", timestamp: new Date(NOW).toISOString(),
+});
+const engines = () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  return Promise.all(["world.js", "live.js", "buses.js"].map(engine));
+};
+
+test("an Overground train is put on its line, going the way its next stops say", async () => {
+  const [{ buildWorld }, live] = await engines();
+  const W = buildWorld();
+  const list = tfl().estimate([
+    // Between Highams Park and Wood Street, on its way to London: the stops after, by time.
+    over("weaver", "w1", "Wood Street", 45, "London Liverpool Street"),
+    over("weaver", "w1", "Walthamstow Central", 165, "London Liverpool Street"),
+    // Coming in to where it ends.
+    over("weaver", "w2", "Chingford", 30, "Chingford"),
+    // TfL's names are not quite the map's.
+    over("suffragette", "s1", "Walthamstow Queens Road", 0, "Gospel Oak"),
+    over("suffragette", "s1", "Blackhorse Road", 120, "Gospel Oak"),
+    over("weaver", "w3", "St James Street (London)", 0, "Chingford"),
+    // Another branch of the Weaver line, a station that is not on this land, and a train that is not running yet.
+    over("weaver", "enfield", "Bruce Grove", 30, "Enfield Town"),
+    over("suffragette", "far", "Wanstead Park", 30, "Woodgrange Park"),
+    over("weaver", "later", "Chingford", 20, "London Liverpool Street"),
+    over("weaver", "later", "Highams Park", 3000, "London Liverpool Street"),
+  ], NOW);
+  const targets = new Map(live.targetsFor(W, list).map((t) => [t.id, t]));
+  assert.deepEqual([...targets.keys()].sort(), ["s1", "w1", "w2", "w3"]);
+  const stop = (name, line) => W.stations.find((s) => s.n === name).dist[line];
+  const w1 = targets.get("w1");
+  assert.deepEqual([w1.line, w1.dir], ["chingford", 1]);
+  assert.ok(w1.d < stop("Wood Street", "chingford") && w1.d > stop("Highams Park", "chingford"));
+  assert.equal(targets.get("w2").dir, -1);
+  assert.equal(targets.get("w3").dir, -1);
+  assert.deepEqual(targets.get("s1"), { id: "s1", line: "barking", dir: -1, d: stop("Walthamstow Queen’s Road", "barking") });
+  // A carriage is only ever a train of its own line.
+  const at = W.where(W.routes.find((r) => r.n === "barking"), targets.get("s1").d);
+  assert.equal(live.trainAt(W, [targets.get("s1")], at, W.routes.find((r) => r.n === "barking")), "s1");
+  assert.equal(live.trainAt(W, [targets.get("s1")], at, W.routes.find((r) => r.n === "main")), null);
+});
+
+test("a tap anywhere on a drawn train is on it: its ends, its sides and the gaps between carriages", async () => {
+  const [, , { busAt, shownAs }] = await engines();
+  // 50 pixels to a unit: two carriages that are 200 pixels long and 60 wide, end to end along the screen.
+  const screen = (x, y, z) => [x * 50, z * 50 - y * 50];
+  const carriages = [0, 4].map((x, key) => shownAs({ key, x, y: 0, z: 0, dx: 1, dz: 0, long: 2, wide: 0.6, high: 1 }, screen));
+  const hit = (x, y) => busAt(carriages, x, y, 22, 10);
+  const middle = screen(0, 0.5, 0)[1];
+  assert.equal(hit(-95, middle), 0);
+  assert.equal(hit(-135, middle), 0);
+  assert.equal(hit(100, middle), 0);
+  assert.equal(hit(295, middle), 1);
+  assert.equal(hit(50, middle + 38), 0);
+  assert.equal(hit(-145, middle), null);
+  assert.equal(hit(50, middle + 45), null);
+  // One far off and tiny is still hit with a finger's room round its middle.
+  assert.equal(busAt([{ key: "far", a: [0, 0], b: [2, 0], r: 1 }], 1, 20, 22, 10), "far");
 });
