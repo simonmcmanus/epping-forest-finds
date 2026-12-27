@@ -71,7 +71,7 @@
     { "id": "pub-hair-of-the-dog", "name": "Hair Of The Dog", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-holly-tree", "name": "Holly Tree", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-hollybush-loughton", "name": "The Hollybush", "scale": 1.43, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
-    { "id": "pub-horse-and-well", "name": "The Horse & Well", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "pub-horse-and-well", "name": "The Horse & Well", "scale": 1.43, "eastMetres": 56, "northMetres": -4, "turnDegrees": -60, "bounce": 1 },
     { "id": "pub-king-william-iv", "name": "King William IV", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-kings-head", "name": "The Kings Head", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-krz-evolutions", "name": "Krz Evolutions", "scale": 1, "eastMetres": 0, "northMetres": 0 },

@@ -450,11 +450,11 @@ test("a pub with a 3D shape is drawn as its flat painting only where its line in
   assert.deepEqual([flat(false), flat(true), flat(undefined), flat("no")], [true, false, false, false]);
 });
 
-test("the ten pubs painted from three sides stand as 3D shapes, the size of a main pub", async () => {
+test("the eleven pubs painted from three sides stand as 3D shapes, the size of a main pub", async () => {
   const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
-  const ids = ["gravity-well-taproom", "plume-of-feathers", "queen-victoria", "royal-forest", "royal-oak-ig8", "the-cricketers", "the-foresters-arms", "the-owl", "theydon-oak", "victoria-tavern"];
+  const ids = ["gravity-well-taproom", "plume-of-feathers", "queen-victoria", "royal-forest", "royal-oak-ig8", "the-cricketers", "the-foresters-arms", "the-owl", "theydon-oak", "victoria-tavern", "horse-and-well"];
   for (const id of ids.map((name) => `pub-${name}`)) {
     assert.ok(SHAPES[id], `${id} has no shape`);
     const pub = W.locals.find((local) => local.id === id);
