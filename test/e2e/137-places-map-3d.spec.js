@@ -6953,6 +6953,9 @@ test.describe("Small repairs to the 3D Places map", () => {
         await open(page, path);
         await expect(page.locator("#inspectorBody")).not.toBeEmpty();
       }
+      // A town's picture from the first paint does not stay over the flat map, which takes a tap.
+      await expect(page.locator(".places-map-still")).toHaveCount(0);
+      expect(await elementAt(page, onTheMap(page))).toBe("mapCanvas");
       expect(errors).toEqual([]);
     });
   }
