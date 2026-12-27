@@ -2480,19 +2480,23 @@ by default. It is offered to beta members (`communityEnabled()`), on local serve
 #### The 3D map saved for offline
 
 `js/places-map-offline.js`. The 3D map is saved on the phone in the background, in one of two sets. While 3D navigation is
-offered, switched on and 3D view is on and supported (`nav3dEnabled`), it is all of the map. Otherwise, wherever the 3D map is
-what the device shows (`placesMapShows`: 3D view on, supported, not failed), it is the **base set**, so that moving about the map
-does not wait for the signal.
+offered, switched on and 3D view is on and supported (`nav3dEnabled`), it is all of the map. Otherwise, and also where all of
+it does not fit on the phone, wherever the 3D map is what the device shows (`placesMapShows`: 3D view on, supported, not
+failed), it is the **base set**, so that moving about the map does not wait for the signal.
 
 - **The base set** is `base` in `offline.json`: the engine, `buildings.json`, every town's file, the pictures that the forest
   and a raised town start on at their usual size (trees, cows, bushes, London, the land's cut edge, the house fronts, the main
   landmarks) and the painted ground for this device's width. It is about 6 MB on a phone. The large pictures, the pubs' and
   churches' own pictures in `local/`, the 3D shapes and the still pictures are not in it. The engine is asked for first, then the
   towns' files, those in view on the 2D map before the others, then the pictures. It is saved as below, with these differences:
-  only ever on a good connection, it stands aside while the map is being opened or moved (`placesMapBusy`), what the page is
-  fetching itself (fetched ahead, or for the opening) is waited for, it does not ask for persistent storage, it leaves no mark
-  on the engine, and Settings says nothing of it. Switching 3D navigation on goes on from there to all of the map; 3D view
-  switched off stops it, what is on its way included. The iPhone app has the files in it and saves nothing.
+  it does not start before the app's own offline save is complete (spec-data-fetching.md, "Saved for offline"); only ever on a
+  good connection; it stands aside while the map is being opened or moved by a finger, glides or flies, and for a second
+  after; when a 3D map starts to open, what is on its way and the opening does not begin on (all but the engine and the
+  forest's first pictures) is stopped and saved afterwards; what the page is fetching ahead is waited for; it does not ask for
+  persistent storage; it leaves no mark on the engine; and Settings says nothing of it. Once it is found complete it is not
+  looked for again until another worker takes over, 3D view has been off or the ground's other width is wanted; once there is
+  no room for it, it is not tried again in that visit. Switching 3D navigation on goes on from there to all of the map; 3D
+  view switched off stops it, what is on its way included. The iPhone app has the files in it and saves nothing.
 
 - **What.** `data/places-map/offline.json`, written by `npm run build:places-map` (never by hand; a unit test fails when it is out
   of date): the engine script (asked for by its release's address) and every file under `data/places-map/` that the engine can
@@ -2502,8 +2506,12 @@ does not wait for the signal.
   counted in the size.
 - **When.** Five seconds after the app is at rest, again when the page is shown again, the signal comes back, a new worker takes
   over, or the switch is turned on. Only what is missing is asked for, three at a time, through the service worker
-  (`SAVE_FILE`), and not while a 3D map is being opened. It does not start by itself while saving data, on 2G or 3G, where the
-  browser does not say (Safari) unless this visit's downloads have shown the signal to be good (`placesMapSignalGood`), without
+  (`SAVE_FILE`), and not while a 3D map is being opened. A file is downloaded once: a request of the page for a 3D map file
+  that is being saved waits for the save, at most 2 seconds, and then, or where the save failed, goes to the network itself;
+  a save of a file that the page is fetching waits for that. A saved copy that an update marked as old is asked about with its
+  validators, and stays where it has not changed. It does not start by itself while saving data, on 2G or 3G, where the
+  browser does not say (Safari) unless this visit's downloads have shown the signal to be good (`placesMapSignalGood`; looked
+  at again when the 3D map has come and when the screen it stands for changes), without
   a controlling worker, or after the 3D map has failed in this visit. It stops when the page is hidden or offline and goes on
   from there later; the caches are the only state. A file that fails waits for the next run, three failures with nothing saved
   between them end the run (for either set), and a file given up after 90 seconds is no longer fetched. With less than the missing files and
@@ -2527,7 +2535,9 @@ does not wait for the signal.
   given while the answer is on its way: only with no answer within 2 seconds. A saved list still marked as old by an update
   is not believed, and the line says "Not saved yet". A file new to a release is missing from the caches, so the next run
   fetches it.
-- **Through an update.** Saving goes on while a new release waits. As it takes over, what the old worker saved meanwhile is
+- **Through an update.** Saving goes on while a new release waits. Once that release is told to take over (Update, or the
+  quiet hand-over of the same release), what is being saved is stopped and nothing is started, as the old worker stays for as
+  long as it is fetching a file; saving goes on after the reload, or after 15 seconds should nothing take over. As it takes over, what the old worker saved meanwhile is
   moved into the new release's data cache with nothing downloaded (`carryData`), and an engine that did not come at install
   goes under the new address as the old copy, marked as old so that it is asked about when next used (`carryCode`). A file
   fetched after the new release was out is not marked (`__places-seen`); where that list could not be written, every 3D map

@@ -381,6 +381,7 @@ function placesMapSync({ rising = false } = {}) {
   const screen = placesMapScreen();
   // The reader leaves the screen that was lost: it is tried again the next time it is opened.
   if (s.lost && s.screen === s.lost && screen !== s.lost) placesMapTryAgain();
+  if (screen !== s.screen && typeof offline3dSignal === "function") offline3dSignal();
   s.screen = screen;
   if (screen !== "forest") s.came = placesMapHere();
   placesMapKeep(screen !== "none");
@@ -1843,6 +1844,7 @@ async function placesMapBuild() {
     }
   }
   s.loading = false;
+  if (typeof offline3dSignal === "function") offline3dSignal();
   placesMapExploreLink();
   if (s.map || s.still) placesMapSync();
   // 3D navigation is waiting for it, and hears of a failure with the next paint.
@@ -1855,6 +1857,7 @@ function placesMapLoad() {
   if (s.loading || s.failed || !placesMapSupported()) return;
   if (placesMapNoEngine()) { placesMapScriptAgain(); return; }
   s.loading = true;
+  if (typeof offline3dAside === "function") offline3dAside();
   // A town's page is one Back away from the forest: the picture of that is here by then.
   if (!s.still) Object.assign(new Image(), { fetchPriority: "low", src: placesMapStillLook("forest", placesMapStillBox("forest").kind).src });
   // Under the still picture nothing else is waited for.
@@ -1953,7 +1956,8 @@ function wirePlacesMap3d() {
   if (typeof ResizeObserver === "function") {
     const measure = () => { placesMap3d.measuredAt = 0; placesMap3d.behind = undefined; placesMapSchedule(); };
     let settled = 0;
-    new ResizeObserver(() => { clearTimeout(settled); settled = setTimeout(measure, PLACES_MAP_SETTLED_MS); }).observe(els.inspector);
+    // What it hides is out of date at once; where the map stands follows once the size has held still.
+    new ResizeObserver(() => { placesMap3d.behind = undefined; clearTimeout(settled); settled = setTimeout(measure, PLACES_MAP_SETTLED_MS); }).observe(els.inspector);
     new ResizeObserver(measure).observe(placesMapStage());
   }
   // What the panel hides is read again once it changes (placesMapHides).

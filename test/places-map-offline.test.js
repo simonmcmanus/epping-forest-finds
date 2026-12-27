@@ -46,10 +46,11 @@ const LIST = { engine: { "js/places-map-3d.js": 4e6 }, files: { "data/places-map
 const APP = "forest-finds-app-v7";
 const DATA = "forest-finds-data-v3";
 
-function page({ native = false, nav = true, failed = false, connection = { effectiveType: "4g" }, good = false, estimate = { quota: 1e9, usage: 0 }, answer = () => ({ ok: true }), controller = true, fast = false, list = {}, view3d = true, width = "phone" } = {}) {
+function page({ native = false, nav = true, failed = false, connection = { effectiveType: "4g" }, good = false, estimate = { quota: 1e9, usage: 0 }, answer = () => ({ ok: true }), controller = true, fast = false, list = {}, view3d = true, width = "phone", saved = true } = {}) {
   const stores = { [APP]: new Map(), [DATA]: new Map() };
   const asked = [];
   const told = [];
+  const statusAsked = [];
   const worker = {
     postMessage: ({ url, base }, [port]) => {
       asked.push(url.replace(ORIGIN, ""));
@@ -67,7 +68,8 @@ function page({ native = false, nav = true, failed = false, connection = { effec
   const listeners = {};
   const context = {
     console, URL, clearTimeout, Promise, Set, Math,
-    setTimeout: (run, ms) => setTimeout(run, fast && ms >= 1000 ? 5 : ms),
+    // A long wait that a test leaves behind does not keep it running.
+    setTimeout: (run, ms) => { const wait = fast && ms >= 1000 ? 5 : ms; const timer = setTimeout(run, wait); if (wait >= 5000) timer.unref(); return timer; },
     APP_CACHE_VERSION: "v7",
     DATA_CACHE_VERSION: "v3",
     Native: { isNative: native },
@@ -78,8 +80,11 @@ function page({ native = false, nav = true, failed = false, connection = { effec
     placesMapSupported: () => true,
     placesMapShows: () => view3d && !failed,
     placesMapLandWidth: () => width,
-    state: { dataLoaded: true },
-    placesMap3d: { loading: false, asked: new Map(), coming: null, script: null },
+    state: { dataLoaded: true, offlineSave: { complete: saved } },
+    requestOfflineSaveStatus: () => { statusAsked.push(true); },
+    performance,
+    placesMap3d: { loading: false, asked: new Map(), coming: null, script: null, map: null, mode: "hidden" },
+    placesMapFirst: () => [{ url: "./data/places-map/a.webp" }],
     placesMapBusy: () => false,
     placesMapSignalGood: () => good,
     placesMapEngine: () => "js/places-map-3d.js?v=v7",
@@ -108,7 +113,14 @@ function page({ native = false, nav = true, failed = false, connection = { effec
   const takesCharge = () => { context.navigator.serviceWorker.controller = worker; listeners.controllerchange?.(); };
   const size = () => stores[APP].size + stores[DATA].size;
   context.turnNav = (on) => { nav = on; };
-  return { context, asked, told, stores, size, takesCharge, run, save: () => run("offline3dRun()"), press: () => { run("offline3d.asked = true"); return run("offline3dRun()"); }, look: () => run("offline3dLook()"), view: () => JSON.parse(run("JSON.stringify(offline3dView())")) };
+  const wire = () => { context.window.addEventListener = () => {}; context.document.addEventListener = () => {}; run("wirePlacesMapOffline()"); run("clearTimeout(offline3d.timer)"); };
+  // A worker that keeps what it is asked for waiting until it is answered.
+  const holding = () => {
+    const ports = new Map();
+    context.navigator.serviceWorker.controller = { postMessage: ({ url }, [port]) => { asked.push(url.replace(ORIGIN, "")); port.other.heard = (data) => told.push(`${data} ${url.replace(ORIGIN, "")}`); ports.set(url.replace(ORIGIN, ""), port); } };
+    return ports;
+  };
+  return { wire, holding, statusAsked, listeners, context, asked, told, stores, size, takesCharge, run, save: () => run("offline3dRun()"), press: () => { run("offline3d.asked = true"); return run("offline3dRun()"); }, look: () => run("offline3dLook()"), view: () => JSON.parse(run("JSON.stringify(offline3dView())")) };
 }
 
 const ALL = ["data/places-map/a.webp", "data/places-map/p.webp", "data/walks.json", "js/places-map-3d.js?v=v7"];
@@ -249,7 +261,8 @@ test("a phone with no room is not filled: by what it says it has, or when a file
   assert.deepEqual(little.view(), { status: "full", text: "Not enough space on this phone to save it.", button: "Try again" });
   const filled = page({ answer: () => ({ ok: false, full: true }) });
   await filled.save();
-  assert.ok(filled.asked.length <= 3);
+  // The base set, which may still fit, finds the same at its first files.
+  assert.ok(filled.asked.length <= 5, `${filled.asked.length} asked for`);
   assert.equal(filled.view().status, "full");
 });
 
@@ -378,4 +391,135 @@ test("the base set on the list: the engine's usual pictures, every town and one 
   assert.deepEqual([base.phone, base.wide], [["data/places-map/ground/phone.webp"], ["data/places-map/ground/wide.webp"]]);
   const bytes = [...base.all, ...base.phone].reduce((sum, file) => sum + files[file], 0) + Object.values(committed().engine)[0];
   assert.ok(bytes < 6.5e6, `${bytes} bytes for a phone`);
+});
+
+test("the base set waits for the app's own offline save, and asks how that stands", async () => {
+  const app = page({ nav: false, saved: false });
+  await app.save();
+  assert.deepEqual(app.asked, []);
+  assert.equal(app.statusAsked.length, 1);
+  app.context.state.offlineSave = { complete: true };
+  await app.save();
+  assert.deepEqual(app.asked.sort(), BASE);
+});
+
+test("an update about to take over stops what is being saved, and nothing more is started", async () => {
+  for (const nav of [false, true]) {
+    const app = page({ nav });
+    app.holding();
+    const saving = app.save();
+    await later();
+    const before = app.asked.length;
+    app.run("offline3dHold()");
+    await saving;
+    assert.equal(app.told.length, before, "each one on its way is given up");
+    await app.save();
+    assert.equal(app.asked.length, before, "no more are asked for");
+    app.run("clearTimeout(offline3d.timer)");
+  }
+});
+
+test("a 3D map that starts to open stops the base saves that it does not begin on, which are saved afterwards", async () => {
+  const app = page({ nav: false });
+  const ports = app.holding();
+  const saving = app.save();
+  await later();
+  app.context.placesMap3d.loading = true;
+  app.run("offline3dAside()");
+  await later();
+  assert.deepEqual(app.told, [], "the engine and the picture it begins on go on");
+  app.context.placesMapFirst = () => [];
+  app.run("offline3dAside()");
+  await later();
+  assert.deepEqual(app.told, ["abort data/places-map/a.webp"]);
+  app.context.placesMap3d.loading = false;
+  await later(1100);
+  assert.equal(app.asked.filter((file) => file.endsWith("a.webp")).length, 2, "asked for again, and not counted as a failure");
+  ports.get("data/places-map/a.webp").reply({ ok: true });
+  ports.get("js/places-map-3d.js?v=v7").reply({ ok: true });
+  await saving;
+});
+
+test("the base set stands aside while the 3D map glides or flies, and for a moment after", async () => {
+  const app = page({ nav: false, fast: true });
+  const lens = { moving: true };
+  Object.assign(app.context.placesMap3d, { map: { lens }, mode: "forest" });
+  const saving = app.save();
+  await later();
+  assert.deepEqual(app.asked, []);
+  lens.moving = false;
+  await later(200);
+  assert.deepEqual(app.asked, [], "not at once");
+  await later(1100);
+  await saving;
+  assert.equal(app.asked.length, 2);
+});
+
+test("a base set found complete is not looked for again, until another worker takes over or 3D view has been off", async () => {
+  const app = page({ nav: false });
+  app.wire();
+  await app.save();
+  await app.save();
+  let looked = 0;
+  const { match } = app.context.caches;
+  app.context.caches.match = (...args) => { looked += 1; return match(...args); };
+  await app.save();
+  assert.equal(looked, 0);
+  app.listeners.controllerchange();
+  app.run("clearTimeout(offline3d.timer)");
+  await app.save();
+  assert.equal(looked, 2);
+  await app.save();
+  assert.equal(looked, 2);
+  app.run("offline3dStop()");
+  await app.save();
+  assert.equal(looked, 4);
+});
+
+test("a phone with no room for the base set is not tried again in that visit", async () => {
+  const estimate = { quota: 65e6, usage: 0 };
+  const app = page({ nav: false, estimate });
+  await app.save();
+  estimate.quota = 1e9;
+  await app.save();
+  assert.deepEqual(app.asked, []);
+});
+
+test("where the browser does not say how good the signal is, a save is tried again once the visit has shown it", async () => {
+  let good = false;
+  const app = page({ nav: false, connection: null });
+  app.context.placesMapSignalGood = () => good;
+  app.context.map3dPreferenceOn = () => true;
+  await app.save();
+  assert.deepEqual(app.asked, []);
+  good = true;
+  app.run("offline3dSignal()");
+  assert.ok(app.run("offline3d.timer"), "another look is due");
+  app.run("clearTimeout(offline3d.timer)");
+});
+
+test("the whole map's engine is not asked for again once 3D view has been switched off", async () => {
+  const app = page({ nav: false });
+  const ports = app.holding();
+  const base = app.save();
+  await later();
+  app.context.turnNav(true);
+  const whole = app.save();
+  await later();
+  app.context.map3dPreferenceOn = () => false;
+  app.context.nav3dEnabled = () => false;
+  app.context.placesMapShows = () => false;
+  app.run("offline3dStop()");
+  await Promise.all([base, whole]);
+  await later();
+  assert.equal(app.asked.filter((file) => file.startsWith("js/")).length, 1);
+  assert.ok(ports);
+});
+
+test("with no room for the whole map the base set is saved, and Settings goes on saying that there is none", async () => {
+  // Room for the base set of 7 MB and what is kept free, not for all 10 MB.
+  const app = page({ estimate: { quota: 68e6, usage: 0 } });
+  await app.save();
+  assert.deepEqual(app.asked.sort(), BASE);
+  assert.equal(app.view().status, "full");
 });

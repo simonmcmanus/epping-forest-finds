@@ -45,6 +45,8 @@ async function standIn(page, { on = true, answer = "ok", hold = "" } = {}) {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
       get: () => ({ postMessage: ({ type, url }, ports) => {
+        // The app's own offline data is all saved: the base set waits for that.
+        if (type === "SAVE_STATUS") setOfflineSaveStatus({ cached: 1, total: 1, complete: true });
         if (type !== "SAVE_FILE") return;
         worker.asked.push(new URL(url).pathname);
         if (worker.hold && url.includes(worker.hold)) worker.waiting.push([url, ports[0]]);

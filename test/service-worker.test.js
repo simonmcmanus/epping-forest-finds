@@ -2189,6 +2189,72 @@ test.describe("the 3D map saved for offline", () => {
     assert.deepEqual(await answered, [{ ok: false, full: false }]);
   });
 
+  test("a saved copy that an update marked as old is asked about, and kept where it has not changed", async () => {
+    let headers;
+    const sw = loadServiceWorker({ network: (url, init) => { headers = init.headers; return new Response(null, { status: 304 }); } });
+    const data = sw.constant("DATA_CACHE_NAME");
+    await put(sw, data, TOWN, "town", { etag: '"a"', "X-Forest-Finds-Old": "1" });
+    assert.deepEqual(await save(sw, TOWN), [{ ok: true }]);
+    assert.equal(new Headers(headers).get("if-none-match"), '"a"');
+    const kept = await (await sw.cacheStorage.open(data)).match(`.${TOWN}`);
+    assert.equal(kept.headers.get("X-Forest-Finds-Old"), null);
+    assert.equal(await body(kept), "town");
+  });
+
+  // Answers that are held until they are let go.
+  const slow = () => {
+    const waiting = [];
+    return { waiting, network: (url) => new Promise((resolve, reject) => waiting.push({ let: () => resolve(served(url)), fail: () => reject(new TypeError("offline")) })) };
+  };
+
+  test("the page's request for a file that is being saved waits for it, and it is downloaded once", async () => {
+    for (const dev of [false, true]) {
+      const { waiting, network } = slow();
+      const sw = loadServiceWorker({ network, dev });
+      const saving = save(sw, TOWN);
+      await until(() => waiting.length === 1);
+      const page = sw.request(TOWN);
+      await sw.settle();
+      assert.equal(waiting.length, 1);
+      waiting[0].let();
+      assert.deepEqual(await saving, [{ ok: true }]);
+      assert.equal(await body((await page).response), `body of ${ORIGIN}${TOWN}`);
+      assert.equal(sw.requested.length, 1, `dev: ${dev}`);
+    }
+  });
+
+  test("a save that fails or stalls does not keep the page from its file", async () => {
+    for (const end of ["fail", "stall"]) {
+      const { waiting, network } = slow();
+      const sw = loadServiceWorker({ network, fastTimers: true });
+      const saving = save(sw, TOWN);
+      await until(() => waiting.length === 1);
+      const page = sw.request(TOWN);
+      if (end === "fail") waiting[0].fail();
+      // The stalled one is waited for 2 s, which fastTimers makes 20 ms.
+      else await new Promise((resolve) => setTimeout(resolve, 40));
+      await until(() => waiting.length === 2);
+      waiting[1].let();
+      assert.equal(await body((await page).response), `body of ${ORIGIN}${TOWN}`, end);
+      if (end === "stall") waiting[0].let();
+      await saving;
+    }
+  });
+
+  test("a save of a file that the page is fetching waits for it, and it is downloaded once", async () => {
+    const { waiting, network } = slow();
+    const sw = loadServiceWorker({ network });
+    const page = sw.request(PICTURE);
+    await until(() => waiting.length === 1);
+    const saving = save(sw, PICTURE);
+    await sw.settle();
+    assert.equal(waiting.length, 1);
+    waiting[0].let();
+    await page;
+    assert.deepEqual(await saving, [{ ok: true }]);
+    assert.equal(sw.requested.length, 1);
+  });
+
   // An update is waiting while the old worker goes on saving: what it saved then is carried over as the new release takes over.
   for (const saveData of [false, true]) {
     test(`what was saved while a release waited is there with no signal once it takes over${saveData ? ", with data saving on" : ""}`, async () => {
