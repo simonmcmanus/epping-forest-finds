@@ -9114,19 +9114,26 @@ test.describe("The 3D Places map's shadow under the land", () => {
 test.describe("The 3D Places map's work for each frame", () => {
   test.use({ deviceScaleFactor: 1 });
 
-  // How many painted buildings the graphics card is asked to draw in half a second of a still view. Only a building's picture has
-  // windows to light (`panes`), and each has its own shape in memory.
+  // How many buildings the graphics card is asked to draw in half a second of a still view, each with its own shape in memory. A
+  // building stands as its painting, the only kind with windows to light (`panes`), or as a solid shape, the only kind with a shade
+  // for each face (`tone`), drawn by another call.
   const buildingsDrawn = (page) => page.evaluate(async () => {
     const proto = WebGL2RenderingContext.prototype;
-    const real = proto.drawElementsInstanced;
     const seen = new Set();
-    proto.drawElementsInstanced = function counted(...what) {
-      const program = this.getParameter(this.CURRENT_PROGRAM);
-      if (program && this.getUniformLocation(program, "panes[0]")) seen.add(this.getParameter(this.VERTEX_ARRAY_BINDING));
-      real.apply(this, what);
+    const kinds = {
+      drawElementsInstanced: (gl, program) => gl.getUniformLocation(program, "panes[0]") !== null,
+      drawArrays: (gl, program) => gl.getAttribLocation(program, "tone") >= 0,
     };
+    const real = Object.fromEntries(Object.keys(kinds).map((name) => [name, proto[name]]));
+    for (const [name, isBuilding] of Object.entries(kinds)) {
+      proto[name] = function counted(...what) {
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        if (program && isBuilding(this, program)) seen.add(this.getParameter(this.VERTEX_ARRAY_BINDING));
+        real[name].apply(this, what);
+      };
+    }
     await new Promise((done) => { setTimeout(done, 500); });
-    proto.drawElementsInstanced = real;
+    Object.assign(proto, real);
     return seen.size;
   });
   // Those there are, and those of them with their foot and top on the screen.
