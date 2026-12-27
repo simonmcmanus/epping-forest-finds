@@ -3163,14 +3163,38 @@ function buildingsBetween(buildings, a, b) {
     Math.min(a.latitude, b.latitude) - hair, Math.max(a.latitude, b.latitude) + hair).map((i) => buildings[i]);
 }
 
+// The projected areas of water that a walk goes round, sorted out once for each set of environment data.
+const _routeWater = new WeakMap();
+function routeWater(standing) {
+  let water = _routeWater.get(state.environmentFeatures);
+  if (!water || water.count !== state.environmentFeatures.length) {
+    const of = (only) => state.environmentFeatures.filter((feature) => isRouteWater(feature.properties, only))
+      .map((feature) => projectedEnvironmentGeometry(feature.geometry || {}));
+    water = { count: state.environmentFeatures.length, all: of(false), standing: of(true) };
+    _routeWater.set(state.environmentFeatures, water);
+  }
+  return standing ? water.standing : water.all;
+}
+// The outline (with its islands) of each area of `water` that the box round `points` touches.
+function routeWaterNear(water, points) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const { x, y } of points) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  return water.filter((area) => area.minX <= maxX && area.maxX >= minX && area.minY <= maxY && area.maxY >= minY)
+    .flatMap((area) => area.polygons.filter((polygon) => polygon[0] && polygon[0].length >= 6));
+}
+
+// World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
+const metresToRouteWorld = (latitude) => 1 / (111320 * Math.cos(latitude * Math.PI / 180));
+
 function routeConnectorBlocked(a, b, fromWalker = false) {
   const buildings = state.buildingFeatures;
-  if (!buildings || !buildings.length) return false;
-  // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
   const from = unprojectPoint(a);
-  const metresToWorld = 1 / (111320 * Math.cos(from.latitude * Math.PI / 180));
-  const rings = [];
-  for (const feature of buildingsBetween(buildings, from, unprojectPoint(b))) {
+  const metresToWorld = metresToRouteWorld(from.latitude);
+  const rings = routeWaterNear(routeWater(false), [a, b]).map(([outline]) => outline);
+  for (const feature of buildings && buildings.length ? buildingsBetween(buildings, from, unprojectPoint(b)) : []) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) rings.push(polygon[0]);
   }
@@ -3250,7 +3274,8 @@ function selectedRoutePoints(target) {
   const cache = state.selectedRouteCache;
   // An answer holds only for the graph it was searched on.
   const isSameTarget = cache && cache.target === target && cache.graph === state.routingGraph;
-  const buildingsChanged = isSameTarget && cache.buildingsLoaded === false && Boolean(state.buildingsLoaded);
+  const buildingsChanged = isSameTarget && ((cache.buildingsLoaded === false && Boolean(state.buildingsLoaded))
+    || (cache.waterLoaded === false && state.environmentFeatures.length > 0));
   const movedMetres = isSameTarget && !buildingsChanged
     ? distanceMetres(cache.fromLatitude, cache.fromLongitude, state.userLocation.latitude, state.userLocation.longitude)
     : Infinity;
@@ -3284,6 +3309,12 @@ function selectedRoutePoints(target) {
     fromWalker = false;
     routed = search(routeConnectorBlocked);
   }
+  // A path that is mapped a few metres into a pond is followed along the shore.
+  if (routed) {
+    const metre = metresToRouteWorld(unprojectPoint(from).latitude);
+    routed = routeRoundWater(routed, routeWaterNear(routeWater(true), routed),
+      { clear: ROUTE_SHORE_CLEAR_METRES * metre, deepest: ROUTE_SHORE_DEEPEST_METRES * metre, longest: ROUTE_SHORE_LONGEST });
+  }
   // routed already starts at `from`; drop it so the head stays live between recomputes.
   const tail = routed ? routed.slice(1) : [to];
   const failures = routed ? 0 : (isSameTarget ? cache.failures : 0) + 1;
@@ -3305,6 +3336,7 @@ function selectedRoutePoints(target) {
     clearHead: from,
     checkedHead: from,
     buildingsLoaded: Boolean(state.buildingsLoaded),
+    waterLoaded: state.environmentFeatures.length > 0,
   };
   return [from, ...tail];
 }

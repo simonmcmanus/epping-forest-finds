@@ -110,6 +110,8 @@ const shade = (colour, dusk) => {
   if (dusk) c.multiplyScalar(1.12).addScalar(0.012);
   return c.getStyle();
 };
+/* a walk that the page has drawn by its own clock keeps up with that, also where frames are few */
+const SOON = 2;
 /* from one line of a name to the next */
 const TALL = 1.2;
 function pin(n, colour, dusk) {
@@ -226,7 +228,7 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,${HIGH},p.y,1.);
     }`,
   /* how far a place is from the line that there is so far, whose head is larger while it goes; and steps go along it */
-  fragmentShader: `uniform float on,share,head,going,unit,now,night,dashed;uniform vec3 ink,dusky;varying vec3 at;varying vec2 ends;
+  fragmentShader: `uniform float on,share,head,going,unit,now,night,dashed,turn;uniform vec3 ink,dusky;varying vec3 at;varying vec2 ends;
     void main(){
       float x=abs(at.x),past=max(ends.x-at.y,at.y-min(head,ends.y))/unit,a;
       float off=min(past>0.?length(vec2(x,past)):x,length(vec2(x,(at.y-head)/unit))-2.4*going);
@@ -237,7 +239,7 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
           float pale=smoothstep(edge+.5,edge-.5,off);
           c=mix(vec3(.03,.06,.02),mix(vec3(1.),vec3(.003,.004,.005),night),pale);a=max(pale,smoothstep(edge+3.4,edge-.5,off)*.42);
         }else{
-          float f=mod(at.y/unit,${dec(DASHES.apart)})-${dec(DASHES.long / 2)},g=abs(f>${dec(DASHES.apart / 2)}?f-${dec(DASHES.apart)}:f);
+          float f=mod((at.y-turn)/unit+(turn>0.?${dec(DASHES.long / 2)}:0.),${dec(DASHES.apart)})-${dec(DASHES.long / 2)},g=abs(f>${dec(DASHES.apart / 2)}?f-${dec(DASHES.apart)}:f);
           float dash=max(off,length(vec2(max(0.,g-${dec(DASHES.long / 2)}),x)));
           c=mix(ink,dusky,night);a=smoothstep(wide+.5,wide-.5,min(dash,length(vec2(x,(at.y-head)/unit))-2.4*going));
         }
@@ -273,6 +275,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   let reads = false;
   /* and waits at so many of its trees, whose box the page opens */
   let most = Infinity;
+  /* and how quick it is, and in what time all of it is to be told (`paced`) */
+  let haste = {};
   /* that, or the way to the cows */
   let want = -1;
   /* seconds since that one was asked for */
@@ -288,8 +292,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   const ways = new Map();
   const leads = new Map();
   let dashes = [];
-  const u = { ink: { value: new T.Color() }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, unit: { value: 0.03 }, now: { value: 0 }, night, dashed: { value: 0 }, dusky: { value: new T.Color() } };
-  const led = { ...u, ink: { value: new T.Color(ROUTE[0]) }, dusky: { value: new T.Color(ROUTE[1]) }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, dashed: { value: 1 } };
+  const u = { turn: { value: 0 }, ink: { value: new T.Color() }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, unit: { value: 0.03 }, now: { value: 0 }, night, dashed: { value: 0 }, dusky: { value: new T.Color() } };
+  const led = { ...u, turn: { value: 0 }, ink: { value: new T.Color(ROUTE[0]) }, dusky: { value: new T.Color(ROUTE[1]) }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, dashed: { value: 1 } };
   const trod = new T.Vector2();
   const V = new T.Vector3();
 
@@ -339,7 +343,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     it.off = OFF + (trail ? 0 : before(id));
     it.reads = reads && !trail;
     it.most = most;
-    it.pace = paced(it.route, it.reads, it.most);
+    it.pace = paced(it.route, it.reads, it.most, haste);
     it.marks = it.route.pins.map(({ at, n, reads: secs }, i) => ({ at, t: it.off + it.pace.calls[it.route.calls.findIndex(([k]) => k === i)], order: 60 - n, what: `pin ${n}`, draw: () => pin(n, colour, it.dusk), age: 0, near: 0, beat: 0, secs }));
     it.beers = it.route.pins.flatMap(({ at, n, pub }, i) => (pub ? [{ i, at, order: 62, what: `beer ${n}`, draw: pint }] : []));
     it.coins = it.route.trees.map(({ at, i }, n) => ({ at, t: it.off + it.pace.trees[n], order: 63, what: `coin ${i + 1}`, draw: () => purse(coin, colour, it.dusk) }));
@@ -355,6 +359,10 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     u.ink.value.set(colour);
     u.dashed.value = list[id].dusky ? 1 : 0;
     if (list[id].dusky) u.dusky.value.set(list[id].dusky);
+    /* where a walk goes back along the way that it came, the dashes lie on those that are there: they are counted from the place where it turns */
+    const [back] = list[id].turns || [];
+    const to = back && xy(...back);
+    u.turn.value = to ? now.route.runs.flat().reduce((a, b) => (Math.hypot(b[0] - to[0], b[1] - to[1]) < Math.hypot(a[0] - to[0], a[1] - to[1]) ? b : a))[2] : 0;
   }
   const pint = () => {
     const [c, g] = canvas(PINT + 8);
@@ -599,7 +607,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     take(all) {
       list = Object.assign([...all], extra);
       ways.clear();
-      all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && onLand(W, xy(...w.at))), colour: COLOURS[i % COLOURS.length] }));
+      all.forEach((w, i) => Object.assign(w, { shown: stretches(W, w.line).length > 0, near: !!(w.at && onLand(W, xy(...w.at))), ...(w.dashes ? { colour: ROUTE[0], dusky: ROUTE[1] } : { colour: COLOURS[i % COLOURS.length] }) }));
       rule();
       document.fonts?.load(FONT).catch(() => {});
     },
@@ -620,18 +628,21 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       V.set(x, HIGH, y).project(cam);
       return [((V.x + 1) / 2) * w + right, ((1 - V.y) / 2) * h + down];
     },
-    /* how many seconds it is from then until all of that walk is told, or null with none of it on the land. `how`: { reads, trees: at how many of its trees the line waits } */
+    /* how many seconds it is from then until all of that walk is told, or null with none of it on the land. `how`: { reads, trees: at how many of its trees the line waits, quick,
+       within: the most that this is to be } */
     pick(id, how = {}) {
       /* the one that the camera leaves is seen as it was until then */
       if (id !== picked) for (const known of [...leads.keys()]) if (known !== picked) leads.delete(known);
       if (id !== picked) leads.delete(id);
       [picked, reads, most] = [id, !!how.reads, how.trees ?? Infinity];
       const there = route(id);
-      return there && WAIT + OFF + before(id) + paced(there, reads, most).ends + TOLD;
+      const rest = WAIT + OFF + (there ? before(id) : 0) + TOLD;
+      haste = { quick: how.quick, within: (how.within ?? Infinity) - rest };
+      return there && rest + paced(there, reads, most, haste).ends;
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
-       (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, { id, head }, and how far along that its line is. That one
-       is as far as the camera has it whatever the clock says, and all there only with no movement wanted */
+       (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, or the walk to Woodford's landmarks, { id, head }, and how far along that its
+       line is. That one is as far as the camera has it whatever the clock says, and there at once with no movement wanted: all of it, or as much as the page has of one with `turns` */
     step(dt, there, dist, calm, halted = false, trail = null) {
       const id = trail ? trail.id : picked;
       /* one that is stopped on its way stays where it is, and goes on from there */
@@ -653,11 +664,13 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       if (!now) return false;
       const { long } = now.route;
       const { ends } = now.pace;
+      /* the page may have only the first part of one that goes on from there, also with no movement wanted */
+      const parts = trail && calm && list[now.id].turns && trail.head < long;
       if (trail && !calm) {
         now.head = trail.head;
         /* the name of the stop that it sets out from does not wait for the camera to go */
-        now.age = Math.min(now.age + t, OFF + Math.max(LATER, now.pace.when(trail.head)));
-      } else now.age += t;
+        now.age = Math.min(now.age + t * (list[now.id].turns ? SOON : 1), OFF + Math.max(LATER, now.pace.when(trail.head)));
+      } else now.age = parts ? OFF + now.pace.when(trail.head) : now.age + t;
       const age = now.age - now.off;
       const drawn = now.pace.at(age) / long;
       const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
@@ -687,7 +700,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
       if (!trail) along(drawn * long);
-      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && !calm ? now.age < OFF : !held && age < ends + TOLD);
+      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
     },
     objects: () => [...lines, ...dashes, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
     dispose() {
