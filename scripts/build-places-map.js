@@ -16,6 +16,8 @@ const OUTPUT = path.join(ROOT, "js/places-map-3d.js");
 const HOME_OUTPUT = path.join(ROOT, "assets/home/forest-3d.js");
 
 const PICTURES = path.join(ROOT, "data/places-map");
+// Every file of the 3D map that the app can ask for, with its size, for saving it all for offline (js/places-map-offline.js).
+const OFFLINE_OUTPUT = path.join(PICTURES, "offline.json");
 
 const slugs = () => JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => t.slug);
 
@@ -95,6 +97,27 @@ async function engine(file) {
 // Where every tree, house, building and line goes is worked out here (places-map/src/layout.js), not on the phone.
 const layout = async () => (await engine("layout.js")).layout();
 
+// The paintings of the pubs and churches that stand on no town's land (`t`) are only icons in the app, and waking/ is the
+// homepage's alone: the app's engine never asks for either. A phone's width takes its own ground and still pictures.
+function offlineList() {
+  const unstood = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/locals.json"), "utf8")).filter((m) => !m.t).map((m) => `${m.id}.webp`));
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
+  const list = { engine: {}, shared: {}, phone: {}, wide: {} };
+  const add = (into, file) => { into[path.relative(ROOT, file).split(path.sep).join("/")] = fs.statSync(file).size; };
+  add(list.engine, OUTPUT);
+  for (const file of walk(PICTURES).sort()) {
+    const name = path.relative(PICTURES, file).split(path.sep).join("/");
+    if (name === "offline.json" || name.startsWith("waking/") || (/^(close\/)?local\//.test(name) && unstood.has(path.basename(name)))) continue;
+    const still = /^still\/.*-(phone|wide|tall)-(light|dark)\.webp$/.exec(name);
+    const ground = /^ground\/(phone|wide)\.webp$/.exec(name);
+    add(list[still ? (still[1] === "phone" ? "phone" : "wide") : ground ? ground[1] : "shared"], file);
+  }
+  // What the flat map needs as well, for a way along the paths and for a walk, without signal. The app has most of it already,
+  // and these change with the data, so they have no sizes here.
+  list.route = ["data/towns.json", "data/forest-outline.json", "data/local-paths.geojson", "data/local-roads.geojson", "data/walks.json", "data/walks-trails.json", "data/walk-checkpoints.json"];
+  return `${JSON.stringify(list, null, 1)}\n`;
+}
+
 async function bundle({ home = false } = {}) {
   const { build } = require("esbuild");
   const result = await build({
@@ -120,14 +143,14 @@ async function inBrowser(file, globalName) {
   return result.outputFiles[0].text;
 }
 
-module.exports = { bundle, engine, inBrowser, layout, OUTPUT, HOME_OUTPUT };
+module.exports = { bundle, engine, inBrowser, layout, offlineList, OUTPUT, HOME_OUTPUT, OFFLINE_OUTPUT };
 
 if (require.main === module) {
   Promise.all([[OUTPUT, false], [HOME_OUTPUT, true]].map(async ([file, home]) => {
     const text = await bundle({ home });
     fs.writeFileSync(file, text);
     console.log(`${path.relative(ROOT, file)}: ${Math.round(text.length / 1024)} KB`);
-  })).catch((error) => {
+  })).then(() => fs.writeFileSync(OFFLINE_OUTPUT, offlineList())).catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });
