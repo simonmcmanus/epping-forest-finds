@@ -2140,10 +2140,10 @@ function refreshNearestTreeForNearbyOrigin() {
 
 // Re-derives the Nearby list/radius/camera fit after state.walkingDistanceMinutes or
 // state.nearbyAnchor changes. Mirrors the settings-screen walking-radius change handler
-// (bindSettingsHandlers in index.html) so pinch-resize and tap-to-relocate stay consistent
+// (bindSettingsHandlers in index.html) so a radius change and a browse-point move stay consistent
 // with the existing Settings flow. options.animate (default true) is set to false while a
-// gesture is still live (mid-pinch, mid-slider-drag) so every intermediate value jumps the
-// camera straight to its fit instead of queuing an animation per tick; the gesture's own end
+// change is still live (mid-slider-drag) so every intermediate value jumps the
+// camera straight to its fit instead of queuing an animation per tick; the drag's own end
 // handler calls this again with the default animate:true for one smooth settling motion.
 function refreshNearbyRadiusView(options = {}) {
   const animate = options.animate !== false;
@@ -3267,12 +3267,11 @@ let _panSettleTimer = null;
 let _panReachTiltBeta = 0;
 // The tilt must move this far from the scanned one before the reach is rescanned (sensor jitter does not).
 const PAN_REACH_RESCAN_TILT_DEG = 1;
-// Whether the current free pan faded the walking ring out (not on a selected place, where no ring is drawn),
-// so it is the one that fades it back.
+// Whether the current free pan holds the pins for a rescan (not on a selected place, where nothing is scanned).
 let _freePanHoldsPins = false;
 
 // The Nearby map, and the Search, Filter, Settings and Community screens that keep it behind them
-// (secondaryScreenActive): a drag there is the same free pan, so the ring fade, the held 3D pivot and the
+// (secondaryScreenActive): a drag there is the same free pan, so the held 3D pivot and the
 // pan reach behave identically on every one of them. So is a drag on a selected place (the location screen)
 // while anchored selected navigation is on (a fix, a compass target and a heading): the map stays where it
 // was left instead of easing back to the anchor.
@@ -3342,7 +3341,7 @@ function beginFreePan() {
   pendingNearbyRefitOptions = null;
   // Every drag of a free pan hides the pins again and cancels the settle of the one before it.
   clearPanSettleTimer();
-  // A selected place's pan does not fade the ring or pause pins, so it settles what a recentre just left pending.
+  // A selected place's pan does not pause pins, so it settles what a recentre just left pending.
   if (returnPending && selectedCompassTarget()) {
     endMarkerPause("pan");
   }
@@ -3924,7 +3923,7 @@ function setupMapCanvasHandlers() {
       // A second (or third+) touch point arrived -- stop any single-finger drag in progress
       // and start a pinch.
       // Either way the gesture is now multi-touch and must never end up firing handleMapClick
-      // (see the pointerup handler): that holds even where the radius pinch itself is ignored
+      // (see the pointerup handler): that holds even where the pinch itself does nothing
       // -- a two-finger gesture over a selected location used to release as a tap on the map
       // and drop the selection.
       state.multiTouchOccurred = true;

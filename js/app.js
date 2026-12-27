@@ -2805,7 +2805,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   // The settled footprint is a clone-insert-measure-remove (settledExpandedInspectorRect): a full layout flush. A zoom
   // gesture refits the camera every frame, so it reads that footprint once and holds it until the gesture ends.
   // The held rect cannot go stale mid-gesture: the sheet's height is explicit (default or the reader's dragged height,
-  // see settledExpandedInspectorRect), never content-driven, so a Nearby list change during a radius pinch leaves
+  // see settledExpandedInspectorRect), never content-driven, so a Nearby list change during a zoom gesture leaves
   // its settled footprint as it was. A resize clears it (resizeCanvas).
   const holdingForGesture = assumeInspectorOpen && typeof zoomGestureLive === "function" && zoomGestureLive();
   if (holdingForGesture && _gestureSettledOverlapRect !== undefined) return _gestureSettledOverlapRect;
@@ -4246,12 +4246,10 @@ function expandedClusterOverviewEntries(group, latitude, longitude) {
 }
 
 function overviewItemsForActiveFilter() {
-  // nearbyOrigin() everywhere, Filter/Settings/Report included: those screens draw the
-  // walking-radius ring around the browse anchor like the Nearby screen does, and the anchor
-  // can now be moved, reset and resized from them (updateNearbyAnchorBar/startNearbyRadius-
-  // Pinch, js/nav.js). Reading the raw GPS fix here instead left the ring centred on the
-  // browsed spot while the matches inside it were still scanned from wherever the user
-  // actually stood. With no anchor set -- the usual case -- this is the GPS fix as before.
+  // nearbyOrigin() everywhere, Filter/Settings/Report included: those screens keep the browse anchor the
+  // Nearby screen has, and it can be moved or reset from them (updateNearbyAnchorBar, js/nav.js). Reading
+  // the raw GPS fix here instead would scan from wherever the user actually stands, not the browsed spot.
+  // With no anchor set -- the usual case -- this is the GPS fix.
   // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds the map's grouping -- a
   // few-metre GPS wobble re-scanning it was visible as pins jumping while the phone sat still
   // (see its own comment, js/nav.js).
@@ -8289,7 +8287,7 @@ function cameraHeldOffReader() {
 
 function nearbyNavigationAnchorActive() {
   // A walk (not navigated to a stop) holds the camera on itself: no fix, compass tick or drag release
-  // eases it back to the walking ring, so the map stays flat and north-up where the reader left it.
+  // eases it back to the walking-radius framing, so the map stays flat and north-up where the reader left it.
   if (cameraHeldOffReader()) return false;
   // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
   if (townFrameScope() || townsMapStillComing()) return false;
