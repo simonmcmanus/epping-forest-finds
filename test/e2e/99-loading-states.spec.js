@@ -199,6 +199,61 @@ test.describe("A walking route asked for before paths and roads have arrived", (
   });
 });
 
+test.describe("The route figure arriving does not move the page under the reader", () => {
+  const PAGES = {
+    tree: async (page) => {
+      await page.goto(`/nearby#tree=${FIXTURE_TREE.hashKey}`);
+      await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    },
+    place: async (page) => {
+      await page.goto("/nearby");
+      await page.waitForFunction(() => state.landmarks.some((p) => p.name === "Railway Bell"));
+      await page.evaluate(() => { location.hash = `place=${placeHashKey(state.landmarks.find((p) => p.name === "Railway Bell"))}`; });
+      await expect(page.locator("#inspectorBody .place-detail")).toBeVisible();
+    },
+  };
+  // Phone widths, the desktop side panel, and large text.
+  const VIEWS = [
+    { width: 320, height: 640 }, { width: 375, height: 667 }, { width: 390, height: 844 }, { width: 414, height: 896 }, { width: 430, height: 900 },
+    { width: 1280, height: 800 }, { width: 390, height: 844, textSize: "200%" },
+  ];
+
+  for (const [kind, open] of Object.entries(PAGES)) {
+    for (const { width, height, textSize } of VIEWS) {
+      const at = `${width}px${textSize ? ` with ${textSize} text` : ""}`;
+      test(`a ${kind} page's related cards stay put when the route arrives, at ${at} @desktop`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await prepare(page);
+        const release = await hold(page, PATHS_AND_ROADS);
+        await open(page);
+        if (textSize) await page.evaluate((size) => { document.documentElement.style.fontSize = size; window.dispatchEvent(new Event("resize")); }, textSize);
+        const chip = page.locator('#inspectorBody [data-live-field="distance"] .walk-chip');
+        await expect(chip).toHaveRole("status");
+        await expect(chip).toHaveText("Working out the walking route\u2026");
+        // Where the first related card sits within the page, so scrolling cannot change the answer.
+        const cardTop = () => page.locator("#inspectorBody .nearest-item").first().evaluate((el) =>
+          Math.round(el.getBoundingClientRect().top - document.getElementById("inspectorBody").getBoundingClientRect().top));
+        // Any line of the chip's words outside the chip's own box (its scroll size also counts the 44px hit area).
+        const clipped = () => chip.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const words = document.createRange();
+          words.selectNodeContents(el.querySelector(".walk-chip-values"));
+          return [...words.getClientRects()].some((r) => r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1);
+        });
+        await settle(page, { pathsHeld: true });
+        const before = await cardTop();
+        expect(await clipped(), "pending words cut off").toBe(false);
+        release();
+        await expect(chip).toContainText(/min\b/, { timeout: 30_000 });
+        await expect(chip).not.toHaveClass(/walk-chip--enter/);
+        await settle(page);
+        expect(await cardTop()).toBe(before);
+        expect(await clipped(), "figure cut off").toBe(false);
+      });
+    }
+  }
+});
+
 test.describe("Search while paths and roads are still loading", () => {
   async function openSearchWhilePathsLoad(page) {
     await prepare(page);
