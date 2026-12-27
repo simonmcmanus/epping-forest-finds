@@ -1857,14 +1857,15 @@ test("a road over the railway is a gentle one over a line that has gone down und
   // those that there is room for in their town: elsewhere the road stays flat
   const over = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none);
   let cut = 0;
-  // as wide as the line is and as large as a train, from close to, in a town's view and with the whole forest in view
-  for (const [slim, big] of [[0.07, 0.07], [0.2, 0.2], [0.45, 0.45], [0.3, 0.62]])
+  // as wide as the line is, as large as a train and as high as the bridge stands: from close to, in a town's view, and further out, where it has
+  // sunk half into the painted road (beyond that it is flat)
+  for (const [slim, big, up] of [[0.07, 0.07, 1], [0.2, 0.2, 1], [0.45, 0.45, 1], [0.38, 0.52, 0.5]])
     for (const c of over) {
-      const { h, low, span, ends, high } = bridges.hump(c, slim, big);
+      const { h, low, span, ends, high } = bridges.hump(c, slim, big, up);
       for (let a = -ends[0] - 0.2; a < ends[1] + 0.2; a += 0.02)
         assert.ok(Math.abs(h(a + 0.01) - h(a - 0.01)) / 0.02 <= steepest, `${c.name || c.town}: the road is steeper than 6 degrees at ${slim}`);
       const track = Math.max(...W.routes.map((r) => (r.dips || []).filter((m) => m.c === c).map((m) => Math.max(...[-0.2, 0, 0.2].map((o) => lifted(r, m.at + o, slim))))).flat(), c.deep ? -1e9 : 0);
-      for (let a = -0.85 * span; a <= 0.85 * span; a += span / 10)
+      for (let a = -0.85 * span; up === 1 && a <= 0.85 * span; a += span / 10)
         assert.ok(low(a) >= track + 0.12 + 1.66 * big - 1e-6, `${c.name || c.town}: a train hits the bridge at ${slim}`);
       if (c.deep > 1.15 && slim === 0.45) {
         cut++;
