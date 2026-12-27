@@ -578,6 +578,8 @@ test.describe("Nearby cues asked for during the hold", () => {
     const scrollTop = () => page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
     const arrive = async () => {
       answer();
+      // The app gives up on a cattle request after 7s, which a slow machine can spend before this point: ask once more.
+      await page.evaluate(() => refreshCowData({ force: true }));
       await expect(page.locator('#inspectorBody .nearest-item[data-overview-type="cow"]').first()).toBeAttached();
       await waitForFrames(page, 20);
     };
@@ -588,6 +590,28 @@ test.describe("Nearby cues asked for during the hold", () => {
     const { row, arrive } = await lateCattle(page);
     await arrive();
     await expect(row).toBeInViewport({ ratio: 0.95 });
+  });
+
+  // Rows off screen are given an estimated height until they are drawn (content-visibility). Where the phone's own font makes
+  // them another height the browser nudges the scroll offset as they are drawn: that is not the reader scrolling.
+  test("a live event cue stays on screen when late cattle arrive on a phone whose rows are taller than the estimate", async ({ page }) => {
+    await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "#inspectorBody .nearest-item { min-height: 6.5rem; }";
+      document.head.append(style);
+    }));
+    const { row, arrive } = await lateCattle(page);
+    await arrive();
+    await expect(row).toBeInViewport({ ratio: 0.95 });
+  });
+
+  test("late cattle positions do not move a cued list while the reader's keyboard focus is on a row", async ({ page }) => {
+    const { row, scrollTop, arrive } = await lateCattle(page);
+    await row.focus();
+    const rest = await scrollTop();
+    await arrive();
+    await expect(row).toBeFocused();
+    expect(await scrollTop(), "the reader's place is kept").toBe(rest);
   });
 
   test("late cattle positions do not move a cued list the reader has scrolled themselves", async ({ page }) => {
