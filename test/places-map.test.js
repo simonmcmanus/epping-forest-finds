@@ -1888,7 +1888,7 @@ test("a road over the railway is a gentle one over a line that has gone down und
       for (const [x, y, , , deep] of pts) {
         const off = Math.min(...W.routes.filter((r) => r.cut).map((r) => {
           let best = 1e9;
-          for (let d = 0; d <= r.len; d += 0.8) { const p = W.where(r, d); if (Math.hypot(p[0] - x, p[1] - y) < 0.05) best = Math.min(best, Math.abs(r.cut(d) - deep)); }
+          for (let d = r.under; d <= r.len; d += 0.8) { const p = W.where(r, d); if (Math.hypot(p[0] - x, p[1] - y) < 0.05) best = Math.min(best, Math.abs(r.cut(d) - deep)); }
           return best;
         }));
         assert.ok(off < 0.02, `${t.slug}: the floor of a cutting is not where the line is`);
@@ -1901,18 +1901,19 @@ test("a train on a town raised alone is only shown where that town has rails und
   const bare = new Set();
   for (const t of W.towns)
     for (const close of [0, 1])
-      for (const r of W.routes.filter((r) => r.trains && r.runs.some((s) => s.t === t))) {
+      /* a stretch that is all in a tunnel has no train to show (137-places-map-3d.spec.js) */
+      for (const r of W.routes.filter((r) => r.trains && r.runs.some((s) => s.t === t && s.b > r.under))) {
         ends.fades(W, t, 1, close);
         /* the rails that are drawn: this town's stretches of the line, but for what is gone past its ends */
         const rails = [];
         for (const s of r.runs.filter((s) => s.t === t))
-          for (let d = s.a; d <= s.b; d += 0.15) if (ends.inked(W, r, W.where(r, d)) >= 0.02) rails.push(W.where(r, d));
+          for (let d = Math.max(s.a, r.under); d <= s.b; d += 0.15) if (ends.inked(W, r, W.where(r, d)) >= 0.02) rails.push(W.where(r, d));
         /* a carriage is there or not by where it is, whichever way it goes */
         const long = CAR.L * CAR.K;
         /* as far as a train kept to this town goes (trains.js): a little past its stretch of the line */
         const own = r.runs.filter((s) => s.t === t);
         const past = 2.5 * CAR.S + 0.6;
-        for (let d = Math.max(0, Math.min(...own.map((s) => s.a)) - past); d <= Math.min(r.len, Math.max(...own.map((s) => s.b)) + past); d += 0.25) {
+        for (let d = Math.max(r.under, Math.min(...own.map((s) => s.a)) - past); d <= Math.min(r.len, Math.max(...own.map((s) => s.b)) + past); d += 0.25) {
           const there = ends.thereOf(W, r, d, long);
           if (!there) continue;
           const p = W.where(r, d);

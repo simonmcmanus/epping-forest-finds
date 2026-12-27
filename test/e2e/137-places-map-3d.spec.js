@@ -9856,3 +9856,16 @@ test.describe("The 3D Places map after a first visit", () => {
     await expect(page.locator("#placesMapStage")).toBeVisible();
   });
 });
+
+test.describe("the Central line's tunnel to Wanstead", () => {
+  test("Wanstead by itself has no train on its ground", async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(() => { window.__placesMap3dForce = true; });
+    await page.goto("/places/wanstead/");
+    await expect.poll(() => page.evaluate(() => window.placesMap3d?.map?.state.up || null), { timeout: 45000 }).toBe("wanstead");
+    for (let i = 0; i < 8; i++) {
+      await page.clock.runFor(3000);
+      expect(await page.evaluate(() => placesMap3d.map.state.carriages)).toEqual([]);
+    }
+  });
+});

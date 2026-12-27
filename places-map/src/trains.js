@@ -21,6 +21,19 @@ const DAY = 0.42;
 /* laid flat on the track along the light (scenery.js) */
 const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
 
+function tunnelled(material) {
+  const was = material.onBeforeCompile;
+  material.onBeforeCompile = (s, R) => {
+    was?.(s, R);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 mouth;varying float inside;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{vec4 q=modelMatrix*instanceMatrix*vec4(transformed,1.);inside=mouth.xy==vec2(0.)?-1.:dot(q.xz,mouth.xy)-mouth.z;}');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float inside;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(inside>0.)discard;');
+  };
+}
+
 export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn }) {
   const fleet = [];
   const cars = { 'true-true': 0, 'true-false': 0, 'false-true': 0, 'false-false': 0 };
@@ -41,6 +54,10 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     const model = carModel(...kind.split('-').map((v) => v === 'true'), aniso);
     /* each carriage fades as it crosses the edge of the land (ends.js). Its shadow has the same shape, and fades with it */
     const there = fading(cars[kind], model.children.map((m) => m.geometry), [dark, ...model.children.flatMap((m) => m.material)]);
+    /* where its line goes into a tunnel, nothing of a carriage is drawn past the mouth: [the way in, how far that is from 0, 0] */
+    const mouth = new T.InstancedBufferAttribute(new Float32Array(cars[kind] * 3), 3);
+    for (const g of model.children.map((m) => m.geometry)) g.setAttribute('mouth', mouth);
+    for (const m of [dark, ...model.children.flatMap((m) => m.material)]) tunnelled(m);
     const parts = model.children.map((m) => new T.InstancedMesh(m.geometry, m.material, cars[kind]));
     const shade = new T.InstancedMesh(model.children[0].geometry, dark, cars[kind]);
     shade.renderOrder = 2;
@@ -48,7 +65,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       m.frustumCulled = m.visible = false;
       scene.add(m);
     }
-    kinds[kind] = { parts, shade, there };
+    kinds[kind] = { parts, shade, there, mouth };
     await turn();
   }
   const each = Object.values(kinds);
@@ -186,8 +203,18 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         const there = thereOf(W, f.r, d, CAR.L * CAR.K * big);
         kinds[c.kind].there.setX(c.slot, there * (f.here ?? 1));
         if (!there) z = 0;
-        c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4);
+        /* all of it in the tunnel, or its middle: then it cannot be met */
+        const length = CAR.L * CAR.K * big;
+        c.inside = d < f.r.under;
+        c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4) && d > f.r.under - length / 2 && !(f.span?.[1] <= f.r.under);
         any ||= c.visible;
+        const mouth = kinds[c.kind].mouth;
+        if (f.r.under && d < f.r.under + length) {
+          const [p, o] = [W.where(f.r, f.r.under), W.where(f.r, f.r.under + 0.6)];
+          const l = Math.hypot(p[0] - o[0], p[1] - o[1]) || 1;
+          const [u, v] = [(p[0] - o[0]) / l, (p[1] - o[1]) / l];
+          mouth.setXYZ(c.slot, u, v, p[0] * u + p[1] * v);
+        } else mouth.setXYZ(c.slot, 0, 0, 0);
         const q = CAR.L * CAR.K * 0.34 * big;
         const a = onTrack(f.r, d + q, f.lane);
         const b = onTrack(f.r, d - q, f.lane);
@@ -210,8 +237,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         shade.setMatrixAt(c.slot, lay);
       }
     }
-    for (const { parts, shade, there } of each) {
-      there.needsUpdate = true;
+    for (const { parts, shade, there, mouth } of each) {
+      there.needsUpdate = mouth.needsUpdate = true;
       for (const m of parts) {
         m.visible = any;
         m.instanceMatrix.needsUpdate = true;
@@ -234,7 +261,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   return {
     /* the carriages there are to see */
     get running() {
-      return fleet.flatMap((f) => f.cars.filter((c) => c.visible));
+      return fleet.flatMap((f) => f.cars.filter((c) => c.visible && !c.inside));
     },
     /* where the real ones are (live.js) */
     steer(targets) {

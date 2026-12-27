@@ -216,9 +216,9 @@ test("Leyton Midland Road rises with Leyton, and no station of Leyton or Leytons
 test("a line is whole right to the edge of the land and gone a very short piece past it, at every edge of the map and of a town raised by itself", async () => {
   const [{ shapes }, { fades, leaving }, { inPoly }] = await Promise.all(["shapes.js", "ends.js", "util.js"].map(engine));
   const W = shapes();
-  // Two lines that have become one by then leave the map at one place: six ends, at five places.
+  // Two lines that have become one by then leave the map at one place: five ends, at four places. The branch by Wanstead ends under the ground.
   fades(W, null, 0, 0);
-  assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 5);
+  assert.equal(leaving(W).filter(([p], i, all) => !all.slice(0, i).some(([q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).length, 4);
   // Each town's lines, and how often they leave its own land: not where one begins, at Epping and at Chingford.
   const cuts = { epping: 1, chingford: 1, "waltham-abbey": 0, "high-beach": 0 };
   for (const up of [null, ...W.towns]) {
@@ -226,7 +226,7 @@ test("a line is whole right to the edge of the land and gone a very short piece 
       fades(W, up, up ? 1 : 0, close);
       const ends = leaving(W);
       const where = `${up ? up.slug : "the map"}, ${close ? "near" : "far"}`;
-      if (!up) assert.equal(ends.length, 6, where);
+      if (!up) assert.equal(ends.length, 5, where);
       else if (up.slug in cuts) assert.equal(ends.length, cuts[up.slug], where);
       const land = (p) => (up ? [up] : W.towns).some((t) => inPoly(...p, t.poly));
       for (const [gone, whole] of ends) {

@@ -442,7 +442,15 @@ async function town(slug) {
   };
 
   // the railway, which is smoother on this map than it is
-  const rails = map.routes.map((r) => { const p = []; for (let k = 0; k < r.p.length; k += 2) p.push([r.p[k], r.p[k + 1]]); return p; });
+  /* none of it where it is under the ground (`under`, shapes.js): the streets, houses and trees over a tunnel are as they are */
+  const rails = map.routes.map((r) => {
+    const p = [];
+    for (let k = 0, along = 0; k < r.p.length; k += 2) {
+      if (k) along += Math.hypot(r.p[k] - r.p[k - 2], r.p[k + 1] - r.p[k - 1]);
+      if (along >= (r.under || 0)) p.push([r.p[k], r.p[k + 1]]);
+    }
+    return p;
+  });
   const line = new Mask(reach);
   for (const p of rails) line.line(p, 0.1);
 

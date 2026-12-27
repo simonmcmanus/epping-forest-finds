@@ -26,6 +26,7 @@ export function layout() {
       trains: r.trains,
       startOpen: r.startOpen || 0,
       ...(r.high && { high: r.high.map((v) => cut(v)) }),
+      ...(r.under && { under: cut(r.under) }),
       p: line(r.p),
       stops: r.stops.map((v) => cut(v)),
       runs: r.runs.map((s) => [town(s.t), r.p.indexOf(s.p[0]), s.p.length]),

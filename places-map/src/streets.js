@@ -355,7 +355,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   if (slim) for (const r of W.routes)
     for (const at of r.stops) {
       const c = W.where(r, at);
-      if (W.townOf(c) !== t || !on(c[1] - 2, c[1] + 2)) continue;
+      if (at < r.under || W.townOf(c) !== t || !on(c[1] - 2, c[1] + 2)) continue;
       const half = Math.max(PLATFORM, 2.4 * slim);
       for (const side of [-1, 1])
         for (const [off, thick, colour] of [
