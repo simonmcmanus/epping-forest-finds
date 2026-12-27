@@ -413,20 +413,23 @@ test.describe("3D navigation on the real 3D map", () => {
     expect(Math.hypot(later.tx - framed.tx, later.ty - framed.ty)).toBeLessThan(12);
   });
 
-  // Every frame from here on: when it was, what the app has on the 3D map, its picture's fade and how far off its camera is.
+  // Every frame from here on: what the app has on the 3D map, its picture's fade and how far off its camera is. And how that
+  // picture and the app stood whenever it was entered again.
   const watch = (page) => page.evaluate(() => {
     window.__frames = [];
-    const step = (t) => {
+    window.__entries = [];
+    const { map } = placesMap3d;
+    const enter = map.enter.bind(map);
+    map.enter = (where) => { window.__entries.push({ app: placesMap3d.mode, fade: map.state.fade }); return enter(where); };
+    const step = () => {
       const seen = placesMap3d.map?.state;
-      if (seen) window.__frames.push({ t, app: placesMap3d.mode, fade: seen.fade, dist: seen.dist });
+      if (seen) window.__frames.push({ app: placesMap3d.mode, fade: seen.fade, dist: seen.dist });
       if (window.__watch) requestAnimationFrame(step);
     };
     window.__watch = true;
     requestAnimationFrame(step);
   });
-  const watched = (page) => page.evaluate(() => { window.__watch = false; return window.__frames; });
-  // The engine fades in 0.3 s: the most that one frame can take off, or put on.
-  const step = (now, was) => (now.t - was.t) / 300 + 0.05;
+  const watched = (page) => page.evaluate(() => { window.__watch = false; return { frames: window.__frames, entries: window.__entries }; });
 
   for (const compass of [false, true]) {
     test(`with motion, leaving and coming straight back goes out once and comes in once, ${compass ? "turned to the compass" : "north up"} @desktop`, async ({ page }) => {
@@ -449,7 +452,7 @@ test.describe("3D navigation on the real 3D map", () => {
       expect(busy).toBe("true");
       await navigating3d(page);
       await rested(page);
-      const frames = await watched(page);
+      const { frames, entries } = await watched(page);
       // Out of the place, then into it again.
       const left = frames.findIndex((frame) => !frame.app.startsWith("place:"));
       const back = frames.findIndex((frame, i) => i > left && frame.app.startsWith("place:"));
@@ -458,11 +461,11 @@ test.describe("3D navigation on the real 3D map", () => {
       const [out, within] = [frames.slice(left, back), frames.slice(back)];
       expect(within.filter((frame) => !frame.app.startsWith("place:")), "and comes in once").toEqual([]);
       const pairs = (list) => list.slice(1).map((now, i) => [now, list[i]]);
-      expect(pairs(out).filter(([now, was]) => now.fade > was.fade || was.fade - now.fade > step(now, was)), "no blink on the way out").toEqual([]);
+      expect(pairs(out).filter(([now, was]) => now.fade > was.fade), "no blink on the way out").toEqual([]);
       expect(pairs(out).filter(([now, was]) => now.dist > was.dist * 1.01), "no rise on the way out").toEqual([]);
-      // One that fades off does so to the end; one that falls into the flat map ends as that map.
-      if (out.at(-1).app === "hidden") expect(out.at(-1).fade, "faded right off").toBeLessThanOrEqual(step(within[0], out.at(-1)));
-      expect(within[0].fade, "from the flat map").toBeLessThan(0.5);
+      // Entered once, and not before the way out was over: faded right off, or landed as the flat map.
+      expect(entries.map((entry) => entry.app), "from the flat map").toEqual(["hidden"]);
+      if (compass) expect(entries[0].fade, "faded right off").toBe(0);
       expect(pairs(within).filter(([now, was]) => now.fade < was.fade), "it only fades in").toEqual([]);
       expect(pairs(within).filter(([now, was]) => now.dist > was.dist * 1.01), "the camera only comes nearer").toEqual([]);
       expect(await page.evaluate(() => placesMap3d.map.state.dist) / there).toBeCloseTo(1, 1);

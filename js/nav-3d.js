@@ -136,6 +136,12 @@ function nav3dChanged() {
   nav3dTell();
 }
 
+// Whether the 3D map that navigation asks for cannot be had: then the alert is all that is said of it (nav3dSay).
+function nav3dNotHad() {
+  const s = placesMap3d;
+  return Boolean(s.failed || s.lost?.startsWith("place:") || placesMapNoEngine());
+}
+
 // Turns navigation off where what it was for has gone (placesMapSync asks before anything else).
 function nav3dSync() {
   const key = nav3dKeyOf();
@@ -150,10 +156,11 @@ function nav3dCheck(key, behind) {
   const s = placesMap3d;
   const over = state.selected?.type === "walk" && state.selected.complete;
   // The 3D map could not be had: the flat one stays, and says so once, on the screen that the way was for.
-  if (s.failed || s.lost?.startsWith("place:") || placesMapNoEngine()) {
+  if (nav3dNotHad()) {
     if (behind || (key === nav3d.key && !over && !nav3dDestination())) return;
     const failed = nav3d.key;
     s.lost = null;
+    nav3dSaid("flat", "");
     nav3dStop();
     if (key === failed && !over) nav3dSay(failed, !s.failed);
     return;
@@ -184,7 +191,7 @@ function nav3dTell() {
       // The moment that the 3D map takes to go, before it comes again, is no wait to tell of.
       if (nav3dButtonState() === "nav-wait" && !placesMapGoingOff()) nav3dSaid("loading", "Loading the 3D map");
     }, NAV_3D_WAIT_SAY_MS);
-  } else nav3dSaid("flat", nav3d.failed ? "" : "Flat map");
+  } else nav3dSaid("flat", nav3d.failed || (nav3d.key && nav3dNotHad()) ? "" : "Flat map");
 }
 
 // On the 3D town the camera turns with the reader, so the pointer button's side is chosen (`choose`) once they are facing one way
@@ -230,11 +237,12 @@ function nav3dSettleFlat() {
 function nav3dButtonState() {
   if (!nav3dOn() || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing) return null;
   const screen = placesMapPlace();
-  // Navigation that cannot be shown from here, or to there, can still be turned off.
+  // A walker out of range can still turn navigation off. Without a real fix on the map, or before the towns are in, the
+  // button is the usual one.
   if (!screen) {
     const { selected } = state;
     const heading = selected.type !== "walk" || (Number.isInteger(selected.stopIndex) && !selected.complete);
-    return heading && !state.freePan && !(nav3dDestination() && nav3dReachable()) ? "nav-stop" : null;
+    return heading && !state.freePan && loadedTowns() && canGuideToPlaces() && !nav3dWalkerIn() ? "nav-stop" : null;
   }
   const s = placesMap3d;
   if (s.map && s.mode.startsWith("place:")) return s.mode === screen && s.away ? "nav-back" : "nav-flat";

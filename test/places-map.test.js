@@ -2188,3 +2188,37 @@ test("navigation turned on while the 3D map is still going waits for it to be go
   await app.settle();
   assert.deepEqual(app.moved().slice(before).map(([name]) => name), ["enter", "visit"]);
 });
+
+test("\"Stop 3D\" is only for a walker out of range with a real fix and the towns in: at home, without a fix or while loading the button is the usual one", async () => {
+  const app = await navigating();
+  await app.land();
+  const towns = [...TOWNS];
+  app.context.loadedTowns = () => towns;
+  app.context.townForPoint = () => null;
+  app.context.placesMapToBorder = () => 900;
+  app.context.state.userLocation = { longitude: 8, latitude: 8, point: { x: 8, y: 8 } };
+  await app.settle();
+  assert.equal(app.run("nav3dButtonState()"), "nav-stop", "out of range");
+  app.context.canGuideToPlaces = () => false;
+  assert.equal(app.run("nav3dButtonState()"), null, "off the map, at home");
+  app.context.state.userLocation = null;
+  assert.equal(app.run("nav3dButtonState()"), null, "no fix");
+  app.context.canGuideToPlaces = () => true;
+  app.context.state.userLocation = { longitude: 8, latitude: 8, point: { x: 8, y: 8 } };
+  app.context.loadedTowns = () => null;
+  assert.equal(app.run("nav3dButtonState()"), null, "towns still loading");
+});
+
+test("a 3D map that cannot be had is told by the alert alone, with no \"Flat map\" before it", async () => {
+  const app = harness({ fails: true });
+  const told = [];
+  app.context.els.aheadHintStatus = { set textContent(words) { told.push(words); } };
+  app.context.goTo("/find/inn/");
+  app.context.state.selected = { type: "landmark", item: { id: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } } };
+  await app.navigate();
+  await app.wait();
+  await app.settle();
+  await app.settle();
+  assert.equal(app.context.said.length, 1);
+  assert.deepEqual(told.filter((words) => words === "Flat map"), []);
+});
