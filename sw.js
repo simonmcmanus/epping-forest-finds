@@ -800,6 +800,10 @@ function isAppCodePath(pathname) {
   );
 }
 
+// The one font the app serves itself (css/base.css), saved with the app shell. No other .woff2 is the app's.
+const APP_FONT_PATH = new URL("./assets/fonts/RobotoSlab-latin-var.woff2", self.location.href).pathname;
+const isAppFont = (url) => url.origin === self.location.origin && url.pathname === APP_FONT_PATH;
+
 function isDataPath(pathname) {
   // Data: anything under /data/ or icons
   return pathname.startsWith("/data/");
@@ -1624,7 +1628,7 @@ self.addEventListener("fetch", (event) => {
 
   // Determine which cache to use based on request type
   let cacheName;
-  if (isAppCodePath(requestUrl.pathname)) {
+  if (isAppCodePath(requestUrl.pathname) || isAppFont(requestUrl)) {
     cacheName = APP_CACHE_NAME;
   } else if (isDataPath(requestUrl.pathname)) {
     cacheName = DATA_CACHE_NAME;
@@ -1668,7 +1672,8 @@ self.addEventListener("fetch", (event) => {
         const badIcon = /\/data\/(?:icons|places-map)\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
         // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
         const badData = /\/data\/[^?]*\.(json|geojson|bin)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
-        if (response.ok && !badIcon && !badData && !signInPageForCode(requestUrl, response)) {
+        const badFont = isAppFont(requestUrl) && /^text\/html/i.test(type);
+        if (response.ok && !badIcon && !badData && !badFont && !signInPageForCode(requestUrl, response)) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }

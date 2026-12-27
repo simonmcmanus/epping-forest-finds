@@ -2018,6 +2018,24 @@ test.describe("saving for offline: progress", () => {
   });
 });
 
+test("the titles' own font is given from what is saved, with no signal", async () => {
+  const sw = loadServiceWorker({ network: () => { throw new TypeError("offline"); } });
+  const FONT = "/assets/fonts/RobotoSlab-latin-var.woff2";
+  await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).put(`.${FONT}`, new Response("the font"));
+  const { handled, response } = await sw.request(FONT);
+  assert.equal(handled, true);
+  assert.equal(await body(response), "the font");
+  assert.equal((await sw.request("/assets/fonts/another.woff2")).handled, false);
+});
+
+test("a sign-in page given for the titles' font is not kept as it", async () => {
+  const sw = loadServiceWorker({ network: () => new Response("<p>sign in</p>", { headers: { "content-type": "text/html" } }) });
+  const FONT = "/assets/fonts/RobotoSlab-latin-var.woff2";
+  await sw.request(FONT);
+  await sw.settle();
+  assert.equal(await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).match(`.${FONT}`), undefined);
+});
+
 test.describe("an update on a nearly full phone", () => {
   const FLAT = ["./data/local-roads.geojson", "./data/trees/chunk-3.json"];
   const PICTURE = "./data/places-map/trees.webp";
