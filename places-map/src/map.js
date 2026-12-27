@@ -2388,7 +2388,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     every = [...W.marks, ...W.towns.flatMap((t) => t.marks?.filter((m) => m.local) || [])];
     nearest = [...every].sort((a, b) => b.v.Y - a.v.Y);
   }
+  /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down */
+  function dressing() {
+    for (const m of W.marks) {
+      const sheet = shapeSheet(m);
+      if (!sheet || !m.mesh) continue;
+      const raised = up === m.town && !dive.on && !tale.on;
+      if (raised && !m.solid) {
+        solid(m, { art, night: cutNight });
+        art.soon([sheet]).then(changed, changed);
+      } else if (!raised && m.solid && heightOf(m.town) < 0.02) {
+        unshape(m);
+        art.drop(sheet);
+      }
+    }
+  }
   function furnishing() {
+    dressing();
     /* the homepage's story has none of them */
     if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
       up.fetching = true;
@@ -2459,7 +2475,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Is a building, its painting here, still waiting for its bushes and its shape, so that they do not come after it? Not for
      long: a request can hang, and they come up when they arrive */
   function undressed(m) {
-    if ((!m.bushes || art.settled('bushes')) && (!m.solid || art.settled(shapeSheet(m)))) return false;
+    if ((!m.bushes || art.settled('bushes')) && (!m.local || !m.solid || art.settled(shapeSheet(m)))) return false;
     if (!m.since) {
       m.since = performance.now();
       setTimeout(changed, DRESSING);
@@ -3802,7 +3818,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     adjust(by) {
       adjust(W, by);
       /* one that is to be flat gives its shape and its sheet back, also one still on its way */
-      for (const m of W.locals) {
+      for (const m of [...W.marks, ...W.locals]) {
         if (!m.flat) continue;
         if (m.solid) unshape(m);
         art.drop(`shaped/${m.id}`);
