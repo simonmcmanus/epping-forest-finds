@@ -637,7 +637,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
        (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, or the walk to Woodford's landmarks, { id, head }, and how far along that its
-       line is. That one is as far as the camera has it whatever the clock says, and there at once with no movement wanted */
+       line is. That one is as far as the camera has it whatever the clock says, and there at once with no movement wanted: all of it, or as much as the page has of one with `turns` */
     step(dt, there, dist, calm, halted = false, trail = null) {
       const id = trail ? trail.id : picked;
       /* one that is stopped on its way stays where it is, and goes on from there */
@@ -659,11 +659,13 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       if (!now) return false;
       const { long } = now.route;
       const { ends } = now.pace;
+      /* the page may have only the first part of one that goes on from there, also with no movement wanted */
+      const parts = trail && calm && list[now.id].turns && trail.head < long;
       if (trail && !calm) {
         now.head = trail.head;
         /* the name of the stop that it sets out from does not wait for the camera to go */
         now.age = Math.min(now.age + t * (list[now.id].turns ? SOON : 1), OFF + Math.max(LATER, now.pace.when(trail.head)));
-      } else now.age = trail && trail.head < now.route.long ? OFF + now.pace.when(trail.head) : now.age + t;
+      } else now.age = parts ? OFF + now.pace.when(trail.head) : now.age + t;
       const age = now.age - now.off;
       const drawn = now.pace.at(age) / long;
       const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
@@ -693,7 +695,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
       if (!trail) along(drawn * long);
-      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && (!calm || trail.head < long) ? now.age < OFF : !held && age < ends + TOLD);
+      return stand(held ? dt : t, there, px) || now.id !== want || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
     },
     objects: () => [...lines, ...dashes, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
     dispose() {

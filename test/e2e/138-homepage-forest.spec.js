@@ -431,7 +431,14 @@ test.describe("the homepage's 3D forest", () => {
       }
       return out;
     }, [a, b]);
-    await draw("before", TOWN);
+    /* the streets of the towns in view have come, and nothing else of the map does */
+    await draw("again", TOWN);
+    await expect.poll(async () => {
+      await draw("station", TOWN);
+      const { n } = await between("again", "station");
+      await draw("again", TOWN);
+      return n + Number(!(await state(page, "detailed"))[0]);
+    }, { intervals: [1500], timeout: 90_000 }).toBe(0);
     for (const [name, trace] of [["station", 0], ["statue", 1], ["church", 2]]) await draw(String(name), { ...TOWN, trace });
     expect((await state(page, "you"))[0], "You is at the station").toBeTruthy();
     const [first, second] = [await between("station", "statue"), await between("statue", "church")];
@@ -445,9 +452,10 @@ test.describe("the homepage's 3D forest", () => {
       expect(top).toBeGreaterThan(insets.top);
       expect(bottom).toBeLessThan(664 - insets.bottom);
     }
+    await go(page, TOWN);
+    await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
     await draw("after", TOWN);
-    expect((await between("before", "after")).n, "the map is as it was before").toBeLessThan(60);
-    expect((await state(page, "you"))[0]).toBe(null);
+    expect((await between("again", "after")).n, "the map is as it was before").toBeLessThan(60);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
