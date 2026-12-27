@@ -35,6 +35,7 @@ import * as spots from './spots.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
+import { TOWN_POP } from './stature.js';
 import { shore } from './shore.js';
 import { atMost, clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 import { inView as drawnWithin } from './cutouts.js';
@@ -179,8 +180,7 @@ const LINGER = 1.3;
    then, with this much of a kick to its land: well past its height, and back */
 const LEAP = 150;
 const LEAP_KICK = 150;
-/* a landmark of a town by itself, against what it is from there in the forest, and the kick it gets as the town opens */
-const TOWN_POP = 1.12;
+/* the kick a landmark of a town by itself gets as the town opens */
 const TOWN_KICK = 7;
 /* how dark the shadow at the foot of a building is */
 const SHADE = 0.45;

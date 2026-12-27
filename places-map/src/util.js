@@ -32,6 +32,19 @@ export const distLine = (x, y, p, close) => {
   for (let i = close ? 0 : 1; i < p.length; i++) d = Math.min(d, near2(x, y, p[(i || p.length) - 1], p[i]));
   return d;
 };
+/* `p`, or where it is off the outline `poly` or less than `by` inside it, the nearest place that far in */
+export function inland(p, poly, by) {
+  if (inPoly(...p, poly) && distLine(...p, poly, true) >= by) return p;
+  let [best, least] = [p, 1e9];
+  for (let ring = 1; ring <= 80 && least === 1e9; ring++)
+    for (let i = 0; i < 64; i++) {
+      const turn = (i / 64) * 2 * Math.PI;
+      const q = [p[0] + (Math.cos(turn) * ring * by) / 4, p[1] + (Math.sin(turn) * ring * by) / 4];
+      const d = distLine(...q, poly, true);
+      if (d < least && inPoly(...q, poly) && d >= by) [best, least] = [q, d];
+    }
+  return best;
+}
 export const box = (p) =>
   p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
 /* inPoly for a ring that is asked about thousands of places in one frame: its sides are kept by how far down they are, so only the few level with a place are gone through */

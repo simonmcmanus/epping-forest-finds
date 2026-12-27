@@ -7,9 +7,7 @@ import * as T from 'three';
 import SHAPES from 'places-map:shapes';
 import { DUSK } from './cutouts.js';
 import { FOOT } from './bushes.js';
-
-/* how tall the front picture stands, against the painting's height */
-const SIZE = 0.82;
+import { SHAPE_SIZE } from './stature.js';
 
 /* the picture's name (pictures.js) of this one's sheet, if it has one */
 export const shapeSheet = (m) => (SHAPES[m.id] ? `shaped/${m.id}` : null);
@@ -76,7 +74,7 @@ export function pose(m, on) {
   }
   if (!on) return false;
   const u = m.mesh.material.uniforms;
-  const size = Math.max(u.pop.value, 0) * m.H * SIZE;
+  const size = Math.max(u.pop.value, 0) * m.H * SHAPE_SIZE;
   const give = u.give.value;
   mesh.position.set(m.q[0], -0.004, m.q[1]);
   mesh.rotation.y = heading;

@@ -30,6 +30,12 @@ export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
 export const MAIN = { pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 } };
 /* the pubs and churches that only a raised town has are this much of that, or the town is cluttered (locals.js) */
 export const EXTRA = 0.7;
+/* with its town in view a building is drawn this much larger than its size (map.js) */
+export const TOWN_POP = 1.12;
+/* how far in from the edge of its town's land a pub or church is from near, where its real place is at the edge or just past it */
+export const ASHORE = 0.12;
+/* how tall the front of a pub's 3D shape stands, against its painting's height (shaped.js) */
+export const SHAPE_SIZE = 0.82;
 /* How large a building `m` is drawn, against its own size. One of those extras goes as a main one of its kind does, whatever
    its own shape, so it is as much smaller than that at every distance */
 export const sized = (m, ppu, far, town) => among(ppu, far, town, m.local ? MAIN[m.k].wide : m.W, m.k, m.life, m.small);
