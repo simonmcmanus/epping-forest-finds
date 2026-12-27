@@ -146,6 +146,8 @@ function shaped(m, faces) {
      gable   a house of walls `x` [from, to] by `z` [from, to], to `eave`, under a roof to `ridge` running along `axis`; `front`, `back`,
              `left`, `right` are its walls' pictures (one along the roof's ends is a gable), `roof` its slopes'; `over` their overhang
      lean    an aisle: from `inner` to `outer` x, along `z`, its outer wall to `eave` and its roof up to `top`; `wall`, `roof`
+     hip     a roof sloping on all four sides over walls `x` by `z`, from `eave` (`over` past them) up to `ridge`, `inset` [x, z] in from
+             the walls, flat there with `top` where that leaves any; `roof` is one picture, or [front, back, left, right]
      ring    walls round the corners `plan` [x, z], listed left to right as seen from outside, from `foot` to `eave`, and, with
              an `apex`, a roof up to it: towers, spires, turrets, an apse. `walls` and `roof` are one picture or one for each side
      cross   two flat pictures through each other at [x, z], `y` [from, to], `half` wide to each side */
