@@ -4483,6 +4483,8 @@ function setupMapHoverHandlers() {
     state.longPressed = false;
     // A second tap starting a double-tap zoom is not a press.
     if (state.tapZoom) return;
+    // A thumb that just missed the panel is not a long press either, as for a tap (isTouchTapBesidePanel).
+    if (isTouchTapBesidePanel(event)) return;
     const screen = canvasPoint(event);
     const touch = event.pointerType !== "mouse";
     pressFrom = { x: event.clientX, y: event.clientY, id: event.pointerId, at: event.timeStamp };
