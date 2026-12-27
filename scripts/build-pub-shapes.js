@@ -14,6 +14,7 @@
  *     and, where there are cross gables, gables [{ left: [x, y], apex: [x, y], right: [x, y] }] and roofPatch [left, top, right,
  *     bottom] of plain tiles
  *   side: wall [left, right], base, eaves [row on the left, on the right], apex [x, y]
+ *     lettered: true where words are painted on it, so that they read at both ends
  *   chimneys: [{ x: [left, right], top }] on the front picture
  *   flat: true for a flat roof (eave is then the top of the wall)
  *   tiled: true on front or back repeats its roofPatch over the roof at its own size, where no patch is large enough to stretch

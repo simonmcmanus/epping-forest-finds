@@ -38,7 +38,7 @@ import { story } from 'places-map:story';
 import * as stature from './stature.js';
 import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
-import { atMost, clamp, cnv, distLine, ease, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
+import { atMost, clamp, cnv, distLine, ease, inHull, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 import { inView as drawnWithin } from './cutouts.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
@@ -3015,12 +3015,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   };
   /* is a point of the screen on a building's picture, `w` wide and `h` tall over its foot at `a`? The foot of one that is turned is not
      level, and its picture is that much narrower */
-  const onto = (m, x, y, a, w, h) => {
-    /* a 3D shape also takes its own box on the screen */
+  const onto = (m, x, y, a, w, h, finger = 0) => {
+    /* a 3D shape is where it is drawn: inside the outline of its box, not the square round that, whose empty corners would take
+       a tap from a real cow or the pub beside it. A small one also has the room a finger is given at its foot */
     if (m.solid?.on) {
-      const at = shapeBox(m).map(([cx, cy, cz]) => pr(cx, heightOf(m.town) + cy, cz));
-      const [left, top, right, bottom] = [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2])));
-      if (inside(x, y, [left, top, right - left, bottom - top])) return true;
+      if (inHull(x, y, shapeBox(m).map(([cx, cy, cz]) => pr(cx, heightOf(m.town) + cy, cz)))) return true;
+      return finger > 0 && inside(x, y, [a[0] - finger * 0.45, a[1] - finger, finger * 0.9, finger]);
     }
     const k = Math.cos(m.turn || 0);
     return inside(x, y + Math.tan(m.turn || 0) * Math.sin(view.pitch) * (x - a[0]), [a[0] - (w * k) / 2, a[1] - h, w * k, h]);
@@ -3073,7 +3073,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* a tap on a bush at its corner is a tap on it */
       const wide = m.bushes ? 1.12 : 1;
       const ww = Math.max((hh * m.W * wide) / m.H, least * 0.9);
-      if (!onto(m, x, y, a, ww, hh)) continue;
+      if (!onto(m, x, y, a, ww, hh, least)) continue;
       /* on a raised town the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
       if (!on && onto(m, x, y, a, (raw * m.W * wide) / m.H, raw)) return m;
       const d = Math.hypot(x - a[0], y - a[1] + raw / 2);
@@ -3267,6 +3267,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const train = covered ? null : rode?.train || trainUnder(x, y);
     if (train) return { now: true, act: () => announce('places-train-pick', train) };
     announce('places-map-tap');
+    /* with a place open its own building only hops, also one that stands too far off to stand for it */
+    const own = (m) => !!visit && !!m && (m === visit.m || visit.links.includes(m.link)) && { now: true, act: () => void (!calm() && nudge(m, S.markKick)) };
     if (up) {
       /* the app's own pins stand over everything on the land */
       const pin = host.pin?.(x, y);
@@ -3274,8 +3276,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const what = under(x, y);
       if (!what) return null;
       const { slug } = up;
-      /* with a place open its own landmark only hops, and between the houses, trees or not, is open ground */
-      if (visit && what.m === visit.m && visit.m) return { now: true, act: () => void (visit?.m && !calm() && nudge(visit.m, S.markKick)) };
+      const hops = own(what.m);
+      if (hops) return hops;
+      /* between the houses, trees or not, is open ground */
       if (visit && (what.kind === 'trees' || what.kind === 'land')) {
         const [px, pz] = floor(x, y, view, [0, 0]);
         return { act: () => host.onOpen({ kind: 'ground', at: lonLat(px, pz), slug }) };
@@ -3298,7 +3301,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const pin = host.pin?.(x, y);
       if (pin) return { now: true, act: pin };
       const m = markAt(x, y);
-      if (m && (m === visit.m || visit?.links.includes(m.link))) return { now: true, act: () => void (!calm() && nudge(m, S.markKick)) };
+      const hops = own(m);
+      if (hops) return hops;
       if (close() && m && m.link !== `/places/${m.t}/`) return { now: true, act: () => host.onOpen({ kind: 'place', link: m.link, slug: m.t }) };
       const c = close() ? cowAt(x, y) : null;
       if (c) return { now: true, act: () => void (c.cow.serial !== visit.cow && host.onOpen({ kind: 'cow', serial: c.cow.serial, slug: c.herd.town.slug })) };

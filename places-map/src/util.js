@@ -203,3 +203,18 @@ export const atMost = (ms) => {
     return true;
   };
 };
+
+/* is a point inside the outline round these points of the screen (their convex hull)? */
+export function inHull(x, y, points) {
+  const by = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const out = [];
+    for (const q of list) {
+      while (out.length > 1 && turn(out.at(-2), out.at(-1), q) <= 0) out.pop();
+      out.push(q);
+    }
+    return out.slice(0, -1);
+  };
+  return inPoly(x, y, [...half(by), ...half(by.reverse())]);
+}

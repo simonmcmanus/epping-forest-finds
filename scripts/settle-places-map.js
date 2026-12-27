@@ -27,11 +27,16 @@ const SMALLER = [0.9, 0.8, 0.75];
 /* and further for a church that another stands under: a main one is still larger than any pub */
 const CHURCH = [0.65, 0.55, 0.5];
 const BURIED = 0.5;
+/* how near a main building another stands to be on its site */
+const SITE = 100 * METRE;
 /* one whose 3D shape is wider than this, for its height, is drawn smaller for it, or a long low one is the largest thing in town */
 const WIDE = 1.1;
+/* The most land a 3D shape stands on, in square map units, for a main building and for one of a town's others: a long or deep
+   church drawn as tall as the rest has a roof that dwarfs the town */
+const LAND = { main: 4.5, other: 3 };
 /* The sizes tried, against its own, to have its foot clear of the roads and the rails and on its town's land, and how far a
    move a tenth smaller is as much of a change as: size gives way before the place does */
-const FIT = [1, 0.9, 0.8, 0.7, 0.6, 0.55, 0.5, 0.45];
+const FIT = [1, 0.9, 0.8, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35];
 const TENTH = 10 * METRE;
 /* how tall a main church and a pub stay with their town in view, made to fit, in map units, or they are not to be made out */
 const [LEAST_CHURCH, LEAST_PUB] = [1.25, 0.55];
@@ -99,7 +104,9 @@ async function main() {
     const at = beside(real, ways[m.id].filter(([kind]) => kind <= ROAD), half);
     const shape = !flat && shapes[m.id];
     const n = shape ? (((shape.heading ?? facing[m.id]) - turn) * Math.PI) / 180 : null;
-    const base = shape ? Math.min(1, Math.sqrt(WIDE / shape.wide)) : 1;
+    /* the land its shape would stand on at its full size */
+    const full = shape ? (townSize({ ...m, raise: 1 }, scale) * (shape.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE : 0;
+    const base = shape ? Math.min(1, Math.sqrt(WIDE / shape.wide), Math.sqrt(LAND[m.local ? "other" : "main"] / (shape.wide * shape.deep * full * full))) : 1;
     return { m, scale, move, real, at, shape, n: shape ? [Math.sin(n), Math.cos(n)] : null, base, k: base };
   });
   /* what one takes of the picture, drawn `k` of its full size: up from the middle of its foot, as it is seen */
@@ -126,6 +133,14 @@ async function main() {
 
   /* a pub stays large enough to stand out, and a main church is not made small to fit */
   const tall = (m, size) => townSize({ ...m, raise: size }, m.scale ?? 1);
+  /* a main church starts no lower than the middle pub, however much land its roof then takes */
+  const pubs = placed.filter(({ m }) => m.local && m.k === "pub").map(({ m, k }) => tall(m, k)).sort((a, b) => a - b);
+  const usual = Math.max(LEAST_CHURCH, pubs[pubs.length >> 1]);
+  for (const one of placed) if (!one.m.local && one.m.k === "church" && tall(one.m, one.k) < usual) one.k = Math.ceil((usual / tall(one.m, 1)) * 1000) / 1000;
+  /* one of a town's others that shares a main one's site keeps its height, or nothing of it shows above that one */
+  for (const one of placed)
+    if (one.shape && one.m.local && others(one).some((main) => !main.m.local && main.m.k === "church" && Math.hypot(main.at[0] - one.at[0], main.at[1] - one.at[1]) < SITE))
+      one.k = Math.min(1, Math.sqrt(WIDE / one.shape.wide));
   const large = (m, size) => (m.local ? m.k !== "pub" || tall(m, size) >= LEAST_PUB : m.k !== "church" || tall(m, size) >= LEAST_CHURCH);
   /* Then each is made to fit: its middle off the carriageway and on the same side of it, never more than `MOST` from its real
      place, and there with as much of its foot off the carriageway, clear of the rails and on its town's land as there is

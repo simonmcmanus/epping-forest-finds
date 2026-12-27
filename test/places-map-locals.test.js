@@ -94,7 +94,7 @@ test("Trinity Church, Loughton is modest beside the town's pubs, no wider than a
   assert.ok(trinity <= largest, `Trinity ${trinity.toFixed(2)}, the largest Loughton pub ${largest.toFixed(2)}`);
 });
 
-test("a painted pub in a raised town is drawn large enough to stand out, and a main church no smaller than a pub", async () => {
+test("a painted pub in a raised town is drawn large enough to stand out, and a main church about as tall as one or more", async () => {
   const { all, frontage } = await raised();
   /* how tall its painting or shape is with its town in view, in map units of about 111 m; a house is about 0.1 */
   const tall = (m) => frontage.townSize(m, m.scale);
@@ -102,7 +102,7 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   assert.deepEqual(pubs.filter((m) => tall(m) < 0.55).map((m) => m.id), []);
   const usual = pubs.map(tall).sort((a, b) => a - b)[pubs.length >> 1];
   assert.ok(usual >= 1, `the middle pub is ${usual.toFixed(2)} tall`);
-  assert.deepEqual(all.filter((m) => !m.local && m.k === "church" && tall(m) < usual).map((m) => m.id), []);
+  assert.deepEqual(all.filter((m) => !m.local && m.k === "church" && tall(m) < 0.8 * usual).map((m) => m.id), []);
 });
 
 test("a raised town's building clears what is under it and close before it, and nothing beside or behind it", async () => {

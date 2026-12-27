@@ -1,14 +1,21 @@
 [
  {"id":"church-all-saints-epping-upland","t":null,"n":"Church of All Saints","x":0.08897,"y":51.72074,"k":"church","link":"/find/church-of-all-saints-111168/"},
  {"id":"church-all-saints-theydon-garnon","t":null,"n":"Church of All Saints","x":0.12719,"y":51.67391,"k":"church","link":"/find/church-of-all-saints-169440/"},
+ {"id":"church-buckhurst-hill-baptist","t":"buckhurst-hill","n":"Buckhurst Hill Baptist Church","x":0.04254,"y":51.62691,"k":"church","link":"/find/buckhurst-hill-baptist-church/","a":1.043},
+ {"id":"church-epping-friends","t":"epping","n":"Epping Friends Meeting House","x":0.11506,"y":51.70058,"k":"church","link":"/find/epping-friends-meeting-house/","a":1.62},
+ {"id":"church-gilwell-synagogue","t":"high-beach","n":"Gilwell Park Synagogue","x":0.00097,"y":51.64933,"k":"church","link":"/find/gilwell-park-synagogue/","a":1.2},
  {"id":"church-ilford-hospital-chapel","t":null,"n":"Chapel, Ilford Hospital of St Mary and St Thomas of Canterbury","x":0.06929,"y":51.55794,"k":"church","link":"/find/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury/"},
+ {"id":"church-immaculate-conception","t":"epping","n":"The Immaculate Conception","x":0.11539,"y":51.70259,"k":"church","link":"/find/the-immaculate-conception/","a":0.901},
  {"id":"church-loughton-baptist","t":"loughton","n":"Loughton Baptist Church","x":0.05053,"y":51.64425,"k":"church","link":"/find/loughton-baptist-church/","a":1.302},
  {"id":"church-loughton-methodist","t":"loughton","n":"Loughton Methodist Church","x":0.05661,"y":51.64962,"k":"church","link":"/find/loughton-methodist-church/","a":1.019},
  {"id":"church-midnight-chapel","t":"waltham-abbey","n":"Midnight Chapel","x":-0.00244,"y":51.6881,"k":"church","link":"/find/midnight-chapel/","a":0.768},
  {"id":"church-st-barnabas-st-james","t":"walthamstow","n":"Church of St Barnabas and St James the Greater","x":-0.02108,"y":51.57685,"k":"church","link":"/find/church-of-st-barnabas-and-st-james-the-greater/","a":0.773},
+ {"id":"church-st-elisabeth","t":"buckhurst-hill","n":"St Elisabeth, Buckhurst Hill","x":0.04716,"y":51.61899,"k":"church","link":"/find/st-elisabeth-buckhurst-hill/","a":1.171},
+ {"id":"church-st-james-urc","t":"buckhurst-hill","n":"St. James' United Reformed Church","x":0.03527,"y":51.62775,"k":"church","link":"/find/st-james-united-reformed-church/","a":2.341},
  {"id":"church-st-mary-of-eton","t":null,"n":"Church of St Mary of Eton with St Augustine","x":-0.03063,"y":51.5454,"k":"church","link":"/find/church-of-st-mary-of-eton-with-st-augustine/"},
  {"id":"church-st-mary-loughton","t":"loughton","n":"St Mary the Virgin","x":0.05477,"y":51.64644,"k":"church","link":"/find/st-mary-the-virgin-ig10/","a":1.024},
  {"id":"church-st-nicholas-chapel","t":null,"n":"St Nicholas’ Chapel","x":0.04474,"y":51.55415,"k":"church","link":"/find/st-nicholas-chapel/"},
+ {"id":"church-st-stephen-buckhurst-hill","t":"buckhurst-hill","n":"St Stephen, Buckhurst Hill","x":0.0478,"y":51.62519,"k":"church","link":"/find/st-stephen-buckhurst-hill/","a":0.698},
  {"id":"church-st-thomas-woodford","t":"woodford","n":"St Thomas of Canterbury Church","x":0.02455,"y":51.61522,"k":"church","link":"/find/st-thomas-of-canterbury-church/","a":1.272},
  {"id":"church-theydon-baptist","t":"theydon-bois","n":"Theydon Bois Baptist Church","x":0.09481,"y":51.67189,"k":"church","link":"/find/theydon-bois-baptist-church/","a":1.745},
  {"id":"church-trinity-loughton","t":"loughton","n":"Trinity Church, Loughton","x":0.08254,"y":51.65487,"k":"church","link":"/find/trinity-church-loughton/","a":2.931},
@@ -102,5 +109,6 @@
  {"id":"pub-warren-wood","t":"buckhurst-hill","n":"The Warren Wood","x":0.03161,"y":51.63423,"k":"pub","link":"/find/the-warren-wood/","a":0.914},
  {"id":"pub-william-the-conqueror","t":null,"n":"William the Conqueror","x":0.0483,"y":51.55082,"k":"pub","link":"/find/william-the-conqueror/"},
  {"id":"pub-william-the-fourth","t":null,"n":"William The Fourth","x":-0.01129,"y":51.57484,"k":"pub","link":"/find/william-the-fourth/","twin":"pub-king-william-iv"},
- {"id":"pub-woodbine-inn","t":"high-beach","n":"The Woodbine Inn","x":0.0424,"y":51.67863,"k":"pub","link":"/find/the-woodbine-inn/","a":1.043}
+ {"id":"pub-woodbine-inn","t":"high-beach","n":"The Woodbine Inn","x":0.0424,"y":51.67863,"k":"pub","link":"/find/the-woodbine-inn/","a":1.043},
+ {"id":"pub-woodford-wells-club","t":"woodford","n":"Woodford Wells Cricket and Lawn Tennis Club","x":0.02808,"y":51.61492,"k":"pub","link":"/find/woodford-wells-cricket-and-lawn-tennis-club/","a":2.22}
 ]
