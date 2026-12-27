@@ -23,6 +23,7 @@
  *   a chimney may have `foot`, the row it starts at, and `z`, from -1 (against the back) to 1 (against the front): a turret, say
  *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
  *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends }]
+ * The older pub sheets were made with the earlier encoding (softer alpha, up to 32 KB); running this again for them repaints them smaller.
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
  * measured by hand, keeps its own `heading` and `size`, and its sheet keeps the pictures' own size (never larger).
  */
