@@ -9294,9 +9294,13 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     expect(new URL(page.url()).pathname).toBe("/places/woodford/nearby/");
   });
 
+  const cameraAndSpot = (page) => page.evaluate(() => ({
+    scale: Math.round(state.viewport.scale), tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty), spot: state.nearbyAnchor && state.nearbyAnchor.latitude,
+  }));
+
   // The same on the 2D map, for a group of `count` town trees of Woodford put at one spot.
-  async function flat(page, count) {
-    await open(page, "/places/woodford/nearby/?show=trees", { force: false });
+  async function flat(page, count, path = "/places/woodford/nearby/?show=trees") {
+    await open(page, path, { force: false });
     await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
     await waitForUiToSettle(page);
     await page.evaluate((n) => {
@@ -9325,8 +9329,40 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
     });
     await waitForUiToSettle(page);
     await expect(pins).toHaveCount(2);
+    const bar = page.locator("#nearbyAnchorBar");
+    const rows = page.locator("#inspectorBody .nearest-item");
+    await expect(bar).toContainText("2 places at this spot");
+    await expect(rows).toHaveCount(2);
+    const before = await cameraAndSpot(page);
     await page.mouse.click((a.x + b.x) / 2, a.y + 140);
     await expect(pins).toHaveCount(0);
+    // The group is left, and neither the map nor the browse point moves.
+    await expect(bar).toContainText("Showing places near your chosen spot");
+    await expect.poll(() => rows.count()).toBeGreaterThan(2);
+    await waitForUiToSettle(page);
+    expect(await cameraAndSpot(page)).toEqual(before);
+  });
+
+  test.describe("with a location fix", () => {
+    test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.5885, longitude: 0.0195, accuracy: 5 } });
+    for (const [name, path] of [["a town's page", "/places/woodford/nearby/?show=trees"], ["Nearby", "/nearby?show=trees"]]) {
+      test(`folding a spread group opened from ${name} leaves the map where it is, on the next fix too @desktop`, async ({ page, context }) => {
+        await flat(page, 2, path);
+        const pins = page.locator(".pin-spread").getByRole("button");
+        await expect(pins).toHaveCount(2);
+        await pins.first().click({ trial: true });
+        const a = await pins.first().boundingBox();
+        const before = await cameraAndSpot(page);
+        await page.mouse.click(a.x + 20, a.y + 140);
+        await expect(pins).toHaveCount(0);
+        await waitForUiToSettle(page);
+        expect(await cameraAndSpot(page)).toEqual(before);
+        await context.setGeolocation({ latitude: 51.589, longitude: 0.0203, accuracy: 5 });
+        await expect.poll(() => page.evaluate(() => state.userLocation.latitude)).toBe(51.589);
+        await waitForUiToSettle(page);
+        expect(await cameraAndSpot(page)).toEqual(before);
+      });
+    }
   });
 
   test("more than eight at one spot stay one pin, and the panel says how many there are", async ({ page }) => {

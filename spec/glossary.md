@@ -121,7 +121,7 @@ The state of the Nearby map, a selected place's map, or the map behind the Searc
 The beta switch (Settings, off by default) and the state it offers: the way to a place or walk stop shown on the 3D town, turned on and off from the pointer button. Held in memory only. Code: `nav3d`, `js/nav-3d.js`. Not the tilted 3D view of the flat map, which is "3D view".
 
 **Browse anchor / nearby anchor**
-A map point (`state.nearbyAnchor`) the user has long-pressed on open ground on Nearby (or Map setup), previewing that spot's nearby items without moving the real GPS "You" dot. A single tap on open ground does nothing. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and stays reachable from the screens behind it. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
+A map point (`state.nearbyAnchor`) the user has long-pressed on open ground on Nearby (or Map setup), previewing that spot's nearby items without moving the real GPS "You" dot. A single tap on open ground does nothing, except that it folds a group spread into its pins and leaves that group, without moving the browse point. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and stays reachable from the screens behind it. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 
 **Coins**
 What a person earns for checking trees and places, themed as Dick Turpin's hidden loot and other stashes in the forest (internally still `points`). The name and the one coin image (gold, oak leaf and acorn, PNGs in `data/icons/coin/`) are defined only in `js/points-currency.js`; see `spec-community.md`.
@@ -164,7 +164,7 @@ The small count label (e.g. "4", "999" or "12k+": exact to 999, then thousands) 
 The walking radius around the Nearby view's origin, and everything inside it: the nearby list and the highlighted locations. A location pin beyond it still opens when tapped.
 
 **Open ground**
-Any point on the map that is not a location pin, a waymarked trail, a water or environment hit or a label (roads and railways count as open ground). Background polygons (forest, nature designations, water bodies) are not hit-tested. A tap there does nothing; a long press there sets the browse anchor on Nearby.
+Any point on the map that is not a location pin, a waymarked trail, a water or environment hit or a label (roads and railways count as open ground). Background polygons (forest, nature designations, water bodies) are not hit-tested. A tap there does nothing (except to fold a group spread into its pins and leave that group); a long press there sets the browse anchor on Nearby.
 
 **Off-ring user pointer (retired)**
 A former ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge while browsing had taken the "You" dot off screen. It was removed along with `drawUserDirectionFromAnchor` and `hitUserDirectionPointer`; the current design uses the real location puck, the user cone and the persistent "Use my location" control instead.

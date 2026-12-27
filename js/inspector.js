@@ -135,6 +135,12 @@ function handleMapClick(event) {
     // And it folds a spread group, which leaves the group as a drag does: nothing moves, and the list and anchor bar stop speaking of it.
     else if (pinSpreadShown()) {
       exitClusterExpansion({ forgetInHistory: true });
+      // The camera is the reader's, as after a wheel step: the radius given back does not refit it on the next fix.
+      markMapMovedAway();
+      if (mapTakesGesturesAsFreePan()) {
+        beginFreePan();
+        schedulePanSettle();
+      }
       selectOverview(false);
       updateNearbyAnchorBar();
       requestDraw();
