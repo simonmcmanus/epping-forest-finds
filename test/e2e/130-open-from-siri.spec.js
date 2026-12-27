@@ -314,7 +314,7 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
   const nearestOf = (page, kind) => page.evaluate((wanted) => {
     const items = wanted === "oak" ? treeGuideSpeciesTrees("oak") : wanted === "ponds_streams" ? state.waterFeatures : wanted === "cows" ? state.cows : state.landmarks.filter((place) => matchesPlaceFilter(place, wanted));
     const { latitude, longitude } = state.userLocation;
-    const best = items.map((item) => ({ item, metres: distanceMetres(latitude, longitude, item.latitude, item.longitude) })).sort((a, b) => a.metres - b.metres)[0];
+    const best = items.map((item) => ({ item, metres: placeDistanceMetres(latitude, longitude, item) })).sort((a, b) => a.metres - b.metres)[0];
     return { id: String(best.item.id ?? best.item.serialNo ?? best.item.name), metres: Math.round(best.metres) };
   }, kind);
   const selectedId = (page) => page.evaluate(() => (state.selected && state.selected.item ? String(state.selected.item.id ?? state.selected.item.serialNo ?? state.selected.item.name) : null));
