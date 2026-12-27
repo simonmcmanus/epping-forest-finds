@@ -2404,7 +2404,8 @@ also show.
 ### 3D navigation (beta)
 
 A switch in Settings, under "3D view" (`js/nav-3d.js`, key `ff-3d-nav-v1`), labelled "3D navigation" with a Beta tag and off
-by default. It is offered to beta members (`communityEnabled()`) and on deploy previews and local servers, and only where the
+by default. It is offered to beta members (`communityEnabled()`), on local servers (the developer flag) and on Netlify deploy previews
+(the flag, or the host name `deploy-preview-<n>--<site>.netlify.app`, which a preview's generated pages need), and only where the
 3D map can be drawn; with 3D view off it is hidden. With the switch off nothing changes.
 
 - **What can be navigated to.** A place, tree or real cow on a town's land, or the unreached walk stop that is open, while the

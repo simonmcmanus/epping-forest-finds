@@ -23,9 +23,12 @@ function setNav3dPreference(on) {
   if (!on) nav3dStop();
 }
 
-// Beta members, and anyone on a deploy preview or a local server (the flag the dev tools go by, scripts/strip-dev-tools.js).
+// Beta members, and anyone on a deploy preview or a local server. Both have the flag the dev tools go by (scripts/strip-dev-tools.js),
+// but only on the app's own two pages: a preview's generated pages (/find/, /places/) are known by its host name.
+const NAV_3D_PREVIEW_HOST = /^deploy-preview-\d+--[a-z0-9-]+\.netlify\.app$/;
 function nav3dAllowed() {
-  return (typeof communityEnabled === "function" && communityEnabled()) || window.__FF_DEV_TOOLS_ALLOWED__ === true;
+  return (typeof communityEnabled === "function" && communityEnabled()) || window.__FF_DEV_TOOLS_ALLOWED__ === true
+    || NAV_3D_PREVIEW_HOST.test(window.location.hostname);
 }
 function nav3dEnabled() { return nav3dPreferenceOn() && nav3dAllowed() && placesMapShows(); }
 

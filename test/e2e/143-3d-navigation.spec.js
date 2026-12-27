@@ -576,6 +576,19 @@ test.describe("3D navigation screens", () => {
     await expect(flat(page)).toBeVisible();
     await expect(page).toHaveScreenshot("3d-nav-place-dark.png");
   });
+  test("snapshot: a walker out of range, 3D navigation to be stopped", async ({ page, context }) => {
+    await openPub(page);
+    await offer(page).click();
+    await navigating3d(page);
+    // 900 m from any town's land, and still on the app's map.
+    await walkTo(page, context, at(51.698, 0.082));
+    await isFlat(page);
+    await glided(page);
+    await expect(page.getByRole("button", { name: "Stop 3D navigation" })).toHaveText("Stop 3D");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("3d-nav-stop.png");
+  });
   test("snapshot: navigating in 3D to a place", async ({ page }) => {
     await drawnPlace(page);
     await expect(flat(page)).toBeVisible();

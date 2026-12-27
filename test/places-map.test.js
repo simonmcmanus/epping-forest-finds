@@ -2238,3 +2238,12 @@ test("\"Stop 3D\" shows too when the destination is off every town's land, so na
   app.context.canGuideToPlaces = () => false;
   assert.equal(app.run("nav3dButtonState()"), null, "without a real fix on the map");
 });
+
+test("3D navigation is offered on a Netlify deploy preview's own host, where generated pages carry no developer flag, and on no other", () => {
+  const app = harness();
+  app.context.communityEnabled = () => false;
+  const allowed = (hostname) => { app.context.location.hostname = hostname; return app.run("nav3dAllowed()"); };
+  assert.equal(allowed("deploy-preview-1590--epping-forest.netlify.app"), true);
+  for (const host of ["epping-forest.netlify.app", "www.eppingforestfinds.uk", "eppingforestfinds.uk", "deploy-preview-1--x.netlify.app.evil.com",
+    "evil-deploy-preview-1--x.netlify.app", "deploy-preview---x.netlify.app", "branch--epping-forest.netlify.app", ""]) assert.equal(allowed(host), false, host);
+});
