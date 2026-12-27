@@ -24,6 +24,8 @@ const OVER = 0.19;
 const TRIES = [[2, 1], [3, 0.3], [6, 0.3]];
 /* each a little smaller where there is no room at its size */
 const SMALLER = [1, 0.92, 0.84];
+/* and smaller still only where it would otherwise be left out */
+const LAST = [0.76, 0.7];
 /* how much of a railway and its trains is kept clear of, as they are with a town in view (stature.js) */
 const RAIL = 0.45;
 /* and how much of it and a landmark of note may be: less still */
@@ -83,7 +85,7 @@ export function spread(W) {
     const near = inland(real, town.poly, ASHORE);
     let best = null;
     const beside = (at) => sides(W, near, at);
-    for (const [far, room, size] of TRIES.flatMap((q) => SMALLER.map((size) => [...q, size]))) {
+    for (const [far, room, size] of [SMALLER, LAST].flatMap((sizes) => TRIES.flatMap((q) => sizes.map((size) => [...q, size])))) {
       const high = full * size * RAISED;
       const wide = (high * w) / h;
       const foot = inside && feet(m, high, wide);
