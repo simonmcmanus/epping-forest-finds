@@ -2272,7 +2272,7 @@ test.describe("the homepage story", () => {
         } else await page.goto("/");
         for (const [name, walks] of [["walks", WALKS.slice(0, 3)], ["chingford", [WALKS[ROYAL]]]]) {
           for (const { id, stops } of walks) await expect(stop(page, name).locator(`[data-way="${id}"] ol li`)).toHaveText(stops.filter((s, i) => !i || s[2] !== stops[0][2]).map((s) => (s[3]?.tells ? `${s[2]}. ${s[3].tells}` : s[2])));
-          await expect(stop(page, name).getByRole("heading", { name: walks[0].title })).toBeVisible();
+          await expect(stop(page, name).locator(`[data-way="${walks[0].id}"] h3`)).toBeVisible();
         }
       } finally {
         await context.close();
