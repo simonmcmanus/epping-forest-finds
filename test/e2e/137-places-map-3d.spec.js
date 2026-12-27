@@ -10405,3 +10405,74 @@ test.describe("Buildings that overlap on a raised town", () => {
     await expect(page).toHaveURL(new RegExp(chapel.link));
   });
 });
+
+test.describe("The 3D Places map, owner's sizes that come late", () => {
+  test("houses and trees make way for pubs that a late data/places-map/buildings.json enlarges, as for one that came in time", async ({ page }) => {
+    // Each pub's own sizes, so the main buildings keep theirs.
+    const sizes = { zoomedOut: 4, closeUp: 4, pointed: 4 };
+    const file = { buildings: ["carpenters-arms", "gardeners-arms", "gunmakers-arms", "hair-of-the-dog", "hollybush-loughton", "plume-of-feathers", "the-foresters-arms", "the-loughton-club", "victoria-tavern"].map((id) => ({ id: `pub-${id}`, sizes })) };
+    let send;
+    let held = null;
+    await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: file }); });
+    const taken = () => page.evaluate(() => { const { homes, trees } = placesMap3d.map.taken("loughton"); return { homes, trees }; });
+    await openReal(page, "/places/loughton/");
+    const inTime = await taken();
+    held = new Promise((done) => { send = done; });
+    await openReal(page, "/places/loughton/");
+    const usual = await taken();
+    send();
+    // A pub may be up to 17 m from where its plot was cleared (plots.js), so the two are nearly but not exactly the same.
+    for (const what of ["homes", "trees"]) {
+      const more = inTime[what] - usual[what];
+      expect(more, `more ${what} make way for larger pubs`).toBeGreaterThan(100);
+      await expect.poll(async () => Math.abs((await taken())[what] - inTime[what]), what).toBeLessThan(more / 10);
+    }
+  });
+
+  test("the dot of \"You\" shows from inside a large building, drawn over its walls and roof", async ({ page }) => {
+    await openMoving(page, "/places/loughton/", { drawn: true });
+    // The middle of the largest building that Loughton's file has.
+    await page.evaluate(() => { applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.64849, longitude: 0.09081 } }, { preserveSelection: true }); requestDraw(); });
+    await film(page, (at) => !at.moving, 200);
+    await second(page);
+    const [x, y, blue] = await page.evaluate(() => {
+      const stage = placesMapStage().getBoundingClientRect();
+      const [fx, fy] = placesMap3d.map.you().foot;
+      return [stage.left + fx, stage.top + fy, getComputedStyle(document.documentElement).getPropertyValue("--you-blue-rgb").match(/\d+/g).map(Number)];
+    });
+    const png = (await page.screenshot({ clip: { x: Math.round(x) - 5, y: Math.round(y) - 2, width: 4, height: 4 } })).toString("base64");
+    const near = await page.evaluate(async ([data, want]) => {
+      const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+      g.drawImage(picture, 0, 0);
+      const bytes = g.getImageData(0, 0, picture.width, picture.height).data;
+      let [blue, all] = [0, bytes.length / 4];
+      for (let i = 0; i < bytes.length; i += 4) if (want.every((v, k) => Math.abs(bytes[i + k] - v) < 30)) blue += 1;
+      return blue / all;
+    }, [png, blue]);
+    expect(near, "how much of the dot beside its stem is its blue").toBeGreaterThan(0.4);
+  });
+
+  test("the double row of trees on Theydon Bois' green stays beside pubs that a late data/places-map/buildings.json makes very large", async ({ page }) => {
+    let send;
+    const held = new Promise((done) => { send = done; });
+    const sizes = { zoomedOut: 5, closeUp: 5, pointed: 5 };
+    await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: { buildings: ["the-bull-cm16", "theydon-oak", "queen-victoria"].map((id) => ({ id: `pub-${id}`, sizes })) } }); });
+    await openReal(page, "/places/theydon-bois/");
+    const taken = () => page.evaluate(() => placesMap3d.map.taken("theydon-bois").trees);
+    // the trees beside the road across the green, in the map's own units
+    const row = () => page.evaluate((road) => {
+      const [a, b] = road.map(([lon, lat]) => [(lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - lat) * 1000]);
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return placesMap3d.map.woods("theydon-bois").filter(({ from: [x, y] }) => {
+        const along = ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long;
+        return along > 0 && along < long && Math.abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / long < 0.2;
+      }).length;
+    }, [[0.09612, 51.67108], [0.09965, 51.67175]]);
+    const [before, usual] = [await row(), await taken()];
+    expect(before).toBeGreaterThan(3);
+    send();
+    await expect.poll(taken).toBeGreaterThan(usual);
+    await expect.poll(row).toBe(before);
+  });
+});

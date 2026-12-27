@@ -1198,3 +1198,11 @@ test("Wanstead has its streets, houses and trees over the Central line's tunnel,
   assert.ok(branch.cut(branch.under) > 1 && branch.cut(branch.under + 4) === 0);
   assert.ok(land("leytonstone").cuts.length > 0);
 });
+
+test("the trees of a known row stand whatever is built large beside them", async () => {
+  const { without } = await import("../places-map/src/plan.js");
+  const two = (more) => ({ n: 2, x: Float32Array.of(0, 0), y: Float32Array.of(0, 0), ...more });
+  const plan = { homes: { n: 0, x: new Float32Array(0), y: new Float32Array(0) }, trees: two({ row: Uint8Array.of(1, 0) }), shapes: [] };
+  const { trees } = without(plan, [{ at: () => true, foot: [0, 0] }]);
+  assert.deepEqual([trees.n, [...trees.row]], [1, [1]]);
+});
