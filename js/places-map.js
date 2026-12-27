@@ -2170,16 +2170,23 @@ function placesMapStillBox(of) {
   const phone = stage.width < 800;
   const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const share = placesMapStillShare(area, phone, mouse);
-  const fit = (kind) => {
-    const { size, boxes, end } = PLACES_MAP_STILLS[of][kind];
+  // How large a picture is drawn here for its land, or for all that stands on it, to fit; and how far down its middle is.
+  const scale = ({ size, boxes, end }) => {
     const [x0, y0, x1, y1] = boxes[mouse ? 1 : 0].map((v, i) => v * size[i % 2]);
     // Where it is wide, or a phone's clear part is short, the live forest rests higher: London has its room under the end of the
     // Central line, `end` on the picture (`forestView`, places-map/src/map.js).
     const under = !end ? 0 : area.w >= 560 ? 16 + Math.min(125, Math.max(83, area.h * 0.13)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
     const foot = under ? end[1] * size[1] : y1;
     const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * share[1]) / (y1 - y0), (area.h * share[1] - under) / (foot - y0));
-    const down = (y0 * k + Math.max(y1 * k, foot * k + under)) / 2;
-    return { of, kind, x: area.x + area.w * (0.5 + share[2]) - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - down, w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
+    return { k, down: (y0 * k + Math.max(y1 * k, foot * k + under)) / 2, x0, y0, x1, y1 };
+  };
+  const fit = (kind) => {
+    const { size } = PLACES_MAP_STILLS[of][kind];
+    const { k: own, down: middle, x0, y0, x1, y1 } = scale(PLACES_MAP_STILLS[of][kind]);
+    // The opening's flat land is never seen from nearer than the forest rests (`above`, places-map/src/map.js). A wider screen's
+    // two pictures are drawn at the one scale, so there the forest's holds the land's back. A phone's land is narrower than that.
+    const k = of === "land" && !phone ? Math.min(own, scale(PLACES_MAP_STILLS.forest[kind]).k) : own;
+    return { of, kind, x: area.x + area.w * (0.5 + share[2]) - ((x0 + x1) / 2) * k, y: area.y + area.h / 2 - middle * (k / own), w: size[0] * k, h: size[1] * k, middle: [(x0 + x1) / 2 / size[0], (y0 + y1) / 2 / size[1]], land: (y1 - y0) * k };
   };
   if (phone) return fit("phone");
   // The less of the screen's height it has, the further off it is seen from, as above a tablet's panel.
