@@ -6997,12 +6997,16 @@ for (const theme of ["light", "dark"]) {
     // Two restaurants of Loughton are at one spot, so no zoom parts their pins: a tap on them lists them, over the town.
     test(`snapshot: a group of pins that no zoom parts, listed over the 3D town, ${theme}`, async ({ page }) => {
       const pair = ["Bengal Spice", "Forest tandoori"];
+      const face = () => page.evaluate((name) => {
+        const at = placesMap3d.painted.findIndex((marker) => marker.items.some((item) => item.name === name));
+        const box = at < 0 ? null : placesMapPinBoxes()[at];
+        return box ? [box.x + box.w / 2, box.y + box.h / 2] : null;
+      }, pair[0]);
       await openMoving(page, "/places/loughton/nearby/", { drawn: true });
       await noStrip(page);
       await settle(page);
       for (let taps = 0; taps < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); taps += 1) {
-        const index = await page.evaluate((name) => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === name)), pair[0]);
-        await page.mouse.click(...(await pinsOf(page))[index].face);
+        await page.mouse.click(...(await face()));
         await rest(page, (at) => !at.moving);
       }
       for (const name of pair) await expect(page.locator("#inspectorBody .nearest-name", { hasText: name })).toBeVisible();
