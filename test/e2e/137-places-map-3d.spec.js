@@ -1010,7 +1010,7 @@ test.describe("The 3D Places map, real engine", () => {
       await still();
       const pointed = await tall();
       await page.mouse.move(2, 2);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 9; i++) {
         const spot = await bull();
         await page.mouse.move(spot.at[0], spot.at[1] - 5);
         await page.mouse.wheel(0, -200);
