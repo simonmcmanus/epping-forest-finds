@@ -525,14 +525,14 @@ test("snapshot: nearby map following you, the pointer button pressed", { tag: "@
   await expect(page).toHaveScreenshot("nearby-following-pointer.png");
 });
 
-// `read` in the page before `act` and every 50ms of `ms` after it. The page's clock is held and stepped by hand, so a stalled
+// `read` in the page before `act` and on every frame (16ms) of `ms` after it. The page's clock is held and stepped by hand, so a stalled
 // runner cannot skip the frames part-way through a move. The test installs the clock before the page loads.
 const onSteppedClock = async (page, act, read, ms) => {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
   const seen = [await page.evaluate(read)];
   await page.evaluate(act);
-  for (let t = 0; t < ms; t += 50) {
-    await page.clock.runFor(50);
+  for (let t = 0; t < ms; t += 16) {
+    await page.clock.runFor(16);
     seen.push(await page.evaluate(read));
   }
   await page.clock.resume();
