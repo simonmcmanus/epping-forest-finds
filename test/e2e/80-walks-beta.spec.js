@@ -659,6 +659,7 @@ test.describe("a walk's camera", () => {
     await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; openWalk("loughton-pub-crawl"); });
     await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBe(0);
     await settleMapIconsAndDraw(page);
+    await expect(page.getByRole("button", { name: "Show my location" })).toBeVisible();
     await expect(page).toHaveScreenshot("walk-flat-whole-route.png");
   });
 });

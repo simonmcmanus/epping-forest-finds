@@ -147,6 +147,8 @@ test.describe("walk stop map", () => {
   }
 
   test("snapshot: walk stop with its route above the sheet", async ({ page }) => {
+    // Out of season: the Christmas robin appears on the map from 24 December to 5 January.
+    await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
     await openStopFromNearby(page, { width: page.viewportSize().width, height: page.viewportSize().height });
     await expect(page).toHaveScreenshot("walk-stop-route.png");
   });
