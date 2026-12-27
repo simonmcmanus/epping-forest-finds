@@ -1,5 +1,5 @@
 /* The veteran trees that the page introduces, one after another: where the camera is among them, the trees themselves, each of its own kind and
-   where the register has it, and the tag that comes up at the foot of the one that is told of. `host.veterans` has them: [{ at: [lon, lat], tag, kind }] */
+   where the register has it, and the tag that comes up on the trunk of the one that is told of. `host.veterans` has them: [{ at: [lon, lat], tag, kind }] */
 import * as T from 'three';
 import { KINDS, TREE_CELLS } from '../constants.js';
 import { cutouts } from '../cutouts.js';
@@ -7,7 +7,7 @@ import { cheer } from './cheer.js';
 import { lerp, smooth, xy } from '../util.js';
 
 /* how tall each is drawn against the usual height of the trees round it: a little more than those, so that it is one of them and still found at once */
-export const OVER = 1.2;
+export const OVER = 1.3;
 /* between two that are far apart the camera is so much further off half way, for each time that its distance goes into the way */
 const RISES = 0.7;
 /* gentle at both ends, and even between them */
@@ -72,9 +72,10 @@ function plate(number) {
   return c;
 }
 
-/* the tag is this wide on the screen, [phone, wider], and hangs at the foot of the trunk, with its middle this share of its own height under that */
-const TAG = [66, 80];
-const HANGS = 0.3;
+/* the tag is this wide on the screen, [phone, wider], but no wider than this share of the tree's height, and is on the trunk, with its middle this share of that height up it */
+const TAG = [50, 70];
+const WIDEST = 0.5;
+const HANGS = 0.17;
 
 export function veterans({ W, groups, list = [], art, night, cam, size, phone, calm, changed }) {
   const places = placesOf(list);
@@ -136,10 +137,12 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
         t.label.visible = t.on > 0;
         if (!t.on) continue;
         const pixel = (2 * Math.hypot(e[12] - t.x, e[13], e[14] - t.y) * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
-        const wide = TAG[phone() ? 0 : 1] * pixel;
+        const wide = Math.min(TAG[phone() ? 0 : 1] * pixel, WIDEST * H);
+        /* the painted tree leans back to face us, as the tagged oak does (story.js) */
+        const along = new T.Vector3(e[4] * 0.55, 0.45 + e[5] * 0.55, e[6] * 0.55).normalize();
         const f = (now / 1.7) % 1;
         const set = (s, k, there) => {
-          s.position.set(t.x, 0, t.y).addScaledVector(new T.Vector3(e[4], e[5], e[6]), (-HANGS * wide * HIGH) / WIDE);
+          s.position.set(t.x, -0.017 * H, t.y).addScaledVector(along, HANGS * H);
           s.scale.set(wide * k, (wide * k * HIGH) / WIDE, 1);
           s.material.opacity = there;
           s.material.color.setScalar(1 - 0.3 * night.value);

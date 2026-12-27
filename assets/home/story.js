@@ -86,7 +86,7 @@
     loughton: { ms: 3000, more: 21000, rest: 2500, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* The camera goes from one veteran tree to the next and is at rest at each from here to there of the way through it, for a little over five seconds, while the card tells of that one and
        it is checked (`prove`) */
-    trees: { ms: 20000, even: true, look: { veterans: [[0, 0.27], [0.33, 0.6], [0.72, 1]], yaw: [-0.46, -0.3], pitch: 0.5, dist: [7, 7] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    trees: { ms: 20000, even: true, look: { veterans: [[0, 0.27], [0.33, 0.6], [0.72, 1]], yaw: [-0.46, -0.3], pitch: 0.36, tall: [0.42, 0.4] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     /* the herds are searched for from over all of the forest, and the camera comes in with the line of the way to the nearest (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25 }, streets: ["high-beach", "loughton"] },
     walks: { ms: 7000, rest: 2500, look: { walk: 0, yaw: -0.3, pitch: 0.95, share: [0.82, 0.8] }, streets: ["high-beach", "loughton", "chingford", "buckhurst-hill"] },
@@ -105,9 +105,9 @@
   /* The journey: the train waits at Woodford and takes the reader on to Buckhurst Hill and to Loughton, by the clock, or as soon as they scroll on or press
      a tab. The beat has a screen of scrolling for each of the three, and it does not go back by itself. `rode` is how far the train has come, from 0 to 1,
      and `pace` how much of the way it goes in a second: it draws away, brakes and turns round as a train does. The button that stops the turns
-     stops it on its way too (`braked`). `HALTS`: where each station is on that way */
+     stops it on its way too (`braked`). `HALTS`: where each station is on that way, as the page has it (`data-halts`) */
   const journey = beats.find(({ el }) => "each" in el.dataset);
-  const HALTS = [0, 0.56, 1];
+  const HALTS = journey.el.dataset.halts.split(" ").map(Number);
   const HALT_LOOKS = [STOPS.woodford.look, STOPS.tag.halt, STOPS.loughton.look];
   const LAST = HALTS.length - 1;
   /* The stretch that the train is on: from the station that was behind it as it set out to the one that it goes to, past any between them */
@@ -1052,12 +1052,11 @@
   score.setAttribute("aria-hidden", "true");
   const earned = new Set();
   const aloft = new Map();
-  /* the reader has been at the tagged tree, whose record is filled in by itself before that where nothing moves */
+  /* The camera has been at the tagged tree, and pays only from then on: its record is whole before that for a reader who stops the movement, or goes on, on the way there */
   let metTag = false;
   const calmly = () => calm.matches || stopped;
   function keepScore() {
     if (step < 0) return;
-    metTag ||= now() === STOPS.tag;
     if (metTag && check.matches(".won")) earned.add("tag");
     const pays = [stopOf("tag"), town, stopOf("trees")].map((el) => beats.findIndex(({ stops }) => stops.includes(el)));
     score.classList.toggle("is-on", earned.size + aloft.size > 0 && step >= Math.min(...pays) && step <= beats.indexOf(walkBeat));
@@ -1338,7 +1337,11 @@
        that nobody is left with half of it. What was come to while all was stopped is at its end, and plays from its beginning */
     if (beat === journey) braked = stopped;
     if (stopped) {
-      if (now() === STOPS.tag && !riding()) done = 1;
+      if (now() === STOPS.tag && !riding()) {
+        /* from the station the camera still has its way to the tree */
+        if (alights()) [left, flown, leant] = [view(step, done), 0, 0];
+        done = 1;
+      }
       hush();
     } else if (!spent && done === 1 && now().ms && lit === (now().light || null) && sub === due()) arrive(view(step, done));
     wake();
@@ -1511,6 +1514,10 @@
     const stood = !moved && stands();
     stirred = false;
     const on = live && grown && play(ms);
+    if (!metTag && live && grown && now() === STOPS.tag && !riding() && !alights() && flown >= NEARLY) {
+      metTag = true;
+      keepScore();
+    }
     const only = stood && stands() && !stirred;
     if (on) {
       last = time;
