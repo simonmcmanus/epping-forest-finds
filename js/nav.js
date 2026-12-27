@@ -1798,6 +1798,10 @@ const RAIL_SCROLL_INTENT_MS = 600;
 // event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
 const RAIL_SCROLL_HOLD_MAX_MS = 3000;
 const RAIL_FOCUS_FREEZE_MS = 400;
+// The reader's own scroll input is under way: a finger, wheel, scrollbar or scroll key on the list just now.
+function readerIsScrollingList(now = performance.now()) {
+  return now < railScroll.holdUntil || now < railScroll.intentUntil;
+}
 const RAIL_SCROLL_KEYS = new Set(["PageDown", "PageUp", " ", "Spacebar", "ArrowDown", "ArrowUp", "End", "Home"]);
 
 function setupRailScrollClose() {
@@ -1876,7 +1880,8 @@ function setupRailScrollClose() {
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
     const now = performance.now();
-    const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
+    const readerIsScrolling = readerIsScrollingList(now);
+    if (typeof nearbyCueListScrolled === "function") nearbyCueListScrolled(top, readerIsScrolling);
     if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !railNavElement()) {
       railScroll.run = 0;
       return;
@@ -5119,6 +5124,12 @@ function refitNearbyRingView() {
   }
 }
 
+// A walk link still waiting for its walk holds /walks/<id> over a Nearby re-tap. selectOverview() writes nothing when
+// the list is unchanged, so the address is written here (the click has already dropped the link: js/router.js).
+function leaveWalkLinkAddress() {
+  if (walkIdFromPath(window.location.pathname)) syncHashFromSelection();
+}
+
 // A Nearby tap while Nearby is the screen, on a plain Nearby URL. Reopens the sheet if it was minimised:
 // the rail level, the picks and an expanded cluster are kept, and the refit runs once the sheet has opened
 // (the height transition, as goToInitialView does). On the open sheet it shakes in place, collapses the rail
@@ -5132,6 +5143,7 @@ function nearbyRetap() {
   if (els.inspector.classList.contains("minimized")) {
     springInspectorBack();
     selectOverview(false);
+    leaveWalkLinkAddress();
     // One camera move, aimed at the settled footprint from the start: it runs with the sheet's own
     // expansion rather than after it.
     refitNearbyRingView();
@@ -5145,6 +5157,7 @@ function nearbyRetap() {
   selectOverview(false);
   // selectOverview returns early when the list is unchanged, so the flag is cleared here regardless.
   railPatchPending = false;
+  leaveWalkLinkAddress();
   refitNearbyRingView();
 }
 
