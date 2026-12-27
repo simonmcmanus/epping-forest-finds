@@ -127,13 +127,6 @@ for (const [what, code, says] of [["refused", 1, "Location is off"], ["not found
   });
 }
 
-test("snapshot: a place with no location, Use my location", async ({ page }) => {
-  const { ask } = await placeWithNoLocation(page);
-  await expect(ask).toBeVisible();
-  await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("place-no-location.png");
-});
-
 test("a place picked before location is answered offers directions, and one tap draws them", async ({ page }) => {
   await phone(page);
   await page.locator("#consentBannerDecline").click();

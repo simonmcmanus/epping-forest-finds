@@ -9388,3 +9388,85 @@ test.describe("The arrow towards You and the way-back pill", () => {
     expect(beside, "the arrow does go past the pill's side of the screen").toBeGreaterThan(0);
   });
 });
+
+test.describe("Spread pins and the groups of a raised town", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  // `count` town trees of Woodford of one species put at one spot.
+  const oneSpot = (page) => page.evaluate(() => {
+    const town = loadedTownBySlug("woodford");
+    const here = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude));
+    const first = here.find((tree) => here.some((other) => other !== tree && townTreeName(other) === townTreeName(tree)));
+    const trees = [first, here.find((other) => other !== first && townTreeName(other) === townTreeName(first))];
+    Object.assign(trees[1], { latitude: first.latitude, longitude: first.longitude, point: { ...first.point } });
+    focusNearbyOnClusterGroup({ items: trees, itemsByType: { "town-tree": trees } });
+    return townTreeName(first);
+  });
+
+  async function flatPair(page) {
+    await open(page, "/places/woodford/nearby/?show=trees", { force: false });
+    await expect.poll(() => page.evaluate(() => state.townTrees.length)).toBeGreaterThan(20);
+    await waitForUiToSettle(page);
+    const name = await oneSpot(page);
+    await waitForUiToSettle(page);
+    return name;
+  }
+
+  test("two pins of one species are told apart by name, and Back from the place returns to the pin @desktop", async ({ page }) => {
+    const name = await flatPair(page);
+    const spread = page.locator(".pin-spread");
+    const second = spread.getByRole("button", { name: `${name}, 2 of 2` });
+    await expect(spread.getByRole("button", { name: `${name}, 1 of 2` })).toBeVisible();
+    await second.press("Enter");
+    await expect(page.locator("#inspectorTitle")).toHaveText(name);
+    await expect(spread).toHaveCount(0);
+    await back(page);
+    await expect(second).toBeFocused();
+  });
+
+  test("choosing another place takes the spread pins away on the 2D map @desktop", async ({ page }) => {
+    await flatPair(page);
+    await expect(page.locator(".pin-spread").getByRole("button")).toHaveCount(2);
+    await page.evaluate(() => openTownPicker());
+    await waitForUiToSettle(page);
+    await expect(page.locator(".pin-spread")).toHaveCount(0);
+  });
+
+  test("choosing another place takes the spread pins away on the 3D map @desktop", async ({ page }) => {
+    await page.addInitScript(navigateIn3d);
+    await openMoving(page, "/places/woodford/nearby/?show=trees");
+    await oneSpot(page);
+    await page.clock.runFor(2000);
+    await expect(page.locator(".pin-spread").getByRole("button")).toHaveCount(2);
+    await page.evaluate(() => openTownPicker());
+    await page.clock.runFor(2000);
+    await expect(page.locator(".pin-spread")).toHaveCount(0);
+  });
+
+  test("Back from a group tapped on a raised town returns to the town with its filter on", async ({ page }) => {
+    await page.addInitScript(navigateIn3d);
+    await openMoving(page, "/places/woodford/nearby/?show=trees");
+    await page.evaluate(() => {
+      const town = loadedTownBySlug("woodford");
+      const trees = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).slice(0, 2);
+      Object.assign(trees[1], { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
+      state.townTrees = [...trees];
+      resetMarkerGroupMemory();
+      requestDraw();
+    });
+    await page.clock.runFor(1500);
+    const where = () => page.evaluate(() => [location.pathname + location.search, state.overviewFilters.join(), history.length]);
+    const before = await where();
+    const [x, y] = await page.evaluate(() => {
+      const at = placesMapPinBoxes()[placesMap3d.painted.findIndex((marker) => marker.items.length === 2)];
+      return [at.x + at.w / 2, at.y + at.h / 2];
+    });
+    await page.mouse.click(x, y);
+    await page.clock.runFor(1500);
+    expect((await where()).slice(0, 2)).toEqual(["/nearby?show=trees", "trees"]);
+    await back(page);
+    await page.clock.runFor(1500);
+    expect((await where()).slice(0, 2)).toEqual(before.slice(0, 2));
+    expect(before.slice(0, 2)).toEqual(["/places/woodford/nearby/?show=trees", "trees"]);
+  });
+});
