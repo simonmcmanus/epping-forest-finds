@@ -645,6 +645,21 @@ async function walkToSpot(page, context, spot) {
   await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6, spot);
 }
 
+// How many pixels of the map are painted the route line's colour, after a fresh frame.
+const routePixels = (page) => page.evaluate(() => new Promise((resolve) => {
+  requestDraw();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const probe = document.createElement("canvas").getContext("2d");
+    probe.fillStyle = MP.routeLine;
+    probe.fillRect(0, 0, 1, 1);
+    const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+    const { data } = els.canvas.getContext("2d").getImageData(0, 0, els.canvas.width, els.canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 12) count += 1;
+    resolve(count);
+  }));
+}));
+
 test.describe("walking to a pond's bank", () => {
   test.use({ geolocation: { latitude: 51.57, longitude: 0.012, accuracy: 5 }, permissions: ["geolocation"] });
 
@@ -658,8 +673,10 @@ test.describe("walking to a pond's bank", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Hollow Pond");
     await expect(page.locator(PILL)).not.toHaveText(HERE);
     await expect(page.locator("#inspectorBody .visit-stamp")).toHaveCount(0);
+    await expect.poll(() => routePixels(page), { message: "a way to the bank is drawn from 40 m" }).toBeGreaterThan(20);
     await walkToSpot(page, context, near);
     await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect.poll(() => routePixels(page), { message: "no way is drawn once on the bank" }).toBe(0);
     await expect(page.locator("#inspectorBody .visit-stamp-copy .sr-only")).toContainText("Visit");
     await page.goto("/nearby");
     await expect(page.locator(".nearest-item", { hasText: "Hollow Pond" }).first()).toContainText(/\b[3-7]m\b/);

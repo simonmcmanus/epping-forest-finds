@@ -3460,6 +3460,8 @@ function drawSelectedRoute(ctx, toScreen = worldToScreen, runs = (points) => [po
   // No shared location means no route: the stand-in origin is not where the reader is.
   if (!canGuideToPlaces() || !target) return;
   if (!state.routingGraphReady) return;
+  // On a pond's or lake's bank there is no way left to show: the line would run to the nearest road and back.
+  if (target.waterRings && arrivalPillShowsHere()) return;
   // No walkable route: say so (the walk chip does) rather than draw a line across houses and gardens.
   if (selectedRouteIsFallback(target)) return;
 
