@@ -3805,6 +3805,9 @@ for (const theme of ["light", "dark"]) {
       await expect(panel.locator(".type")).toHaveText("To Epping");
       await expect(panel.locator(".departure-item")).toHaveText([/Loughton\s*Due/, /Debden\s*3 min/]);
       // The panel alone: the map behind it is on the move.
+      await waitForUiToSettle(page);
+      // The last frame is held: software drawing of a moving map leaves too little time for the picture.
+      await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
       await expect(page.locator("#inspector")).toHaveScreenshot(`places-3d-train-panel${suffix}.png`);
     });
 
