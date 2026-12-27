@@ -2336,7 +2336,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* all of them, or those of them that are asked for */
   function furnish(t, locals = unmade(t)) {
     for (const m of locals) {
-      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms });
+      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms, inWater: W.inWater });
       m.rails = sides(W, m.p, m.stand);
       Object.assign(m, { order: t.marks.length, pop: 0, over: undefined, out: false });
       t.marks.push(m);

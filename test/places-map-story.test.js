@@ -2513,3 +2513,40 @@ test('"You" speeds up as it falls, is squashed as it lands with its shape spring
     assert.ok(how.falls + how.settles <= most + 1e-9);
   }
 });
+
+test("in all twelve towns no cow stands in a pond or a lake, and no bush of a painted building grows out of one", async () => {
+  const [W, { bushesOf }] = await Promise.all([forest(), engine("bushes.js")]);
+  assert.equal(W.towns.length, 12);
+  /* the fields' own cows, and a herd of collars in the middle of each field */
+  const fields = require("../places-map/data/grazing-areas.json");
+  const collars = fields.map((ring, i) => ({ serial: `c${i}`, lon: ring.reduce((sum, p) => sum + p[0], 0) / ring.length, lat: ring.reduce((sum, p) => sum + p[1], 0) / ring.length }));
+  const herds = [...(await herdsAt([])), ...(await herdsAt(collars))];
+  assert.ok(herds.length >= fields.length, `${herds.length} herds`);
+  for (const herd of herds) for (const { at } of herd.spots) assert.ok(!W.inWater(...at, 0.03), `a cow at ${at} is in the water`);
+  /* The buildings as the engine makes them. One faces the camera, so its bushes stand beside it along the camera's right */
+  const [{ building }, { buildWorld }, T] = await Promise.all([engine("scenery.js"), engine("world.js"), import("three")]);
+  const fresh = buildWorld();
+  const [rx, ry] = [Math.cos(-0.3), -Math.sin(-0.3)];
+  /* a painting's width for each height, from its file */
+  const shaped = (file) => {
+    const b = fs.readFileSync(path.join(ROOT, `data/places-map/${file}.webp`));
+    const chunk = b.toString("ascii", 12, 16);
+    if (chunk === "VP8X") return (1 + b.readUIntLE(24, 3)) / (1 + b.readUIntLE(27, 3));
+    if (chunk === "VP8L") return (1 + (b.readUInt32LE(21) & 16383)) / (1 + ((b.readUInt32LE(21) >> 14) & 16383));
+    return (b.readUInt16LE(26) & 16383) / (b.readUInt16LE(28) & 16383);
+  };
+  let grown = 0;
+  const wet = [];
+  for (const m of [...fresh.marks, ...fresh.locals]) {
+    const sizes = { [m.pic]: [m.shape ?? shaped(m.pic), 1] };
+    building(m, { art: { texture: () => new T.Texture() }, sizes, group: new T.Group(), night: { value: 0 }, wind: { time: { value: 0 }, sway: { value: 0 } }, inWater: fresh.inWater });
+    const off = m.mesh.children[0]?.geometry.attributes.off;
+    for (let n = 0; n < (off?.count ?? 0); n++) {
+      const at = [m.q[0] + rx * off.getX(n), m.q[1] + ry * off.getX(n)];
+      if (fresh.inWater(...at, 0.02)) wet.push(`${m.id} at ${at.map((v) => v.toFixed(2))}`);
+      grown++;
+    }
+  }
+  assert.deepEqual(wet, []);
+  assert.ok(grown > 40, `${grown} bushes`);
+});
