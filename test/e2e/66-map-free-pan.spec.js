@@ -2760,8 +2760,9 @@ test.describe("Free pan, limits", () => {
         inFrame = true;
         try { callback(now); } finally { inFrame = false; }
       });
-      // Between frames the clock reads the coming frame's time, as an input event handled at its start would.
-      performance.now = () => now + (inFrame ? 0.1 : STEP_MS);
+      // Between frames the clock reads half way to the coming frame, never that frame's own time: a notch's step and the
+      // next frame's would then be 4ms and zero, and zoomChaseFraction (js/app.js) takes zero as a whole 16ms frame.
+      performance.now = () => now + (inFrame ? 0.1 : STEP_MS / 2);
       for (let notch = 0; notch < 30; notch += 1) {
         els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 300, clientX, clientY, bubbles: true, cancelable: true }));
         for (let frame = 0; frame < FRAMES_PER_NOTCH; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
