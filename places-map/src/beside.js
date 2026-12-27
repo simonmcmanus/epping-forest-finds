@@ -36,6 +36,7 @@ export function lines({ routes }, [x, y]) {
       }
       const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       /* `starts` and `ends`: the first and the last of a stretch */
+      if (r.cum[i] <= r.under) continue;
       pieces.push({ starts: !last, ends: i === r.p.length - 1, x: a[0], y: a[1], u: (b[0] - a[0]) / long, v: (b[1] - a[1]) / long, long, stop: Math.min(...r.stops.map((s) => Math.abs(s - r.cum[i]))) });
       last = pieces[pieces.length - 1];
     }

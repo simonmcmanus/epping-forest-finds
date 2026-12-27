@@ -138,15 +138,34 @@ export function ahead({ stops, pieces }, d) {
   return out;
 }
 
-/* the key of the bus nearest a point of the screen, no further off than `reach`, or null: [{ key, at: [x, y] }] */
-export function busAt(buses, x, y, reach) {
+/* The key of the bus or carriage that a point of the screen is on, or null. Each is [{ key, a, b, r }], as it is drawn: the
+   line from one end of it to the other, and half its width; one given as `at` is a spot. The point is on it within `slack`
+   of its sides and ends, or within `reach` of its middle line, so a small one far off can still be hit. Of two, the one
+   whose side is nearest */
+export function busAt(things, x, y, reach, slack = 0) {
   let best = null;
-  let near = reach;
-  for (const { key, at } of buses) {
-    const d = Math.hypot(x - at[0], y - at[1]);
-    if (d <= near) [best, near] = [key, d];
+  let near = Infinity;
+  for (const { key, at, a = at, b = at, r = 0 } of things) {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(x - a[0] - dx * u, y - a[1] - dy * u);
+    if (d <= Math.max(reach, r + slack) && d - r < near) [best, near] = [key, d - r];
   }
   return best;
+}
+
+/* A bus or a carriage as it shows on the screen, for `busAt`: it stands on (x, y, z), lies along [dx, dz], and is `long`
+   and `wide` to either side of its middle and `high`. `screen(x, y, z)` is where a point of the scene is */
+export function shownAs({ key, x, y, z, dx, dz, long, wide, high }, screen) {
+  const up = y + high / 2;
+  const mid = screen(x, up, z);
+  const off = (p) => Math.hypot(p[0] - mid[0], p[1] - mid[1]);
+  return {
+    key,
+    a: screen(x + dx * long, up, z + dz * long),
+    b: screen(x - dx * long, up, z - dz * long),
+    r: Math.max(off(screen(x - dz * wide, up, z + dx * wide)), off(screen(x, y + high, z))),
+  };
 }
 
 /* which bus is picked after a tap on the bus `key`, or on none (null): a second tap on the same one lets it go */

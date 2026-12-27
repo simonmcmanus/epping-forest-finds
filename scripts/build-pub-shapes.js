@@ -131,7 +131,7 @@ async function pack({ sources, plan, size, most }) {
 }
 
 const readJson = (file, or) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : or);
-const writeJson = (file, pubs, wrap = (p) => p) => fs.writeFileSync(file, `${JSON.stringify(wrap(pubs), null, 1).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (_, list) => `[${list.split(/,\s*/).join(", ")}]`).replace(/\{\s+("(?:x|left)": [^{}]+?)\s+\}/g, (_, body) => `{ ${body.split(/,\s*\n\s*/).join(", ")} }`)}\n`);
+const writeJson = (file, pubs, wrap = (p) => p) => fs.writeFileSync(file, `${JSON.stringify(wrap(pubs), null, 1).replace(/\[\s+((?:[-\d.,\s]|"[a-z]*")+?)\s+\]/g, (_, list) => `[${list.split(/,\s*/).join(", ")}]`).replace(/\{\s+("(?:x|left)": [^{}]+?)\s+\}/g, (_, body) => `{ ${body.split(/,\s*\n\s*/).join(", ")} }`)}\n`);
 
 async function main() {
   const [from, ...wanted] = process.argv.slice(2);

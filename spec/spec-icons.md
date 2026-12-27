@@ -511,6 +511,10 @@ exempt; `mapIconEntries()` in `scripts/lib/icon-fit.js` is the one list of
 those, so the generator, the refit, the audit and the test cannot disagree
 about what counts as a map pin.
 
+## Overground roundel
+
+`overground` is the painted `underground` roundel in the colours of the 3D map's Overground station names: an orange ring and a blue bar, with the same forest-green outline. It heads an Overground train's panel.
+
 ## Community venues reuse existing icons
 
 A village hall, library, arts centre, theatre or cinema became something the
@@ -645,7 +649,7 @@ drawn at 220% of the box, out of flow and centred on it.
 
 ## Painted places
 
-A place that is one of the painted landmarks, pubs or churches of the 3D Places map (`places-map/src/monuments.js`, `places-map/data/locals.json`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 115 of them: 26 landmarks, and 89 pubs and churches, some of which are not on the map. It is so wherever the app shows the place itself:
+A place that is one of the painted landmarks, pubs or churches of the 3D Places map (`places-map/src/monuments.js`, `places-map/data/locals.json`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 116 of them: 26 landmarks, and 90 pubs and churches, some of which are not on the map. It is so wherever the app shows the place itself:
 
 - **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge. The rows in a list page's static copy (`/nearby/...`, `/places/<town>/...`, the plaque hub) have it too.
 - **Its own page**: the same picture in the 84px box beside the title, with a long building centred in it. The page's static copy (`/find/<slug>/`) has it too.

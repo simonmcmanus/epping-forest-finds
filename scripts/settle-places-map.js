@@ -5,7 +5,7 @@
 //
 // Each takes the clear place nearest to its own (with the owner's move): no part of its foot on a main road, on its town's land,
 // off the railway and the water, not across another building, and as little over streets as can be. Only with no such place near
-// is it drawn a little smaller. Its own place is kept when that is already clear.
+// is it drawn a little smaller, and hardly ever under three quarters. Its own place is kept when that is already clear.
 const fs = require("node:fs");
 const path = require("node:path");
 const { engine } = require("./build-places-map.js");
@@ -18,9 +18,11 @@ const OUT = "places-map/data/spots.json";
 const STEP = 0.14;
 const CELL = 0.03;
 const NEAR = 2;
-const FAR = 6;
+const FAR = 8;
+/* further off than this, in map units, being drawn smaller is weighed against it */
+const TOO_FAR = 6;
 /* each size that is tried, of its full one */
-const SIZES_TRIED = [1, 0.92, 0.84, 0.75, 0.66];
+const SIZES_TRIED = [1, 0.92, 0.84, 0.75];
 /* kinds of way (scripts/build-places-towns.js): up to this is a main road, then a street, then a yard's way */
 const [MAIN, STREET] = [3, 4];
 /* how much of one building may be behind or before another (locals.js) */
@@ -47,11 +49,14 @@ async function measure() {
   /* what one takes of the land and of the picture, drawn `k` of its full size, `by` times that when pointed at */
   const taking = (m, k, by = 1) => {
     const { scale = 1, turn = 0, flat = false } = own.get(m.id) || {};
-    const size = townSize({ ...m, raise: k }, scale) * by;
+    let size = townSize({ ...m, raise: k }, scale) * by;
     const shape = !flat && shapes[m.id];
     if (shape) {
+      /* drawn at its own share of its painting's height, where it says (shaped.js) */
+      size *= (shape.size ?? stature.SHAPE_SIZE) / stature.SHAPE_SIZE;
       const a = (((shape.heading ?? headings[m.id]) - turn) * Math.PI) / 180;
-      return { shaped: true, n: [Math.sin(a), Math.cos(a)], wide: shape.wide * size, deep: shape.deep * size, high: size, seen: Math.hypot(shape.wide, shape.deep) * size * 0.85 };
+      /* a pub's spot is its front, which stays put as it grows; a main church is set about its spot (shaped.js) */
+      return { shaped: !!m.local, n: [Math.sin(a), Math.cos(a)], wide: shape.wide * size, deep: shape.deep * size, high: size, seen: Math.hypot(shape.wide, shape.deep) * size * 0.85 };
     }
     /* a painting faces the camera, and its foot is a shallow strip */
     const high = size / stature.SHAPE_SIZE;
@@ -168,7 +173,7 @@ async function main() {
         const under = points(at, t);
         const roadsAt = roadShare(m, at, t, under);
         if (roadsAt.main > 0 || roadsAt.street > mostStreet) continue;
-        let cost = away + roadsAt.street * 3 + roadsAt.yard * 0.5 + across * (mostOver < 1 ? 1 : 30);
+        let cost = away + roadsAt.street * 3 + roadsAt.yard * 0.5 + across * (mostOver < 1 ? 4 : 30);
         if (best && cost >= best.cost) continue;
         if (!onLand(m, under) || (!wet && !dry(under)) || !offRails(lines(W, at), at, t)) continue;
         cost += roadShare(m, kept(at, t).map((v, i) => v - (t.shaped ? (big.n[i] * big.deep) / 2 : 0)), big).main * 1.5;
@@ -178,11 +183,17 @@ async function main() {
     };
     let best = null;
     for (const k of SIZES_TRIED) if ((best = search(k, NEAR, 0.4, OVER))) break;
-    for (const [mostStreet, mostOver, wet] of [[0.4, OVER], [1, OVER], [1, 0.4], [1, 1, true]]) {
-      if (best) break;
-      /* further off, or smaller: each tenth of its size is worth this many map units */
-      const found = [0.84, 0.66, 0.5].map((k) => search(k, FAR, mostStreet, mostOver, wet)).filter(Boolean);
-      best = found.sort((a, b) => a.cost + (1 - a.k) * 10 - b.cost - (1 - b.k) * 10)[0] || null;
+    /* further off, or over more of the streets, before it is drawn any smaller than three quarters; smaller only as a last resort.
+       Each tenth of its size is worth a map unit */
+    for (const tries of [
+      [[0.84, 0.4, OVER], [0.75, 0.4, OVER], [0.84, 0.48, 0.2], [0.75, 0.48, 0.2]],
+      [[0.66, 0.48, 0.2], [0.5, 0.48, 0.2], [0.66, 1, 1, true], [0.5, 1, 1, true]],
+    ]) {
+      /* nothing, or only very far off */
+      if (best && best.cost <= TOO_FAR) break;
+      const found = tries.map(([k, mostStreet, mostOver, wet]) => search(k, FAR, mostStreet, mostOver, wet)).filter(Boolean);
+      const worth = (f) => f.cost + (1 - f.k) * 10;
+      best = [...(best ? [best] : []), ...found].sort((a, b) => worth(a) - worth(b))[0] || null;
     }
     if (!best) {
       console.error(`${m.id}: no clear place`);

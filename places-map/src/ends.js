@@ -64,6 +64,8 @@ function endsOf(W, on, wanted, alone) {
         if (!next || !wanted(s, next, r.runs[i + way * 2])) continue;
         const rest = alone && way > 0 && edged(W, on, r, s, HALF[0]) !== null;
         const off = edge(W, on, r, way > 0 ? s.b : s.a, way);
+        /* none by the mouth of a tunnel or in it: a train goes in there whole, and does not fade */
+        if (r.under && off < r.under + 3) continue;
         const at = HALF.map((half) => (rest && edged(W, on, r, s, half)) || off);
         /* there is no more of this line on the town past this end */
         const last = rest || !(way > 0 ? r.runs.slice(i + 1) : r.runs.slice(0, i)).some((v) => v.t === s.t && !scrap(r, r.runs.indexOf(v)));

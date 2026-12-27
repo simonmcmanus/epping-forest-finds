@@ -70,6 +70,13 @@ test("a warmed app restarts from its cached shell and map data without a network
   await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 30_000 });
   await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, null, { timeout: 30_000 });
   await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
+  // Titles are in the app's own font, not the phone's serif.
+  expect(await page.evaluate(async () => {
+    const { fontWeight } = getComputedStyle(document.getElementById("inspectorTitle"));
+    await document.fonts.ready;
+    const face = [...document.fonts].find((one) => one.family.replace(/"/g, "") === "Roboto Slab");
+    return { face: face?.status, usable: document.fonts.check(`${fontWeight} 1em "Roboto Slab"`) };
+  })).toEqual({ face: "loaded", usable: true });
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
   // A badge picture still draws with no network.
   expect(await page.evaluate(() => new Promise((resolve) => {

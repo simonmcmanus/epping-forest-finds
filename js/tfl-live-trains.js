@@ -1,10 +1,10 @@
-// Epping Forest Finds — real Central line trains for the 3D Places map (spec/spec-data-rendering.md, "3D Places map").
+// Epping Forest Finds — real Central line and Overground (Weaver, Suffragette) trains for the 3D Places map (spec/spec-data-rendering.md, "3D Places map").
 // Asked of TfL straight from the browser while that map is on screen (js/places-map.js). TfL predicts arrivals rather than
 // giving positions, so the engine works out where each train is from the next station it is due at.
 //
 // A classic script loaded before js/places-map.js (see app.html). It does nothing until a poller is started.
 (function (root) {
-  const URL_CENTRAL = "https://api.tfl.gov.uk/Line/central/Arrivals";
+  const URL_TRAINS = "https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals";
   const EVERY_MS = 45000;
   const GIVE_UP_MS = 20000;
   // A prediction older than this says nothing about where a train is now.
@@ -26,30 +26,47 @@
   // What the server's clock says when the phone's says `now`, going by this answer.
   const serverNow = (answer, now = Date.now()) => now + (clocks.get(answer) || 0);
 
+  // The Overground's lines, which TfL answers for in the same request.
+  const OVERGROUND = ["weaver", "suffragette"];
+  // An Overground train whose next stop but one is this long after the next is not running yet.
+  const APART_S = 900;
+  const named = (name) => String(name || "").replace(/ \(London\)/, "").replace(/ (Underground|Rail) Station$/, "");
+
   // [{ id, station, seconds, east, location }]: for each train the next station it is due at, and in how many seconds.
   // `east` is undefined where the platform does not say; `location` is TfL's words for where the train is now.
+  // An Overground train has also `line`, `then` (the station after that one) and `to` (where it goes).
   function estimate(arrivals, now) {
     if (!Array.isArray(arrivals)) return [];
     const at = serverNow(arrivals, now);
     const next = new Map();
+    const stops = new Map();
     for (const item of arrivals) {
-      const { vehicleId, stationName, timeToStation, platformName, timestamp, currentLocation } = item || {};
+      const { vehicleId, stationName, timeToStation, platformName, timestamp, currentLocation, lineId } = item || {};
       if (!vehicleId || typeof stationName !== "string" || !Number.isFinite(timeToStation)) continue;
       const age = Math.max(0, (at - Date.parse(timestamp)) / 1000) || 0;
       if (age > STALE_S) continue;
       const seconds = Math.max(0, timeToStation - age);
+      const station = named(stationName);
+      const over = OVERGROUND.includes(lineId);
+      if (over) stops.set(vehicleId, [...(stops.get(vehicleId) || []), { station, seconds }]);
       const had = next.get(vehicleId);
       if (had && had.seconds <= seconds) continue;
       const way = /(east|west)bound/i.exec(platformName || "");
       next.set(vehicleId, {
         id: vehicleId,
-        station: stationName.replace(/ Underground Station$/, ""),
+        station,
         seconds,
         east: way ? way[1].toLowerCase() === "east" : undefined,
         location: typeof currentLocation === "string" ? currentLocation : "",
+        ...(over && { line: lineId, to: named(item.destinationName) }),
       });
     }
-    return [...next.values()];
+    return [...next.values()].flatMap((train) => {
+      if (!train.line) return [train];
+      const after = stops.get(train.id).filter((s) => s.station !== train.station).sort((a, b) => a.seconds - b.seconds)[0];
+      if (after && after.seconds - train.seconds > APART_S) return [];
+      return [{ ...train, then: after?.station }];
+    });
   }
 
   // The arrivals, or null however it fails. Nothing about the reader goes with the request: no cookies and no page address.
@@ -66,7 +83,7 @@
     }
   }
 
-  const fetchCentralArrivals = (options) => fetchArrivals(URL_CENTRAL, options);
+  const fetchTrainArrivals = (options) => fetchArrivals(URL_TRAINS, options);
 
   // `start` while the map is on screen, `stop` when it is not. `onTrains` is given the trains, or [] when there is nothing
   // live to go by. js/tfl-live-buses.js asks its own question with it (`url`, `read`, `every`, `good`). Nothing is asked while
@@ -74,7 +91,7 @@
   // a panel opened by hand wants the answer. `onTrains` is given nothing then, so that the map stays as it is.
   function poller({
     onTrains,
-    url = URL_CENTRAL,
+    url = URL_TRAINS,
     read = estimate,
     every = EVERY_MS,
     flag = "__ffLiveTrainsOn",
@@ -179,7 +196,7 @@
     };
   }
 
-  const api = { estimate, fetchArrivals, fetchCentralArrivals, poller, keepClock, serverNow };
+  const api = { estimate, fetchArrivals, fetchTrainArrivals, poller, keepClock, serverNow };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TflLiveTrains = api;
 })(typeof window !== "undefined" ? window : globalThis);

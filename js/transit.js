@@ -16,7 +16,8 @@
   // Ages are measured by TfL's clock, not the phone's (js/tfl-live-trains.js).
   const serverNow = (answer, now) => (root.TflLiveTrains || require("./tfl-live-trains.js")).serverNow(answer, now);
   const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const station = (name) => String(name || "").replace(/ (Underground|Rail) Station$/, "");
+  const station = (name) => String(name || "").replace(/ \(London\)/, "").replace(/ (Underground|Rail) Station$/, "");
+  const LINES = { central: "Central line", weaver: "Weaver line", suffragette: "Suffragette line" };
 
   // What a departures row says when `seconds` are left.
   function when(seconds) {
@@ -99,9 +100,10 @@
     return { title: name || due[0]?.stationName || "Bus stop", sub: "Bus stop", rows, state: answered(arrivals) };
   }
 
-  // One Central line train: where it goes and the stations it has still to call at.
-  function trainView(arrivals, { id }, now) {
-    const mine = coming(arrivals, now, (item) => item.vehicleId === id && typeof item.stationName === "string");
+  // One Central line or Overground train: where it goes and the stations it has still to call at.
+  // `id` is null for a train that is not known to be any real one: only its line is said, and that there are no times.
+  function trainView(arrivals, { id, line }, now) {
+    const mine = coming(arrivals, now, (item) => Boolean(id) && item.vehicleId === id && typeof item.stationName === "string");
     const seen = new Set();
     const rows = mine.flatMap((item) => {
       const name = station(item.stationName);
@@ -111,7 +113,8 @@
     });
     const named = mine.find((item) => item.towards && !/check front/i.test(item.towards))?.towards
       || mine.find((item) => item.destinationName)?.destinationName;
-    return { title: "Central line", sub: named ? `To ${station(named)}` : "", rows, state: answered(arrivals) };
+    const title = LINES[line || mine[0]?.lineId] || LINES.central;
+    return { title, sub: named ? `To ${station(named)}` : "", rows, state: id ? answered(arrivals) : "unavailable" };
   }
 
   // The departures of a stop's or station's own page (netlify/functions/transport-departures.js), counted down from when
@@ -260,7 +263,7 @@
     shown = viewOf(what);
     const line = `${shown.title}: ${without(what.kind, shown) || "Live times shown."}`;
     if (line !== said) say(line);
-    const icon = what.kind === "train" ? "underground" : "bus";
+    const icon = what.kind !== "train" ? "bus" : shown.title === LINES.central ? "underground" : "overground";
     const html = `<div class="inspector-title-section panel-header">
         <span class="inspector-title-emoji" aria-hidden="true">${root.appIconHtml ? root.appIconHtml(icon) : ""}</span>
         <div class="inspector-title-copy"><h2 class="transit-title" tabindex="-1">${escape(shown.title)}</h2><p class="type">${escape(shown.sub)}</p></div>

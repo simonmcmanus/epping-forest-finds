@@ -152,3 +152,11 @@ test("a bus stop page's departures say what time each bus is expected, by the se
   // A minute on, the count has come down and the time is the same.
   assert.deepEqual(texts(boardRows(departures, AT_1425, AT_1425 + 60000)), ["14:32 · 6 min"]);
 });
+
+test("a train that no real one is known for says its line and that there are no live times, never where it goes", () => {
+  const { trainView } = require("../js/transit.js");
+  const now = Date.parse("2026-12-28T10:00:00Z");
+  const arrivals = [{ vehicleId: "1", stationName: "Chingford Rail Station", destinationName: "Chingford Rail Station", timeToStation: 60, timestamp: new Date(now).toISOString() }];
+  assert.deepEqual(trainView(arrivals, { id: null, line: "weaver" }, now), { title: "Weaver line", sub: "", rows: [], state: "unavailable" });
+  assert.equal(trainView(arrivals, { id: null, line: "central" }, now).title, "Central line");
+});

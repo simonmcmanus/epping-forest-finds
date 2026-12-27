@@ -44,6 +44,7 @@
     { "id": "station-loughton", "name": "Loughton Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-midnight-chapel", "name": "Midnight Chapel", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-barnabas-st-james", "name": "Church of St Barnabas and St James the Greater", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "church-st-thomas-woodford", "name": "St Thomas of Canterbury Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-united-free", "name": "United Free Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-auctioneer", "name": "The Auctioneer", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-bald-faced-stag", "name": "Bald Faced Stag", "scale": 1, "eastMetres": 0, "northMetres": 0 },

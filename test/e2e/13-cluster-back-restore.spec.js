@@ -3,7 +3,7 @@
 // framing, so a reader can step through a group's places one after another. The expanded view has
 // no URL of its own: the history entry carries the member keys (js/router.js) and Back rebuilds it.
 const { test, expect } = require("@playwright/test");
-const { browseBesideReader, setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { browseBesideReader, setup, tapCanvasPoint, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -609,3 +609,58 @@ test.describe("Back after a deliberate camera arc with the phone held up (motion
   });
 });
 
+
+// A pinch takes the camera over from an open group, as the wheel, a double tap and a drag do.
+test.describe("Fingers on an open group", () => {
+  // Steady readings, as a phone reports them (Chrome reports the heading as 360 minus alpha).
+  const compass = (page, heading) => page.evaluate(async (deg) => {
+    for (let i = 0; i < 40; i += 1) {
+      window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 360 - deg, beta: 0, gamma: 0, absolute: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+  }, heading);
+  const touch = (page, type, spread) => page.evaluate(([kind, width]) => {
+    const box = els.canvas.getBoundingClientRect();
+    for (const id of [1, 2]) {
+      els.canvas.dispatchEvent(new PointerEvent(kind, { pointerId: 7000 + id, pointerType: "touch", isPrimary: id === 1, bubbles: true,
+        clientX: box.left + box.width / 2 + (id === 1 ? -0.5 : 0.5) * width, clientY: box.top + box.height * 0.3 }));
+    }
+  }, [type, spread]);
+  const scale = (page) => page.evaluate(() => state.viewport.scale);
+
+  async function openGroupWithCompass(page) {
+    await setup(page);
+    await tapGroupOnMap(page);
+    await compass(page, 90);
+    await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(90);
+    await waitForUiToSettle(page);
+  }
+
+  test("a pinch leaves the group and its zoom holds as the phone turns and the reader walks", async ({ page, context }) => {
+    await openGroupWithCompass(page);
+    await touch(page, "pointerdown", 100);
+    for (let width = 110; width <= 200; width += 15) await touch(page, "pointermove", width);
+    await touch(page, "pointerup", 200);
+    await waitForUiToSettle(page);
+    const pinched = await scale(page);
+
+    await compass(page, 150);
+    await context.setGeolocation({ latitude: 51.6653, longitude: 0.045, accuracy: 10 });
+    await expect.poll(() => page.evaluate(() => state.userLocation.latitude)).toBeCloseTo(51.6653, 5);
+    await waitForFrames(page, 6);
+    await waitForUiToSettle(page);
+    expect(await scale(page) / pinched).toBeCloseTo(1, 3);
+    expect(await page.evaluate(() => state.clusterExpanded)).toBeNull();
+  });
+
+  test("two fingers resting on the map do not leave the group", async ({ page }) => {
+    await openGroupWithCompass(page);
+    await touch(page, "pointerdown", 100);
+    await touch(page, "pointermove", 102);
+    // Longer than a two-finger tap.
+    await page.waitForTimeout(500);
+    await touch(page, "pointerup", 102);
+    await waitForFrames(page, 4);
+    expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(true);
+  });
+});

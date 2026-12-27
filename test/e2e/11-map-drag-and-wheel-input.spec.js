@@ -156,48 +156,22 @@ test.describe("Wheel and trackpad input on the Nearby screen", () => {
     return previous;
   }
 
-  test("scrolling the wheel zooms by resizing the walking radius, both ways", async ({ page }) => {
-    const box = await openNearbyHeadingUp(page);
-    const before = await page.evaluate(() => state.walkingDistanceMinutes);
-    const beforeScale = await settledScale(page);
-
-    // Well away from the user's on-screen anchor point (but still over the map, not the chrome
-    // around it): a raw pointer-anchored zoom would move the viewport away from the ring's own
-    // fit, while resizing the ring does not care where the cursor is.
-    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25);
-    await page.mouse.wheel(0, -600);
-
-    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBeLessThan(before);
-    const zoomedInScale = await settledScale(page);
-    expect(zoomedInScale).toBeGreaterThan(beforeScale);
-
-    // The camera is the ring's locked fit, not a raw multiply: re-running that fit moves nothing.
-    const refit = await page.evaluate(() => {
-      alignHeadingUpNavigationViewport({ force: true });
-      return state.viewport.scale;
+  for (const [name, ctrlKey] of [["the wheel", false], ["a laptop trackpad pinch", true]]) {
+    test(`${name} zooms the map both ways and leaves the walking distance alone`, async ({ page }) => {
+      const box = await openNearbyHeadingUp(page);
+      const before = await page.evaluate(() => state.walkingDistanceMinutes);
+      const beforeScale = await settledScale(page);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+      if (ctrlKey) await page.keyboard.down("Control");
+      for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, ctrlKey ? -12 : -150);
+      const zoomedIn = await settledScale(page);
+      expect(zoomedIn).toBeGreaterThan(beforeScale * 1.2);
+      for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, ctrlKey ? 12 : 150);
+      if (ctrlKey) await page.keyboard.up("Control");
+      expect(await settledScale(page)).toBeLessThan(zoomedIn / 1.2);
+      expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(before);
     });
-    expect(Math.abs(refit - zoomedInScale)).toBeLessThan(zoomedInScale * 0.01);
-
-    // And scrolling the other way widens the ring again.
-    const tight = await page.evaluate(() => state.walkingDistanceMinutes);
-    await page.mouse.wheel(0, 600);
-    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBeGreaterThan(tight);
-    expect(await settledScale(page)).toBeLessThan(zoomedInScale);
-  });
-
-  test("a laptop trackpad pinch resizes the radius the same way", async ({ page }) => {
-    const box = await openNearbyHeadingUp(page);
-    const before = await page.evaluate(() => state.walkingDistanceMinutes);
-
-    // Every desktop browser reports a trackpad pinch as a wheel with ctrlKey set, in deltas far
-    // smaller than a wheel notch -- which is why the gesture accumulates its own running value.
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.keyboard.down("Control");
-    for (let i = 0; i < 8; i += 1) await page.mouse.wheel(0, -8);
-    await page.keyboard.up("Control");
-
-    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBeLessThan(before);
-  });
+  }
 
   test("with a location selected the wheel still zooms the map itself", async ({ page }) => {
     await skipOnboarding(page);
@@ -409,42 +383,6 @@ test.describe("Anchored drag edge cases", () => {
     await page.mouse.up();
   });
 
-  test("pressing the map ends a wheel zoom that is still gliding", async ({ page }) => {
-    const box = await openAnchoredNearby(page);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.4);
-    await page.mouse.wheel(0, -600);
-    await page.mouse.down();
-    const atPress = await page.evaluate(() => state.walkingDistanceMinutes);
-    await waitForFrames(page, 8);
-    expect(await page.evaluate(() => state.walkingDistanceMinutes), "the ring stops under the finger").toBe(atPress);
-    expect(await page.evaluate(() => state.wheelRadiusTargetMinutes), "the wheel gesture has ended").toBeNull();
-    await page.mouse.up();
-  });
-
-  test("pressing and releasing mid-glide leaves the camera on the final radius's framing", async ({ page }) => {
-    const box = await openAnchoredNearby(page);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.4);
-    await page.mouse.wheel(0, -600);
-    const gliding = await page.evaluate(() => (
-      state.wheelRadiusTargetMinutes != null && state.walkingDistanceMinutes > state.wheelRadiusTargetMinutes
-    ));
-    expect(gliding, "the press lands while the radius is still gliding").toBe(true);
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect.poll(() => page.evaluate(() => (
-      state.wheelRadiusSettleTimer == null && state.viewportAnimationFrame == null && state.wheelRadiusTargetMinutes == null
-    ))).toBe(true);
-    await waitForFrames(page, 10);
-    const result = await page.evaluate(() => {
-      const settled = { ...state.viewport };
-      alignHeadingUpNavigationViewport({ force: true });
-      return { settled, refit: { ...state.viewport } };
-    });
-    expect(Math.abs(result.settled.scale / result.refit.scale - 1)).toBeLessThan(0.01);
-    expect(Math.abs(result.settled.tx - result.refit.tx)).toBeLessThan(3);
-    expect(Math.abs(result.settled.ty - result.refit.ty)).toBeLessThan(3);
-  });
-
   test("a second finger ends the anchored hold", async ({ page }) => {
     await openAnchoredNearby(page);
     const held = await page.evaluate(() => {
@@ -479,12 +417,12 @@ test.describe("Anchored drag edge cases", () => {
     expect(await page.evaluate(() => state.anchoredDragHold)).toBe(false);
   });
 
-  test("tapping open ground on the anchored Nearby map previews that spot", async ({ page }) => {
+  test("a long press on open ground on the anchored Nearby map previews that spot", async ({ page }) => {
     const box = await openAnchoredNearby(page);
     expect(await page.evaluate(() => state.nearbyAnchor)).toBeFalsy();
     const tap = await findOpenGroundPoint(page, box);
-    await page.mouse.click(tap.clientX, tap.clientY);
-    // handleMapClick on open ground sets a browse anchor (the Nearby view moves to that spot).
+    await page.mouse.click(tap.clientX, tap.clientY, { delay: 600 });
+    // A long press on open ground sets a browse anchor (the Nearby view moves to that spot).
     await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
     expect(await page.evaluate(() => state.selected)).toBeNull();
   });

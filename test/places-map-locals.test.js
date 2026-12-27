@@ -50,6 +50,30 @@ test("in a town that stands by itself no pub or church hangs over the edge of it
   assert.deepEqual(hanging, []);
 });
 
+test("in a raised town no main church that stands as a 3D shape hangs over the edge of its land or stands on the railway", async () => {
+  const [{ buildWorld }, { inPoly, distLine }, { lines, free, grown, sides }, { YAW }, { S }, { adjust, parse }] = await Promise.all(
+    ["world.js", "util.js", "beside.js", "constants.js", "settings.js", "buildings.js"].map(engine));
+  const shapes = require("../places-map/data/shapes.json");
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  const churches = W.marks.filter((m) => shapes[m.id]);
+  assert.deepEqual(churches.map((m) => m.id).sort(), ["church-all-saints", "church-high-beach", "church-loughton", "church-theydon-bois"]);
+  const wrong = [];
+  for (const m of churches) {
+    const shape = shapes[m.id];
+    const high = m.H * RAISED * m.scale * (m.raise || 1);
+    /* drawn where its painting is, on its real place and off the railway by the painting's width (map.js `stood`) */
+    const { width, height } = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${m.pic}.webp`)));
+    const beside = sides(W, m.p, m.p);
+    const { q } = grown(beside.near, m.p, [Math.cos(YAW), -Math.sin(YAW)], (m.H * m.scale * 0.34 * (width / height)) / 2, 1.12, S.hoverOne, 0.45, 0.45);
+    const size = high * (shape.size ?? SHAPE);
+    const foot = round(q, shape.wide * size, shape.deep * size, ((shape.heading - (m.spin || 0)) * Math.PI) / 180);
+    if (foot.some((at) => !inPoly(...at, m.town.poly) || distLine(...at, m.town.poly, true) < 0.05)) wrong.push(`${m.id} over the edge`);
+    if (lines(W, q).some((line) => foot.some((at) => free(line, at, [1, 0], 0, 0.45, 0.45) < 0))) wrong.push(`${m.id} on the railway`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test("in a raised town no painted building stands on a main road or mostly on streets, hangs off its land or hides another", async () => {
   const [{ buildWorld }, { adjust, parse, seat }, { townSize, footprint }, { roads, headings }, { distLine, inPoly }, { kerb, PICTURE, SHAPE_SIZE }, { YAW }] = await Promise.all(
     ["world.js", "buildings.js", "frontage.js", "heading.js", "util.js", "stature.js", "constants.js"].map(engine));
@@ -62,8 +86,8 @@ test("in a raised town no painted building stands on a main road or mostly on st
   const facing = headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(ROOT, `data/places-map/towns/${slug}.bin`)));
   /* its foot on the land as it is drawn at rest with its town in view, and what it takes of the picture */
   const drawn = (m) => {
-    const size = townSize(m, m.scale);
     const shape = !m.flat && shapes[m.id];
+    const size = townSize(m, m.scale) * ((shape && shape.size) || SHAPE_SIZE) / SHAPE_SIZE;
     const picture = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${m.pic}.webp`)));
     const turn = shape ? (((shape.heading ?? facing[m.id]) - (m.spin || 0)) * Math.PI) / 180 : null;
     const n = shape ? [Math.sin(turn), Math.cos(turn)] : [Math.sin(YAW), Math.cos(YAW)];

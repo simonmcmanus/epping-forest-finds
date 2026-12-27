@@ -53,7 +53,8 @@ export function buildWorld() {
     for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
     /* which stretch of line belongs to which town, so it rises with the land */
     const runs = r.runs.map(([t, from, n]) => ({ t: towns[t] || null, p: p.slice(from, from + n), a: cum[from], b: cum[from + n - 1] }));
-    return { ...r, p, cum, runs, len: cum[cum.length - 1] };
+    const under = r.under || 0;
+    return { ...r, p, cum, runs, len: cum[cum.length - 1], under, up: under ? p.filter((_, i) => cum[i] >= under) : p };
   });
   const where = (r, d) => {
     d = clamp(d, 0, r.len);

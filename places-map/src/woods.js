@@ -33,7 +33,7 @@ export function woods(file) {
   const W = shapes();
   plan(W);
   const water = W.water.map((o) => ({ o, box: box(o) }));
-  const line = W.routes.flatMap((r) => r.p);
+  const line = W.routes.flatMap((r) => r.up);
   const patch = (X, Y) => 0.5 + 0.5 * Math.sin(X * 0.43 + Y * 0.61) * Math.cos(Y * 0.37 - X * 0.19);
   const on = (b, x, y, pad) => x > b[0] - pad && x < b[2] + pad && y > b[1] - pad && y < b[3] + pad;
   return (slug) => {
