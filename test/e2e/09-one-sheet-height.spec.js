@@ -128,6 +128,9 @@ test.describe("one resting sheet height", () => {
   }
 });
 
+// The least a stop's sheet may be (css/inspector.css .is-walk-stop), so "I'm here" shows on a short phone.
+const SHORT_PHONE_STOP_HEIGHT = 370;
+
 test.describe("walks and the sheet height", () => {
   const sizes = [{ width: 360, height: 640 }, { width: 390, height: 844 }];
   for (const size of sizes) {
@@ -148,7 +151,7 @@ test.describe("walks and the sheet height", () => {
         await waitForUiToSettle(page);
         const sheet = await settledSheetHeight(page);
         // The usual resting height, so the route shows on the map above; a short phone keeps 370px for "I'm here".
-        expect(sheet, `stop ${stopIndex + 1} rests at the usual height, or 370px on a short phone`).toBe(Math.max(rest, 370));
+        expect(sheet, `stop ${stopIndex + 1} rests at the usual height, or the short phone's minimum`).toBe(Math.max(rest, SHORT_PHONE_STOP_HEIGHT));
         atStop = atStop ?? sheet;
         expect(sheet, `stop ${stopIndex + 1}: every stop has one height`).toBe(atStop);
         expect((await page.locator("#inspector").boundingBox()).y, `stop ${stopIndex + 1} leaves map above`).toBeGreaterThan(24);
