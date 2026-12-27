@@ -440,6 +440,8 @@ When an item is selected, it gets a pulsing highlight overlay:
     over running water. `scripts/compute-walk-routes.js` holds the stored walks to the same rules and moves the
     published lines in `data/walks-trails.json` along the shore by the last one only; `test/walks-off-the-water.test.js`
     fails for any walk with more than 2 m in a pond.
+    Most of the largest lakes are relations in OpenStreetMap and are not in `data/local-environment.geojson` yet, so the
+    live line does not know of them. The script and the test take them from the 3D map (`largeLakes`, `places-map/data/water.json`).
   - **When no walkable route exists, nothing is drawn and the walk chip says so.** Once the graph is
     built and the search has genuinely failed (either endpoint with no building-free connector to a
     mapped road/path within `maxSnapMetres`, 250m default, or the only route found a pathological
