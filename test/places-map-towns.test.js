@@ -1008,3 +1008,41 @@ test("zooming shapes a bridge again only for a town in view, not on a map, and o
     globalThis.document = was;
   }
 });
+
+// A cutting is a hole in its town's turf (cutting.js, land.js). One that reaches over the outline or into another tears the ground.
+test("every cutting lies whole inside its town, apart from the others, and closed on a map it leaves the turf as it was", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, { buildWorld }, { mouth }, { inPoly }, { land }] = [await engine("bridges.js"), await engine("world.js"), await engine("cutting.js"), await engine("util.js"), await engine("land.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const turn = (a, b, c) => Math.sign((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
+  const cross = ([p, q], [r, s]) => turn(p, q, r) * turn(p, q, s) < 0 && turn(r, s, p) * turn(r, s, q) < 0;
+  // the area of the turf with its holes closed, as the shader closes them on a map (scenery.js)
+  const turf = async (town) => {
+    const g = await land(town, async () => {});
+    const [p, hole, lid] = [g.attributes.position, g.attributes.hole, g.groups[0]];
+    let sum = 0;
+    for (let i = lid.start; i < lid.start + lid.count; i += 3) {
+      if (![0, 1, 2].every((k) => p.getY(i + k) > -0.001)) continue;
+      const [a, b, c] = [0, 1, 2].map((k) => [p.getX(i + k) - hole.getX(i + k), p.getZ(i + k) - hole.getY(i + k)]);
+      sum += ((c[0] - a[0]) * (b[1] - a[1]) - (b[0] - a[0]) * (c[1] - a[1])) / 2;
+    }
+    return sum;
+  };
+  const cut = W.towns.filter((t) => t.cuts.length);
+  assert.ok(cut.length >= 3);
+  for (const t of cut) {
+    const holes = t.cuts.map(mouth);
+    const sides = holes.flatMap((h, hole) => h.map((q, i) => ({ hole, i, n: h.length, ends: [q, h[(i + 1) % h.length]] })));
+    for (const h of holes) for (const q of h) assert.ok(inPoly(q.x, q.z, t.poly), `${t.slug}: a cutting reaches over the edge`);
+    for (const [j, a] of sides.entries())
+      for (const b of sides.slice(j + 1))
+        if (a.hole !== b.hole || (b.i > a.i + 1 && !(a.i === 0 && b.i === b.n - 1))) assert.ok(!cross(a.ends, b.ends), `${t.slug}: cuttings cross`);
+    const was = t.cuts;
+    const open = await turf(t);
+    t.cuts = [];
+    const plain = await turf(t);
+    t.cuts = was;
+    assert.ok(Math.abs(open - plain) < plain * 1e-4, `${t.slug}: ${open} of turf where there is ${plain}`);
+  }
+});
