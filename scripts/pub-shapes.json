@@ -2585,6 +2585,7 @@
   "church-buckhurst-hill-baptist": {
    "kind": "church",
    "heading": 168,
+   "size": 0.57,
    "parts": [
     {
      "part": "gable",
@@ -2646,6 +2647,7 @@
   "church-immaculate-conception": {
    "kind": "church",
    "heading": 68,
+   "size": 0.56,
    "parts": [
     {
      "part": "gable",
@@ -2873,6 +2875,7 @@
   "church-st-james-urc": {
    "kind": "church",
    "heading": -174,
+   "size": 0.46,
    "parts": [
     {
      "part": "gable",
@@ -2983,6 +2986,7 @@
   "church-st-stephen-buckhurst-hill": {
    "kind": "church",
    "heading": -100,
+   "size": 0.67,
    "parts": [
     {
      "part": "gable",
