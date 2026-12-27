@@ -74,7 +74,7 @@ test("in a raised town no main church that stands as a 3D shape hangs over the e
   assert.deepEqual(wrong, []);
 });
 
-test("in a raised town no painted building stands on a main road or mostly on streets, hangs off its land or hides another", async () => {
+test("in a raised town no painted building stands on a main road, mostly on streets or on the water, hangs off its land or hides another", async () => {
   const [{ buildWorld }, { adjust, parse, seat }, { townSize, footprint }, { roads, headings }, { distLine, inPoly }, { kerb, PICTURE, SHAPE_SIZE }, { YAW }] = await Promise.all(
     ["world.js", "buildings.js", "frontage.js", "heading.js", "util.js", "stature.js", "constants.js"].map(engine));
   const shapes = require("../places-map/data/shapes.json");
@@ -110,6 +110,8 @@ test("in a raised town no painted building stands on a main road or mostly on st
     if (main > 0.02) wrong.push(`${m.id}: ${Math.round(main * 100)}% on a main road`);
     if (streets > 0.5) wrong.push(`${m.id}: ${Math.round(streets * 100)}% on streets`);
     if (under.some((p) => !inPoly(...p, m.town.poly))) wrong.push(`${m.id}: off its town's land`);
+    /* the Engine House is the one exception, among the reservoirs (scripts/settle-places-map.js) */
+    if (m.id !== "engine-house" && under.some((p) => W.inWater(p[0], p[1], 0))) wrong.push(`${m.id}: on the water`);
     for (const other of placed) if (other.m.town === m.town && other.m.id > m.id && over(box, other.box) > 0.25) wrong.push(`${m.id} and ${other.m.id}: ${over(box, other.box).toFixed(2)}`);
   }
   assert.deepEqual(wrong, [], "npm run settle:places-map puts each on a clear place again");

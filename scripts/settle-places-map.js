@@ -4,7 +4,7 @@
 // building's scale, turn, move or shape in data/places-map/buildings.json.
 //
 // Each stands on its own spot (with the owner's move) or as near it as it can: no part of its foot on a main road, on its town's
-// land, off the railway and the water (but see FAR_FOR_DRY) and not across another building. To stay within about 100 m it is drawn smaller, down to
+// land, off the railway and the water (but see AMONG_WATER) and not across another building. To stay within about 100 m it is drawn smaller, down to
 // seven tenths of its size, and lies a little more over the small streets. It goes further only where nothing that near keeps it
 // off a main road.
 const fs = require("node:fs");
@@ -23,8 +23,10 @@ const NEAR = 0.9;
 const FAR = 8;
 /* each size that is tried, of its full one */
 const SIZES_TRIED = [1, 0.92, 0.84, 0.76, 0.7];
-/* further than this from its own place only to stay dry, in map units (about 500 m), a building stands by the water instead, within
-   about 225 m, at the first of these sizes that will */
+/* The one exception to the rules: the Engine House is among the reservoirs, where the only dry ground is far off. Further than
+   this from its own place, in map units (about 500 m), it stands by the water instead, partly on it, within about 225 m, at the
+   first of these sizes that will */
+const AMONG_WATER = ["engine-house"];
 const [FAR_FOR_DRY, WATER_NEAR] = [4.5, 2.02];
 const WATERSIDE = [0.7, 0.66, 0.6];
 /* what lying over the streets with the whole of its foot is worth in moving, and how much further it may go to be drawn larger */
@@ -191,21 +193,19 @@ async function main() {
     return best;
   };
 
-  /* first every one as small as it may be, as near as it can be: smaller still, or over more than the streets, only where there is
-     no place at all */
+  /* first every one as small as it may be, as near as it can be. None breaks the rules to find a place: where one cannot
+     stand by them the run stops, names it and writes nothing */
   const smallest = SIZES_TRIED.at(-1);
   for (const m of order) {
-    const best = [[smallest, STREETS, OVER], [0.6, STREETS, OVER], [0.5, STREETS, OVER], [0.7, 1, 1, true], [0.5, 1, 1, true]]
-      .reduce((found, [k, ...limits]) => found || search(m, k, FAR, ...limits), null);
-    /* where the only dry ground is far off, as among the reservoirs, it stands at the water near its own place instead */
-    const waterside = best && best.away > FAR_FOR_DRY && WATERSIDE.reduce((found, k) => found || search(m, k, WATER_NEAR, STREETS, OVER, true), null);
-    if (best) taken.set(m.id, [m, waterside || best]);
-    else console.error(`${m.id}: no clear place`);
+    const best = search(m, smallest, FAR, STREETS, OVER);
+    const waterside = AMONG_WATER.includes(m.id) && (!best || best.away > FAR_FOR_DRY) && WATERSIDE.reduce((found, k) => found || search(m, k, WATER_NEAR, STREETS, OVER, true), null);
+    if (!(waterside || best)) throw new Error(`${m.id}: nowhere to stand by the rules (spec/spec-data-rendering.md, "Off the roads"); ${OUT} is not written`);
+    taken.set(m.id, [m, waterside || best]);
   }
   /* then each as large as it can be where that is: within 100 m of its own place, or hardly further than it already is */
   for (const m of order) {
-    const [, small] = taken.get(m.id) || [];
-    if (!small || small.k !== smallest) continue;
+    const [, small] = taken.get(m.id);
+    if (small.k !== smallest) continue;
     for (const k of SIZES_TRIED.slice(0, -1)) {
       const found = search(m, k, Math.max(NEAR, small.away + FOR_SIZE), STREETS, OVER);
       if (!found) continue;
@@ -214,8 +214,7 @@ async function main() {
     }
   }
   for (const m of order) {
-    const [, best] = taken.get(m.id) || [];
-    if (!best) continue;
+    const [, best] = taken.get(m.id);
     const { real, move } = home(m);
     const spot = kept(best.at, best.t);
     spots[m.id] = [spot[0] - move[0], spot[1] - move[1], best.k].map((v) => Math.round(v * 1000) / 1000);
