@@ -889,6 +889,29 @@ test("no bridge hangs over its town's edge, and a road's bridge lies on its road
   assert.ok(drawn >= 4, `only ${drawn} road bridges are left to see`);
 });
 
+// A footbridge is a slight thing: none on flat ground, where its stairs make a great block, and none on a road (bridges.js).
+test("no footbridge stands on a road that goes over the line, and none where the line is not in a cutting", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, { buildWorld }] = [await engine("bridges.js"), await engine("world.js")];
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const roads = bridges.CROSSINGS.filter((c) => c.kind < 6 && ["over", "level"].includes(c.how)).map((c) => ({ c, line: Array.from({ length: 101 }, (_, i) => bridges.along(c).at(i / 10 - 5)) }));
+  const drawn = [];
+  for (const c of bridges.CROSSINGS.filter((c) => c.how === "foot")) {
+    const shape = bridges.bridgeShape(W, [c]);
+    if (!shape) continue;
+    shape.place(0.25, 0.25, 60, 0);
+    const p = shape.walls.attributes.position;
+    if (!shape.walls.drawRange.count) continue;
+    drawn.push(c);
+    assert.ok(c.deep >= 0.4, `${c.town} at ${c.x}: the line is only ${c.deep.toFixed(2)} down`);
+    for (let i = 0; i < shape.walls.drawRange.count; i++)
+      for (const road of roads)
+        assert.ok(toLine([p.getX(i), p.getZ(i)], road.line) >= bridges.halfRoad(road.c.kind, 60), `${c.town} at ${c.x} stands on ${road.c.name}`);
+  }
+  assert.ok(drawn.length >= 3, `only ${drawn.length} footbridges are left`);
+});
+
 // Where there is no room for a ramp the road stays level and the train goes under it (bridges.js).
 test("a road that goes over the railway a unit or more inside its town has a bridge, level enough, with the train hidden under it", async () => {
   const { engine } = require("../scripts/build-places-map.js");

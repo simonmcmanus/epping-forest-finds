@@ -57,7 +57,9 @@ const LEVEL = 3,
   INLAND = 1,
   ACROSS = Math.sin((35 * Math.PI) / 180),
   ON = 1.4,
-  MOST = 20;
+  MOST = 20,
+  /* a footbridge is drawn only where the line is this far down: on flat ground its stairs make a great grey block */
+  SUNK = 0.4;
 /* the level ones, and for the trains' shader: [x, z, the road's normal], [the line's way, half the deck's width, how deep] */
 let level = [];
 const UNDER = { decks: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, lines: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, reaches: { value: new Float32Array(MOST) } };
@@ -114,6 +116,31 @@ export function goUnder(materials) {
     m.customProgramCacheKey = () => 'under';
   }
 }
+/* Would a footbridge's deck or stairs, at the size they are seen whole (they fade as the line grows past it), lie on a road that goes over the line: on
+   its bridge, on a level crossing or on the painted road */
+function onRoad(c) {
+  const { over, w, run } = footSize(c, 0.25, 0.25);
+  const roads = CROSSINGS.filter((o) => o.kind < 6 && ['over', 'level', 'unsaid'].includes(o.how) && Math.hypot(o.x - c.x, o.y - c.y) < 8);
+  if (!roads.length) return false;
+  /* the deck, and each flight with its landing */
+  const parts = [[-over, over, -w, w], [over, over + 2 * w, -w, w + run], [-over - 2 * w, -over, -w - run, w]];
+  return roads.some((road) => {
+    const { at } = along(road),
+      half = halfRoad(road.kind, 20);
+    for (let d = -5; d <= 5; d += 0.05) {
+      const [x, y] = at(d);
+      const a = (x - c.x) * c.dx + (y - c.y) * c.dy,
+        q = (y - c.y) * c.dx - (x - c.x) * c.dy;
+      if (parts.some(([a0, a1, q0, q1]) => a > a0 - half && a < a1 + half && q > q0 - half && q < q1 + half)) return true;
+    }
+    return false;
+  });
+}
+/* a footbridge over the line: how high its deck is, how far it reaches to each side, half its width and how far its stairs go */
+function footSize(c, slim, big, up = 1, g = 1) {
+  const h = Math.max(0.1, BED + (ROOF + 0.12) * big - (c.deep || 0) * slim) * up;
+  return { h, over: Math.max(HALF, halfAt(c.deep || 0)) * c.slant * slim, w: 0.42 * slim * g, run: Math.max(1.2 * slim, 2.4 * h) };
+}
 /* What of a crossing there is room for in its town: nothing of it hangs over the town's edge. A road's bridge has `room` each way
    along its road, and is not there at all (`none`) where that is too little to be gentle: the road stays flat */
 function fit(town, c) {
@@ -121,6 +148,7 @@ function fit(town, c) {
   c.room = undefined;
   c.flat = false;
   c.none = !town || (c.how !== 'over' && !inner([c.x, c.y], CLEAR[c.how] ?? 0));
+  if (c.how === 'foot') c.none ||= (c.deep || 0) < SUNK || onRoad(c);
   if (c.how !== 'over' || c.none) return;
   const { at, ends } = along(c),
     wide = halfRoad(c.kind, 20) + OUTER;
@@ -461,10 +489,7 @@ export function bridgeShape(W, list, cuts = []) {
         /* a flat footbridge from bank to bank: its deck, a parapet to each side and a solid flight of stairs down from each end */
         const g = 1 - smooth(0.25, 0.42, slim);
         if (g < 0.02 || up < 0.02) continue;
-        const h = Math.max(0.1, BED + (ROOF + 0.12) * big - (c.deep || 0) * slim) * up,
-          over = Math.max(HALF, halfAt(c.deep || 0)) * c.slant * slim,
-          w = 0.42 * slim * g,
-          run = Math.max(1.2 * slim, 2.4 * h),
+        const { h, over, w, run } = footSize(c, slim, big, up, g),
           wall = 0.2 * big * up,
           deep = -(c.deep || 0) * open;
         const parapet = (a0, h0, a1, h1, q) => {
