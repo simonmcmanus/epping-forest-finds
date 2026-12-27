@@ -1421,7 +1421,10 @@ test.describe("The 3D Places map in the reader's hands", () => {
     await expect(pill(page)).toHaveText("Whole forest");
     await pill(page).click();
     const frames = await film(page, (at) => !at.moving, 200);
-    expect(frames.length * FRAME).toBeLessThan(1000);
+    // The camera is what is timed: the bushes it has passed may still be bouncing once it is there.
+    const arrived = frames.findIndex((at) => Math.abs(at.dist - whole.dist) < 0.5);
+    expect(arrived, `the camera: ${frames.map((at) => Math.round(at.dist))}`).toBeGreaterThanOrEqual(0);
+    expect((arrived + 1) * FRAME).toBeLessThan(1000);
     expect(frames.at(-1).dist).toBeCloseTo(whole.dist, 0);
     await expect(pill(page)).toBeHidden();
     await expect(page).toHaveURL(/\/places\/$/);
@@ -2178,8 +2181,12 @@ test.describe("The 3D Places map, moving", () => {
       seen.push({ at: await look(page), pins: await pins() });
     }
     expect(seen.every(({ at }) => at.opacity === 1 && at.up === "loughton")).toBe(true);
-    // None on the first half of the way, and all of them there soon after it has landed.
-    expect(seen.slice(0, seen.length >> 1).every((one) => one.pins === 0), seen.map((one) => one.pins).join()).toBe(true);
+    // None until the camera has gone most of the way back, and all of them there soon after it has landed. The way is the
+    // camera's: the bushes it passes may still be bouncing once it is there.
+    const [from, to] = [down.at(-1).dist, seen.at(-1).at.dist];
+    const early = seen.filter(({ at }) => (at.dist - from) / (to - from) < 0.8);
+    expect(early.length).toBeGreaterThan(8);
+    expect(early.every((one) => one.pins === 0), seen.map((one) => `${one.pins}:${Math.round(one.at.dist)}`).join()).toBe(true);
     await settle(page);
     expect(await pins()).toBe(before);
     expect(await sameMap(page)).toBe(true);
