@@ -1,11 +1,11 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1434655
+  "js/places-map-3d.js": 1481960
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
-  "data/places-map/buildings.json": 13745,
+  "data/places-map/buildings.json": 13877,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -45,6 +45,7 @@
   "data/places-map/close/leyton-town-hall.webp": 106812,
   "data/places-map/close/local/church-midnight-chapel.webp": 14502,
   "data/places-map/close/local/church-st-barnabas-st-james.webp": 13786,
+  "data/places-map/close/local/church-st-thomas-woodford.webp": 15032,
   "data/places-map/close/local/church-united-free.webp": 13246,
   "data/places-map/close/local/pub-auctioneer.webp": 14296,
   "data/places-map/close/local/pub-bald-faced-stag.webp": 18204,
@@ -143,6 +144,7 @@
   "data/places-map/leyton-town-hall.webp": 54644,
   "data/places-map/local/church-midnight-chapel.webp": 4060,
   "data/places-map/local/church-st-barnabas-st-james.webp": 4190,
+  "data/places-map/local/church-st-thomas-woodford.webp": 4336,
   "data/places-map/local/church-united-free.webp": 4078,
   "data/places-map/local/pub-auctioneer.webp": 4370,
   "data/places-map/local/pub-bald-faced-stag.webp": 5304,
@@ -227,7 +229,11 @@
   "data/places-map/lopping-hall.webp": 45962,
   "data/places-map/obelisk.webp": 21260,
   "data/places-map/pub-kings-oak.webp": 74666,
+  "data/places-map/shaped/church-all-saints.webp": 106746,
   "data/places-map/shaped/church-high-beach.webp": 125288,
+  "data/places-map/shaped/church-loughton.webp": 125988,
+  "data/places-map/shaped/church-st-thomas-woodford.webp": 102052,
+  "data/places-map/shaped/church-theydon-bois.webp": 123620,
   "data/places-map/shaped/pub-black-lion-epping.webp": 32522,
   "data/places-map/shaped/pub-george-dragon-epping.webp": 32176,
   "data/places-map/shaped/pub-hollybush-loughton.webp": 29986,

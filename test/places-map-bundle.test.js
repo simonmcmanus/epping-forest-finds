@@ -116,7 +116,7 @@ test("the pubs and churches of a raised town stand in their town, near their pla
     const mine = stand.find(([other]) => other === mark)[1];
     // One with a 3D shape stands on its real place, wherever that is: an overlap there is mended by its line in data/places-map/buildings.json.
     if (shapes.has(mark.id)) continue;
-    for (const [other, its] of stand) if (other !== mark && !shapes.has(other.id) && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
+    for (const [other, its] of stand) if (other !== mark && !(other.local && shapes.has(other.id)) && other.town === mark.town) assert.ok(over(mine, its) < 0.2, `${mark.id} and ${other.id}: ${over(mine, its).toFixed(2)}`);
   }
 });
 
