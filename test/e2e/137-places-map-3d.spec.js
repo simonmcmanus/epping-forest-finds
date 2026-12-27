@@ -3508,14 +3508,15 @@ test.describe("The 3D Places map with a place open", () => {
   test("a painted building is its own marker: all of it is seen, it hops when it is reached, and there is no pin @desktop", async ({ page, isMobile }) => {
     await openMoving(page, "/places/loughton/");
     const town = await look(page);
-    const hall = (await spotsOf(page))["lopping-hall"];
+    // One that is stood at its own place: one that is stood farther off leaves the place its pin.
+    const hall = (await spotsOf(page))["pub-gardeners-arms"];
     await press(page, isMobile, middle(hall.at, hall.top));
     const down = await film(page, atPlace("loughton"));
     expectAlways3d(down, ["town", "place"]);
     expect(page.url()).toContain(hall.link);
-    const rests = down.at(-1).marks["lopping-hall"];
-    expect(Math.max(...down.map((at) => at.marks["lopping-hall"])), "a hop").toBeGreaterThan(rests * 1.04);
-    const { at, top } = (await spotsOf(page))["lopping-hall"];
+    const rests = down.at(-1).marks["pub-gardeners-arms"];
+    expect(Math.max(...down.map((at) => at.marks["pub-gardeners-arms"])), "a hop").toBeGreaterThan(rests * 1.04);
+    const { at, top } = (await spotsOf(page))["pub-gardeners-arms"];
     const there = await open3d(page);
     expect(there.marks).toBe(0);
     expect(top[1]).toBeGreaterThan(there.box[1]);
@@ -4472,8 +4473,10 @@ test.describe("The 3D Places map shows the way to a place", () => {
   const way = (page) => page.evaluate(`(() => {
     const { map } = placesMap3d;
     const at = (point) => { const { longitude, latitude } = unprojectPoint(point); return map.place(longitude, latitude); };
-    // A painted building that stands for the pub is its marker, a little way off the pin's place where the road is there.
-    const stands = map.spots().find((spot) => spot.seen && placesMapLinks(state.selected.item).includes(spot.link));
+    // A painted building that stands for the pub is its marker, a little way off the pin's place where the road is there. One
+    // that is stood far off (off) does not: the pub has its pin.
+    const far = map.monuments("loughton").filter((mark) => mark.off).map((mark) => mark.id);
+    const stands = map.spots().find((spot) => spot.seen && !far.includes(spot.id) && placesMapLinks(state.selected.item).includes(spot.link));
     const { away, moving, dist, yaw, led } = map.state;
     return {
       you: map.place(state.userLocation.longitude, state.userLocation.latitude), pub: map.place(state.selected.item.longitude, state.selected.item.latitude),
