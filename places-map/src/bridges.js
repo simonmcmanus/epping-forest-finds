@@ -56,7 +56,7 @@ const LEVEL = 3,
      35 degrees) and runs on `ON` each way on its own line: else it would not read as a road going over */
   INLAND = 1,
   ACROSS = Math.sin((35 * Math.PI) / 180),
-  ON = 1.2,
+  ON = 1.4,
   MOST = 20;
 /* the level ones, and for the trains' shader: [x, z, the road's normal], [the line's way, half the deck's width, how deep] */
 let level = [];
@@ -508,7 +508,9 @@ export function bridgeShape(W, list, cuts = []) {
           for (const e of [-1, 1]) quad([[e * mouth, o, 0.1], [e * far, o, 0.1], [e * far, o + s * 0.05, 0.1], [e * mouth, o + s * 0.05, 0.1]], '#2c4a1c', [0.55, 0.3, 0, 0]);
           /* the portal: brick, its dark opening, and a low parapet with a stone top */
           quad([[-far, o, down], [far, o, down], [far, o, h(far)], [-far, o, h(far)]], BRICK, 1, lit);
-          quad([[-mouth, o + s * 0.004, down], [mouth, o + s * 0.004, down], [mouth * 0.8, o + s * 0.004, h(0) * 0.8], [-mouth * 0.8, o + s * 0.004, h(0) * 0.8]], DARK);
+          quad([[-mouth, o + s * 0.004, down], [mouth, o + s * 0.004, down], [mouth * 0.8, o + s * 0.004, h(0) * 0.8], [-mouth * 0.8, o + s * 0.004, h(0) * 0.8]],
+          /* in a cutting the opening is tall, and black would read as a hole in the line: shaded brick there */
+          c.deep ? SHADED : DARK, 1, c.deep ? 0.6 : 1);
           for (const [a0, a1] of [[-far, 0], [0, far]]) {
             quad([[a0, o, h(a0)], [a1, o, h(a1)], [a1, o, h(a1) + wall], [a0, o, h(a0) + wall]], BRICK, 1, lit);
             quad([[a0, q, h(a0) + wall], [a1, q, h(a1) + wall], [a1, o, h(a1) + wall], [a0, o, h(a0) + wall]], STONE);

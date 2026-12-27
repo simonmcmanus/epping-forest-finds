@@ -901,7 +901,7 @@ test("a road that goes over the railway a unit or more inside its town has a bri
   });
   // but for those that would not read as one: a road that runs nearly along the line (Albert Road) or hardly goes on past
   // it, and one whose bridge would touch a larger road's
-  assert.deepEqual(inside.filter((c) => c.none).map((c) => c.name || `${c.town} ${c.kind}`).sort(), ["Albert Road", "Northcote Road", "Palmerston Road", "Queens Road", "Shrubland Road", "Vernon Road", "Vestry Road", "theydon-bois 5"]);
+  assert.deepEqual(inside.filter((c) => c.none).map((c) => c.name || `${c.town} ${c.kind}`).sort(), ["Albert Road", "Northcote Road", "Palmerston Road", "Queens Road", "Shrubland Road", "The Viaduct", "Vernon Road", "Vestry Road", "theydon-bois 5"]);
   const flat = inside.filter((c) => c.flat && !c.none);
   assert.ok(flat.length >= 9, `only ${flat.length} flat bridges`);
   for (const c of flat) {
@@ -909,7 +909,7 @@ test("a road that goes over the railway a unit or more inside its town has a bri
     const [from, to] = [at(-0.4), at(0.4)];
     const across = Math.abs((to[0] - from[0]) * c.line[1] - (to[1] - from[1]) * c.line[0]) / Math.hypot(to[0] - from[0], to[1] - from[1]);
     assert.ok(across >= Math.sin((35 * Math.PI) / 180), `${c.name}: runs along the line`);
-    assert.ok(Math.min(...ends) >= 1.2, `${c.name}: its road stops short`);
+    assert.ok(Math.min(...ends) >= 1.4, `${c.name}: its road stops short`);
   }
   // no two bridges touch
   const drawn = bridges.CROSSINGS.filter((c) => c.how === "over" && !c.none).map((c) => {
