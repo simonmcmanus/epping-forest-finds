@@ -3347,11 +3347,18 @@ function locationButtonState() {
   if (mapHomePill()) return null;
   // Selection before eligibility: a walk or town screen frames places, not the reader.
   if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
+  const browsing = browsingAwayFromReader();
   if (!state.userLocation || !hasRealLocation() || state.farFromForest || !els.mapStage?.classList.contains("map-revealed")) return null;
   if (state.clusterExpanded || secondaryScreenActive() || state.searchScreenOpen || state.townChoosing
     || communityScreenOpen() || (walksPageShowing() && !walkScreen())) return null;
+  if (browsing) return "away";
   if (freePanEligible()) return "following";
   return walkScreen() || (townMapShowing() && !state.selected) ? "show" : null;
+}
+
+// Nearby looking around a long-pressed spot while the reader's own position is known: the map is not following them.
+function browsingAwayFromReader() {
+  return Boolean(state.nearbyAnchor && state.userLocation && !state.selected);
 }
 
 // "Back to route" only on a selected place whose route the map has left.
@@ -3427,7 +3434,10 @@ function syncLocationButton() {
   const hadFocus = document.activeElement === button;
   button.hidden = true;
   setRecentreMapButtonLabel(false, "Recentre map");
-  if (!hadFocus) return;
+  if (hadFocus) handOnMapButtonFocus();
+}
+
+function handOnMapButtonFocus() {
   // Behind a Search, Settings or Community panel the canvas is not where the user is working: hand focus to the
   // panel's heading (focusable by script only), so Tab continues into the panel and Escape still closes it.
   const heading = secondaryScreenActive() ? document.getElementById("inspectorTitle") : null;
@@ -3645,6 +3655,8 @@ function recentreMap() {
     endFreePan({ fade: true });
   } else syncLocationButton();
   if (turned != null) leaveUserHeading(turned);
+  // Back to the reader means leaving the spot being browsed too.
+  if (browsingAwayFromReader()) clearNearbyAnchor();
   if (navigationAnchorActive()) {
     if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
   }
@@ -3754,7 +3766,11 @@ function syncNorthButton() {
   // comes back as soon as the reader pans or turns the map.
   const following = !state.freePan && state.userHeading == null && headingUpActive() && Boolean(state.selected && selectedCompassTarget());
   const off = !following && Math.abs(shortestCompassDelta(0, normalizeDegrees(rotation))) > 0.5;
-  if (button.hidden === off) button.hidden = !off;
+  if (button.hidden === off) {
+    const hadFocus = !off && document.activeElement === button;
+    button.hidden = !off;
+    if (hadFocus) handOnMapButtonFocus();
+  }
   if (off && button.firstElementChild) button.firstElementChild.style.transform = `rotate(${rotation}deg)`;
 }
 
@@ -3842,6 +3858,8 @@ function setupMapCanvasHandlers() {
     turnDrag = null;
     if (state.freePan) schedulePanSettle();
   });
+  // A finger or button on the map stops the north button's turn where it has got to.
+  els.canvas.addEventListener("pointerdown", stopNorthEase);
   els.canvas.addEventListener("pointerdown", (event) => {
     if (startsTurnDrag(event)) {
       turnDrag = { id: event.pointerId, x: event.clientX, heading: mapHeadingNow(), turning: false };

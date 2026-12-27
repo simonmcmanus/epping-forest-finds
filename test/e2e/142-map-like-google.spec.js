@@ -157,6 +157,65 @@ test("the north button faces north, keeps the place, and leaves compass heading 
   await expect.poll(() => bearingUp(page)).toBe(90);
 });
 
+test("the pointer button leaves a long-pressed spot and returns to you and your compass heading", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await settled(page);
+  const before = await userOnScreen(page);
+  const spot = await emptySpot(page);
+  await touch(page, [["pointerdown", 1, spot.x, spot.y]]);
+  await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+  await touch(page, [["pointerup", 1, spot.x, spot.y]]);
+  await settled(page);
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "false");
+  await pointer(page).click();
+  await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(false);
+  await expect(pointer(page)).toHaveAttribute("aria-pressed", "true");
+  await settled(page);
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await expect.poll(async () => { const at = await userOnScreen(page); return Math.hypot(at.x - before.x, at.y - before.y); }).toBeLessThan(8);
+});
+
+test("a town opened after the north button offers one tap back to compass heading", async ({ page }) => {
+  await openNearby(page, { headingUp: true });
+  await expect.poll(() => bearingUp(page)).toBe(90);
+  await north(page).click();
+  await expect.poll(() => bearingUp(page)).toBe(0);
+  await page.evaluate(() => navigateInApp("/places/loughton/"));
+  await page.getByRole("button", { name: "Back to Loughton" }).click();
+  await expect.poll(() => page.evaluate(() => state.userHeading)).toBeNull();
+});
+
+test("the north button hands keyboard focus to the map when it goes", async ({ page }) => {
+  await openNearby(page);
+  await fingers(page, { turn: -102 });
+  await north(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(north(page)).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.activeElement === els.canvas)).toBe(true);
+});
+
+test.describe("with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("touching the map stops the north button's turn", async ({ page }) => {
+    await openNearby(page);
+    await fingers(page, { turn: -102 });
+    await expect(north(page)).toBeVisible();
+    await settled(page);
+    await page.evaluate(() => {
+      els.northButton.click();
+      const box = els.canvas.getBoundingClientRect();
+      for (const type of ["pointerdown", "pointerup"]) {
+        els.canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7009, pointerType: "touch", bubbles: true,
+          clientX: box.left + 40, clientY: box.top + 90 }));
+      }
+    });
+    // Longer than the turn takes.
+    await page.waitForTimeout(1500);
+    expect(await bearingUp(page)).toBeGreaterThan(45);
+  });
+});
+
 test("a pinch on Nearby zooms the map and leaves the walking distance alone", async ({ page }) => {
   await openNearby(page);
   const before = await page.evaluate(() => ({ scale: state.viewport.scale, minutes: state.walkingDistanceMinutes }));

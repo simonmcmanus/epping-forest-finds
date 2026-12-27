@@ -5544,8 +5544,8 @@ function markMapMovedAway() {
 function mapHomePill() {
   const town = townMapShowing() ? townFrameScope() : null;
   // A map still turned by hand is off home too, however it got to this screen.
-  if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading)) return { name: `Back to ${town.town.name}`, go: backToTown };
-  if (walkMapExplored() || (state.userHeading && walkScreen() && !walkScreen().navTarget)) return { name: "Back to the walk", go: walkBackToRoute };
+  if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading != null)) return { name: `Back to ${town.town.name}`, go: backToTown };
+  if (walkMapExplored() || (state.userHeading != null && walkScreen() && !walkScreen().navTarget)) return { name: "Back to the walk", go: walkBackToRoute };
   if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan) {
     return communityScreenOpen()
       ? { name: "Back to High Beach", go: recentreCommunityHome }
