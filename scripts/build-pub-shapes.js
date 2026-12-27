@@ -6,7 +6,7 @@
  *
  *   node scripts/build-pub-shapes.js <folder of PNGs> [id ...]     e.g. ... /tmp/art pub-the-bull-cm16
  *
- * For each it crops and packs the three into data/places-map/shaped/<id>.webp, and writes its faces to places-map/data/shapes.json.
+ * For each it crops and packs the three into data/places-map/shaped/<id>.webp, as fine as they were painted up to 512px tall, and writes its faces to places-map/data/shapes.json.
  * The measurements, in pixels of the source pictures, are in scripts/pub-shapes.json: one that has none there gets a guess written
  * into it, to be checked against the pictures and corrected by hand. Then run this again and `npm run build:places-map`.
  *
@@ -23,9 +23,8 @@
  *   a chimney may have `foot`, the row it starts at, and `z`, from -1 (against the back) to 1 (against the front): a turret, say
  *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
  *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends }]
- * The older pub sheets were made with the earlier encoding (softer alpha, up to 32 KB); running this again for them repaints them smaller.
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
- * measured by hand, keeps its own `heading` and `size`, and its sheet keeps the pictures' own size (never larger).
+ * measured by hand and keeps its own `heading` and `size`.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -38,13 +37,11 @@ const SHAPES = path.join(ROOT, "places-map/data/shapes.json");
 const OUT = path.join(ROOT, "data/places-map/shaped");
 const { maxFileBytes } = require("./image-budgets.json").places3dShaped;
 const VIEWS = ["front", "side", "back"];
-// The front picture is this tall on the sheet, and the side and back half that.
-const TALL = { front: 256, side: 128, back: 128 };
-// A church's are kept as fine as they were painted, up to this tall.
+// The pictures are kept as fine as they were painted, up to this tall.
 const FINE = 512;
 const GAP = 2;
 // What a pub's sheet is painted down to, so that all of them together stay within their budget.
-const PUB_BYTES = 19 * 1024;
+const PUB_BYTES = 112 * 1024;
 
 // Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
 async function look(sources) {
@@ -172,7 +169,7 @@ async function main() {
       let x = 0;
       for (const view of VIEWS) {
         const { box } = read[view];
-        const scale = measures.pubs[id].kind === "church" ? Math.min(1, FINE / (box[3] - box[1])) : TALL[view] / (box[3] - box[1]);
+        const scale = Math.min(1, FINE / (box[3] - box[1]));
         plan[view] = { box, at: [x, 0], scale };
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }

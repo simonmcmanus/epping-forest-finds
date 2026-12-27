@@ -3,9 +3,10 @@
 // places-map/data/spots.json, which the 3D map is built with. Run it after adding a building or a road, or changing a
 // building's scale, turn, move or shape in data/places-map/buildings.json.
 //
-// Each takes the clear place nearest to its own (with the owner's move): no part of its foot on a main road, on its town's land,
-// off the railway and the water, not across another building, and as little over streets as can be. Only with no such place near
-// is it drawn a little smaller, and hardly ever under three quarters. Its own place is kept when that is already clear.
+// Each stands on its own spot (with the owner's move) or as near it as it can: no part of its foot on a main road, on its town's
+// land, off the railway and the water (but see FAR_FOR_DRY) and not across another building. To stay within about 100 m it is drawn smaller, down to
+// seven tenths of its size, and lies a little more over the small streets. It goes further only where nothing that near keeps it
+// off a main road.
 const fs = require("node:fs");
 const path = require("node:path");
 const { engine } = require("./build-places-map.js");
@@ -15,18 +16,23 @@ const read = (file) => fs.readFileSync(path.join(ROOT, file));
 const OUT = "places-map/data/spots.json";
 
 /* how close the places looked at are, and how far they are looked for, in map units (about 111 m) */
-const STEP = 0.14;
+const STEP = 0.07;
 const CELL = 0.03;
-const NEAR = 2;
+/* how far it should be from its own place at most (about 100 m), and how far is looked when nothing that near will do */
+const NEAR = 0.9;
 const FAR = 8;
-/* further off than this, in map units, being drawn smaller is weighed against it */
-const TOO_FAR = 6;
 /* each size that is tried, of its full one */
-const SIZES_TRIED = [1, 0.92, 0.84, 0.75];
+const SIZES_TRIED = [1, 0.92, 0.84, 0.76, 0.7];
+/* further than this from its own place only to stay dry, in map units (about 500 m), a building stands by the water instead, within
+   about 225 m, at the first of these sizes that will */
+const [FAR_FOR_DRY, WATER_NEAR] = [4.5, 2.02];
+const WATERSIDE = [0.7, 0.66, 0.6];
+/* what lying over the streets with the whole of its foot is worth in moving, and how much further it may go to be drawn larger */
+const [ON_STREET, FOR_SIZE] = [1, 0.1];
+/* how much of its foot may lie on streets, and how much of one building may be behind or before another */
+const [STREETS, OVER] = [0.48, 0.2];
 /* kinds of way (scripts/build-places-towns.js): up to this is a main road, then a street, then a yard's way */
 const [MAIN, STREET] = [3, 4];
-/* how much of one building may be behind or before another (locals.js) */
-const OVER = 0.08;
 /* how much of the land's depth is seen as height (settings.js `tilt`, and lower over one town) */
 const SLANT = 0.7;
 /* a railway and its trains, as they are with a town in view (locals.js) */
@@ -151,55 +157,66 @@ async function main() {
     for (let y = -Math.ceil(FAR / STEP); y <= FAR / STEP; y++) if (Math.hypot(x, y) * STEP <= FAR) rings.push([x * STEP, y * STEP, Math.hypot(x, y) * STEP]);
   rings.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
 
-  /* the landmarks of note first, then the shapes, which have the most to clear, each the largest first */
-  const rank = (m) => (m.local ? (M.shapes[m.id] ? 1 : 2) : 0);
-  const order = [...all].sort((a, b) => rank(a) - rank(b) || b.H - a.H || a.id.localeCompare(b.id));
+  /* the main churches first, so that each is as near its own place as it can be; then the smallest first, as they can stand nearest
+     theirs, and the largest are mostly held off them by the main roads */
+  const church = (m) => Number(!m.local && m.id.startsWith("church-"));
+  const order = [...all].sort((a, b) => church(b) - church(a) || a.H - b.H || a.id.localeCompare(b.id));
   const taken = new Map();
   const spots = {};
-  for (const m of order) {
-    const mine = (taken.get(m.town) || taken.set(m.town, []).get(m.town));
-    const { real, move } = home(m);
-    const search = (k, radius, mostStreet, mostOver, wet = false) => {
-      const t = taking(m, k);
-      const big = taking(m, k, 1.25);
-      let best = null;
-      for (const [dx, dy, away] of rings) {
-        if (away > radius || (best && away >= best.cost)) break;
-        const at = [real[0] + dx, real[1] + dy];
-        if (!onLand(m, [at])) continue;
-        const mineBox = box(at, t);
-        const across = Math.max(0, ...mine.map((other) => over(mineBox, other)));
-        if (across > mostOver) continue;
-        const under = points(at, t);
-        const roadsAt = roadShare(m, at, t, under);
-        if (roadsAt.main > 0 || roadsAt.street > mostStreet) continue;
-        let cost = away + roadsAt.street * 3 + roadsAt.yard * 0.5 + across * (mostOver < 1 ? 4 : 30);
-        if (best && cost >= best.cost) continue;
-        if (!onLand(m, under) || (!wet && !dry(under)) || !offRails(lines(W, at), at, t)) continue;
-        cost += roadShare(m, kept(at, t).map((v, i) => v - (t.shaped ? (big.n[i] * big.deep) / 2 : 0)), big).main * 1.5;
-        if (!best || cost < best.cost) best = { cost, at, t, k, box: mineBox };
-      }
-      return best;
-    };
+  /* where the others of its town are in the picture */
+  const others = (m) => [...taken.values()].filter(([other]) => other !== m && other.town === m.town).map(([, best]) => best.box);
+  /* the best place for one, drawn `k` of its full size, no further than `radius` from its own */
+  const search = (m, k, radius, mostStreet, mostOver, wet = false) => {
+    const { real } = home(m);
+    const mine = others(m);
+    const t = taking(m, k);
+    const big = taking(m, k, 1.25);
     let best = null;
-    for (const k of SIZES_TRIED) if ((best = search(k, NEAR, 0.4, OVER))) break;
-    /* further off, or over more of the streets, before it is drawn any smaller than three quarters; smaller only as a last resort.
-       Each tenth of its size is worth a map unit */
-    for (const tries of [
-      [[0.84, 0.4, OVER], [0.75, 0.4, OVER], [0.84, 0.48, 0.2], [0.75, 0.48, 0.2]],
-      [[0.66, 0.48, 0.2], [0.5, 0.48, 0.2], [0.66, 1, 1, true], [0.5, 1, 1, true]],
-    ]) {
-      /* nothing, or only very far off */
-      if (best && best.cost <= TOO_FAR) break;
-      const found = tries.map(([k, mostStreet, mostOver, wet]) => search(k, FAR, mostStreet, mostOver, wet)).filter(Boolean);
-      const worth = (f) => f.cost + (1 - f.k) * 10;
-      best = [...(best ? [best] : []), ...found].sort((a, b) => worth(a) - worth(b))[0] || null;
+    for (const [dx, dy, away] of rings) {
+      if (away > radius || (best && away >= best.cost)) break;
+      const at = [real[0] + dx, real[1] + dy];
+      if (!onLand(m, [at])) continue;
+      const mineBox = box(at, t);
+      const across = Math.max(0, ...mine.map((other) => over(mineBox, other)));
+      if (across > mostOver) continue;
+      const under = points(at, t);
+      const roadsAt = roadShare(m, at, t, under);
+      if (roadsAt.main > 0 || roadsAt.street > mostStreet) continue;
+      let cost = away + roadsAt.street * ON_STREET + roadsAt.yard * 0.3 + across * (mostOver < 1 ? 3 : 30);
+      if (best && cost >= best.cost) continue;
+      if (!onLand(m, under) || (!wet && !dry(under)) || !offRails(lines(W, at), at, t)) continue;
+      cost += roadShare(m, kept(at, t).map((v, i) => v - (t.shaped ? (big.n[i] * big.deep) / 2 : 0)), big).main * 1.5;
+      if (!best || cost < best.cost) best = { cost, away, at, t, k, box: mineBox };
     }
-    if (!best) {
-      console.error(`${m.id}: no clear place`);
-      continue;
+    return best;
+  };
+
+  /* first every one as small as it may be, as near as it can be: smaller still, or over more than the streets, only where there is
+     no place at all */
+  const smallest = SIZES_TRIED.at(-1);
+  for (const m of order) {
+    const best = [[smallest, STREETS, OVER], [0.6, STREETS, OVER], [0.5, STREETS, OVER], [0.7, 1, 1, true], [0.5, 1, 1, true]]
+      .reduce((found, [k, ...limits]) => found || search(m, k, FAR, ...limits), null);
+    /* where the only dry ground is far off, as among the reservoirs, it stands at the water near its own place instead */
+    const waterside = best && best.away > FAR_FOR_DRY && WATERSIDE.reduce((found, k) => found || search(m, k, WATER_NEAR, STREETS, OVER, true), null);
+    if (best) taken.set(m.id, [m, waterside || best]);
+    else console.error(`${m.id}: no clear place`);
+  }
+  /* then each as large as it can be where that is: within 100 m of its own place, or hardly further than it already is */
+  for (const m of order) {
+    const [, small] = taken.get(m.id) || [];
+    if (!small || small.k !== smallest) continue;
+    for (const k of SIZES_TRIED.slice(0, -1)) {
+      const found = search(m, k, Math.max(NEAR, small.away + FOR_SIZE), STREETS, OVER);
+      if (!found) continue;
+      taken.set(m.id, [m, found]);
+      break;
     }
-    mine.push(best.box);
+  }
+  for (const m of order) {
+    const [, best] = taken.get(m.id) || [];
+    if (!best) continue;
+    const { real, move } = home(m);
     const spot = kept(best.at, best.t);
     spots[m.id] = [spot[0] - move[0], spot[1] - move[1], best.k].map((v) => Math.round(v * 1000) / 1000);
     const metres = Math.round(Math.hypot(best.at[0] - real[0], best.at[1] - real[1]) * 111.2);
