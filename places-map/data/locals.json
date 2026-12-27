@@ -2,6 +2,8 @@
  {"id":"church-all-saints-epping-upland","t":null,"n":"Church of All Saints","x":0.08897,"y":51.72074,"k":"church","link":"/find/church-of-all-saints-111168/"},
  {"id":"church-all-saints-theydon-garnon","t":null,"n":"Church of All Saints","x":0.12719,"y":51.67391,"k":"church","link":"/find/church-of-all-saints-169440/"},
  {"id":"church-buckhurst-hill-baptist","t":"buckhurst-hill","n":"Buckhurst Hill Baptist Church","x":0.04254,"y":51.62691,"k":"church","link":"/find/buckhurst-hill-baptist-church/","a":1.043},
+ {"id":"church-epping-friends","t":"epping","n":"Epping Friends Meeting House","x":0.11506,"y":51.70058,"k":"church","link":"/find/epping-friends-meeting-house/","a":1.62},
+ {"id":"church-gilwell-synagogue","t":"high-beach","n":"Gilwell Park Synagogue","x":0.00097,"y":51.64933,"k":"church","link":"/find/gilwell-park-synagogue/","a":1.2},
  {"id":"church-ilford-hospital-chapel","t":null,"n":"Chapel, Ilford Hospital of St Mary and St Thomas of Canterbury","x":0.06929,"y":51.55794,"k":"church","link":"/find/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury/"},
  {"id":"church-immaculate-conception","t":"epping","n":"The Immaculate Conception","x":0.11539,"y":51.70259,"k":"church","link":"/find/the-immaculate-conception/","a":0.901},
  {"id":"church-loughton-baptist","t":"loughton","n":"Loughton Baptist Church","x":0.05053,"y":51.64425,"k":"church","link":"/find/loughton-baptist-church/","a":1.302},

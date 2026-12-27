@@ -224,6 +224,8 @@ const PLACE_PAINTINGS = {
   "/find/church-of-all-saints-111168/": ["church-all-saints-epping-upland"],
   "/find/church-of-all-saints-169440/": ["church-all-saints-theydon-garnon"],
   "/find/buckhurst-hill-baptist-church/": ["church-buckhurst-hill-baptist"],
+  "/find/epping-friends-meeting-house/": ["church-epping-friends"],
+  "/find/gilwell-park-synagogue/": ["church-gilwell-synagogue"],
   "/find/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury/": ["church-ilford-hospital-chapel"],
   "/find/the-immaculate-conception/": ["church-immaculate-conception"],
   "/find/loughton-baptist-church/": ["church-loughton-baptist"],

@@ -1,11 +1,11 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1489967
+  "js/places-map-3d.js": 1494074
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
-  "data/places-map/buildings.json": 16264,
+  "data/places-map/buildings.json": 16513,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -44,6 +44,8 @@
   "data/places-map/close/hunting-lodge.webp": 76992,
   "data/places-map/close/leyton-town-hall.webp": 106812,
   "data/places-map/close/local/church-buckhurst-hill-baptist.webp": 14196,
+  "data/places-map/close/local/church-epping-friends.webp": 12498,
+  "data/places-map/close/local/church-gilwell-synagogue.webp": 18776,
   "data/places-map/close/local/church-immaculate-conception.webp": 11552,
   "data/places-map/close/local/church-loughton-baptist.webp": 14598,
   "data/places-map/close/local/church-loughton-methodist.webp": 9918,
@@ -154,6 +156,8 @@
   "data/places-map/hunting-lodge.webp": 44870,
   "data/places-map/leyton-town-hall.webp": 54644,
   "data/places-map/local/church-buckhurst-hill-baptist.webp": 4892,
+  "data/places-map/local/church-epping-friends.webp": 3464,
+  "data/places-map/local/church-gilwell-synagogue.webp": 4856,
   "data/places-map/local/church-immaculate-conception.webp": 4034,
   "data/places-map/local/church-loughton-baptist.webp": 4186,
   "data/places-map/local/church-loughton-methodist.webp": 3310,
@@ -253,6 +257,8 @@
   "data/places-map/pub-kings-oak.webp": 74666,
   "data/places-map/shaped/church-all-saints.webp": 106746,
   "data/places-map/shaped/church-buckhurst-hill-baptist.webp": 68894,
+  "data/places-map/shaped/church-epping-friends.webp": 86866,
+  "data/places-map/shaped/church-gilwell-synagogue.webp": 115700,
   "data/places-map/shaped/church-high-beach.webp": 125288,
   "data/places-map/shaped/church-immaculate-conception.webp": 47974,
   "data/places-map/shaped/church-loughton-baptist.webp": 100874,

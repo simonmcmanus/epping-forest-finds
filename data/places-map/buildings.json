@@ -56,6 +56,8 @@
     { "id": "church-st-elisabeth", "name": "St Elisabeth, Buckhurst Hill", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-james-urc", "name": "St. James' United Reformed Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-immaculate-conception", "name": "The Immaculate Conception", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "church-epping-friends", "name": "Epping Friends Meeting House", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "church-gilwell-synagogue", "name": "Gilwell Park Synagogue", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-united-free", "name": "United Free Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-auctioneer", "name": "The Auctioneer", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-bald-faced-stag", "name": "Bald Faced Stag", "scale": 1, "eastMetres": 0, "northMetres": 0 },
