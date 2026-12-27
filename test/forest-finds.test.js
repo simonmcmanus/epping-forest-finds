@@ -724,6 +724,7 @@ globalThis.__forestFindsTest = {
   walkScreenRuns,
   isUsableWalk,
   walkColourFor,
+  walkCardTileHtml,
   selectOverview,
   showEverythingFromNearbyList,
   ensureOverviewTargetsVisible,
@@ -32475,6 +32476,17 @@ test("lakes of one name that lie apart are listed one by one, and one lake's out
   // The reservoir's smaller outline counts for distance and arrival too.
   const part = features.find((f) => f.properties.id === "relation/14405524/1");
   for (const [lon, lat] of part.geometry.coordinates[0]) assert.equal(app.placeDistanceMetres(lat, lon, named("King George V Reservoir")[0]) < 1, true);
+});
+
+test("every walk's card is drawn with the whole of the real environment file loaded, a pond mapped as a line in it too", () => {
+  const app = loadAppForTests();
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", name), "utf8"));
+  const walks = [...read("walks.json").walks, ...read("walks-trails.json").walks];
+  app.setLoadedWalks({ walks });
+  const { features } = read("local-environment.geojson");
+  assert.ok(features.some((f) => f.properties.featureType === "hydrology_area" && f.geometry.type === "LineString"), "the real file still has one");
+  app.state.environmentFeatures = features;
+  for (const walk of walks) assert.match(app.walkCardTileHtml(walk), /walk-card/, walk.id);
 });
 
 runRegisteredTests().catch((error) => {

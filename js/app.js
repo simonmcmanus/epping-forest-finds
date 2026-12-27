@@ -5345,7 +5345,9 @@ function walkBackdropWorld(forestLayer) {
   for (const feature of state.environmentFeatures || []) {
     const type = feature.properties.featureType;
     if (type === "hydrology_area") {
-      for (const [outline, ...islands] of feature.geometry.type === "MultiPolygon" ? feature.geometry.coordinates : [feature.geometry.coordinates]) {
+      // One is mapped as a line (no inside to fill), so only areas are drawn.
+      const { geometry } = feature;
+      for (const [outline, ...islands] of geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : []) {
         const water = measured(outline);
         if (islands.length) water.points.holes = islands.map((ring) => measured(ring).points);
         world.water.push(water);

@@ -444,7 +444,7 @@ When an item is selected, it gets a pulsing highlight overlay:
     Distances to a pond or a lake, and arrival at it, are measured to its bank, not the pin (spec.md "Distance to a pond or lake").
     The way to a pond or a lake ends on its bank, 3 m short of the water (`routeStopAtShore`), since its pin is out on the
     water. A pond's pin is the average of its outline's points where that is in the water and off every island, and otherwise
-    a point well inside the water (`waterPin`, `js/normalize.js`). A walk card's small map cuts a lake's islands out of it.
+    a point well inside the water (`waterPin`, `js/normalize.js`). A walk card's small map cuts a lake's islands out of it. One water area mapped as only a line is left off it.
     Water never costs a place its route: where every way to the paths is over some, the search runs once more with the buildings
     alone, and the connector goes round what it can (`overWater`, `selectedRoutePoints`).
     Lakes that OpenStreetMap maps as relations are in `data/local-environment.geojson` with their islands as holes. The
