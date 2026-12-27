@@ -3814,6 +3814,8 @@ for (const theme of ["light", "dark"]) {
     // Opened from the town, which stays: with its pin, and with a painted building for one.
     for (const [what, path, name] of [["a pub", "/find/gunmakers-arms/", "place"], ["a painted building", "/nearby#place=id:manual/lopping-hall", "place-building"]]) {
       test(`snapshot: ${what} opened on the 3D town, ${theme}`, async ({ page }) => {
+        // the 3D visit to a place is switched off in the app, and kept for navigation in 3D
+        await page.addInitScript(navigateIn3d);
         await openStill(page, "/places/loughton/pubs/");
         await goTo(page, path);
         await page.waitForFunction(() => { const { visiting, detailed, moving, near } = placesMap3d.map.state; return visiting && !moving && detailed && near > 0; });
