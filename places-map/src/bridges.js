@@ -46,6 +46,7 @@ export const CROSSINGS = ROWS.map(([town, how, kind, x, y, dx, dy, slant, name, 
    large as `big`), the most the train sinks and the fewest units it takes, the slope of that, and a station this near stops it */
 const LEVEL = 3,
   HUMP = 0.19,
+  RAILS = 0.11,
   PARAPET = 0.42,
   SINK = 0.6,
   DIP = 4,
@@ -215,7 +216,8 @@ export function hump(c, slim, big, up = 1) {
   const span = HALF * c.slant * slim;
   if (c.flat) {
     const ends = c.room.map((far) => Math.min(far, LEVEL)),
-      high = c.none ? 0 : Math.min(HUMP, 0.063 * Math.min(...ends)) * up;
+      /* lower from near, where all is nearer its real size, but never under the rails */
+      high = c.none ? 0 : Math.min(RAILS + (HUMP - RAILS) * Math.min(1, slim / 0.45), 0.063 * Math.min(...ends)) * up;
     const h = (a) => {
       const end = ends[a < 0 ? 0 : 1];
       return Math.abs(a) >= end ? 0 : high * Math.cos((Math.PI * a) / (2 * end)) ** 2;
@@ -472,7 +474,7 @@ export function bridgeShape(W, list, cuts = []) {
           h = (a) => rise(a) + 0.004,
           /* the way through, and the walls a little beyond it */
           mouth = Math.min(Math.min(...ends), span * 1.05),
-          far = Math.min(Math.min(...ends), mouth + 0.3);
+          far = Math.min(Math.min(...ends), mouth + 0.6 * slim);
         const steps = [-ends[0], -far, -mouth, -mouth / 2, 0, mouth / 2, mouth, far, ends[1]];
         for (let i = 1; i < steps.length; i++) for (let k = 0; k < 4; k++) road(steps[i - 1] + ((steps[i] - steps[i - 1]) * k) / 4, steps[i - 1] + ((steps[i] - steps[i - 1]) * (k + 1)) / 4, deck, h);
         if (high < 0.02) continue;
@@ -485,7 +487,7 @@ export function bridgeShape(W, list, cuts = []) {
           for (const e of [-1, 1]) quad([[e * mouth, o, 0.1], [e * far, o, 0.1], [e * far, o + s * 0.05, 0.1], [e * mouth, o + s * 0.05, 0.1]], '#2c4a1c', [0.55, 0.3, 0, 0]);
           /* the portal: brick, its dark opening, and a low parapet with a stone top */
           quad([[-far, o, down], [far, o, down], [far, o, h(far)], [-far, o, h(far)]], BRICK, 1, lit);
-          quad([[-mouth, o + s * 0.004, down], [mouth, o + s * 0.004, down], [mouth * 0.8, o + s * 0.004, h(0) - 0.035], [-mouth * 0.8, o + s * 0.004, h(0) - 0.035]], DARK);
+          quad([[-mouth, o + s * 0.004, down], [mouth, o + s * 0.004, down], [mouth * 0.8, o + s * 0.004, h(0) * 0.8], [-mouth * 0.8, o + s * 0.004, h(0) * 0.8]], DARK);
           for (const [a0, a1] of [[-far, 0], [0, far]]) {
             quad([[a0, o, h(a0)], [a1, o, h(a1)], [a1, o, h(a1) + wall], [a0, o, h(a0) + wall]], BRICK, 1, lit);
             quad([[a0, q, h(a0) + wall], [a1, q, h(a1) + wall], [a1, o, h(a1) + wall], [a0, o, h(a0) + wall]], STONE);
