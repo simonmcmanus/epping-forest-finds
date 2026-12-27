@@ -10405,3 +10405,27 @@ test.describe("Buildings that overlap on a raised town", () => {
     await expect(page).toHaveURL(new RegExp(chapel.link));
   });
 });
+
+test.describe("The 3D Places map, owner's sizes that come late", () => {
+  test("houses and trees make way for pubs that a late data/places-map/buildings.json enlarges, as for one that came in time", async ({ page }) => {
+    // Each pub's own sizes, so the main buildings keep theirs.
+    const sizes = { zoomedOut: 4, closeUp: 4, pointed: 4 };
+    const file = { buildings: ["carpenters-arms", "gardeners-arms", "gunmakers-arms", "hair-of-the-dog", "hollybush-loughton", "plume-of-feathers", "the-foresters-arms", "the-loughton-club", "victoria-tavern"].map((id) => ({ id: `pub-${id}`, sizes })) };
+    let send;
+    let held = null;
+    await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: file }); });
+    const taken = () => page.evaluate(() => { const { homes, trees } = placesMap3d.map.taken("loughton"); return { homes, trees }; });
+    await openReal(page, "/places/loughton/");
+    const inTime = await taken();
+    held = new Promise((done) => { send = done; });
+    await openReal(page, "/places/loughton/");
+    const usual = await taken();
+    send();
+    // A pub may be up to 17 m from where its plot was cleared (plots.js), so the two are nearly but not exactly the same.
+    for (const what of ["homes", "trees"]) {
+      const more = inTime[what] - usual[what];
+      expect(more, `more ${what} make way for larger pubs`).toBeGreaterThan(100);
+      await expect.poll(async () => Math.abs((await taken())[what] - inTime[what]), what).toBeLessThan(more / 10);
+    }
+  });
+});
