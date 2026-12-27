@@ -99,7 +99,7 @@ test("the 3D view offer comes back when a card changes as the place is closed", 
   await expect(offer).toBeVisible();
   await openPlace(page);
   await expect(offer).toBeHidden();
-  await page.evaluate(() => { selectOverview(); els.locationInviteBanner.classList.toggle("is-touched"); });
+  await page.evaluate(() => { clearSelectionForNearby(); els.locationInviteBanner.classList.toggle("is-touched"); });
   await expect(offer).toBeVisible();
 });
 
