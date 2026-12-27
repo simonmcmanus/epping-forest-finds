@@ -232,6 +232,7 @@ const PLACE_PAINTINGS = {
   "/find/st-mary-the-virgin-ig10/": ["church-st-mary-loughton"],
   "/find/st-nicholas-chapel/": ["church-st-nicholas-chapel"],
   "/find/st-thomas-of-canterbury-church/": ["church-st-thomas-woodford"],
+  "/find/theydon-bois-baptist-church/": ["church-theydon-baptist"],
   "/find/united-free-church/": ["church-united-free"],
   "/find/woodford-methodist-church/": ["church-woodford-methodist"],
   "/find/the-auctioneer/": ["pub-auctioneer"],

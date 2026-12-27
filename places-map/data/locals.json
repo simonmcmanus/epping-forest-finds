@@ -10,6 +10,7 @@
  {"id":"church-st-mary-loughton","t":"loughton","n":"St Mary the Virgin","x":0.05477,"y":51.64644,"k":"church","link":"/find/st-mary-the-virgin-ig10/","a":1.024},
  {"id":"church-st-nicholas-chapel","t":null,"n":"St Nicholas’ Chapel","x":0.04474,"y":51.55415,"k":"church","link":"/find/st-nicholas-chapel/"},
  {"id":"church-st-thomas-woodford","t":"woodford","n":"St Thomas of Canterbury Church","x":0.02455,"y":51.61522,"k":"church","link":"/find/st-thomas-of-canterbury-church/","a":1.272},
+ {"id":"church-theydon-baptist","t":"theydon-bois","n":"Theydon Bois Baptist Church","x":0.09481,"y":51.67189,"k":"church","link":"/find/theydon-bois-baptist-church/","a":1.745},
  {"id":"church-united-free","t":"chingford","n":"United Free Church","x":0.02096,"y":51.61109,"k":"church","link":"/find/united-free-church/","a":0.768},
  {"id":"church-woodford-methodist","t":"woodford","n":"Woodford Methodist Church","x":0.01951,"y":51.59948,"k":"church","link":"/find/woodford-methodist-church/","a":0.953},
  {"id":"pub-auctioneer","t":"leyton","n":"The Auctioneer","x":-0.01377,"y":51.57447,"k":"pub","link":"/find/the-auctioneer/","a":0.703},
