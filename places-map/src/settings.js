@@ -15,7 +15,7 @@ export const S = {
   lift: 10.5,
   kick: 27.3,
   pop: 1.45,
-  /* the building pointed at in a town by itself, on top of that */
+  /* how much larger than its size a building of a town by itself is drawn (stature.js `FULL`) */
   townOne: 1.22,
   trees: 0.9625,
   leaves: 30,
