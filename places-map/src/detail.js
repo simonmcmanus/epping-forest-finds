@@ -657,14 +657,17 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
      where it is painted, and the painted ones are their undergrowth: so it is a forest at a glance, and stirs in the wind */
   async function far(t) {
     if (t.far) return;
+    const were = plots(t);
     const trees = await wooded(t.sketch.trees, t, turn);
     add(t, [trees]);
     t.far = { trees };
+    if (plots(t) !== were) remark(t);
   }
   /* everything that stands on it, not yet to be seen. Resolves once it is in the scene. `turn`: the pace it is made at */
   async function build(t, turn) {
     if (t.fine || !t.plan) return;
     const { homes: h, trees: w, shapes, ways } = t.plan;
+    const were = plots(t);
     const homes = await houses(h, t, turn);
     await turn();
     const large = new T.Mesh(await larger(shapes, ways, turn, plots(t).made(t.plan).large), largeMaterial({ stood: stood(t), dusk, ...fronts }));
@@ -675,6 +678,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     lit.renderOrder = 6;
     add(t, [homes, large, trees, lit]);
     t.fine = { homes, large, trees, lit, gaps: h.gap };
+    if (plots(t) !== were) remark(t);
   }
   /* how many of them are shown at this gap: they are in order, the furthest apart first */
   function many(gaps, gap) {
@@ -694,6 +698,13 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       for (const k of [0, 1]) stood(t).value[2 * m.plot + k] = on && near === k ? 1 : 0;
     },
     again: () => failed.clear(),
+    /* the owner's sizes and places have come (buildings.js): what each pub and church clears is worked out anew */
+    adjusted() {
+      for (const t of new Set(locals.map((m) => m.town))) {
+        t.plots = null;
+        remark(t);
+      }
+    },
     far,
     build,
     /* What of a town stands within `r` of here, each as tall as it is drawn just then (0 while it is not): "You" comes up from behind it. The walls

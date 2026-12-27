@@ -3917,6 +3917,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         m.rails = sides(W, m.p, m.stand);
         if (m.solid) swing(m);
       }
+      close1.adjusted();
       /* the open place may have its building now, or have lost it, and the app's pin goes by that */
       restand();
       changed();

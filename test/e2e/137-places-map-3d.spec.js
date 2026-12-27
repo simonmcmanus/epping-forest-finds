@@ -800,8 +800,9 @@ test.describe("The 3D Places map, real engine", () => {
     await page.route("**/places-map/towns/*.bin", (route) => route.abort());
     await openReal(page, "/places/loughton/");
     expect(await page.evaluate(() => placesMap3d.map.state.streets)).toEqual([]);
-    const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
-    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+    const { link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+    // The Hollybush stands before the middle of Lopping Hall: it is tapped where it shows.
+    await clickShown(page, "lopping-hall");
     await expect(page).toHaveURL(new RegExp(link));
     expect(errors).toEqual([]);
   });
@@ -868,13 +869,25 @@ test.describe("The 3D Places map, real engine", () => {
     const own = locals("loughton").map((place) => place.id).sort();
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
-    // Houses and trees under and just before them go, and nearly all of the town stays.
-    const { homes, large, trees } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
-    const left = await page.evaluate(() => placesMap3d.map.built("loughton").length);
+    // Houses and trees under and just before them go.
+    const { homes, large } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
     expect(homes + large).toBeGreaterThan(own.length);
-    expect(homes + large).toBeLessThan(left / 3);
     // And so it is in the picture: drawn by themselves, the houses have less of them than they would with no room made.
     expect(await page.evaluate(() => placesMap3d.map.cleared("loughton", "homes")), "houses left out of the picture").toBeGreaterThan(0);
+    // What stands on the screen, against the same town with its pubs and churches shrunk to nearly nothing, which clears next to no room.
+    const standing = () => page.evaluate(() => placesMap3d.map.built("loughton").map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`));
+    const kept = new Set(await standing());
+    const sized = await page.evaluate((ids) => placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).map(({ at, top }) => ({ at, tall: at[1] - top[1] })), own);
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: own.map((id) => ({ id, scale: 0.01 })) } }));
+    await openReal(page, "/places/loughton/");
+    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    await expect.poll(async () => (await standing()).length).toBeGreaterThan(1000);
+    const all = await standing();
+    const gone = all.filter((point) => !kept.has(point)).map((point) => point.split(",").map(Number));
+    expect(gone.length).toBeGreaterThan(own.length);
+    expect(gone.length, "nearly all of the town stays").toBeLessThan(all.length / 5);
+    // And each that went stood by one of them: no further from its middle than twice its height on the screen.
+    expect(gone.filter(([x, y]) => !sized.some(({ at, tall }) => Math.hypot(x - at[0], y - (at[1] - tall / 2)) < tall * 2))).toEqual([]);
   });
 
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
@@ -4893,7 +4906,8 @@ test.describe("You on the 3D map", () => {
 
   test("a tap on a building of a raised town opens its page with no wait, as a pin does", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
-    const { at, top, link } = (await spotsOf(page))["lopping-hall"];
+    // A church that nothing stands before.
+    const { at, top, link } = (await spotsOf(page))["church-loughton"];
     // The page's clock stands still: anything that waits for a second tap is not there yet.
     await page.touchscreen.tap(at[0], (at[1] + top[1]) / 2);
     await expect(page).toHaveURL(new RegExp(link), { timeout: 5000 });
@@ -7734,9 +7748,10 @@ test.describe("The 3D Places map's bushes", () => {
 
   test("a tap on a bush opens the building it stands by", async ({ page }) => {
     await openReal(page, "/places/loughton/");
-    const { bushes: [[x, y]] } = await hall(page);
+    // A church that nothing stands before, so that all of its bushes are to be seen.
+    const { bushes: [[x, y]], link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "church-loughton"));
     await page.mouse.click(x, y);
-    await expect(page).toHaveURL(/lopping-hall/);
+    await expect(page).toHaveURL(new RegExp(link));
   });
 });
 
@@ -10403,5 +10418,76 @@ test.describe("Buildings that overlap on a raised town", () => {
     await page.mouse.down();
     await page.mouse.up();
     await expect(page).toHaveURL(new RegExp(chapel.link));
+  });
+});
+
+test.describe("The 3D Places map, owner's sizes that come late", () => {
+  test("houses and trees make way for pubs that a late data/places-map/buildings.json enlarges, as for one that came in time", async ({ page }) => {
+    // Each pub's own sizes, so the main buildings keep theirs.
+    const sizes = { zoomedOut: 4, closeUp: 4, pointed: 4 };
+    const file = { buildings: ["carpenters-arms", "gardeners-arms", "gunmakers-arms", "hair-of-the-dog", "hollybush-loughton", "plume-of-feathers", "the-foresters-arms", "the-loughton-club", "victoria-tavern"].map((id) => ({ id: `pub-${id}`, sizes })) };
+    let send;
+    let held = null;
+    await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: file }); });
+    const taken = () => page.evaluate(() => { const { homes, trees } = placesMap3d.map.taken("loughton"); return { homes, trees }; });
+    await openReal(page, "/places/loughton/");
+    const inTime = await taken();
+    held = new Promise((done) => { send = done; });
+    await openReal(page, "/places/loughton/");
+    const usual = await taken();
+    send();
+    // A pub may be up to 17 m from where its plot was cleared (plots.js), so the two are nearly but not exactly the same.
+    for (const what of ["homes", "trees"]) {
+      const more = inTime[what] - usual[what];
+      expect(more, `more ${what} make way for larger pubs`).toBeGreaterThan(100);
+      await expect.poll(async () => Math.abs((await taken())[what] - inTime[what]), what).toBeLessThan(more / 10);
+    }
+  });
+
+  test("the dot of \"You\" shows from inside a large building, drawn over its walls and roof", async ({ page }) => {
+    await openMoving(page, "/places/loughton/", { drawn: true });
+    // The middle of the largest building that Loughton's file has.
+    await page.evaluate(() => { applyLocationFix({ coords: { accuracy: 6, speed: null, latitude: 51.64849, longitude: 0.09081 } }, { preserveSelection: true }); requestDraw(); });
+    await film(page, (at) => !at.moving, 200);
+    await second(page);
+    const [x, y, blue] = await page.evaluate(() => {
+      const stage = placesMapStage().getBoundingClientRect();
+      const [fx, fy] = placesMap3d.map.you().foot;
+      return [stage.left + fx, stage.top + fy, getComputedStyle(document.documentElement).getPropertyValue("--you-blue-rgb").match(/\d+/g).map(Number)];
+    });
+    const png = (await page.screenshot({ clip: { x: Math.round(x) - 5, y: Math.round(y) - 2, width: 4, height: 4 } })).toString("base64");
+    const near = await page.evaluate(async ([data, want]) => {
+      const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+      g.drawImage(picture, 0, 0);
+      const bytes = g.getImageData(0, 0, picture.width, picture.height).data;
+      let [blue, all] = [0, bytes.length / 4];
+      for (let i = 0; i < bytes.length; i += 4) if (want.every((v, k) => Math.abs(bytes[i + k] - v) < 30)) blue += 1;
+      return blue / all;
+    }, [png, blue]);
+    expect(near, "how much of the dot beside its stem is its blue").toBeGreaterThan(0.4);
+  });
+
+  test("the double row of trees on Theydon Bois' green stays beside pubs that a late data/places-map/buildings.json makes very large", async ({ page }) => {
+    let send;
+    const held = new Promise((done) => { send = done; });
+    const sizes = { zoomedOut: 5, closeUp: 5, pointed: 5 };
+    await page.route("**/places-map/buildings.json", async (route) => { await held; await route.fulfill({ json: { buildings: ["the-bull-cm16", "theydon-oak", "queen-victoria"].map((id) => ({ id: `pub-${id}`, sizes })) } }); });
+    await openReal(page, "/places/theydon-bois/");
+    const taken = () => page.evaluate(() => placesMap3d.map.taken("theydon-bois").trees);
+    // the trees beside the road across the green, in the map's own units
+    const row = () => page.evaluate((road) => {
+      const [a, b] = road.map(([lon, lat]) => [(lon - 0.035) * Math.cos((51.65 * Math.PI) / 180) * 1000, (51.64 - lat) * 1000]);
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return placesMap3d.map.woods("theydon-bois").filter(({ from: [x, y] }) => {
+        const along = ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long;
+        return along > 0 && along < long && Math.abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / long < 0.2;
+      }).length;
+    }, [[0.09612, 51.67108], [0.09965, 51.67175]]);
+    const [before, usual] = [await row(), await taken()];
+    expect(before).toBeGreaterThan(3);
+    send();
+    await expect.poll(taken).toBeGreaterThan(usual);
+    await expect.poll(row).toBe(before);
   });
 });
