@@ -891,6 +891,30 @@ test.describe("The 3D Places map, real engine", () => {
     expect(gone.filter(([x, y]) => !sized.some(({ at, tall }) => Math.hypot(x - at[0], y - (at[1] - tall / 2)) < tall * 2))).toEqual([]);
   });
 
+  test("a raised town's houses come back to the plots its pubs and churches no longer cover from close to, and clear again from further off", async ({ page }) => {
+    await openReal(page, "/places/loughton/", { drawn: true });
+    const own = locals("loughton").map((place) => place.id).sort();
+    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    const still = () => expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    const away = async () => (await page.evaluate(() => placesMap3d.map.taken("loughton")))?.now || 0;
+    await expect.poll(away).toBeGreaterThan(own.length);
+    await still();
+    const rest = await away();
+    const wheel = async (by) => {
+      for (let i = 0; i < 9; i++) {
+        const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
+        await page.mouse.move(at[0], at[1] - 5);
+        await page.mouse.wheel(0, by);
+        await waitForFrames(page, 20);
+      }
+      await still();
+    };
+    await wheel(-200);
+    await expect.poll(away, "most of the room made for the large size is built on again").toBeLessThan(rest / 2);
+    await wheel(200);
+    await expect.poll(away).toBeGreaterThan(rest * 0.8);
+  });
+
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
