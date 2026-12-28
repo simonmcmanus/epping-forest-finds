@@ -10,12 +10,16 @@ export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1) * fullSize(m, 1,
 /* how far before a building, towards whoever looks, a house and a tree are low enough to hide nothing of it worth seeing, in
    map units; and how deep a flat painting's foot is */
 export const BEFORE = { house: 0.12, tree: 0.25 };
+/* What stands directly before one and would cover it is cleared however small the building is drawn: a house and a tree are as tall
+   then as before, so how far in front they still cover it does not shrink with it. `far`: how far in front of its foot, beyond their
+   own half `half`, the camera still sees one of them over it */
+export const COVER = { house: { far: 0.12, half: 0.05 }, large: { far: 0.2, half: 0.02 }, tree: { far: 0.25, half: 0.08 } };
 const STRIP = 0.2;
 /* of a shape's footprint, how much is filled: its walls stand in from the box round it */
 const FILLED = 0.7;
 /* What would hide `m` or stand in it with its town raised, standing at `at`: (x, y, before) is how large it has to be drawn, as a
    share of its size at rest, for a thing to be under its foot, or within `before` in front of it (that strip is as much smaller
-   as it is). More than 1: it never is */
+   as it is), or, with its `cover` (COVER), straight in front of it and near enough to be seen over it. More than 1: it never is */
 export function reach(m, at) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   /* (its shape and its painting's size, as buildings.js `adjust` notes them: this is read while the shapes are still being made) */
@@ -28,17 +32,22 @@ export function reach(m, at) {
   const deep = shape ? shape.deep * size * FILLED : STRIP;
   /* across the picture and down it: how far its foot reaches */
   const [across, down] = [(Math.abs(nx * si + ny * co) * wide + Math.abs(nx * co - ny * si) * deep) / 2, (Math.abs(nx * co - ny * si) * wide + Math.abs(nx * si + ny * co) * deep) / 2];
-  return (x, y, before = 0) => {
+  /* the whole of its width, a shape's walls and all */
+  const face = shape ? across / FILLED : across;
+  return (x, y, before = 0, cover) => {
     const [dx, dy] = [x - at[0], y - at[1]];
     const under = Math.max(Math.abs(dx * ny - dy * nx) / (wide / 2), Math.abs(dx * nx + dy * ny) / (deep / 2));
     const [right, nearer] = [dx * co - dy * si, dx * si + dy * co];
-    return nearer < 0 ? under : Math.min(under, Math.max(Math.abs(right) / across, nearer / (down + before)));
+    if (nearer < 0) return under;
+    const inStrip = Math.max(Math.abs(right) / across, nearer / (down + before));
+    const covering = cover ? Math.max(0, (Math.abs(right) - cover.half) / face, (nearer - cover.half - cover.far) / down) : Infinity;
+    return Math.min(under, inStrip, covering);
   };
 }
 /* the same as large as it is at rest: true of a thing that is in the way of it then */
 export function screens(m, at) {
   const needs = reach(m, at);
-  return (x, y, before) => needs(x, y, before) <= 1;
+  return (x, y, before, cover) => needs(x, y, before, cover) <= 1;
 }
 
 /* how much of its width a railway has, and its trains, with a town in view (stature.js `line`, `train`), and so how far from the middle

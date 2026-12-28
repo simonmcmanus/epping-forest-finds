@@ -136,6 +136,25 @@ test("a raised town's building clears what is under it and close before it, and 
   assert.ok(!hides(...at(0, 3 * size), 0.45), "well in front");
 });
 
+test("what stands directly in front of a painted building stays cleared when it is drawn small from close to, and nothing beside or further off", async () => {
+  const { all, frontage } = await raised();
+  const { YAW } = await engine("constants.js");
+  const at = (m, right, nearer) => [m.p[0] + right * Math.cos(YAW) + nearer * Math.sin(YAW), m.p[1] - right * Math.sin(YAW) + nearer * Math.cos(YAW)];
+  /* a fifth of its size at rest, about as it is at the closest */
+  const small = 0.2;
+  const { house, tree } = frontage.COVER || {};
+  const covered = all.filter((m) => {
+    const needs = frontage.reach(m, m.p);
+    return needs(...at(m, 0, 0.14), frontage.BEFORE.house, house) > small || needs(...at(m, 0, 0.3), frontage.BEFORE.tree, tree) > small;
+  }).map((m) => m.id);
+  assert.deepEqual(covered, []);
+  const m = all.find((o) => o.id === "pub-gunmakers-arms");
+  const needs = frontage.reach(m, m.p);
+  assert.ok(needs(...at(m, 0.6, 0.14), frontage.BEFORE.house, house) > small, "beside");
+  assert.ok(needs(...at(m, 0, 0.6), frontage.BEFORE.house, house) > small, "further in front");
+  assert.ok(needs(...at(m, 0, -0.3), frontage.BEFORE.house, house) > small, "behind");
+});
+
 /* Belgian Brewer is just behind St John's church in Epping: no size of the church that leaves it recognisable shows it */
 const BEHIND = ["pub-belgian-brewer-epping"];
 

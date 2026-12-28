@@ -5,7 +5,7 @@
    Which things a spot can take, and how large the pub has to be drawn for each, is worked out when the town is made, and again only
    where a pub is drawn off its spot (a railway pushes it, beside.js). From then on the graphics card only goes by how large the pub
    at each spot is drawn (`t.stood`, one number for each: its share of the size at rest, 0 where it is not). */
-import { BEFORE, reach } from './frontage.js';
+import { BEFORE, COVER, reach } from './frontage.js';
 import { inPoly, smooth } from './util.js';
 
 /* how many a town can have */
@@ -47,18 +47,24 @@ export function plotsOf(locals) {
   }, 0);
   let known = new WeakMap();
   let trees = null;
-  const at = (x, y) => mark((trees ||= spots()), (q) => q.needs(x, y, BEFORE.tree));
+  const at = (x, y) => mark((trees ||= spots()), (q) => q.needs(x, y, BEFORE.tree, COVER.tree));
   const made = (plan) => {
     if (!known.has(plan)) {
       const { homes: h, shapes } = plan;
       const lists = spots();
       const homes = new Float32Array(h.n);
-      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => q.needs(h.x[i], h.y[i], BEFORE.house));
+      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => q.needs(h.x[i], h.y[i], BEFORE.house, COVER.house));
       const large = new Map();
       for (const o of shapes) {
         const middle = o.p.reduce(([x, y], c) => [x + c[0] / o.p.length, y + c[1] / o.p.length], [0, 0]);
+        /* and places along its walls, which may run across a front with no corner there */
+        const round = o.p.flatMap((a, i) => {
+          const b = o.p[(i + 1) % o.p.length];
+          const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / COVER.large.half));
+          return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+        });
         /* one that the pub stands on goes however small it is drawn */
-        const is = mark(lists, (q) => (inPoly(...q.at, o.p) ? 0 : Math.min(...[middle, ...o.p].map((c) => q.needs(c[0], c[1], BEFORE.house)))));
+        const is = mark(lists, (q) => (inPoly(...q.at, o.p) ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, COVER.large)))));
         if (is) large.set(o.p, is);
       }
       known.set(plan, { homes, large });
