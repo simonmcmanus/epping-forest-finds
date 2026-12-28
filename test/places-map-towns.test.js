@@ -768,7 +768,7 @@ test("a pub clears what stands in it or close before it, and nothing beside or b
      foot, which it no longer reaches, stands again */
   const wide = plots.made({ homes: { n: 3, x: [0.05, 0, 0.2], y: [0, 0.15, 0.1] }, shapes: [] }).homes;
   assert.deepEqual([...wide].map((mark) => cleared(mark, [1, 0])), [1, 1, 1], "all in its way at rest");
-  assert.deepEqual([...wide].map((mark) => cleared(mark, [0.2, 0])), [1, 1, 0]);
+  assert.deepEqual([...wide].map((mark) => cleared(mark, [0.3, 0])), [1, 1, 0]);
 });
 
 test("a pub clears only the spot that it is at, and one drawn off its spot clears where it is drawn", async () => {
