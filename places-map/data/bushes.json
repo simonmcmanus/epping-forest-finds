@@ -97,5 +97,18 @@
   "church-st-james-urc": [0.005, 0.012, 0.99, 0.006, 0.36, 0.64, 2.341],
   "church-st-stephen-buckhurst-hill": [0.022, 0.01, 0.974, 0.016, 0.36, 0.64, 0.698],
   "church-epping-friends": [0.008, 0.004, 0.99, 0.004, 0.36, 0.64, 1.62],
-  "church-gilwell-synagogue": [0.036, 0.003, 0.961, 0.003, 0.36, 0.64, 1.2]
+  "church-gilwell-synagogue": [0.036, 0.003, 0.961, 0.003, 0.36, 0.64, 1.2],
+  "church-christ-church": [0, 0.003, 0.997, 0.003, 0.36, 0.64, 1.035],
+  "church-epping-urc-church": [0.016, 0.005, 0.992, 0.005, 0.36, 0.64, 1.82],
+  "church-hermon-hill-methodist-church": [0.003, 0.052, 0.995, 0.052, 0.36, 0.64, 0.971],
+  "church-holy-trinity-with-st-augustine": [0.003, 0, 0.995, 0, 0.36, 0.64, 1.512],
+  "church-leytonstone-methodist-church": [0, 0.069, 0.995, 0.003, 0.36, 0.64, 1.324],
+  "church-saint-thomas-upshire": [0, 0, 0.997, 0.004, 0.36, 0.64, 1.587],
+  "church-st-andrew-s-church": [0, 0.003, 0.996, 0, 0.36, 0.64, 0.724],
+  "church-st-edmund-of-canterbury": [0.07, 0.01, 0.995, 0.139, 0.36, 0.64, 1.837],
+  "church-st-peter-in-the-forest": [0.008, 0, 0.995, 0.003, 0.36, 0.64, 1.2],
+  "church-st-peter-s-and-st-paul-s": [0, 0.003, 0.997, 0.003, 0.36, 0.64, 1.259],
+  "church-wanstead-baptist-church": [0.021, 0.026, 0.973, 0.003, 0.36, 0.64, 0.878],
+  "church-wanstead-united-reformed-church": [0, 0.006, 0.997, 0.006, 0.36, 0.64, 1.091],
+  "church-all-saints-church-of-england-highams-park": [0, 0.005, 0.997, 0.005, 0.36, 0.64, 1.99]
 }
