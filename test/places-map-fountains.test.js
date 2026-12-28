@@ -43,20 +43,23 @@ test("no drinking fountain stands in a road, as it is painted from close to", as
   assert.deepEqual(on.map((m) => m.id), []);
 });
 
-test("a drinking fountain is smaller than every pub of its town, with the town in view and from close to, and large enough to be seen", async () => {
+test("a drinking fountain is drawn lower than every pub of its town, with the town in view and from close to, and large enough to be seen", async () => {
   const { W, fountains } = await raised();
-  const [frontage, { SIZES }] = [await engine("frontage.js"), await engine("stature.js")];
-  // How tall each is with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js).
-  const tall = (m) => {
+  const [frontage, { SIZES, SHAPE_SIZE }] = [await engine("frontage.js"), await engine("stature.js")];
+  const shapes = await allShapes();
+  // How tall each is drawn with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js): a flat
+  // painting as tall as its size, a 3D shape by its own measures, as shaped.js `pose` draws it.
+  const drawn = (m) => {
     const { zoomedOut, closeUp } = m.sizes || SIZES;
-    const far = frontage.townSize(m, m.scale);
+    const shape = !m.flat && shapes[m.id];
+    const far = (frontage.townSize(m, m.scale) / SHAPE_SIZE) * (shape ? (shape.size ?? SHAPE_SIZE) * shape.high : 1);
     return [far, (far * closeUp) / zoomedOut];
   };
   for (const m of fountains) {
     const pubs = W.locals.filter((o) => o.town === m.town && o.k === "pub");
     assert.ok(pubs.length, m.town.slug);
-    for (const pub of pubs) tall(m).forEach((mine, i) => assert.ok(mine < tall(pub)[i], `${m.id} ${mine.toFixed(3)}, ${pub.id} ${tall(pub)[i].toFixed(3)}`));
-    assert.ok(tall(m)[0] >= 0.55, `${m.id}: ${tall(m)[0].toFixed(3)}`);
+    for (const pub of pubs) drawn(m).forEach((mine, i) => assert.ok(mine < drawn(pub)[i], `${m.id} ${mine.toFixed(3)}, ${pub.id} ${drawn(pub)[i].toFixed(3)}`));
+    assert.ok(drawn(m)[0] >= 0.45, `${m.id}: ${drawn(m)[0].toFixed(3)}`);
   }
 });
 

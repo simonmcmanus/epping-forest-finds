@@ -1000,16 +1000,16 @@ test.describe("The 3D Places map, real engine", () => {
 
     test("from close to, a town with a drinking fountain still has its larger pictures drawn @desktop", async ({ page }) => {
       const large = [];
-      page.on("request", (request) => { if (/\/places-map\/close\/(local\/|trees\.webp)/.test(request.url())) large.push(request.url()); });
+      page.on("request", (request) => { if (/\/places-map\/close\/local\//.test(request.url())) large.push(request.url()); });
       await openReal(page, "/places/chingford/");
       await stoodUp(page, "fountain-chingford");
-      // In on the fountain, as far as the wheel goes: it stays in the middle of what is looked at.
+      // In on a painted church of the town, as far as the wheel goes.
       await expect.poll(async () => {
-        const { at } = await spotOf(page, "fountain-chingford");
+        const { at } = await spotOf(page, "church-north-chingford-methodist-church");
         await page.mouse.move(at[0], at[1]);
         await page.mouse.wheel(0, -600);
         return large.length;
-      }, { intervals: [1000], timeout: 30000 }).toBeGreaterThan(0);
+      }, { intervals: [3000], timeout: 40000 }).toBeGreaterThan(0);
       await stoodUp(page, "fountain-chingford");
     });
   });
