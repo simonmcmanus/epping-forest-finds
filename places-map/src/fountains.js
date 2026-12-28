@@ -17,7 +17,7 @@ export const FOUNTAINS = [
   { id: 'fountain-leytonstone', t: 'leytonstone', n: 'Drinking fountain, Davies Lane', x: 0.014304, y: 51.563775, model: 'small', high: 1.6, link: '/nearby#place=id:node/608688087' },
   { id: 'fountain-fry', t: 'wanstead', n: 'Joseph Fry Memorial Drinking Fountain', x: 0.025579, y: 51.554287, model: 'obelisk', high: 1.9, link: '/nearby#place=id:node/10018641866' },
   /* its position is estimated from a photograph and an aerial view, to within 10 m or so, and it has no record in the app */
-  { id: 'fountain-epping', t: 'epping', n: 'Golden Jubilee drinking fountain', x: 0.111274, y: 51.699123, model: 'lampPost', high: 1.9, link: '/places/epping/' },
+  { id: 'fountain-epping', t: 'epping', n: 'Golden Jubilee drinking fountain', x: 0.111274, y: 51.699123, model: 'lampPost', high: 1.4, link: '/places/epping/' },
 ].map((m) => ({ ...m, k: 'fountain', fountain: true, pic: `fountain/${m.id}` }));
 
 const COLOURS = {
