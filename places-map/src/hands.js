@@ -23,6 +23,8 @@ const SOFTLY = 8.5;
 const SLOWS = 4.2;
 const FASTEST = 4200;
 const OVER = 10;
+/* fingers that bring it nearer by this much of itself a second, or more, are zooming in */
+const NEARING = 0.2;
 /* past an edge it moves this share of the way, and comes back this quickly */
 const GIVE = 0.38;
 const RETURN = 11;
@@ -429,6 +431,39 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
       view.z += z;
       A0[0] += x;
       A0[1] += z;
+    },
+    /* Where the way it is on ends, for one that is known: a wheel's or a double tap's, and a glide's. Else null */
+    ahead() {
+      if (fingers.size || pinch || !(zooming || gliding)) return null;
+      edges(view, E);
+      const dist = clamp(zooming ? zooming.goal : view.dist * Math.exp(speed.d / SLOWS), E.near, E.far);
+      const end = { ...view, dist, pitch: pitch(dist, bend) };
+      ground(at[0], at[1], end, B);
+      if (zooming) {
+        end.x += A0[0] - B[0];
+        end.z += A0[1] - B[1];
+      } else {
+        ground(at[0], at[1], view, A);
+        end.x += (about ? A[0] - B[0] : 0) + speed.x / SLOWS;
+        end.z += (about ? A[1] - B[1] : 0) + speed.z / SLOWS;
+      }
+      return end;
+    },
+    get held() {
+      return fingers.size > 0 || !!pinch;
+    },
+    /* While fingers are drawing it nearer or farther, where that ends is not known: the view that it is at in `seconds` if they go on as
+       they are, about the point that they hold it by. Else null */
+    coming(seconds) {
+      if (!this.held || Math.abs(speed.d) < NEARING) return null;
+      edges(view, E);
+      const dist = clamp(view.dist * Math.exp(speed.d * seconds), E.near, E.far);
+      const soon = { ...view, dist, pitch: pitch(dist, bend) };
+      ground(at[0], at[1], view, A);
+      ground(at[0], at[1], soon, B);
+      soon.x += A[0] - B[0];
+      soon.z += A[1] - B[1];
+      return soon;
     },
     /* on its way somewhere, or in somebody's hands */
     get busy() {
