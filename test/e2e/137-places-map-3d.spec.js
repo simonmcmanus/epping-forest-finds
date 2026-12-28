@@ -2234,11 +2234,11 @@ test.describe("The 3D Places map moved about from close to", () => {
       await page.mouse.up();
     }
     await dragAndHold(page, at, -across);
-    await page.waitForTimeout(1500);
+    await waitForFrames(page, 90);
     expect(await handed(page), "while the finger is still").toBe(0);
     await page.mouse.up();
     await rested(page);
-    await page.waitForTimeout(1200);
+    await waitForFrames(page, 72);
     expect(await handed(page), "at rest").toBe(0);
     expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on, not only made whole").toBeGreaterThan(0);
   });
@@ -2314,7 +2314,7 @@ test.describe("The 3D Places map moved about from close to", () => {
       await page.mouse.up();
       await rested(page);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.finestShare), { timeout: 20000 }).toBeGreaterThan(before - 0.1);
-      await page.waitForTimeout(1200);
+      await waitForFrames(page, 72);
       expect(await handed(page, 1500)).toBe(0);
     });
   });

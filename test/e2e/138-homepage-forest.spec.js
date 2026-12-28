@@ -664,7 +664,7 @@ test.describe("the homepage's 3D forest", () => {
     expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.2));
     // Once at rest there, the painting that was made on the way is left as it is: none of it is painted over.
     const [on] = await state(page, "paintedOn");
-    await page.waitForTimeout(2000);
+    await waitForFrames(page, 120);
     expect(await state(page, "paintedOn")).toEqual([on]);
     expect(on).toBe(0);
   });
