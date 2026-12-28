@@ -15,8 +15,6 @@ export const FOUNTAINS = [
   { id: 'fountain-wanstead', t: 'wanstead', n: 'Jubilee drinking fountain, The Green', x: 0.027936, y: 51.575382, model: 'threeSided', high: 1.9, link: '/nearby#place=id:node/4313670399' },
   { id: 'fountain-chingford', t: 'chingford', n: 'Drinking fountain, Rangers Road', x: 0.018797, y: 51.634664, model: 'granite', high: 2, link: '/places/chingford/' },
   { id: 'fountain-leytonstone', t: 'leytonstone', n: 'Drinking fountain, Davies Lane', x: 0.014304, y: 51.563775, model: 'urn', high: 1.6, link: '/nearby#place=id:node/608688087' },
-  /* on the High Street's western pavement: read off a photograph and an aerial view, to 5 to 10 m */
-  { id: 'fountain-epping', t: 'epping', n: 'Golden Jubilee drinking fountain, High Street', x: 0.111274, y: 51.699123, model: 'lamp', high: 1.4, link: '/places/epping/' },
   { id: 'fountain-fry', t: 'wanstead', n: 'Joseph Fry Memorial Drinking Fountain', x: 0.025579, y: 51.554287, model: 'obelisk', high: 1.9, link: '/nearby#place=id:node/10018641866' },
 ].map((m) => ({ ...m, k: 'fountain', fountain: true, pic: `fountain/${m.id}` }));
 
@@ -42,8 +40,6 @@ const COLOURS = {
   speckled: '#a7877e',
   speckledDark: '#8f706a',
   buff: '#c5b596',
-  iron: '#2f2e2d',
-  lamplight: '#efe6bd',
 };
 const INK = '#4a3b2d';
 /* how thick the line round each solid is, as a share of the whole height */
@@ -267,26 +263,6 @@ export const MODELS = {
       block(COLOURS.stone, 1.68, 1.8, 0.56),
       block(COLOURS.buff, 1.8, 2.48, 0.34, 0.22),
       block(COLOURS.buff, 2.48, 2.62, 0.22, 0),
-    ];
-  },
-  /* Epping, 1887: a granite pedestal with a basin on one side and a horse trough behind, and on it an iron post with two lamps */
-  lamp() {
-    return [
-      block(COLOURS.grey, 0, 0.1, 0.72),
-      block(COLOURS.speckledDark, 0.1, 0.52, 0.54),
-      block(COLOURS.redDark, 0.52, 0.86, 0.46),
-      plate(COLOURS.shade, [[-0.14, 0.56], [0.14, 0.56], [0.14, 0.72], [0, 0.82], [-0.14, 0.72]], 0.22, 0.24),
-      block(COLOURS.grey, 0.86, 1.3, 0.36, 0.2),
-      ...turn(0.75, bowl(COLOURS.speckled, 0.5, 0.34, 0.16)),
-      box(COLOURS.grey, -0.26, 0.26, 0.1, 0.4, -1.15, -0.34),
-      box(COLOURS.water, -0.18, 0.18, 0.4, 0.42, -1.06, -0.43),
-      trunk(COLOURS.iron, 1.3, 2.42, 0.085, 0.065, 6),
-      box(COLOURS.iron, -0.34, 0.34, 2.34, 2.39, -0.03, 0.03),
-      ...[-0.3, 0.3].flatMap((x) => [
-        trunk(COLOURS.lamplight, 2.04, 2.26, 0.09, 0.13, 6, 0, [x, 0]),
-        trunk(COLOURS.iron, 2.26, 2.35, 0.19, 0.05, 6, 0, [x, 0]),
-      ]),
-      trunk(COLOURS.iron, 2.42, 2.58, 0.07, 0.01, 6),
     ];
   },
 };

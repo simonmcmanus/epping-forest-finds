@@ -9,7 +9,7 @@ const ROOT = path.join(__dirname, "..");
 const { engine, allShapes } = require("../scripts/build-places-map.js");
 const read = (file) => fs.readFileSync(path.join(ROOT, file));
 const METRE = 1 / 111.2;
-const IDS = ["fountain-chingford", "fountain-epping", "fountain-fry", "fountain-leytonstone", "fountain-loughton", "fountain-snaresbrook", "fountain-wanstead"];
+const IDS = ["fountain-chingford", "fountain-fry", "fountain-leytonstone", "fountain-loughton", "fountain-snaresbrook", "fountain-wanstead"];
 
 // Every raised town's buildings where they stand, the owner's moves taken in.
 async function raised() {
@@ -21,7 +21,7 @@ async function raised() {
   return { W, own, fountains: W.locals.filter((m) => m.fountain).sort((a, b) => a.id.localeCompare(b.id)) };
 }
 
-test("each of the seven drinking fountains stands on its town's land, at its marked place", async () => {
+test("each of the six drinking fountains stands on its town's land, at its marked place", async () => {
   const { W, own, fountains } = await raised();
   const [{ xy, inPoly }] = [await engine("util.js")];
   assert.deepEqual(fountains.map((m) => m.id), IDS);
@@ -117,7 +117,7 @@ test("the Loughton fountain is seen as an open shelter: a roof on posts, with th
   assert.ok([-0.25, -0.15, 0, 0.15, 0.25].every((x) => seen(x, 0.75)), "one roof over it all");
 });
 
-test("each fountain has the outline of the real one: a bowl and urn at Davies Lane, a bowl under an obelisk at Chingford and on Wanstead Flats, a lamp column at Epping", async () => {
+test("each fountain has the outline of the real one: a bowl and urn at Davies Lane, a bowl under an obelisk at Chingford and on Wanstead Flats", async () => {
   const { mesh } = await engine("fountains.js");
   const of = (model) => {
     const { at } = mesh(model);
@@ -131,7 +131,4 @@ test("each fountain has the outline of the real one: a bowl and urn at Davies La
     assert.ok(wide(bowl) > wide(bowl - 0.12) && wide(bowl) > wide(bowl + 0.12) * 1.5, `${model}: a round bowl`);
     assert.ok(wide(0.85) < wide(bowl) / 2.5, `${model}: a slender obelisk over it`);
   }
-  const lamp = of("lamp");
-  assert.ok(lamp(0.65) < 0.1, "a thin post over the granite");
-  assert.ok(lamp(0.86) > 0.15, "two lamps on it");
 });
