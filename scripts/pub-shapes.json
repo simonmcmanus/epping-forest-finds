@@ -15785,6 +15785,261 @@
     }
    },
    "bytes": 40960
+  },
+  "historic-epping-forest-district-council-offices": {
+   "flat": true,
+   "front": {
+    "wall": [14, 498],
+    "eave": 397,
+    "base": 479,
+    "ridge": 387,
+    "roof": [14, 498],
+    "ridgeRoof": [14, 498],
+    "crest": {
+     "top": 324
+    },
+    "roofPatch": [190, 400, 300, 410]
+   },
+   "back": {
+    "wall": [21, 489],
+    "eave": 397,
+    "base": 479,
+    "ridge": 387,
+    "roof": [21, 489],
+    "ridgeRoof": [21, 489],
+    "crest": {
+     "top": 324
+    }
+   },
+   "side": {
+    "wall": [190, 320],
+    "base": 479,
+    "eaves": [397, 397],
+    "ridge": 387,
+    "apex": [255, 387],
+    "roof": [190, 320],
+    "ridgeRoof": [190, 320],
+    "crest": {
+     "top": 324
+    }
+   },
+   "bytes": 40960
+  },
+  "historic-wanstead-former-town-hall": {
+   "hipped": true,
+   "front": {
+    "wall": [22, 489],
+    "eave": 268,
+    "base": 479,
+    "ridge": 217,
+    "roof": [18, 492],
+    "ridgeRoof": [104, 400],
+    "roofPatch": [150, 225, 240, 262]
+   },
+   "back": {
+    "wall": [31, 482],
+    "eave": 270,
+    "base": 479,
+    "ridge": 216,
+    "roof": [27, 486],
+    "ridgeRoof": [126, 388],
+    "roofPatch": [130, 225, 230, 262]
+   },
+   "side": {
+    "wall": [117, 396],
+    "base": 479,
+    "eaves": [268, 268],
+    "ridge": 205,
+    "apex": [256, 205],
+    "roof": [115, 399],
+    "ridgeRoof": [250, 262]
+   },
+   "chimneys": [
+    { "x": [131, 153], "top": 161 },
+    { "x": [252, 273], "top": 161 },
+    { "x": [343, 365], "top": 161 }
+   ],
+   "bytes": 40960
+  },
+  "historic-loughton-cricket-pavilion": {
+   "hipped": true,
+   "front": {
+    "wall": [32, 483],
+    "eave": 397,
+    "base": 479,
+    "ridge": 275,
+    "roof": [18, 494],
+    "ridgeRoof": [84, 427]
+   },
+   "back": {
+    "wall": [52, 461],
+    "eave": 401,
+    "base": 479,
+    "ridge": 280,
+    "roof": [40, 472],
+    "ridgeRoof": [94, 422]
+   },
+   "side": {
+    "wall": [143, 366],
+    "base": 479,
+    "eaves": [399, 399],
+    "ridge": 270,
+    "apex": [254, 270],
+    "roof": [131, 379],
+    "ridgeRoof": [250, 262]
+   },
+   "bytes": 40960
+  },
+  "historic-woodford-green-cricket-pavilion": {
+   "flat": true,
+   "front": {
+    "wall": [26, 486],
+    "eave": 373,
+    "base": 479,
+    "ridge": 363,
+    "roof": [26, 486],
+    "ridgeRoof": [26, 486],
+    "crest": {
+     "top": 297
+    },
+    "roofPatch": [300, 376, 460, 384]
+   },
+   "back": {
+    "wall": [41, 470],
+    "eave": 370,
+    "base": 479,
+    "ridge": 360,
+    "roof": [41, 470],
+    "ridgeRoof": [41, 470],
+    "crest": {
+     "top": 298
+    }
+   },
+   "side": {
+    "wall": [140, 373],
+    "base": 479,
+    "eaves": [378, 378],
+    "ridge": 368,
+    "apex": [256, 368],
+    "roof": [140, 373],
+    "ridgeRoof": [140, 373],
+    "crest": {
+     "top": 299
+    }
+   },
+   "bytes": 40960
+  },
+  "historic-wanstead-golf-club": {
+   "front": {
+    "wall": [34, 476],
+    "eave": 350,
+    "base": 479,
+    "ridge": 312,
+    "roof": [32, 476],
+    "ridgeRoof": [45, 462],
+    "roofPatch": [320, 316, 450, 346],
+    "gables": [
+     { "left": [168, 350], "apex": [234, 303], "right": [300, 350], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [38, 478],
+    "eave": 350,
+    "base": 479,
+    "ridge": 312,
+    "roof": [32, 482],
+    "ridgeRoof": [52, 464],
+    "roofPatch": [80, 316, 200, 348],
+    "gables": [
+     { "left": [200, 354], "apex": [260, 304], "right": [318, 354], "tall": true }
+    ]
+   },
+   "side": {
+    "wall": [178, 324],
+    "base": 479,
+    "eaves": [354, 354],
+    "ridge": 305,
+    "apex": [249, 305],
+    "roof": [174, 328],
+    "ridgeRoof": [250, 252]
+   },
+   "bytes": 40960
+  },
+  "historic-copped-hall-temple": {
+   "flat": true,
+   "front": {
+    "wall": [84, 427],
+    "eave": 200,
+    "base": 479,
+    "ridge": 190,
+    "roof": [84, 427],
+    "ridgeRoof": [84, 427],
+    "crest": {
+     "top": 22
+    },
+    "roofPatch": [100, 195, 300, 210]
+   },
+   "back": {
+    "wall": [86, 424],
+    "eave": 200,
+    "base": 479,
+    "ridge": 190,
+    "roof": [86, 424],
+    "ridgeRoof": [86, 424],
+    "crest": {
+     "top": 22
+    }
+   },
+   "side": {
+    "wall": [108, 406],
+    "base": 479,
+    "eaves": [200, 200],
+    "ridge": 190,
+    "apex": [257, 190],
+    "roof": [108, 406],
+    "ridgeRoof": [108, 406],
+    "crest": {
+     "top": 22
+    }
+   },
+   "bytes": 40960
+  },
+  "historic-the-warren": {
+   "front": {
+    "wall": [22, 492],
+    "eave": 328,
+    "base": 479,
+    "ridge": 279,
+    "roof": [18, 496],
+    "ridgeRoof": [56, 468],
+    "roofPatch": [60, 285, 180, 322],
+    "gables": [
+     { "left": [196, 326], "apex": [268, 280], "right": [340, 326] }
+    ]
+   },
+   "back": {
+    "wall": [34, 476],
+    "eave": 330,
+    "base": 479,
+    "ridge": 285,
+    "roof": [32, 480],
+    "ridgeRoof": [74, 460],
+    "roofPatch": [100, 292, 240, 324]
+   },
+   "side": {
+    "wall": [128, 400],
+    "base": 479,
+    "eaves": [327, 327],
+    "ridge": 279,
+    "apex": [225, 279],
+    "roof": [128, 400],
+    "ridgeRoof": [220, 230]
+   },
+   "chimneys": [
+    { "x": [38, 62], "top": 228 },
+    { "x": [260, 276], "top": 229 }
+   ],
+   "bytes": 40960
   }
  }
 }

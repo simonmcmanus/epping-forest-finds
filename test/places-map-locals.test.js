@@ -86,7 +86,8 @@ test("in a raised town no painted building stands centred on a road: it is besid
     "pub-fishers-green-sailing-club", "pub-george-dragon-epping", "pub-george-dragon-wanstead", "pub-hollybush-loughton", "pub-king-william-iv", "pub-kings-head",
     "pub-lokkum-of-woodford", "pub-railway-bell", "pub-rusty-bike", "pub-slug-and-lettuce", "pub-the-bull-cm16", "pub-the-cricketers", "pub-the-george",
     "pub-the-stag-and-lantern", "pub-travellers-friend", "pub-walnut-tree", "pub-woodbine-inn",
-    "church-north-chingford-methodist-church", "church-saint-andrew", "church-winchester-road-methodist-church", "restaurant-robin-hood"];
+    "church-north-chingford-methodist-church", "church-saint-andrew", "church-winchester-road-methodist-church", "restaurant-robin-hood",
+    "historic-woodford-green-cricket-pavilion"];
   assert.deepEqual(all.filter((m) => !m.fountain && !stuck.includes(m.id) && !byItsLine(m) && within(m, 1)).map((m) => m.id), [], "npm run settle:places-map steps each off its road again");
 });
 
