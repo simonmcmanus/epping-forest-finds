@@ -460,6 +460,8 @@ a.nearest-item {
    the map has the room. It slides between that and its open height; what is under the tabs stays in sight until it is down, then
    cannot be reached until the panel is up again. html.places-folded-boot (js/places-town-still.js) folds the served page the same
    way from its first paint. */
+/* The folded panel: the handle, the title's line and the tabs with their hairline. */
+:root { --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px); }
 .inspector.places-sheet { min-height: 0; }
 .inspector.places-sheet .panel-header,
 .inspector.places-sheet .panel-header > .inspector-title-emoji {
@@ -475,8 +477,6 @@ a.nearest-item {
     opacity var(--motion-screen) var(--ease-out), visibility 0s;
 }
 .inspector:is(.places-sheet.minimized, html.places-folded-boot *) {
-  /* The handle, the title's line and the tabs with their hairline. */
-  --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px);
   top: auto;
   bottom: 14px;
   height: var(--folded-h);
@@ -517,6 +517,11 @@ a.nearest-item {
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
   .inspector:is(.places-sheet.minimized, html.places-folded-boot *) {
     bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
+  }
+  /* A card asking over the panel stands above the folded one, so the tabs stay in reach. */
+  body.town-choosing:has(.inspector.places-sheet.minimized) .consent-banner:not(#bootFailed) {
+    bottom: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5) + var(--folded-h) + var(--space-3));
+    max-height: calc(100dvh - var(--nav-bar-h) - var(--safe-bottom) - var(--folded-h) - var(--safe-top) - var(--space-5) - 2 * var(--space-3));
   }
 }
 

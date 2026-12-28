@@ -46,7 +46,9 @@ test.describe("the shared section tabs", () => {
     await open(page, "/nearby");
     await strip(page).getByRole("link", { name: "Places" }).click();
     await expect(page).toHaveURL(/\/places\/?$/);
-    await expect(page.locator("#inspectorBody .town-row").first()).toBeVisible();
+    // Explore arrives folded: the tabs are there, the list is in it.
+    await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+    await expect(page.locator("#inspectorBody .town-row").first()).toBeAttached();
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearest-list.overview-list")).toHaveCount(0);
   });
@@ -80,12 +82,12 @@ test.describe("the shared section tabs", () => {
     expect((await page.locator("#inspectorBody > .filter-rail").first().boundingBox()).x).toBe(before.x);
   });
 
-  test("moving between Places, Nearby and Walks keeps the title and the tab strip where they are", async ({ page }) => {
-    await open(page, "/places/");
+  test("moving between Nearby and Walks keeps the title and the tab strip where they are", async ({ page }) => {
+    await open(page, "/nearby");
     const title = page.locator("#inspectorTitle");
     const place = async () => ({ title: await title.boundingBox(), strip: await strip(page).boundingBox() });
     const first = await place();
-    for (const tab of ["Nearby", "Walks", "Places", "Nearby"]) {
+    for (const tab of ["Walks", "Nearby", "Walks"]) {
       await strip(page).getByRole("link", { name: tab }).click();
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(tab);
       await waitForUiToSettle(page);

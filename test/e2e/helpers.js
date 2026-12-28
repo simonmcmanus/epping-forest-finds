@@ -27,6 +27,14 @@ async function useSourcePlaces(page) {
  * Set localStorage before the app boots so onboarding is skipped.
  * Must be called before page.goto().
  */
+// /places/ opens with its panel folded to the title and tabs: a spec about the list of places opens it first.
+async function openPlacesList(page) {
+  await page.locator("#inspector.places-sheet").waitFor();
+  if (await page.locator("#inspector.minimized").count()) await page.locator("#inspectorDragHandle").click();
+  await page.locator("#inspector .town-row").first().waitFor();
+  await page.waitForFunction(() => !document.getElementById("inspector").getAnimations().length);
+}
+
 async function skipOnboarding(page) {
   // The page's `load` waits for every subresource, and the Google tag is a third-party request no test controls:
   // a CI connection that stalls there holds `load` (and so page.goto) until the test times out. Answer it
@@ -441,6 +449,7 @@ async function waitForFrames(page, n) {
 // the tiles and their counts). A page that is opened at the town's own address is there from its first paint and just stays.
 async function openTownFromPlaces(page, slug = "loughton") {
   await gotoAndWaitForMap(page, "/places/");
+  await openPlacesList(page);
   await page.locator(`#inspectorBody [data-forest-town="${slug}"]`).first().click();
 }
 
@@ -709,6 +718,7 @@ const picturesIn = (area) => expect.poll(() => area.evaluate(async (el) => {
 })).toBe(true);
 
 module.exports = {
+  openPlacesList,
   expectPictureClearOfText,
   picturesIn,
   browseBesideReader,
