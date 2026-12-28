@@ -135,6 +135,8 @@ async function main() {
   /* how much of `back` is behind `front`, 0 to 1: the one that stands further down the picture is before the other */
   const hidden = (back, front) =>
     front[3] <= back[3] ? 0 : (Math.max(0, Math.min(back[2], front[2]) - Math.max(back[0], front[0])) * Math.max(0, Math.min(back[3], front[3]) - Math.max(back[1], front[1]))) / ((back[2] - back[0]) * (back[3] - back[1]));
+  /* how much of `a` lies under or over `b`, 0 to 1, whichever is before the other: a long shape reaches past the middle of its foot */
+  const shared = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / ((a[2] - a[0]) * (a[3] - a[1]));
   const others = (one) => placed.filter((other) => other !== one && other.m.town === one.m.town);
   /* a church's shape is so much larger than a pub that it can stand over one altogether */
   const covers = (front, back) => front.shape && front.m.k === "church" && screens({ ...front.m, raise: front.k, outline: { shape: front.shape }, front: { n: front.n } }, front.at)(...back.at);
@@ -203,6 +205,11 @@ async function main() {
             /* a station's by how much of it is over its line */
             const railed = rails ? 0 : m.k !== "station" ? 1 : points.filter((p) => near.some((line) => line.pieces.some((q) => off(p, [0, q.x, q.y, q.x + q.u * q.long, q.y + q.v * q.long]) < RAILS))).length / points.length;
             cost += (land ? 0 : OFF_LAND * (1 + beyond)) + railed * OFF_LAND * (m.k === "station" ? 0.5 : 1);
+            /* a station is long, and is not to stand over the door of a neighbour: that one is what a tap there should open */
+            if (m.k === "station") {
+              const mine = box({ ...one, at: q }, as.raise);
+              cost += OFF_LAND * 2 * others(one).reduce((most, other) => (other.m.k === "station" ? most : Math.max(most, shared(box(other, other.k), mine))), 0);
+            }
             if (cost < least) [found, least, over] = [[q, as.raise], cost, share];
           }
         }
