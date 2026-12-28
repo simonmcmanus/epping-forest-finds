@@ -13,7 +13,7 @@
 // also gets how near it has to be seen, as times the town view, to be clear; until then it is not shown (map.js).
 const fs = require("node:fs");
 const path = require("node:path");
-const { engine } = require("./build-places-map.js");
+const { engine, allShapes } = require("./build-places-map.js");
 
 const ROOT = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file));
@@ -22,6 +22,9 @@ const OUT = "places-map/data/spots.json";
 const METRE = 1 / 111.2;
 /* pixels of the screen to a map unit on a phone with a town in view, or a little more than the widest paint of its roads needs */
 const TOWN_PPU = 8.5;
+/* and from close to, where the roads are near their real width. A drinking fountain stands on the pavement: it steps off the road
+   as it is then, or it could not do so within `MOST` */
+const CLOSE_PPU = 60;
 /* how much clear of the paint its middle is made, where there is room, and the furthest it may step off its place, in map units */
 const [CLEAR, MOST] = [METRE, 15 * METRE];
 /* the roads with a carriageway: motorway to residential (scripts/build-places-towns.js) */
@@ -137,17 +140,18 @@ function cleared(real, roads, kerb) {
 async function main() {
   const [{ buildWorld }, { YAW, CAR }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js"].map(engine));
-  const shapes = JSON.parse(read("places-map/data/shapes.json"));
+  const shapes = await allShapes();
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
   const facing = headings(Object.keys(shapes), town);
   const W = buildWorld();
   const webp = require("./lib/webp-size.js");
-  for (const m of [...W.marks, ...W.locals]) Object.assign(m, webp(read(`data/places-map/${m.pic}.webp`)));
+  for (const m of [...W.marks, ...W.locals]) Object.assign(m, m.fountain ? { width: shapes[m.id].wide, height: 1 } : webp(read(`data/places-map/${m.pic}.webp`)));
   const own = parse(JSON.parse(read("data/places-map/buildings.json")));
   adjust(W, own);
   const all = [...W.marks, ...W.locals].filter((m) => m.town).sort((a, b) => a.id.localeCompare(b.id));
   const ways = roads(all.map((m) => m.id), town, 3);
   const kerb = (kind) => stature.kerb(TOWN_PPU, kind);
+  const kerbFor = (m) => (m.fountain ? (kind) => stature.kerb(CLOSE_PPU, kind) : kerb);
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
 
   const placed = all.map((m) => {
@@ -158,7 +162,7 @@ async function main() {
     const shape = !flat && shapes[m.id];
     const station = shape && m.local && m.k === "station"
       ? besideLine({ CAR, footprint, lines, stature }, W, { ...m, sizes: own.get(m.id)?.sizes, spin: turn, outline: { ...m.outline, shape } }, real) : null;
-    const at = station?.at || cleared(real, ways[m.id].filter(([kind]) => kind <= ROAD), kerb);
+    const at = station?.at || cleared(real, ways[m.id].filter(([kind]) => kind <= ROAD), kerbFor(m));
     const n = shape ? (((shape.heading ?? facing[m.id]) - turn) * Math.PI) / 180 : null;
     /* the land its shape would stand on at its full size */
     const full = shape ? (townSize({ ...m, raise: 1 }, scale) * (shape.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE : 0;
@@ -180,8 +184,10 @@ async function main() {
     front[3] <= back[3] ? 0 : (Math.max(0, Math.min(back[2], front[2]) - Math.max(back[0], front[0])) * Math.max(0, Math.min(back[3], front[3]) - Math.max(back[1], front[1]))) / ((back[2] - back[0]) * (back[3] - back[1]));
   /* how much of `a` lies under or over `b`, 0 to 1, whichever is before the other: a long shape reaches past the middle of its foot */
   const shared = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / ((a[2] - a[0]) * (a[3] - a[1]));
-  /* one that is placed by its line is not shown with the whole town in view, so the others are not sized for it, nor it for them */
-  const others = (one) => placed.filter((other) => other !== one && other.m.town === one.m.town && !other.station && !one.station);
+  /* One that is placed by its line is not shown with the whole town in view, so the others are not sized for it, nor it for them. A fountain is
+     left out too, on both sides: it is drawn before what is close to it (fountains.js), so it is never hidden, and no building is made smaller to show it */
+  const alone = (one) => one.station || one.m.fountain;
+  const others = (one) => (alone(one) ? [] : placed.filter((other) => other !== one && other.m.town === one.m.town && !alone(other)));
   /* a church's shape is so much larger than a pub that it can stand over one altogether */
   const covers = (front, back) => front.shape && front.m.k === "church" && screens({ ...front.m, raise: front.k, outline: { shape: front.shape }, front: { n: front.n } }, front.at)(...back.at);
   /* the nearer of two that would hide the other badly is drawn smaller, and a main church that another stands under */
@@ -201,16 +207,18 @@ async function main() {
     if (one.shape && one.m.local && others(one).some((main) => !main.m.local && main.m.k === "church" && Math.hypot(main.at[0] - one.at[0], main.at[1] - one.at[1]) < SITE))
       one.k = Math.min(1, Math.sqrt(WIDE / one.shape.wide));
   const large = (m, size) => (m.local ? m.k !== "pub" || tall(m, size) >= LEAST_PUB : m.k !== "church" || tall(m, size) >= LEAST_CHURCH);
-  const stuck = placed.filter(({ m, at }) => ways[m.id].some((road) => road[0] <= ROAD && off(at, road) < kerb(road[0])));
+  const stuck = placed.filter(({ m, at }) => ways[m.id].some((road) => road[0] <= ROAD && off(at, road) < kerbFor(m)(road[0])));
   if (stuck.length) console.log(`middle still on the road: ${stuck.map((one) => one.m.id).join(" ")}`);
 
   /* Then each is made to fit where it stands: with as much of its foot off the carriageway, clear of the rails and on its town's
      land as a size gives, for as little made smaller as that takes */
   const crowded = [];
   for (const one of placed) {
+    /* (a fountain is too small for a smaller size to make any odds: it keeps its own) */
+    if (one.m.fountain) continue;
     const { m, at, k, n } = one;
     if (one.station) continue;
-    const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD).map((road) => [road, kerb(road[0])]);
+    const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD).map((road) => [road, kerbFor(m)(road[0])]);
     const onRoad = (p) => carriageways.some(([road, half]) => off(p, road) < half);
     const near = lines(W, at);
     let [found, least, over] = [k, Infinity, 0];

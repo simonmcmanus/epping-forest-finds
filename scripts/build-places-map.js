@@ -55,9 +55,9 @@ const mapPlugin = {
       if (name === "fields") return { contents: await once(name, async () => (await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
       // The 3D shapes of the pubs that have elevation pictures (scripts/build-pub-shapes.js), each turned to its nearest road.
       if (name === "shapes") return { contents: await once(name, async () => {
-        const shapes = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"));
+        const shapes = await allShapes();
         const heading = (await engine("heading.js")).headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)));
-        /* a church says itself how it is turned (lib/church-shape.js) */
+        /* a church says itself how it is turned (lib/church-shape.js). A fountain has no faces here: the engine models them (fountains.js) */
         return Object.fromEntries(Object.entries(shapes).map(([id, shape]) => [id, { ...shape, heading: shape.heading ?? heading[id] }]));
       }), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
@@ -97,6 +97,11 @@ async function engine(file) {
   new Function("module", "exports", "require", result.outputFiles[0].text)(module, module.exports, require);
   return module.exports;
 }
+// The 3D shapes of the pubs and churches, and the measures of the modelled drinking fountains.
+const allShapes = async () => ({
+  ...JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8")),
+  ...(await engine("fountains.js")).measures(),
+});
 // Where every tree, house, building and line goes is worked out here (places-map/src/layout.js), not on the phone.
 const layout = async () => (await engine("layout.js")).layout();
 
@@ -159,7 +164,7 @@ async function inBrowser(file, globalName) {
   return result.outputFiles[0].text;
 }
 
-module.exports = { bundle, engine, inBrowser, layout, offlineList, OUTPUT, HOME_OUTPUT, OFFLINE_OUTPUT };
+module.exports = { allShapes, bundle, engine, inBrowser, layout, offlineList, OUTPUT, HOME_OUTPUT, OFFLINE_OUTPUT };
 
 if (require.main === module) {
   Promise.all([[OUTPUT, false], [HOME_OUTPUT, true]].map(async ([file, home]) => {

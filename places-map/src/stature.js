@@ -17,7 +17,7 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
 /* From a town at rest inwards, where a street or a place is what is looked at, a building comes down evenly with the zoom to its real
    size among the houses, so that it is not in the way. `wide`: how wide it is drawn at size 1, and `kind`: what it is. It is never narrower than `LEAST` pixels, or its painting is mush. NEAR times nearer than a town it has all come down */
-const TRUE_WIDE = { church: 0.32, hall: 0.4, station: 0.45, statue: 0.04, obelisk: 0.06 };
+const TRUE_WIDE = { fountain: 0.04, church: 0.32, hall: 0.4, station: 0.45, statue: 0.04, obelisk: 0.06 };
 const [NEAR, LEAST] = [8, 44];
 export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
   const usual = landmark(ppu, far, town, life, small);
@@ -26,8 +26,8 @@ export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
   const even = rest * Math.pow(Math.min(1, (TRUE_WIDE[kind] || 0.25) / wide / rest), smooth(0, 1, Math.log(ppu / town) / Math.log(NEAR)));
   return Math.min(usual, Math.max(even, LEAST / (wide * ppu)));
 }
-/* How tall a main pub, church or station is, and how wide one of the usual shape: the King's Oak's, most churches' and Loughton Station's */
-export const MAIN = { pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 }, station: { high: 4.4, wide: 4.4 * 1.36 } };
+/* How tall a main pub, church, station or drinking fountain is, and how wide one of the usual shape: the King's Oak's, most churches' and Loughton Station's */
+export const MAIN = { fountain: { high: 2.5, wide: 1.2 }, pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 }, station: { high: 4.4, wide: 4.4 * 1.36 } };
 /* the pubs and churches that only a raised town has are this much of that, or the town is cluttered (locals.js) */
 export const EXTRA = 0.7;
 /* with its town in view a building is drawn this much larger than its size (map.js) */

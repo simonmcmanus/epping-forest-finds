@@ -13,6 +13,7 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
+import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
 import { behindPanel } from './behind.js';
 import { fades, leaving, toLondon } from './ends.js';
@@ -1307,7 +1308,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const k = grainOf();
     const { w, h } = size();
     const seen = every
-      .filter((m) => m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
+      /* a fountain is modelled: it has no painting to draw large (fountains.js) */
+      .filter((m) => !m.fountain && m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
       .map((m) => ({ id: m.pic, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
       .filter(({ at, r }) => at[0] > -r && at[0] < w + r && at[1] > -r && at[1] < h + r)
       .sort((a, b) => Math.hypot(a.at[0] - w / 2, a.at[1] - h / 2) - Math.hypot(b.at[0] - w / 2, b.at[1] - h / 2))
@@ -2833,7 +2835,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm() || !m.bounce));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
-      const shaped = !!m.solid && pose(m, !dive.on && art.ready(shapeSheet(m)));
+      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)));
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);
@@ -3244,7 +3246,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function depth(m, x, y) {
     shoot(x, y);
     const face = m.solid?.on && ray.intersectObject(m.solid.mesh, false)[0];
-    if (face) return face.distance;
+    /* a fountain is drawn before what is close to it (fountains.js) */
+    if (face) return face.distance - (m.fountain ? AHEAD : 0);
     const a = lean();
     upright.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(a);
     upright.y += 1 - a;
@@ -3795,7 +3798,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function readied(m) {
     close1.ask();
     if (m) art.larger(m.pic).then((is) => is && changed(), ignore);
-    large = m ? [m.pic, ...large.filter((id) => id !== m.pic)] : large;
+    large = m && !m.fountain ? [m.pic, ...large.filter((id) => id !== m.pic)] : large;
     if (flight) closer().catch(ignore);
   }
   const parts = (name) => {

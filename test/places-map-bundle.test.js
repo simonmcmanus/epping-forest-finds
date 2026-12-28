@@ -72,7 +72,7 @@ test("each pub and church of a raised town has its two pictures, none is left ov
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
   const { LOCALS } = await engine("monuments.js");
-  const own = LOCALS.filter((place) => place.t).map((place) => `${place.id}.webp`).sort();
+  const own = LOCALS.filter((place) => place.t && !place.fountain).map((place) => `${place.id}.webp`).sort();
   for (const size of ["local", "close/local"]) assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map", size)).sort(), own, size);
   assert.deepEqual([...context.api.PICTURES].filter((file) => file.includes("local/")), []);
 });
@@ -82,7 +82,7 @@ test("every pub and church of a town is a place of the app's, one building to an
   const pages = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/business-slugs.json"), "utf8")).entries.map(({ slug }) => `/find/${slug}/`));
   /* a station's is a place of the app's map, and has no page of its own */
   const places = fs.readFileSync(path.join(ROOT, "data/boot-places.json"), "utf8");
-  const opens = ({ k, link }) => pages.has(link) || (k === "station" && places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1])));
+  const opens = ({ k, link, fountain }) => fountain || pages.has(link) || (k === "station" && places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1])));
   assert.deepEqual(LOCALS.filter((local) => !opens(local)).map(({ id }) => id), []);
   const all = [...MARKS, ...LOCALS];
   assert.equal(new Set(all.map(({ id }) => id)).size, all.length);
@@ -111,7 +111,9 @@ test("the pubs and churches of a raised town stand in their town, near their pla
   };
   const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
   // Also the ones with no spot clear of the edge of their town's land (places-map-locals.test.js).
-  assert.deepEqual(painted.STOOD.filter((mark) => !W.locals.some(({ id }) => id === mark.id)).map(({ id }) => id), [], "every one of them is on the map");
+  // The drinking fountains have tests of their own (places-map-fountains.test.js).
+  W.locals = W.locals.filter((mark) => !mark.fountain);
+  assert.deepEqual(painted.STOOD.filter((mark) => !mark.fountain && !W.locals.some(({ id }) => id === mark.id)).map(({ id }) => id), [], "every one of them is on the map");
   const stand = [...W.marks.map((mark) => [mark, box(mark, mark.p)]), ...W.locals.map((mark) => [mark, box(mark, mark.stand)])];
   for (const mark of W.locals) {
     assert.ok(mark.H < 10.4, `${mark.id} is smaller than a church of the forest`);
@@ -127,6 +129,7 @@ test("the pubs and churches of a raised town stand in their town, near their pla
 test("the extra pubs and churches of a raised town are drawn smaller than the main ones, with the town in view and from near", async () => {
   const [{ buildWorld }, stature] = [await engine("world.js"), await engine("stature.js")];
   const W = buildWorld();
+  W.locals = W.locals.filter((mark) => !mark.fountain);
   for (const mark of [...W.marks, ...W.locals]) {
     const { width, height } = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${mark.pic}.webp`)));
     mark.W = (mark.H * width) / height;
@@ -512,7 +515,7 @@ test("every building stands for its place, but for those whose real place is pas
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
   assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off).map((m) => m.id).sort(),
-    ["church-chingford", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"]);
+    ["church-chingford", "fountain-fry", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"]);
 });
 
 test("a station that has come up stays until the view is some way further off than where it came, so a pinch there does not swap it to and fro", async () => {
