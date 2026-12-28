@@ -8,6 +8,9 @@ import { box, clamp, distLine, smooth, xy } from '../util.js';
    enough for a number to be read in it on a white pin */
 export const COLOURS = ['#a8470a', '#c4133f', '#1a4fd0', '#7a1fa8', '#0b6a8f', '#a3127a', '#4a3fc4', '#7d3c1f', '#b3261a'];
 
+/* The walk round the old trees is by itself on the land, in the brown of their bark */
+export const AGED = '#6a4220';
+
 const gone = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 /* The parts of a route, [lon, lat, gap] points, that are on the land: some walks go on far beyond it. The towns stand a little

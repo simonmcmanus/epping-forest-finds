@@ -16,7 +16,7 @@
   const plain = () => {
     html.classList.remove("js", "story-3d", "story-js");
     history.scrollRestoration = "auto";
-    $$(".turn-tabs, .knob, .pilot, .play, .next-tree").forEach((el) => el.remove());
+    $$(".turn-tabs, .knob, .pilot, .play").forEach((el) => el.remove());
   };
   addEventListener("error", plain);
   const back = $(".story-back");
@@ -88,9 +88,11 @@
        the time held until it is nearly there (`NEARLY`). It is at rest from `finds` on, and only then is the tree looked up (`visit`) */
     tag: { ms: 5400, more: 6500, rest: 3000, over: 800 / 5400, finds: 1200 / 5400, fly: 2000,
       look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Buckhurst Hill"] }, streets: ["buckhurst-hill"] },
-    /* The camera goes from one veteran tree to the next and is at rest at each from here to there of the way through it, for a little over five seconds, while the card tells of that one and
-       it is checked (`prove`). They stand further and further up the map, and the train goes on to Loughton meanwhile (`goesOn`) */
-    trees: { ms: 20000, even: true, fly: 2400, look: { veterans: [[0, 0.28], [0.4, 0.67], [0.73, 1]], yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.42, 0.4] }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    /* The reader is walked round the app's own walk by the veteran trees (`rounds`). Its line sets out at `sets` of the way through this and is round again at `ends`. The camera goes along with it, and both
+       stand at three of the trees from here to there of the way through (`tells`), while the card tells of that one and it is checked (`prove`). The others are gone by, each with its coin. From the last
+       of the three the camera goes up, from here to there (`lifts`), until all of the walk is in view. The train goes on to Loughton meanwhile (`goesOn`). `veterans`: how far round those three are, from the page */
+    trees: { ms: 21500, even: true, fly: 2400, sets: 0.3 / 21.5, tells: [[2.9 / 21.5, 6.1 / 21.5], [9.7 / 21.5, 12.7 / 21.5], [14.9 / 21.5, 18 / 21.5]], lifts: [18.2 / 21.5, 20.2 / 21.5], ends: 20.1 / 21.5,
+      look: { veterans: [], yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.54, 0.46], whole: { yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] } }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
     /* the town, for as long as its card takes to read. Its walks come after it */
     loughton: { ms: 4000, short: true, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* the herds are searched for from over all of the forest, and the camera comes in with the line of the way to the nearest (`hunt`) */
@@ -791,7 +793,7 @@
     if (i === step && alights()) return STOPS.buckhurst.look;
     if (!s.look && !stacked && !i && calm.matches) return { share: WIDE.share };
     if (s === STOPS.woodford) return { ...s.look, trace: i === step || calm.matches ? walked() : 0 };
-    if (s === STOPS.trees) return { ...s.look, on: i === step ? telling() : 0, train: ["main", "Buckhurst Hill", "Loughton", gone()] };
+    if (s === STOPS.trees) return { ...s.look, ...(i === step ? { round: rounds(), on: passes(), lift: lifted() } : { round: 0, on: -1, lift: 0 }), train: ["main", "Buckhurst Hill", "Loughton", gone()] };
     if (s === STOPS.cows) return { ...s.look, hunt: { ...s.look.hunt, out: stacked ? {} : WIDE, ...(i === step ? { known: done >= HUNT.known, picked: done >= HUNT.picked, all: !toured } : {}) } };
     return s.look || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
@@ -1050,45 +1052,82 @@
     $$("[data-sub]", natureCard).forEach((el) => el.classList.toggle("its", live && el === on && !beats[step].picked));
   }
 
-  /* ---------- the veteran trees: three of them, one after another. The card tells of the one that the map is at ---------- */
+  /* ---------- the veteran trees, on a walk round them. Its line on the card has a mark for each, and the box tells of the one that the map stands at ---------- */
   const treeCard = $(".stop-card", stopOf("trees"));
-  const veterans = $$(".veterans li", treeCard);
-  const VETERANS = veterans.map(({ dataset: { at, tag, kind } }) => ({ at: at.split(",").map(Number), tag, kind }));
-  /* Where nothing moves by itself the reader goes from one to the next with a button on the panel, and from the last to the first */
-  const nextTree = Object.assign(document.createElement("button"), { type: "button", className: "next-tree", title: "Next tree" });
-  nextTree.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 7.5 15 12l-4.5 4.5"/></svg>';
-  nextTree.addEventListener("click", () => {
-    if (beats[step] !== journey) return goFirst(journey, () => nextTree.click());
-    const n = (telling() + 1) % veterans.length;
-    const from = view(step, done);
-    /* the movement goes on from this one, if it is started again */
-    done = STOPS.trees.look.veterans[n][0];
-    [spent, late] = [done * time(STOPS.trees, stopOf("trees")), 0];
-    [left, leant, flown] = [from, 0, !grown || calm.matches ? 1 : 0];
-    wake();
-    prove();
-    say([...[...veterans[n].children].map((el) => el.textContent), SAYS.won].join(". ").replace(/\.\. /g, ". "));
+  const treeWalk = $(".tree-walk", treeCard);
+  const veterans = $$(".veterans li", treeWalk);
+  const VETERANS = veterans.map(({ dataset: { at, tag, kind, along } }) => ({ at: at.split(",").map(Number), tag, kind, along: Number(along) }));
+  /* those that are told of */
+  const AT_REST = veterans.flatMap((li, i) => ("told" in li.dataset ? [i] : []));
+  STOPS.trees.look.veterans = AT_REST.map((i) => VETERANS[i].along);
+  const treeMarks = veterans.map(() => piece("i", "tree"));
+  const treeLine = piece("div", "walk-line", ...treeMarks);
+  treeLine.style.setProperty("--marks", veterans.length);
+  const treeStops = AT_REST.map((i) => {
+    const [name, tag, tells] = [...veterans[i].children].map((el) => el.cloneNode(true));
+    const box = piece("div", "walk-stop tree-stop", name, tag, tells);
+    box.dataset.kind = VETERANS[i].kind;
+    return box;
   });
-  /* which one that is: from half way there until half way to the next */
+  const treeNow = piece("div", "walk-now", treeLine, piece("div", "walk-box", ...treeStops));
+  treeNow.setAttribute("aria-hidden", "true");
+  $(".walk-named", treeWalk).after(treeNow);
+  /* How far round the walk its line is, from 0 to 1. All of it is there with no movement wanted, and for a reader who has stopped that before it set out */
+  const wholly = () => calm.matches || (stopped && done <= STOPS.trees.sets);
+  function rounds() {
+    if (wholly()) return 1;
+    const { sets, tells, ends, look: { veterans: at } } = STOPS.trees;
+    const halts = [[0, sets, 0], ...tells.map(([from, to], i) => [from, to, at[i]]), [ends, 1, 1]];
+    const n = halts.findLastIndex(([from]) => done >= from);
+    const [, leaves, here] = halts[n];
+    const [comes, , next] = halts[n + 1] || halts[n];
+    return done <= leaves || comes <= leaves ? here : here + (next - here) * ease((done - leaves) / (comes - leaves));
+  }
+  /* and how far up the camera is from there, to all of it */
+  function lifted() {
+    const [from, to] = STOPS.trees.lifts;
+    return wholly() ? 1 : ease(Math.min(1, Math.max(0, (done - from) / (to - from))));
+  }
+  /* The last tree that it has come to, or -1 before the first. `NEARBY`: it is there a little before the camera stands */
+  const NEARBY = 0.004;
+  const cameTo = () => { const k = rounds(); return VETERANS.findLastIndex(({ along }) => k >= along - NEARBY); };
+  /* that has its tag up until the line has gone on by so much, and none has as all of the walk comes into view */
+  const LEFT = 0.03;
+  function passes() {
+    const n = cameTo();
+    return n >= 0 && !lifted() && rounds() < VETERANS[n].along + LEFT ? n : -1;
+  }
+  /* which of the three is told of: from half way there until half way to the next */
   function telling() {
-    const { veterans: rests } = STOPS.trees.look;
-    return Math.max(0, rests.findLastIndex(([from], i) => !i || done > (rests[i - 1][1] + from) / 2));
+    const { tells } = STOPS.trees;
+    return Math.max(0, tells.findLastIndex(([from], i) => !i || done > (tells[i - 1][1] + from) / 2));
   }
   let met = "";
+  let fared = "";
   /* `moved`: the page may have. Nothing else takes the card out of sight, so only then is it looked for */
   function introduce(moved) {
     const here = live && now() === STOPS.trees;
-    const n = here ? telling() : 0;
     const still = live && (calm.matches || stopped);
-    const key = [live, n, still].join();
     /* what has been told last stays for as long as any of it is to be seen */
-    if (met === key || (met && live && !here && (!moved || onScreen(veterans[0])))) return;
+    if (met && live && !here && (!moved || onScreen(treeWalk))) return;
+    const n = here ? telling() : 0;
+    const at = here ? cameTo() : -1;
+    if (here) {
+      const [k, a, b] = [rounds(), at < 0 ? 0 : VETERANS[at].along, VETERANS[at + 1]?.along ?? 1];
+      const far = at < 0 ? 0 : Math.min(1, (at + Math.min(1, Math.max(0, (k - a) / (b - a)))) / (VETERANS.length - 1));
+      if (far.toFixed(3) !== fared) treeLine.style.setProperty("--far", fared = far.toFixed(3));
+    } else if (fared) treeLine.style.setProperty("--far", fared = "0");
+    const key = [live, n, at, still].join();
+    if (met === key) return;
     met = key;
-    treeCard.classList.toggle("is-still", still);
-    const which = `${n + 1} of ${veterans.length}`;
-    $("span", nextTree).textContent = which;
-    nextTree.setAttribute("aria-label", `Next tree, ${which}`);
-    veterans.forEach((el, i) => el.classList.toggle("here", i === n));
+    treeWalk.classList.toggle("is-whole", still);
+    if (still) veterans[0].parentNode.tabIndex = 0;
+    else veterans[0].parentNode.removeAttribute("tabindex");
+    treeStops.forEach((el, i) => el.classList.toggle("here", i === n));
+    treeMarks.forEach((el, i) => {
+      el.classList.toggle("been", i <= at);
+      el.classList.toggle("here", i === at);
+    });
   }
 
   /* ---------- the tagged tree: its number is typed in, then its record fills in, and the coin is paid ---------- */
@@ -1225,6 +1264,12 @@
     looked = "";
     wake();
   });
+  /* and that round the veteran trees, in its colour */
+  const wantRound = () => want("veteran-walk.json", ({ line }) => {
+    api?.veterans?.({ line, colour: treeWalk.style.getPropertyValue("--walk").trim() });
+    looked = "";
+    wake();
+  });
   const rows = $$("[data-sight]").map((item) => Object.assign(document.createElement("button"), { type: "button", className: "walk-to", textContent: $(".walk-to", item).textContent }));
   function pressRow(n) {
     part = n;
@@ -1246,7 +1291,7 @@
 
   /* ---------- a tree is checked, as in the app: the check is pressed and ticked, the tree shakes itself, its tag turns into a coin that leaps out of it, and that flies into the score.
      Its shapes, tones and beats are the app's own, and so is what it says ---------- */
-  const SAYS = { ask: $(".said", check).textContent, again: "Check it’s still there", won: "Verified. 1 coin for you" };
+  const SAYS = { ask: $(".said", check).textContent, again: "Check it’s still there", won: "Verified. 1 coin for you", all: `All ${VETERANS.length} verified. ${VETERANS.length} coins for you` };
   const treeCheck = $(".check", treeCard);
   const eachTree = $(".said", treeCheck).textContent;
   const COIN = `<div class="story-coin"><img src="${BASE}coin-front.webp" alt=""><img src="${BASE}coin-back.webp" alt=""></div>`;
@@ -1288,33 +1333,44 @@
     prove();
   }
   /* what is said of a check, and how it is drawn. `at`: 0 while it is still to come, 1 once it is pressed, with its coin on the way, and 2 with that won */
-  function marks(row, at, asks = SAYS.ask) {
+  function marks(row, at, asks = SAYS.ask, thanks = SAYS.won) {
     row.classList.toggle("pressed", at > 0);
     row.classList.toggle("won", at > 1);
-    const says = at > 1 ? SAYS.won : asks;
+    const says = at > 1 ? thanks : asks;
     if ($(".said", row).textContent !== says) $(".said", row).textContent = says;
   }
   /* The check of the veteran tree that is told of: so long after the camera has come to rest there, once its panel has been read. What a coin is for is said with the first that the reader
-     comes to, here or at the tagged tree (`lesson`) */
-  const READ_MS = 2100;
+     comes to, here or at the tagged tree (`lesson`). One that is gone by has a small coin come up from it as the line does */
+  const READ_MS = 1200;
   const treeKey = (n) => `tree:${VETERANS[n].tag}`;
   let lesson = "";
   function prove() {
     if (!live || !grown || now() !== STOPS.trees) return;
-    const n = telling();
-    const key = treeKey(n);
-    lesson ||= earned.size + aloft.size ? "tag" : key;
-    if (!earned.has(key) && !aloft.has(key)) {
-      if (calmly()) return bank(key);
-      const { ms, look: { veterans: rests } } = STOPS.trees;
-      if (done >= rests[n][0] + READ_MS / ms) {
-        cheer(key, { row: treeCheck, asks: lesson === key ? SAYS.ask : SAYS.again, shakes: n, spot: () => {
+    const { ms, tells } = STOPS.trees;
+    const t = telling();
+    const n = AT_REST[t];
+    lesson ||= earned.size + aloft.size ? "tag" : treeKey(n);
+    const free = (i) => !earned.has(treeKey(i)) && !aloft.has(treeKey(i));
+    const asks = () => (lesson === treeKey(n) ? SAYS.ask : SAYS.again);
+    for (let i = cameTo(); i >= 0; i--) {
+      if (!free(i)) continue;
+      const nth = AT_REST.indexOf(i);
+      if (calmly()) bank(treeKey(i));
+      /* the camera has gone on from it without that, as where a computer is slow: it pays as those do that are gone by */
+      else if (nth < 0 || nth < t) {
+        cheer(treeKey(i), { shakes: i, spot: () => {
+          const it = api?.met?.(i);
+          return it && { at: [it.foot[0], it.foot[1] + (it.top[1] - it.foot[1]) * 0.4], foot: it.foot, wide: 0 };
+        } });
+      } else if (done >= tells[t][0] + READ_MS / ms) {
+        cheer(treeKey(i), { row: treeCheck, asks: asks(), shakes: i, spot: () => {
           const it = api?.met?.();
-          return it?.on === n && it.tag ? { ...it.tag, foot: it.foot } : null;
+          return it?.on === i && it.tag ? { ...it.tag, foot: it.foot } : null;
         } });
       }
     }
-    marks(treeCheck, earned.has(key) ? 2 : aloft.get(key)?.pressed ? 1 : 0, lesson === key ? SAYS.ask : SAYS.again);
+    const all = VETERANS.every((_, i) => earned.has(treeKey(i))) && rounds() === 1;
+    marks(treeCheck, all || earned.has(treeKey(n)) ? 2 : aloft.get(treeKey(n))?.pressed ? 1 : 0, asks(), all ? SAYS.all : SAYS.won);
   }
   /* the coin of tree `i` of walk `n`, which is seen from far off: a small one springs up from there on the map. `k` others have come with it */
   function pay(n, i, k) {
@@ -1410,6 +1466,7 @@
       const chip = score.firstChild.getBoundingClientRect();
       const end = [chip.left + chip.width / 2, chip.top + chip.height / 2];
       purse.append(all);
+      if (!row && shakes !== undefined) api?.cheer?.(shakes);
       if (row) {
         all.pressed = true;
         marks(row, 1, asks);
@@ -1626,7 +1683,7 @@
     [left, leant] = [from, lean];
     spent = late = 0;
     handled = false;
-    /* a reader who has stopped the movement, or wants none, is at the first of the veteran trees, and has the train half out from behind London */
+    /* a reader who has stopped the movement, or wants none, has all of the walk round the veteran trees, and has the train half out from behind London */
     const rested = calm.matches || (!s.sights && rests(beat));
     /* and from Buckhurst Hill the camera sets out for the tagged tree at once */
     done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || (railed() ? railTime() : s === STOPS.tag && !riding() ? s.over : 0);
@@ -1899,13 +1956,9 @@
     back.append(exhibits, boards);
     $(".lead", timed).append(timedLead);
     $(".times", timed).append(timesBoard);
-    const list = $(".veterans", treeCard);
     $(".tree-figures", natureCard).before(leaves);
     pressRow(null);
     $$(".sights .walk-to").forEach((words, i) => words.replaceWith(rows[i]));
-    const panel = piece("div", "veterans-on");
-    list.replaceWith(panel);
-    panel.append(list, nextTree);
     for (const beat of beats.filter((one) => one.stops.length > 1 && one !== journey)) {
       beat.tabs = beat.stops.map(({ dataset }, i) => {
         const tab = document.createElement("button");
@@ -2697,7 +2750,8 @@
     story.classList.remove("is-live", "is-covered", "is-showing");
     story.classList.add("is-plain");
     tagCard.classList.remove("is-driven", "known", "reigned", "checked");
-    treeCard.classList.remove("is-still", "is-met");
+    treeCard.classList.remove("is-met");
+    treeWalk.classList.remove("is-whole");
     marks(treeCheck, 0, eachTree);
     cowCard.classList.remove("is-driven", "asked", "known", "picked", "found");
     herdSaid.textContent = "";
@@ -2863,6 +2917,7 @@
     calls();
     wantWays();
     wantSights();
+    wantRound();
   }
 
   /* whether this device draws the forest is asked in the page's head, which has made room for it and asked for its script */

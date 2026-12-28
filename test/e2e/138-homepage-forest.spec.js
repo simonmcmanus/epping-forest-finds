@@ -9,9 +9,14 @@ const { waitForFrames } = require("./helpers");
 const ARRIVALS = require("../fixtures/leytonstone-arrivals.json");
 
 const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
-const VETERANS = [{ at: [0.043424, 51.669063], tag: "4951", kind: "beech" }, { at: [0.043833, 51.668431], tag: "20863", kind: "oak" }, { at: [0.039368, 51.666818], tag: "4694", kind: "hornbeam" }];
-const RESTS = [[0, 0.27], [0.33, 0.6], [0.72, 1]];
-const MET = { veterans: RESTS, on: 2, yaw: [-0.46, -0.3], pitch: 0.36, tall: [0.42, 0.4] };
+// The veteran trees as the page has them, by the walk round them, and the way round.
+const VETERANS = [...require("node:fs").readFileSync(require("node:path").join(__dirname, "../../index.html"), "utf8").matchAll(/<li data-tag="(\d+)" data-at="([^"]+)" data-along="([^"]+)" data-kind="(\w+)"/g)].map(([, tag, at, along, kind]) => ({ tag, at: at.split(",").map(Number), along: Number(along), kind }));
+const ROUND = require("../../assets/home/story/veteran-walk.json");
+/* the three that the camera rests at */
+const RESTS = [0, 2, 5];
+const TREE_WALK = { veterans: RESTS.map((i) => VETERANS[i].along), yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.54, 0.46], whole: { yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] }, lift: 0 };
+const atTree = (i) => ({ ...TREE_WALK, round: VETERANS[i].along, on: i });
+const MET = atTree(5);
 const HERD = { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 };
 /* the search for the cows once the nearest has been picked */
 const SEARCH = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } };
@@ -400,7 +405,7 @@ test.describe("the homepage's 3D forest", () => {
     test.setTimeout(120_000);
     // Under the card, which has all but the top of the screen.
     await forest(page, { quick: true, is: { you: { lon: 0.028, lat: 51.576 } }, insets: { left: 0, right: 0, top: 8, bottom: 392 } });
-    await go(page, { veterans: RESTS, on: 0, yaw: [-0.46, -0.3], pitch: 0.36, tall: [0.42, 0.4] });
+    await go(page, atTree(0));
     await page.evaluate(() => void (/** @type {any} */ (window).seen.length = 0));
     await waitForFrames(page, 120);
     expect(await page.evaluate(() => /** @type {any} */ (window).seen.filter((f) => f.you && f.bottom > 0).length), "there is nothing of it at another stop").toBe(0);
@@ -637,21 +642,65 @@ test.describe("the homepage's 3D forest", () => {
     await forest(page, { quick: true });
     const met = () => page.evaluate(() => /** @type {any} */ (window).api.met());
     expect(await met(), "none has its tag up over the whole forest").toBe(null);
-    for (const on of [0, 2]) {
-      await page.evaluate(([look, k]) => /** @type {any} */ (window).go(look, k), /** @type {const} */ ([{ ...MET, on }, RESTS[on][0]]));
+    await page.evaluate((round) => /** @type {any} */ (window).api.veterans(round), ROUND);
+    for (const on of [0, 5]) {
+      await go(page, atTree(on));
       await expect.poll(async () => (await met())?.on, { timeout: 45_000 }).toBe(on);
-      await expect.poll(async () => { const { foot, top } = await met(); return Math.abs(foot[0] - 195) < 25 && top[1] > INSETS.top && foot[1] < 664 - INSETS.bottom && foot[1] - top[1] > 0.33 * (664 - INSETS.top - INSETS.bottom) && foot[1] - top[1] < 0.5 * (664 - INSETS.top - INSETS.bottom); }, { timeout: 45_000 }).toBe(true);
+      await expect.poll(async () => { const { foot, top } = await met(); return Math.abs(foot[0] - 195) < 25 && top[1] > INSETS.top && foot[1] < 664 - INSETS.bottom && foot[1] - top[1] > 0.36 * (664 - INSETS.top - INSETS.bottom) && foot[1] - top[1] < 0.6 * (664 - INSETS.top - INSETS.bottom); }, { timeout: 45_000 }).toBe(true);
     }
     await go(page, HERD);
     await expect.poll(met, { timeout: 30_000 }).toBe(null);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("the line of the veteran tree walk goes round by one tree after another, all eight of them are on the screen with it at the end, and all of it is there at once with no movement wanted", async ({ page }) => {
+    test.setTimeout(170_000);
+    await forest(page, { drawn: true });
+    /* in a colour that nothing else on the land has, so that a picture tells where it is */
+    await page.evaluate((round) => /** @type {any} */ (window).api.veterans(round), { ...ROUND, colour: "magenta" });
+    const above = { ...TREE_WALK, on: -1, lift: 1 };
+    /* the trees whose feet it has come by, as it is drawn */
+    const passed = async () => {
+      const png = (await page.screenshot()).toString("base64");
+      return page.evaluate(async (png) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const g = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        g.drawImage(img, 0, 0);
+        const { api } = /** @type {any} */ (window);
+        /* a phone shows this page, which is made for no phone, smaller than it is */
+        const k = img.width / visualViewport.width;
+        return Array.from({ length: 8 }, (_, i) => i).filter((i) => {
+          const [x, y] = api.met(i).foot.map((v) => v * k);
+          const r = 14 * k;
+          const { data } = g.getImageData(x - r, y - r, 2 * r, 2 * r);
+          let n = 0;
+          for (let k = 0; k < data.length; k += 4) if (data[k] > 130 && data[k + 2] > 130 && data[k + 1] < 0.6 * Math.min(data[k], data[k + 2])) n++;
+          return n > 12;
+        });
+      }, png);
+    };
+    for (const [round, trees] of /** @type {const} */ ([[0.3, [0]], [0.5, [0, 1, 2]], [1, [0, 1, 2, 3, 4, 5, 6, 7]]])) {
+      await go(page, { ...above, round });
+      await expect.poll(passed, { intervals: [1500], timeout: 60_000 }).toEqual([...trees]);
+    }
+    const { all, up } = await page.evaluate(() => { const { api } = /** @type {any} */ (window); return { all: Array.from({ length: 8 }, (_, i) => api.met(i)), up: api.met() }; });
+    for (const { foot, top } of all) {
+      expect(foot[0] > 0 && foot[0] < 390 && top[1] > 0 && foot[1] < 664 - INSETS.bottom + 8, `${foot}, ${top}`).toBe(true);
+      expect(foot[1] - top[1], "large enough to be found").toBeGreaterThan(30);
+    }
+    expect(up, "no tag is up").toBe(null);
+    await go(page, {});
+    await set(page, { calm: true });
+    await go(page, { ...above, round: 1 });
+    await expect.poll(passed, { intervals: [1500], timeout: 60_000 }).toHaveLength(8);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("the ground at the next veteran tree is sharp before the camera has come to it from the one before", async ({ page }) => {
     test.setTimeout(150_000);
     await forest(page, { quick: true });
-    const [, [, leaves], [comes]] = RESTS;
-    await page.evaluate(([look, k]) => /** @type {any} */ (window).go(look, k), /** @type {const} */ ([{ ...MET, on: 1 }, leaves]));
+    const [leaves, comes] = [VETERANS[2].along, VETERANS[5].along];
+    await go(page, atTree(2));
     await expect.poll(async () => (await state(page, "detailed"))[0], { timeout: 60_000 }).toBe(true);
     await expect.poll(async () => (await state(page, "near"))[0], { timeout: 60_000 }).toBeGreaterThan(300);
     const [was] = await state(page, "near");
@@ -660,7 +709,7 @@ test.describe("the homepage's 3D forest", () => {
       const w = /** @type {any} */ (window);
       let n = 0;
       (function on() {
-        const at = [look, half + Math.sin(n++ / 12) * 0.02, insets];
+        const at = [{ ...look, round: half + Math.sin(n++ / 12) * 0.01 }, 0, insets];
         w.api.look({ mix: [at, at, 0], names: 0 });
         const { near, moving } = w.api.state;
         if (near < 300 || near === was) return requestAnimationFrame(on);

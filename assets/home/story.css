@@ -455,40 +455,39 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .story-3d .turns-card .four .fact img { width: 52px; height: 52px; margin-bottom: var(--space-2); }
 }
 
-/* ---------- the veteran trees. The one that the map is at is told of on one solid panel, where all three lie over one another, so that it has the room of the longest from the
-   start. Without the forest they are there one under another ---------- */
+/* ---------- the veteran trees, on the walk round them: its badge and name as the walks have them (`walk-named`), and the trees in a list, each with its kind and tag, and what is told of it.
+   With the forest up and moving that has the walk's line over it with a mark for each tree, and the box with the one that the map stands at ---------- */
+.tree-walk { --badge: 54px; --mark: 24px; margin-top: var(--space-3); }
+.tree-walk .walk-named { margin-top: 0; }
+.tree-walk .beta { font-size: .75rem; }
+.stop-card .tree-walk h3 { font-size: 1.2rem; }
 .veterans { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
-.veterans li { --pic: 76px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; align-items: center; gap: var(--space-1) var(--space-2); border-radius: var(--radius-cell); padding: var(--space-3) var(--space-4); background: var(--tree-deep); color: var(--paper); }
-.veterans li { min-height: calc(var(--pic) + 2 * var(--space-3)); padding-left: calc(var(--pic) + var(--space-3) + var(--space-3)); }
-/* the picture of its kind, on a light ground of its own */
-.veterans li::before { position: absolute; top: var(--space-3); bottom: var(--space-3); left: var(--space-3); width: var(--pic); border-radius: var(--radius-control); background: var(--its-kind, none) 50% var(--space-1) / auto calc(100% - 28px) no-repeat var(--story-cell); content: ""; }
-:is(html:not(.js), .seen) .veterans [data-kind="beech"] { --its-kind: url("story/kind-beech.webp"); }
-:is(html:not(.js), .seen) .veterans [data-kind="oak"] { --its-kind: url("story/kind-oak.webp"); }
-:is(html:not(.js), .seen) .veterans [data-kind="hornbeam"] { --its-kind: url("story/kind-hornbeam.webp"); }
-.veterans strong { font: 700 1.25rem/1.15 var(--heading-font); }
-.stop-card .veterans p { grid-column: 1 / -1; margin: 0; color: inherit; font-size: .95rem; line-height: 1.35; }
-/* and its tag at the foot of that, as on the map, on the same ground of its own: its letters have the colour of the panel */
-.its-tag { position: absolute; bottom: calc(var(--space-3) + var(--space-1)); left: var(--space-3); width: var(--pic); border-radius: var(--radius-control); background: var(--story-cell); color: var(--tree-deep); font-size: .76rem; font-weight: 800; line-height: 1.3; text-align: center; white-space: nowrap; }
-/* Where nothing moves by itself (is-still) a button at the head of the panel goes on to the next of them. It has its room beside the tag, so the card stays as high */
-.veterans-on { position: relative; }
-.next-tree { position: absolute; top: 0; right: var(--space-1); display: none; align-items: center; justify-content: end; gap: 0; min-width: var(--press); height: var(--press); border: 0; padding: 0 var(--space-2) 0 var(--space-4); background: none; color: var(--tree-deep); font: 700 .84rem/1 "Public Sans", system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
-.next-tree::before { position: absolute; inset: calc((var(--press) - var(--knob)) / 2) var(--space-1); border-radius: var(--radius-pill); background: var(--story-cell); content: ""; transition: background-color var(--motion-base); }
-.next-tree:hover::before { background: var(--story-cell-hover); }
-/* the ring of the keyboard's focus is inside the pill, clear of the words under it */
-.story .next-tree:focus-visible { outline: none; }
-.next-tree:focus-visible::before { outline: 3px solid var(--ink); outline-offset: -3px; }
-.next-tree > * { position: relative; }
-.next-tree svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.veterans li { display: grid; grid-template-columns: 44px auto minmax(0, 1fr); align-items: baseline; gap: 0 var(--space-2); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2); background: var(--story-cell); color: var(--ink); }
+.veterans li::before { grid-row: 1 / span 2; align-self: stretch; border-radius: var(--radius-control); background: var(--its-kind, none) 50% / contain no-repeat; content: ""; }
+:is(html:not(.js), .seen) .tree-walk [data-kind="beech"] { --its-kind: url("story/kind-beech.webp"); }
+:is(html:not(.js), .seen) .tree-walk [data-kind="oak"] { --its-kind: url("story/kind-oak.webp"); }
+:is(html:not(.js), .seen) .tree-walk [data-kind="hornbeam"] { --its-kind: url("story/kind-hornbeam.webp"); }
+.veterans strong { font: 700 1.06rem/1.2 var(--heading-font); }
+.its-tag { font-size: .84rem; font-weight: 700; white-space: nowrap; }
+.stop-card .veterans p { grid-column: 2 / -1; margin: 0; color: inherit; font-size: .88rem; line-height: 1.3; }
+/* The box: the picture of its kind on a light ground of its own, with its tag at the foot of that as on the map */
+.tree-walk .tree-stop { --pic: 72px; position: relative; grid-template-columns: minmax(0, 1fr); min-height: calc(var(--pic) + 2 * var(--space-2)); padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--pic) + var(--space-2) + var(--space-3)); box-sizing: border-box; }
+.tree-walk .tree-stop::before { position: absolute; top: var(--space-2); bottom: var(--space-2); left: var(--space-2); width: var(--pic); border-radius: var(--radius-control); background: var(--its-kind, none) 50% var(--space-1) / auto calc(100% - 28px) no-repeat var(--story-cell); content: ""; }
+.tree-walk .tree-stop .its-tag { position: absolute; grid-area: auto; bottom: calc(var(--space-2) + var(--space-1)); left: var(--space-2); width: var(--pic); color: var(--ink); font-size: .76rem; font-weight: 800; line-height: 1.3; text-align: center; }
+.tree-walk .tree-stop strong { margin: 0; font-size: 1.2rem; }
+.stop-card .tree-walk .tree-stop p { margin: var(--space-1) 0 0; font-size: .92rem; line-height: 1.3; }
+[data-stop="trees"] .two { margin-top: var(--space-3); }
+/* under the forest the room is the map's, and its first button is enough */
+@media screen and (max-width: 639px) { .story-3d .story:not(.is-plain) [data-stop="trees"] .two .more { display: none; } }
 @media screen {
-  .is-still .next-tree { display: inline-flex; }
-  .is-still .veterans li { grid-template-columns: minmax(0, 1fr) 68px; }
-  @media (max-width: 379px) {
-    .next-tree span { display: none; }
-    .next-tree { justify-content: center; padding: 0; }
-    .is-still .veterans li { grid-template-columns: minmax(0, 1fr) 28px; }
+  /* where nothing moves the list has the place of those two, and goes on under its foot */
+  .story-3d .story:not(.is-plain) .veterans { max-height: 12rem; overflow-y: auto; border-radius: var(--radius-control); }
+  @media (prefers-reduced-motion: no-preference) {
+    .story-3d.story-js .story:not(.is-plain) .tree-walk { position: relative; display: grid; grid-template: auto auto / minmax(0, 1fr); }
+    .story-3d.story-js .story:not(.is-plain) .tree-walk .walk-now { grid-area: 2 / 1; }
+    .story-3d.story-js .story:not(.is-plain) .tree-walk .veterans { position: absolute; inset: 0; grid-area: 2 / 1; align-content: start; max-height: none; margin-top: var(--space-2); opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
+    .story-3d.story-js .story:not(.is-plain) .is-whole .veterans { opacity: 1; pointer-events: auto; }
   }
-  .story-3d .story:not(.is-plain) .veterans li { grid-area: 1 / 1; opacity: 0; transform: translateX(var(--space-5)); transition: opacity var(--motion-fast), transform 0s var(--motion-fast); }
-  .story-3d .story:not(.is-plain) .veterans :is(.here, li:first-child:not(:has(~ .here))) { opacity: 1; transform: none; transition: opacity var(--motion-slow) var(--motion-fast), transform var(--motion-entrance) var(--ease-out) var(--motion-fast); }
   /* the kind or the age that is on the map, with a frame and heavier words and not by colour alone */
   .fact.its::before { position: absolute; z-index: 1; inset: 0; border: 3px solid var(--tree); border-radius: var(--radius-control); content: ""; pointer-events: none; animation: story-shown var(--motion-slow) var(--ease-out); }
   .fact.its span { color: var(--ink); font-weight: 700; letter-spacing: -.02em; }
@@ -496,14 +495,30 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 }
 /* on a low phone, either way up, this card is closer together, so that the map has the room for a tree and its tag */
 @media screen and (max-width: 639px) and (max-height: 699px), screen and (max-height: 430px) {
-  .veterans { margin-top: var(--space-2); }
-  .veterans li { --pic: 70px; padding-block: var(--space-2); padding-right: var(--space-3); }
-  .next-tree { top: calc(-2 * var(--hairline)); }
-  .veterans strong { font-size: 1.15rem; }
-  .stop-card .veterans p { font-size: .88rem; line-height: 1.3; }
+  .tree-walk { --badge: 44px; --mark: 20px; margin-top: var(--space-2); }
+  .story-3d .turns-card [data-stop="trees"] .stop-card { padding-block: var(--space-2) var(--space-3); }
+  .story-3d [data-stop="trees"] .two { flex-wrap: nowrap; justify-content: space-between; margin-top: var(--space-2); font-size: .92rem; }
+  .story-3d [data-stop="trees"] .two .go { min-height: var(--press); padding-block: 0; font-size: inherit; }
+  .story-3d [data-stop="trees"] .two .more { margin: 0; white-space: nowrap; }
+  .tree-walk .tree-stop { --pic: 68px; }
+  .stop-card .tree-walk .tree-stop p { margin: 0; font-size: .88rem; }
+  .story-3d .story:not(.is-plain) .veterans { max-height: 11.4rem; }
 }
-/* so that a tree's name and the button beside it are on one line */
-@media screen and (max-width: 359px) { .veterans strong { font-size: 1.06rem; } }
+/* and on its side it has no more room than the other stops take, or the card would not be held in view */
+@media screen and (max-height: 430px) {
+  .tree-walk { --badge: 36px; margin-top: var(--space-1); }
+  .stop-card .tree-walk h3 { font-size: 1.06rem; }
+  .story-3d.story-js .story:not(.is-plain) .tree-walk .walk-now { gap: var(--space-1); margin-top: var(--space-1); }
+  .stop-card .tree-walk .tree-stop { --pic: 62px; padding-block: var(--space-1); padding-left: calc(var(--pic) + 2 * var(--space-2)); }
+  .stop-card .tree-walk .tree-stop strong { font-size: 1.06rem; }
+  .stop-card .tree-walk .tree-stop p { font-size: .84rem; line-height: 1.25; }
+  .tree-walk .tree-stop::before { top: var(--space-1); bottom: var(--space-1); }
+  .tree-walk .tree-stop .its-tag { bottom: var(--space-1); }
+  .stop-card .tree-walk + .check { margin-top: var(--space-1); }
+  .story-3d .story:not(.is-plain) [data-stop="trees"] .two { margin-top: var(--space-1); }
+  .story-3d .story:not(.is-plain) [data-stop="trees"] .two .more { display: none; }
+  .story-3d [data-stop="trees"] .two .go { flex: 1; }
+}
 
 /* ---------- the tagged tree. The record keeps its full height while it is filled in, so the card never jumps, and has a quiet bar in the
    place of each value until it comes ---------- */
@@ -659,7 +674,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* ---------- the walks, each on a panel of the same kind: what it asks, its badge with its name, length and what it earns, its way as one line with a mark for
    each stop, and the stop that the map has come to in a box of the walk's colour. Without the forest there is the list of its stops in the place of the last two.
    --walk is its colour on the map, from the page, and --walk-glow makes that lighter at night ---------- */
-.walk-badge { display: block; flex: none; width: 54px; height: 54px; background-repeat: no-repeat; background-size: 500% 100%; background-position: calc(var(--col) * 25%) 0; }
+.walk-badge { display: block; flex: none; width: 54px; height: 54px; background-repeat: no-repeat; background-size: 600% 100%; background-position: calc(var(--col) * 20%) 0; }
 /* the row of badges is fetched only as its stop comes near */
 html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk-badges.webp"); }
 /* what a walk earns: a coin, and how many of them */
@@ -929,6 +944,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .walk-ask strong { font-size: 1.06rem; }
   .stop-card .walk-named h3 { font-size: 1.06rem; }
   .stop-card .walk-named p { margin: 0; font-size: .84rem; }
+  .tree-walk .walk-named { gap: var(--space-2); }
+  .stop-card .tree-walk .walk-named p { gap: var(--space-1); font-size: .84rem; }
   .walk-now { gap: var(--space-1) !important; }
   .walk-stop { padding: var(--space-1) var(--space-3) var(--space-2); }
   .walk-stop strong { margin: 0; font-size: 1.06rem; }
@@ -1203,7 +1220,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media print {
   :root { --panel: transparent; --join-bg: none; --join-ink: var(--ink); --join-soft: var(--ink); --join-fine: var(--muted); --join-gold: var(--tree-deep); }
   body, .story { background: none; }
-  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-now, .walk-turns, .walk-rail, .walk-back, .hunt, .turn-tabs, .pilot, .play, .next-tree, .where, .whose, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
+  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-now, .walk-turns, .walk-rail, .walk-back, .hunt, .turn-tabs, .pilot, .play, .where, .whose, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
   /* the whole number, as the whole record is there */
   .is-driven .printed { display: inline; color: var(--ink); }
   .home-rest::before { content: none; }

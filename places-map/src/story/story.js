@@ -9,13 +9,13 @@ import { clamp, distLine, lerp, lonLat, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
-import { COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
+import { AMONG, COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { berth, kerbs, station } from './station.js';
 import { LEANS, STRETCH, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
 import { PUSHED, drop } from './drop.js';
-import { OVER as MET, veterans } from './veterans.js';
+import { OVER as MET, circuit, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
 import { HIGH, walks } from './walks.js';
 import { NAME, wave } from './wave.js';
@@ -94,6 +94,11 @@ export const storyApi = (tale, touched, drive) => ({
     tale.ways(list);
     touched();
   },
+  /* the walk round the veteran trees: { line: [[lon, lat]], colour } */
+  veterans(walk) {
+    tale.veterans(walk);
+    touched();
+  },
   /* the walk to Woodford's landmarks, one part of it after the other: { legs: [{ line: [[lon, lat]] }] } */
   sights(walk) {
     tale.sights(walk);
@@ -103,7 +108,7 @@ export const storyApi = (tale, touched, drive) => ({
   far: (at) => tale.far(at),
   tag: () => tale.tag(),
   coin: (i) => tale.coin(i),
-  met: () => tale.met(),
+  met: (i) => tale.met(i),
   /* a tree has been checked: the veteran tree of this number, or the tagged one for 'tag' */
   cheer(which) {
     tale.cheer(which);
@@ -201,7 +206,9 @@ export function leader(fleet) {
    the larger ones that are there before those */
 const [ox, oy] = xy(TAGGED.lon, TAGGED.lat);
 export function room(x, y, near, yaw, met = null) {
-  /* and a small one round each of the veteran trees that the camera comes by, wider in front of it: `met` has their places, and the side that they are seen from */
+  /* and a small one round each of the veteran trees that the camera comes by, wider in front of it: `met` has their places, and the side that they are seen from. Some stand in the
+     glade of another, and none but themselves in their own place */
+  let glade = 1;
   if (met) for (const [mx, my] of met.places) {
     const k = MET * (near ? TREE : 0.9);
     const [dx, dy] = [(x - mx) / k, (y - my) / k];
@@ -209,8 +216,9 @@ export function room(x, y, near, yaw, met = null) {
     if (Math.hypot(dx, dy) < 0.3) return 0;
     const [s, c] = [Math.sin(met.yaw), Math.cos(met.yaw)];
     const [ahead, side] = [dx * s + dy * c, dx * c - dy * s];
-    if (ahead > -0.9 && ahead < 4.6 && Math.abs(side) < 1.15 + 0.1 * Math.max(0, ahead)) return 0.5;
+    if (ahead > -0.9 && ahead < 4.6 && Math.abs(side) < 1.15 + 0.1 * Math.max(0, ahead)) glade = 0.5;
   }
+  if (glade < 1) return glade;
   const k = TAGGED.over * (near ? TREE : 0.66);
   const [dx, dy] = [(x - ox) / k, (y - oy) / k];
   /* most of a town's trees are nowhere near it, and this is asked of all of them at once */
@@ -391,6 +399,14 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     const n = Math.min(Math.floor(k), ends.length - 2);
     return { id: SIGHTS, head: lerp(ends[n], ends[n + 1], k - n) };
   }
+  /* and the walk round the veteran trees */
+  let rounds = null;
+  function rounding() {
+    const route = rounds && strolls.route(AMONG);
+    if (!route) return null;
+    rounds.way ||= circuit(route.runs.flat(), others.places, host.veterans.map(({ along }) => along));
+    return { id: AMONG, way: rounds.way };
+  }
   const far = (h) => wayOf(h)?.told.metres ?? Infinity;
   const from = (id) => {
     /* "You" gets off the train at the station, and is gone once the walk's own first pin is seen */
@@ -419,7 +435,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* and is "You" out of the train? How large that is drawn */
   let alighted = false;
   let large = RUNS;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, train: strolls.train, lead: strolls.lead, veterans: host.veterans, hunt, traced, far, arrived: (town) => town?.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, way: strolls.way, train: strolls.train, lead: strolls.lead, veterans: host.veterans, hunt, traced, circuit: () => rounding(), far, arrived: (town) => town?.arrive, calm });
   const trod = { value: strolls.trod };
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
@@ -814,14 +830,14 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       met.yaw = turned('veterans')?.[0] ?? met.yaw;
       riding = seen.riding;
       const [a, b, t] = looking.mix;
-      const [stop, k, insets] = t < LEANS ? a : b;
-      ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets, k), insets } : null;
+      const [stop, , insets] = t < LEANS ? a : b;
+      ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
       /* seen from so near it needs its large painting */
       if (seen.star && seen.star.m !== star?.m) larger(seen.star.m.id);
       star = seen.star;
       ({ raised, trail, search, london: visited } = seen);
-      /* "You" sets out from the station for the cows, and for a walk that has a way to it from one */
-      const stand = trail?.id === COWS ? laid.start : trail ? sights.start : 'walk' in stop ? from(stop.walk) : null;
+      /* "You" sets out from the station for the cows, for Woodford's landmarks and for a walk that has a way to it from one */
+      const stand = trail?.id === COWS ? laid.start : trail?.id === SIGHTS ? sights.start : 'walk' in stop ? from(stop.walk) : null;
       host.stand?.(stand);
       falls.turn(stand === null ? 'reader' : trail?.id === COWS ? COWS : null, trail?.head > 0);
       lead?.hold(halting() || riding, calm());
@@ -910,6 +926,11 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       strolls.lay(SIGHTS, { line, turns: legs.slice(0, -1).map((leg) => leg.line.at(-1)), colour: ROUTE[0], dusky: ROUTE[1] });
       if (looking) reframe();
     },
+    veterans({ line, colour }) {
+      rounds = { way: null };
+      strolls.lay(AMONG, { line, colour });
+      if (looking) reframe();
+    },
     /* each is the same one for as long as neither the herds nor the ways change */
     herds: () => (ways ? view.herds().map((h) => wayOf(h).told) : []),
     /* how far { lon, lat } is from this land, in metres, and 0 on it or so near that "You" stands there (`standHere`, map.js) */
@@ -922,15 +943,16 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (which !== 'tag') others.cheer(which);
       else if (!calm()) joy.start();
     },
-    /* which of the veteran trees has its tag up, where the foot and the top of that tree are on the stage, and its tag: where that is, how wide, and its picture. Or null */
-    met() {
-      const t = others.told();
+    /* tree `i` of the veteran trees, or without that the one that has its tag up: which that is, where the foot and the top of that tree are on the stage, and its tag, while that is up: where that is, how wide, and its picture. Or null */
+    met(i) {
+      const t = i === undefined ? others.told() : others.one(i);
       if (!t) return null;
       const { w, h } = size();
       const [foot, top] = [0, t.mesh.geometry.attributes.at.getW(0)].map((y) => {
         const q = new T.Vector3(t.x, y, t.y).project(cam);
         return [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h];
       });
+      if (!t.label.visible) return { on: t.i, foot, top, tag: null };
       const at = t.label.position;
       const [e, side] = [cam.matrixWorld.elements, new T.Vector3()];
       const across = [-0.5, 0.5].map((k) => ((side.set(e[0], e[1], e[2]).multiplyScalar(k * t.label.scale.x).add(at).project(cam).x + 1) / 2) * w);
