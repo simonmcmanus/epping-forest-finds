@@ -1273,7 +1273,9 @@ test.describe("The 3D Places map, real engine", () => {
         expect(await page.evaluate(() => placesMap3d.map.has("forest"))).toBe(false);
         // A drinking fountain is modelled: it has no picture to ask for.
         const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id).filter((id) => !id.startsWith("fountain-")));
-        expect([...pictures].sort()).toEqual(["bushes", "cows", "trees", ...own].sort());
+        // A station that is not shown from this far (the line is over its place) may have its picture fetched ahead, and no other may.
+        const veiled = await page.evaluate(() => placesMap3d.map.spots().filter((spot) => spot.t === "loughton" && spot.veiled && spot.id.startsWith("station-")).map((spot) => spot.id));
+        expect([...pictures].filter((name) => !veiled.includes(name)).sort()).toEqual(["bushes", "cows", "trees", ...own].sort());
         return;
       }
       // Until something changes: it is seen from nearer.
