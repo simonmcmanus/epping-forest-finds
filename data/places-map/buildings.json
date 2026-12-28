@@ -50,7 +50,7 @@
     { "id": "debden-house", "name": "Debden House", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
     { "id": "epping-forest-district-museum", "name": "Epping Forest District Museum", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "ripley-grange", "name": "Ripley Grange", "scale": 0.7, "eastMetres": 0, "northMetres": 0 },
-    { "id": "snaresbrook-crown-court", "name": "Snaresbrook Crown Court", "scale": 2, "eastMetres": 0, "northMetres": 0 },
+    { "id": "snaresbrook-crown-court", "name": "Snaresbrook Crown Court", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": { "zoomedOut": 1.7, "closeUp": 2.3 } },
     { "id": "theydon-hall", "name": "Theydon Hall", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
     { "id": "wanstead-grotto", "name": "Wanstead Grotto", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "station-loughton", "name": "Loughton Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
