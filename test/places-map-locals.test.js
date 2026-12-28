@@ -193,10 +193,13 @@ const FRONTS_ANOTHER = {
   "pub-the-george": -86, // High Road, not George Lane
 };
 
+/* turned to its road it hangs past the edge of its town's land, so it keeps the turn that holds it on */
+const TURNED_ON_TO_LAND = ["pub-holly-tree"];
+
 test("every pub drawn as a 3D shape has its front to its road", async () => {
   const [{ headings }, { parse }] = await Promise.all(["heading.js", "buildings.js"].map(engine));
   const own = parse(JSON.parse(read("data/places-map/buildings.json")));
-  const ids = Object.keys(JSON.parse(read("places-map/data/shapes.json"))).filter((id) => id.startsWith("pub-"));
+  const ids = Object.keys(JSON.parse(read("places-map/data/shapes.json"))).filter((id) => id.startsWith("pub-") && !TURNED_ON_TO_LAND.includes(id));
   const road = headings(ids, (slug) => fs.readFileSync(path.join(__dirname, "..", `data/places-map/towns/${slug}.bin`)));
   const away = ids.flatMap((id) => {
     const off = (((road[id] - (own.get(id)?.turn || 0) - (FRONTS_ANOTHER[id] ?? road[id])) % 360) + 540) % 360 - 180;
