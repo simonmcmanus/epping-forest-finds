@@ -24,6 +24,10 @@
  *   a chimney may have `foot`, the row it starts at, and `z`, from -1 (against the back) to 1 (against the front): a turret, say
  *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
  *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends }]
+ *   planes: flat pieces for what none of the above can say (a station's lower wings, its stairs), added to the building's own:
+ *     [{ view, tone (if not that picture's own), at: [[x, row, z, px, py], ...] }], a convex outline. x and row are on the front picture, z in its
+ *     pixels towards the front, px and py where that corner is painted on the view's picture. An entry of "kind": "planes" is nothing but
+ *     these, about its own `centre` (x) and `base` (row)
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
  * measured by hand and keeps its own `heading` and `size`.
  */
@@ -43,6 +47,24 @@ const FINE = 512;
 const GAP = 2;
 // What a pub's sheet is painted down to, so that all of them together stay within their budget.
 const PUB_BYTES = 112 * 1024;
+
+// A measured building's own planes (see above), as faces added to what else it is made of.
+function withPlanes(m, views, atlas, shape = { faces: [] }) {
+  if (!m.planes) return shape;
+  const round = (v) => Math.round(v * 10000) / 10000;
+  const unit = views.front.box[3] - views.front.box[1];
+  const centre = m.centre ?? (m.front.wall[0] + m.front.wall[1]) / 2;
+  const base = m.base ?? m.front.base;
+  const added = m.planes.map(({ view, tone, at }) => {
+    const { box, at: [left, top], scale } = views[view];
+    const within = (v, a, b) => Math.max(a, Math.min(b, v));
+    return [tone ?? { front: 1, side: 0.86, back: 0.92 }[view], ...at.flatMap(([x, row, z, px, py]) => [(x - centre) / unit, (base - row) / unit, z / unit,
+      (left + (within(px, box[0], box[2]) - box[0]) * scale) / atlas[0], (top + (within(py, box[1], box[3]) - box[1]) * scale) / atlas[1]].map(round))];
+  });
+  const faces = [...shape.faces, ...added];
+  const reach = (k) => Math.max(...faces.flatMap(([, ...all]) => all.filter((_, i) => i % 5 === k).map(Math.abs)));
+  return { wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, faces };
+}
 
 // Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
 async function look(sources) {
@@ -178,7 +200,9 @@ async function main() {
       const pub = measures.pubs[id].kind !== "church";
       const made = await page.evaluate(pack, { sources, plan, size, most: pub ? PUB_BYTES : maxFileBytes, hard: pub });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
-      shapes[id] = (measures.pubs[id].kind === "church" ? church : faces)(measures.pubs[id], plan, size);
+      const measured = measures.pubs[id];
+      const built = measured.kind === "planes" ? undefined : (measured.kind === "church" ? church : faces)(measured, plan, size);
+      shapes[id] = withPlanes(measured, plan, size, built);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);
     }
   } finally {
