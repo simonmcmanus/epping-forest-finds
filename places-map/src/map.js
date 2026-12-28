@@ -182,7 +182,7 @@ const SOONER = 0.2;
 const LATE = 600;
 /* And none is made on a device that was busy for longer than this, in milliseconds to the million pixels, with the last painting of a town:
    each would be late, and be paid for in frames */
-const TARDY = 1200;
+const TARDY = 230;
 const BEGUN = 150;
 const HURRY = 8;
 /* What is painted on the way to it has this much more all round it than is in view there, and so much more towards the camera, against how far off
