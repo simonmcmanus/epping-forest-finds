@@ -1730,6 +1730,19 @@ test("a train that is ahead of the followed one and going its way turns back, an
   for (const [other, dir] of [[behind, -1], [meeting, 1], [branch, -1]]) assert.deepEqual([other.dir, other.v, other.dwell], [dir, 5, 1]);
 });
 
+test("near the far end of its line a followed Overground train leaves the other Overground line's train alone", async () => {
+  const { leader } = await engine("story/story.js");
+  const at = (n, len, d) => ({ r: { n, k: "over", len }, d, dir: 1, lane: 1, v: 5, dwell: 1 });
+  /* going on, and waiting */
+  for (const way of [1, undefined]) {
+    const [led, other] = [at("chingford", 88, 82), at("barking", 65, 62)];
+    const lead = leader([led, other]);
+    lead.hold({ r: { n: "chingford" }, d: 82, way });
+    lead.drive(0.05);
+    assert.deepEqual([other.dir, other.v, other.dwell, !!other.through], [1, 5, 1, false]);
+  }
+});
+
 test("while the followed train waits at Woodford no other comes to stand there: one that is there goes on, and the rest turn back before it", async () => {
   const { leader } = await engine("story/story.js");
   const { r, d } = (await journey(SCREENS[3])).look(LOOKS.woodford).riding;
@@ -2085,4 +2098,81 @@ test("in all twelve towns no cow stands in a pond or a lake, and no bush of a pa
   }
   assert.deepEqual(wet, []);
   assert.ok(grown > 40, `${grown} bushes`);
+});
+
+/* The map's own trains, run as they are (trains.js) and watched by the middle carriage of each. `from(starts)` puts them
+   at [line, how far along, which way] by way of the real trains that they follow, then lets them run on by themselves. */
+async function railway() {
+  const [{ trains }, W] = await Promise.all([engine("trains.js"), forest()]);
+  const run = await trains({ W, scene: { add() {} }, aniso: 1, night: { value: 0 }, liftAt: () => 0, heightOf: () => 0, turn: async () => {} });
+  const lines = W.routes.filter((r) => r.trains);
+  const place = (slim) => run.place(() => 1, () => 1, slim);
+  const middles = new Set();
+  return {
+    lines,
+    from(starts, slim) {
+      place(slim);
+      run.steer(starts.map(([line, d, dir], id) => ({ id, line, d, dir })));
+      /* two on one line may each go to the nearer of its two */
+      run.drive(1000);
+      run.steer([]);
+    },
+    /* every train, where it is after `seconds` more */
+    step(seconds, slim) {
+      for (let i = 0; i < 4; i++) run.drive(seconds / 4);
+      place(slim);
+      for (const c of run.running) if (c.kind.endsWith("false")) middles.add(c);
+      return [...middles];
+    },
+  };
+}
+
+test("no train stands for longer than a stop or a turn explains, and none runs through another on its track", async (t) => {
+  inPage(t);
+  const length = Object.fromEntries((await railway()).lines.map((r) => [r.n, r.len]));
+  /* every train of the map: on each line as far along as this share of it, going this way */
+  const fleet = (main, wanstead, chingford, barking) => [["main", ...main], ["main", ...main.slice(2)], ["wanstead", ...wanstead], ["chingford", ...chingford], ["barking", ...barking]].map(([n, share, dir]) => [n, share * length[n], dir]);
+  const shares = [0.15, 0.4];
+  const STARTS = [null];
+  for (const a of shares) for (const b of shares) STARTS.push(fleet([a, 1, 1 - a, -1], [b, 1], [a, 1], [b, -1]), fleet([a, -1, 1 - b / 2, 1], [b, -1], [a, -1], [b, 1]));
+  const stuck = [];
+  const through = [];
+  /* it runs in twentieths of a second and is looked at every fifth of one */
+  const DT = 1 / 5;
+  for (const slim of [1, 0.14]) {
+    /* the first from where the map has them */
+    const rail = await railway();
+    for (const [n, start] of STARTS.entries()) {
+      if (start) rail.from(start, slim);
+      const still = new Map();
+      const apart = new Set();
+      /* at 0.14 they are that much slower over the ground */
+      for (let time = 0; time < (slim < 1 ? 150 : 60); time += DT) {
+        const cars = rail.step(DT, slim);
+        for (const c of cars) {
+          /* out of sight, past the end of its line or in the tunnel, it may be anywhere */
+          if (!c.visible || c.inside) {
+            still.delete(c);
+            continue;
+          }
+          const was = still.get(c) || { x: c.x, z: c.z, since: time };
+          if (Math.hypot(c.x - was.x, c.z - was.z) > 1e-3) Object.assign(was, { x: c.x, z: c.z, since: time, way: Math.sign((c.x - was.x) * c.dx + (c.z - was.z) * c.dz) });
+          still.set(c, was);
+          if (time - was.since > 20 && !was.told) stuck.push(`${c.r.n} at width ${slim}, start ${n}: ${(was.told = c.r.n)} at ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`);
+        }
+        /* two on one track that have been well apart are never on top of one another on the same side of it, the side for the way they go.
+           Each is as long as three carriages, and the two Central line branches share their track into London */
+        cars.forEach((a, i) => cars.slice(i + 1).forEach((b) => {
+          if (a.r.k !== b.r.k || (a.r.k !== "central" && a.r.n !== b.r.n) || !a.visible || !b.visible) return;
+          const gap = Math.hypot(a.x - b.x, a.z - b.z) / slim;
+          const across = Math.abs(a.dx * (b.z - a.z) - a.dz * (b.x - a.x)) / slim;
+          const key = `${i} ${b.r.n} ${b.slot}`;
+          if (gap > 12) apart.add(key);
+          else if (gap < 3 && across < 0.3 && a.dx * b.dx + a.dz * b.dz > 0.95 && !(still.get(a)?.way * still.get(b)?.way < 0) && apart.delete(key)) through.push(`${a.r.n} and ${b.r.n} at width ${slim}, start ${n}`);
+        }));
+      }
+    }
+  }
+  assert.deepEqual(stuck.slice(0, 12), [], `${stuck.length} trains stood still for good`);
+  assert.deepEqual(through.slice(0, 12), [], `${through.length} times one train ran through another`);
 });
