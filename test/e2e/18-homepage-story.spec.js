@@ -434,6 +434,7 @@ test.describe("the homepage story", () => {
         for (const n of SHOWN) {
           await expect(walkPanel(page, n).locator(".stop-name")).toHaveText(stopsOf(WALKS[n]));
           expect(await walkPanel(page, n).locator("ol").evaluate((el) => el.parentElement.offsetHeight > 100), "the others have one line, and their stops for a screen reader").toBe(n === PUB);
+          expect(await walkPanel(page, n).locator(".coin-trees").evaluate((el) => el.offsetHeight), "how many trees pay a coin is on the walk's line").toBeLessThan(2);
           tops.push((await box(walkPanel(page, n))).top);
         }
         expect(tops, "one under another").toEqual([...tops].sort((a, b) => a - b));
@@ -4037,9 +4038,22 @@ test.describe("the homepage story", () => {
     await page.emulateMedia({ media: "print" });
     expect(await colours()).toEqual(light);
     await expectOwnCards(page);
-    const lists = await page.locator(".walk-ways .walk-named, .walk-way[data-told] ol").evaluateAll((all) => all.map((list) => list.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
-    expect(lists, "a line for each walk, and the stops of the pub trail").toHaveLength(5);
-    for (let i = 1; i < lists.length; i++) expect(lists[i].top).toBeGreaterThanOrEqual(lists[i - 1].bottom);
+    /* all four walks are whole, each part with its height and under the one before: the way there, the stops with what is told of them, and the trees */
+    const parts = [];
+    for (const n of SHOWN) {
+      const [panel, walk] = [walkPanel(page, n), WALKS[n]];
+      const tells = walk.stops.filter((s, i) => !i || s[2] !== walk.stops[0][2]).flatMap((s) => (s[3]?.tells ? [s[3].tells] : []));
+      const trees = walk.trees.map(([, , kind, tag]) => `${kind}, tag ${tag}`);
+      for (const [what, words] of [[".walk-named h3", [walk.name]], [".walk-from", null], [".stop-name", stopsOf(walk)], [".tells", tells], [".trees-say", null], [".coin-trees li", trees]]) {
+        if (words) await expect(panel.locator(what), `${walk.name}: ${what}`).toContainText(words);
+        const sizes = await panel.locator(what).evaluateAll((all) => all.map((el) => { const { width, height } = el.getBoundingClientRect(); return [width, height]; }));
+        expect(sizes.filter(([width, height]) => width < 20 || height < 12), `${walk.name}: ${what} is there to be read`).toEqual([]);
+      }
+      const { width, height } = await panel.locator(".walk-list").evaluate((el) => el.getBoundingClientRect().toJSON());
+      expect(width > 200 && height > 60, `${walk.name}: the list is not cut to a point`).toBe(true);
+      for (const what of [".walk-named", ".walk-from", "ol", ".trees-say", ".coin-trees"]) if (await panel.locator(what).count()) parts.push([`${walk.name}: ${what}`, await box(panel.locator(what))]);
+    }
+    for (let i = 1; i < parts.length; i++) expect(parts[i][1].top, parts[i][0]).toBeGreaterThanOrEqual(parts[i - 1][1].bottom - 1);
     /* no words are faint, in the story or below it */
     const faint = await page.locator("main :is(h1, h2, h3, p, dd, li)").evaluateAll((all) => all.filter((el) => el.getClientRects().length).filter((el) => {
       for (let at = el; at; at = at.parentElement) if (getComputedStyle(at).opacity !== "1") return true;
