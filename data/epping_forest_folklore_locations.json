@@ -2357,9 +2357,9 @@
         "Loughton"
       ],
       "coordinates": {
-        "latitude": 51.647,
-        "longitude": 0.077,
-        "accuracy": "approximate"
+        "latitude": 51.64997,
+        "longitude": 0.07681,
+        "accuracy": "OSM building point"
       },
       "location_precision": "public_institution",
       "location_description": "East 15 Acting School / Corbett Theatre, Loughton.",

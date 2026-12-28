@@ -71,6 +71,15 @@ const FRONT = [2.4, 1.5];
 const KERB = [0.147, 0.08, 0.07, 0.062, 0.05, 0.032];
 // from the nearest all of a row's trees are there: the page asks for this much between them then (rowGap, stature.js), and a little more
 const LINED = 0.188;
+/* No tree stands in water. A stream as it is drawn from close to, its bank included (WIDE of stature.js, and the 0.03 of its bank,
+   streets.js). A tree is kept SHY of any water, so that it is dry where the file has it too, rounded to a hundredth of a map unit */
+const STREAM = 0.026;
+const SHY = 0.012;
+/* One that is in water goes to the nearest dry place with room for it, this far past the water's edge at most and no further from where
+   it was than FURTHEST (the widest river is 27 m), and that far from any other tree. Where there is none it is left out */
+const PAST = 6 * METRE;
+const FURTHEST = 22 * METRE;
+const ELBOW = 3 * METRE;
 // real trees outside the woods are there from far off only with this much room, which keeps the look of a town from there
 const FAR = 0.5;
 
@@ -575,44 +584,9 @@ async function town(slug) {
     const [c, s, l, w] = [Math.cos(h.an), Math.sin(h.an), h.long / 2, h.short / 2];
     taken.fill([[l, w], [-l, w], [-l, -w], [l, -w]].map(([u, v]) => [h.x + u * c - v * s, h.y + u * s + v * c]));
   }
-  // The rows that people know come first, and nothing takes their place. Each tree stands clear of the road beside it, as wide as that is drawn
-  // with the town in view, and every second one is there from however far off and the rest
-  // from nearer, so that a row is evenly spaced at every distance
-  const built = new Mask(reach);
-  for (const v of map.water) { built.fill(v); built.line([...v, v[0]], 0.14); }
-  for (const b of shapes) built.fill(b.p);
-  for (const h of spaced) built.line([[-0.5, 0], [0.5, 0]].map(([u]) => [h.x + Math.cos(h.an) * h.long * u, h.y + Math.sin(h.an) * h.long * u]), h.short / 2 + 0.03);
-  const rowed = rows.flatMap(({ p, kind }) => {
-    const stood = (x, y) => land.at(x, y) && !edge.at(x, y) && !street(x, y, 0.06, WAYS.service) && !built.at(x, y);
-    const placed = p.map(([x, y]) => {
-      const s = street(x, y, 0.3, WAYS.service);
-      const clear = s ? CLEAR[s.kind] : 0;
-      if (!s || s.d >= clear) return [x, y];
-      /* where a house or a lane is in its way there, it stands a little nearer to the road, between the two */
-      const at = [1, 0.9, 0.8, 0.72].map((k) => Math.max(s.d, clear * k)).map((d) => [s.q[0] + ((x - s.q[0]) * d) / s.d, s.q[1] + ((y - s.q[1]) * d) / s.d]);
-      return at.find((q) => stood(...q)) || at[0];
-    });
-    const [a, b] = [placed[0], placed.at(-1)];
-    const far = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    /* those of a row that runs away from us stand further apart (scripts/build-tree-rows.js), and are no larger for it */
-    const apart = Math.max(LINED, far / (placed.length - 1) / (1 + (AWAY * Math.abs(b[1] - a[1])) / far));
-    const middle = placed.length >> 1;
-    const stands = placed.map(([x, y], k) => ({ x, y, kind, row: true, wood: false, real: true, gap: apart * ((k - middle) % 2 ? 1 : 2) })).map((q) => stood(q.x, q.y) && q);
-    /* one or two by themselves are no row */
-    return stands.filter((q, k) => q && [0, 1, 2].some((n) => [0, 1, 2].every((m) => stands[k - n + m])));
-  });
-  // no other tree stands in a row or against it, and on a green with rows there are none but those that are known
-  const beside = new Near(0.5);
-  for (const q of rowed) beside.add(q.x, q.y, q);
-  const bare = new Mask(reach);
-  for (const a of fields) if (a.kind === AREAS.green && rowed.some((q) => inPoly(q.x, q.y, a.p))) bare.fill(a.p);
   const { YAW, AGAINST } = await engine("constants.js");
   const before = (x, y) => map.fronts.some(([a, b]) => { const [u, v] = [x - a, y - b], [X, Y] = [u * Math.cos(YAW) - v * Math.sin(YAW), u * Math.sin(YAW) + v * Math.cos(YAW)]; return Math.abs(X) < FRONT[0] && Y > -0.1 && Y < FRONT[1]; });
-  const free = (x, y) => !before(x, y) && land.at(x, y) && !edge.at(x, y) && !taken.at(x, y) && ![...beside.by(x, y, AGAINST)].some((q) => Math.hypot(q.x - x, q.y - y) < AGAINST);
-  /* and one that stands by itself on a green leaves the pond beside it in view */
-  const pond = new Mask(reach);
-  for (const v of map.water) pond.line([...v, v[0]], 0.45);
-  /* Every recorded tree on its land is drawn where it is recorded. One that would stand in a street as that is drawn from close to goes out to
+  /* Every recorded tree on its land that is not in water is drawn where it is recorded. One that would stand in a street as that is drawn from close to goes out to
      its kerb, and one inside a house as that is drawn to its nearest side */
   const walls = new Near(0.5);
   for (const h of spaced) walls.add(h.x, h.y, h);
@@ -655,6 +629,76 @@ async function town(slug) {
     for (let i = 0; i < 3; i++) { q = outOfDoors(q) || q; q = offRoad(q) || q; }
     return q;
   };
+  // where there is water: inside a pond, or within SHY of its shore or of a river or stream
+  const shores = new Near(0.2);
+  const shore = (p, wide) => {
+    for (let k = 1; k < p.length; k++) {
+      const [a, b] = [p[k - 1], p[k]];
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.2));
+      const at = (s) => [a[0] + ((b[0] - a[0]) * s) / n, a[1] + ((b[1] - a[1]) * s) / n];
+      for (let s = 0; s < n; s++) shores.add(...at(s + 0.5), { a: at(s), b: at(s + 1), wide });
+    }
+  };
+  for (const v of [...map.water, ...map.islands]) shore([...v, v[0]], SHY);
+  for (const v of map.rivers) shore(v.p, v.w / 2 + SHY);
+  for (const w of lines) if (w.kind === WAYS.stream) shore(w.p, STREAM + SHY);
+  const wet = (x, y) => (held.water.has(x, y) && !held.islands.has(x, y)) || shores.by(x, y, 0.25).some(({ a, b, wide }) => { const q = nearestOn(x, y, a, b); return Math.hypot(q[0] - x, q[1] - y) < wide; });
+  // the nearest dry place to one in the water, where it would be on no road, railway or house, and against no other tree
+  const stands = new Near(0.1);
+  const soak = { moved: 0, left: 0 };
+  const ashore = ([x, y]) => {
+    for (let d = 0.005, edge = 0; d <= Math.min(FURTHEST, edge ? edge + PAST : FURTHEST); d += 0.005)
+      for (let k = 0; k < 32; k++) {
+        const q = [x + Math.cos((k * Math.PI) / 16) * d, y + Math.sin((k * Math.PI) / 16) * d];
+        if (wet(...q)) continue;
+        edge ||= d;
+        if (!land.at(...q) || line.at(...q) || before(...q) || offRoad(q) || outOfDoors(q) || stands.by(...q, ELBOW).some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < ELBOW)) continue;
+        soak.moved++;
+        stands.add(...q, q);
+        return q;
+      }
+    soak.left++;
+    return null;
+  };
+  // The rows that people know come first, and nothing takes their place. Each tree stands clear of the road beside it, as wide as that is drawn
+  // with the town in view, and every second one is there from however far off and the rest
+  // from nearer, so that a row is evenly spaced at every distance
+  const built = new Mask(reach);
+  for (const v of map.water) { built.fill(v); built.line([...v, v[0]], 0.14); }
+  for (const b of shapes) built.fill(b.p);
+  for (const h of spaced) built.line([[-0.5, 0], [0.5, 0]].map(([u]) => [h.x + Math.cos(h.an) * h.long * u, h.y + Math.sin(h.an) * h.long * u]), h.short / 2 + 0.03);
+  const rowed = rows.flatMap(({ p, kind }) => {
+    const stood = (x, y) => land.at(x, y) && !edge.at(x, y) && !street(x, y, 0.06, WAYS.service) && !built.at(x, y);
+    const placed = p.map(([x, y]) => {
+      const s = street(x, y, 0.3, WAYS.service);
+      const clear = s ? CLEAR[s.kind] : 0;
+      if (!s || s.d >= clear) return [x, y];
+      /* where a house or a lane is in its way there, it stands a little nearer to the road, between the two */
+      const at = [1, 0.9, 0.8, 0.72].map((k) => Math.max(s.d, clear * k)).map((d) => [s.q[0] + ((x - s.q[0]) * d) / s.d, s.q[1] + ((y - s.q[1]) * d) / s.d]);
+      return at.find((q) => stood(...q)) || at[0];
+    });
+    const [a, b] = [placed[0], placed.at(-1)];
+    const far = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    /* those of a row that runs away from us stand further apart (scripts/build-tree-rows.js), and are no larger for it */
+    const apart = Math.max(LINED, far / (placed.length - 1) / (1 + (AWAY * Math.abs(b[1] - a[1])) / far));
+    const middle = placed.length >> 1;
+    const up = placed.map(([x, y], k) => {
+      if (!stood(x, y)) return null;
+      const at = wet(x, y) ? ashore([x, y]) : [x, y];
+      return at && { x: at[0], y: at[1], kind, row: true, wood: false, real: true, gap: apart * ((k - middle) % 2 ? 1 : 2) };
+    });
+    /* one or two by themselves are no row */
+    return up.filter((q, k) => q && [0, 1, 2].some((n) => [0, 1, 2].every((m) => up[k - n + m])));
+  });
+  // no other tree stands in a row or against it, and on a green with rows there are none but those that are known
+  const beside = new Near(0.5);
+  for (const q of rowed) beside.add(q.x, q.y, q);
+  const bare = new Mask(reach);
+  for (const a of fields) if (a.kind === AREAS.green && rowed.some((q) => inPoly(q.x, q.y, a.p))) bare.fill(a.p);
+  const free = (x, y) => !before(x, y) && land.at(x, y) && !edge.at(x, y) && !taken.at(x, y) && ![...beside.by(x, y, AGAINST)].some((q) => Math.hypot(q.x - x, q.y - y) < AGAINST);
+  /* and one that stands by itself on a green leaves the pond beside it in view */
+  const pond = new Mask(reach);
+  for (const v of map.water) pond.line([...v, v[0]], 0.45);
   const beyond = ([x, y]) => [...beside.by(x, y, 0.06)].some((r) => Math.hypot(r.x - x, r.y - y) < 0.25);
   const recorded = trees.filter((q) => q.p.every(Number.isFinite) && land.at(...q.p) && !(q.kind !== undefined && pond.at(...q.p)) && !beyond(q.p));
   /* a recorded tree and a crown of the map within 8 m of it are one tree: where it is recorded, what it is recorded as, and as tall as the crown */
@@ -662,21 +706,13 @@ async function town(slug) {
   const crownsBy = new Near(0.1);
   for (const c of onLand) crownsBy.add(...c.p, c);
   const one = new Set();
-  /* none stands in a pond: one that is recorded there stands on the bank beside it */
-  const ashore = ([x, y]) => {
-    const r = held.water.find(x, y);
-    if (!r || held.islands.has(x, y)) return [x, y];
-    const q = nearestAlong(x, y, r, false);
-    const d = Math.hypot(q[0] - x, q[1] - y) || 1;
-    return [q[0] + ((q[0] - x) / d) * 0.03, q[1] + ((q[1] - y) / d) * 0.03];
-  };
   const known = recorded.map((q) => {
     /* two trees that orders know by themselves are two trees */
     const crown = nearest(crownsBy, q.p, 8 * METRE, (c) => !one.has(c) && !(q.by === "single" && c.by === "single"));
     if (crown) one.add(crown);
     /* one of which only the position was known takes what an order says of its crown, and of the two an order for one tree says more */
     const said = q.loose && crown?.latin && (!q.latin || (q.by !== "single" && crown.by === "single")) ? crown : q;
-    const [x, y] = ashore(stoodAt(q.p));
+    const [x, y] = stoodAt(q.p);
     return { x, y, at: q.p, kind: q.kind ?? kindOf(said.latin), by: said.by, size: sizeOf(crown ? { tall: crown.tall } : q), tall: crown?.tall || q.tall || 0, wood: !!wood.at(x, y), real: true };
   });
   // one of which no kind is said takes that of a neighbour
@@ -688,15 +724,15 @@ async function town(slug) {
   /* the other crowns are trees where they stand, of the kind that an order says or of no known kind. None is on a road, a railway or water, or in a house: it goes to the kerb
      or the wall, and where there is no room for it there it is left out */
   const lost = { road: 0, house: 0, rail: 0, water: 0 };
-  const wet = new Mask(reach);
-  for (const v of map.water) wet.fill(v);
-  for (const v of map.rivers) wet.line(v.p, v.w / 2);
-  for (const w of lines) if (w.kind === WAYS.stream) wet.line(w.p, 0.02);
+  /* a crown that is well out over water is no tree to move: what stands at the very edge goes ashore below, with the recorded ones */
+  const afloat = new Mask(reach);
+  for (const v of map.water) afloat.fill(v);
+  for (const v of map.rivers) afloat.line(v.p, v.w / 2);
+  for (const w of lines) if (w.kind === WAYS.stream) afloat.line(w.p, 0.02);
   const crowned = (p, tall, { latin, by } = {}) => {
     let [x, y] = stoodAt(p);
-    const why = before(x, y) || !land.at(x, y) ? "house" : line.at(x, y) ? "rail" : wet.at(x, y) ? "water" : outOfDoors([x, y]) || Math.hypot(x - p[0], y - p[1]) > 12 * METRE ? "house" : offRoad([x, y]) ? "road" : "";
+    const why = before(x, y) || !land.at(x, y) ? "house" : line.at(x, y) ? "rail" : afloat.at(x, y) ? "water" : outOfDoors([x, y]) || Math.hypot(x - p[0], y - p[1]) > 12 * METRE ? "house" : offRoad([x, y]) ? "road" : "";
     if (why) return void lost[why]++;
-    [x, y] = ashore([x, y]);
     /* a small one of no known kind is a hawthorn or a cherry to look at */
     const k = rnd(x, y);
     const kind = kindOf(latin || "") ?? (needled(x, y) ? TREES.indexOf("holly") : tall < 6 ? ["hawthorn", "cherry", "cherry", "hawthorn", "lime"].map((v) => TREES.indexOf(v))[Math.floor(k * 5)] : like(x, y, k));
@@ -721,8 +757,24 @@ async function town(slug) {
         if (known.length > was) stoodBy.add(known[was].x, known[was].y, known[was]);
       }
     }
+  /* those that are in water go ashore now that all the others have their places, or are left out */
+  for (const q of [...rowed, ...known]) if (!wet(q.x, q.y)) stands.add(q.x, q.y, [q.x, q.y]);
+  const dried = known.filter((q) => {
+    if (!wet(q.x, q.y)) return true;
+    const at = ashore([q.x, q.y]);
+    if (at) Object.assign(q, { x: at[0], y: at[1], wood: !!wood.at(...at) });
+    return !!at;
+  });
   const planted = [];
-  const plant = (x, y, kind) => free(x, y) && !bare.at(x, y) && ![...stoodBy.by(x, y, 0.25)].some((q) => Math.hypot(q.x - x, q.y - y) < 0.25) && planted.push({ x, y, kind, wood: !!wood.at(x, y) });
+  const room = (x, y) => free(x, y) && !bare.at(x, y) && ![...stoodBy.by(x, y, 0.25)].some((q) => Math.hypot(q.x - x, q.y - y) < 0.25);
+  const plant = (x, y, kind) => {
+    if (!room(x, y)) return;
+    const at = wet(x, y) ? ashore([x, y]) : [x, y];
+    if (!at) return;
+    if (room(...at)) return void planted.push({ x: at[0], y: at[1], kind, wood: !!wood.at(...at) });
+    soak.moved--;
+    soak.left++;
+  };
   // the woods, which the map of trees leaves out, filled between the recorded trees
   const STEP = 0.31;
   for (let y = box[1], n = 0; y < box[3]; y += STEP * 0.86, n++)
@@ -731,7 +783,7 @@ async function town(slug) {
       if (wood.at(a, b)) plant(a, b, needled(a, b) ? TREES.indexOf("holly") : like(a, b, rnd(a, b)));
     }
   // the nearest that the page ever comes asks for .25 between them, and for twice that outside the woods (treeGap, stature.js)
-  const all = spread([...known.filter((q) => free(q.x, q.y)).sort((a, b) => a.size - b.size || rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6, 0.24).filter((q) => q.gap > (q.wood ? 0.25 : FAR));
+  const all = spread([...dried.filter((q) => free(q.x, q.y)).sort((a, b) => a.size - b.size || rnd(a.x, a.y) - rnd(b.x, b.y)), ...planted], 1.6, 0.24).filter((q) => q.gap > (q.wood ? 0.25 : FAR));
 
   // the main roads are to be seen from far off, so a tree that would stand over one then is not there until there is room
   for (const q of all) {
@@ -742,10 +794,8 @@ async function town(slug) {
   all.sort((a, b) => b.gap * (b.wood ? 2 : 1) - a.gap * (a.wood ? 2 : 1));
   /* and the real ones that there is no room for from further off, which are there from close to: a block of their own at the end of the file */
   const there = new Set(all);
-  /* the few that are still a step or two inside a pond, where its shore turns sharply or lies between the squares of a mask, are left out */
-  const dry = ({ x, y }) => !held.water.has(x, y) || held.islands.has(x, y);
-  const close = known.filter((q) => !there.has(q) && dry(q));
-  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all.filter(dry), close, lost, real: known.length + rowed.length };
+  const close = dried.filter((q) => !there.has(q));
+  return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, close, lost, soak, real: dried.length + rowed.length };
 }
 
 /* Says of each pitch what sport it is, by where its middle is. A cricket ground that has no cricket pitch mapped on it
@@ -1087,7 +1137,7 @@ if (require.main === module) {
       const d = await town(slug);
       const file = pack(d);
       fs.writeFileSync(path.join(OUT, `${slug}.bin`), file);
-      console.log(`${slug}: ${Math.round(file.length / 1024)} KB (${Math.round(zlib.gzipSync(file).length / 1024)} KB gzipped), ${d.homes.length} houses (${d.homes.filter((h) => h.made).length} of them made up), ${d.shapes.length} larger buildings, ${d.ways.length} ways, ${d.areas.length} areas, ${d.trees.length} trees from far off and ${d.close.length} more from close to, ${d.real} of them real, left out ${JSON.stringify(d.lost)}`);
+      console.log(`${slug}: ${Math.round(file.length / 1024)} KB (${Math.round(zlib.gzipSync(file).length / 1024)} KB gzipped), ${d.homes.length} houses (${d.homes.filter((h) => h.made).length} of them made up), ${d.shapes.length} larger buildings, ${d.ways.length} ways, ${d.areas.length} areas, ${d.trees.length} trees from far off and ${d.close.length} more from close to, ${d.real} of them real, left out ${JSON.stringify(d.lost)}, off the water ${d.soak.moved} moved and ${d.soak.left} left out`);
     }
   })().catch((error) => { console.error(error); process.exitCode = 1; });
 }

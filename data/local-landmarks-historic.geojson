@@ -3284,8 +3284,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.13067,
-          51.69717
+          0.13155,
+          51.69796
         ]
       },
       "properties": {
@@ -3309,7 +3309,7 @@
         "phone": null,
         "address": null,
         "area": "Epping, Epping Forest district, Essex",
-        "distanceToForestBoundaryMetres": 953.4,
+        "distanceToForestBoundaryMetres": 880.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
