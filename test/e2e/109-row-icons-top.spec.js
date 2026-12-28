@@ -3,6 +3,7 @@
 // not on the whole block of text. Town rows keep their big crest centred on the row.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.6605, longitude: 0.0535 } });
 
@@ -216,6 +217,7 @@ test("the Nearby loading rows have the icon where the loaded rows put it", async
 test("Town rows keep their crest centred on the row", async ({ page }) => {
   await setup(page, "/places/");
   const row = page.locator(".town-row").first();
+  await openPlacesList(page);
   await expect(row).toBeVisible();
   const off = await row.evaluate((el) => {
     const middle = (node) => { const r = node.getBoundingClientRect(); return r.top + r.height / 2; };

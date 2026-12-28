@@ -3,6 +3,7 @@
 // The app leaves it out under browser automation (the rest of the suite runs on real dates), so these specs opt in.
 const { test, expect } = require("@playwright/test");
 const { mockCowApi, settleMapIconsAndDraw, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 const IN_SEASON = new Date("2026-12-28T12:00:00Z");
 const OUT_OF_SEASON = new Date("2027-01-06T12:00:00Z");
@@ -1061,6 +1062,7 @@ test.describe("Places with its panel down to one line", () => {
 
 test("the robin is on the open Places panel as on Nearby, and not on a town's", { tag: "@desktop" }, async ({ page }) => {
   await open(page, { path: "/places/" });
+  await openPlacesList(page);
   await expect(page.locator("[data-forest-panel]")).toBeVisible();
   await expect(robin(page)).toBeVisible();
   await expectPerched(page);

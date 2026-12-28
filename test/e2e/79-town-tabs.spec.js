@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent, openPlacesList } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -941,13 +941,12 @@ test.describe("the forest-wide towns map", () => {
       expect(await page.evaluate(() => mapMarkersToPaint(worldToScreen, false).length), "no place pins, thumbnails or clusters").toBe(0);
     });
   }
-  test("the sheet opens as the Epping Forest panel: the towns with their badges, no walk cards and no places list; a tap on a town goes to it", async ({ page }) => {
+  test("the panel is the Epping Forest one, folded until it is opened: the towns with their badges, no walk cards and no places list; a tap on a town goes to it", async ({ page }) => {
     await open(page, "/places/");
     await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
       await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
     const sheet = page.locator("#inspector");
-    await expect(sheet).not.toHaveClass(/minimized/);
-    await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight), "open at about half the screen").toBeGreaterThan(0.3);
+    await expect(sheet).toHaveClass(/minimized/);
     const panel = page.locator("#inspectorBody [data-forest-panel]");
     await expect(panel, "the list is named for the forest, the header carries the forest title").toHaveAttribute("aria-label", "Places in Epping Forest");
     const towns = require("../../data/towns.json").towns;
@@ -968,6 +967,8 @@ test.describe("the forest-wide towns map", () => {
         return p && p.x >= 0 && p.x <= r.width - (sheetRect.width < r.width * 0.9 ? sheetRect.width : 0) && p.y >= 0 && p.y <= Math.min(r.height, sheetTop);
       });
     }), "every town is on the visible map").toBe(true);
+    await openPlacesList(page);
+    await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight), "open at about half the screen").toBeGreaterThan(0.3);
     await expect(page.locator("#inspectorBody .nearest-item:not(.town-row)"), "no places list, only the town rows").toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearby-walks"), "no walk cards: the Walks tab holds the walks").toHaveCount(0);
     await panel.locator('[data-forest-town="epping"]').click();
@@ -1033,6 +1034,7 @@ test.describe("town page tabs", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" }); // the suite runs with reduced motion on; this test is about the motion
     await page.addInitScript(() => { window.__played = []; document.addEventListener("animationend", (event) => window.__played.push(event.animationName), true); });
     await open(page, "/places/");
+    await openPlacesList(page);
     await page.locator('#inspectorBody [data-forest-town="loughton"]').first().click();
     // The first visit of a session swings the crest, in place of the sign's fade-in.
     const headerEntrances = () => page.evaluate(() => window.__played.filter((name) => /^town-(sign-in|tabs-in|crest-swing)$/.test(name)).sort());
@@ -1684,6 +1686,7 @@ test.describe("the town tab strip", () => {
 test.describe("the places page (/places/)", () => {
   test("the towns are chosen from the places list or the map only: there is no Pick by name control, and a list button chooses its town", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await expect(page.getByText("Pick by name")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Pick by name" })).toHaveCount(0);
@@ -1695,6 +1698,7 @@ test.describe("the places page (/places/)", () => {
 
   test("Escape leaves the places map for Nearby", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page).not.toHaveURL(/\/places\/$/);
