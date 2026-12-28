@@ -13,7 +13,7 @@ import { poller } from '../../../js/tfl-live-trains.js';
 import { cast } from './cast.js';
 import { COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
-import { station } from './station.js';
+import { kerbs, station } from './station.js';
 import { LEANS, STRETCH, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
 import { PUSHED, drop } from './drop.js';
@@ -407,6 +407,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let looking = null;
   let fleet = null;
   let lead = null;
+  const kerb = kerbs(W.routes.map((r) => r.up));
   const players = cast({ W, cam, rides: (look) => 'walk' in look && !!strolls.train(look.walk) });
   let riding = null;
   /* the landmark that is shown, and how tall it is to be */
@@ -784,6 +785,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     train: (big) => (large = lerp(lerp(big, Math.max(big, waiting()), part.stand), RUNS, part.rail)),
     /* the buses are what is looked at beside a waiting train, and are to be known as London's on a phone */
     bus: (big) => lerp(big, big * BUS, part.stand),
+    kerb,
     /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
        on the ground, and nothing stands in front of it (`shown`) */
     star(m, goal, dt) {

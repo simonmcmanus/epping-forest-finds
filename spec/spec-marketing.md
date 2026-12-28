@@ -833,6 +833,7 @@ homepage's bundle has that file in place of the app's `bus-routes.json`.
 - TfL gives times, not places, so each bus is as far before its stop as it goes in that time. One
   that has called there drives on; one that has not set out is not drawn; and one that would stand in
   another waits a little behind it.
+- Where a street runs along the railway, which is drawn wider than life, a bus keeps beside the tracks.
 - They are half as large again as beside other trains, so that they read as London buses on a phone.
 - The waiting train is the story's own, so the page must not call that one real.
 

@@ -21,6 +21,7 @@ export const story = () => ({
   rails: (slim) => slim,
   train: (big) => big,
   bus: (big) => big,
+  kerb: null,
   star: (m, goal) => goal,
   guard: () => {},
   step: () => false,

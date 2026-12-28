@@ -4,6 +4,7 @@
 import live from '../../../js/tfl-live-trains.js';
 import buses from '../../../js/tfl-live-buses.js';
 import { SPEED, along, busTargets, where } from '../buses.js';
+import { clamp, smooth } from '../util.js';
 import STATION from '../../data/station-buses.json';
 
 const WAYS = STATION.routes;
@@ -76,6 +77,30 @@ export function queued(list) {
   }
   return out;
 }
+
+/* Where a bus at `at` drives that goes the way `on`, each [x, y], with the railway `slim` wide and the bus reaching `half` to its side. The line is drawn wider than life and
+   covers part of a street that runs along it, as Grove Green Road does: there the bus keeps to the edge of it, on its own side. The more it turns to cross the line
+   the less it is moved, so that nothing jumps */
+const BED = 1.6;
+const ALONG = [0.55, 0.85];
+export const kerbs = (lines) => (at, on, slim, half) => {
+  let [x, y] = at;
+  for (const line of lines) {
+    let near = null;
+    for (let i = 1; i < line.length; i++) {
+      const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
+      const [dx, dy] = [bx - ax, by - ay];
+      const u = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      const off = [x - ax - dx * u, y - ay - dy * u];
+      const d = Math.hypot(...off);
+      if (!near || d < near.d) near = { d, off, along: Math.abs(dx * on[0] + dy * on[1]) / (Math.hypot(dx, dy) || 1) };
+    }
+    if (!near?.d) continue;
+    const by = (Math.max(0, BED * slim + half - near.d) * smooth(...ALONG, near.along)) / near.d;
+    [x, y] = [x + near.off[0] * by, y + near.off[1] * by];
+  }
+  return [x, y];
+};
 
 /* `onBoard({ rows, at })` with each answer, `at` being now by the reader's clock, and `onBoard(null)` when there is nothing true to show. `drive(list)` puts the
    buses on the map. `good(connection)`: may this one be asked over? The rest is for tests */

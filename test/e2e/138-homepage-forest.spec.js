@@ -228,7 +228,7 @@ test.describe("the homepage's 3D forest", () => {
     await forest(page, { quick: true });
     const buses = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); const [x, y] = api.place(0.0082, 51.5683); return api.state.buses.map((b) => Math.round(Math.hypot(b[0] - x, b[1] - y))).sort((a, b) => a - b); });
     const visit = () => page.evaluate(() => { const w = /** @type {any} */ (window); w.boards = []; w.station = w.api.station({ onBoard: (board) => w.boards.push(board) }); w.station.start(); });
-    await go(page, { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.75, share: [0.6, 0.7], train: ["main", "Leytonstone"] });
+    await go(page, { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.75, share: [0.36, 0.42], train: ["main", "Leytonstone"] });
     // Without an answer there is no board, and no bus is made up.
     await visit();
     await expect.poll(() => answers).toBeGreaterThan(0);

@@ -63,6 +63,18 @@ test("a bus that has not set out yet is nowhere on the road, and none is drawn i
   for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.9);
 });
 
+test("a bus on a street beside the railway keeps clear of the tracks on its own side, and one that crosses them is not moved", async () => {
+  const { kerbs } = await map();
+  const drive = kerbs([[[0, 0], [10, 0]]]);
+  const [bed, half] = [1.6 * 0.4, 0.3];
+  for (const side of [1, -1]) {
+    const [x, y] = drive([5, 0.2 * side], [1, 0], 0.4, half);
+    assert.ok(Math.abs(x - 5) < 1e-9 && Math.abs(y - side * (bed + half)) < 1e-9, `${side}`);
+  }
+  assert.deepEqual(drive([5, 0.2], [0, 1], 0.4, half), [5, 0.2]);
+  assert.deepEqual(drive([5, 2], [1, 0], 0.4, half), [5, 2]);
+});
+
 async function setup({ connection = { saveData: false }, onLine = true, calm = false, answer = (id) => REAL[id], ...how } = {}) {
   const { station, ASKED } = await map();
   const t = { at: NOW, asked: [], boards: [], drawn: [], timers: [], down: false };

@@ -2309,7 +2309,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
     fleet.place(() => out, stands, slim, big);
     bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
-    buses.place(out, stands, tale.bus(big), slim, ppu, stationed(), sees, rails.bus);
+    buses.place(out, stands, tale.bus(big), slim, ppu, stationed(), sees, rails.bus, tale.kerb);
     rails.fade(there);
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
     opacity(over, (tale.alone ? 1 : tale.names) * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
