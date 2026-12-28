@@ -6,7 +6,7 @@ import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, trainsUnder } from 
 import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
 import { ends as platformEnds, geometry, sheet, sites } from './platforms.js';
-import { smooth } from './util.js';
+import { fine, smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
 /* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
@@ -26,15 +26,6 @@ const SEEN = 0.015;
 /* Are the sizes `now` (line, train, pixels a unit, how much a map) other than those `built` for? `much`: by more than what
    is seen; with 0, at all */
 export const resized = (now, built, much) => !built.length || now.some((v, i) => Math.abs(v - built[i]) > much * (i < 3 ? built[i] : 1));
-/* points close enough along a line for it to bend down and up */
-function fine(p) {
-  return p.flatMap((b, i) => {
-    if (!i) return [b];
-    const a = p[i - 1],
-      n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
-    return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]);
-  });
-}
 const cnv = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -495,6 +486,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         s.vertexShader = s.vertexShader.replace('transformed.y*=lip.x;', '');
       };
       m.customProgramCacheKey = () => 'deck';
+      /* a level crossing's road is hardly above the track, which is itself drawn a little nearer than it lies */
+      Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       top.userData.turf = turf;
       top.material = m;
     }

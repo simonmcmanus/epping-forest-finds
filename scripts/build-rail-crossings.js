@@ -3,6 +3,8 @@
 // Where the streets and paths of the towns meet the railway, and which is on top, in places-map/data/rail-crossings.json.
 // The places are where a town's own way meets the line as the map draws it (which is smoother than the real one). Which
 // is on top is OpenStreetMap's bridge and tunnel tags: where it says nothing, nothing is claimed.
+// Only a road's `railway=level_crossing` is "level": `railway=crossing` is a staff or foot crossing, and a footpath at a road's level
+// crossing is its pavement.
 //
 //   node scripts/build-rail-crossings.js <folder of OpenStreetMap answers>     writes the file
 //
@@ -96,7 +98,8 @@ async function crossings(folder) {
     }
   }
   for (const w of answer("tun.json").filter((w) => on(w, "tunnel"))) for (const r of open) for (const h of hits(line(w), r.p)) said.push({ how: "under", q: h.q, name: w.tags.name || "" });
-  for (const n of answer("level.json")) said.push({ how: "level", q: xy([n.lon, n.lat]), name: "" });
+  // (a staff crossing is kept as "unsaid", so that no bridge further off is claimed for the way at it)
+  for (const n of answer("level.json")) said.push({ how: n.tags.railway === "level_crossing" ? "level" : "unsaid", q: xy([n.lon, n.lat]), name: "" });
   const bridges = open.filter((r) => on(r, "bridge"));
 
   const { map } = await sources();
@@ -112,7 +115,7 @@ async function crossings(folder) {
           const deep = sunk.some((r) => offLine(h.q, r.p) < 1.2) && !open.some((r) => offLine(h.q, r.p) < 0.5);
           const near = (list, far) => list.map((o) => ({ ...o, d: away(o.q, h.q) })).filter((o) => o.d < far).sort((a, b) => a.d - b.d)[0];
           const under = bridges.flatMap((r) => hits(p, r.p).map((c) => ({ how: "under", q: c.q, name: "" })));
-          const pool = [...said.filter((o) => (kind === 6 ? o.how !== "over" : o.how !== "foot")), ...under];
+          const pool = [...said.filter((o) => (kind === 6 ? o.how !== "over" && o.how !== "level" : o.how !== "foot")), ...under];
           const is = deep ? null : near(pool, kind === 6 ? 0.7 : 1.2);
           found.push({ town: slug, kind, q: h.q, dir: h.dir, sin: h.sin, how: deep ? "tunnel" : is?.how || "unsaid", name: is?.name || "", d: is?.d || 0 });
         }
@@ -126,7 +129,7 @@ async function crossings(folder) {
     if (c.how === "over" && kept.some((o) => o.how === "over" && (o.kind === c.kind || (c.name && c.kind >= 4)) && o.name === c.name && away(o.q, c.q) < 1.6)) continue;
     kept.push(c);
   }
-  return found.filter((c) => kept.includes(c)).map((c) => (c.how === "over" ? { ...c, way: roadThrough(waysOf(c.town), c), grass: grassBy(waysOf(c.town), c, routes), built: housesBy(waysOf(c.town).houses, roadThrough(waysOf(c.town), c), c) > BUILT ? 1 : 0 } : c));
+  return found.filter((c) => kept.includes(c)).map((c) => (c.how === "level" ? { ...c, way: roadThrough(waysOf(c.town), c) } : c.how === "over" ? { ...c, way: roadThrough(waysOf(c.town), c), grass: grassBy(waysOf(c.town), c, routes), built: housesBy(waysOf(c.town).houses, roadThrough(waysOf(c.town), c), c) > BUILT ? 1 : 0 } : c));
 }
 
 // The road's own line through a crossing, as far as REACH each way: on through the next piece that turns least, if that is not
@@ -185,9 +188,9 @@ if (require.main === module) {
   crossings(process.argv[2]).then((list) => {
     const n = (v) => Math.round(v * 100) / 100;
     // [town, how, kind of way, x, y, which way the way runs, how many times longer the crossing is for its slant, name, and
-    // for a road's bridge the road's own line a spot of grass by it, and
+    // for a road's bridge or level crossing the road's own line, and for a bridge a spot of grass by it and
     // 1 where it is built up beside it]
-    const rows = list.map((c) => [c.town, c.how, c.kind, n(c.q[0]), n(c.q[1]), n(c.dir[0]), n(c.dir[1]), n(Math.min(2.2, 1 / c.sin)), c.name, ...(c.way ? [c.way, c.grass, c.built] : [])]);
+    const rows = list.map((c) => [c.town, c.how, c.kind, n(c.q[0]), n(c.q[1]), n(c.dir[0]), n(c.dir[1]), n(Math.min(2.2, 1 / c.sin)), c.name, ...(c.way ? [c.way, ...(c.how === "over" ? [c.grass, c.built] : [])] : [])]);
     fs.writeFileSync(FILE, `[\n${rows.map((r) => JSON.stringify(r)).join(",\n")}\n]\n`);
     const count = {};
     for (const [town, how] of rows) (count[town] ||= {})[how] = (count[town][how] || 0) + 1;
