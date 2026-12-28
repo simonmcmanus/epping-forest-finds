@@ -2214,6 +2214,19 @@ test("a train that is ahead of the followed one and going its way turns back, an
   for (const [other, dir] of [[behind, -1], [meeting, 1], [branch, -1]]) assert.deepEqual([other.dir, other.v, other.dwell], [dir, 5, 1]);
 });
 
+test("near the far end of its line a followed Overground train leaves the other Overground line's train alone", async () => {
+  const { leader } = await engine("story/story.js");
+  const at = (n, len, d) => ({ r: { n, k: "over", len }, d, dir: 1, lane: 1, v: 5, dwell: 1 });
+  /* going on, and waiting */
+  for (const way of [1, undefined]) {
+    const [led, other] = [at("chingford", 88, 82), at("barking", 65, 62)];
+    const lead = leader([led, other]);
+    lead.hold({ r: { n: "chingford" }, d: 82, way });
+    lead.drive(0.05);
+    assert.deepEqual([other.dir, other.v, other.dwell, !!other.through], [1, 5, 1, false]);
+  }
+});
+
 test("while the followed train waits at Woodford no other comes to stand there: one that is there goes on, and the rest turn back before it", async () => {
   const { leader } = await engine("story/story.js");
   const { r, d } = (await journey(SCREENS[3])).look(LOOKS.woodford).riding;

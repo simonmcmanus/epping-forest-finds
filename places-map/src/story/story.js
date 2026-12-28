@@ -163,7 +163,7 @@ export function leader(fleet) {
       /* turned round, it goes over to the other track as it draws away */
       f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
       for (const o of fleet) {
-        const more = o.r.n === f.r.n ? 0 : o.r.k === f.r.k && f.r.len - f.d < SHARED ? f.r.len - o.r.len : null;
+        const more = o.r.n === f.r.n ? 0 : f.r.k === 'central' && o.r.k === 'central' && f.r.len - f.d < SHARED ? f.r.len - o.r.len : null;
         if (o === f || more === null) continue;
         const d = o.d + more;
         const far = (d - f.d) * f.dir;
