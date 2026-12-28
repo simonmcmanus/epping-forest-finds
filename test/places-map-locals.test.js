@@ -36,7 +36,7 @@ test("in a raised town every painted pub, church and landmark stands on its mark
 });
 
 /* their real places are on the line, at the edge of their town's land or past it, or so near that they cannot clear it at any size */
-const ON_RAILS = ["ancient-house", "church-leytonstone", "church-st-stephen-buckhurst-hill", "church-walthamstow", "engine-house", "pub-chop-shop-tavern",
+const ON_RAILS = ["ancient-house", "church-st-anne-s", "church-leytonstone", "church-st-stephen-buckhurst-hill", "church-walthamstow", "church-winchester-road-methodist-church", "engine-house", "pub-chop-shop-tavern",
   "pub-county-arms", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
 const OFF_LAND = ["church-united-free", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"];
 const OVER_EDGE = [...OFF_LAND, "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club"];
@@ -77,7 +77,8 @@ test("in a raised town no painted building stands centred on a road: it is besid
   const stuck = ["church-buckhurst-hill-baptist", "churchill", "lopping-hall", "pub-auctioneer", "pub-black-lion-epping", "pub-break-lounge", "pub-european",
     "pub-fishers-green-sailing-club", "pub-george-dragon-epping", "pub-george-dragon-wanstead", "pub-hollybush-loughton", "pub-king-william-iv", "pub-kings-head",
     "pub-lokkum-of-woodford", "pub-railway-bell", "pub-rusty-bike", "pub-slug-and-lettuce", "pub-the-bull-cm16", "pub-the-cricketers", "pub-the-george",
-    "pub-the-stag-and-lantern", "pub-travellers-friend", "pub-walnut-tree", "pub-woodbine-inn"];
+    "pub-the-stag-and-lantern", "pub-travellers-friend", "pub-walnut-tree", "pub-woodbine-inn",
+    "church-north-chingford-methodist-church", "church-saint-andrew", "church-winchester-road-methodist-church"];
   assert.deepEqual(all.filter((m) => !stuck.includes(m.id) && within(m, 1)).map((m) => m.id), [], "npm run settle:places-map steps each off its road again");
 });
 

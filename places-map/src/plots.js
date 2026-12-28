@@ -9,7 +9,7 @@ import { BEFORE, reach } from './frontage.js';
 import { inPoly, smooth } from './util.js';
 
 /* how many a town can have */
-export const PLOTS = 16;
+export const PLOTS = 24;
 /* A thing's mark is one whole number for each of two spots that can take it: the spot (from 1, two for each pub: town in view,
    then from near) and `SPOT` times how large the pub has to be there, in 1 to `STEPS` of its size at rest. The one with the town
    in view, and `REAL` times the one from near. 0 is none */
