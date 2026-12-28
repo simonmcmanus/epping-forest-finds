@@ -327,3 +327,20 @@ test("the door of each pub measured against its real outline faces its street", 
   });
   assert.deepEqual(away, []);
 });
+
+/* A church stands as it does in life. Where its measured heading was out by more than 30 degrees: the way the door faces, in degrees from south
+   towards east, by the church's real outline and the street it is reached from */
+const CHURCH_DOORS = {
+  "church-high-beach": -111, // the west door, towards Church Lane
+};
+
+test("the door of each church measured against its real outline faces its street", async () => {
+  const { parse } = await engine("buildings.js");
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  const shapes = JSON.parse(read("places-map/data/shapes.json"));
+  const away = Object.entries(CHURCH_DOORS).flatMap(([id, door]) => {
+    const off = (((shapes[id].heading - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
+    return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
+  });
+  assert.deepEqual(away, []);
+});
