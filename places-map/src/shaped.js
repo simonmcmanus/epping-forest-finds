@@ -22,6 +22,14 @@ export const measured = (m) => {
   return { wide: Math.max(wide, deep), size };
 };
 
+/* and how far it reaches across the view and towards us, seen from `yaw`, and up, all for a size of 1 */
+export function spread(m, yaw) {
+  const { wide, deep, high = 1, heading = 0 } = SHAPES[m.id];
+  const turn = ((heading - (m.spin || 0)) * Math.PI) / 180 - yaw;
+  const [c, s] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+  return { across: wide * c + deep * s, near: wide * s + deep * c, high };
+}
+
 /* a request can hang for ever on a weak signal */
 const STALL_MS = 60000;
 /* by id, once its town's file has come; those that stand over the whole forest have theirs in SHAPES */

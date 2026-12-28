@@ -755,6 +755,25 @@ or `/css/`, though the source of that bundle takes in one of the app's files (â€
 on software drawing.
 `forest-3d.js` is built, never edited by hand.
 
+**The app's 3D shapes at the stops** (owner, 28 Dec 2026; `places-map/src/story/near.js`). The homepage has what the app
+has on a raised town, by rule from the engine's own lists and never by a list of its own: a new shape,
+platform, pub or fountain is there once the bundle is built, with nothing done for the homepage.
+
+- Loughton station, which stands over the whole forest in the app, is its 3D shape at every stop. Any other main building is its
+  shape at a stop where it is at least 26px tall (46px on a wide screen) from where the camera comes to rest or goes by, and
+  its painting from far off. A landmark that is told of is framed by all of its shape's own ground and height.
+- A platform stands as its shape where it is at least 15px long (30px).
+- Where the train waits at a place (Leytonstone, Woodford, Buckhurst Hill, Loughton) some of the town's other pubs, churches and
+  stations stand too, as large as in the app: the largest and nearest to the middle of what is clear of the card, at least 20px tall (34px), no more
+  than 5 (8) and 400 KB (700 KB) of pictures a stop. Fountains cost nothing. None stands before the train, the real buses' streets, a way that is drawn on the
+  ground, a main building or a landmark that is told of. They have no names or signs. A station keeps to the app's rule and is left out while its line is
+  drawn over its place.
+- A shape's angle is its own, as in the app.
+- The pictures of a stop come as the page sets off for it or while the one before is read, and those of stops long gone are given back.
+  A painting turns into its shape only while the camera flies, or where it is off the screen or tiny. One that comes
+  too late, or not at all, stays as it is for that stop. A pub or church may still come up in the first 2.5 seconds. With no movement wanted
+  they are there as soon as their pictures are. Nothing of this is asked for with data saving or on a slow connection.
+
 **Made-up trains** (owner, 28 Dec 2026). Every train on the homepage's railway is a made-up one, at every
 stop: a real one could run into the one that the story follows. The page asks TfL for no train to put
 on the map. The others keep clear of the followed one (`leader` in `places-map/src/story/story.js`):

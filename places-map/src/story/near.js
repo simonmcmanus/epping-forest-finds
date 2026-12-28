@@ -198,6 +198,8 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
   let now = null;
   let next = null;
   let ground = null;
+  /* the one that was last to come next */
+  let due = null;
   let recent = [];
   let flight = 0;
   let since = 0;
@@ -215,6 +217,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const here = t < LEANS ? a : b;
     now = plan(here[0], here[2]);
     next = t < LEANS && b !== a ? plan(b[0], b[2]) : null;
+    due = next || due;
     if (now.others.length || place(now.about)) ground = now;
     if (now === was) return;
     since = performance.now();
@@ -268,7 +271,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
       if ((thing.local && free) || calm() || unseen(thing, on, ppu)) stands.delete(id);
     }
     /* what no look of late has is given back */
-    const kept = new Set([...stands.keys(), ...[...recent, next, ground].flatMap(wants).map((v) => v.id), ...all.map((v) => v.id)]);
+    const kept = new Set([...stands.keys(), ...[...recent, due, ground].flatMap(wants).map((v) => v.id), ...all.map((v) => v.id)]);
     for (const id of held)
       if (!kept.has(id)) {
         held.delete(id);
@@ -284,7 +287,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     failed: (id) => failed.has(id),
     /* none of it: the plain map */
     leave() {
-      mix = now = next = ground = null;
+      mix = now = next = due = ground = null;
       recent = [];
       stands.clear();
     },

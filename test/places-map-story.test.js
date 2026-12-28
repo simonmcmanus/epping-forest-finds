@@ -2196,6 +2196,25 @@ test("a painting turns into its shape only while the camera flies, one that come
   assert.deepEqual(poor.asked, []);
 });
 
+for (const screen of SCREENS) test(`at ${screen[0]}x${screen[1]}, clear to ${screen[2].bottom}px from its foot, a landmark that is told of and stands as its 3D shape is whole in the clear part, as large as that lets it be`, async () => {
+  const W = await forest();
+  const { spread } = await engine("shaped.js");
+  const { stops } = await engine("story/stops.js");
+  const [w, h, insets] = screen;
+  const seen = lens(screen);
+  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => 1, walk: () => null, traced: () => null, shaped: spread });
+  const v = view.view(LOOKS.church, 0, insets);
+  seen.aim(v);
+  const { m, tall } = v.star;
+  const { across, near, high } = spread(m, v.yaw);
+  const [c, s] = [Math.cos(v.yaw), Math.sin(v.yaw)];
+  const spots = [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((k) => [0, high].map((y) => seen.pr(m.p[0] + (c * across * i + s * near * k) * tall, y * tall, m.p[1] + (-s * across * i + c * near * k) * tall))));
+  const box = [0, 1].map((k) => [Math.min(...spots.map((p) => p[k])), Math.max(...spots.map((p) => p[k]))]);
+  assert.ok(box[0][0] >= insets.left && box[0][1] <= w - insets.right, `${box[0]}`);
+  assert.ok(box[1][0] >= insets.top && box[1][1] <= h - insets.bottom + 4, `${box[1]}`);
+  assert.ok((box[1][1] - box[1][0]) / (h - insets.top - insets.bottom) > 0.6 || (box[0][1] - box[0][0]) / (w - insets.left - insets.right) > 0.6);
+});
+
 test("with all of the forest in view the buildings are their paintings, but for the stations, and what no stop of late had is given back", async () => {
   const W = await forest();
   for (const screen of [[390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }]]) {

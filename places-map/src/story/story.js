@@ -8,7 +8,7 @@ import { METRE } from '../plan.js';
 import { clamp, distLine, lerp, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
-import { shapeSheet } from '../shaped.js';
+import { shapeSheet, spread } from '../shaped.js';
 import { SHAPE_SIZE, TREE } from '../stature.js';
 import { AMONG, COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
@@ -381,7 +381,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const far = (h) => wayOf(h)?.told.metres ?? Infinity;
   /* how large the train is drawn */
   let large = RUNS;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, traced, circuit: () => rounding(), far, arrived: (town) => town?.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, traced, circuit: () => rounding(), far, shaped: (m, yaw) => (shapeSheet(m) && shapes.has(shapeSheet(m)) ? spread(m, yaw) : null), arrived: (town) => town?.arrive, calm });
   const trod = { value: strolls.trod };
   /* the app's 3D shapes at the stops (near.js), and the lines on the ground that none of them may hide */
   const shapes = nearby({

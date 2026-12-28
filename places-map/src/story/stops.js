@@ -137,7 +137,7 @@ const SMALL = 500;
 /* what the station takes there with its train, in pixels */
 const STATION = [44, 96];
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, circuit = () => null, traced = () => null, far = () => Infinity, arrived, calm = () => false }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, circuit = () => null, traced = () => null, far = () => Infinity, shaped = () => null, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall a tree that is met is from near: those round it are larger until its town's own have come */
   let ends = false;
@@ -264,13 +264,34 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
      It leans back towards us as all the paintings do (`crown`, map.js) */
   function show(o, insets, eye) {
     const m = W.marks.find((v) => v.id === o.mark);
-    const { h } = size();
-    const { top = 0, bottom = 0 } = insets || {};
+    const { w, h } = size();
+    const { left = 0, right = 0, top = 0, bottom = 0 } = insets || {};
     const high = Math.max(80, h - top - bottom - 16);
     const f = h / (2 * Math.tan((cam.fov * Math.PI) / 360));
     const [sin, cos] = [Math.sin(o.pitch), Math.cos(o.pitch)];
     const dist = f / o.scale;
-    const back = ((high / 2) * dist) / (f * sin + (high / 2) * cos);
+    const behind = (px) => (px * dist) / (f * sin + px * cos);
+    /* its 3D shape stands on the land on all of its own ground: that and its whole height fit, with its near side at the foot of what is clear */
+    const shape = shaped(m, o.yaw);
+    if (shape) {
+      const front = behind(high / 2);
+      const [across, near] = [shape.across / 2, shape.near / 2];
+      /* so large all of its corners are in there */
+      const fits = (tall) => [-near, near].every((side) => [0, shape.high].every((up) => {
+        const [by, y] = [front + (side - near) * tall, up * tall];
+        const px = f / (dist - by * cos - y * sin);
+        return (y * cos - by * sin) * px <= (FILLS - 0.5) * high && across * tall * px <= (FILLS * (w - left - right)) / 2;
+      }));
+      let [tall, over] = [0, dist];
+      for (let i = 0; i < 24; i++) {
+        const half = (tall + over) / 2;
+        if (fits(half)) tall = half;
+        else over = half;
+      }
+      const back = front - near * tall;
+      return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });
+    }
+    const back = behind(high / 2);
     const [up, near] = [0.55 + 0.45 * cos, 0.45 * sin].map((v) => v / Math.hypot(0.55 + 0.45 * cos, 0.45 * sin));
     const tall = (FILLS * high * (dist - back * cos)) / (f * up + (FILLS - 0.5) * high * near);
     return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });

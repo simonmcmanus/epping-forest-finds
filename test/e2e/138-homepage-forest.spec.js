@@ -304,7 +304,7 @@ test.describe("the homepage's 3D forest", () => {
     await page.route("**/shaped/church-loughton.webp", (route) => route.abort());
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await forest(page, { size: [1280, 720], insets: { left: 540, right: 10, top: 16, bottom: 66 } });
-    const there = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); const [marks, { platforms }] = [api.markSpots(), api.state]; return { shapes: marks.filter((m) => m.shape && m.pop > 0.5).map((m) => m.id), flat: marks.filter((m) => !m.shape && m.pop > 0.5).map((m) => m.id), platforms: platforms.map((p) => p.id) }; });
+    const there = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); const [marks, { platforms }] = [api.spots(), api.state]; return { shapes: marks.filter((m) => m.shape && m.pop > 0.5).map((m) => m.id), flat: marks.filter((m) => !m.shape && m.pop > 0.5).map((m) => m.id), platforms: platforms.map((p) => p.id) }; });
     await expect.poll(async () => (await there()).shapes, { message: "only the station from far off", timeout: 60_000 }).toEqual(["station-loughton"]);
     await page.evaluate(() => {
       const w = /** @type {any} */ (window);
@@ -320,9 +320,8 @@ test.describe("the homepage's 3D forest", () => {
     await page.evaluate(() => /** @type {any} */ (window).fly());
     await expect.poll(async () => (await there()).shapes, { timeout: 60_000 }).toEqual(expect.arrayContaining(["station-loughton", "lopping-hall"]));
     await expect.poll(async () => (await there()).shapes.filter((id) => /^pub-|^church-/.test(id)).length, { message: "and some of the town's other buildings", timeout: 60_000 }).toBeGreaterThan(0);
-    const { flat, platforms } = await there();
-    expect(flat).toContain("church-loughton");
-    expect(platforms).toContain("station-loughton");
+    expect((await there()).flat).toContain("church-loughton");
+    await expect.poll(async () => (await there()).platforms, { timeout: 30_000 }).toContain("station-loughton");
     // The other pubs and churches go as the camera does.
     await go(page, {});
     await expect.poll(async () => { const { shapes, flat } = await there(); return [...shapes, ...flat].filter((id) => /baptist|methodist|hair-of-the-dog/.test(id)); }, { timeout: 60_000 }).toEqual([]);
@@ -829,8 +828,8 @@ test.describe("the homepage's 3D forest", () => {
         else done(seen);
       })();
     }), look);
-    // At rest each is in its clearing, on whichever side of a railway that is.
-    const rests = await page.evaluate(() => window.api.spots().map(({ id, on, clearing }) => [id, Math.hypot(on[0] - clearing[0], on[1] - clearing[1])]));
+    // At rest each is in its clearing, on whichever side of a railway that is. The station's 3D shape grows about its side by the line, as in the app, so its middle moves.
+    const rests = await page.evaluate(() => window.api.spots().filter(({ id }) => !id.startsWith("station-")).map(({ id, on, clearing }) => [id, Math.hypot(on[0] - clearing[0], on[1] - clearing[1])]));
     expect(rests.filter(([, off]) => off > 1.5)).toEqual([]);
     for (const [look, end] of [[{ herd: true, yaw: -0.25, pitch: 0.8, dist: 60 }, 1], [{}, 0]]) {
       const seen = await way(look);
