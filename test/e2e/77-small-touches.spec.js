@@ -60,7 +60,7 @@ test.describe("Cow card", () => {
     await page.evaluate(() => refreshCowData({ force: true }));
     const key = await page.evaluate(() => cowKey(state.cows[0]));
     await page.evaluate((hash) => { location.hash = hash; }, `cow=${encodeURIComponent(key)}`);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Cow");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Clara");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("cow-panel-no-serial.png", { fullPage: true });
