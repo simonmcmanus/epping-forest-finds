@@ -162,8 +162,15 @@ const PAUSE = 180;
 const SETTLE = 60;
 /* A painting of the ground close to is moved on ahead of a move when the view comes this near to its edge, against its own size, and at
    rest this near. It is painted in pieces of about this many pixels, and a whole new one comes up over this long, in seconds */
-const LEAD = [0.1, 0.04];
+const LEAD = 0.04;
 const PIECE = 2.5e5;
+/* In a move it is painted on in slabs no deeper than this, in pixels of the painting, and it is not put back round the view until this long
+   after letting go, in ms: a second move the same way finds it ahead */
+const SLAB = 220;
+const RECENTRE = 500;
+/* The texture of the ground close to is so much longer each way than what is painted on it first, which a move paints ahead into: about
+   a fifth more memory, at the same grain */
+const ROOMY = 1.095;
 const COMING = 0.2;
 /* What is painted on the way to it has this much more all round it than is in view there, and so much more towards the camera, against how far off
    that is: it is seen from further back until then. It goes over into the ground round it along this much of each side. It may be a little coarser for that */
@@ -816,9 +823,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
 
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
-  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim, wrap } = {}) => {
+  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim, wrap, room } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put), { turn: on, wrap });
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put), { turn: on, wrap, room });
   };
   /* `at`: from the bottom left of the texture */
   function upload(t, strip, at) {
@@ -832,13 +839,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     gl.generateMipmap(gl.TEXTURE_2D);
     R.state.unbindTexture();
   }
-  /* `wrap`: it repeats, for a painting of the ground close to, which is painted on in place */
-  async function laid(work, { turn: on = turn, colorSpace = T.SRGBColorSpace, wrap = T.ClampToEdgeWrapping } = {}) {
+  /* `wrap`: it repeats, for a painting of the ground close to, which is painted on in place, and `room`: how large the texture is, where
+     it is larger than what is painted on it now, from its top left */
+  async function laid(work, { turn: on = turn, colorSpace = T.SRGBColorSpace, wrap = T.ClampToEdgeWrapping, room } = {}) {
     let t = null;
     const at = new T.Vector2();
     const put = (strip, top, width, height) => {
       if (!t) {
-        t = new T.DataTexture(null, width, height);
+        t = new T.DataTexture(null, ...(room || [width, height]));
         t.source.dataReady = false;
         Object.assign(t, {
           colorSpace,
@@ -854,7 +862,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         R.initTexture(t);
         t.generateMipmaps = false;
       }
-      upload(t, strip, at.set(0, height - top - strip.height));
+      upload(t, strip, at.set(0, t.image.height - top - strip.height));
     };
     try {
       await work(put);
@@ -1105,12 +1113,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* paints this much of the ground for `o` and lays it on the land once it is all there. `seen()`: is it still what is looked at? */
   async function lay(o, at, scale, seen) {
     o.painting = true;
+    let broke = false;
     const [rimmed, next] = [!!up, oncoming()];
     /* Moved on from while it was being painted: there is no use for it any more. Nor for the one of what is looked at once the homepage's camera
        goes on, by itself or with a train: what else is made during that has to go into the same frames (`turn`) */
     const watch = async (whole) => {
       await inTurn(whole);
-      if (!looking() || !seen() || (o === fore && tale.on && (gliding || bound()))) throw STALE;
+      if (!looking() || !seen() || (o === fore && (reading() || (tale.on && (gliding || bound()))))) throw STALE;
     };
     try {
       const ppu = next ? ppuOf(next.view) : ppuNow();
@@ -1118,46 +1127,54 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const fine = Math.min(scale, (R.capabilities.maxTextureSize - 2 * GUARD - 2) / Math.max(at[2] - at[0], at[3] - at[1]));
       const window = windowOf(at, fine);
       const [known, herds] = [plans(shownOf(window, fine)), herded];
-      const full = await paint(landOf(window, fine), fine, { on: watch, rim: rimmed, ppu, wrap: T.RepeatWrapping, ...(next && { deepest: 120 }) });
+      /* one for the way to somewhere, and the finer one of the middle, are not painted on ahead of a move */
+      const spare = next || o === fore ? 1 : ROOMY;
+      const room = [2, 3].map((k) => Math.min(R.capabilities.maxTextureSize, Math.ceil((window[k] - window[k - 2]) * spare)));
+      const full = await paint(landOf(window, fine), fine, { on: watch, rim: rimmed, ppu, wrap: T.RepeatWrapping, room, ...(next && { deepest: 120 }) });
       const before = o.at && within(inView(-0.1, o === near ? 0 : FROM), o.at);
       drop(o);
-      const [wide1, tall] = [window[2] - window[0], window[3] - window[1]];
-      Object.assign(o, { scale: fine, plans: known, herds, rim: rimmed, ppu, origin: [window[0], window[1]], size: [wide1, tall] });
+      const [wide1, tall] = room;
+      Object.assign(o, { scale: fine, plans: known, herds, rim: rimmed, ppu, origin: [window[0], window[1]], size: room });
       o.tex.value.set(-window[0] / wide1, 1 - (GH * fine - window[1]) / tall, (GW * fine) / wide1, (GH * fine) / tall);
       painted1(o, window);
       o.map.value = full;
       o.edge.value = EDGE[next ? 1 : 0];
       o.come.value = before ? 1 : 0;
     } catch (error) {
-      if (error !== STALE) throw error;
+      broke = error !== STALE;
+      if (broke) throw error;
     } finally {
       o.painting = false;
       attended = '';
-      soon();
+      /* not again at once after something broke: the next frame or move asks for it */
+      if (!broke) soon();
       changed();
     }
   }
-  /* The painting there is, moved on to take in `need` too: what to paint of it, or nothing where it is as it is to be, or will not do */
+  /* a town whose streets are not there yet, on any of this ground: the houses that are painted on the land from far off go with a painting
+     of the ground close to, so every town in it has to be live. Round a raised one there are no others */
+  const unready = (rects) => W.towns.some((t) => (!up || t === up) && !t.fine && rects.some((at) => t.box[0] < at[2] && t.box[2] > at[0] && t.box[1] < at[3] && t.box[3] > at[1]) && insight(t));
+  /* The painting there is, moved on to take in `need` too: what to paint of it, or nothing where it is as it is to be, or will not do. One
+     that was made for the way to somewhere is left as it is */
   function widening(o, need, scale, moving) {
-    if (oncoming() || !will(o, scale) || o.plans !== plans(o.at) || o.herds !== herded) return null;
-    if (moving && within(need, o.at)) return null;
-    const found = extension(o.window, windowOf(need, o.scale), o.size, moving);
-    return found?.steps.length ? found : null;
+    if (oncoming() || !will(o, scale) || o.edge.value === EDGE[1] || o.plans !== plans(o.at) || o.herds !== herded) return null;
+    const lately = moving || performance.now() - releasedAt < RECENTRE;
+    const found = extension(o.window, windowOf(need, o.scale), o.size, lately ? { dir: travel, lead: moving, slab: SLAB } : {});
+    return found?.steps.length && !unready(found.steps.map(({ rect }) => landOf(rect, o.scale))) ? found : null;
   }
   /* Paints what is newly wanted into the same texture, over what is left behind, a piece at a time. What is shown of it is at every step
      only what is painted there */
-  async function extend(o, { keep, steps }) {
+  async function extend(o, { keep, steps }, holds) {
     o.painting = true;
+    let broke = false;
     const map = o.map.value;
     const end = shownOf(steps.at(-1).window, o.scale);
     const still = () => looking() && o.map.value === map && o.rim === !!up && o.plans === plans(o.at);
     const watch = async (whole) => {
       /* once let go it is short enough not to wait for the springs */
       await (hurried() ? turn.along(whole) : turn(whole, () => !moved()));
-      /* what one looks at gives way to the ground round it, where a move is about to run out of that */
-      if (!still() || (o === fore && moved() && !within(inView(LEAD[1]), near.at || [0, 0, 0, 0]))) throw STALE;
-      /* let go beyond what this is for: it is begun again for where the view came to */
-      if (!moved() && !within(inView(0), end)) throw STALE;
+      /* what one looks at gives way to the ground round it as soon as the reader moves */
+      if (!still() || (o === fore && reading())) throw STALE;
     };
     const put = (rect) => (strip, top) => {
       if (!still()) throw STALE;
@@ -1183,25 +1200,38 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         painted1(o, window);
         o.plans = plans(o.at);
         changed();
+        /* the view has gone where this will not reach: what is painted is kept, and the rest is worked out anew */
+        if (!holds(end)) break;
       }
     } catch (error) {
-      if (error !== STALE) throw error;
+      broke = error !== STALE;
+      if (broke) throw error;
     } finally {
       o.painting = false;
       attended = '';
-      soon();
+      if (!broke) soon();
       changed();
     }
   }
   const texel = new T.Vector2();
-  /* once a hand or a move has let go */
-  let letGoAt = 0;
+  /* Once a hand or a move has let go: what is missing from the view at once, and a little later what it takes to have it round the view
+     again. `travel`: the way the view last went, west to east and north to south, and `releasedAt`: when it was let go */
+  const travel = [0, 0];
+  const last = [0, 0];
+  let releasedAt = -1e9;
+  const timers = [0, 0];
+  const stopSoon = () => timers.forEach(clearTimeout);
   function soon() {
-    clearTimeout(letGoAt);
-    letGoAt = setTimeout(() => {
-      if (looking() && !moved()) closer().catch(ignore);
-    }, SETTLE);
+    stopSoon();
+    if (down) return;
+    [SETTLE, RECENTRE + SETTLE].forEach((wait, i) => {
+      timers[i] = setTimeout(() => {
+        if (looking() && !moved()) closer().catch(ignore);
+      }, wait);
+    });
   }
+  /* the reader has the view, and it is not on a way of its own */
+  const reading = () => (grip.busy || gliding) && !flight && !tale.on;
   /* `moving`: a hand or a move has the view, and only what there is is painted on ahead of it */
   async function closer(moving = false) {
     const i = budget();
@@ -1214,38 +1244,46 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const [x, z] = [Math.sin, Math.cos].map((f) => f(next.view.yaw) * next.view.dist * EARLY[1]);
       [at[0], at[1], at[2], at[3]] = [at[0] + Math.min(0, x), at[1] + Math.min(0, z), at[2] + Math.max(0, x), at[3] + Math.max(0, z)];
     }
-    /* the houses that are painted on the land from far off go with this, so every town in it has to be live. Round a raised one there are no others */
-    if (W.towns.some((t) => (!up || t === up) && !t.fine && t.box[0] < at[2] && t.box[2] > at[0] && t.box[1] < at[3] && t.box[3] > at[1] && insight(t))) return;
     const scale = Math.min(FINEST, grainOf(), Math.sqrt(PATCH[i] / ((at[2] - at[0]) * (at[3] - at[1]))));
     if (near.painting || fore.painting) return;
+    /* a new one waits for every town in it */
+    const blocked = unready([at]);
     /* one that is begun for a view that then moves on a little is still of use: it is moved on from there */
     const kept = (rect, part) => (next || flight ? within(inView(-0.1, part), rect) : shares(inView(0, part), rect) >= 0.4);
-    const more = widening(near, inView(LEAD[moving ? 0 : 1]), scale, moving);
-    if (more) return extend(near, more);
+    const more = widening(near, inView(LEAD), scale, moving);
+    if (more) return extend(near, more, (end) => within(inView(0), end));
     if (!serves(near, inView(0), scale)) {
       /* a move waits to have ended, unless it has left the one there is all but behind */
-      if (moving && !(will(near, scale) && shares(inView(0), near.at) < 0.3)) return;
+      if (blocked || (moving && !(will(near, scale) && shares(inView(0), near.at) < 0.3))) return;
       return lay(near, at, scale, () => kept(at, 0) && scale >= Math.min(FINEST, grainOf()) * 0.4);
     }
-    /* the whole view has it: now what one looks at, unless the view is still on its way or turns with the reader */
+    /* the whole view has it: now what one looks at, unless the view is still on its way or turns with the reader, or the reader moves it */
     const grain = Math.min(SHARPEST, grainOf());
     if (grain < near.scale * FINER) return moving ? undefined : drop(fore);
-    if (turning()) return;
+    if (turning() || moving) return;
     /* where frames are slow the last one can still count as a move when this comes: it is looked at again, or it would never be made */
-    if (!moving && (next || ((gliding || flight) && !inbound()))) {
+    if (next || ((gliding || flight) && !inbound())) {
       attended = '';
       return;
     }
-    const [a, b, c, d] = inView(0.14, FROM);
-    /* with more of it than there are pixels for, half of that comes off its size and half off its grain */
-    const less = Math.min(1, Math.sqrt(Math.sqrt(SPOTTED[i] / ((c - a) * (d - b))) / grain));
-    const [x, y] = [((c - a) * (1 - less)) / 2, ((d - b) * (1 - less)) / 2];
-    const part = [a + x, b + y, c - x, d - y];
-    const inner = [a + x * 1.5 + (c - a) * 0.1, b + y * 1.5 + (d - b) * 0.1, c - x * 1.5 - (c - a) * 0.1, d - y * 1.5 - (d - b) * 0.1];
-    const on = widening(fore, inner, grain * less, moving);
-    if (on) return extend(fore, on);
-    if (serves(fore, inner, grain * less) || moving) return;
-    return lay(fore, part, grain * less, () => kept(part, FROM) && Math.min(SHARPEST, grainOf()) < grain * 1.6);
+    /* what is looked at, for a grain of the screen's: the part of the clear view to paint, what of it must have it, and at what scale */
+    const spot = () => {
+      const [a, b, c, d] = inView(0.14, FROM);
+      /* with more of it than there are pixels for, half of that comes off its size and half off its grain */
+      const less = Math.min(1, Math.sqrt(Math.sqrt(SPOTTED[i] / ((c - a) * (d - b))) / grain));
+      const [x, y] = [((c - a) * (1 - less)) / 2, ((d - b) * (1 - less)) / 2];
+      return {
+        part: [a + x, b + y, c - x, d - y],
+        inner: [a + x * 1.5 + (c - a) * 0.1, b + y * 1.5 + (d - b) * 0.1, c - x * 1.5 - (c - a) * 0.1, d - y * 1.5 - (d - b) * 0.1],
+        whole: [a, b, c, d],
+        fine: grain * less,
+      };
+    };
+    const { part, inner, whole: looked, fine } = spot();
+    const onward = widening(fore, inner, fine, false);
+    if (onward) return extend(fore, onward, (end) => within(spot().inner, end));
+    if (serves(fore, inner, fine) || blocked) return;
+    return lay(fore, part, fine, () => kept(part, FROM) && within(inView(-0.2, FROM), looked) && Math.min(SHARPEST, grainOf()) < grain * 1.6);
   }
   /* the large paintings of what is in view, where it is drawn bigger than the small ones are */
   let large = [];
@@ -3033,6 +3071,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the page's own moves are long in settling, so what they come to is made finer over the last of them */
     attend(moving() && !(tale.on && !growth && left < 0.5));
     const holding = moved();
+    if (holding) {
+      [view.x, view.z].forEach((v, k) => {
+        if (Math.abs(v - last[k]) > 0.002) travel[k] = Math.sign(v - last[k]);
+        else if (Math.abs([view.x, view.z][1 - k] - last[1 - k]) > 0.002) travel[k] = 0;
+      });
+    } else if (wasHeld) releasedAt = performance.now();
+    [last[0], last[1]] = [view.x, view.z];
     if (holding && !size().plain && near.at && !tale.on && looking()) closer(true).catch(ignore);
     if (holding || wasHeld) soon();
     wasHeld = holding;
@@ -4370,7 +4415,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       clearTimeout(readying);
       clearTimeout(releasing);
       clearTimeout(due);
-      clearTimeout(letGoAt);
+      stopSoon();
       forget();
       clearTimeout(herdsDue);
       for (const [n, f] of hears) canvas.removeEventListener(n, f);
