@@ -30,6 +30,9 @@ const CHURCH = [0.65, 0.55, 0.5];
 const BURIED = 0.5;
 /* the least of its settled size that one is drawn at to let another behind it show */
 const KEEP = 0.6;
+/* but a main church that a pub stands right behind is drawn down to this much of the height of the town's middle pub, where that
+   is what it takes for the pub to show */
+const HEMMED = 0.74;
 /* and how much of one is aimed at, where there is room, over the `SHOWS` it has at the least: the outlines are rough */
 const AIM = 0.42;
 /* how near a main building another stands to be on its site */
@@ -203,6 +206,16 @@ async function main() {
       again = true;
     }
   }
+  for (const back of [...hard].filter((one) => one.m.local && one.m.k === "pub"))
+    for (const front of others(back).filter((o) => !o.m.local && o.m.k === "church")) {
+      const least = Math.ceil(((HEMMED * usual) / tall(front.m, 1)) * 1000) / 1000;
+      let k = front.k;
+      const then = () => shows(as(back), others(back).map((o) => as(o, o === front ? k : o.k)));
+      while (k > least && then() < SHOWS) k = Math.max(least, rounded(k * 0.95));
+      if (then() < SHOWS) continue;
+      front.k = k;
+      hard.delete(back);
+    }
   if (hard.size) console.log(`still mostly hidden: ${[...hard].map((one) => one.m.id).join(" ")}`);
   for (const one of placed) if (one.k < one.was) console.log(`shrunk\t${one.m.id}\t${one.was} -> ${one.k}\t${Math.round((1 - one.k / one.was) * 100)}%`);
 
