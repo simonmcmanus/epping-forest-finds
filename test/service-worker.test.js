@@ -566,6 +566,49 @@ test.describe("installing", () => {
     assert.equal(sw.requested.length, 0);
   });
 
+  // An update to the release that keeps the 3D shapes' faces in a file for each town, from one that kept only their sheets.
+  const FACES = "/data/places-map/shapes/epping.json";
+  const OTHER_FACES = "/data/places-map/shapes/leyton.json";
+  const facesUpdate = async ({ sheet = true, savedAll = false, oldData = false, faces = () => new Response("{}", { headers: { "content-type": "application/json" } }), ...options } = {}) => {
+    const list = { faces: { [FACES.slice(1)]: ["data/places-map/shaped/pub-a.webp"], [OTHER_FACES.slice(1)]: ["data/places-map/shaped/pub-b.webp"] } };
+    const sw = loadServiceWorker({ update: true, ...options, network: (url, init) => {
+      if (url.includes("/shapes/")) return faces(url, init);
+      return url.endsWith("places-map/offline.json") ? new Response(JSON.stringify(list)) : new Response("ok");
+    } });
+    const data = await sw.cacheStorage.open(oldData ? "forest-finds-data-0" : sw.constant("DATA_CACHE_NAME"));
+    if (sheet) await data.put("./data/places-map/shaped/pub-a.webp", new Response("sheet", { headers: { "content-type": "image/webp" } }));
+    if (savedAll) await (await sw.cacheStorage.open("forest-finds-app-0")).put("./__places-saved", new Response("1"));
+    await sw.dispatchLifecycle("install");
+    await sw.settle();
+    await sw.dispatchLifecycle("activate");
+    const asked = sw.requested.map(({ url }) => new URL(url).pathname).filter((path) => path.includes("/shapes/")).sort();
+    sw.setNetwork(() => { throw new TypeError("offline"); });
+    const offline = async (path) => { try { const { response } = await sw.request(path); return response.ok ? await body(response) : null; } catch { return null; } };
+    return { sw, asked, offline };
+  };
+
+  for (const oldData of [false, true]) {
+    test(`a town whose buildings' sheets were kept has their faces too once the release takes over, with no signal${oldData ? ", also where the data is new" : ""}`, async () => {
+      const { asked, offline } = await facesUpdate({ oldData });
+      assert.deepEqual(asked, [FACES], "only the towns whose sheets are here");
+      assert.equal(await offline(FACES), "{}");
+    });
+  }
+
+  test("someone who saved all of the 3D map has every town's faces once the release takes over", async () => {
+    const { offline } = await facesUpdate({ savedAll: true });
+    assert.deepEqual([await offline(FACES), await offline(OTHER_FACES)], ["{}", "{}"]);
+  });
+
+  test("no 3D shapes' faces are asked for where no sheet is kept, with data saving on or on a slow connection", async () => {
+    for (const options of [{ sheet: false }, { saveData: true }, { effectiveType: "3g" }]) assert.deepEqual((await facesUpdate(options)).asked, [], JSON.stringify(options));
+  });
+
+  test("a face file that does not come, or comes as a sign-in page, does not stop the release, and is not kept", async () => {
+    const fails = [() => { throw new TypeError("offline"); }, () => new Response("<html>", { headers: { "content-type": "text/html" } }), () => new Response("no", { status: 404 })];
+    for (const faces of fails) assert.equal(await (await facesUpdate({ faces })).offline(FACES), null);
+  });
+
   // Headers in time, then a body that stops half way until the request is given up, as a real fetch does.
   const stalled = (init) => new Response(new ReadableStream({ start(controller) {
     controller.enqueue(new TextEncoder().encode("par"));

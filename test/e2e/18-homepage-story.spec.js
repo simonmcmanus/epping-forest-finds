@@ -1243,6 +1243,13 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "leytonstone").locator(".board")).toBeHidden();
   });
 
+  test("two departures that leave for the same place at the same moment each keep their own row as the board counts down", async ({ page }) => {
+    await atLeytonstone(page, [ROWS[1], { ...ROWS[1] }, ROWS[2]]);
+    await expect(timesOn(page)).toHaveCount(3);
+    await page.clock.runFor(5000);
+    await expect(timesOn(page)).toHaveText([/257\s*Walthamstow/, /257\s*Walthamstow/, /W14\s*Woodford Bridge/]);
+  });
+
   test("with buses only among the first the board still has the next train, and with no bus at all it says nothing of buses", async ({ page }) => {
     await atLeytonstone(page, [...ROWS.slice(1, 4), { ...ROWS[1], seconds: 280 }, ROWS[4]]);
     await expect(timesOn(page).last()).toContainText("Ealing Broadway");

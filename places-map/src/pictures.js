@@ -16,8 +16,9 @@ const AT_ONCE = 6;
 const STALL_MS = 60000;
 
 /* `base` holds them at the size they are mostly seen, and `base`close/ large, for when they are seen from close to.
-   `ahead(url)`: the file of one that the app has asked for already, on its way or here, so that none is asked for twice */
-export function pictures({ R, base, aniso, turn, ahead = () => null }) {
+   `ahead(url)`: the file of one that the app has asked for already, on its way or here, so that none is asked for twice.
+   `also(id)`: what else one waits for, or nothing: asked for with it, and it is not ready, or has failed, as that is */
+export function pictures({ R, base, aniso, turn, ahead = () => null, also = () => undefined }) {
   const held = new Map();
   const away = decodesAway();
   let came = 0;
@@ -74,7 +75,14 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
   function load(id, waits = () => turn(true)) {
     const p = get(id);
     p.asked ||= (async () => {
+      const more = also(id);
+      /* heard below, after the picture */
+      more?.catch(() => {});
       const image = await fetched(`${base}${id}.webp`);
+      await more?.catch((error) => {
+        image.close?.();
+        throw error;
+      });
       await waits();
       /* given back while it was on its way (`drop`) */
       if (held.get(id) !== p) return image.close?.();

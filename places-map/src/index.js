@@ -6,11 +6,13 @@ import LAYOUT from 'places-map:layout';
 import { stopsOf } from './buses.js';
 import { adjustments, HOLD } from './buildings.js';
 import { MARKS } from './monuments.js';
+import SHAPES from 'places-map:shapes';
 import { start } from './map.js';
 import { hosted, storyApi } from 'places-map:story';
 import { font } from './names.js';
 import { pacer, GONE } from './pace.js';
 import { pictures } from './pictures.js';
+import { shapeFaces } from './shaped.js';
 import { keeper } from './quality.js';
 import { PAINTED } from './stature.js';
 
@@ -18,6 +20,9 @@ import { PAINTED } from './stature.js';
 /* Raised, with PLACES_MAP_SPEAKS in js/places-map.js, when that script and this engine can no longer run one another */
 export const SPEAKS = 1;
 export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', 'edge/cliff.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`]), ...MARKS.filter((m) => m.k === 'station').map((m) => `shaped/${m.id}.webp`)];
+
+/* the 3D shapes whose faces are in here, and not in their town's file */
+export const FACED = Object.keys(SHAPES).filter((id) => SHAPES[id].faces);
 
 /* the towns that have land, without starting anything */
 export const landed = () => LAYOUT.towns.map((t) => t.slug);
@@ -59,7 +64,7 @@ export async function create(given) {
   let dead = false;
   let map = null;
   const turn = pacer({ busy: () => !!host.busy?.() || (!!map?.moving && !map.landed), along: () => !!map && (map.opening || (map.tale.on && map.moving)), haste: () => !!host.waiting?.() && !map?.visible, gone: () => dead });
-  const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn, ahead: host.ahead });
+  const art = pictures({ R, base: host.assetBase, aniso: Math.min(8, R.capabilities.getMaxAnisotropy()), turn, ahead: host.ahead, also: shapeFaces(host.assetBase) });
 
   /* `dpr` is how finely the scene is drawn, `sharp` the names over it, which always have all the display has.
      True when the scene's canvas has changed: it is empty then, so it has to be drawn before the page is next shown */

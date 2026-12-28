@@ -16,17 +16,19 @@ test("the committed list of the 3D map's files is up to date", () => {
   // The owner edits buildings.json by hand, with no rebuild: its size is only a part of a percentage.
   const sizes = (list) => { delete list.files["data/places-map/buildings.json"]; return list; };
   assert.deepEqual(sizes(committed()), sizes(JSON.parse(offlineList())), "run npm run build:places-map and commit data/places-map/offline.json");
+  assert.deepEqual(committed().faces, JSON.parse(offlineList()).faces, "run npm run build:places-map and commit data/places-map/offline.json");
 });
 
 test("every file that the engine can ask for is on the list", async () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  const { MARKS, STOOD: all } = await engine("monuments.js");
+  const { MARKS, STOOD: all, standsOverForest } = await engine("monuments.js");
   // A drinking fountain is modelled: it has no file.
   const STOOD = all.filter((m) => !m.fountain);
   const { shapeSheet } = await engine("shaped.js");
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => `towns/${t.slug}.bin`);
-  const named = [...context.api.PICTURES, ...towns, "buildings.json",
+  const shapes = [...new Set([...MARKS, ...STOOD].filter((m) => shapeSheet(m) && !standsOverForest(m)).map((m) => `shapes/${m.t}.json`))];
+  const named = [...context.api.PICTURES, ...towns, ...shapes, "buildings.json",
     ...[...MARKS.map((m) => m.id), ...STOOD.map((m) => m.pic), ...STOOD.map(shapeSheet).filter(Boolean)].flatMap((id) => (id.startsWith("shaped/") ? [`${id}.webp`] : [`${id}.webp`, `close/${id}.webp`]))];
   const listed = new Set(everything(committed()));
   assert.deepEqual(named.filter((file) => !listed.has(`data/places-map/${file}`)), []);
@@ -392,11 +394,10 @@ test("the base set on the list: the engine's usual pictures, every town and one 
   assert.deepEqual([...towns, "buildings.json", "trees.webp", "cows.webp", "bushes.webp", "london.webp", "edge/cliff.webp", "close/fronts.webp", "church-loughton.webp", "pub-kings-oak.webp", "lopping-hall.webp"].filter((file) => !all.includes(file)), []);
   /* Loughton Station's 3D shape is what the forest starts on, the other shapes come with their towns */
   assert.ok(all.includes("shaped/station-loughton.webp"));
-  assert.deepEqual(all.filter((file) => /^(local|shaped(?!\/station-loughton\.)|still|ground)\/|^close\/(?!fronts)/.test(file)), []);
+  assert.deepEqual(all.filter((file) => /^(local|shaped(?!\/station-loughton\.)|shapes|still|ground)\/|^close\/(?!fronts)/.test(file)), []);
   assert.deepEqual([base.phone, base.wide], [["data/places-map/ground/phone.webp"], ["data/places-map/ground/wide.webp"]]);
   const bytes = [...base.all, ...base.phone].reduce((sum, file) => sum + files[file], 0) + Object.values(committed().engine)[0];
-  /* until the shapes of the painted buildings come town by town in files of their own; then 6.5e6 again */
-  assert.ok(bytes < 6.8e6, `${bytes} bytes for a phone`);
+  assert.ok(bytes < 6.5e6, `${bytes} bytes for a phone`);
 });
 
 test("the base set waits for the app's own offline save, and asks how that stands", async () => {

@@ -40,7 +40,8 @@ export function pacer({ busy, along = () => false, haste = () => false, gone }) 
   }
   /* `least`: never less than this, for when hardly anything moves yet */
   turn.along = async (whole = false, least = WITHIN[1]) => {
-    if (!busy() && !along()) return turn(whole);
+    /* (a finger that comes down meanwhile does not hold it up: who asks for it here wants it during a move) */
+    if (!busy() && !along()) return turn(whole, () => true);
     if (!whole && performance.now() < until) return;
     const at = await frame();
     await task();

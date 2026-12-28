@@ -12,6 +12,7 @@ import { adjust, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
+import { standsOverForest } from './monuments.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
 import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
@@ -173,6 +174,19 @@ const RECENTRE = 500;
    a fifth more memory, at the same grain */
 const ROOMY = 1.095;
 const COMING = 0.2;
+/* While it is zoomed in, a new painting is begun once it would be this much finer than the one that is up. Before it is known where the
+   zoom ends, each is of the view as it will be in this many seconds, with no more than this many pixels so that it is soon there */
+const WORTH = 1.4;
+const STEP_PIXELS = 5e5;
+const SOONER = 0.2;
+/* One of those that has kept the device busy this many milliseconds would be behind the zoom for good, and is given up. One only just begun
+   gives way to where the zoom ends, and with the fingers up it has this many milliseconds of each frame */
+const LATE = 150;
+/* And none is made while the last painting of a town or of the ground close to kept the device busy for longer than this, in milliseconds to
+   the million pixels, or a step was given up: each would be late, and be paid for in frames. The next quick one allows them again */
+const TARDY = 230;
+const BEGUN = 150;
+const HURRY = 8;
 /* What is painted on the way to it has this much more all round it than is in view there, and so much more towards the camera, against how far off
    that is: it is seen from further back until then. It goes over into the ground round it along this much of each side. It may be a little coarser for that */
 const EARLY = [0.2, 0.25];
@@ -1026,7 +1040,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         await on();
       }
       const ppu = !raised ? 1e9 : up === t && !flight && !staging ? ppuNow() : landing1(t);
-      const full = await paint([a, b, c, d], grain, { on, ppu: clamp(grain / size().dpr, far, ppu), only: t.plan && t, deepest: up === t && !flight && !staging ? undefined : 120 });
+      /* how long this device is busy with it, the waits between its pieces left out */
+      let [spent, resumed] = [0, performance.now()];
+      const timed = async (whole) => {
+        spent += performance.now() - resumed;
+        await on(whole);
+        resumed = performance.now();
+      };
+      const full = await paint([a, b, c, d], grain, { on: timed, ppu: clamp(grain / size().dpr, far, ppu), only: t.plan && t, deepest: up === t && !flight && !staging ? undefined : 120 });
+      slow = (spent + performance.now() - resumed) / (((c - a) * (d - b) * grain * grain) / 1e6) > TARDY;
       t.own.grain = grain;
       const again = !!t.own.full;
       forgoGround(t);
@@ -1057,10 +1079,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* it turns with the reader, or is about to: what is in view now is not what is in a moment */
   const turning = () => !!visit && !!told && told.heading !== null && !visit.free;
   /* the ground in the clear part of the screen, and a little round it */
-  function inView(more, from = 0) {
+  function inView(more, from = 0, there = null) {
     const b = [1e9, 1e9, -1e9, -1e9];
-    const v = goal();
-    const measured = () => [area(), v === view ? off : middle()];
+    const v = there || goal();
+    const measured = () => [area(), there || v === view ? off : middle()];
     /* the page's words leave another part of the screen clear there */
     const next = oncoming();
     const [a, mid] = next ? host.within(next.insets, measured) : measured();
@@ -1092,6 +1114,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const moved = () => grip.busy || gliding || !!flight;
   /* how much of `a` is in `b` */
   const shares = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / ((a[2] - a[0]) * (a[3] - a[1]));
+  /* the ground at `at` is still where a view is, whichever of the two is the larger by now */
+  const stillOn = (at, v) => {
+    const seen = inView(0, 0, v);
+    return Math.max(shares(seen, at), shares(at, seen)) >= 0.4;
+  };
   function drop(o) {
     if (!o.at) return;
     o.map.value.dispose();
@@ -1112,7 +1139,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* that of a raised town does not wait for it to have settled either */
   const inTurn = (whole) => (hurried() || (up && !moved()) || turning() || goal() !== view ? turn.along(whole) : turn(whole, hurried));
   /* paints this much of the ground for `o` and lays it on the land once it is all there. `seen()`: is it still what is looked at? */
-  async function lay(o, at, scale, seen) {
+  /* `ahead`: it is for this view, which a zoom is on its way to or is in the middle of: it is not held up by the springs, and takes the
+     place of one that is up without fading in over the ground without one */
+  async function lay(o, at, scale, seen, ahead = null, deepest) {
     o.painting = true;
     let broke = false;
     /* the view it is asked for */
@@ -1120,12 +1149,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [rimmed, next] = [!!up, oncoming()];
     /* Moved on from while it was being painted: there is no use for it any more. Nor for the one of what is looked at once the homepage's camera
        goes on, by itself or with a train: what else is made during that has to go into the same frames (`turn`) */
+    /* how long this device is busy with it, the waits between its pieces left out, and the painting until it is in place */
+    let [spent, resumed] = [0, performance.now()];
+    let full = null;
     const watch = async (whole) => {
-      await inTurn(whole);
-      if (!looking() || !seen() || (o === fore && (reading() || (tale.on && (gliding || bound()))))) throw STALE;
+      spent += performance.now() - resumed;
+      await (ahead && !size().plain ? turn.along(whole, grip.size ? undefined : HURRY) : inTurn(whole));
+      resumed = performance.now();
+      if (!looking() || !seen(spent) || (o === fore && ((ahead ? grip.size > 0 : reading()) || (tale.on && (gliding || bound()))))) throw STALE;
     };
     try {
-      const ppu = next ? ppuOf(next.view) : ppuNow();
+      const ppu = next ? ppuOf(next.view) : ahead ? ppuOf(ahead) : ppuNow();
       /* no longer on a side than the card can hold */
       const fine = Math.min(scale, (R.capabilities.maxTextureSize - 2 * GUARD - 2) / Math.max(at[2] - at[0], at[3] - at[1]));
       const window = windowOf(at, fine);
@@ -1133,9 +1167,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one for the way to somewhere, and the finer one of the middle, are not painted on ahead of a move */
       const spare = next || o === fore ? 1 : ROOMY;
       const room = [2, 3].map((k) => Math.min(R.capabilities.maxTextureSize, Math.ceil((window[k] - window[k - 2]) * spare)));
-      const full = await paint(landOf(window, fine), fine, { on: watch, rim: rimmed, ppu, wrap: T.RepeatWrapping, room, ...(next && { deepest: 120 }) });
-      const before = o.at && within(inView(-0.1, o === near ? 0 : FROM), o.at);
+      resumed = performance.now();
+      full = await paint(landOf(window, fine), fine, { on: watch, rim: rimmed, ppu, wrap: T.RepeatWrapping, room, deepest: next ? 120 : deepest });
+      if (o === near && !next) slow = (spent + performance.now() - resumed) / (((window[2] - window[0]) * (window[3] - window[1])) / 1e6) > TARDY;
+      /* one for a zoom waits until most of the view as it is now is in it, or, for the finer one, which is only of the middle, all that it
+         has to have of that. If the view comes to rest, or fingers hold it still, somewhere that is not, it is of no use */
+      const short = () => (o === fore ? !within(middlePart(Math.min(SHARPEST, size().dpr * ppuOf(view)), view).inner, at) : shares(inView(0, 0, view), at) < 0.7);
+      while (ahead && moved() && !grip.rested && short()) await watch(true);
+      if (ahead && short()) throw STALE;
+      const before = o.at && (ahead || within(inView(-0.1, o === near ? 0 : FROM), o.at));
       drop(o);
+      /* nor is a finer one of the middle left over a finer one still */
+      if (ahead && o === near && fore.at && fore.scale < fine * 1.05) drop(fore);
       const [wide1, tall] = room;
       Object.assign(o, { scale: fine, plans: known, herds, rim: rimmed, ppu, origin: [window[0], window[1]], size: room });
       o.tex.value.set(-window[0] / wide1, 1 - (GH * fine - window[1]) / tall, (GW * fine) / wide1, (GH * fine) / tall);
@@ -1150,6 +1193,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         throw error;
       }
     } finally {
+      if (full && o.map.value !== full) full.dispose();
       o.painting = false;
       attended = '';
       /* not again at once after something broke: the next move asks for it */
@@ -1247,14 +1291,78 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* the reader has the view, and it is not on a way of its own */
   const reading = () => (grip.busy || gliding) && !flight && !tale.on;
+  /* what is looked at, for a grain of the screen's: the part of the clear view to paint, what of it must have it, and at what scale */
+  function middlePart(grain, there = null) {
+    const [a, b, c, d] = inView(0.14, FROM, there);
+    /* with more of it than there are pixels for, half of that comes off its size and half off its grain */
+    const less = Math.min(1, Math.sqrt(Math.sqrt(SPOTTED[budget()] / ((c - a) * (d - b))) / grain));
+    const [x, y] = [((c - a) * (1 - less)) / 2, ((d - b) * (1 - less)) / 2];
+    return {
+      part: [a + x, b + y, c - x, d - y],
+      inner: [a + x * 1.5 + (c - a) * 0.1, b + y * 1.5 + (d - b) * 0.1, c - x * 1.5 - (c - a) * 0.1, d - y * 1.5 - (d - b) * 0.1],
+      whole: [a, b, c, d],
+      fine: grain * less,
+    };
+  }
+  /* the grain of the ground's painting that is there without one from close to */
+  function underneath() {
+    const mid = up || W.townOf([view.x, view.z]);
+    return mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[budget()] : GROUND_SMALL;
+  }
+  /* In the reader's zoom, the ground close to is painted for what is coming: for where a wheel, a double tap or a glide ends, at once, and
+     while fingers are still drawing nearer or farther, in quick steps of the view that is coming. One that is up stays until the next is whole.
+     A move that does not zoom has nothing of this */
+  /* how often the finer one of the middle has been begun */
+  let middles = 0;
+  /* the last painting was too slow for steps to be of use here */
+  let slow = false;
+  function paintAhead() {
+    if (size().plain || tale.on || flight || !looking() || near.painting || fore.painting || brokeAt === eye) return;
+    const end = grip.ahead();
+    /* fingers that have zoomed it and are held still have a still picture, which anything can paint behind: it is as good as at rest */
+    const soon = end ? null : grip.coming(SOONER);
+    if (soon ? slow : !end && !grip.rested) return;
+    const there = end || soon || view;
+    const grain = size().dpr * ppuOf(there);
+    const has = underneath();
+    if (grain < has * 1.3) return;
+    /* drawing away past what is painted close to, which leaves the edges with only the town's own painting */
+    const wider = !!near.at && there.dist > view.dist * 1.05 && !within(inView(0, 0, there), near.at);
+    const have = near.at && near.rim === !!up ? near.scale : has;
+    const at = inView(soon ? 0.05 : 0.12, 0, there);
+    const pixels = soon ? STEP_PIXELS : PATCH[budget()];
+    const scale = Math.min(FINEST, grain, Math.sqrt(pixels / ((at[2] - at[0]) * (at[3] - at[1]))));
+    /* one for where it ends is as it would be made there at rest, so that it is not made again */
+    if (!wider && (soon ? scale < have * WORTH : will(near, scale))) {
+      /* and with that there, the finer one of the middle */
+      const sharpest = Math.min(SHARPEST, grain);
+      if (!end || sharpest < near.scale * FINER) return;
+      const { part, inner, fine } = middlePart(sharpest, end);
+      if (serves(fore, inner, fine) || unready([part])) return;
+      middles++;
+      return void lay(fore, part, fine, () => stillOn(part, grip.ahead() || view), end).catch(ignore);
+    }
+    /* (none that is coarser than the town's own painting under it) */
+    if (scale <= (wider ? has : have * 1.1) || unready([at])) return;
+    /* given up only once it would not be finer than what is up, or the view has left it */
+    const better = () => wider || !(near.at && near.rim === !!up && near.scale > scale * 0.95);
+    const since = performance.now();
+    /* while fingers draw it, one of the steps on the way: not one that is late, nor one only just begun once the end is known to be much finer */
+    const wanted = (spent) => {
+      if (!soon) return !grip.coming(SOONER) || performance.now() - since >= BEGUN;
+      if (spent > LATE) slow = true;
+      /* nor one that will not have in it what the zoom ends at, now that that is known */
+      const last = grip.ahead();
+      return spent <= LATE && !(last && (shares(inView(0, 0, last), at) < 0.7 || (performance.now() - since < BEGUN && size().dpr * ppuOf(last) > scale * FINER)));
+    };
+    lay(near, at, scale, (spent) => wanted(spent) && better() && stillOn(at, grip.ahead() || view), there, soon ? Math.ceil(STEP_PIXELS / 2 / ((at[2] - at[0]) * scale)) : undefined).catch(ignore);
+  }
   /* `moving`: a hand or a move has the view, and only what there is is painted on ahead of it */
   async function closer(moving = false) {
     /* something broke in painting for this very view: it is not asked for again until that has changed */
     if (brokeAt === eye) return;
     const i = budget();
-    const mid = up || W.townOf([view.x, view.z]);
-    const has = mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[i] : GROUND_SMALL;
-    if (grainOf() < has * 1.3) return moving ? undefined : dropNear();
+    if (grainOf() < underneath() * 1.3) return moving ? undefined : dropNear();
     const next = oncoming();
     const at = inView(next ? EARLY[0] : 0.12);
     if (next) {
@@ -1270,8 +1378,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const more = widening(near, inView(LEAD), scale, moving);
     if (more) return extend(near, more, (end) => within(inView(0), end));
     if (!serves(near, inView(0), scale)) {
-      /* a move waits for it to have ended, or the finger to be still, unless it has left the one there is all but behind */
-      if (blocked || (moving && gliding && !(will(near, scale) && shares(inView(0), near.at) < 0.3))) return;
+      /* a move waits for it to have ended, or the finger to be still, unless it has left the one there is all but behind. A zoom under way has
+         its own (paintAhead) */
+      if (blocked || (moving && (grip.ahead() || grip.coming(SOONER) || (gliding && !(will(near, scale) && shares(inView(0), near.at) < 0.3))))) return;
       return lay(near, at, scale, () => kept(at, 0) && scale >= Math.min(FINEST, grainOf()) * 0.4);
     }
     /* the whole view has it: now what one looks at, unless the view is still on its way or turns with the reader, or the reader moves it */
@@ -1283,23 +1392,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       attended = '';
       return;
     }
-    /* what is looked at, for a grain of the screen's: the part of the clear view to paint, what of it must have it, and at what scale */
-    const spot = () => {
-      const [a, b, c, d] = inView(0.14, FROM);
-      /* with more of it than there are pixels for, half of that comes off its size and half off its grain */
-      const less = Math.min(1, Math.sqrt(Math.sqrt(SPOTTED[i] / ((c - a) * (d - b))) / grain));
-      const [x, y] = [((c - a) * (1 - less)) / 2, ((d - b) * (1 - less)) / 2];
-      return {
-        part: [a + x, b + y, c - x, d - y],
-        inner: [a + x * 1.5 + (c - a) * 0.1, b + y * 1.5 + (d - b) * 0.1, c - x * 1.5 - (c - a) * 0.1, d - y * 1.5 - (d - b) * 0.1],
-        whole: [a, b, c, d],
-        fine: grain * less,
-      };
-    };
-    const { part, inner, whole: looked, fine } = spot();
+    const { part, inner, whole: looked, fine } = middlePart(grain);
     const onward = widening(fore, inner, fine, false);
-    if (onward) return extend(fore, onward, (end) => within(spot().inner, end));
+    if (onward) return extend(fore, onward, (end) => within(middlePart(grain).inner, end));
     if (serves(fore, inner, fine) || blocked) return;
+    middles++;
     return lay(fore, part, fine, () => kept(part, FROM) && within(inView(-0.2, FROM), looked) && Math.min(SHARPEST, grainOf()) < grain * 1.6);
   }
   /* the large paintings of what is in view, where it is drawn bigger than the small ones are */
@@ -2585,11 +2682,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = (m.k === 'station' || up === m.town) && !dive.on && !tale.on;
+      const raised = (standsOverForest(m) || up === m.town) && !dive.on && !tale.on;
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);
-      } else if (!raised && m.solid && m.k !== 'station' && heightOf(m.town) < 0.02) {
+      } else if (!raised && m.solid && !standsOverForest(m) && heightOf(m.town) < 0.02) {
         unshape(m);
         art.drop(sheet);
       }
@@ -2669,7 +2766,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Is a building, its painting here, still waiting for its bushes and its shape, so that they do not come after it? Not for
      long: a request can hang, and they come up when they arrive */
   function undressed(m) {
-    if ((!m.bushes || art.settled('bushes')) && (!m.solid || (!m.local && m.k !== 'station') || art.settled(shapeSheet(m)))) return false;
+    if ((!m.bushes || art.settled('bushes')) && (!m.solid || (!m.local && !standsOverForest(m)) || art.settled(shapeSheet(m)))) return false;
     if (!m.since) {
       m.since = performance.now();
       setTimeout(changed, DRESSING);
@@ -3115,6 +3212,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       });
     } else if (wasHeld) releasedAt = performance.now();
     [last[0], last[1]] = [view.x, view.z];
+    if (grip.busy) paintAhead();
     if (holding && !size().plain && near.at && !tale.on && looking()) closer(true).catch(ignore);
     if (holding || wasHeld) soon();
     wasHeld = holding;
@@ -4447,6 +4545,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         near: near.at ? near.scale : 0,
         /* and of the one of what is looked at in it */
         nearest: fore.at ? fore.scale : 0,
+        /* pictures that are on the graphics card */
+        textures: R.info.memory.textures,
+        /* and how often the one of the middle has been begun */
+        middlePaintings: middles,
         /* the towns that have their real streets and houses, and how much of them there is */
         streets: W.towns.filter((t) => t.fine).map((t) => ({ slug: t.slug, there: t.near })),
         /* pixels to a map unit */

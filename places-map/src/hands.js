@@ -23,6 +23,10 @@ const SOFTLY = 8.5;
 const SLOWS = 4.2;
 const FASTEST = 4200;
 const OVER = 10;
+/* fingers that bring it nearer or farther by this much of itself a second, or more, are zooming; and a zoom is one that is this much
+   nearer or farther, so that a drag, a turn or a tilt is none */
+const NEARING = 0.03;
+const ZOOMED = 0.05;
 /* past an edge it moves this share of the way, and comes back this quickly */
 const GIVE = 0.38;
 const RETURN = 11;
@@ -47,6 +51,8 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
   let pair = null;
   /* a pinch on a trackpad, as Safari tells of it: how far it has gone since it began, and how much of that the map has */
   let pinch = null;
+  /* how far off it was when it was taken hold of */
+  let held = 0;
   /* what is left of the last push: ground units, the logarithm of the distance, and radians, all a second */
   const speed = { x: 0, z: 0, d: 0, yaw: 0 };
   /* the point of the screen it went about, or with `about` false the middle of what is in view */
@@ -315,6 +321,7 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
       if (!fingers.size) {
         stopped = stops || (gliding && Math.hypot(speed.x, speed.z) / px() > 60) || (!!zooming && touch);
         take();
+        held = view.dist;
       }
       free();
       pinch = null;
@@ -372,6 +379,7 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
         take();
         free();
         pinch = { did: scale, turned: turn, from: turn, twist: false };
+        held = view.dist;
       }
       if (!pinch) return false;
       Object.assign(pinch, { x, y, scale, turn, t: now() });
@@ -429,6 +437,44 @@ export function hands({ view, edges, pitch, ground, size, tan, calm }) {
       view.z += z;
       A0[0] += x;
       A0[1] += z;
+    },
+    /* Where a zoom that is on its way ends, for one that is known: a wheel's or a double tap's, and a glide's. Else null */
+    ahead() {
+      if (fingers.size || pinch || !(zooming || gliding)) return null;
+      edges(view, E);
+      const dist = clamp(zooming ? zooming.goal : view.dist * Math.exp(speed.d / SLOWS), E.near, E.far);
+      if (Math.abs(Math.log(dist / view.dist)) < ZOOMED) return null;
+      const end = { ...view, dist, pitch: pitch(dist, bend) };
+      ground(at[0], at[1], end, B);
+      if (zooming) {
+        end.x += A0[0] - B[0];
+        end.z += A0[1] - B[1];
+      } else {
+        ground(at[0], at[1], view, A);
+        end.x += (about ? A[0] - B[0] : 0) + speed.x / SLOWS;
+        end.z += (about ? A[1] - B[1] : 0) + speed.z / SLOWS;
+      }
+      return end;
+    },
+    get held() {
+      return fingers.size > 0 || !!pinch;
+    },
+    /* fingers that have zoomed it and are now still */
+    get rested() {
+      return this.held && Math.abs(Math.log(view.dist / held)) >= ZOOMED && Math.abs(speed.d) < NEARING && Math.abs(speed.yaw) < 0.02 && Math.hypot(speed.x, speed.z) / px() < OVER;
+    },
+    /* While fingers are drawing it nearer or farther, where that ends is not known: the view that it is at in `seconds` if they go on as
+       they are, about the point that they hold it by. Else null */
+    coming(seconds) {
+      if (!this.held || Math.abs(speed.d) < NEARING) return null;
+      edges(view, E);
+      const dist = clamp(view.dist * Math.exp(speed.d * seconds), E.near, E.far);
+      const soon = { ...view, dist, pitch: pitch(dist, bend) };
+      ground(at[0], at[1], view, A);
+      ground(at[0], at[1], soon, B);
+      soon.x += A[0] - B[0];
+      soon.z += A[1] - B[1];
+      return soon;
     },
     /* on its way somewhere, or in somebody's hands */
     get busy() {
