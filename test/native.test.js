@@ -463,6 +463,14 @@ test("data downloaded for an older install is dropped once the app update bundle
   assert.equal(updatedApp.Native.data.activeVersion, "v45");
 });
 
+test("the 3D shapes' faces stay as the installed app has them, with its engine and sheets, and are inside it", () => {
+  const { isDataFile } = require("../scripts/lib/data-manifest.js");
+  const files = fs.readdirSync(path.join(ROOT, "data", "places-map", "shapes")).map((name) => `data/places-map/shapes/${name}`);
+  assert.ok(files.length > 0);
+  assert.deepEqual(files.filter(isDataFile), [], "not in the daily data updates");
+  assert.deepEqual(require("../native/scripts/sync-www.js").selectFiles(files), files, "in the binary");
+});
+
 test("on the web there are no data updates to make: the service worker keeps data fresh", () => {
   assert.equal(loadNative().Native.data, null);
 });

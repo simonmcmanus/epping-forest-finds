@@ -16,6 +16,7 @@ test("the committed list of the 3D map's files is up to date", () => {
   // The owner edits buildings.json by hand, with no rebuild: its size is only a part of a percentage.
   const sizes = (list) => { delete list.files["data/places-map/buildings.json"]; return list; };
   assert.deepEqual(sizes(committed()), sizes(JSON.parse(offlineList())), "run npm run build:places-map and commit data/places-map/offline.json");
+  assert.deepEqual(committed().faces, JSON.parse(offlineList()).faces, "run npm run build:places-map and commit data/places-map/offline.json");
 });
 
 test("every file that the engine can ask for is on the list", async () => {
