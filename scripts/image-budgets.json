@@ -81,8 +81,8 @@
     "root": "data/places-map/shaped",
     "maxHeight": 512,
     "maxFileBytes": 131072,
-    "maxTotalBytes": 6291456,
-    "why": "the front, side and back of a painted pub or church (or of the Hunting Lodge) on one sheet, for its 3D shape on a raised town: only that town's are downloaded. Each is as fine as it was painted, up to 512 tall (a pub's packed with hard edges, within 112 KB)"
+    "maxTotalBytes": 10485760,
+    "why": "the front, side and back of a painted pub or church (or of the Hunting Lodge) on one sheet, for its 3D shape on a raised town: only that town's are downloaded. Each is as fine as it was painted, up to 512 tall (a pub's packed with hard edges, within 100 KB, the first ones within 112 KB)"
   },
   "places3dStill": {
     "root": "data/places-map/still",

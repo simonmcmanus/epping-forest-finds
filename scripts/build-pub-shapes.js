@@ -15,6 +15,8 @@
  *     bottom] of plain tiles
  *   side: wall [left, right], base, eaves [row on the left, on the right], apex [x, y]
  *     lettered: true where words are painted on it, so that they read at both ends
+ *   front, back, and the side of a flat or hipped one: crest: { top, x: [left, right] } for what stands above the eaves (a parapet with words,
+ *     a shaped gable, turrets), drawn upright from the row `top`, across the wall or only across `x`; the clear parts are not drawn
  *   chimneys: [{ x: [left, right], top }] on the front picture
  *   flat: true for a flat roof (eave is then the top of the wall)
  *   tiled: true on front or back repeats its roofPatch over the roof at its own size, where no patch is large enough to stretch
@@ -23,7 +25,8 @@
  *     front, back and side then each have eave(s), ridge (row), roof and ridgeRoof [left, right]; side needs no apex
  *   a chimney may have `foot`, the row it starts at, and `z`, from -1 (against the back) to 1 (against the front): a turret, say
  *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
- *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends }]
+ *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends,
+ *     patch: [left, top, right, bottom] of plain roof on the front picture, where the painted roof is no rectangle }]
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
  * measured by hand and keeps its own `heading` and `size`.
  */
@@ -42,7 +45,7 @@ const VIEWS = ["front", "side", "back"];
 const FINE = 512;
 const GAP = 2;
 // What a pub's sheet is painted down to, so that all of them together stay within their budget.
-const PUB_BYTES = 112 * 1024;
+const PUB_BYTES = 100 * 1024;
 
 // Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
 async function look(sources) {
