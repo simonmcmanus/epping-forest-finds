@@ -6,7 +6,8 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
-const WALKS = require("../../assets/home/story/walks.json");
+const WALKS = require("../../scripts/build-home-story.js").walkFacts();
+const DRAWN = require("../../assets/home/story/walks.json");
 const TOWNS = require("../../assets/home/story/towns.json").towns;
 const { readReleaseVersion } = require("../../scripts/release-version");
 const { picturesIn, waitForFrames } = require("./helpers");
@@ -25,7 +26,7 @@ const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { nam
 // A forest that records what it is asked (`lit`: which kinds, and how many places their signs count), and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
 const STAND_IN = `
 window.HomeForest3d = { create: async (host) => {
-  const log = (window.__forest = { host, far: 0, station: [], looks: 0, lit: [], names: [], pointed: null, walked: 0, sights: null, icons: {}, ways: null, herds: [], strolled: [], bare: [], reads: [], waits: [], told: [], secs: null, streets: [], resized: 0, destroyed: false, look: null });
+  const log = (window.__forest = { host, far: 0, station: [], looks: 0, lit: [], names: [], pointed: null, walked: 0, sights: null, icons: {}, ways: null, herds: [], strolled: [], bare: [], streets: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
     open: async (how) => { Object.assign(log, { how, first: log.look }); host.stage.append(document.createElement("canvas")); return true; },
@@ -39,7 +40,7 @@ window.HomeForest3d = { create: async (host) => {
     light: (key, points) => { log.lit.push([key, points.reduce((all, [, , n]) => all + n, 0)]); if (key) log.icons[key] = [...new Set(points.map(([, , , icon]) => icon))]; },
     sights: (walk) => { log.sights = walk; }, veterans: (walk) => { log.round = walk; },
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
-    stroll: (i, how) => { log.strolled.push(i); log.bare.push(!!how?.bare); log.reads.push(!!how?.reads); log.waits.push(how?.trees); log.told.push({ within: how?.within, quick: how?.quick }); return log.secs; },
+    stroll: (i, how) => { log.strolled.push(i); log.bare.push(!!how?.bare); },
     ways: (list) => { log.ways = list; }, herds: () => log.herds, far: () => log.far,
     station: ({ onBoard, good }) => { Object.assign(log, { onBoard, good }); return { start: () => { log.station.push("start"); if ("__board" in window) onBoard(window.__board && { at: Date.now(), rows: window.__board }); }, stop: () => log.station.push("stop") }; },
     tag: () => null, streets: (slugs) => log.streets.push(...slugs), point: (slug) => { log.pointed = slug; },
@@ -125,11 +126,9 @@ const [PUB, ROYAL] = ["loughton-pub-trail", "royal-hunting-forest"].map((id) => 
 const SHOWN = [0, 1, ROYAL, PUB];
 /* a round has the stop that it comes back to only once */
 const stopsOf = ({ stops }) => stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i);
-const comesTo = (page, n, at, been) => page.evaluate((call) => window.__forest.host.onStop(...call), [n, at, been]);
-/* the reader's coins, beside the journey's buttons, and a forest that says where a tree's coin is */
+/* the reader's coins, beside the journey's buttons */
 const scoreOf = (page) => page.locator(".score");
-const WITH_COINS = STAND_IN.replace("tag: () => null", "tag: () => null, coin: (i) => [150 + 20 * i, 160]");
-/* the walk that the map tells of, stop by stop, and the one that it has only the line of. Neither is -1 */
+/* the way that the map draws along, with the name at its end, and the walk that it has only the line of. Neither is -1 */
 const drawnWalk = (page) => page.evaluate(() => { const { strolled, bare } = window.__forest; return bare.at(-1) ? -1 : strolled.at(-1) ?? -1; });
 const lineOn = (page) => page.evaluate(() => { const { strolled, bare } = window.__forest; return bare.at(-1) ? strolled.at(-1) : -1; });
 /* the journey's buttons, one set for all the stops: the one in the middle stops all that moves by itself, or sets it going */
@@ -931,7 +930,7 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(1500);
     expect((await trainAt(page)).rode, "on its way from Woodford").toBeGreaterThan(0);
     expect(await drawnWalk(page), "nothing is drawn before it is there").toBe(-1);
-    const wood = WALKS.findIndex(({ id }) => id === "knighton-wood");
+    const wood = DRAWN.findIndex(({ id }) => id === "knighton-wood");
     await windUntil(page, async () => (await lookedAt(page))?.walk === wood);
     expect(await lookedAt(page), "the way to the wood").toMatchObject({ walk: wood, train: ["main", "Buckhurst Hill"] });
     await expect.poll(() => drawnWalk(page)).toBe(wood);
@@ -2132,7 +2131,7 @@ test.describe("the homepage story", () => {
   }
 
   /* a forest that says where the veteran tree that the camera is at has its tag, and keeps which trees it was asked to shake */
-  const WITH_TAGS = WITH_COINS.replace("tag: () => null", `cheer: (which) => (log.cheered ||= []).push(which), met: (i) => {
+  const WITH_TAGS = STAND_IN.replace("tag: () => null", `cheer: (which) => (log.cheered ||= []).push(which), met: (i) => {
     const [a, b, t] = log.look.mix;
     const on = i ?? (t < 0.5 ? a : b)[0].on;
     return on === undefined || on < 0 ? null : { on, foot: [innerWidth / 2, 200], top: [innerWidth / 2, 60], tag: { at: [innerWidth / 2, 200], wide: 66, face: document.createElement("canvas") } };
@@ -2298,11 +2297,10 @@ test.describe("the homepage story", () => {
     await expect(railCard(page, PUB)).toBeInViewport({ ratio: 1 });
   });
 
-  test("the walks pay no coins on this page, and tell of no stop", async ({ page }) => {
-    await withMotion(page, WITH_COINS);
+  test("the walks pay no coins on this page", async ({ page }) => {
+    await withMotion(page, STAND_IN);
     await scrollToStop(page, "walks");
     await expect.poll(() => lineOn(page)).toBeGreaterThanOrEqual(0);
-    await page.evaluate((n) => window.__forest.host.onStop(n, 2, [0, 1, 2], [0, 1], 1), PUB);
     await page.clock.runFor(1500);
     await expect(scoreOf(page)).toBeHidden();
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
@@ -2337,7 +2335,7 @@ test.describe("the homepage story", () => {
     for (const forest of [false, true]) {
       if (forest) await withMotion(page);
       else await page.goto("/");
-      for (const w of WALKS.slice(0, 4)) {
+      for (const w of WALKS) {
         await expect(stop(page, "walks").getByRole("list", { name: w.name }).getByRole("listitem")).toHaveText(stopsOf(w).map((name, i) => `${name}${w.stops[i][3]?.tells ? `. ${w.stops[i][3].tells}` : ""}`));
       }
     }
@@ -2553,7 +2551,7 @@ test.describe("the homepage story", () => {
           await withForest(page);
           await scrollToStop(page, "walks");
         } else await page.goto("/");
-        for (const { id, stops } of WALKS.slice(0, 4)) {
+        for (const { id, stops } of WALKS) {
           await expect(stop(page, "walks").locator(`[data-way="${id}"] ol li`)).toHaveText(stops.filter((s, i) => !i || s[2] !== stops[0][2]).map((s) => (s[3]?.tells ? `${s[2]}. ${s[3].tells}` : s[2])));
           await expect(stop(page, "walks").locator(`[data-way="${id}"] h3`)).toBeVisible();
         }
@@ -3594,7 +3592,7 @@ test.describe("the homepage story", () => {
   });
 
   test("the score stays from the first coin until the veteran trees are over, and is gone from Loughton on", async ({ page }) => {
-    await withMotion(page, WITH_COINS.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
+    await withMotion(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
     await scrollToStop(page, "tag");
     await expect(scoreOf(page)).toHaveText("1", { timeout: 30000 });
     for (const [name, there] of [["trees", true], ["loughton", false], ["walks", false], ["cows", false], ["filters", false], ["food", false], ["trees", true]]) {
@@ -3604,7 +3602,7 @@ test.describe("the homepage story", () => {
   });
 
   test("the coin of the tagged tree flies into the score, once", async ({ page }) => {
-    await withMotion(page, WITH_COINS.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
+    await withMotion(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
     await scrollToStop(page, "tag");
     await expect(page.locator(".story-purse .mover")).toHaveCount(1, { timeout: 15000 });
     await expect(scoreOf(page)).toHaveText("0");
@@ -3618,7 +3616,7 @@ test.describe("the homepage story", () => {
 
   /* on the way from the station to the tagged tree, on a clock that stands */
   async function onTheWay(page) {
-    await atTheStation(page, WITH_COINS.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
+    await atTheStation(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
     await windUntil(page, async () => { const { way } = await seenAtTag(page); return way > 0.2 && way < 1; }, 50);
   }
   for (const [how, leaves, back] of [
@@ -3655,7 +3653,7 @@ test.describe("the homepage story", () => {
   });
 
   test("with reduced motion the score has the right number at once, and no coin flies", async ({ page }) => {
-    await withForest(page, WITH_COINS);
+    await withForest(page, STAND_IN);
     await scrollToStop(page, "tag");
     await expect(scoreOf(page)).toHaveText("1");
     await expect(scoreOf(page)).toBeVisible();
@@ -3665,7 +3663,7 @@ test.describe("the homepage story", () => {
   for (const [width, height] of [[320, 640], [390, 664], [1404, 749], [1710, 980]]) {
     test(`at ${width}x${height} the score is beside the journey's buttons, whole on the screen and over nothing of the card`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await withForest(page, WITH_COINS);
+      await withForest(page, STAND_IN);
       for (const name of ["tag", "trees"]) {
         await scrollToStop(page, name);
         await expect(scoreOf(page)).toBeVisible();
@@ -4143,7 +4141,7 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(400);
     expect(await page.evaluate(() => window.__forest.cheered)).toEqual([0]);
     await page.goto("about:blank");
-    come = await openedEarly(page, "walks", "no-preference", WITH_COINS);
+    come = await openedEarly(page, "walks", "no-preference", STAND_IN);
     await page.clock.runFor(8000);
     await expect(scoreOf(page)).toBeHidden();
     come();

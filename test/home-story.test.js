@@ -118,9 +118,8 @@ test("the card says how many trees have a tag to look up, by the app's own rule 
 });
 
 test("the way from Buckhurst Hill's station to the wood is a real one to its edge, and the card says how long it takes", () => {
-  const { line, metres, stops: [[lon, lat, name]] } = storyWalks().at(-1);
+  const { line, metres, name } = storyWalks().at(-1);
   assert.equal(name, "Knighton Wood");
-  assert.deepEqual(line.at(-1), [lon, lat]);
   const long = line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot((x - line[i][0]) * 69000, (y - line[i][1]) * 111195), 0);
   assert.ok(Math.abs(long - metres) < metres * 0.03, `${metres} m, and its line is ${long}`);
   assert.ok(Math.hypot((line[0][0] - 0.0468) * 69000, (line[0][1] - 51.6259) * 111195) < 40, "from the station");
@@ -224,7 +223,8 @@ test("the walk round the veteran trees is on the page as the app has it, with it
 const FEATURED = ["save-the-forest", "turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 // the last of them is no walk, but the way from Buckhurst Hill's station to the wood
-const storyWalks = () => json("assets/home/story/walks.json");
+let built;
+const storyWalks = () => (built ||= story.buildWalks(ROOT));
 const onlyWalks = () => storyWalks().filter(({ dashes }) => !dashes);
 // the panels on a card, by the walk that each is of
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
@@ -259,14 +259,8 @@ test("each walk has on its panel the colour that the forest draws it in", async 
   for (const [id, panel] of told()) assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], COLOURS[storyWalks().findIndex((w) => w.id === id)], id);
 });
 
-test("a walk's trees are among its stops on the page in the order in which the line comes to them", () => {
-  const after = Object.fromEntries([...told()].map(([id, panel]) => [id, [...panel.matchAll(/<li data-after="(\d+)">[^<]*tag (\d+)/g)].map((m) => [Number(m[1]), Number(m[2])])]));
-  assert.deepEqual(after, {
-    "turpins-trail": [[3, 7861]],
-    "royal-hunting-forest": [[1, 18712]],
-    "loughton-pub-trail": [[2, 747], [4, 18197], [4, 414], [5, 18013]],
-    "save-the-forest": [[2, 7163], [2, 18197]],
-  });
+test("the forest is handed the lines that it draws, with the name of the wood at the end of the way there, and nothing else of the walks", () => {
+  assert.deepEqual(json("assets/home/story/walks.json"), JSON.parse(JSON.stringify(storyWalks().map(({ id, name, dashes, line }) => (dashes ? { id, dashes, to: name, line } : { id, line })))));
 });
 
 test("where each walk sets out is named", () => {
@@ -274,7 +268,7 @@ test("where each walk sets out is named", () => {
   for (const walk of onlyWalks()) assert.equal(walk.from, source.get(walk.id), walk.id);
 });
 
-test("each walk has the walking way to its start from its station, along real paths and as long as the page says, or the train to the station that it sets out from", () => {
+test("each walk has the walking way to its start from its station, no straight line and as long as the page says, or the train to the station that it sets out from", () => {
   const app = new Function(`${["normalize.js", "inspector.js"].map((file, i) => {
     const js = read(`js/${file}`);
     const start = js.indexOf(["function formatDistance(", "function walkTimeStr("][i]);
@@ -282,7 +276,7 @@ test("each walk has the walking way to its start from its station, along real pa
   }).join("\n")}\nreturn (m) => [walkTimeStr(m).replace("~", ""), formatDistance(m)];`)();
   const long = (line) => line.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - line[i][0]) * 69000, (lat - line[i][1]) * 111195), 0);
   const said = Object.fromEntries([...page().matchAll(/data-way="([\w-]+)"[\s\S]*?<\/ol>/g)].map(([html, id]) => [id, /<p class="walk-from[^"]*">(.*?)<\/p>/.exec(html)?.[1]]));
-  for (const { id, from, at, way, train } of onlyWalks()) {
+  for (const { id, from, line: [at], way, train } of onlyWalks()) {
     if (/ station$/.test(from)) {
       assert.equal(way, undefined, `${id} sets out from ${from}`);
       /* the reader is at Loughton's already, and comes to another by train */
@@ -298,10 +292,7 @@ test("each walk has the walking way to its start from its station, along real pa
     }
     assert.equal(train, undefined, `${id} is walked to`);
     assert.equal(way?.from, "Loughton station", id);
-    assert.ok(long([way.line.at(-1), at]) < 30, `${id}: the way ends where the walk sets out`);
-    assert.ok(long([way.line[0], [0.0555, 51.6413]]) < 30, `${id}: and begins at the station`);
-    assert.ok(Math.abs(long(way.line) - way.metres) < way.metres * 0.02, `${id}: ${way.metres} m, and its line is ${long(way.line)}`);
-    assert.ok(way.metres > long([way.line[0], at]), `${id}: no straight line`);
+    assert.ok(way.metres > long([[0.0555, 51.6413], at]), `${id}: no straight line`);
     const [takes, far] = app(way.metres);
     assert.equal(text(said[id]).trim().replace(" ,", ","), `${takes} walk from Loughton station, ${far}`);
   }
@@ -362,7 +353,7 @@ test("each walk's line stays within 3 m of its real route, but beside a pond, wh
 
 test("the featured walks name their stops in walking order, where the data puts them", () => {
   const source = new Map(json("data/walks.json").walks.map((w) => [w.id, w]));
-  const walks = json("assets/home/story/walks.json");
+  const walks = storyWalks();
   for (const id of FEATURED) {
     const expected = source.get(id).stops.map((s) => [Number(s.lon.toFixed(5)), Number(s.lat.toFixed(5)), s.name]);
     assert.deepEqual(walks.find((w) => w.id === id).stops.map((s) => s.slice(0, 3)), expected, id);
@@ -370,7 +361,7 @@ test("the featured walks name their stops in walking order, where the data puts 
 });
 
 test("every stop with a fact in the walks' data has one short line about it, written from that fact as it stands", () => {
-  const walks = new Map(json("assets/home/story/walks.json").map((w) => [w.id, w]));
+  const walks = new Map(storyWalks().map((w) => [w.id, w]));
   const facts = new Set();
   for (const { id, stops = [] } of sourceWalks()) {
     if (!walks.has(id)) continue;
@@ -387,8 +378,8 @@ test("every stop with a fact in the walks' data has one short line about it, wri
   assert.equal(story.lineOf(`${"An Iron Age hillfort. ".repeat(5)}`), undefined, "a long fact with no line of its own has none");
 });
 
-test("the pubs of the pub walks are marked for the map, and nothing else is", () => {
-  const pubs = Object.fromEntries(json("assets/home/story/walks.json").map((w) => [w.id, (w.stops || []).filter((s) => s[3]?.pub).map((s) => s[2])]).filter(([, names]) => names.length));
+test("the pubs of the pub walks are marked, and nothing else is", () => {
+  const pubs = Object.fromEntries(storyWalks().map((w) => [w.id, (w.stops || []).filter((s) => s[3]?.pub).map((s) => s[2])]).filter(([, names]) => names.length));
   assert.deepEqual(pubs["loughton-pub-trail"], ["The Victoria Tavern", "Gardeners Arms", "The Foresters Arms", "Robin Hood", "The Hollybush"]);
   assert.deepEqual(Object.keys(pubs).sort(), ["loughton-pub-trail"]);
   const stations = Object.values(pubs).flat().filter((name) => /station$/.test(name));
@@ -398,7 +389,7 @@ test("the pubs of the pub walks are marked for the map, and nothing else is", ()
 test("each walk has the trees by it that the app pays a coin for, and no other, in walking order, and the page says how many there are", () => {
   const { checkpointEarnsCoin } = require("../js/walks.js");
   const { checkpoints } = json("data/walk-checkpoints.json");
-  const walks = json("assets/home/story/walks.json");
+  const walks = storyWalks();
   for (const walk of walks) {
     const paid = checkpoints.filter((cp) => cp.walk === walk.id && checkpointEarnsCoin(cp)).sort((a, b) => a.order - b.order);
     assert.deepEqual((walk.trees || []).map(([lon, lat, , tag]) => [lon, lat, tag]), paid.map((cp) => [Number(cp.lon.toFixed(5)), Number(cp.lat.toFixed(5)), cp.feature.recordNumber]), walk.id);
@@ -413,7 +404,7 @@ test("a walk's simplified route keeps its ends and its corners", () => {
 });
 
 test("the story's files stay small", () => {
-  for (const [file, limit] of [["grid.json", 60000], ["walks.json", 16000], ["towns.json", 8000]]) {
+  for (const [file, limit] of [["grid.json", 60000], ["walks.json", 8000], ["towns.json", 8000]]) {
     assert.ok(fs.statSync(path.join(ROOT, "assets/home/story", file)).size < limit, file);
   }
 });
