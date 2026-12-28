@@ -1538,7 +1538,22 @@ function walkFromMyLocation() {
     hideNoticeCard(banner);
   }
   rememberLocationChoice("granted");
+  // From a place that is looked at in 3D this is setting off for it, too.
+  if (state.selected && typeof placesMapSetOff === "function") placesMapSetOff();
   locateUser({ initial: false, preserveSelection: true });
+}
+
+// The walking chip: to the place that is open. From the 3D look at it (js/places-map.js) the flat map takes over; on the flat
+// map the way is framed and followed again, as on opening.
+function startWalking() {
+  if (!selectedCompassTarget()) return;
+  if (typeof placesMapSetOff === "function") placesMapSetOff();
+  springInspectorBack({ reframe: false });
+  startCompassNavigation({ fromGesture: true });
+  holdSelectionMapUntilCameraSettles();
+  frameSelection();
+  if (typeof placesMapSchedule === "function") placesMapSchedule();
+  requestDraw();
 }
 
 // The sheet has taken a new height: what the screen frames (the walk, the selected place and its route, a town or
@@ -2030,6 +2045,7 @@ function setupSearchAndNavHandlers() {
     const slideSeq = screenSlideSeq();
     restoreNearbyAnchorFromHistory(direction);
     applyRouteFromUrl(direction);
+    if (typeof placesMapWalked === "function") placesMapWalked();
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
   });
@@ -2086,6 +2102,7 @@ function setupSearchAndNavHandlers() {
       return;
     }
     if (event.target.closest("[data-action='walk-from-my-location']")) { walkFromMyLocation(); return; }
+    if (event.target.closest("[data-action='start-walking']")) { startWalking(); return; }
     if (event.target.closest("[data-action='locating-retry']")) { retryNearbyLocation(); return; }
     if (event.target.closest("[data-action='locating-skip']")) { continueWithoutLocation(); return; }
     const shareBtn = event.target.closest("[data-action='share-location']");
@@ -3479,6 +3496,8 @@ function locationButtonState() {
   const navigating = typeof nav3dButtonState === "function" ? nav3dButtonState() : null;
   if (navigating) return navigating;
   if (mapHomePill()) return null;
+  // Over a place that is only looked at in 3D there is no reader to centre on.
+  if (typeof placesMapLooks === "function" && placesMapLooks()) return null;
   // Selection before eligibility: a walk or town screen frames places, not the reader.
   if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
   const browsing = browsingAwayFromReader();

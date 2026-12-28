@@ -120,6 +120,10 @@ const PINS = [43, 0.17];
    long the way takes, to it and back, or along the ground from one to the next for each screen of it. A landmark of the town is seen
    whole, with no more than this share of the height that is clear */
 const SPOT = [3.2, 5];
+/* and with no way there to show, the place itself is what is looked at, from this much nearer */
+const LOOKING = [1.35, 2.4];
+/* and its painted building is drawn this much larger */
+const LOOKED = 1.4;
 const VISIT = 0.85;
 const ALONG = [0.7, 0.12, 1.1];
 const WHOLE = 0.5;
@@ -1851,10 +1855,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       v.dist = dist;
       aim(probe, v, mid);
       const foot = pr(p[0], high0(), p[1], probe);
-      const tall = m ? foot[1] - crown(p, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
+      const tall = m ? foot[1] - crown(p, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP * (visit.look ? LOOKED : 1), probe)[1] : PIN;
       return { v, tall };
     };
-    let ppu = a.w / SPOT[phone() ? 0 : 1];
+    let ppu = a.w / (visit.look ? LOOKING : SPOT)[phone() ? 0 : 1];
     for (let i = 0; m && i < 8 && at(ppu).tall > a.h * WHOLE; i++) ppu *= 0.85;
     const { v, tall } = at(ppu);
     /* its foot goes half of its height below the middle */
@@ -2835,7 +2839,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (raised && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
-      m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
+      m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) * (visit && visit.m === m && visit.look ? LOOKED : 1) : 1;
       /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
          where its place is past the edge of its town's land: it is not moved on to it */
       const veiled = m.k === 'station' && m.local && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
@@ -4167,9 +4171,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const beast = cow === null ? null : cowOf(cow, town);
       reset();
       grip.clear();
-      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), real: xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: view.yaw, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
-      /* one whose way there is not as the last one's was: out of the town or into it */
+      /* with no way there to show, it is turned as the town is seen, however the reader had turned it */
       const way = host.guide?.();
+      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), real: xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: way ? view.yaw : YAW, look: !way, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      /* one whose way there is not as the last one's was: out of the town or into it */
       if (way && !!way.wide === !!up) {
         widen(way.wide);
         readied(m);

@@ -248,8 +248,14 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
       return map;
     },
   };
+  // A screen's own entry in the history: `ffWalk` on one that the walking chip has set off from (placesMapSetOff).
+  context.history = { state: null };
+  context.NAV_DEPTH_KEY = "depth";
+  context.navDepth = () => 0;
+  context.writeHistoryEntry = (method, entry) => { context.history.state = entry; };
   // What the app's own routing would have set for an address.
   context.goTo = (url) => {
+    context.history.state = null;
     const pathname = url.split("#")[0];
     const town = /^\/places\/([a-z-]+)\/(nearby\/)?$/.exec(pathname);
     context.location.pathname = pathname;
@@ -279,8 +285,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const show = async (url) => { context.goTo(url); await settle(); };
   // Into a town from the forest, which is there to go back to.
   const enter = async (slug) => { await show("/places/"); await land(); context.chooseTown(slug); await settle(); };
-  // Navigation is turned on for what is open, by a reader who is given directions.
+  // Navigation is turned on for what is open, by a reader who is given directions and has set off for it.
   const navigate = async () => {
+    context.history.state = { ffWalk: true };
     context.canGuideToPlaces = () => true;
     context.state.userLocation = context.state.userLocation || { longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
     run("nav3dStart()");
