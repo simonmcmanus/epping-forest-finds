@@ -2199,7 +2199,7 @@ test.describe("The 3D Places map while it is being zoomed", () => {
   test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 
   // Two fingers on the middle of the clear part, `from` pixels apart and drawn to `to`. They are left there until lifted.
-  async function pinch(page, from, to, steps = 12) {
+  async function pinch(page, from, to, steps = 12, between = () => waitForFrames(page, 2)) {
     const [left, top, right, bottom] = await page.evaluate(clearPart);
     const [x, y] = [(left + right) / 2, (top + bottom) / 2];
     const touch = await page.context().newCDPSession(page);
@@ -2207,7 +2207,7 @@ test.describe("The 3D Places map while it is being zoomed", () => {
     await send("touchStart", from);
     for (let step = 1; step <= steps; step += 1) {
       await send("touchMove", from * (to / from) ** (step / steps));
-      await waitForFrames(page, 2);
+      await between();
     }
     return () => send("touchEnd");
   }
@@ -2231,23 +2231,60 @@ test.describe("The 3D Places map while it is being zoomed", () => {
     }, { intervals: [1000], timeout: 30000 }).toBe(true);
     const held = was;
     await lift();
-    await page.waitForTimeout(500);
-    await atRest(page);
+    await expect.poll(() => handedToCard(page), { timeout: 20000 }).toBe(0);
     expect(await page.evaluate(() => placesMap3d.map.state.near)).toBeCloseTo(held, 0);
   });
 
   test("drawn near and straight out again, a town comes to rest with nothing more being painted", async ({ page }) => {
     await open(page);
     const before = await look(page);
-    (await pinch(page, 30, 300, 6))();
+    await (await pinch(page, 30, 300, 6))();
     await page.waitForFunction((was) => placesMap3d.map.state.dist < was * 0.7, before.dist);
     const [left, top, right, bottom] = await page.evaluate(clearPart);
     await page.mouse.move((left + right) / 2, (top + bottom) / 2);
     for (let turn = 0; turn < 8; turn += 1) await page.mouse.wheel(0, 780);
     await atRest(page);
-    await page.waitForTimeout(1500);
-    expect((await look(page)).dist).toBeGreaterThan(before.dist * 0.9);
-    expect(await handedToCard(page)).toBe(0);
+    await expect.poll(async () => (await look(page)).dist).toBeGreaterThan(before.dist * 0.9);
+    await expect.poll(() => handedToCard(page), { timeout: 20000 }).toBe(0);
+  });
+
+  // A frame at a time, so that every step on the way is there to be seen.
+  test("while two fingers draw a town nearer, its ground is painted finer and finer under them", async ({ page }) => {
+    await openMoving(page, "/places/loughton/");
+    const seen = [];
+    const lift = await pinch(page, 30, 300, 48, async () => {
+      for (let frame = 0; frame < 3; frame += 1) {
+        await page.clock.fastForward(17);
+        seen.push((await look(page)).near);
+      }
+    });
+    // In turn: one, then a finer, then a finer still.
+    const painted = [...new Set(seen.filter((near) => near > 0))];
+    expect(painted.length).toBeGreaterThan(2);
+    expect(Math.max(...painted)).toBeGreaterThan(painted[0] * 2);
+    await lift();
+  });
+
+
+  test("zooms that stop short of what was being painted for them leave no pictures behind on the graphics card", async ({ page }) => {
+    await openMoving(page, "/places/loughton/");
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const frames = async (many) => {
+      for (let frame = 0; frame < many; frame += 1) await page.clock.fastForward(17);
+    };
+    // Drawn near quickly and stopped dead, held, let go, and all the way out again.
+    const leftBehind = async () => {
+      const lift = await pinch(page, 40, 200, 6, () => frames(1));
+      await frames(60);
+      await lift();
+      await page.mouse.move((left + right) / 2, (top + bottom) / 2);
+      for (let turn = 0; turn < 10; turn += 1) await page.mouse.wheel(0, 780);
+      await film(page, (now) => !now.moving && now.detailed && now.near === 0, 300, 50);
+      return (await look(page)).textures;
+    };
+    const before = (await look(page)).textures;
+    for (let i = 0; i < 2; i += 1) await leftBehind();
+    expect(await leftBehind()).toBeLessThanOrEqual(before);
   });
 });
 
