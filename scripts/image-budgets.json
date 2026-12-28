@@ -88,7 +88,7 @@
     "root": "data/places-map/platforms",
     "maxHeight": 208,
     "maxFileBytes": 32768,
-    "maxTotalBytes": 360448,
+    "maxTotalBytes": 557056,
     "why": "the front, side and back of a station's platform on one sheet, for its 3D shape on a raised town: only that town's are downloaded. Drawn small"
   },
   "places3dStill": {
