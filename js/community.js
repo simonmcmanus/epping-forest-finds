@@ -1004,8 +1004,8 @@ const COMMUNITY_MOVED_COPY = {
   noLocation: "Turn on location, then walk to the reported spot to verify it.",
   waitingLocation: "Waiting for your location. Step into the open and wait a moment.",
   poorAccuracy: (accuracy) => `GPS is only accurate to ${Math.round(accuracy)}m. Step into the open and wait a moment.`,
-  walk: (metres) => `Walk to the reported spot to verify it, ${formatDistance(metres)} away.`,
-  spotAway: (metres) => `Reported spot, ${formatDistance(metres)} away`,
+  walk: (metres) => `Walk to the reported spot to verify it${typeof tooFarToWalk === "function" && tooFarToWalk() ? "" : `, ${formatDistance(metres)} away`}.`,
+  spotAway: (metres) => `Reported spot${typeof tooFarToWalk === "function" && tooFarToWalk() ? "" : `, ${formatDistance(metres)} away`}`,
   atSpotNoCoins: "At the reported spot",
   coinsTaken: "The first places for coins are taken. Your check still helps.",
   offer: () => `Someone reported this tree here, not where the register has it. Verify it's here to earn ${communityPointsPhrase(COMMUNITY_POINTS.movedConfirm)}.`,
@@ -2255,8 +2255,13 @@ function communityInitialTier(target, lat, lon, kind) {
 
 // A tree's distance says why it matters: a check has to be made within COMMUNITY_NEAR_METRES to count. Lines are
 // separated by "\n": a far tree gives the distance, then the walking instruction, each on its own line.
+// Too far to walk (tooFarToWalk, js/nav.js) none of these lines gives a figure.
 function communityDistanceText(metres, kind = "place", checkpoint = false) {
   if (!Number.isFinite(metres)) return "";
+  if (typeof tooFarToWalk === "function" && tooFarToWalk()) {
+    if (kind !== "tree") return WALK_TOO_FAR_LABEL;
+    return `${WALK_TOO_FAR_LABEL}\nWalk within ${COMMUNITY_NEAR_METRES}m to verify`;
+  }
   if (kind !== "tree") return `${formatDistance(metres)} away`;
   // On a walk checkpoint the Verify box says what the walker does: tick it within range, then press Verify for the coins.
   if (checkpoint) return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES}m. Press Verify for the coins.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES}m to tick it, then press Verify for the coins`;
@@ -2266,6 +2271,7 @@ function communityDistanceText(metres, kind = "place", checkpoint = false) {
 // The supporting line of the far row. Verifying works from anywhere; only a tree's point needs closeness.
 function communityQuietSub(metres, kind = "tree", highValue = "") {
   if (kind === "place") {
+    if (typeof tooFarToWalk === "function" && tooFarToWalk()) return "Confirm it when you visit";
     return Number.isFinite(metres) ? `${formatDistance(metres)} away \u00b7 confirm it when you visit` : "Turn on location to see how far it is";
   }
   return Number.isFinite(metres) ? communityDistanceText(metres, "tree") : `Turn on location to earn ${POINTS_CURRENCY.plural}`;

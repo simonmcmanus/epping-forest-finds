@@ -263,8 +263,9 @@ function searchResultLatLon(type, item) {
   return null;
 }
 
+// Too far to walk there is no distance to rank by: matches of a rank go by name.
 function searchResultDistance(type, item) {
-  const origin = nearbyOrigin();
+  const origin = tooFarToWalk() ? null : nearbyOrigin();
   if (!origin) return null;
   const position = item.waterRings ? item : searchResultLatLon(type, item);
   if (!position) return null;
@@ -377,7 +378,8 @@ function searchMapFeatures(query) {
   matches.sort((a, b) => (
     (a.rank - b.rank)
     || (otherNumber(a) - otherNumber(b))
-    || (distance(a) - distance(b))
+    || (distance(a) - distance(b) || 0)
+    || (tooFarToWalk() ? searchResultName(a.type, a.item).localeCompare(searchResultName(b.type, b.item), "en", { numeric: true }) : 0)
     || (searchTypeOrder(a.type) - searchTypeOrder(b.type))
   ));
 
@@ -426,7 +428,7 @@ function fitCameraToSearchHighlights() {
   if (!points.length) return;
   // Keep the origin the walk chips measure from (nearbyOrigin()) in view too, so "nearest first"
   // stays legible against where you are.
-  const origin = nearbyOrigin();
+  const origin = tooFarToWalk() ? null : nearbyOrigin();
   if (origin?.point) points.push(origin.point);
   // Same options as openSearchResult: fit into the area the open inspector leaves clear.
   fitToPoints(points, false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
@@ -479,7 +481,8 @@ function searchSpeciesResults(key) {
   return treeGuideSpeciesTrees(key)
     .map((item) => ({ type: "tree", item, key: searchResultKey("tree", item), metres: searchResultDistance("tree", item) }))
     .filter((entry) => entry.key)
-    .sort((a, b) => (Number.isFinite(a.metres) ? a.metres : Infinity) - (Number.isFinite(b.metres) ? b.metres : Infinity))
+    .sort((a, b) => (Number.isFinite(a.metres) ? a.metres : Infinity) - (Number.isFinite(b.metres) ? b.metres : Infinity)
+      || (tooFarToWalk() ? searchResultName(a.type, a.item).localeCompare(searchResultName(b.type, b.item), "en", { numeric: true }) : 0))
 }
 
 function searchSpeciesName(guide) {
@@ -497,10 +500,10 @@ function searchSpeciesHtml(key) {
   const results = all.slice(0, SEARCH_RESULT_LIMIT);
   updateSearchHighlight(results);
   const name = searchSpeciesName(guide);
-  const heading = `<div class="nearby-heading search-species-heading"><strong>${escapeHtml(name)} trees near you</strong><button type="button" class="search-species-clear" data-search-species-clear>Search everything</button></div>`;
+  const heading = `<div class="nearby-heading search-species-heading"><strong>${escapeHtml(name)} trees${tooFarToWalk() ? "" : " near you"}</strong><button type="button" class="search-species-clear" data-search-species-clear>Search everything</button></div>`;
   if (!results.length) return `${noticeHtml}${loadingHtml}${heading}${loading || failed ? "" : `<p class="empty">No ${escapeHtml(name.toLowerCase())} trees found.</p>`}`;
-  const count = all.length > results.length ? `Closest ${results.length} of ${all.length.toLocaleString("en-GB")}` : `${results.length} tree${results.length === 1 ? "" : "s"}`;
-  return `${noticeHtml}${loadingHtml}${heading}<p class="search-species-count">${count}</p><ul class="nearest-list">${searchResultItemsHtml(results)}</ul>`;
+  const count = all.length > results.length ? `${tooFarToWalk() ? "First" : "Closest"} ${results.length} of ${all.length.toLocaleString("en-GB")}` : `${results.length} tree${results.length === 1 ? "" : "s"}`;
+  return `${noticeHtml}${loadingHtml}${heading}<p class="search-species-count">${count}</p>${walkFarNoteHtml()}<ul class="nearest-list">${searchResultItemsHtml(results)}</ul>`;
 }
 
 function setSearchSpecies(key) {
@@ -546,9 +549,9 @@ function searchResultsHtml(query) {
   const itemsHtml = searchResultItemsHtml(results);
 
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
-    ? `Closest ${SEARCH_RESULT_LIMIT} matches`
+    ? `${tooFarToWalk() ? "First" : "Closest"} ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${noticeHtml}${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${noticeHtml}${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div>${walkFarNoteHtml()}<ul class="nearest-list">${itemsHtml}</ul>`;
 }
 
 // Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
@@ -699,6 +702,8 @@ function openSearchResult(type, key) {
   state.clusterZoomed = false;
   exitClusterExpansion();
   state.searchScreenOpen = false;
+  // Search over Places: the towns map is left, so the place has its own address and Back is to the forest.
+  if (typeof townsPageMapShowing === "function" && townsPageMapShowing()) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   // A real selection replaces the Nearby view entirely, so any custom browse point -- and its
   // map dot (drawNearbyAnchorMarker, js/renderer.js) -- goes back to the user's own location
   // rather than lingering for whenever Nearby is next shown.

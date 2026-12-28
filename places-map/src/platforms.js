@@ -1,5 +1,5 @@
 /* The stations' platforms as 3D shapes (scripts/build-platforms.js): each stands along its line at its station, its front to the
-   track, on the side away from the camera, so that it hides no train. They are part of the railway, not places: nothing is picked
+   track, on both sides of it. They are part of the railway, not places: nothing is picked
    there. A town's are drawn while it is raised, in place of the plain platform they stand on, and given back once it is not. */
 import * as T from 'three';
 import SHEETS from '../data/platforms.json';
@@ -34,7 +34,8 @@ export const sheet = (id) => `platforms/${id}`;
 
 /* where each platform stands: `at`, the middle of the line there, `[tx, ty]` the way along it that is rightwards as seen from the
    track, `[nx, ny]` out from the line to the platform's side, `s` how far along the line `r` that is, and `half` how much of the line
-   it takes either way. `spots`: where the stations' buildings stand (spots.json), by which each is moved */
+   it takes either way. Each station has one on the side away from the camera, where it hides no train, and one across the line from
+   it (`near`), which may. `spots`: where the stations' buildings stand (spots.json), by which each is moved */
 export function sites(W, spots = SPOTS) {
   return Object.entries(SHEETS).flatMap(([id, shape]) => {
     const station = [...LOCALS, ...MARKS].find((m) => m.id === id);
@@ -76,7 +77,12 @@ export function sites(W, spots = SPOTS) {
           .map((s) => beside(W, { ...fits[0], s }, half))
       : [];
     const best = [...placed, ...along].find((p) => p.clear) || placed[0];
-    return best ? [{ id, half, shape, ...clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading) }] : [];
+    if (!best) return [];
+    const far = clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading);
+    /* and across the line from it, unless another line's trains run there. Where it is moved past the end of the station's building
+       that is past it for both */
+    const other = beside(W, { ...best.fit, s: far.s }, half, true);
+    return [{ id, half, shape, ...far }, ...(other.clear ? [{ id, half, shape, near: true, ...other.site }] : [])];
   });
 }
 
@@ -111,17 +117,19 @@ function clear(W, { fit, site }, half, spot, shape, heading) {
   return moved ? moved.site : site;
 }
 
-/* a platform beside the line `r` at `s`: see `sites` */
-function beside(W, { r, s, town }, half) {
+/* a platform beside the line `r` at `s`: see `sites`. `near`: on the camera's side of it */
+function beside(W, { r, s, town }, half, near = false) {
   const [a, b, c] = [W.where(r, s - half), W.where(r, s), W.where(r, s + half)];
   const long = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
   let [nx, ny] = [-(c[1] - a[1]) / long, (c[0] - a[0]) / long];
   /* away from the camera: up the picture */
-  if (nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0) [nx, ny] = [-nx, -ny];
+  if (nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0 !== near) [nx, ny] = [-nx, -ny];
   /* out by as much as the line bends towards its side, so that it is nowhere on the rails. It narrows about `on`, a point of the
      line itself, so that from near it is still beside them */
   let out = 0.01;
-  for (let k = -8; k <= 8; k++) {
+  /* on the inner side of a bend the line reaches the platform's ends from further along than its own length */
+  const reach = near ? 10 : 8;
+  for (let k = -reach; k <= reach; k++) {
     const [x, y] = W.where(r, s + (half * k) / 8);
     out = Math.max(out, (x - b[0]) * nx + (y - b[1]) * ny);
   }

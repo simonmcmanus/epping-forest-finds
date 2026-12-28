@@ -32,7 +32,7 @@ const FIT_LIMIT = 0.52;
 const UI_ONLY_ICONS = new Set([
   "feedback", "filter", "home", "nearby", "pin", "settings", "tick", "walking",
   "food", "nature", "history", "stories", "campsite", "logo", "walk-start",
-  "walks-walking", "walks-waymarked", "walking-small", "walking-large", "walk-start-large",
+  "walks-walking", "walks-waymarked", "walking-small", "walking-large", "walking-far", "walk-start-large",
   "difficulty-mountain", "walk-stat-stops", "walk-stat-distance", "walk-stat-time",
   "walk-open-in-maps", "walk-share", "did-you-know", "ui-search", "ui-community",
   "ui-settings-heritage",

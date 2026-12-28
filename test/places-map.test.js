@@ -75,6 +75,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     place: (lon, lat) => [lon * 10, lat * 10],
     // As near as it goes: a group of pins cannot be come nearer to.
     nearest: false,
+    choose: () => {},
     nearer: (places) => { calls.push(["nearer", places]); return !map.nearest; },
     hop: (links) => { calls.push(["hop", [...links]]); },
     // How much of the 2D map has come up through the painted land on the way down into it.
@@ -248,8 +249,14 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
       return map;
     },
   };
+  // A screen's own entry in the history: `ffWalk` on one that the walking chip has set off from (placesMapSetOff).
+  context.history = { state: null };
+  context.NAV_DEPTH_KEY = "depth";
+  context.navDepth = () => 0;
+  context.writeHistoryEntry = (method, entry) => { context.history.state = entry; };
   // What the app's own routing would have set for an address.
   context.goTo = (url) => {
+    context.history.state = null;
     const pathname = url.split("#")[0];
     const town = /^\/places\/([a-z-]+)\/(nearby\/)?$/.exec(pathname);
     context.location.pathname = pathname;
@@ -279,8 +286,9 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const show = async (url) => { context.goTo(url); await settle(); };
   // Into a town from the forest, which is there to go back to.
   const enter = async (slug) => { await show("/places/"); await land(); context.chooseTown(slug); await settle(); };
-  // Navigation is turned on for what is open, by a reader who is given directions.
+  // Navigation is turned on for what is open, by a reader who is given directions and has set off for it.
   const navigate = async () => {
+    context.history.state = { ffWalk: true };
     context.canGuideToPlaces = () => true;
     context.state.userLocation = context.state.userLocation || { longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
     run("nav3dStart()");
@@ -686,6 +694,23 @@ test("the pins on a raised town go through its own camera, and are drawn again w
   assert.equal(Number.isNaN(app.run("placesMapToScreen({ x: 3, y: 4 })").x), true, "a place behind the camera is nowhere on the screen");
 });
 
+test("a tap on a group asks to come near enough for three groups or pins, or each place where there are fewer", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await app.land();
+  await app.show("/places/loughton/pubs/");
+  const asked = [];
+  app.map.flat = (places) => Float64Array.from(places.flat());
+  app.map.nearer = (places, count, need) => { asked.push(need); return true; };
+  app.context.crowdField = () => ({ items: [], land: new Float64Array(0) });
+  const at = (...spots) => ({ cluster: { items: spots.map((longitude) => ({ longitude, latitude: 0 })) } });
+  for (const group of [at(1, 2, 3, 4), at(1, 1, 2, 2), at(1, 2)]) {
+    app.context.under = group;
+    app.host().pin(50, 60)();
+  }
+  assert.deepEqual(asked, [3, 2, 2]);
+});
+
 test("a tap on a pin of a raised town opens it as on the 2D map, and one on a group comes nearer for as long as it can", async () => {
   const app = harness();
   const tap = () => app.host().pin(50, 60);
@@ -717,7 +742,7 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
   assert.deepEqual(app.calls, [["fold"]], "a tap beside spread pins folds them together again");
 });
 
-test("a place's page is flat even when it is opened from a raised town, and navigation puts its town up again with its pin alone", async () => {
+test("a place opened from a raised town is looked at in 3D, setting off is the flat map, and navigation puts its town up again with its pin alone", async () => {
   const inn = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
   const hall = { ...inn, id: "hall", findSlug: "hall" };
   const app = harness();
@@ -730,10 +755,14 @@ test("a place's page is flat even when it is opened from a raised town, and navi
   };
   await app.show("/places/loughton/pubs/");
   await app.land();
+  const setOff = async () => { app.context.history.state = { ffWalk: true }; await app.settle(); await app.land(); };
   await open(inn);
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:id:inn");
+  assert.equal(app.stage.dataset.mode, "place");
+  assert.equal(app.run("placesMapGuides()"), false, "with no way there on it");
+  await setOff();
   assert.equal(app.run("placesMapScreen()"), "none");
   assert.equal(app.stage.dataset.mode, "hidden");
-  assert.equal(app.calls.some(([name]) => name === "visit"), false);
   await app.navigate();
   assert.equal(app.stage.dataset.mode, "place");
   assert.equal(app.run("placesMapPinned()"), false, "the other pins are not there");
@@ -743,15 +772,16 @@ test("a place's page is flat even when it is opened from a raised town, and navi
   app.host().onAway("loughton");
   assert.equal(app.run("placesMapHomePill()"), null);
   assert.equal(app.run("nav3dButtonState()"), "nav-back");
-  // Another place is another thing to go to: its page is flat.
+  // Another place is another thing to go to: it is only looked at.
   await open(hall);
-  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:id:hall");
   assert.equal(app.run("nav3d.key"), "");
-  // Navigated to in its turn, its painted building is its marker.
+  // Set off for and navigated to in its turn, its painted building is its marker.
+  await setOff();
   await app.navigate();
   app.run("placesMap3d.old = null; placesMapPinTown(true)");
   assert.equal(app.run("placesMap3d.held"), false);
-  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
   app.context.state.selected = null;
   await app.show("/places/loughton/pubs/");
   assert.equal(app.run("nav3d.key"), "", "leaving the page turns it off");
@@ -804,7 +834,7 @@ test("choosing something else while 3D is on its way cancels it", async () => {
   app.arrive();
   await app.settle();
   assert.equal(app.run("nav3d.key"), "");
-  assert.deepEqual(app.moved(), []);
+  assert.deepEqual(app.moved().filter(([name]) => name === "visit").map(([, to]) => to.links.at(-1)), ["/nearby#place=id:hall"], "only what is open is gone to");
 });
 
 test("3D that cannot be had leaves the flat map, says so once, and can be tried again", async () => {
@@ -935,18 +965,20 @@ test("a tree navigated to has its town up, with its own pin, whether it is of th
   }
 });
 
-test("a place, a tree or a cow opened from the 2D map stays on it", async () => {
+test("a place, a tree or a cow opened from the 2D map is looked at in 3D, and stays on the 2D map once set off for", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/walks/", "cow", null]]) {
+  for (const [from, type] of [["/nearby", "landmark"], ["/places/loughton/walks/", "landmark"], ["/nearby", "tree"], ["/places/loughton/walks/", "tree"], ["/places/loughton/walks/", "cow"]]) {
     const app = harness();
     await app.show(from);
     await app.land();
     app.context.goTo("/find/inn/");
     app.context.state.selected = { type, item };
     await app.settle();
-    assert.equal(app.run("placesMapScreen()"), "none", `${type} from ${from}`);
-    assert.equal(app.calls.some(([name]) => name === "visit"), false);
-    if (last) assert.equal(app.calls.filter(([name]) => name === "hide" || name === "drop").at(-1)[0], last);
+    assert.match(app.run("placesMapScreen()"), /^place:loughton:/, `${type} from ${from}`);
+    assert.equal(app.calls.some(([name]) => name === "visit"), true);
+    app.context.history.state = { ffWalk: true };
+    await app.settle();
+    assert.equal(app.run("placesMapScreen()"), "none", `${type} from ${from}, set off`);
   }
 });
 
@@ -967,8 +999,9 @@ test("the pin of a place off the town's land stays over the town until that has 
   const app = harness();
   await app.show("/places/loughton/pubs/");
   await app.land();
-  // It is not on this town's land.
+  // It is not on any town's land.
   app.context.onLand = false;
+  app.context.townForPoint = () => null;
   app.context.goTo("/find/inn/");
   app.context.state.selected = { type: "landmark", item: { point: { x: 1, y: 2 } } };
   app.context.state.selectionTransition = { startedAt: 5 };
@@ -1199,6 +1232,7 @@ const find = (app) => { Object.assign(app.context.state, { searchScreenOpen: tru
 test("any other way out of a town page fades the 3D map off", async () => {
   const app = harness();
   await app.show("/places/loughton/");
+  app.context.state.filterScreenOpen = true;
   await find(app);
   assert.equal(app.stage.dataset.mode, "leaving");
   assert.deepEqual(app.moved().at(-1), ["hide", {}]);
@@ -1240,7 +1274,9 @@ test("Back and Forward in quick succession end on the screen the app is on", asy
 test("a town page left and come back to before the fade is over stays up", async () => {
   const app = harness();
   await app.show("/places/loughton/");
+  app.context.state.filterScreenOpen = true;
   await find(app);
+  app.context.state.filterScreenOpen = false;
   await app.show("/places/loughton/");
   await app.land();
   assert.equal(app.stage.dataset.mode, "town");

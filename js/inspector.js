@@ -14,7 +14,7 @@ function setWalkStopClass(on) {
 // A long press on empty Nearby ground moves the browse spot there (focusNearbyOnMapPoint, js/nav.js). Returns false, and
 // does nothing, on any other screen or where the press is on something a tap would open.
 function setBrowseSpotFromPress(screen) {
-  if (!isOverviewScreenActive() || state.townChoosing || townMapShowing() || communityScreenOpen()) return false;
+  if (!isOverviewScreenActive() || nearbyTooFar() || state.townChoosing || townMapShowing() || communityScreenOpen()) return false;
   if (typeof walkScreen === "function" && walkScreen()) return false;
   // Nor is a marker still painted while a camera move holds the old set (as for a tap, handleMapClick).
   if (tapLandsOnFrozenPaintedMarker(screen) || findClusterHit(screen) || userLocationHit(screen)) return false;
@@ -808,11 +808,12 @@ function showLandmarkDetails(place, distance) {
   // The walking pill starts in its loading form and resolves into the ready chip once its figure is
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
-  // Off the map (a real fix far away) there is no route to wait for: the straight-line walking time shows at once.
+  // Too far to walk, there is no figure to wait for: the crossed-out walker stands in the slot at once.
   // With no location at all the slot offers to share it (walkAskHtml).
-  const offMapChip = !canGuideToPlaces() && hasRealLocation() && Number.isFinite(distance) ? walkInfoExpandableHtml(distance) : "";
-  const distancePill = `<span data-live-field="distance">${!hasRealLocation() ? walkAskHtml() : canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : offMapChip}</span>`;
-  if (canGuideToPlaces()) {
+  const guiding = canGuideToPlaces() && !tooFarToWalk();
+  const farChip = tooFarToWalk() ? walkTooFarHtml() : "";
+  const distancePill = `<span data-live-field="distance">${!hasRealLocation() ? walkAskHtml() : guiding ? arrivedPillHtml() || walkChipPendingHtml() : farChip}</span>`;
+  if (guiding) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
         && placeHashKey(state.selected.item) === placeHashKey(place)) updateSelectedDetailFields();
@@ -1684,7 +1685,7 @@ function selectOverview(animate = false) {
   nearbyCueSettle();
   if (typeof nearbyLockAfterRender === "function") setTimeout(nearbyLockAfterRender, 0);
   // After the list (never above it): the line must not push the first results down a small screen.
-  const sunsetHtml = nearbySunsetLineHtml();
+  const sunsetHtml = nearbyTooFar() ? "" : nearbySunsetLineHtml();
   // While a location request is pending, one line above the list says so (and, after 8 s, offers a way out). The list itself stays.
   const locatingHtml = forestView ? "" : nearbyLocatingLineHtml();
   const nearestSummary = `${locatingHtml}${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
@@ -3442,14 +3443,20 @@ function walkTimeStr(distance) {
 
 function walkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
+  if (tooFarToWalk()) return walkTooFarHtml();
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+  const inside = `<span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}`;
+  // Where there is somewhere to set off to, the figure is the button that does (startWalking, js/nav.js).
+  if (!selectedCompassTarget()) return `<span class="walk-chip walk-chip--ready">${inside}</span>`;
+  const said = walkTime.replace(/< 1 min/, "under a minute").replace(/(\d+)h/, (_, n) => `${n} ${n === "1" ? "hour" : "hours"}`).replace(/(\d+) ?min/, (_, n) => `${n} ${n === "1" ? "minute" : "minutes"}`);
+  return `<button class="walk-chip walk-chip--ready walk-chip-btn walk-chip-go" type="button" data-action="start-walking" aria-label="Start walking there, ${said}">${inside}</button>`;
 }
 
 // Nearby, Search and place-neighbour rows carry walking distance as passive metadata, not as the
 // selected-place detail chip: it sits under the name with no container or action styling.
+// Too far to walk, rows carry no walking figure at all: the list says it once, above (walkFarNoteHtml).
 function nearestWalkInfoHtml(distance) {
-  if (distance == null || !Number.isFinite(distance)) return "";
+  if (distance == null || !Number.isFinite(distance) || tooFarToWalk()) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
   return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
@@ -3472,7 +3479,7 @@ function walkAskHtml() {
 // and, where no route is found, until the graph has both of them: "No walking route" is not yet known.
 const WALK_ROUTE_PENDING_TEXT = "Working out the walking route\u2026";
 function walkRoutePendingNow(target) {
-  if (!target || !target.point || !canGuideToPlaces() || !hasRealLocation()) return false;
+  if (!target || !target.point || !canGuideToPlaces() || !hasRealLocation() || tooFarToWalk()) return false;
   if (!state.routingGraphReady) return true;
   return Boolean(state.routingGraph) && routingGraphIncomplete() && selectedRouteIsFallback(target);
 }
@@ -3499,15 +3506,19 @@ function arrivedPillHtml() {
 }
 
 function walkInfoExpandableHtml(distance) {
-  // A visitor with a real fix off the map is too far for any walking time to mean something.
-  if (typeof visitorOffMap === "function" && visitorOffMap()) return walkTooFarHtml();
+  if (tooFarToWalk()) return walkTooFarHtml();
   return walkInfoHtml(distance);
 }
 
-// Shown in place of the walking figure when the visitor's real location is off the map: the straight-line
-// time (hours for a visitor in another town) would describe a walk nobody plans.
+// Shown in place of the walking figure when the reader is too far to walk there: a few words and the crossed-out walker, no figure.
+const WALK_TOO_FAR_LABEL = "Too far away to walk";
 function walkTooFarHtml() {
-  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--ready walk-chip--far" role="img" aria-label="${WALK_TOO_FAR_LABEL}"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking-far", "app-icon walk-icon")}</span>`;
+}
+
+// The one line over a list of places for a reader too far to walk to any of them, in place of a figure on every row.
+function walkFarNoteHtml() {
+  return tooFarToWalk() ? `<p class="source-note walk-far-note">${appIconHtml("walking-far", "app-icon walk-icon")} ${WALK_TOO_FAR_LABEL}</p>` : "";
 }
 
 // Shown in place of the walking figure once the routing graph is ready and no walkable route reaches
@@ -3668,7 +3679,7 @@ function nearbyPlacesSectionHtml(latitude, longitude, pagePath) {
       return `<li>${nearestEntryTileHtml(entry, { href: placePagePath(place), cues: false })}</li>`;
     })
     .join("");
-  return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
+  return `<h3 class="detail-section-heading">Places close by</h3>${walkFarNoteHtml()}<ul class="nearest-list related-cards">${cards}</ul>`;
 }
 
 // The same for a page with a slot for them (data-live-nearby): while the camera of the raised town is on its way to the place they

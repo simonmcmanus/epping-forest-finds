@@ -103,6 +103,17 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
+// A real reader too far to walk to anything here: far from the forest, or off the map. No walking time or distance is shown to them.
+function tooFarToWalk() {
+  return hasRealLocation() && (isFarFromForest() || (Boolean(state.bounds) && visitorOffMap()));
+}
+
+// Nearby is what lies within a walk of the reader, so for one far from the forest it has nothing to show: no list, no pins, no
+// framing of High Beach. A spot they chose on the map, a town, the Places map and the walks pages are about places, and stay.
+function nearbyTooFar() {
+  return isFarFromForest() && !state.nearbyAnchor && !state.clusterExpanded && !state.townChoosing && !walksPageShowing() && !townCategoryContext();
+}
+
 // How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
 // stationary fix wandering across the edge does not flip directions (and a camera recentre) every second.
 // Coming back needs only to be inside the edge.
@@ -1538,7 +1549,22 @@ function walkFromMyLocation() {
     hideNoticeCard(banner);
   }
   rememberLocationChoice("granted");
+  // From a place that is looked at in 3D this is setting off for it, too.
+  if (state.selected && typeof placesMapSetOff === "function") placesMapSetOff();
   locateUser({ initial: false, preserveSelection: true });
+}
+
+// The walking chip: to the place that is open. From the 3D look at it (js/places-map.js) the flat map takes over; on the flat
+// map the way is framed and followed again, as on opening.
+function startWalking() {
+  if (!selectedCompassTarget()) return;
+  if (typeof placesMapSetOff === "function") placesMapSetOff();
+  springInspectorBack({ reframe: false });
+  startCompassNavigation({ fromGesture: true });
+  holdSelectionMapUntilCameraSettles();
+  frameSelection();
+  if (typeof placesMapSchedule === "function") placesMapSchedule();
+  requestDraw();
 }
 
 // The sheet has taken a new height: what the screen frames (the walk, the selected place and its route, a town or
@@ -2030,6 +2056,7 @@ function setupSearchAndNavHandlers() {
     const slideSeq = screenSlideSeq();
     restoreNearbyAnchorFromHistory(direction);
     applyRouteFromUrl(direction);
+    if (typeof placesMapWalked === "function") placesMapWalked();
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
   });
@@ -2086,6 +2113,7 @@ function setupSearchAndNavHandlers() {
       return;
     }
     if (event.target.closest("[data-action='walk-from-my-location']")) { walkFromMyLocation(); return; }
+    if (event.target.closest("[data-action='start-walking']")) { startWalking(); return; }
     if (event.target.closest("[data-action='locating-retry']")) { retryNearbyLocation(); return; }
     if (event.target.closest("[data-action='locating-skip']")) { continueWithoutLocation(); return; }
     const shareBtn = event.target.closest("[data-action='share-location']");
@@ -2185,6 +2213,7 @@ function setupSearchAndNavHandlers() {
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
+      if (internalLink.matches(".town-tab") && typeof placesMapTabHome === "function") placesMapTabHome();
       navigateInApp(internalLink.getAttribute("href"));
       return;
     }
@@ -2293,7 +2322,7 @@ function nearbyRadiusIsEmpty() {
 // wrapper below so a caller mid-way through its own state change can fold the new radius into
 // one refresh instead of triggering a second one.
 function walkingRadiusGrowBackMinutes() {
-  if (!state.dataLoaded || zoomGestureLive()) return null;
+  if (!state.dataLoaded || zoomGestureLive() || nearbyTooFar()) return null;
   // Trees keep arriving after dataLoaded. Until they land the ring can look empty only because the
   // nearest chunk is missing, and growing it then would leave it wider for good.
   if (treesLoading()) return null;
@@ -3478,6 +3507,8 @@ function locationButtonState() {
   const navigating = typeof nav3dButtonState === "function" ? nav3dButtonState() : null;
   if (navigating) return navigating;
   if (mapHomePill()) return null;
+  // Over a place that is only looked at in 3D there is no reader to centre on.
+  if (typeof placesMapLooks === "function" && placesMapLooks()) return null;
   // Selection before eligibility: a walk or town screen frames places, not the reader.
   if (state.freePan || (state.userHeading != null && freePanEligible())) return "away";
   const browsing = browsingAwayFromReader();

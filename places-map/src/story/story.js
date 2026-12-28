@@ -3,7 +3,7 @@
    quiet.js in its place (scripts/build-places-map.js). map.js, trains.js and index.js call it. */
 import * as T from 'three';
 import { cutouts } from '../cutouts.js';
-import { CAR, TAGGED } from '../constants.js';
+import { CAR, SHARED, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
 import { clamp, distLine, lerp, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
@@ -129,8 +129,6 @@ export const storyApi = (tale, touched, drive) => ({
    in view, and one that is as near as `BESIDE` already goes on out of there without a stop, or back if it came up behind */
 const AHEAD = 45;
 const BESIDE = 20;
-/* the two branches of the Central line are one line from Leytonstone to London, for this last part of each: there a train of the other one is on the same tracks */
-const SHARED = 26;
 /* in seconds */
 const FADES = 0.3;
 /* a train that reaches into the picture may have its middle outside it, by this share of half of that */
@@ -173,7 +171,7 @@ export function leader(fleet) {
       /* turned round, it goes over to the other track as it draws away */
       f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
       for (const o of fleet) {
-        const more = o.r.n === f.r.n ? 0 : o.r.k === f.r.k && f.r.len - f.d < SHARED ? f.r.len - o.r.len : null;
+        const more = o.r.n === f.r.n ? 0 : f.r.k === 'central' && o.r.k === 'central' && f.r.len - f.d < SHARED ? f.r.len - o.r.len : null;
         if (o === f || more === null) continue;
         const d = o.d + more;
         const far = (d - f.d) * f.dir;

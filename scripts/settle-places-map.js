@@ -191,7 +191,7 @@ async function main() {
   const facing = headings(Object.keys(shapes), town);
   const W = buildWorld();
   /* each station's platform as it stands before any building moves it */
-  const platforms = Object.fromEntries(sites(W, {}).map((site) => [site.id, site]));
+  const platforms = Object.fromEntries(sites(W, {}).filter((site) => !site.near).map((site) => [site.id, site]));
   const webp = require("./lib/webp-size.js");
   for (const m of [...W.marks, ...W.locals]) Object.assign(m, m.fountain ? { width: shapes[m.id].wide, height: 1 } : webp(read(`data/places-map/${m.pic}.webp`)));
   const own = parse(JSON.parse(read("data/places-map/buildings.json")));

@@ -5393,7 +5393,10 @@ function setMarkerMergeRoundLimit(limit = MARKER_MERGE_ROUND_LIMIT) {
 // The grouping pass itself. clusterSplitScale probes it directly so a tap's what-if builds are not
 // confused with the live map regrouping (which the camera flight must not do). With `countsOnly` it returns just each
 // marker's member count (the same markers, in the same order) and builds neither the marker objects nor the memory.
-function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, countsOnly = false) {
+// The builds that part a patch of pins: the map's own, and the one that asks what it would draw (townChosenPoints, js/app.js).
+const CLUSTER_SPREAD_KEYS = new Set(["main", "town-chosen"]);
+// `seen`: the part of the map that will be in sight, where that is not yet the one that is.
+function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, countsOnly = false, seen = null) {
   let memory = _markerMemory.get(memoryKey);
   const memoryEntry = memory;
   const dpr = pixelRatio();
@@ -5402,7 +5405,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   const hasTiltScale = tilted && typeof tiltPinScale === "function";
   // The part of the map the reader can see (not under the sheet), for ranking on-screen items first (null when
   // there is no canvas to ask). Anchoring on an item in it keeps a big group's badge in view and tappable.
-  const canvasRect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
+  const canvasRect = seen || (typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null);
   const badgePad = 40 * pixelRatio();
   const screenRect = canvasRect && canvasRect.width > 0 && canvasRect.height > 0
     ? { left: canvasRect.x - badgePad, top: canvasRect.y - badgePad, right: canvasRect.x + canvasRect.width + badgePad, bottom: canvasRect.y + canvasRect.height + badgePad }
@@ -5882,7 +5885,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // The level remembered is the one before any refinement, so a build with memory and a fresh one settle alike.
   const baseLevel = cellLevel;
   const shown = (layout) => layout.groups.filter((g) => g.members.length).length;
-  for (let refined = 0; !countsOnly && memoryKey === "main" && refined < CLUSTER_MAX_REFINEMENTS && cutAny && Number.isFinite(cellWidth) && shown({ groups }) < CLUSTER_MIN_CLUSTERS; refined++) {
+  for (let refined = 0; !countsOnly && CLUSTER_SPREAD_KEYS.has(memoryKey) && refined < CLUSTER_MAX_REFINEMENTS && cutAny && Number.isFinite(cellWidth) && shown({ groups }) < CLUSTER_MIN_CLUSTERS; refined++) {
     const finer = layoutAt(cellWidth / 2);
     if (shown(finer) <= shown({ groups })) break;
     ({ groups, placedAnchors, cutAny } = finer);
@@ -5893,7 +5896,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // cells that are all within a face of each other merge again. Then place faces by spacing instead of by cell: seeds are
   // picked a face apart (each the member farthest from those already picked, starting from the one lowest in the world, so
   // a pan changes nothing), and every member joins its nearest seed. The faces cannot overlap by construction.
-  if (!countsOnly && memoryKey === "main" && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
+  if (!countsOnly && CLUSTER_SPREAD_KEYS.has(memoryKey) && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
     const spreadGroups = spacedClusterGroups(nodes, chains, dpr, margin);
     if (spreadGroups) {
       let merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
@@ -6048,6 +6051,8 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
   const sample = clusterTapSample(full, CLUSTER_TAP_SAMPLE_LIMIT);
   const key = "cluster-split-probe";
   // The largest marker's share of the members given, when they are laid out at `scale`.
+  // Three markers or more, too, or as many as the group comes to when it is as near as it goes: one tap breaks it right up.
+  let need = 0;
   const shareAt = (members, scale, counter) => {
     counter();
     _markerMemory.delete(key);
@@ -6058,11 +6063,15 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
       _markerMemory.delete(key);
     }
     const count = Object.values(members).reduce((sum, list) => sum + list.length, 0);
+    if (sizes.length < need) return 1;
     return sizes.reduce((most, size) => Math.max(most, size), 0) / count;
   };
   const probe = (scale) => shareAt(sample, scale, () => { clusterTapStats.probes += 1; });
   const top = probe(maxScale);
   if (top >= 1) return null;
+  _markerMemory.delete(key);
+  need = Math.min(3, groupMapMarkers(sample, (p) => ({ x: p.x * maxScale, y: p.y * maxScale }), key, false, true).length);
+  _markerMemory.delete(key);
   let scale = maxScale;
   if (top <= largestShare) {
     let low = Math.log(minScale), high = Math.log(maxScale);
@@ -7792,7 +7801,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${townKey}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${nearbyTooFar()}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${townKey}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone

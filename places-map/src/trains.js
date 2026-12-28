@@ -6,7 +6,7 @@ import { carModel } from './carriages.js';
 import { follow, pair } from './live.js';
 import { fading, thereOf } from './ends.js';
 import { leader } from 'places-map:story';
-import { CAR, BED, SLOPE } from './constants.js';
+import { CAR, BED, SLOPE, SHARED } from './constants.js';
 import { lifted } from './rails.js';
 import { CROSSINGS, halfRoad } from './bridges.js';
 import { S } from './settings.js';
@@ -88,7 +88,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   const size = new T.Vector3();
   const tilt = new T.Euler(0, 0, 0, 'YXZ');
 
-  /* is another train close in front, on the same line and going the same way? */
+  /* is another train close in front, on track that they share and going the same way? The Overground's two lines only cross */
   function close(f) {
     const me = W.where(f.r, f.d);
     const ahead = W.where(f.r, f.d + f.dir * 6);
@@ -96,7 +96,13 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     const uy = ahead[1] - me[1];
     const l = Math.hypot(ux, uy) || 1;
     return fleet.some((o) => {
-      if (o === f || o.r.k !== f.r.k || o.dir !== f.dir || o.d < 0 || o.d > o.r.len) return false;
+      if (o === f || o.dir !== f.dir || o.d < 0 || o.d > o.r.len) return false;
+      if (o.r !== f.r) {
+        /* The other Central line route is on the same track at the London end. Which of two is in front goes by how far each is from that
+           end, so they can never both wait, also side by side where the routes join */
+        const far = (o.d + f.r.len - o.r.len - f.d) * f.dir;
+        return f.r.k === 'central' && o.r.k === 'central' && o.r.len - o.d < SHARED + LENGTH && far > 0 && far < LENGTH + 5;
+      }
       const p = W.where(o.r, o.d);
       const dx = p[0] - me[0];
       const dy = p[1] - me[1];
