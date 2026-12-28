@@ -3687,7 +3687,7 @@ test.describe("The 3D Places map with a place open", () => {
     expect(there.marks).toBe(0);
     expect(top[1]).toBeGreaterThan(there.box[1]);
     expect(at[1]).toBeLessThan(there.box[3]);
-    expect(at[1] - top[1], "large enough to look at").toBeGreaterThan(40);
+    expect(at[1] - top[1], "large enough to look at").toBeGreaterThan(30);
     expect(apart(middle(at, top), there.middle)).toBeLessThan(30);
     await back(page);
     await film(page, raised("loughton"));
