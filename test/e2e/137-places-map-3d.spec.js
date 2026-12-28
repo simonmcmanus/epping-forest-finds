@@ -844,6 +844,15 @@ test.describe("The 3D Places map, real engine", () => {
   // Those of the town that stand there now, grown to their size.
   const stood = (page, slug) => page.evaluate((ids) => placesMap3d.map.spots().filter((spot) => ids.includes(spot.id) && spot.seen && spot.pop > 0.95).map((spot) => spot.id).sort(), locals(slug).map((place) => place.id));
 
+  // Those that should be standing and are not. A station is not one of them while it stays away for the line that is drawn over its place.
+  const missing = (page, slug) => page.evaluate((wanted) => {
+    const spots = placesMap3d.map.spots();
+    return wanted.filter(({ id, k }) => {
+      const spot = spots.find((one) => one.id === id);
+      return !spot || !((spot.seen && spot.pop > 0.95) || (k === "station" && spot.veiled));
+    }).map(({ id }) => id);
+  }, locals(slug).map(({ id, k }) => ({ id, k })));
+
   test("a raised town has its painted pubs, fetched only once it stands, and the whole forest has none of them", async ({ page }) => {
     const asked = paintings(page);
     await openReal(page, "/places/");
@@ -854,7 +863,7 @@ test.describe("The 3D Places map, real engine", () => {
     await chooseReal(page, "loughton");
     const own = locals("loughton").map((place) => place.id).sort();
     expect(own.length).toBeGreaterThan(8);
-    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    await expect.poll(() => missing(page, "loughton")).toEqual([]);
     expect([...new Set(asked)].sort(), "only the raised town's").toEqual(own);
     // A tap on one opens its page. Its neighbours on their real places overlap it: it is tapped where it shows.
     const { link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
@@ -868,7 +877,7 @@ test.describe("The 3D Places map, real engine", () => {
   test("painted pubs and churches of a raised town stand clear, with only what would hide them taken away", async ({ page }) => {
     await openReal(page, "/places/loughton/", { drawn: true });
     const own = locals("loughton").map((place) => place.id).sort();
-    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    await expect.poll(() => missing(page, "loughton")).toEqual([]);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.built("loughton").length)).toBeGreaterThan(1000);
     // Houses and trees under and just before them go.
     const { homes, large } = await page.evaluate(() => placesMap3d.map.taken("loughton"));
@@ -879,9 +888,13 @@ test.describe("The 3D Places map, real engine", () => {
     const standing = () => page.evaluate(() => placesMap3d.map.built("loughton").map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`));
     const kept = new Set(await standing());
     const sized = await page.evaluate((ids) => placesMap3d.map.spots().filter((spot) => ids.includes(spot.id)).map(({ at, top }) => ({ at, tall: at[1] - top[1] })), own);
-    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: own.map((id) => ({ id, scale: 0.01 })) } }));
+    // The owner's other lines stay as they are, so that nothing else of the town is moved or resized between the two.
+    const file = JSON.parse(fs.readFileSync(path.join(__dirname, "../../data/places-map/buildings.json"), "utf8"));
+    const lines = new Map(file.buildings.map((line) => [line.id, line]));
+    for (const id of own) lines.set(id, { ...lines.get(id), id, scale: 0.01 });
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { ...file, buildings: [...lines.values()] } }));
     await openReal(page, "/places/loughton/");
-    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    await expect.poll(() => missing(page, "loughton")).toEqual([]);
     await expect.poll(async () => (await standing()).length).toBeGreaterThan(1000);
     const all = await standing();
     const gone = all.filter((point) => !kept.has(point)).map((point) => point.split(",").map(Number));
@@ -894,7 +907,7 @@ test.describe("The 3D Places map, real engine", () => {
   test("a raised town's houses come back to the plots its pubs and churches no longer cover from close to, and clear again from further off", async ({ page }) => {
     await openReal(page, "/places/loughton/", { drawn: true });
     const own = locals("loughton").map((place) => place.id).sort();
-    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    await expect.poll(() => missing(page, "loughton")).toEqual([]);
     const still = () => expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
     const away = async () => (await page.evaluate(() => placesMap3d.map.taken("loughton")))?.now || 0;
     await expect.poll(away).toBeGreaterThan(own.length);
