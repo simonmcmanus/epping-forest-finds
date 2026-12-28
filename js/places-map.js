@@ -36,6 +36,8 @@ const PLACES_MAP_SETTLED_MS = 80;
 // leaves less than this share of the page in sight.
 const PLACES_MAP_SHEET_RESTS = 0.5;
 const PLACES_MAP_SHEET_UP = 0.125;
+// The forest is about this much as wide as it is tall.
+const PLACES_MAP_FOREST_SHAPE = 0.65;
 // What the 2D map shows better than a few pins can: walks and trails are lines on the ground. (Water is pins there too.)
 const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
@@ -1403,6 +1405,10 @@ function placesMapMeasure() {
     if (offsetTop + offsetHeight / 2 < stage.height / 2) insets.top = Math.max(insets.top, offsetTop + offsetHeight - stage.top);
     else insets.bottom = Math.max(insets.bottom, stage.bottom - offsetTop);
   }
+  // Beside a folded panel the forest goes to the middle of the screen, as far from the other edge as from the panel's side,
+  // where that still leaves it the room for its shape.
+  const folded = !isBottomSheetLayout() && els.inspector.matches?.(".places-sheet.minimized, html.places-folded-boot *");
+  if (folded && s.mode === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
   // up it moves nothing at all: the land is there as it was when the sheet comes down.
@@ -1509,9 +1515,9 @@ function placesMapPanelSheet(open) {
   if (open === s.panelOpen) return;
   s.panelOpen = open;
   if (open) {
-    s.panelRaised = isBottomSheetLayout() && els.inspector.classList.contains("minimized");
+    s.panelRaised = els.inspector.classList.contains("minimized");
     if (s.panelRaised) placesMapSetSheet({ minimized: false, height: null });
-  } else if (s.panelRaised && isBottomSheetLayout() && window.location.href === s.panelHref) placesMapSetSheet({ minimized: true, height: null });
+  } else if (s.panelRaised && window.location.href === s.panelHref) placesMapSetSheet({ minimized: true, height: null });
 }
 function placesMapPick(view) {
   const s = placesMap3d;
@@ -2076,58 +2082,51 @@ function wirePlacesMap3d() {
 }
 
 // --- The sheet -------------------------------------------------------------------------------------------------------
-// The 3D forest needs a phone's whole screen, so there /places/ opens with the sheet at its peek. It is so from the start,
-// before the 3D map has come, and stays so if it never does: nothing moves by itself later. The reader can pull it up, and
-// it is as they left it when they come back from a town.
-function placesMapFullScreen() {
-  return isBottomSheetLayout() && placesMapShows();
-}
+// /places/ (Explore) opens with the panel folded to its title and the section tabs, on every screen and with the 3D or the flat
+// map. The reader can open it, and it stays open while they are there (and under Settings or Search over it). Coming back to
+// /places/ from another screen folds it again.
 // True while Places has its own sheet: the app's usual "a new screen opens the sheet" does not apply.
-function placesMapHoldsSheet() { return Boolean(placesMap3d.before) && isBottomSheetLayout(); }
+function placesMapHoldsSheet() { return Boolean(placesMap3d.before); }
 function placesMapSheetNow() { return { minimized: els.inspector.classList.contains("minimized"), height: state.inspectorHeightPercent }; }
 function placesMapSetSheet({ minimized, height }) {
-  // The line that shows at the peek is the top of what scrolls.
+  // The line that shows when folded is the top of what scrolls.
   const scroller = minimized && els.inspector.querySelector(".inspector-scroll");
   if (scroller) scroller.scrollTop = 0;
   setInspectorHeightPercent(height);
   // What the handle says of the height is read with the next frame: here the page would be laid out for that alone, before the new panel is in it.
   setInspectorMinimized(minimized, { reframe: false, valueLater: true });
 }
-// The served list of towns has been scrolled, touched or given the keyboard before the app took the page over.
-function placesMapListInHand() {
-  const scroller = els.inspector.querySelector(".inspector-scroll");
-  const list = scroller?.querySelector(".towns-index");
-  return Boolean(list) && (scroller.scrollTop > 0 || Boolean(navigator.userActivation?.hasBeenActive) || list.contains(document.activeElement));
-}
 function placesMapOpenSheet() {
   const s = placesMap3d;
-  if (s.before || !placesMapFullScreen()) return;
-  // Not from under a reader who already has the list of the page that was served: that one is theirs to put down.
-  if (routerBooting && placesMapListInHand()) s.sheet = { minimized: false, height: null };
+  if (s.before) return;
+  // The served page is folded from its first paint (js/places-town-still.js); a reader who opened it before the app came keeps it open.
+  const root = document.documentElement.classList;
+  if (routerBooting && !root.contains("places-folded-boot")) s.sheet = { minimized: false, height: null };
   s.before = placesMapSheetNow();
   els.inspector.classList.add("places-sheet");
   placesMapSetSheet(s.sheet || { minimized: true, height: null });
+  root.remove("places-folded-boot");
 }
 // Asked whenever a screen opens: true on Places itself, whose sheet stays as its reader has it. Settings, Search and the like
 // open over Places without closing it, with their own usual sheet.
 function placesMapKeepsSheet() {
   if (state.townChoosing && isOverviewScreenActive()) placesMapOpenSheet();
   else placesMapCloseSheet({ toTown: false });
-  // From Settings or the like the reader has gone on to another screen: Places starts again from its peek.
+  // From Settings or the like the reader has gone on to another screen: Places starts again folded.
   if (placesMap3d.covered && !state.townChoosing && !placesMapBehind()) Object.assign(placesMap3d, { sheet: null, covered: false });
   return placesMapHoldsSheet();
 }
-// Leaving Places: every other screen has its own usual sheet back.
+// Leaving Places: every other screen has its own usual panel back.
 function placesMapCloseSheet({ toTown }) {
   const s = placesMap3d;
   if (!s.before) return;
-  // A town, or a screen that only covers Places, gives it back as it was.
+  // A screen that only covers Places gives it back as it was.
   s.covered = !toTown && placesMapBehind();
-  s.sheet = toTown || s.covered ? placesMapSheetNow() : null;
+  s.sheet = s.covered ? placesMapSheetNow() : null;
   const { before } = s;
   s.before = null;
   els.inspector.classList.remove("places-sheet");
-  if (isBottomSheetLayout()) placesMapSetSheet(before);
+  placesMapSetSheet(before);
 }
 
 // --- Until the forest is there ---------------------------------------------------------------------------------------

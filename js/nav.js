@@ -4847,7 +4847,15 @@ function setupInspectorDragResize() {
   }, { capture: true });
 
   dragHandle.addEventListener("keydown", (event) => {
-    if (!isBottomSheetLayout()) return;
+    // Beside the map the panel has no height to set: the handle is there only to open a folded one (/places/).
+    if (!isBottomSheetLayout()) {
+      if (!minimized() || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      setInspectorMinimized(false);
+      // The handle goes with the fold: the keyboard goes on to the list.
+      els.inspectorBody.querySelector(".related-cards :is(a, button)")?.focus();
+      return;
+    }
     const current = state.inspectorHeightPercent || 50;
     const next = event.key === "ArrowUp" ? current + 5
       : event.key === "ArrowDown" ? current - 5

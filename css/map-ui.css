@@ -454,46 +454,69 @@ a.nearest-item {
   .inspector-scroll { flex-grow: 1; }
 
   .row { grid-template-columns: 1fr; gap: var(--space-1); }
+}
 
-  /* Places under the 3D map (js/places-map.js): the sheet's peek is one whole line, its sign and name, resting above the nav
-     bar. It slides between that and its open height; what is under the line stays in sight until it is down, then cannot be
-     reached until the sheet is up again. */
-  .inspector.places-sheet { min-height: 0; }
-  .inspector.places-sheet .panel-header,
-  .inspector.places-sheet .panel-header > .inspector-title-emoji {
-    transition: width var(--motion-screen) var(--ease-out), height var(--motion-screen) var(--ease-out),
-      min-height var(--motion-screen) var(--ease-out), padding var(--motion-screen) var(--ease-out);
-  }
-  .inspector.places-sheet .inspector-body { transition: visibility 0s; }
-  .inspector.places-sheet .panel-header .type.forest-sheet-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 1fr;
-    transition: grid-template-rows var(--motion-screen) var(--ease-out), margin var(--motion-screen) var(--ease-out),
-      opacity var(--motion-screen) var(--ease-out), visibility 0s;
-  }
-  .inspector.places-sheet.minimized {
+/* /places/ (Explore, js/places-map.js): the panel is folded to its handle, its title and the section tabs, on every screen, so that
+   the map has the room. It slides between that and its open height; what is under the tabs stays in sight until it is down, then
+   cannot be reached until the panel is up again. html.places-folded-boot (js/places-town-still.js) folds the served page the same
+   way from its first paint. */
+.inspector.places-sheet { min-height: 0; }
+.inspector.places-sheet .panel-header,
+.inspector.places-sheet .panel-header > .inspector-title-emoji {
+  transition: width var(--motion-screen) var(--ease-out), height var(--motion-screen) var(--ease-out),
+    min-height var(--motion-screen) var(--ease-out), padding var(--motion-screen) var(--ease-out);
+}
+.inspector.places-sheet .inspector-body { transition: visibility 0s; }
+.inspector.places-sheet .panel-header .type.forest-sheet-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-screen) var(--ease-out), margin var(--motion-screen) var(--ease-out),
+    opacity var(--motion-screen) var(--ease-out), visibility 0s;
+}
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *) {
+  /* The handle, the title's line and the tabs with their hairline. */
+  --folded-h: calc(var(--space-5) + 2 * var(--tap-target) + var(--space-3) + 1px);
+  top: auto;
+  bottom: 14px;
+  height: var(--folded-h);
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+}
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *)::before { content: ""; flex: 0 0 var(--space-5); background: var(--surface-soft); }
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *) .inspector-drag-handle { display: flex; cursor: pointer; }
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *) .inspector-scroll { overflow: hidden; }
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *) .panel-header {
+  --panel-icon: var(--tap-target);
+  padding-top: 0;
+  min-height: 0;
+}
+/* The name alone: the line about the forest folds away as the panel comes down. */
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *) .panel-header .type.forest-sheet-line {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, 0s, 0s, var(--motion-screen);
+}
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *) .inspector-body {
+  display: block;
+  visibility: hidden;
+  transition-delay: var(--motion-screen);
+}
+.inspector:is(.places-sheet.minimized, html.places-folded-boot *) .town-tabs { visibility: visible; }
+
+/* A panel beside the map (not a sheet) folds to the foot of the screen: top and height move together. */
+@media (min-width: 761px) and (orientation: portrait), (min-width: 761px) and (pointer: fine), (min-width: 761px) and (min-height: 501px) {
+  .inspector.places-sheet { transition: top var(--motion-screen) var(--ease-out), height var(--motion-screen) var(--ease-out); }
+  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) { top: calc(100% - 14px - var(--folded-h)); bottom: auto; }
+}
+
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
+  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) {
     bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
-    height: calc(var(--space-5) + var(--tap-target) + var(--space-3));
-  }
-  .inspector.places-sheet.minimized .inspector-scroll { overflow: hidden; }
-  .inspector.places-sheet.minimized .panel-header {
-    --panel-icon: var(--tap-target);
-    padding-top: 0;
-    min-height: 0;
-  }
-  /* The name alone: the line about the forest folds away as the sheet comes down. */
-  .inspector.places-sheet.minimized .panel-header .type.forest-sheet-line {
-    grid-template-rows: 0fr;
-    margin: 0;
-    opacity: 0;
-    visibility: hidden;
-    transition-delay: 0s, 0s, 0s, var(--motion-screen);
-  }
-  .inspector.places-sheet.minimized .inspector-body {
-    display: block;
-    visibility: hidden;
-    transition-delay: var(--motion-screen);
   }
 }
 
