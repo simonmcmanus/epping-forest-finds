@@ -8,7 +8,7 @@
 //   forest          /places/ (state.townChoosing), also behind Settings, Feedback and an empty Search opened over it
 //   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or on its Nearby tab, the
 //                   same town with the app's own pins on it ("pinned")
-//   place:<slug>:<key>  a place's own page, opened from that raised town: the camera goes down to it in the streets
+//   place:<slug>:<key>  the page of a place, a tree or a cow on a town's land, however it was opened: the camera goes down to it
 //                   Settings, Feedback and an empty Search opened over a raised town or such a place leave it there behind them
 //   none            anything else: the 2D map alone. From a raised town the engine falls into it ("falling"), if what has
 //                   opened is a view of the map; otherwise it fades off
@@ -64,8 +64,8 @@ const placesMap3d = {
   tap: null,
   // The screen the last sync saw.
   screen: "", retry: 0,
-  // The addresses of the places that have been looked at in 3D, each with its town: Back from the forest is to that town.
-  visited: new Map(),
+  // A link from outside the app is opening a place to be walked to (js/router.js).
+  settingOff: false,
   // Places' own sheet on a phone: `before` is what it was when Places opened, `sheet` how Places had it when a town was opened.
   // `covered`: that was kept because Settings or the like only went over Places.
   before: null, sheet: null, covered: false,
@@ -187,9 +187,10 @@ function placesMapGroup() {
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
-// A screen over Places that has nothing of its own to show on the map.
+// A screen over Places that has nothing of its own to show on the map. Search is one, with results too: the 3D map stays
+// behind them.
 function placesMapBehind() {
-  return secondaryScreenActive() && state.selected?.type !== "community" && !(state.searchScreenOpen && state.searchHighlightResults.length);
+  return secondaryScreenActive() && state.selected?.type !== "community";
 }
 // The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
 // are chosen for what the map shows.
@@ -224,36 +225,53 @@ function placesMapAsOpen(run) {
   s.behind = under;
   try { run(); } finally { state.selected = selected; }
 }
-// A place's own page, a tree's or a cow's, is the 2D map, however the reader came to it: the owner found it confusing that the
-// same page was 3D from a raised town and 2D from anywhere else (26 December 2026). Only 3D navigation takes it into the 3D map
-// (placesMapNavigates). Tests of the 3D view of a place by itself ask for it with window.__placesMap3dNavigate: that keeps the
-// raised town a page was opened from, if the place is on that town's land. What the 3D map shows now says where it was opened
-// from, so a page that begins on the 2D map (Nearby, Search, its own address) stays there. Null for any other.
-// A cow that the town draws keeps it too: her pasture may reach over a border, and the collar with it.
+// The page of a place, a tree or a cow that stands on a town's land is the 3D map, however it was opened: the camera goes down
+// to it, with no route and nothing following the reader. The walking chip on the page sets off (placesMapSetOff), and then it
+// is the flat map with the route, as it is wherever there is no 3D. Null for any other screen.
+// A cow that the town draws counts too: her pasture may reach over a border, and the collar with it.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
-const PLACES_MAP_PLACES_IN_3D = false;
-function placesMapNavigates(picked = state.selected) {
-  return PLACES_MAP_PLACES_IN_3D || Boolean(window.__placesMap3dNavigate) || placesMapNavigatingTo(picked);
-}
+// Whether the camera is down at such a page's place now.
+function placesMapLooks() { return placesMap3d.mode.startsWith("place:") && !placesMapNavigationOn() && !window.__placesMap3dNavigate; }
+// Set off: for good on this screen's entry in the history, so Back is to the look at the place again.
+function placesMapWalking() { return placesMap3d.settingOff || Boolean(typeof history === "object" && history.state?.ffWalk); }
 function placesMapNavigatingTo(picked) { return typeof nav3dFor === "function" && nav3dFor(picked); }
 function placesMapPlace(picked = state.selected) {
-  if (!placesMapNavigates(picked)) return null;
   // Navigation goes to a walk's stop too, and from the flat map as well as from a raised town.
   if (placesMapNavigatingTo(picked)) {
     const to = nav3dDestination();
     return to ? `place:${to.slug}:${to.id}` : null;
   }
-  const { mode } = placesMap3d;
-  const slug = placesMapTown(mode) ? placesMapSlug(mode) : mode === "forest" ? placesMap3d.visited.get(window.location.href) : null;
-  if (!slug || !PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive()) return null;
+  if (!PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive() || placesMapWalking() || !placesMapShows() || placesMapNoEngine()) return null;
   const { type, item } = picked;
-  const town = loadedTownBySlug(slug);
-  if (!town || !item || !item.point) return null;
-  if (!(type === "cow" && placesMap3d.map?.cow?.(placesMapCow(picked))) && !pointInTown(town, item.longitude, item.latitude)) return null;
+  if (!item || !item.point || !loadedTowns()) return null;
+  const { mode } = placesMap3d;
+  const up = placesMapTown(mode) ? loadedTownBySlug(placesMapSlug(mode)) : null;
+  const town = up && (pointInTown(up, item.longitude, item.latitude) || (type === "cow" && placesMap3d.map?.cow?.(placesMapCow(picked))))
+    ? up : townForPoint(loadedTowns(), item.longitude, item.latitude);
+  if (!town) return null;
   const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
   return `place:${town.slug}:${type === "landmark" ? "" : `${type}:`}${toKey(item)}`;
+}
+// Whether the page that is open is looked at in 3D: its walking chip then sets off.
+function placesMapLooking() { return !placesMapNavigationOn() && Boolean(placesMapPlace()); }
+// The walking chip was tapped on such a page: the flat map takes over, with the route, following and turning, as an entry of
+// its own in the history.
+function placesMapSetOff() {
+  if (!placesMapLooking()) return false;
+  writeHistoryEntry("pushState", { ...history.state, [NAV_DEPTH_KEY]: navDepth() + 1, ffWalk: true });
+  return true;
+}
+// Back or Forward: 3D navigation goes with the walk that it was started on.
+function placesMapWalked() {
+  if (!(typeof history === "object" && history.state?.ffWalk) && !walkScreen() && typeof nav3dStop === "function") nav3dStop();
+  placesMapSchedule();
+}
+// The town's own tab is tapped: the whole town again, from wherever the reader has gone in it.
+function placesMapTabHome() {
+  const s = placesMap3d;
+  if (s.away && s.mode.startsWith("town:")) s.map?.home();
 }
 // Whether 3D navigation is on: what it needs done differently goes by this.
 const placesMapNavigationOn = () => typeof nav3d === "object" && Boolean(nav3d.key);
@@ -282,7 +300,7 @@ function placesMapDetail() {
 function placesMapGoes(...pieces) {
   const s = placesMap3d;
   s.rest = null;
-  if (!s.map || document.visibilityState === "hidden" || !placesMapPlace()) return false;
+  if (!s.map || !placesMapRaised(s.mode) || document.visibilityState === "hidden" || !placesMapPlace()) return false;
   const rest = s.rest = { type: state.selected.type, item: state.selected.item, pieces, drawn: false };
   // The camera clears the sheet as it is going to stand.
   springInspectorBack({ reframe: false });
@@ -394,7 +412,7 @@ function placesMapSync({ rising = false } = {}) {
   }
   const slug = placesMapSlug(screen);
   // What comes after the still picture waits until it has gone, unless that is of the very town that is to come.
-  const stands = placesMapStanding() && Boolean(s.still.slug) && screen === `town:${s.still.slug}`;
+  const stands = placesMapStanding() && Boolean(s.still.slug) && (screen === `town:${s.still.slug}` || (screen.startsWith("place:") && slug === s.still.slug));
   if (screen !== s.mode) placesMapStillCovered();
   if (!s.map || (s.still && screen !== "forest" && s.mode === "hidden" && !stands)) return;
   // 3D navigation that is turned on again while the 3D map is on its way out waits for it to be gone, and comes as it does from
@@ -426,10 +444,10 @@ function placesMapSync({ rising = false } = {}) {
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
   // which is made while it goes on.
   const opens = screen === "forest" && s.mode === "hidden" && placesMapOpens();
-  // Navigating, a place in the town that is up already needs nothing made; from anywhere else its town is made first, while the
-  // screen stays as it is.
+  // A place in the town that is up already needs nothing made; from anywhere else its town is made first, while the screen
+  // stays as it is.
   const at = screen.startsWith("place:");
-  const make = at && placesMapNavigationOn() && !(placesMapTown(s.mode) && placesMapSlug(s.mode) === slug);
+  const make = at && !(placesMapTown(s.mode) && placesMapSlug(s.mode) === slug);
   const part = opens ? "opening" : make ? `town:${slug}` : screen;
   if ((make || !at) && !s.map.has(part)) {
     if (!at && s.mode !== "hidden" && s.mode !== "falling") { placesMapHide(); placesMapStill(screen); }
@@ -459,12 +477,18 @@ function placesMapSync({ rising = false } = {}) {
   if (at) {
     const item = state.selected.item || nav3dDestination().item;
     s.navKey = placesMapNavigationOn() ? nav3d.key : "";
-    if (!s.navKey) s.visited.set(window.location.href, slug);
+    // Over its town's still picture, that has to have come to rest.
+    if (stands && s.mode === "hidden" && s.still.up > performance.now()) {
+      clearTimeout(s.retry);
+      s.retry = setTimeout(placesMapSchedule, s.still.up - performance.now());
+      return;
+    }
     // From another town that one rises first; from the flat map it fades in, all in the one move down.
     if (!placesMapTown(s.mode) || placesMapSlug(s.mode) !== slug) s.map.enter({ slug, ...(placesMapRaised(s.mode) ? {} : { animate: false }) });
     placesMapShow(screen);
     const cow = placesMapCow();
     placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(cow ? { cow, links: [] } : { links: state.selected.item ? placesMapLinks(item) : [] }) }));
+    if (stands) placesMapStillUnder();
     return;
   }
   // A town by itself takes the place of its still picture, unseen, once that has come to rest.
@@ -803,10 +827,12 @@ function placesMapMarkStop(geo) {
   if (s.map) placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
   requestDraw();
 }
-// With a place open on the raised town, a reader who is given directions has the walking route there too, on the town's own land:
+// While navigating in 3D the walking route is on the town too, on its own land (a place that is only looked at has none):
 // beyond its edge there is nothing for it to lie on. In pieces, where it goes off that land and comes back. A reader who is outside that town
 // has the whole forest round it, and all of the way there.
-function placesMapGuides() { return placesMap3d.mode.startsWith("place:") && canGuideToPlaces(); }
+// window.__placesMap3dNavigate has every place page guided, for the tests of that view by itself.
+function placesMapGuided() { return (placesMapNavigationOn() || Boolean(window.__placesMap3dNavigate)) && canGuideToPlaces(); }
+function placesMapGuides() { return placesMap3d.mode.startsWith("place:") && placesMapGuided(); }
 // "You" stands on the 3D map, which is under this canvas: the route begins at the edge of its dot and goes behind its bubble, and so do the pins.
 function placesMapBehindYou(ctx) {
   const { map } = placesMap3d;
@@ -914,7 +940,7 @@ function placesMapWide() {
 // while they look at the town. If it cannot be, a place there is seen with its own town alone.
 function placesMapWhole() {
   const { map, mode, whole } = placesMap3d;
-  if (whole === map || !placesMapTown(mode) || !canGuideToPlaces() || map.has("forest")) return;
+  if (whole === map || !placesMapTown(mode) || !placesMapGuided() || map.has("forest")) return;
   const town = loadedTownBySlug(placesMapSlug(mode));
   if (!town || pointInTown(town, state.userLocation.longitude, state.userLocation.latitude)) return;
   placesMap3d.whole = map;
@@ -1264,11 +1290,13 @@ function placesMapSnap() {
   // And so does the forest, back from a place that was opened straight from it.
   if (!placesMapRaised(s.mode) && screen === "forest" && s.map.has(screen)) placesMapLeave();
   if (s.mode === "falling") return true;
+  // A place that is looked at: the 3D map makes the move.
+  if (screen.startsWith("place:") && !placesMapNavigationOn()) return true;
   if (s.mode === "forest") {
     return state.townChoosing || (Boolean(state.townSlug) && isOverviewScreenActive())
       || (Boolean(s.tap && s.tap.slug) && placesMapDetail() && placesMapFlat());
   }
-  return (screen.startsWith("place:") && (placesMapTown(s.mode) || !placesMapNavigationOn())) || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
+  return (screen.startsWith("place:") && placesMapTown(s.mode)) || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
 }
 function placesMapDrew() {
   const s = placesMap3d;
@@ -1379,7 +1407,7 @@ function placesMapHomePill() {
   if (!map || !away || !placesMapRaised(mode) || placesMapGroup()) return null;
   // With a place open it leads back to that, in the words the 2D map has for it. While navigating the pointer button is the way
   // back (js/nav-3d.js).
-  if (mode.startsWith("place:")) return placesMapNavigationOn() ? null : { name: recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
+  if (mode.startsWith("place:")) return placesMapNavigationOn() ? null : { name: placesMapGuided() && recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home() };
 }
@@ -2217,7 +2245,8 @@ function placesMapStillDue(screen) {
   if (typeof townsRegistry !== "undefined" && townsRegistry.failed) return null;
   const early = !(state.dataLoaded && loadedTowns());
   const address = early || (typeof routerBooting !== "undefined" && routerBooting) ? placesMapStillAddress() : null;
-  const is = screen === "forest" || (early && onTownsPage()) ? "forest" : screen.startsWith("town:") ? placesMapSlug(screen) : address;
+  // And for a place that is looked at, the picture of its town until that is made.
+  const is = screen === "forest" || (early && onTownsPage()) ? "forest" : screen.startsWith("town:") || (screen.startsWith("place:") && !placesMapNavigationOn()) ? placesMapSlug(screen) : address;
   if (!is || (is !== "forest" && !PLACES_MAP_STILLS.town[is])) return null;
   return !placesMap3d.failed && !placesMapNoEngine() && placesMap3d.lost !== (is === "forest" ? is : `town:${is}`) && map3dPreferenceOn() && placesMapSupported() ? is : null;
 }

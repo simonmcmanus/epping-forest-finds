@@ -1627,6 +1627,19 @@ img.inline-icon {
   background: rgba(var(--forest-rgb), 0.15);
 }
 
+/* The walking figure that sets off (startWalking, js/nav.js): the chip's look with a firmer edge, and a 44px hit area. */
+.walk-chip-go {
+  position: relative;
+  border-color: var(--chip-ink);
+  font-family: inherit;
+}
+
+.walk-chip-go::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-3)) 0;
+}
+
 .detail-map-link {
   display: inline-flex;
   align-items: center;

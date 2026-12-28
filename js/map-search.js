@@ -699,6 +699,8 @@ function openSearchResult(type, key) {
   state.clusterZoomed = false;
   exitClusterExpansion();
   state.searchScreenOpen = false;
+  // Search over Places: the towns map is left, so the place has its own address and Back is to the forest.
+  if (typeof townsPageMapShowing === "function" && townsPageMapShowing()) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   // A real selection replaces the Nearby view entirely, so any custom browse point -- and its
   // map dot (drawNearbyAnchorMarker, js/renderer.js) -- goes back to the user's own location
   // rather than lingering for whenever Nearby is next shown.

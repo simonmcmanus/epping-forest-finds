@@ -72,7 +72,9 @@ test.describe("Location and GPS — happy path", () => {
       const walkChip = page.locator("#inspectorBody .walk-chip").first();
       await expect(walkChip).toHaveCount(1);
       await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
-      await expect(page.locator("#inspectorBody .walk-chip-btn")).toHaveCount(0);
+      // The figure itself is the one button: it starts the walk there.
+      await expect(walkChip).toHaveAccessibleName(/^Start walking there, /);
+      await expect(page.locator("#inspectorBody .walk-chip-btn:not(.walk-chip-go)")).toHaveCount(0);
     });
 
     test("snapshot: map with user location active", async ({ page }) => {

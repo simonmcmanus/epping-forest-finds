@@ -3443,7 +3443,11 @@ function walkTimeStr(distance) {
 function walkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+  const inside = `<span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}`;
+  // Where there is somewhere to set off to, the figure is the button that does (startWalking, js/nav.js).
+  if (!selectedCompassTarget()) return `<span class="walk-chip walk-chip--ready">${inside}</span>`;
+  const said = walkTime.replace(/< 1 min/, "under a minute").replace(/(\d+)h/, (_, n) => `${n} ${n === "1" ? "hour" : "hours"}`).replace(/(\d+) ?min/, (_, n) => `${n} ${n === "1" ? "minute" : "minutes"}`);
+  return `<button class="walk-chip walk-chip--ready walk-chip-btn walk-chip-go" type="button" data-action="start-walking" aria-label="Start walking there, ${said}">${inside}</button>`;
 }
 
 // Nearby, Search and place-neighbour rows carry walking distance as passive metadata, not as the

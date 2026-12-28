@@ -510,6 +510,7 @@
     const walk = walks && walks[0];
     const chips = [
       `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking-large", "app-icon walk-icon")}</span>`,
+      `<button class="walk-chip walk-chip--ready walk-chip-btn walk-chip-go" type="button" aria-label="Start walking there, 2 minutes"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking-large", "app-icon walk-icon")}</button>`,
       `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking-large", "app-icon walk-icon")}</span>`,
       `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">Working out the walking route\u2026</span></span>`,
       walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
@@ -519,9 +520,9 @@
     demo("stats", {
       title: "Chips",
       html: frame(`<div class="detail-top-row">${chips}</div>`, { cls: "" }),
-      classes: [".walk-chip", ".walk-chip--ready", ".walk-chip--pending", ".walk-chip--route-pending", ".walk-difficulty-chip", ".walk-coin-chip", ".walk-stat", "--stat-chip-h", "--stat-chip-radius"],
+      classes: [".walk-chip", ".walk-chip--ready", ".walk-chip-go", ".walk-chip--pending", ".walk-chip--route-pending", ".walk-difficulty-chip", ".walk-coin-chip", ".walk-stat", "--stat-chip-h", "--stat-chip-radius"],
       source: "js/inspector.js walkInfoHtml(), walkChipPendingHtml(); js/walks.js walkDetailMarkup(), walkStatTiles()",
-      note: "Ready, pending (working out the walk), route-pending (<code>.walk-chip--route-pending</code>: the same pending chip with the words \"Working out the walking route\u2026\" while paths and roads load, so a straight-line figure is never shown as a walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
+      note: "Ready, set off (<code>.walk-chip-go</code>: the walking figure of a place or tree as a button, a firmer edge and a 44px hit area, named \"Start walking there, 2 minutes\"), pending (working out the walk), route-pending (<code>.walk-chip--route-pending</code>: the same pending chip with the words \"Working out the walking route\u2026\" while paths and roads load, so a straight-line figure is never shown as a walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
     });
     demo("stats", {
       title: "Coin chip",

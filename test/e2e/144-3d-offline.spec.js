@@ -198,7 +198,11 @@ test.describe("with the real worker and files", () => {
   }
 
   for (const [name, path, act, mode, viewport] of [
-    ["the way to a place", "/find/the-plume-of-feathers/", (page) => page.getByRole("button", { name: "Navigate in 3D" }).click(), "place"],
+    ["the way to a place", "/find/the-plume-of-feathers/", async (page) => {
+      // The page opens looking at the place: the walking chip sets off, and from the flat map 3D navigation is one tap.
+      await page.locator('#inspectorBody :is([data-action="start-walking"], [data-action="walk-from-my-location"])').first().click();
+      await page.getByRole("button", { name: "Navigate in 3D" }).click();
+    }, "place"],
     ["a walk's start", "/walks/save-the-forest", (page) => page.locator("[data-walk-start]").first().click(), "place"],
     // Saved upright, opened on its side: the wide ground and still pictures are saved too.
     ["High Beach, with the phone turned on its side,", "/places/high-beach/", async () => {}, "town", { width: 844, height: 390 }],

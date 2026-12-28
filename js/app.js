@@ -12943,7 +12943,10 @@ const WALK_CHIP_ENTER_MS = 640;
 function setLiveWalkFigure(pill, html) {
   if (pill._liveFigure === html) return false;
   pill._liveFigure = html;
+  // A new figure must not take the keyboard off the chip.
+  const held = pill.contains(document.activeElement);
   pill.innerHTML = html;
+  if (held) pill.querySelector("button")?.focus({ preventScroll: true });
   return true;
 }
 
@@ -12974,6 +12977,8 @@ function updateSelectedDetailFields() {
   const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
   // Paths and roads still on their way: the figure would be the straight line presented as a route.
   if (distancePill && !arrived && walkRoutePendingNow(item)) {
+    // Under the 3D look at the place no route is drawn, and so nothing else asks for the graph.
+    ensureRoutingGraph();
     if (!distancePill.querySelector(".walk-chip--route-pending")) distancePill.innerHTML = walkRoutePendingHtml();
     distancePill._liveFigure = null; // the next figure is written, even one shown before
     updateCowTimeAgoField();

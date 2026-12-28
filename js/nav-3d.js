@@ -255,7 +255,9 @@ function nav3dButtonState() {
 
 // Whether a map that is following the reader offers 3D.
 function nav3dOffered() {
-  return !nav3dOn() && nav3dEnabled() && Boolean(state.selected && selectedCompassTarget() && nav3dDestination()) && nav3dReachable();
+  // Not over a place that is only looked at: the walking chip sets off first.
+  return !nav3dOn() && nav3dEnabled() && Boolean(state.selected && selectedCompassTarget() && nav3dDestination()) && nav3dReachable()
+    && (walkScreen() || !placesMapPlace());
 }
 
 // The stop being walked to, on the 3D town, where the 2D map has its walk's pins (drawRaisedTownPins, js/renderer.js).
