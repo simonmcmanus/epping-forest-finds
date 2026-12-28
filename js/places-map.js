@@ -256,6 +256,11 @@ function placesMapPlace(picked = state.selected) {
   const { toKey } = SELECTION_ROUTES.find((route) => route.type === type);
   return `place:${town.slug}:${type === "landmark" ? "" : `${type}:`}${toKey(item)}`;
 }
+// The town's own tab is tapped: the whole town again, from wherever the reader has gone in it.
+function placesMapTabHome() {
+  const s = placesMap3d;
+  if (s.away && s.mode.startsWith("town:")) s.map?.home();
+}
 // Whether 3D navigation is on: what it needs done differently goes by this.
 const placesMapNavigationOn = () => typeof nav3d === "object" && Boolean(nav3d.key);
 // Whether the 3D map stays over the 2D one, and over all that that has on it, through the change that is under way: `picked` is what is about to

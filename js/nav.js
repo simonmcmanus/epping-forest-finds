@@ -2185,6 +2185,7 @@ function setupSearchAndNavHandlers() {
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
+      if (internalLink.matches(".town-tab") && typeof placesMapTabHome === "function") placesMapTabHome();
       navigateInApp(internalLink.getAttribute("href"));
       return;
     }
