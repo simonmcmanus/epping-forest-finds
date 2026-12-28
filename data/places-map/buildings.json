@@ -22,7 +22,7 @@
     { "id": "church-high-beach", "name": "Holy Innocents", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-loughton", "name": "St John the Baptist", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-buckhurst-hill", "name": "St John the Baptist", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "church-chingford", "name": "All Saints Old Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "church-chingford", "name": "All Saints Old Church", "scale": 1, "eastMetres": 125, "northMetres": 0 },
     { "id": "church-woodford", "name": "St Mary’s", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-wanstead", "name": "St Mary the Virgin", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-leytonstone", "name": "St John the Baptist", "scale": 1, "eastMetres": 0, "northMetres": 0 },
