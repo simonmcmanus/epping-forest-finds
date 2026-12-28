@@ -21,17 +21,24 @@ const PICTURES = path.join(ROOT, "data/places-map");
 const OFFLINE_OUTPUT = path.join(PICTURES, "offline.json");
 
 // The 3D shapes of the painted buildings (scripts/build-pub-shapes.js). The bundles have their sizes; their faces, which are
-// most of them, are in a file for each town that the map fetches when it wants them (places-map/src/shaped.js).
+// most of them, are in a file for each town that the map fetches when it wants them (places-map/src/shaped.js), but for those
+// that stand over the whole forest (places-map/src/monuments.js), which the bundles keep.
 const SHAPES = path.join(ROOT, "places-map/data/shapes.json");
 const SHAPE_FILES = path.join(PICTURES, "shapes");
 const readShapes = () => JSON.parse(fs.readFileSync(SHAPES, "utf8"));
 
+// The ids of those, and each building's town.
+async function placed() {
+  const { LOCALS, MARKS, standsOverForest } = await engine("monuments.js");
+  return { kept: new Set(MARKS.filter(standsOverForest).map((m) => m.id)), towns: new Map([...MARKS, ...LOCALS].map((m) => [m.id, m.t])) };
+}
+
 // The towns' files of faces, by name, one building to a line.
 async function shapeFiles() {
-  const { LOCALS, MARKS } = await engine("monuments.js");
-  const towns = new Map([...MARKS, ...LOCALS].map((m) => [m.id, m.t]));
+  const { kept, towns } = await placed();
   const files = {};
   for (const [id, { faces }] of Object.entries(readShapes())) {
+    if (kept.has(id)) continue;
     const town = towns.get(id);
     if (!town) throw new Error(`${id} has a 3D shape and is in no town`);
     (files[`${town}.json`] ||= []).push(`${JSON.stringify(id)}:${JSON.stringify(faces)}`);
@@ -72,12 +79,13 @@ const mapPlugin = {
       if (name === "forest") return { contents: await once(name, async () => (await require("./build-places-towns.js").forest(slugs())).toString("base64")), loader: "json" };
       // The open ground of the pastures that are known, from the same files.
       if (name === "fields") return { contents: await once(name, async () => (await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
-      // The 3D shapes of the pubs that have elevation pictures, without their faces, each turned to its nearest road.
+      // The 3D shapes of the pubs that have elevation pictures, each turned to its nearest road, and without their faces where a town's file has them.
       if (name === "shapes") return { contents: await once(name, async () => {
         const shapes = readShapes();
         const heading = (await engine("heading.js")).headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)));
+        const { kept } = await placed();
         /* a church says itself how it is turned (lib/church-shape.js) */
-        return Object.fromEntries(Object.entries(shapes).map(([id, { faces, ...shape }]) => [id, { ...shape, heading: shape.heading ?? heading[id] }]));
+        return Object.fromEntries(Object.entries(shapes).map(([id, { faces, ...shape }]) => [id, { ...shape, ...(kept.has(id) && { faces }), heading: shape.heading ?? heading[id] }]));
       }), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
       // is left out of the map (places-map/src/monuments.js).

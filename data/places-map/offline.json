@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1427583
+  "js/places-map-3d.js": 1429478
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -604,7 +604,7 @@
   "data/places-map/shapes/high-beach.json": 60015,
   "data/places-map/shapes/leyton.json": 16664,
   "data/places-map/shapes/leytonstone.json": 120095,
-  "data/places-map/shapes/loughton.json": 84442,
+  "data/places-map/shapes/loughton.json": 82337,
   "data/places-map/shapes/theydon-bois.json": 29305,
   "data/places-map/shapes/waltham-abbey.json": 16583,
   "data/places-map/shapes/walthamstow.json": 56318,

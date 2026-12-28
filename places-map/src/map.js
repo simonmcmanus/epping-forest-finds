@@ -12,6 +12,7 @@ import { adjust, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
+import { standsOverForest } from './monuments.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
 import { behindPanel } from './behind.js';
@@ -2665,11 +2666,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = (m.k === 'station' || up === m.town) && !dive.on && !tale.on;
+      const raised = (standsOverForest(m) || up === m.town) && !dive.on && !tale.on;
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);
-      } else if (!raised && m.solid && m.k !== 'station' && heightOf(m.town) < 0.02) {
+      } else if (!raised && m.solid && !standsOverForest(m) && heightOf(m.town) < 0.02) {
         unshape(m);
         art.drop(sheet);
       }
@@ -2747,7 +2748,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Is a building, its painting here, still waiting for its bushes and its shape, so that they do not come after it? Not for
      long: a request can hang, and they come up when they arrive */
   function undressed(m) {
-    if ((!m.bushes || art.settled('bushes')) && (!m.solid || (!m.local && m.k !== 'station') || art.settled(shapeSheet(m)))) return false;
+    if ((!m.bushes || art.settled('bushes')) && (!m.solid || (!m.local && !standsOverForest(m)) || art.settled(shapeSheet(m)))) return false;
     if (!m.since) {
       m.since = performance.now();
       setTimeout(changed, DRESSING);

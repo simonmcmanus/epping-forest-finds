@@ -980,6 +980,14 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {
+    const asked = [];
+    page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
+    await openReal(page, "/places/");
+    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
+    expect(asked).toEqual([]);
+  });
+
   test("a main church with pictures of its front, side and back stands as a shape on its raised town, and as its painting with the whole forest in view", async ({ page }) => {
     const church = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "church-high-beach"));
     await openReal(page, "/places/high-beach/");

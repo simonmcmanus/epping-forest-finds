@@ -507,8 +507,15 @@ test("the King's Oak, the pub of the whole forest, stands as a 3D shape where it
   assert.ok(SHAPES["pub-kings-oak"], "it has no shape");
 });
 
-test("the map's script carries none of the 3D buildings' faces, so that it stays quick to fetch and open, in the app and on the homepage", () => {
-  for (const file of [OUTPUT, HOME_OUTPUT]) assert.ok(fs.statSync(file).size < 1.5e6, `${path.relative(ROOT, file)}: ${fs.statSync(file).size} bytes`);
+test("the map's script carries the faces of the buildings that stand in 3D over the whole forest, and of no other, in the app and on the homepage", async () => {
+  const { MARKS, standsOverForest } = await engine("monuments.js");
+  const over = MARKS.filter((m) => standsOverForest(m) && SHAPES[m.id]).map((m) => m.id);
+  assert.ok(over.includes("station-loughton"), `${over}`);
+  for (const [file, name] of [[OUTPUT, "PlacesMap3d"], [HOME_OUTPUT, "HomeForest3d"]]) {
+    const context = vm.createContext({ console });
+    vm.runInContext(`${fs.readFileSync(file, "utf8")};globalThis.api = ${name};`, context);
+    assert.deepEqual([...context.api.FACED].sort(), [...over].sort(), path.relative(ROOT, file));
+  }
 });
 
 test("each town's 3D buildings have their faces in a file of its own, as places-map/data/shapes.json has them, and none is left over", async () => {
@@ -521,5 +528,7 @@ test("each town's 3D buildings have their faces in a file of its own, as places-
     assert.equal(file, `${[...MARKS, ...LOCALS].find((m) => m.id === id).t}.json`, id);
     return [id, faces];
   }));
-  assert.deepEqual(Object.fromEntries(found), Object.fromEntries(Object.entries(SHAPES).map(([id, shape]) => [id, shape.faces])));
+  const { standsOverForest } = await engine("monuments.js");
+  const kept = new Set(MARKS.filter(standsOverForest).map((m) => m.id));
+  assert.deepEqual(Object.fromEntries(found), Object.fromEntries(Object.entries(SHAPES).filter(([id]) => !kept.has(id)).map(([id, shape]) => [id, shape.faces])));
 });

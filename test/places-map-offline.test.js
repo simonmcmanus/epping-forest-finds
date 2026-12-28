@@ -21,10 +21,10 @@ test("the committed list of the 3D map's files is up to date", () => {
 test("every file that the engine can ask for is on the list", async () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  const { MARKS, STOOD } = await engine("monuments.js");
+  const { MARKS, STOOD, standsOverForest } = await engine("monuments.js");
   const { shapeSheet } = await engine("shaped.js");
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => `towns/${t.slug}.bin`);
-  const shapes = [...new Set([...MARKS, ...STOOD].filter(shapeSheet).map((m) => `shapes/${m.t}.json`))];
+  const shapes = [...new Set([...MARKS, ...STOOD].filter((m) => shapeSheet(m) && !standsOverForest(m)).map((m) => `shapes/${m.t}.json`))];
   const named = [...context.api.PICTURES, ...towns, ...shapes, "buildings.json",
     ...[...MARKS.map((m) => m.id), ...STOOD.map((m) => m.pic), ...STOOD.map(shapeSheet).filter(Boolean)].flatMap((id) => (id.startsWith("shaped/") ? [`${id}.webp`] : [`${id}.webp`, `close/${id}.webp`]))];
   const listed = new Set(everything(committed()));

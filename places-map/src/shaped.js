@@ -3,7 +3,8 @@
    (heading.js); a church has its own heading (scripts/lib/church-shape.js). Either is turned further by `turnDegrees` in data/places-map/buildings.json. Its mesh is a child of the painting's, so it is there, hops and
    goes as that does; the painting itself is not drawn meanwhile. Over the app's map, and where its sheet or its faces do not come, the
    painting stays. Its sheet is fetched and given back with its town (map.js). The bundle has each shape's sizes and heading; the faces
-   are in a file for each town, data/places-map/shapes/, which comes with the first of the town's sheets and is kept. A main building stands so only while its town is raised. */
+   are in a file for each town, data/places-map/shapes/, which comes with the first of the town's sheets and is kept. A main building stands so only while its town is raised, except those that
+   stand over the whole forest (monuments.js), whose faces the bundle has. */
 import * as T from 'three';
 import SHAPES from 'places-map:shapes';
 import { LOCALS, MARKS } from './monuments.js';
@@ -16,7 +17,7 @@ export const shapeSheet = (m) => (SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : n
 
 /* a request can hang for ever on a weak signal */
 const STALL_MS = 60000;
-/* by id, once its town's file has come */
+/* by id, once its town's file has come; those that stand over the whole forest have theirs in SHAPES */
 const faces = new Map();
 
 async function townFaces(url) {
@@ -38,7 +39,7 @@ export function shapeFaces(base) {
   const asked = new Map();
   return (picture) => {
     const id = picture.startsWith('shaped/') && picture.slice('shaped/'.length);
-    if (!id || faces.has(id)) return undefined;
+    if (!id || SHAPES[id]?.faces || faces.has(id)) return undefined;
     const town = towns.get(id);
     if (!asked.has(town)) asked.set(town, townFaces(`${base}shapes/${town}.json`).finally(() => asked.delete(town)));
     return asked.get(town).then(() => {
@@ -49,7 +50,7 @@ export function shapeFaces(base) {
 
 function shapeUp(geo, id) {
   const at = [], uv = [], tone = [];
-  for (const [shade, ...corners] of faces.get(id)) {
+  for (const [shade, ...corners] of SHAPES[id].faces || faces.get(id)) {
     for (let i = 1; i + 1 < corners.length / 5; i++) {
       for (const k of [0, i, i + 1]) {
         const [x, y, z, u, v] = corners.slice(k * 5, k * 5 + 5);
