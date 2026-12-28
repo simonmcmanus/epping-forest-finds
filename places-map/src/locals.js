@@ -9,7 +9,7 @@ import { free, grown, lines, sides } from './beside.js';
 import { S } from './settings.js';
 import PAINTED from 'places-map:pictures';
 import SHAPES from 'places-map:shapes';
-import { ASHORE, EXTRA, FULL, MAIN, SHAPE_SIZE, TOWN_POP } from './stature.js';
+import { ASHORE, EXTRA, FULL, MAIN, SHAPE_SIZE, TOWN_POP, stationHigh } from './stature.js';
 import { YAW } from './constants.js';
 import { distLine, inland, inPoly, xy } from './util.js';
 
@@ -140,5 +140,6 @@ export function spread(W) {
     if (SHAPES[one[0].id]) shaped.add(one[1].mine);
   }
   /* with no room anywhere near, one is left off the map, and keeps its pin */
-  return Object.fromEntries(found.map(([m, best]) => [m.id, best && [best.at[0], best.at[1], best.H]]));
+  /* a station's height goes by its shape (stature.js `stationHigh`) */
+  return Object.fromEntries(found.map(([m, best]) => [m.id, best && [best.at[0], best.at[1], m.k === 'station' ? stationHigh(SHAPES[m.id]?.wide || 2) : best.H]]));
 }

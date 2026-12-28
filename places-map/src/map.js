@@ -2907,6 +2907,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.rest = [lerp(rest[0], m.p[0], over), lerp(rest[1], m.p[1], over)];
       m.q[0] = lerp(q[0], m.p[0], over);
       m.q[1] = lerp(q[1], m.p[1], over);
+      /* a station's shape grows and shrinks about its side by the line, which stays where it is (scripts/settle-places-map.js):
+         its spot is its middle at the size `hold.at` */
+      if (m.hold && m.solid) {
+        const tall = Math.max(m.pop, 0) * m.size * m.H * (m.solid.shape.size ?? stature.SHAPE_SIZE);
+        for (let k = 0; k < 2; k++) m.q[k] += m.hold.by[k] * (tall - m.hold.at) * (1 - e);
+      }
       m.turn = turn * (1 - e);
       m.foot = foot;
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);

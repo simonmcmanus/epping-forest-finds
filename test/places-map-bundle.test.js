@@ -141,9 +141,9 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
   for (const [far, town] of [[3.2, 7.8], [5.3, 21.5]]) {
     for (const times of [1, 2, 4, 8, 20, 40]) {
       const tall = (mark) => mark.H * stature.sized(mark, town * times, far, town);
-      /* a station is a low building beside its line: no larger than Loughton Station's full size */
+      /* a town's station is as tall as a town's pub, or somewhat lower where it is very wide, never a toy beside them */
       for (const extra of W.locals.filter((mark) => mark.k === "station"))
-        assert.ok(extra.H < stature.MAIN.station.high, `${extra.id}: ${extra.H}`);
+        assert.ok(extra.H > 0.75 * stature.MAIN.station.high && extra.H <= stature.MAIN.pub.high * stature.EXTRA + 0.01, `${extra.id}: ${extra.H}`);
       for (const extra of W.locals.filter((mark) => mark.k !== "station")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
@@ -405,7 +405,9 @@ test("every building with a 3D shape is a painted pub or church of a town, stand
     assert.ok(corners.every(([, y, , u, v]) => y <= 1.001 && u >= 0 && u <= 1 && v >= 0 && v <= 1), `${id}: every corner is on its sheet`);
     // Walls to the front and back and to both ends: it is a building, not a board.
     /* a pub is wide across its front, a church long from it */
-    assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > 0.3, `${id}: ${shape.wide} by ${shape.deep}`);
+    /* a station is pressed flat front to back, to stand clear of its line (scripts/lib/station-shape.js) */
+    const least = id.startsWith("station-") ? 0.15 : 0.3;
+    assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > least, `${id}: ${shape.wide} by ${shape.deep}`);
   }
 });
 
@@ -543,7 +545,8 @@ test("every building stands for its place, but for those whose real place is pas
   const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
-  assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off).map((m) => m.id).sort(),
+  /* a station stands by its line, so one far from it does not stand for its mapped place: the app's pin marks that */
+  assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off && m.k !== "station").map((m) => m.id).sort(),
     ["church-chingford", "fountain-fry", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"]);
 });
 
