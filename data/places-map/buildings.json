@@ -201,6 +201,7 @@
     { "id": "pub-woodbine-inn", "name": "The Woodbine Inn", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
     { "id": "pub-woodford-wells-club", "name": "Woodford Wells Cricket and Lawn Tennis Club", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
     { "id": "fountain-loughton", "name": "Drinking fountain, Lopping Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-epping", "name": "Golden Jubilee drinking fountain, High Street", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-snaresbrook", "name": "Drinking fountain, Hollybush Hill", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-wanstead", "name": "Jubilee drinking fountain, The Green", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-chingford", "name": "Drinking fountain, Rangers Road", "scale": 1, "eastMetres": 0, "northMetres": 0 },

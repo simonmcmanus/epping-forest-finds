@@ -994,6 +994,16 @@ test.describe("The 3D Places map, real engine", () => {
     });
   }
 
+  test("the Golden Jubilee fountain stands on raised Epping, and a tap on its stone is its own, not the pub's behind it", async ({ page }) => {
+    await openReal(page, "/places/epping/");
+    await stoodUp(page, "fountain-epping");
+    // On the granite, its lower part: over it there is only the thin post.
+    const { at, top } = await spotOf(page, "fountain-epping");
+    await page.mouse.click(at[0], at[1] - (at[1] - top[1]) * 0.25);
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
+  });
+
   test.describe("on a sharp screen", () => {
     // Where a picture is drawn with more dots than the small one of it has.
     test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
