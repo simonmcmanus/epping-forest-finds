@@ -649,7 +649,7 @@ drawn at 220% of the box, out of flow and centred on it.
 
 ## Painted places
 
-A place that is one of the painted landmarks, pubs or churches of the 3D Places map (`places-map/src/monuments.js`, `places-map/data/locals.json`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 139 of them: 28 landmarks, and 111 pubs and churches, some of which are not on the map. It is so wherever the app shows the place itself:
+A place that is one of the painted landmarks, pubs or churches of the 3D Places map (`places-map/src/monuments.js`, `places-map/data/locals.json`, see "3D Places map" in `spec-data-rendering.md`) has that painting as its icon, in place of its kind's: Loughton's St John the Baptist is its own flint tower, not the church. There are 164 of them: 28 landmarks, and 136 pubs and churches, some of which are not on the map. It is so wherever the app shows the place itself:
 
 - **Its tile**, in every list and card and in Search: the whole building in the box the icon has, standing on the box's lower edge. The rows in a list page's static copy (`/nearby/...`, `/places/<town>/...`, the plaque hub) have it too.
 - **Its own page**: the same picture in the 84px box beside the title, with a long building centred in it. The page's static copy (`/find/<slug>/`) has it too.
