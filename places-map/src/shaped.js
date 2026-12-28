@@ -1,10 +1,12 @@
 /* A painted pub or church of which there are front, side and back pictures stands as a simple 3D shape of them in place of its painting: walls,
    roof and chimneys (places-map/data/shapes.json, made by scripts/build-pub-shapes.js). A pub's front is to its nearest road
    (heading.js); a church has its own heading (scripts/lib/church-shape.js). Either is turned further by `turnDegrees` in data/places-map/buildings.json. Its mesh is a child of the painting's, so it is there, hops and
-   goes as that does; the painting itself is not drawn meanwhile. Over the app's map, and where its sheet does not come, the painting
-   stays. Its sheet is fetched and given back with its town (map.js). A main building stands so only while its town is raised. */
+   goes as that does; the painting itself is not drawn meanwhile. Over the app's map, and where its sheet or its faces do not come, the
+   painting stays. Its sheet is fetched and given back with its town (map.js). The bundle has each shape's sizes and heading; the faces
+   are in a file for each town, data/places-map/shapes/, which comes with the first of the town's sheets and is kept. A main building stands so only while its town is raised. */
 import * as T from 'three';
 import SHAPES from 'places-map:shapes';
+import { LOCALS, MARKS } from './monuments.js';
 import { DUSK } from './cutouts.js';
 import { FOOT } from './bushes.js';
 import { SHAPE_SIZE } from './stature.js';
@@ -12,10 +14,42 @@ import { SHAPE_SIZE } from './stature.js';
 /* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
 export const shapeSheet = (m) => (SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
 
-export function solid(m, { art, night }) {
-  const shape = SHAPES[m.id];
+/* a request can hang for ever on a weak signal */
+const STALL_MS = 60000;
+/* by id, once its town's file has come */
+const faces = new Map();
+
+async function townFaces(url) {
+  const stop = new AbortController();
+  const late = setTimeout(() => stop.abort(), STALL_MS);
+  try {
+    const answer = await fetch(url, { signal: stop.signal });
+    if (!answer.ok) throw new Error(`A town's shapes for the 3D map did not load: ${url}`);
+    for (const [id, own] of Object.entries(await answer.json())) faces.set(id, own);
+  } finally {
+    clearTimeout(late);
+  }
+}
+
+/* What a picture waits for besides itself (pictures.js): for a sheet, its building's faces. One file at a time for a town, and one
+   that does not come is asked for again with the next sheet */
+export function shapeFaces(base) {
+  const towns = new Map([...MARKS, ...LOCALS].map((m) => [m.id, m.t]));
+  const asked = new Map();
+  return (picture) => {
+    const id = picture.startsWith('shaped/') && picture.slice('shaped/'.length);
+    if (!id || faces.has(id)) return undefined;
+    const town = towns.get(id);
+    if (!asked.has(town)) asked.set(town, townFaces(`${base}shapes/${town}.json`).finally(() => asked.delete(town)));
+    return asked.get(town).then(() => {
+      if (!faces.has(id)) throw new Error(`No faces for ${id}`);
+    });
+  };
+}
+
+function shapeUp(geo, id) {
   const at = [], uv = [], tone = [];
-  for (const [shade, ...corners] of shape.faces) {
+  for (const [shade, ...corners] of faces.get(id)) {
     for (let i = 1; i + 1 < corners.length / 5; i++) {
       for (const k of [0, i, i + 1]) {
         const [x, y, z, u, v] = corners.slice(k * 5, k * 5 + 5);
@@ -25,7 +59,6 @@ export function solid(m, { art, night }) {
       }
     }
   }
-  const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(at, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setAttribute('tone', new T.Float32BufferAttribute(tone, 1));
@@ -34,6 +67,12 @@ export function solid(m, { art, night }) {
   const { min, max } = geo.boundingBox;
   geo.translate(-(min.x + max.x) / 2, 0, -(min.z + max.z) / 2);
   geo.computeBoundingSphere();
+}
+
+export function solid(m, { art, night }) {
+  const shape = SHAPES[m.id];
+  /* its faces are put in it once it is first to be seen (`pose`), by when they are here */
+  const geo = new T.BufferGeometry();
   const u = m.mesh.material.uniforms;
   const mat = new T.ShaderMaterial({
     uniforms: { map: { value: art.texture(shapeSheet(m)) }, dim: u.dim, night },
@@ -74,6 +113,7 @@ const turned = (heading, x, z) => [x * Math.cos(heading) + z * Math.sin(heading)
 /* Once a frame, after the painting is placed (map.js): `on` while its shape is to be seen in place of it. True while it is */
 export function pose(m, on) {
   const { mesh, shape, heading, off } = m.solid;
+  if (on && !mesh.geometry.attributes.position) shapeUp(mesh.geometry, m.id);
   if (m.solid.on !== on) {
     m.solid.on = mesh.visible = on;
     m.solid.put = null;

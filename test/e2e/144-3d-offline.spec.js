@@ -216,6 +216,16 @@ test.describe("with the real worker and files", () => {
     });
   }
 
+  test("a town's 3D buildings stand as shapes when the app is opened with no signal", async ({ page, context }) => {
+    test.setTimeout(150_000);
+    await saved(page);
+    await page.close();
+    const { fresh, lost } = await cold(page, context, "/places/high-beach/");
+    await rested(fresh);
+    await expect.poll(() => fresh.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "pub-the-owl")?.shape)), { timeout: 40_000 }).toBe(true);
+    expect(lost).toEqual([]);
+  });
+
   // What the caches hold of the 3D map, by its path under data/places-map/.
   const keptFiles = (page) => page.evaluate(async () => {
     const found = [];
@@ -233,7 +243,7 @@ test.describe("with the real worker and files", () => {
     const list = await page.evaluate(() => fetch("/data/places-map/offline.json").then((answer) => answer.json()));
     const base = [...list.base.all, ...list.base.phone].map((file) => file.slice("data/places-map/".length));
     await expect.poll(async () => { const kept = await keptFiles(page); return base.filter((file) => !kept.includes(file)); }, { timeout: 60_000 }).toEqual([]);
-    expect((await keptFiles(page)).filter((file) => /^(local|shaped)\/|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
+    expect((await keptFiles(page)).filter((file) => /^(local|shaped|shapes)\/|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
     await context.setOffline(true);
     const towns = base.filter((file) => file.startsWith("towns/"));
     expect(towns).toHaveLength(12);

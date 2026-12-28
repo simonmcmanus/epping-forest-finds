@@ -960,6 +960,26 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a town whose shapes' file does not come keeps the paintings, with no error, and its buildings stand as shapes once it is asked for again", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const bull = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-bull-cm16"));
+    const there = () => expect.poll(async () => { const spot = await bull(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
+    const asked = [];
+    page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
+    await page.route("**/places-map/shapes/*.json", (route) => route.abort());
+    await openReal(page, "/places/theydon-bois/");
+    await there();
+    expect((await bull()).shape, "the painting").toBeNull();
+    expect([...new Set(asked)]).toEqual(["/data/places-map/shapes/theydon-bois.json"]);
+    await page.unroute("**/places-map/shapes/*.json");
+    await page.evaluate(() => navigateInApp("/places/"));
+    await expect.poll(async () => Boolean(await bull()), { timeout: 20_000 }).toBe(false);
+    await page.evaluate(() => navigateInApp("/places/theydon-bois/"));
+    await expect.poll(async () => Boolean((await bull())?.shape), { timeout: 30_000 }).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("a main church with pictures of its front, side and back stands as a shape on its raised town, and as its painting with the whole forest in view", async ({ page }) => {
     const church = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "church-high-beach"));
     await openReal(page, "/places/high-beach/");

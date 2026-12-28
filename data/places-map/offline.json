@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 2010595
+  "js/places-map-3d.js": 1417229
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -540,6 +540,18 @@
   "data/places-map/shaped/theydon-hall.webp": 77492,
   "data/places-map/shaped/wanstead-grotto.webp": 38690,
   "data/places-map/shaped/william-morris-gallery.webp": 60936,
+  "data/places-map/shapes/buckhurst-hill.json": 37519,
+  "data/places-map/shapes/chingford.json": 107609,
+  "data/places-map/shapes/epping.json": 42535,
+  "data/places-map/shapes/high-beach.json": 60015,
+  "data/places-map/shapes/leyton.json": 12635,
+  "data/places-map/shapes/leytonstone.json": 115275,
+  "data/places-map/shapes/loughton.json": 80292,
+  "data/places-map/shapes/theydon-bois.json": 24207,
+  "data/places-map/shapes/waltham-abbey.json": 16583,
+  "data/places-map/shapes/walthamstow.json": 47002,
+  "data/places-map/shapes/wanstead.json": 84193,
+  "data/places-map/shapes/woodford.json": 63087,
   "data/places-map/snaresbrook-crown-court.webp": 11368,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 51142,
