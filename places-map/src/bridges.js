@@ -507,7 +507,37 @@ class Sink {
 }
 /* what every shape is written into: the road on the decks (`ROAD`), then all the rest (`WALLS`) */
 const ROAD = { position: new Sink(3), normal: new Sink(3), uv: new Sink(2), rim: new Sink(2), beside: new Sink(2) };
-const WALLS = { position: new Sink(3), normal: new Sink(3), color: new Sink(4) };
+/* `arm`, of the walls: zero but for a level crossing's arms, [the way it falls over the road (x, z), how far that way and how
+   high over its pivot the point is with the arm up], and for its lamps [0, 0, which of the two, 0] */
+const WALLS = { position: new Sink(3), normal: new Sink(3), color: new Sink(4), arm: new Sink(4) };
+/* what has no `arm` of its own gets none, up to the last point there is */
+const still = (v) => {
+  while (v.arm.n / 4 < v.position.n / 3) v.arm.push(0, 0, 0, 0);
+};
+
+/* The level crossing's arms: how far down they are (0 up, 1 across the road), and how brightly each of its two lamps shines */
+const ARMS = { swing: { value: 0 }, lamps: { value: new T.Vector2() } };
+/* seconds an arm takes, and how long before a train gets there it begins to fall. Down, they stay so for one that is this soon */
+export const SWING = 1.2,
+  LEAD = 1.8,
+  HOLD = LEAD + 2 * SWING;
+let lowered = null,
+  blinked = 0;
+/* how much of the arms and their posts is there: from close to only */
+export const posted = (c, slim, mapped) => (1 - smooth(0.25, 0.42, slim)) * raised(c, slim, mapped);
+/* how far down they are, 0 to 1, or null while nobody can see them */
+export const barriersDown = () => lowered;
+/* `seen`: are they in view; `due`: is a train on the crossing or about to be; `dt`: how far the trains have gone on, in seconds.
+   With reduced motion (`calm`) there is no swing and no blinking. Out of view nothing is kept: they are found as they should be */
+export function barriers(seen, due, dt, calm = false) {
+  if (!seen) return void (lowered = null);
+  const want = due ? 1 : 0;
+  lowered = lowered === null || calm ? want : lowered + clamp(want - lowered, -dt / SWING, dt / SWING);
+  ARMS.swing.value = smooth(0, 1, lowered) * (Math.PI / 2);
+  blinked = lowered ? (blinked + dt) % 1 : 0;
+  const on = lowered ? 0.75 : 0;
+  ARMS.lamps.value.set(calm || blinked < 0.5 ? on : on * 0.2, calm || blinked >= 0.5 ? on : on * 0.2);
+}
 const colours = new Map();
 const colourOf = (rgb) => colours.get(rgb) || colours.set(rgb, new T.Color(rgb)).get(rgb);
 
@@ -653,7 +683,7 @@ export function bridgeShape(W, list, cuts = []) {
         }
         /* a white stop line across the lane that comes up to it, on the left as traffic here drives, and barriers that stand
            up: a post with a red light and a striped arm at each side of the road, there from close to only */
-        const post = (1 - smooth(0.25, 0.42, slim)) * up;
+        const post = posted(c, slim, mapped);
         for (const e of [-1, 1]) {
           const line = reach(1.95 * slim, e) + 0.02,
             thick = Math.max(0.007, 0.04 * slim);
@@ -665,26 +695,39 @@ export function bridgeShape(W, list, cuts = []) {
             bar(line, line + thick, 0.008, half - 0.009, 0.002, '#ffffff');
           }
           if (post < 0.05) continue;
-          const a = e * (reach(1.5 * slim, e) + 0.01),
+          const a = e * (reach(1.3 * slim, e) + 0.01),
             foot = h(a),
             tall = big * post;
           for (const s of [-1, 1]) {
-            const q = s * (wide + 0.09 * tall);
-            /* an upright block from `y0` to `y1`, `w` to each side, its top leaning `lean` over the road */
-            const block = (y0, y1, w, rgb, lean0 = 0, lean1 = 0) => {
+            const q = s * (wide + 0.09 * tall),
+              pivot = foot + 0.55 * tall,
+              /* the arm is hung on the road's side of its post, and each is as long as to all but meet the one across */
+              hinge = q - s * 0.09 * tall,
+              long = Math.abs(hinge) - 0.012 * tall;
+            /* the way over the road, from this side of it */
+            const [x0, z0] = at(a, q),
+              [x1, z1] = at(a, 0);
+            const off = Math.hypot(x1 - x0, z1 - z0) || 1,
+              fall = [(x1 - x0) / off, (z1 - z0) / off];
+            /* an upright block from `y0` to `y1`, `w` to each side of `mid` across the road. `turns`: what `arm` says of a point */
+            const block = (mid, y0, y1, w, rgb, turns) => {
               const corner = [[-w, -w], [w, -w], [w, w], [-w, w]];
+              const face = (points, lit) => {
+                still(v);
+                quad(points, rgb, 1, lit);
+                for (const i of turns ? CORNERS : []) v.arm.push(...turns((hinge - points[i][1]) * s, points[i][2] - pivot));
+              };
               for (let i = 0; i < 4; i++) {
                 const [[a0, q0], [a1, q1]] = [corner[i], corner[(i + 1) % 4]];
-                quad([[a + a0, q + q0 - s * lean0, y0], [a + a1, q + q1 - s * lean0, y0], [a + a1, q + q1 - s * lean1, y1], [a + a0, q + q0 - s * lean1, y1]], rgb, 1, 1 - 0.12 * (i % 2));
+                face([[a + a0, mid + q0, y0], [a + a1, mid + q1, y0], [a + a1, mid + q1, y1], [a + a0, mid + q0, y1]], 1 - 0.12 * (i % 2));
               }
-              quad(corner.map(([u, w]) => [a + u, q + w - s * lean1, y1]), rgb);
+              face(corner.map(([u, w]) => [a + u, mid + w, y1]), 1);
             };
-            block(foot, foot + 0.5 * tall, 0.085 * tall, '#d7d4cc');
-            block(foot + 0.5 * tall, foot + 0.72 * tall, 0.13 * tall, '#e8261c');
-            for (let i = 0; i < 5; i++) {
-              const [k0, k1] = [i / 5, (i + 1) / 5];
-              block(foot + (0.72 + 1.05 * k0) * tall, foot + (0.72 + 1.05 * k1) * tall, 0.06 * tall, i % 2 ? '#f6f1e6' : '#cf2b21', 0.2 * tall * k0, 0.2 * tall * k1);
-            }
+            block(q, foot, foot + 0.7 * tall, 0.075 * tall, '#d7d4cc');
+            /* its lamp is dull until the arms move (`bridgeMaterial`) */
+            block(q, foot + 0.7 * tall, foot + 0.95 * tall, 0.12 * tall, '#8c211a', () => [0, 0, s < 0 ? 1 : 2, 0]);
+            for (let i = 0; i < 5; i++)
+              block(hinge, pivot + (long * i) / 5, pivot + (long * (i + 1)) / 5, 0.05 * tall, i % 2 ? '#f6f1e6' : '#cf2b21', (u, h) => [...fall, u, h]);
           }
         }
       } else if (c.how === 'under') {
@@ -854,6 +897,7 @@ export function bridgeShape(W, list, cuts = []) {
           }
       }
     }
+    still(v);
     for (const [g, from] of [[top, deck], [walls, v]]) {
       /* one size for all the while: what is not filled is not drawn */
       let count = 0;
@@ -876,11 +920,22 @@ export function bridgeShape(W, list, cuts = []) {
   return { top, walls, place };
 }
 
-/* the material of the walls: every face is lit as if it looked up, and those that stand are painted darker */
+/* the material of the walls: every face is lit as if it looked up, and those that stand are painted darker. A level crossing's
+   arms are turned about their pivots here, and its lamps lit: nothing is shaped again as they move */
 export function bridgeMaterial() {
   const m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, side: T.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   m.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
+    Object.assign(s.uniforms, ARMS);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 arm;uniform float swing;uniform vec2 lamps;varying float glow;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {float turns=step(.5,dot(arm.xy,arm.xy)),c=cos(swing)-1.,n=sin(swing),over=arm.z*c+arm.w*n;
+        transformed+=turns*vec3(arm.x*over,arm.w*c-arm.z*n,arm.y*over);
+        glow=(1.-turns)*(arm.z>1.5?lamps.y:arm.z>.5?lamps.x:0.);}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float glow;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.1,.05)*glow;');
   };
   m.customProgramCacheKey = () => 'bridge';
   return m;

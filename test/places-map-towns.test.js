@@ -893,6 +893,160 @@ test("the only level crossing is Highams Park's, where the road runs flat over t
   assert.ok(bridges.overBridge([c], c.x, c.y, 0.25, 0.25, 0) > 0);
 });
 
+// The level crossing's arms (bridges.js), worked by the map's own trains (trains.js), a frame at a time as map.js does it.
+const crossingAt = async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [kit, { buildWorld }, T] = [await engine("export * from './trains.js'; export * from './bridges.js';"), await engine("world.js"), await import("three")];
+  const W = buildWorld();
+  kit.cuttings(W);
+  W.carve = { value: 0.2 };
+  W.flat = 1;
+  /* the Chingford line's trains alone */
+  for (const r of W.routes) if (r.n !== "chingford") r.trains = 0;
+  const nothing = new Proxy(function () {}, { get: (o, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
+  const c = kit.CROSSINGS.find((q) => q.how === "level");
+  const make = async (slim) => {
+    const was = globalThis.document;
+    globalThis.document = { createElement: () => ({ getContext: () => nothing }) };
+    try {
+      const fleet = await kit.trains({ W, scene: new T.Scene(), aniso: 1, night: { value: 0 }, liftAt: () => 0, heightOf: () => 0, turn: async () => {} });
+      fleet.place(() => 1, () => 1, slim, slim);
+      /* one frame: the trains go on, and then the arms. Says how far down they are and whether a carriage is on the road */
+      const frame = (dt = 0.05, { calm = false, seen = true } = {}) => {
+        if (!calm) fleet.drive(dt);
+        fleet.place(() => 1, () => 1, slim, slim);
+        kit.barriers(seen, seen && fleet.due(calm ? 0 : kit.barriersDown() === 1 ? kit.HOLD : kit.LEAD), dt, calm);
+        const road = kit.halfRoad(c.kind, 20);
+        const on = fleet.running.filter((v) => {
+          const [x, y] = [c.x - v.x, c.y - v.z];
+          return Math.abs(x * v.dx + y * v.dz) < v.long + road && Math.abs(x * v.dz - y * v.dx) < 1.2 * slim + road;
+        });
+        return { down: kit.barriersDown(), on: on.length > 0, /* how far along the way of the line the middle of the train is */
+        along: fleet.running.reduce((sum, v) => sum + (v.x * c.line[0] + v.z * c.line[1]) / fleet.running.length, 0) };
+      };
+      return { fleet, frame };
+    } finally {
+      globalThis.document = was;
+    }
+  };
+  return { kit, W, c, make };
+};
+/* each time a train is on the road, as [first frame, last frame] */
+const passes = (frames) => frames.reduce((out, f, i) => {
+  if (f.on) out.at(-1)?.[1] === i - 1 ? (out.at(-1)[1] = i) : out.push([i, i]);
+  return out;
+}, []);
+
+test("Highams Park's barriers are down before a train reaches the crossing, stay down to its last carriage, and rise after it", async () => {
+  const { kit, make } = await crossingAt();
+  for (const slim of [0.14, 0.25, 0.4]) {
+    kit.barriers(false, false, 0);
+    const { frame } = await make(slim);
+    const frames = Array.from({ length: 10 * 420 }, () => frame(0.1));
+    const met = passes(frames).filter(([a, b]) => a > 50 && b < frames.length - 50);
+    assert.ok(met.length >= 3, `only ${met.length} trains came by at ${slim}`);
+    for (const [a, b] of met) {
+      for (let i = a; i <= b; i++) assert.equal(frames[i].down, 1, `not down with a train on it, at ${slim}, frame ${i}`);
+      assert.ok(frames.slice(b + 1, b + 31).some((f) => f.down === 0), `still down 3 s after it, at ${slim}`);
+      /* they swing, and do not jump */
+      for (let i = a - 40; i < b + 30; i++) assert.ok(Math.abs(frames[i + 1].down - frames[i].down) < 0.09);
+    }
+    assert.ok(frames.filter((f) => f.down === 0).length > frames.length / 4, `hardly ever up, at ${slim}`);
+    /* both ways along the line: a carriage's own way, along the track or against it */
+    assert.equal(new Set(met.map(([a]) => Math.sign(frames[a + 3].along - frames[a].along))).size, 2, `one way only, at ${slim}`);
+  }
+});
+
+test("the barriers fall for a real train from either side, and stay down while a second one is close behind", async () => {
+  const { kit, W, make } = await crossingAt();
+  const r = W.routes.find((q) => q.n === "chingford");
+  const trains = r.trains;
+  r.trains = 2;
+  try {
+    for (const dir of [1, -1]) {
+      kit.barriers(false, false, 0);
+      const { fleet, frame } = await make(0.25);
+      const gate = 26.38;
+      /* two real trains, one a little behind the other, and both far short of the crossing */
+      const feed = (a, b) => fleet.steer([{ id: "a", line: "chingford", d: a, dir }, { id: "b", line: "chingford", d: b, dir }]);
+      feed(gate - 30 * dir, gate - 36 * dir);
+      for (let i = 0; i < 20 * 20; i++) frame();
+      assert.equal(frame().down, 0, "down with both trains far off");
+      feed(gate + 8 * dir, gate + 2 * dir);
+      const frames = Array.from({ length: 20 * 30 }, () => frame());
+      const met = passes(frames);
+      assert.ok(met.length, "neither came over");
+      for (const [a, b] of met) for (let i = a; i <= b; i++) assert.equal(frames[i].down, 1, `not down with a train on it, ${dir}`);
+      for (let i = met[0][0]; i <= met.at(-1)[1]; i++) assert.equal(frames[i].down, 1, "they rose between two trains close together");
+      assert.equal(frames.at(-1).down, 0, "still down after both");
+    }
+  } finally {
+    r.trains = trains;
+  }
+});
+
+test("with reduced motion the barriers do not swing: they are down while a train is there, and up otherwise", async () => {
+  const { kit, make } = await crossingAt();
+  kit.barriers(false, false, 0);
+  const { fleet, frame } = await make(0.25);
+  const seen = new Set();
+  for (let d = 10; d < 45; d += 0.5) {
+    fleet.steer([{ id: "a", line: "chingford", d, dir: 1 }]);
+    for (let i = 0; i < 100; i++) fleet.drive(0.1);
+    const { down, on } = frame(0.05, { calm: true });
+    seen.add(down);
+    if (on) assert.equal(down, 1, `not down with a train at ${d}`);
+    if (Math.abs(d - 26.38) > 5) assert.equal(down, 0, `down with the train at ${d}`);
+  }
+  assert.deepEqual([...seen].sort(), [0, 1]);
+});
+
+test("out of sight nothing is worked out for the barriers, and they are found as they should be", async () => {
+  const { kit, make } = await crossingAt();
+  const { fleet, frame } = await make(0.25);
+  fleet.steer([{ id: "a", line: "chingford", d: 26.38, dir: 1 }]);
+  for (let i = 0; i < 200; i++) fleet.drive(0.1);
+  assert.equal(frame(0.05, { seen: false }).down, null);
+  assert.equal(frame().down, 1);
+});
+
+test("a lowered barrier lies across its half of the road at about a car's height, and the one opposite all but meets it", async () => {
+  const { kit, c, make } = await crossingAt();
+  await make(0.2);
+  const shape = kit.bridgeShape((await crossingAt()).W, [c]);
+  shape.place(0.2, 0.2, 60, 0);
+  const g = shape.walls;
+  const [p, arm] = [g.attributes.position, g.attributes.arm];
+  /* each point of an arm, up and across the road, as the material turns it: [how far from the road's middle, how high] */
+  const { at, near } = kit.along(c);
+  const points = [];
+  for (let i = 0; i < g.drawRange.count; i++) {
+    const [fx, fz, u, h] = [arm.getX(i), arm.getY(i), arm.getZ(i), arm.getW(i)];
+    if (!fx && !fz) continue;
+    const up = near(p.getX(i), p.getZ(i));
+    const down = near(p.getX(i) + fx * (h - u), p.getZ(i) + fz * (h - u));
+    points.push({ up, down, high: p.getY(i), low: p.getY(i) - h - u });
+  }
+  assert.ok(points.length > 0, "no arms");
+  const half = kit.halfRoad(c.kind, 60);
+  const arms = new Map();
+  for (const q of points) {
+    const key = `${Math.sign(q.up.a)},${Math.sign(q.up.q)}`;
+    (arms.get(key) || arms.set(key, []).get(key)).push(q);
+  }
+  assert.equal(arms.size, 4, "one at each side of the road, each side of the line");
+  for (const list of arms.values()) {
+    const side = Math.sign(list[0].up.q);
+    const spread = (values) => Math.max(...values) - Math.min(...values);
+    assert.ok(spread(list.map((q) => q.up.q)) < 0.5 * spread(list.map((q) => q.high)), "up, it stands on end");
+    const tip = Math.min(...list.map((q) => q.down.q * side));
+    assert.ok(tip > -0.01 && tip < 0.02, `down, it ends ${tip} short of the road's middle`);
+    assert.ok(Math.max(...list.map((q) => q.down.q * side)) > half, "and reaches from beyond the road's edge");
+    const low = list.map((q) => q.low);
+    assert.ok(Math.min(...low) > 0.15 && Math.max(...low) < 0.3, `at ${Math.min(...low)} to ${Math.max(...low)}`);
+  }
+});
+
 // the road's hump over the railway (bridges.js): what a reader sees of it
 const overRail = async () => {
   const bridges = await require("../scripts/build-places-map.js").engine("bridges.js");
