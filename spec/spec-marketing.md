@@ -329,7 +329,8 @@ stage. From the sign-up on the keys are the browser's own, and Up from just
 below it comes back to it, or goes up it as in any page where it is taller than
 the screen. The keys are left alone with Ctrl, Alt or Meta, in a field, a
 select, an open dialog or the cookie banner; all of them on a page that is
-pinched larger; and Space on a button, a link or a summary. “Scroll to explore” is a link to the first stage that
+pinched larger; and Space on a button, a link or a summary. On the walks' rail they go on
+as from anywhere else: only Left and Right are its own. “Scroll to explore” is a link to the first stage that
 does the same, 44px to press, and without the script a plain link down the page.
 Focus that is in the card that goes moves to the new stage's heading, with a
 ring for the keyboard only, and is what reads it out. Anywhere else, as in the
@@ -453,7 +454,7 @@ further off, so a tree is whole and as tall on the screen from the first. The on
 the tagged tree's, that comes and goes softly. The colours of the map do not change.
 On the card the walk's line has a mark for each tree, a coin that is pale until the line has come to it (the walks' own `walk-line` and `walk-box`), and the box
 tells of a tree from half way there until half way to the next, with the picture of its kind and its tag
-under that. All three boxes lie over one another, so the card keeps its height. Where nothing moves the list of all eight takes the place of both, and is scrolled within that height.
+under that. All three boxes lie over one another, so the card keeps its height. Where nothing moves the list of all eight takes the place of both, and is scrolled within that height: Tab comes to it, and the keys read it to its end before they go on to the next stage. While it is out of sight the keyboard passes it by.
 A reader who comes back sets out from the start again. One who stops on the way stays there. To a screen reader all eight are a list, and nothing
 is announced as they take turns.
 
@@ -540,8 +541,8 @@ stop than at another. With reduced motion it changes without sliding.
 says “In the app, buses and trains move with Transport for London's live times.” over the counts of Tube stations, rail stations and
 bus stops. While the forest has a true answer from TfL (below) the words are “These buses and times are real, live from TfL. All except
 this train, which is just for you.”, and a board comes in the place of the counts: “Leytonstone station”, “Live” with a dot that beats, and the four that leave
-soonest (three on a phone held sideways), each with the roundel or the number on a red plate, where it goes to and “2 min” or, under 30 seconds, “Due”. There is a train
-and a bus among them where both run. The minutes count down; one that has left makes way, and the next slides in at the foot. With no bus
+soonest (three on a phone held sideways, `--rows`), each with the roundel or the number on a red plate, where it goes to and “2 min” or, under 30 seconds, “Due”. There is a train
+and a bus among them where both run: the only one of its kind is in the last row that there is room for. The minutes count down; one that has left makes way, and the next slides in at the foot. With no bus
 in the answer the words are “These times are real, live from TfL. Only this train is made up, just for you.” Both have the same room on the card, so
 nothing on it moves as one comes for the other. The page's own words and counts are there without JavaScript, without the 3D, with
 reduced motion, on paper, with no answer, with one older than two minutes, and once the forest has given up; a count that the keyboard is at stays until

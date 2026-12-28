@@ -311,6 +311,17 @@ test.describe("the homepage story", () => {
     expect(tries).toBe(2);
   });
 
+  test("the walk round the veteran trees that did not come at the start is asked for again at the next stop, and handed to the forest", async ({ page }) => {
+    let tries = 0;
+    await page.route("**/assets/home/story/veteran-walk.json", (route) => (++tries === 1 ? route.fulfill({ status: 503, body: "" }) : route.continue()));
+    await withForest(page);
+    await expect.poll(() => tries).toBe(1);
+    await atRest(page);
+    await scrollToStop(page, "nature");
+    await expect.poll(() => page.evaluate(() => window.__forest.round?.line)).toEqual(require("../../assets/home/story/veteran-walk.json").line);
+    expect(tries).toBe(2);
+  });
+
   test("with no signal each list is asked for once at a stop, however long the reader stays, and again as they come back", async ({ page }) => {
     const tries = {};
     await page.route("**/assets/home/story/*.json", (route) => {
@@ -320,7 +331,7 @@ test.describe("the homepage story", () => {
     });
     await withMotion(page);
     /* the lists that the story asks for by itself as it opens */
-    await expect.poll(() => Object.keys(tries).sort()).toEqual(expect.arrayContaining(["cow-routes.json", "grid.json", "sights.json", "towns.json", "walks.json"]));
+    await expect.poll(() => Object.keys(tries).sort()).toEqual(expect.arrayContaining(["cow-routes.json", "grid.json", "sights.json", "towns.json", "veteran-walk.json", "walks.json"]));
     const asks = async (name) => {
       const before = { ...tries };
       await scrollToBeat(page, name);
@@ -1283,6 +1294,24 @@ test.describe("the homepage story", () => {
     });
   }
 
+  for (const [kind, first, last] of [["bus", ROWS[0], ROWS[1]], ["train", ROWS[1], ROWS[0]]]) {
+    test(`on a phone held sideways the board has three rows, and the only ${kind} is in the last of them however late it leaves`, async ({ page }) => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await atLeytonstone(page, [60, 120, 200, 260, 600].map((seconds, i) => ({ ...(i < 4 ? first : last), seconds })));
+      const seen = timesOn(page).filter({ visible: true });
+      await expect(seen).toHaveCount(3);
+      await expect(seen.last()).toContainText(last.to);
+      await saysNow(page, REAL);
+      /* turned upright there is one more, and that is the last again */
+      await page.setViewportSize(TALL);
+      await page.clock.runFor(100);
+      await scrollToTown(page, false);
+      await page.clock.runFor(1500);
+      await expect(seen).toHaveCount(4);
+      await expect(seen.last()).toContainText(last.to);
+    });
+  }
+
   test("a figure that the keyboard is at stays until it has gone on, though the times have come", async ({ page }) => {
     await atLeytonstone(page, null);
     const figure = stop(page, "leytonstone").getByRole("link", { name: /Bus stops/ });
@@ -1965,6 +1994,18 @@ test.describe("the homepage story", () => {
     await expect(card(page, "walks").getByRole("link", { name: "Join the beta to walk them" })).toBeFocused();
   });
 
+  for (const [key, name] of [["ArrowDown", "cows"], ["Space", "cows"], ["PageDown", "cows"], ["ArrowUp", "loughton"], ["PageUp", "loughton"]]) {
+    test(`with the keyboard on the walks' rail ${key} goes on to the stop beside it, as from anywhere else`, async ({ page }) => {
+      await withMotion(page);
+      await scrollToStop(page, "walks");
+      await bringCard(page, 1);
+      await railOf(page).focus();
+      await page.keyboard.press(key);
+      await expect(stop(page, name)).toHaveClass(/\bhere\b/);
+      await expect(stop(page, name).locator("h2").first(), "and the keyboard goes along").toBeFocused();
+    });
+  }
+
   test("#chingford comes to the walks with the walk from Chingford in the middle, on a page that is opened there and from a link", async ({ page }) => {
     await withMotion(page);
     await page.evaluate(() => { location.hash = "#chingford"; });
@@ -2134,8 +2175,48 @@ test.describe("the homepage story", () => {
       await list.focus();
       await expect(list, "a key can scroll it").toBeFocused();
       if (still === "with reduced motion") expect(await onRound(page)).toMatchObject({ round: 1, lift: 1, on: -1 });
+      /* it is read to its end by the keys, either way, and only then do they go on */
+      const at = () => list.evaluate((el) => Math.round(el.scrollTop));
+      /* it has come to rest from the last key, and is put at its head or its foot */
+      const put = async (foot) => {
+        let was = -1;
+        await expect.poll(async () => { const now = await at(); const still = now === was; was = now; return still; }, { intervals: [100] }).toBe(true);
+        await list.evaluate((el, foot) => { el.scrollTop = foot ? el.scrollHeight : 0; }, foot);
+        return at();
+      };
+      for (const key of ["ArrowDown", "PageDown", "Space"]) {
+        await put(false);
+        await page.keyboard.press(key);
+        await expect.poll(at, key).toBeGreaterThan(0);
+      }
+      const foot = await put(true);
+      await page.keyboard.press("ArrowUp");
+      await expect.poll(at).toBeLessThan(foot);
+      await expect(stop(page, "trees")).toHaveClass(/\bhere\b/);
+      await expect(list).toBeFocused();
+      await put(true);
+      /* on a phone held sideways the card is taller than the screen, and more than one press reads that to its end first */
+      await expect(async () => {
+        await page.keyboard.press("ArrowDown");
+        await expect(stop(page, "loughton")).toHaveClass(/\bhere\b/, { timeout: 1500 });
+      }).toPass({ timeout: 15_000 });
     });
   }
+
+  test("while the walk round the veteran trees goes on its list, which is not to be seen, is no place for the keyboard", async ({ page }) => {
+    await withMotion(page);
+    await scrollToStop(page, "trees");
+    await isAt(page, 0);
+    await expect(card(page, "trees").getByRole("list")).toHaveCSS("opacity", "0");
+    await stop(page, "trees").locator("h2").evaluate((el) => { el.tabIndex = -1; el.focus({ preventScroll: true }); });
+    const been = [];
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      been.push(await page.evaluate(() => document.activeElement.className || document.activeElement.textContent.trim()));
+    }
+    expect(been.filter((name) => /veterans/.test(name)), been.join(", ")).toEqual([]);
+    expect(been.length).toBe(6);
+  });
 
   /* a forest that says where the veteran tree that the camera is at has its tag, and keeps which trees it was asked to shake */
   const WITH_TAGS = STAND_IN.replace("tag: () => null", `cheer: (which) => (log.cheered ||= []).push(which), met: (i) => {
@@ -5700,6 +5781,8 @@ test.describe("the homepage story", () => {
       await go(page);
       await expect(question(page)).toHaveCount(0);
       await expect(stop(page, "nature")).toHaveClass(/\bhere\b/);
+      /* its card is on while the page still glides there, and a script's scroll, unlike a reader's, does not end that */
+      await pageRests(page);
       await scrollToBeat(page, "start");
       await waitForFrames(page, 20);
       await expect(question(page)).toHaveCount(0);

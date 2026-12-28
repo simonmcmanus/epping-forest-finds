@@ -368,7 +368,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .live-now i { width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--story-rail); animation: live-now calc(2 * var(--motion-nod)) var(--ease-in-out) infinite; }
 .is-still .live-now i { animation: none; }
 @keyframes live-now { 50% { opacity: .35; } }
-.departures { display: grid; grid-template-rows: repeat(4, minmax(calc(2 * var(--space-4)), 1fr)); margin: 0; padding: 0; overflow: hidden; list-style: none; }
+.departures { --rows: 4; display: grid; grid-template-rows: repeat(var(--rows), minmax(calc(2 * var(--space-4)), 1fr)); margin: 0; padding: 0; overflow: hidden; list-style: none; }
 .departures li { display: grid; grid-template-columns: 3.1rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); color: var(--ink); font-size: .95rem; line-height: 1.2; }
 .departures li + li { box-shadow: 0 -1px 0 var(--line); }
 .departures li > span:not(.due) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -476,13 +476,13 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* under the forest the room is the map's, and its first button is enough */
 @media screen and (max-width: 639px) { .story-3d .story:not(.is-plain) [data-stop="trees"] .two .more { display: none; } }
 @media screen {
-  /* where nothing moves the list has the place of those two, and goes on under its foot */
+  /* Where nothing moves the list has the place of those two, and goes on under its foot. Until then it does not scroll, or the keyboard would stop at it out of sight */
   .story-3d .story:not(.is-plain) .veterans { max-height: 12rem; overflow-y: auto; border-radius: var(--radius-control); }
   @media (prefers-reduced-motion: no-preference) {
     .story-3d.story-js .story:not(.is-plain) .tree-walk { position: relative; display: grid; grid-template: auto auto / minmax(0, 1fr); }
     .story-3d.story-js .story:not(.is-plain) .tree-walk .walk-now { grid-area: 2 / 1; }
-    .story-3d.story-js .story:not(.is-plain) .tree-walk .veterans { position: absolute; inset: 0; grid-area: 2 / 1; align-content: start; max-height: none; margin-top: var(--space-2); opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
-    .story-3d.story-js .story:not(.is-plain) .is-whole .veterans { opacity: 1; pointer-events: auto; }
+    .story-3d.story-js .story:not(.is-plain) .tree-walk .veterans { position: absolute; inset: 0; grid-area: 2 / 1; align-content: start; max-height: none; margin-top: var(--space-2); overflow: hidden; opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
+    .story-3d.story-js .story:not(.is-plain) .is-whole .veterans { overflow-y: auto; opacity: 1; pointer-events: auto; }
   }
   /* the kind or the age that is on the map, with a frame and heavier words and not by colour alone */
   .fact.its::before { position: absolute; z-index: 1; inset: 0; border: 3px solid var(--tree); border-radius: var(--radius-control); content: ""; pointer-events: none; animation: story-shown var(--motion-slow) var(--ease-out); }
@@ -1187,7 +1187,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-3d [data-stop="leytonstone"] .lead { margin-top: 0; font-size: .88rem; line-height: 1.3; }
   .story-3d [data-stop="leytonstone"] :is(.facts, .board) { margin-top: var(--space-2); }
   .story-3d [data-stop="leytonstone"] .stop-card > .go { margin-top: var(--space-1); }
-  .departures { grid-template-rows: repeat(3, minmax(calc(2 * var(--space-4)), 1fr)); }
+  .departures { --rows: 3; }
   .departures li:nth-child(4) { display: none; }
   .story-3d [data-stop="tag"] .lead { margin-top: 0; font-size: .88rem; line-height: 1.3; }
   .story-3d [data-stop="tag"] .stop-card > .go { margin-top: var(--space-1); }

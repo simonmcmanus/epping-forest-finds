@@ -1539,6 +1539,7 @@
     if (idled) {
       wantWays();
       wantSights();
+      wantRound();
     }
     wake();
   }
@@ -1996,7 +1997,6 @@
 
   /* ---------- the next trains and buses from Leytonstone station, on the card of that stop. The forest asks for them and puts the real buses on its streets
      (places-map/src/story/station.js). While there is nothing true to show the card has its own words and figures, in the same room ---------- */
-  const ROWS = 4;
   const STALE_MS = 120000;
   const timed = stopOf("leytonstone").firstElementChild;
   const departures = piece("ol", "departures");
@@ -2024,11 +2024,12 @@
       return `${said} ${alike[said]}`;
     };
     const left = times && gone * 1000 < STALE_MS ? times.rows.map((row) => ({ ...row, key: keyed(row), seconds: row.seconds - gone })).filter(({ seconds }) => seconds > -5) : [];
-    /* the soonest, with a train and a bus among them where there are both */
-    const next = left.slice(0, ROWS);
+    /* the soonest, as many as there is room for (story.css), with a train and a bus among them where there are both */
+    const room = Number(getComputedStyle(departures).getPropertyValue("--rows"));
+    const next = left.slice(0, room);
     for (const kind of ["tube", "bus"]) {
       const other = !next.some((row) => row.kind === kind) && left.find((row) => row.kind === kind);
-      if (other) next[ROWS - 1] = other;
+      if (other) next[room - 1] = other;
     }
     timesBoard.classList.toggle("is-still", stopped);
     /* figures that the keyboard is at stay until it goes on */
@@ -2052,7 +2053,7 @@
         const styles = getComputedStyle(html);
         const how = { duration: 2 * parseFloat(styles.getPropertyValue("--motion-slow")), easing: styles.getPropertyValue("--ease-in-out").trim() };
         lis.forEach((li, i) => {
-          const from = was.includes(li) ? was.indexOf(li) : ROWS;
+          const from = was.includes(li) ? was.indexOf(li) : room;
           if (from !== i) li.animate([{ transform: `translateY(${(from - i) * 100}%)` }, { transform: "none" }], how);
         });
       }
@@ -2175,10 +2176,10 @@
   const many = (beat) => beat.stops.length;
   const stages = beats.flatMap((beat) => Array.from({ length: many(beat) }, (_, n) => ({ el: beat.stops[n] || beat.el, beat, n })));
   const KEYS = { ArrowDown: 1, PageDown: 1, " ": 1, ArrowUp: -1, PageUp: -1 };
-  /* what keeps a key for itself: any of them, the space bar, or the arrows. The cue does what the space bar does */
+  /* what keeps a key for itself: any of them, the space bar, or the arrows, of which a list that goes across has only the other two. The cue does what the space bar does */
   const KEEPS = "input, select, textarea, [contenteditable], dialog, [role='dialog'], #cookieConsentBanner";
   const PRESSED = "button, a[href]:not(.cue), summary, [role='button'], audio, video";
-  const ARROWED = "[role='toolbar'], [role='listbox'], [role='menu'], [role='radiogroup'], [role='slider'], [role='tablist'], audio, video";
+  const ARROWED = "[role='toolbar'], [role='listbox']:not([aria-orientation='horizontal']), [role='menu'], [role='radiogroup'], [role='slider'], [role='tablist'], audio, video";
   /* a key that is held down goes on a stage each time this many ms have gone by, and the one before has been come to */
   const HELD_PACE = 700;
   let setOut = 0;
@@ -2310,8 +2311,11 @@
     if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (shift && key !== " ")) return;
     const arrow = key.startsWith("Arrow");
     if (target.closest?.([KEEPS, key === " " ? PRESSED : "", arrow ? ARROWED : ""].filter(Boolean).join())) return;
+    /* the list of the veteran trees is read to its end first */
+    const [by, list] = [shift ? -1 : KEYS[key], target.closest?.(".veterans")];
+    if (list && (by > 0 ? list.scrollHeight - list.clientHeight - list.scrollTop : list.scrollTop) > 1) return;
     if (event.repeat && (bound || performance.now() - setOut < HELD_PACE)) return event.preventDefault();
-    const next = onFrom(shift ? -1 : KEYS[key], arrow);
+    const next = onFrom(by, arrow);
     if (!next) return;
     event.preventDefault();
     if (next.on) scrollOn(scrollY + next.on);
