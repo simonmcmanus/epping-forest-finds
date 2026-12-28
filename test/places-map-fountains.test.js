@@ -9,7 +9,7 @@ const ROOT = path.join(__dirname, "..");
 const { engine, allShapes } = require("../scripts/build-places-map.js");
 const read = (file) => fs.readFileSync(path.join(ROOT, file));
 const METRE = 1 / 111.2;
-const IDS = ["fountain-chingford", "fountain-fry", "fountain-leytonstone", "fountain-loughton", "fountain-snaresbrook", "fountain-wanstead"];
+const IDS = ["fountain-chingford", "fountain-epping", "fountain-fry", "fountain-leytonstone", "fountain-loughton", "fountain-snaresbrook", "fountain-wanstead"];
 
 // Every raised town's buildings where they stand, the owner's moves taken in.
 async function raised() {
@@ -21,7 +21,7 @@ async function raised() {
   return { W, own, fountains: W.locals.filter((m) => m.fountain).sort((a, b) => a.id.localeCompare(b.id)) };
 }
 
-test("each of the six drinking fountains stands on its town's land, at its marked place", async () => {
+test("each of the seven drinking fountains stands on its town's land, at its marked place", async () => {
   const { W, own, fountains } = await raised();
   const [{ xy, inPoly }] = [await engine("util.js")];
   assert.deepEqual(fountains.map((m) => m.id), IDS);
@@ -57,7 +57,9 @@ test("a drinking fountain is drawn lower than every pub of its town, with the to
     "library-hale-end", "library-leytonstone",
     "historic-wanstead-library",
     // and The Warren, a long house drawn at half size to fit
-    "historic-the-warren"];
+    "historic-the-warren",
+    // and Epping's Garnon Bushes, a low pub
+    "pub-garnon-bushes"];
   // How tall each is drawn with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js): a flat
   // painting as tall as its size, a 3D shape by its own measures, as shaped.js `pose` draws it.
   const drawn = (m) => {

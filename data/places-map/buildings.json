@@ -239,6 +239,7 @@
     { "id": "historic-wanstead-golf-club", "name": "Wanstead Golf Club clubhouse", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "historic-copped-hall-temple", "name": "Copped Hall Temple", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "historic-the-warren", "name": "The Warren", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-epping", "name": "Golden Jubilee drinking fountain", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-loughton", "name": "Drinking fountain, Lopping Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-snaresbrook", "name": "Drinking fountain, Hollybush Hill", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-wanstead", "name": "Jubilee drinking fountain, The Green", "scale": 1, "eastMetres": 0, "northMetres": 0 },
