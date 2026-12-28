@@ -213,7 +213,7 @@ function placesTownStillUp(slug, sharp) {
 
 // /places/ (Explore) has its panel folded to the title and tabs: so it is from the first paint of the served page, whose list is
 // otherwise open (without JavaScript it stays open). js/places-map.js takes it over. A tap or Enter on it opens it before then.
-if (typeof document !== "undefined" && typeof location !== "undefined" && /^\/places\/?$/.test(location.pathname)) {
+if (typeof document !== "undefined" && document.documentElement && typeof location !== "undefined" && /^\/places\/?$/.test(location.pathname)) {
   const root = document.documentElement;
   root.classList.add("places-folded-boot");
   const open = (event) => {
