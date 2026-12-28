@@ -88,7 +88,7 @@ function beside(at, roads, half) {
 }
 
 async function main() {
-  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
+  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy, inPoly }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "buildings.js", "frontage.js"].map(engine));
   const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
@@ -178,7 +178,9 @@ async function main() {
             if (cost >= least) continue;
             /* asked last, as it takes longest */
             const { land, rails } = fits(W, as, q);
-            cost += (land ? 0 : OFF_LAND) + (rails ? 0 : OFF_LAND);
+            /* where a foot cannot all be on the land, as little of it as can be hangs over the edge: it would seem to float */
+            const beyond = land ? 0 : points.filter((p) => !inPoly(...p, m.town.poly)).length / points.length;
+            cost += (land ? 0 : OFF_LAND * (1 + beyond)) + (rails ? 0 : OFF_LAND);
             if (cost < least) [found, least, over] = [[q, as.raise], cost, share];
           }
         }
