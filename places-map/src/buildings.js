@@ -71,8 +71,8 @@ export function seat(W, m) {
   m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
 }
 
-/* the furthest, in metres, that the settle script (scripts/settle-places-map.js) may step a building off its place, to the roadside */
-export const STEP = 60;
+/* the furthest, in metres, that the settle script (scripts/settle-places-map.js) may step a building off its place, to clear a road */
+export const STEP = 15;
 /* metres from its place within which a painted building stands for it: that step, and a little for the rounding of spots.json */
 const AT_PLACE = STEP + 2;
 
