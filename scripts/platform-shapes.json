@@ -1,5 +1,5 @@
 {
- "station-epping": {"deck": 433, "track": "right", "edge": [141, 372], "front": 281, "back": 157, "roof": [145, 362], "ends": [47, 468], "hipped": {"eave": 245, "ridge": [145, 380], "at": 216}, "high": 2, "copies": 1},
+ "station-epping": {"deck": 433, "track": "right", "edge": [141, 372], "front": 281, "back": 157, "roof": [145, 362], "ends": [47, 468], "hipped": {"eave": 245, "ridge": [145, 380], "at": 216}, "high": 2, "copies": 2},
  "station-theydon-bois": {"deck": 465, "track": "left", "edge": [202, 310], "front": 233, "back": 297, "roof": [202, 309], "ends": [40, 480], "high": 1.4},
  "station-debden": {"deck": 433, "track": "right", "edge": [179, 332], "front": 303, "back": 197, "roof": [182, 328], "ends": [44, 481]},
  "station-loughton": {"deck": 458, "track": "right", "edge": [161, 350], "front": 285, "back": 225, "roof": [141, 370], "ends": [66, 455]},
