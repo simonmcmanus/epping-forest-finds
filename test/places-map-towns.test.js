@@ -771,6 +771,14 @@ test("a pub clears what stands in it or close before it, and nothing beside or b
   assert.deepEqual([...wide].map((mark) => cleared(mark, [0.3, 0])), [1, 1, 0]);
 });
 
+test("the house a pub's pin is at the door of stays away however small the pub is drawn, and the next one along stands again", async () => {
+  const { plotsOf, cleared } = await import("../places-map/src/plots.js");
+  const plots = plotsOf([paintedPub([0, 0], [0, 0], 0)]);
+  /* two long houses, their middles well behind the pin: one ends at it, the other beside it */
+  const homes = { n: 2, x: [-0.05, -0.3], y: [-0.17, -0.17], long: [0.3, 0.3], short: [0.1, 0.1], an: [Math.PI / 2, Math.PI / 2] };
+  assert.deepEqual([...plots.made({ homes, shapes: [] }).homes].map((mark) => cleared(mark, [0.1, 0])), [1, 0]);
+});
+
 test("a pub clears only the spot that it is at, and one drawn off its spot clears where it is drawn", async () => {
   const { plotsOf, cleared } = await import("../places-map/src/plots.js");
   /* each away from its real place with the town in view */

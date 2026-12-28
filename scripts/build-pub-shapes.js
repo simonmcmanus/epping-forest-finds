@@ -19,6 +19,7 @@
  *     a shaped gable, turrets), drawn upright from the row `top`, across the wall or only across `x`; the clear parts are not drawn
  *   chimneys: [{ x: [left, right], top }] on the front picture
  *   flat: true for a flat roof (eave is then the top of the wall)
+ *   size: in place of a pub's usual height on the map (0.82), for a single-storey hall
  *   tiled: true on front or back repeats its roofPatch over the roof at its own size, where no patch is large enough to stretch
  *   a gable may be tall: true, to rise above the main ridge as it is painted
  *   hipped: true for a roof that slopes on all four sides, or walls to a parapet with such a roof behind (eave is then the parapet's top).
@@ -30,7 +31,7 @@
  * A station's building (ids "station-...") has an entry with "kind": "station", a list of parts (scripts/lib/station-shape.js),
  * measured by hand; its `heading` is given where its entrance is not towards the nearest road.
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
- * measured by hand and keeps its own `heading` and `size`.
+ * measured by hand and keeps its own `heading` and `size`. `bytes`: a smaller cap for its sheet than its kind's.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -183,9 +184,9 @@ async function main() {
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }
       const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
-      const { kind } = measures.pubs[id];
+      const { kind, bytes } = measures.pubs[id];
       const hard = kind !== "church";
-      const made = await page.evaluate(pack, { sources, plan, size, most: kind === "station" ? STATION_BYTES : hard ? PUB_BYTES : maxFileBytes, hard });
+      const made = await page.evaluate(pack, { sources, plan, size, most: bytes ?? (kind === "station" ? STATION_BYTES : hard ? PUB_BYTES : maxFileBytes), hard });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
       shapes[id] = ({ church, station }[kind] || faces)(measures.pubs[id], plan, size);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);
