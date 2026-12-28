@@ -19,6 +19,7 @@
  *     a shaped gable, turrets), drawn upright from the row `top`, across the wall or only across `x`; the clear parts are not drawn
  *   chimneys: [{ x: [left, right], top }] on the front picture
  *   flat: true for a flat roof (eave is then the top of the wall)
+ *   size: in place of a pub's usual height on the map (0.82), for a single-storey hall
  *   tiled: true on front or back repeats its roofPatch over the roof at its own size, where no patch is large enough to stretch
  *   a gable may be tall: true, to rise above the main ridge as it is painted
  *   hipped: true for a roof that slopes on all four sides, or walls to a parapet with such a roof behind (eave is then the parapet's top).

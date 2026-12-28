@@ -3,7 +3,7 @@
    its town in view, clear of the other buildings, the railway, the water and the edge of the town's land. Each is EXTRA of a main one
    its kind (stature.js). This says which have room and how tall they are: where each then stands, on its real place, is
    places-map/data/spots.json (scripts/settle-places-map.js), and this spot is for one that has none there yet. No part of its foot, where it is drawn (which is off the railway, beside.js),
-   is off its town's land: one that would hang over the edge is moved in to the nearest free spot, or left out. */
+   is off its town's land: one that would hang over the edge is moved in to the nearest free spot, and keeps its first one where there is none. */
 import { STOOD } from './monuments.js';
 import { free, grown, lines, sides } from './beside.js';
 import { S } from './settings.js';
@@ -129,10 +129,13 @@ export function spread(W) {
   });
   /* Then those that hang over the edge are placed again, round all the others, which stay as they are */
   for (const one of found.filter(([, best]) => best?.hangs)) {
-    taken.splice(taken.indexOf(one[1].mine), 1);
-    one[1] = place(one[0], true);
-    if (one[1]) taken.push(one[1].mine);
-    if (one[1] && SHAPES[one[0].id]) shaped.add(one[1].mine);
+    const over = one[1];
+    taken.splice(taken.indexOf(over.mine), 1);
+    /* one with no spot clear of the edge stays at the spot found first, rather than off the map: scripts/settle-places-map.js then
+       stands it as far on the land as it can */
+    one[1] = place(one[0], true) || over;
+    taken.push(one[1].mine);
+    if (SHAPES[one[0].id]) shaped.add(one[1].mine);
   }
   /* with no room anywhere near, one is left off the map, and keeps its pin */
   return Object.fromEntries(found.map(([m, best]) => [m.id, best && [best.at[0], best.at[1], best.H]]));
