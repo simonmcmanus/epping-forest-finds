@@ -3101,6 +3101,31 @@ test("Community marks are read once, not on every frame or hit test, while nothi
   });
 });
 
+test("the Community screen marks each place and tree visited, once per target, and none with visit history off", async () => {
+  const VISIT_KEYS = ["ff-visit-log-v1", "ff-visit-log-enabled-v1"];
+  const log = { "tree:1": communityStoredMark("a", "VERIFIED", 0) };
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: log }, () => {
+    const landmarks = app.state.landmarks;
+    try {
+      const place = { id: "seen", name: "Seen", latitude: COMMUNITY_TEST_LAT, longitude: 2e-3 };
+      app.state.landmarks = [place];
+      app.state.trees = [1, 2].map((recordNumber) => ({ recordNumber, id: recordNumber, latitude: COMMUNITY_TEST_LAT, longitude: recordNumber * 1e-3 }));
+      const visit = { count: 1, firstAt: 1, lastAt: 1 };
+      app.localStorage.setItem(VISIT_KEYS[0], JSON.stringify({ "id:seen": visit, "tree:r1": visit, "tree:r2": visit, "id:gone": visit }));
+      const marks = () => app.communityMapMarks().map((mark) => `${mark.kind} ${mark.key}`).sort().join();
+      // Tree 1 has the walker's own check, so it has that one pin; a place no longer in the data has none.
+      assert.equal(marks(), "verified tree:1,visited visit:place:id:seen,visited visit:tree:2");
+      assert.equal(app.communityMapMarks({ ownOnly: true }).length, 3, "they are framed with the walker's checks");
+      assert.equal(app.communityMarkLocation(app.communityMapMarks().find((mark) => mark.key === "visit:place:id:seen")).item, place);
+      app.localStorage.setItem(VISIT_KEYS[1], "0");
+      assert.equal(marks(), "verified tree:1");
+    } finally {
+      VISIT_KEYS.forEach((key) => app.localStorage.removeItem(key));
+      app.state.landmarks = landmarks;
+    }
+  });
+});
+
 test("a report saved on this device redraws on the Community screen", async () => {
   await withLiveCommunityScreen(ONE_MARK_LOG, () => {
     assert.equal(communityDrawnKeys().join(), "tree:1");

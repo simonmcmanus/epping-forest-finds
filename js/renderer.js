@@ -1331,16 +1331,21 @@ function paintOverlay() {
 function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
   const style = COMMUNITY_MARK_STYLE[kind] || COMMUNITY_MARK_STYLE.questioned;
   const k = radius / 10.5;
+  const color = style.token ? tokenColour(style.token) : style.color;
   ctx.save();
   if (withHalo) {
     ctx.beginPath();
     ctx.arc(x, y, 18 * k, 0, Math.PI * 2);
-    ctx.fillStyle = style.halo;
+    ctx.save();
+    // A token's colour has no halo of its own: the colour itself, faint.
+    if (style.token) ctx.globalAlpha *= 0.25;
+    ctx.fillStyle = style.halo || color;
     ctx.fill();
+    ctx.restore();
   }
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fillStyle = style.color;
+  ctx.fillStyle = color;
   ctx.fill();
   ctx.lineWidth = 2 * k;
   ctx.strokeStyle = "#fff";
@@ -1358,6 +1363,15 @@ function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
     ctx.arc(x, y, 4.6 * k, 0, Math.PI * 2);
     ctx.moveTo(x + 0.9 * k, y);
     ctx.arc(x, y, 0.9 * k, 0, Math.PI * 2);
+  } else if (kind === "visited") {
+    // A flag: the walker has been there.
+    ctx.moveTo(x - 2.8 * k, y - 4.4 * k);
+    ctx.lineTo(x + 4.4 * k, y - 2 * k);
+    ctx.lineTo(x - 2.8 * k, y + 0.4 * k);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.moveTo(x - 2.8 * k, y - 4.4 * k);
+    ctx.lineTo(x - 2.8 * k, y + 4.8 * k);
   } else if (kind === "added") {
     ctx.moveTo(x - 4 * k, y);
     ctx.lineTo(x + 4 * k, y);
@@ -1371,6 +1385,21 @@ function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
   }
   ctx.stroke();
   ctx.restore();
+}
+
+// A colour token of css/base.css as a canvas takes it. Read once for each theme.
+const _tokenColours = new Map();
+function tokenColour(name) {
+  const known = _tokenColours.get(name);
+  if (known && known.palette === MP) return known.colour;
+  let colour = "";
+  try { colour = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); } catch { /* no page styles */ }
+  // A token that names another one comes through as written.
+  const other = /^var\((--[\w-]+)\)$/.exec(colour);
+  if (other) return tokenColour(other[1]);
+  if (!colour) return "transparent";
+  _tokenColours.set(name, { palette: MP, colour });
+  return colour;
 }
 
 // A lone Community mark, centred on its position. `size` is the pin size the pass hands every lone marker;
@@ -3961,7 +3990,8 @@ const CROWD_LAND_MS = 260;
 const CROWD_PIECE_MS = 4;
 const CROWD_AWAITED_MS = 16;
 
-function crowdedLookup(lookup) { return Boolean(lookup) && !lookup.ahead; }
+// Not the Community screen's marks: they are few, and are grouped and tapped as on the 2D map.
+function crowdedLookup(lookup) { return Boolean(lookup) && !lookup.ahead && !lookup[COMMUNITY_MARKER_TYPE]; }
 
 // Works on, until it is done or the time is up: then undefined, and the next frame carries on.
 function crowdWorked(work, until = Infinity) {
@@ -4545,14 +4575,24 @@ function pinSpreadHide() {
   _pinSpread?.element?.remove();
   _pinSpread = null;
 }
+// A group on the Community screen's 3D map that no tap can part: { visit, items }. It has no list in the panel.
+let _ownSpread = null;
+function pinSpreadOwn(group) {
+  pinSpreadHide();
+  _ownSpread = { visit: state.selected, items: group.items.slice() };
+  requestDraw();
+}
 // Takes the group's one pin off the canvas while its members stand spread.
 function pinSpreadSync(markers, toScreen) {
-  const group = state.clusterExpanded;
-  const marker = group && markers.length === 1 ? markers[0] : null;
+  const own = _ownSpread && _ownSpread.visit === state.selected ? _ownSpread : null;
+  const group = own || state.clusterExpanded;
+  const open = own || isOverviewScreenActive();
+  const marker = own ? markers.find((one) => one.items.length === own.items.length && one.items.every((item) => own.items.includes(item)))
+    : group && markers.length === 1 ? markers[0] : null;
   if (!marker || marker.items.length !== group.items.length || group.items.length > PIN_SPREAD_MAX
-      || !isOverviewScreenActive() || !pinSpreadHeld(group)) {
+      || !open || !(own || pinSpreadHeld(group))) {
     // A frame with no pins at all (held back during a move) says nothing about the group.
-    if (!group || !isOverviewScreenActive() || markers.length) pinSpreadHide();
+    if (!group || !open || markers.length) pinSpreadHide();
     return markers;
   }
   if (_pinSpread?.group !== group) {
@@ -4563,6 +4603,7 @@ function pinSpreadSync(markers, toScreen) {
     _pinSpreadOpened = null;
   }
   if (_pinSpread.folded) return markers;
+  const rest = own ? markers.filter((one) => one !== marker) : [];
   const dpr = pixelRatio();
   // Both offsets are read before either is written, so the page is laid out once.
   const { offsetLeft, offsetTop } = els.overlayCanvas;
@@ -4573,10 +4614,12 @@ function pinSpreadSync(markers, toScreen) {
     _pinSpread.returnTo = null;
     [..._pinSpread.element.querySelectorAll("button")].find((button) => button.dataset.key === key)?.focus({ preventScroll: true });
   }
-  return [];
+  return rest;
 }
 function pinSpreadElement(marker) {
-  const members = MARKER_LOOKUP_TYPES.flatMap((type) => (marker.itemsByType[type] || []).map((item) => ({ type, item })));
+  // A Community mark stands for the place or tree it opens.
+  const members = MARKER_LOOKUP_TYPES.flatMap((type) => (marker.itemsByType[type] || []).map((item) => ({ type, item })))
+    .map((member) => (member.type === COMMUNITY_MARKER_TYPE ? communityMarkLocation(member.item) : member)).filter(Boolean);
   const root = uiEl("div", "pin-spread");
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", `${members.length} places at this spot`);
@@ -7860,6 +7903,8 @@ let _communityVisit = null;
 function communityIconLookup() {
   if (_communityVisit !== state.selected) {
     _communityVisit = state.selected;
+    // The visit history may have been cleared or turned off since: read again.
+    if (typeof communityMarksInvalidate === "function") communityMarksInvalidate();
     _markerMemory.delete("community");
     // The last build may be this screen's own from the previous visit, with that visit's grouping.
     _panMarkerCache = null;
