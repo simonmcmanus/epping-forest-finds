@@ -2247,6 +2247,7 @@ test("with all of the forest in view the buildings are their paintings, but for 
     assert.ok(it.dropped.includes("platforms/station-loughton"));
     assert.ok(!it.dropped.includes("shaped/station-loughton"));
   }
+});
 
 /* The map's own trains, run as they are (trains.js) and watched by the middle carriage of each. `from(starts)` puts them
    at [line, how far along, which way] by way of the real trains that they follow, then lets them run on by themselves. */
