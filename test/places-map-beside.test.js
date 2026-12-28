@@ -229,8 +229,8 @@ test("in a raised town the stations' platforms lie along their line, beside the 
   const [{ buildWorld }, { sites, geometry, SHOWN }, { CAR, YAW }] = await Promise.all(["world.js", "platforms.js", "constants.js"].map(engine));
   const W = buildWorld();
   const shaped = sites(W);
-  // Every station with a drawn open line by it has one. Wanstead and Redbridge are in tunnel; by Roding Valley and Leyton none is drawn with their own town. At Walthamstow Queen's Road the other Overground line passes too near for one.
-  assert.deepEqual(shaped.map((p) => p.id.replace("station-", "")).sort(), ["buckhurst-hill", "chingford", "debden", "epping", "highams-park", "leyton-midland-road", "leytonstone", "leytonstone-high-road", "loughton", "snaresbrook", "south-woodford", "theydon-bois", "walthamstow-central", "wood-street", "woodford"]);
+  // Every station with a drawn open line by it has one. Wanstead and Redbridge are in tunnel; by Roding Valley and Leyton none is drawn with their own town.
+  assert.deepEqual(shaped.map((p) => p.id.replace("station-", "")).sort(), ["buckhurst-hill", "chingford", "debden", "epping", "highams-park", "leyton-midland-road", "leytonstone", "leytonstone-high-road", "loughton", "snaresbrook", "south-woodford", "theydon-bois", "walthamstow-central", "walthamstow-queens-road", "wood-street", "woodford"]);
   const off = (route, [x, y]) =>
     Math.min(...route.p.slice(1).map((b, i) => {
       const a = route.p[i];

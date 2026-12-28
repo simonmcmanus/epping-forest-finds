@@ -24,6 +24,7 @@ export const TRAINS = CAR.lane + (CAR.W * CAR.K) / 2;
 const NEAR = 1.28;
 /* and how far out the middle of its deck is */
 const DECK = 1.65;
+const FAR = 2.03;
 
 export const sheet = (id) => `platforms/${id}`;
 
@@ -58,12 +59,15 @@ export function sites(W) {
         if (run.t?.slug !== station.t || to < from) continue;
         const s = Math.max(from, Math.min(to, stop));
         const moved = Math.abs(s - stop);
-        if (moved < BY) fits.push({ r, s, town: run.t, cost: far + moved });
+        if (moved < BY) fits.push({ r, s, town: run.t, cost: far + moved, from, to });
       }
     }
     fits.sort((p, q) => p.cost - q.cost);
     /* beside the first of its lines where no other line's trains run into it, where there is one */
-    const placed = fits.map((fit) => beside(W, fit, half));
+    /* on the side away from the camera, first where it is, then slid along its line in steps of its half-length, as far as its run goes */
+    const placed = fits.flatMap(({ from, to, ...fit }) =>
+      [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2].map((k) => beside(W, { ...fit, s: Math.max(from, Math.min(to, fit.s + k * half)) }, half)),
+    );
     const best = placed.find((p) => p.clear) || placed[0];
     return best ? [{ id, half, shape, ...clear(W, best, half, SPOTS[id]) }] : [];
   });
@@ -98,12 +102,21 @@ function beside(W, { r, s, town }, half) {
     out = Math.max(out, (x - b[0]) * nx + (y - b[1]) * ny);
   }
   const at = [b[0] + nx * out, b[1] + ny * out];
-  const front = Array.from({ length: 9 }, (_, k) => {
-    const x = half * (k / 4 - 1);
-    return [at[0] - ny * x + nx * NEAR * SHOWN, at[1] + nx * x + ny * NEAR * SHOWN];
-  });
-  const clear = front.every((p) => W.routes.every((route) => off(route, p) >= TRAINS * SHOWN));
+  const clear = free(W, { at, on: b, t: [-ny, nx], n: [nx, ny] }, half);
   return { clear, fit: { r, s, town }, site: { r, s, at, on: b, t: [-ny, nx], n: [nx, ny], town } };
+}
+
+/* whether no line's trains run into a platform at `site`, front or back, at every width its line is drawn: from close to it stays long
+   while the lines draw in, so a neighbouring line that passes clear of it with its town in view may not then */
+function free(W, site, half) {
+  return [SHOWN, 0.2, 0.09, CLOSE].every((slim) =>
+    Array.from({ length: 33 }, (_, k) => (half / SHOWN) * (k / 16 - 1)).every((x) =>
+      [NEAR, FAR].every((d) => {
+        const p = [site.on[0] + slim * ((site.at[0] - site.on[0]) / SHOWN + site.t[0] * x + site.n[0] * d), site.on[1] + slim * ((site.at[1] - site.on[1]) / SHOWN + site.t[1] * x + site.n[1] * d)];
+        return W.routes.every((route) => off(route, p) >= TRAINS * slim);
+      }),
+    ),
+  );
 }
 
 /* how far `[x, y]` is from the middle of a line */
