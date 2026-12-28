@@ -1114,6 +1114,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   async function lay(o, at, scale, seen) {
     o.painting = true;
     let broke = false;
+    /* the view it is asked for */
+    const asked = eye;
     const [rimmed, next] = [!!up, oncoming()];
     /* Moved on from while it was being painted: there is no use for it any more. Nor for the one of what is looked at once the homepage's camera
        goes on, by itself or with a train: what else is made during that has to go into the same frames (`turn`) */
@@ -1143,7 +1145,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     } catch (error) {
       broke = error !== STALE;
       if (broke) {
-        brokeAt = eye;
+        brokeAt = asked;
         throw error;
       }
     } finally {
@@ -1173,6 +1175,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     extensions++;
     o.painting = true;
     let broke = false;
+    /* the view it is asked for */
+    const asked = eye;
     const map = o.map.value;
     const end = shownOf(steps.at(-1).window, o.scale);
     const still = () => looking() && o.map.value === map && o.rim === !!up && o.plans === plans(o.at);
@@ -1212,7 +1216,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     } catch (error) {
       broke = error !== STALE;
       if (broke) {
-        brokeAt = eye;
+        brokeAt = asked;
         throw error;
       }
     } finally {
@@ -1246,7 +1250,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   async function closer(moving = false) {
     /* something broke in painting for this very view: it is not asked for again until that has changed */
     if (brokeAt === eye) return;
-    brokeAt = null;
     const i = budget();
     const mid = up || W.townOf([view.x, view.z]);
     const has = mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[i] : GROUND_SMALL;
@@ -1434,6 +1437,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const t of W.towns) if ((t !== up || (!shown && land.small)) && t.slug !== dive.slug) forgo(t);
     detailed = detailed.filter((t) => t.own?.full);
     dropNear();
+    brokeAt = null;
     for (const id of ['trees', 'cows', ...large.splice(0)]) art.usual(id);
     kit?.lamp.release();
     land.stale = true;
@@ -3070,6 +3074,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     gliding = eyeNow() !== eye;
     const still = !gliding && stir < 0.02 && rustling < 0.02;
     eye = eyeNow();
+    /* any move lifts the hold on what broke, also one that ends where it began */
+    if (eye !== brokeAt) brokeAt = null;
     rested = still ? rested + real * 1000 : 0;
     lighting(dt);
     /* no thicker from close to than it is over the whole of it */
