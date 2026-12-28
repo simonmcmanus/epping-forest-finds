@@ -26,8 +26,9 @@ const OWN = 0.6;
    (scripts/lib/platform-shape.js), both with the line at its full width */
 export const TRAINS = CAR.lane + (CAR.W * CAR.K) / 2;
 export const NEAR = 1.28;
-/* and how far out the middle of its deck is */
+/* how far out the middle of its deck is, and its back */
 const DECK = 1.65;
+const FAR = 2.03;
 
 export const sheet = (id) => `platforms/${id}`;
 
@@ -125,11 +126,6 @@ function beside(W, { r, s, town }, half) {
     out = Math.max(out, (x - b[0]) * nx + (y - b[1]) * ny);
   }
   const at = [b[0] + nx * out, b[1] + ny * out];
-  const front = Array.from({ length: 33 }, (_, k) => {
-    const x = half * (k / 16 - 1);
-    return [at[0] - ny * x + nx * NEAR * SHOWN, at[1] + nx * x + ny * NEAR * SHOWN];
-  });
-  const clear = front.every((p) => W.routes.every((route) => off(route, p) >= TRAINS * SHOWN));
   /* as long as it stays from close to, it is straight where the line still bends: its front is eased out by as much more as that takes */
   let bend = 0;
   for (let k = -8; k <= 8; k++) {
@@ -137,7 +133,21 @@ function beside(W, { r, s, town }, half) {
     bend = Math.max(bend, (x - b[0]) * nx + (y - b[1]) * ny);
   }
   const more = Math.max(0, bend + 0.01 - (out * CLOSE) / SHOWN);
-  return { clear, fit: { r, s, town }, site: { r, s, at, on: b, t: [-ny, nx], n: [nx, ny], ease: [nx * more, ny * more], town } };
+  const site = { r, s, at, on: b, t: [-ny, nx], n: [nx, ny], ease: [nx * more, ny * more], town };
+  return { clear: free(W, site, half), fit: { r, s, town }, site };
+}
+
+/* whether no line's trains run into a platform at `site`, front or back, at any width its line is drawn: from close to it stays
+   long while the lines draw in, so a neighbouring line that passes clear of it with its town in view may not then */
+function free(W, site, half) {
+  return [SHOWN, 0.2, BIG, 0.09, CLOSE].every((slim) =>
+    Array.from({ length: 33 }, (_, k) => (half / SHOWN) * (k / 16 - 1)).every((x) =>
+      [NEAR, FAR].every((d) => {
+        const p = drawn(site, x, d, slim);
+        return W.routes.every((route) => off(route, p) >= TRAINS * slim);
+      }),
+    ),
+  );
 }
 
 /* how far `[x, y]` is from the middle of a line */
