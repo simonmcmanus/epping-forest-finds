@@ -13,9 +13,10 @@ export const BEFORE = { house: 0.12, tree: 0.25 };
 const STRIP = 0.2;
 /* of a shape's footprint, how much is filled: its walls stand in from the box round it */
 const FILLED = 0.7;
-/* What would hide `m` or stand in it, as large as it is at rest with its town raised, standing at `at`: (x, y, before) is
-   true for a thing under its foot, or within `before` in front of it */
-export function screens(m, at) {
+/* What would hide `m` or stand in it with its town raised, standing at `at`: (x, y, before) is how large it has to be drawn, as a
+   share of its size at rest, for a thing to be under its foot, or within `before` in front of it (that strip is as much smaller
+   as it is). More than 1: it never is */
+export function reach(m, at) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   /* (its shape and its painting's size, as buildings.js `adjust` notes them: this is read while the shapes are still being made) */
   const shape = !m.flat && m.outline?.shape;
@@ -29,10 +30,15 @@ export function screens(m, at) {
   const [across, down] = [(Math.abs(nx * si + ny * co) * wide + Math.abs(nx * co - ny * si) * deep) / 2, (Math.abs(nx * co - ny * si) * wide + Math.abs(nx * si + ny * co) * deep) / 2];
   return (x, y, before = 0) => {
     const [dx, dy] = [x - at[0], y - at[1]];
-    if (Math.abs(dx * ny - dy * nx) <= wide / 2 && Math.abs(dx * nx + dy * ny) <= deep / 2) return true;
+    const under = Math.max(Math.abs(dx * ny - dy * nx) / (wide / 2), Math.abs(dx * nx + dy * ny) / (deep / 2));
     const [right, nearer] = [dx * co - dy * si, dx * si + dy * co];
-    return Math.abs(right) <= across && nearer >= 0 && nearer <= down + before;
+    return nearer < 0 ? under : Math.min(under, Math.max(Math.abs(right) / across, nearer / (down + before)));
   };
+}
+/* the same as large as it is at rest: true of a thing that is in the way of it then */
+export function screens(m, at) {
+  const needs = reach(m, at);
+  return (x, y, before) => needs(x, y, before) <= 1;
 }
 
 /* how much of its width a railway has, and its trains, with a town in view (stature.js `line`, `train`), and so how far from the middle

@@ -85,3 +85,20 @@ test("an off-centre gable peak on a lettered end wall shows its painted tip at b
   /* the side picture starts 100 along the packed 300 */
   assert.deepEqual(tips.map((c) => c[3]), [0.4833, 0.4833]);
 });
+
+test("a parapet or lettered crest that stands above a pub's eaves is drawn to its own height, not cut off at them", () => {
+  const crest = { top: 30 };
+  const made = shape({ front: { ...face, crest } });
+  assert.equal(made.high, 0.7, "the front wall goes up to the crest");
+  const narrow = corners(shape({ front: { ...face, crest: { top: 30, x: [40, 60] } } })).filter(([, y]) => y === 0.7);
+  assert.equal(Math.max(...narrow.map(([x]) => Math.abs(x))), 0.1, "only as wide as it is painted");
+  const flatPub = shape({ flat: true, side: { ...HOUSE.side, eaves: [60, 60], crest: { top: 30 } } });
+  assert.ok(flatPub.high > 0.4, "and so does an end wall's");
+});
+
+test("a wing's roof can be painted from a patch of tiles picked for it", () => {
+  const wing = { x: [80, 100], eave: 80, top: 70 };
+  const places = (block) => new Set(shape({ blocks: [block] }).faces.flatMap(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => `${all[i * 5 + 3]} ${all[i * 5 + 4]}`)));
+  assert.ok(places({ ...wing, patch: [31, 41, 39, 49] }).has("0.1033 0.41"));
+  assert.ok(!places(wing).has("0.1033 0.41"));
+});
