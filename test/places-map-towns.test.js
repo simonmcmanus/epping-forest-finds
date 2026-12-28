@@ -764,8 +764,11 @@ test("a pub clears what stands in it or close before it, and nothing beside or b
   assert.deepEqual(taken(plots.at(0, 0.3)), [1, 2], "a tree before it, which would hide it");
   assert.equal(plots.at(0, -0.5), 0, "one behind it stays");
   assert.equal(plots.at(1, 0), 0, "one beside it stays");
-  /* drawn smaller, as from close to: the one before it stands again, the one under its foot does not */
-  assert.deepEqual([...homes].slice(0, 2).map((mark) => cleared(mark, [0.3, 0])), [1, 0]);
+  /* drawn smaller, as from close to: the one directly before it, which would cover it, stays away, and one before an end of its
+     foot, which it no longer reaches, stands again */
+  const wide = plots.made({ homes: { n: 3, x: [0.05, 0, 0.2], y: [0, 0.15, 0.1] }, shapes: [] }).homes;
+  assert.deepEqual([...wide].map((mark) => cleared(mark, [1, 0])), [1, 1, 1], "all in its way at rest");
+  assert.deepEqual([...wide].map((mark) => cleared(mark, [0.2, 0])), [1, 1, 0]);
 });
 
 test("a pub clears only the spot that it is at, and one drawn off its spot clears where it is drawn", async () => {
