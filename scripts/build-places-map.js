@@ -155,6 +155,9 @@ function offlineList() {
     add(list.files, file);
   }
   list.base = baseList(list.files);
+  // Whose faces each town's file has, by their sheets, for an update to fetch those that a device's sheets want (sw.js).
+  list.faces = Object.fromEntries(Object.keys(list.files).filter((file) => file.startsWith("data/places-map/shapes/"))
+    .map((file) => [file, Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"))).map((id) => `data/places-map/shaped/${id}.webp`)]));
   // What the flat map needs as well, for a way along the paths and for a walk, without signal. The app has most of it already,
   // and these change with the data, so they have no sizes here.
   list.route = ["data/towns.json", "data/forest-outline.json", "data/local-paths.geojson", "data/local-roads.geojson", "data/walks.json", "data/walks-trails.json", "data/walk-checkpoints.json"];

@@ -2541,7 +2541,10 @@ failed), it is the **base set**, so that moving about the map does not wait for 
   quiet hand-over of the same release), what is being saved is stopped and nothing is started, as the old worker stays for as
   long as it is fetching a file; saving goes on after the reload, or after 15 seconds should nothing take over. As it takes over, what the old worker saved meanwhile is
   moved into the new release's data cache with nothing downloaded (`carryData`), and an engine that did not come at install
-  goes under the new address as the old copy, marked as old so that it is asked about when next used (`carryCode`). A file
+  goes under the new address as the old copy, marked as old so that it is asked about when next used (`carryCode`). A 3D shape's face file that the device
+  lacks is fetched as the release installs, for each town that it has a sheet of (every town for someone who has saved all of the map; `faces` in
+  `offline.json` says whose is whose), and taken over with the rest, so that those shapes still stand with no signal. Not while saving data or on a
+  slow connection; one that does not come does not hold up the release. A file
   fetched after the new release was out is not marked (`__places-seen`); where that list could not be written, every 3D map
   file moved over is marked. The flat map's files are never marked. Where the phone is full during the update, the flat
   map's data is copied first. A file of the 3D map that does not fit is left for later and the release still installs; where

@@ -13,7 +13,9 @@ const { execFileSync } = require("child_process");
 
 const MANIFEST_PATH = "data/manifest.json";
 const DATA_FILE = /^data\/.+\.(json|geojson)$/;
-const NOT_DATA = [/^data\/tracking\//, /\.backup/, /^data\/manifest\.json$/];
+const NOT_DATA = [/^data\/tracking\//, /\.backup/, /^data\/manifest\.json$/,
+  // The 3D map's faces go with its engine and pictures, which only a new binary changes.
+  /^data\/places-map\/shapes\//];
 
 function isDataFile(file) {
   return DATA_FILE.test(file) && !NOT_DATA.some((re) => re.test(file));

@@ -856,14 +856,35 @@ const isPlacesFile = (url) => new URL(url).pathname.includes("/data/places-map/"
 const usablePlacesFile = (response) => response.ok && !response.redirected && !/^text\/html/i.test(response.headers.get("content-type") || "");
 async function keptPlacesFiles(cache) { return (await cache.keys()).filter((request) => isPlacesFile(request.url)); }
 
+// The 3D shapes' faces are a file for each town (data/places-map/shapes/). A device may have a town's sheets, and no file
+// for them: it is new to the release. Those are fetched with the rest, so that the shapes still stand with no signal: the
+// towns whose sheets are here, or all of them for someone who has saved all of the map. offline.json says whose is whose.
+const isFacesFile = (url) => new URL(url).pathname.includes("/data/places-map/shapes/");
+async function fetchNewFaces(next, held) {
+  const has = new Set(held.map((url) => new URL(url).pathname));
+  const here = (path) => has.has(new URL(`./${path}`, self.location.href).pathname);
+  const saved = await savedForOffline();
+  if (!saved && ![...has].some((path) => path.includes("/data/places-map/shaped/"))) return;
+  const answer = await fetch("./data/places-map/offline.json", { cache: "no-cache" });
+  if (!usablePlacesFile(answer)) return;
+  const wanted = Object.entries((await answer.json()).faces || {}).filter(([file, sheets]) => !here(file) && (saved || sheets.some(here)));
+  await Promise.all(wanted.map(async ([file]) => {
+    const url = new URL(`./${file}`, self.location.href).href;
+    const response = await fetch(url, { cache: "no-cache" });
+    if (usablePlacesFile(response)) await next.put(url, response);
+  }).map((one) => one.catch(() => {})));
+}
+
 async function refreshPlacesFiles() {
   if (!self.registration || !self.registration.active) return;
   // Opened even when nothing is asked: it is how activate knows that this is an update.
   const next = await caches.open(PLACES_NEXT_NAME);
   const cache = await caches.open(DATA_CACHE_NAME);
   const kept = await keptPlacesFiles(cache);
-  await next.put(PLACES_SEEN, new Response(JSON.stringify(await placesFilesHeld()))).catch(() => {});
+  const held = await placesFilesHeld();
+  await next.put(PLACES_SEEN, new Response(JSON.stringify(held))).catch(() => {});
   if (savingData() || slowerThan4g()) return;
+  const faces = fetchNewFaces(next, held).catch(() => {});
   const ask = async (request) => {
     const old = await cache.match(request);
     const response = await fetch(request.url, { headers: conditionalHeaders(old) });
@@ -874,6 +895,7 @@ async function refreshPlacesFiles() {
   await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
     while (kept.length) await ask(kept.shift()).catch(() => {});
   }));
+  await faces;
 }
 
 // As this release takes over, what was fetched for it replaces the old files. One that was not is kept, for no signal, and
@@ -937,6 +959,10 @@ async function takePlacesFiles() {
       await take(request).catch(() => leaveAsOld(cache, request)).catch(() => {});
     }
   }));
+  // Face files that are new to this release: the device had none, so there is nothing to replace.
+  for (const request of (await next.keys()).filter(({ url }) => isFacesFile(new URL(url, self.location.href)))) {
+    if (!(await cache.match(request))) await cache.put(request.url, await next.match(request)).catch(() => {});
+  }
 }
 
 // What the old worker saved while this release waited went into its own data cache, which is about to go: it is moved
