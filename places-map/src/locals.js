@@ -128,18 +128,15 @@ export function spread(W) {
     return [m, best];
   });
   /* Then those that hang over the edge are placed again, round all the others, which stay as they are */
-  const nowhere = [];
   for (const one of found.filter(([, best]) => best?.hangs)) {
     const over = one[1];
     taken.splice(taken.indexOf(over.mine), 1);
-    one[1] = place(one[0], true);
-    if (one[1]) taken.push(one[1].mine);
-    if (one[1] && SHAPES[one[0].id]) shaped.add(one[1].mine);
-    if (!one[1]) nowhere.push([one, over]);
+    /* one with no spot clear of the edge stays at the spot found first, rather than off the map: scripts/settle-places-map.js then
+       stands it as far on the land as it can */
+    one[1] = place(one[0], true) || over;
+    taken.push(one[1].mine);
+    if (SHAPES[one[0].id]) shaped.add(one[1].mine);
   }
-  /* One with no spot clear of the edge stays at the spot found first, rather than off the map: scripts/settle-places-map.js then stands it
-     as far on the land as it can. Kept until last, so that it moves no other */
-  for (const [one, over] of nowhere) one[1] = over;
   /* with no room anywhere near, one is left off the map, and keeps its pin */
   return Object.fromEntries(found.map(([m, best]) => [m.id, best && [best.at[0], best.at[1], best.H]]));
 }

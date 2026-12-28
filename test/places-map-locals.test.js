@@ -36,6 +36,8 @@ test("in a raised town every painted pub, church and landmark stands on its mark
 });
 
 /* their real places are on the line, at the edge of their town's land, or so near that they cannot clear it at any size */
+/* The Rusty Bike's place is beside Chingford station, where the line ends: at the 45% a pub is drawn at there, its wide shape still
+   reaches the rails, and it would clear them only at about a quarter of its size, too small to make out */
 const ON_RAILS = ["ancient-house", "church-st-anne-s", "church-cann-hall-methodist-church", "church-double-edge-church", "church-moreia-leytonstone", "church-qurani-murkuz", "church-leytonstone", "church-st-stephen-buckhurst-hill", "church-walthamstow", "church-winchester-road-methodist-church", "engine-house", "pub-chop-shop-tavern",
   "pub-county-arms", "pub-gravity-well-taproom", "pub-holly-tree", "pub-railway-bar-grill", "pub-railway-bell", "pub-rusty-bike", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
 /* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
