@@ -9,5 +9,11 @@
  "station-south-woodford": {"cap": 222, "deck": 437, "track": "right", "edge": [180, 332], "front": 300, "back": 190, "roof": [200, 331], "ends": [42, 478]},
  "station-snaresbrook": {"deck": 451, "track": "right", "edge": [160, 352], "front": 262, "back": 250, "roof": [161, 350], "ends": [57, 468]},
  "station-leytonstone": {"deck": 456, "track": "left", "edge": [180, 331], "front": 206, "back": 306, "roof": [180, 330], "ends": [57, 463]},
- "station-leyton": {"deck": 448, "track": "right", "edge": [187, 325], "front": 243, "back": 194, "roof": [200, 324], "ends": [42, 478]}
+ "station-leyton": {"deck": 448, "track": "right", "edge": [187, 325], "front": 243, "back": 194, "roof": [200, 324], "ends": [42, 478]},
+ "station-chingford": {"deck": 437, "track": "right", "edge": [190, 321], "front": 259, "back": 251, "roof": [190, 321], "ends": [40, 472]},
+ "station-highams-park": {"deck": 459, "track": "left", "edge": [179, 333], "front": 241, "back": 326, "roof": [180, 333], "ends": [44, 469]},
+ "station-wood-street": {"deck": 443, "track": "left", "edge": [169, 343], "front": 201, "back": 310, "roof": [176, 333], "ends": [52, 461]},
+ "station-walthamstow-central": {"deck": 440, "track": "right", "edge": [168, 344], "front": 319, "back": 180, "roof": [170, 340], "ends": [47, 465]},
+ "station-leyton-midland-road": {"cap": 160, "deck": 428, "track": "right", "edge": [149, 362], "front": 294, "back": 172, "roof": [165, 303], "ends": [40, 470], "copies": 3},
+ "station-leytonstone-high-road": {"cap": 240, "deck": 424, "track": "right", "edge": [176, 337], "front": 291, "back": 170, "roof": [181, 300], "ends": [57, 387]}
 }
