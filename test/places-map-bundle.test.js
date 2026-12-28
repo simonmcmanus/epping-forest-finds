@@ -506,3 +506,11 @@ test("the King's Oak, the pub of the whole forest, stands as a 3D shape where it
   assert.ok(MARKS.some(({ id }) => id === "pub-kings-oak"));
   assert.ok(SHAPES["pub-kings-oak"], "it has no shape");
 });
+
+test("every building stands for its place, but for those whose real place is past the edge of the land", async () => {
+  const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
+  const W = buildWorld();
+  adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
+  assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off).map((m) => m.id).sort(),
+    ["church-chingford", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"]);
+});
