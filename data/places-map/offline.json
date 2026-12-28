@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1616935
+  "js/places-map-3d.js": 1624133
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -262,9 +262,10 @@
   "data/places-map/obelisk.webp": 21260,
   "data/places-map/pub-kings-oak.webp": 74666,
   "data/places-map/shaped/arabin-house.webp": 47894,
-  "data/places-map/shaped/church-all-saints.webp": 106746,
+  "data/places-map/shaped/church-all-saints.webp": 89590,
   "data/places-map/shaped/church-buckhurst-hill-baptist.webp": 68894,
   "data/places-map/shaped/church-buckhurst-hill.webp": 70282,
+  "data/places-map/shaped/church-chingford.webp": 80388,
   "data/places-map/shaped/church-epping-friends.webp": 86866,
   "data/places-map/shaped/church-epping.webp": 84800,
   "data/places-map/shaped/church-gilwell-synagogue.webp": 115700,
