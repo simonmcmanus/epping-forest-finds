@@ -3602,8 +3602,10 @@ const places = (pins) => pins.reduce((sum, pin) => sum + pin.count, 0);
 // town instead. Any that has neither counts for nothing here, so the sum with the pins falls short of the list.
 const standingFor = (page, list) => page.evaluate(`(() => {
   const links = new Set(placesMap3d.map.monuments(placesMapSlug(placesMap3d.mode)).map((mark) => mark.link));
-  const pinnedNow = new Set(placesMap3d.painted.flatMap((marker) => marker.items.map(placePagePath)));
-  return Array.from(${list}).filter((item) => !pinnedNow.has(placePagePath(item)) && placesMapLinks(item).some((link) => links.has(link))).length;
+  // By the address that every place has: one with no page of its own has no page path.
+  const own = (item) => placesMapLinks(item)[2];
+  const pinnedNow = new Set(placesMap3d.painted.flatMap((marker) => marker.items.map(own)));
+  return Array.from(${list}).filter((item) => !pinnedNow.has(own(item)) && placesMapLinks(item).some((link) => links.has(link))).length;
 })()`);
 const SCOPE = "townScopePlaces(townCategoryScope())";
 const LOOKUP = "activeIconLookup().landmark";
