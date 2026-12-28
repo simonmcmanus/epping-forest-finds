@@ -198,7 +198,7 @@ test("a veteran tree that has died, has gone from the register or is no longer w
   assert.equal(meet([...all, tree("4", "Quercus robur", 9, { status: "Dead" }), tree("0", "Quercus robur", 9)]).length, 3);
 });
 
-// in the order in which the page has them. The last is the one that is told in full by itself
+// in the order in which the page has them
 const FEATURED = ["save-the-forest", "turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 // the last of them is no walk, but the way from Buckhurst Hill's station to the wood
@@ -208,10 +208,9 @@ const onlyWalks = () => storyWalks().filter(({ dashes }) => !dashes);
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
 const told = () => panels(stop("walks"));
 
-test("the walks card has its four walks and no other, with the pub trail for the last, which is the one to be told in full, and #chingford is the walk from there", () => {
+test("the walks card has its four walks and no other, with the pub trail for the last, and #chingford is the walk from there", () => {
   assert.deepEqual(storyWalks().map((w) => w.id), ["save-the-forest", "turpins-trail", "loughton-pub-trail", "royal-hunting-forest", "knighton-wood"]);
   assert.deepEqual([...told().keys()], FEATURED);
-  assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* data-told/.test(panel)).map(([id]) => id), ["loughton-pub-trail"]);
   assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* id="chingford"/.test(panel)).map(([id]) => id), ["royal-hunting-forest"]);
   for (const [id, panel] of told()) assert.equal(storyWalks()[Number(/data-n="(\d+)"/.exec(panel)[1])].id, id, "its place among the walks of the forest");
   assert.equal(text(stop("walks")).match(/(\d+) walks to explore/)[1], String(sourceWalks().length), "and it counts them all");

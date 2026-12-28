@@ -547,6 +547,37 @@ test("a walk that only goes by has its line at once and in full, with no pin, co
     assert.ok(strolls.objects().some((o) => o.visible), `${list[i].name}: its line is there`);
   }
   assert.deepEqual(told.filter(([, stop, been = []]) => stop !== null || been.length), []);
+  /* one gives way to the next: both are there whole for a moment, the one going as the other comes, and none is drawn along */
+  const inks = () => strolls.objects().filter((o) => o.isMesh && o.visible && o.name !== "way" && o.material.uniforms.share.value === 1).map(({ material: { uniforms: u } }) => ({ on: u.on.value, head: u.head.value, going: u.going.value, ink: u.ink.value.getHexString() }));
+  const [from, to] = at.slice(-2);
+  stroll(from, { bare: true });
+  after(1.5);
+  const [before] = inks();
+  assert.equal(before.on, 1);
+  stroll(to, { bare: true });
+  const both = Array.from({ length: 5 }, () => { after(0.05); return inks(); });
+  for (const pair of both) {
+    assert.equal(pair.length, 2, "both are there");
+    assert.deepEqual(pair.map(({ head }) => head), [strolls.route(to).long, strolls.route(from).long], "each whole");
+    assert.deepEqual(pair.map(({ going }) => going), [0, 0]);
+    assert.ok(Math.abs(pair[0].on + pair[1].on - 1) < 0.02, "one goes as the other comes");
+  }
+  assert.ok(both.every(([a, b], i) => !i || (a.on > both[i - 1][0].on && b.on < both[i - 1][1].on)));
+  assert.equal(both[0][1].ink, before.ink, "in its own colour");
+  after(0.15);
+  assert.deepEqual(inks().map(({ on }) => on), [1], "and then there is one");
+  assert.equal(after(1), false, "and nothing more to draw");
+  /* also while the movement is stopped, and at once where none is wanted */
+  stroll(from, { bare: true });
+  strolls.step(0.05, 1, 10, false, true);
+  assert.equal(inks().length, 2);
+  after(1, false, true);
+  stroll(to, { bare: true });
+  strolls.step(0.05, 1, 10, true);
+  assert.deepEqual(inks().map(({ on, head }) => [on, head]), [[1, strolls.route(to).long]]);
+  stroll(-1);
+  after(0.5);
+  assert.deepEqual(strolls.objects().filter((o) => o.visible && o.geometry?.attributes.position.count > 3), [], "nothing of it is left");
   const last = at.at(-1);
   assert.ok(stroll(last, { reads: true }) > 5, "in full it takes its time");
   go(last);

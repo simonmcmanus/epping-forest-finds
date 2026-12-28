@@ -97,9 +97,9 @@ const breath = (s, reads) => {
   return k > 0 && k < 1 ? BREATH * Math.sin(k * BREATHS * Math.PI) ** 2 : 0;
 };
 
-/* A line and nothing else is there in so many seconds, gently at both ends */
-const BARE = 0.75;
-const atOnce = ({ long }) => ({ calls: [], trees: [], marks: [0, long], ends: BARE, at: (age) => long * smooth(0, BARE, age), when: () => 0 });
+/* A line and nothing else is there whole. It comes up in so many seconds while the one before it goes, and the trees make way for it after that */
+const FADE = 0.3;
+const atOnce = ({ long }) => ({ calls: [], trees: [], marks: [0, long], ends: 0, at: () => long, when: () => 0 });
 
 const canvas = (size) => {
   const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
@@ -281,7 +281,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   let most = Infinity;
   /* and how quick it is, and in what time all of it is to be told (`paced`) */
   let haste = {};
-  /* only its line is wanted, drawn at once: no pins, coins or names, no train and no way to it, as the page goes by one walk after the other */
+  /* only its line is wanted, whole at once: no pins, coins or names, no train and no way to it, as the page goes by one walk after the other */
   let bare = false;
   /* that, or the way to the cows, and if only the line of that is wanted */
   let want = -1;
@@ -294,6 +294,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   let lines = [];
   /* what the lines have to draw while there is no walk: nothing that can be seen, only so that their shader is there before the first */
   const nothing = ribbon({ runs: [] }).setAttribute('position', new T.Float32BufferAttribute(3, 3));
+  /* the line that went by before, while it goes: { on, by, long } */
+  let past = [];
+  let old = null;
   let dead = false;
   /* the way to each walk from its station, laid as a walk is, and how much of the way from all of that to the walk itself the camera has come */
   const ways = new Map();
@@ -301,6 +304,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   let dashes = [];
   const u = { turn: { value: 0 }, ink: { value: new T.Color() }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, unit: { value: 0.03 }, now: { value: 0 }, night, dashed: { value: 0 }, dusky: { value: new T.Color() } };
   const led = { ...u, turn: { value: 0 }, ink: { value: new T.Color(ROUTE[0]) }, dusky: { value: new T.Color(ROUTE[1]) }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, dashed: { value: 1 } };
+  const gone = { ...u, ink: { value: new T.Color() }, on: { value: 0 }, head: { value: 0 }, going: { value: 0 }, dashed: { value: 0 }, turn: { value: 0 } };
   const trod = new T.Vector2();
   const V = new T.Vector3();
 
@@ -344,7 +348,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
   }
   function begin(id, trail) {
     const { colour } = list[id];
-    const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, whole: false, plates: [], plan: null, seen: null, head: 0 };
+    const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: plain ? 0 : 1, dusk: night.value > 0.5 ? 1 : 0, told: 0, whole: false, plates: [], plan: null, seen: null, head: 0 };
     it.bare = plain;
     it.way = trail || plain ? null : wayTo(id);
     it.train = trail || plain ? null : trainTo(id);
@@ -389,6 +393,25 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     }
     for (const { o } of pictures()) drop(o);
     now = null;
+  }
+  /* the line that is on makes way for the next, which comes up as it goes */
+  function part() {
+    forget();
+    for (const o of past) o.geometry = lines[0].geometry;
+    for (const o of lines) o.geometry = nothing;
+    gone.ink.value.copy(u.ink.value);
+    gone.head.value = now.route.long;
+    old = { on: now.on, by: now.by, long: now.route.long };
+    now = null;
+  }
+  function forget() {
+    if (!old) return;
+    past[0].geometry.dispose();
+    for (const o of past) {
+      o.geometry = nothing;
+      o.visible = false;
+    }
+    old = null;
   }
   function drop(o) {
     if (!o) return;
@@ -620,7 +643,8 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: 19 + i, frustumCulled: false }));
     /* under the walk's own */
     dashes = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(led, under)), { renderOrder: 17 + i, frustumCulled: false, name: 'way' }));
-    scene.add(...lines, ...dashes);
+    past = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(gone, under)), { renderOrder: 17 + i, frustumCulled: false, visible: false, name: 'past' }));
+    scene.add(...lines, ...dashes, ...past);
   }
 
   return {
@@ -641,7 +665,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     },
     /* how far along it the walk that is there comes by a tree, or null with none */
     get by() {
-      return now?.by || null;
+      return (old || now)?.by || null;
     },
     /* The page's walks, once: each is told if some of it is on this land, if it sets out there, and its colour */
     take(all) {
@@ -679,7 +703,7 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       const there = route(id);
       const rest = WAIT + OFF + (there ? before(id) : 0) + TOLD;
       haste = { quick: how.quick, within: (how.within ?? Infinity) - rest };
-      return there && (bare ? BARE : rest + paced(there, reads, most, haste).ends);
+      return there && (bare ? FADE : rest + paced(there, reads, most, haste).ends);
     },
     /* `dist`: how far off the camera is. True while something of it is on its way. With no movement wanted, or for as long as the reader has stopped it
        (`halted`), a walk is all there and told to its end at once. `trail`: the way to the cows that the camera goes along, or the walk to Woodford's landmarks, { id, head }, and how far along that its
@@ -687,8 +711,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
     step(dt, there, dist, calm, halted = false, trail = null) {
       const id = trail ? trail.id : picked;
       /* one that is stopped on its way stays where it is, and goes on from there */
-      const held = halted && !calm && !trail && now?.id === id && now.age > 0 && now.age < now.off + now.pace.ends + TOLD;
-      const t = held ? 0 : calm || halted ? 99 : dt;
+      const soft = bare && !trail && !calm;
+      const held = !soft && halted && !calm && !trail && now?.id === id && now.age > 0 && now.age < now.off + now.pace.ends + TOLD;
+      const t = held ? 0 : calm || (halted && !soft) ? 99 : dt;
       if (id !== want || plain !== (bare && !trail)) {
         want = id;
         plain = bare && !trail;
@@ -696,15 +721,23 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       }
       const wanted = () => now.id === want && now.bare === plain;
       asked += t;
-      if (now) now.on = Math.max(0, Math.min(1, now.on + ((wanted() ? 1 : -1) * (held ? dt : t)) / GOING));
+      if (now?.bare && plain && !wanted() && route(want)) part();
+      if (now) now.on = Math.max(0, Math.min(1, now.on + ((wanted() ? 1 : -1) * (held ? dt : t)) / (now.bare ? FADE : GOING)));
       const follows = trail && !calm && now?.id === trail.id;
       /* back where it set out from it begins again */
       if (now && (!now.on || (follows && trail.head < now.head - 1))) end();
-      if (!now && route(want)) begin(want, trail);
-      for (const o of lines) o.visible = !now || (now.age > now.off && there > 0);
+      if (!now && route(want)) {
+        begin(want, trail);
+        if (plain) now.on = Math.min(1, t / FADE);
+      }
+      if (old) old.on -= t / FADE;
+      if (old?.on <= 0) forget();
+      for (const o of past) o.visible = !!old && there > 0;
+      gone.on.value = old ? smooth(0, 1, old.on) * there : 0;
+      for (const o of lines) o.visible = !now || ((now.bare || now.age > now.off) && there > 0);
       for (const o of dashes) o.visible = !now || (!!now.way && now.age > OFF && there > 0);
       trod.y = 0;
-      if (!now) return false;
+      if (!now) return !!old;
       const { long } = now.route;
       const { ends } = now.pace;
       /* the page may have only the first part of one that goes on from there, also with no movement wanted */
@@ -721,9 +754,9 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
         now.dusk = 1 - now.dusk;
         for (const { o, draw } of pictures()) if (o) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
       }
-      u.on.value = now.on * there;
+      u.on.value = (now.bare ? smooth(0, 1, now.on) : now.on) * there;
       u.head.value = drawn * long;
-      u.going.value = 1 - smooth(ends, ends + 0.4, age);
+      u.going.value = now.bare ? 0 : 1 - smooth(ends, ends + 0.4, age);
       u.unit.value = dist * px * (phone() ? SLIM : 1);
       if (now.way) {
         const s = now.age - OFF;
@@ -742,20 +775,26 @@ export function walks({ W, scene, base, night, changed, cam, size, phone, settle
       }
       if (!calm && !halted) u.now.value += dt;
       trod.set(drawn * (long + ROOM), u.on.value);
-      if (now.bare) return !wanted() || now.on < 1 || (!held && age < ends + 0.4);
+      if (now.bare) {
+        /* the trees along the one that goes are back up before those along the next make way */
+        if (old) trod.set(old.long + ROOM, gone.on.value);
+        else trod.y *= smooth(FADE, 2 * FADE, now.age);
+        return !wanted() || now.on < 1 || !!old || now.age < 2 * FADE;
+      }
       if (!trail) along(drawn * long);
       return stand(held ? dt : t, there, px) || !wanted() || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
     },
-    objects: () => [...lines, ...dashes, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
+    objects: () => [...lines, ...dashes, ...past, ...(now ? pictures().flatMap(({ o }) => o || []) : [])],
     dispose() {
       dead = true;
       end();
-      for (const o of [...lines, ...dashes]) {
+      forget();
+      for (const o of [...lines, ...dashes, ...past]) {
         o.removeFromParent();
         o.geometry.dispose();
         o.material.dispose();
       }
-      lines = dashes = [];
+      lines = dashes = past = [];
     },
   };
 }
