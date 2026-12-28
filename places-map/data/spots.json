@@ -40,6 +40,7 @@
   "corbett-theatre": [26.088,-6.841,0.652],
   "debden-house": [26.803,-24.25,0.854],
   "engine-house": [-55.043,54.673,0.35],
+  "epping-forest-district-museum": [-21.493,-46.67,0.962],
   "gunpowder-mills": [-27.065,-52.37,1],
   "hunting-lodge": [-10.855,5.461,0.372],
   "leyton-town-hall": [-26.588,81.312,1],
@@ -125,8 +126,12 @@
   "pub-warren-wood": [-2.154,5.788,1],
   "pub-woodbine-inn": [4.551,-38.86,0.688],
   "pub-woodford-wells-club": [-4.265,24.921,0.706],
+  "ripley-grange": [31.206,-26.191,0.482],
+  "snaresbrook-crown-court": [-11.001,58.97,0.629],
   "station-loughton": [12.465,-1.499,1],
   "temple": [4.486,72.19,0.429],
+  "theydon-hall": [48.832,-21,0.773],
   "walthamstow-town-hall": [-30.128,48.772,0.6],
+  "wanstead-grotto": [7.135,71.65,0.536],
   "william-morris-gallery": [-34.361,48.74,0.729]
 }
