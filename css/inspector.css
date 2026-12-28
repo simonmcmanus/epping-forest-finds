@@ -1623,6 +1623,11 @@ img.inline-icon {
   cursor: pointer;
 }
 
+/* Too far to walk: the line over a list, in place of a figure on every row. */
+.walk-far-note { display: flex; align-items: center; gap: var(--space-2); }
+/* Nearby, far from the forest: the header already carries the forest sign, and the button stays above the fold of the sheet. */
+.nearby-too-far .empty-state-icon { display: none; }
+
 .walk-chip-btn:hover {
   background: rgba(var(--forest-rgb), 0.15);
 }

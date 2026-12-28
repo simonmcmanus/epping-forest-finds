@@ -7792,7 +7792,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${townKey}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${nearbyTooFar()}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${townKey}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone

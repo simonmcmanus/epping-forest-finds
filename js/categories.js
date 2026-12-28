@@ -482,6 +482,7 @@ const ICON_PATHS = {
   walking: "data/icons/walking.png",
   "walking-small": "data/icons/walking-small.png",
   "walking-large": "data/icons/walking-large.png",
+  "walking-far": "data/icons/walking-far.png",
   "walk-start-large": "data/icons/walk-start-large.png",
 
   // Place types

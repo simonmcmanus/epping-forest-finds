@@ -33,6 +33,7 @@ function walkStartLineText(walk) {
   if (!hasRealLocation()) return "";
   const metres = distanceMetres(state.userLocation.latitude, state.userLocation.longitude, walk.start.lat, walk.start.lon);
   if (!Number.isFinite(metres)) return "";
+  if (tooFarToWalk()) return walk.start.name;
   return `${walk.start.name} · ${formatDistance(metres)} · ${formatWalkTime(metres).replace(/^~/, "")}`;
 }
 

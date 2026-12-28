@@ -152,14 +152,6 @@ for (const [label, location, inForest] of [
       await waitForCameraIdle(page);
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
-      if (!inForest) {
-        // Far from the forest the visitor is taken to their nearest town's screen (with the far-away notice over it):
-        // these tests are about Community opened from Nearby, so go there first.
-        await expect(page).toHaveURL(/\/places\//);
-        await page.click("#nearbyToggle");
-        await waitForUiToSettle(page);
-        await waitForCameraIdle(page);
-      }
       nearbyFit = await readZoom(page);
       await page.click("#reportToggle");
       await waitForUiToSettle(page);
@@ -222,6 +214,8 @@ for (const [label, location, inForest] of [
     test("wheel and trackpad zoom on Community stays a map zoom, with one set of limits", { tag: "@desktop" }, async ({ page }) => {
       for (const [name, ctrlKey] of [["scroll-wheel", false], ["trackpad pinch", true]]) {
         await test.step(`${name} zooms the Community map out and back in, leaving the walking radius alone`, async () => {
+          // Far from the forest the map opens over the whole of it, as far out as it goes: step in first.
+          if (!inForest && !ctrlKey) await wheelCanvas(page, -300, ctrlKey);
           const start = await readZoom(page);
           await wheelCanvas(page, 40, ctrlKey);
           const out = await readZoom(page);

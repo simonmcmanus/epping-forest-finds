@@ -103,6 +103,17 @@ function isFarFromForest() {
   return Boolean(state.farFromForest) && hasRealLocation();
 }
 
+// A real reader too far to walk to anything here: far from the forest, or off the map. No walking time or distance is shown to them.
+function tooFarToWalk() {
+  return hasRealLocation() && (isFarFromForest() || (Boolean(state.bounds) && visitorOffMap()));
+}
+
+// Nearby is what lies within a walk of the reader, so for one far from the forest it has nothing to show: no list, no pins, no
+// framing of High Beach. A spot they chose on the map, a town, the Places map and the walks pages are about places, and stay.
+function nearbyTooFar() {
+  return isFarFromForest() && !state.nearbyAnchor && !state.clusterExpanded && !state.townChoosing && !walksPageShowing() && !townCategoryContext();
+}
+
 // How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
 // stationary fix wandering across the edge does not flip directions (and a camera recentre) every second.
 // Coming back needs only to be inside the edge.
@@ -2293,7 +2304,7 @@ function nearbyRadiusIsEmpty() {
 // wrapper below so a caller mid-way through its own state change can fold the new radius into
 // one refresh instead of triggering a second one.
 function walkingRadiusGrowBackMinutes() {
-  if (!state.dataLoaded || zoomGestureLive()) return null;
+  if (!state.dataLoaded || zoomGestureLive() || nearbyTooFar()) return null;
   // Trees keep arriving after dataLoaded. Until they land the ring can look empty only because the
   // nearest chunk is missing, and growing it then would leave it wider for good.
   if (treesLoading()) return null;
