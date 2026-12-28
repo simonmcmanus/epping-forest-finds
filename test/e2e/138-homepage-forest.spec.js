@@ -278,7 +278,7 @@ test.describe("the homepage's 3D forest", () => {
       // It stands whole in what the card leaves clear.
       await expect.poll(async () => { const b = await box(); return b[0] >= 0 && b[1] >= INSETS.top && b[0] + b[2] <= 390 && b[1] + b[3] <= 664 - INSETS.bottom + 1; }, { timeout: 40_000 }).toBe(true);
       await there(0, 0, "nothing of the train is to be seen yet");
-      await there(0.2, 1, "its first carriage");
+      await there(0.24, 1, "its first carriage");
       await there(0.38, 3, "all of it");
       await there(0, 0, "and behind London again for one who goes back");
       await there(0.38, 3, "and out once more");
