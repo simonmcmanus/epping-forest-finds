@@ -62,7 +62,8 @@ const SLANT = 0.7;
 function off([x, y], [, ax, ay, bx, by]) {
   const [dx, dy] = [bx - ax, by - ay];
   const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(x - ax - dx * u, y - ay - dy * u);
+  const [ox, oy] = [x - ax - dx * u, y - ay - dy * u];
+  return Math.sqrt(ox * ox + oy * oy);
 }
 const side = ([x, y], [, ax, ay, bx, by]) => Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax));
 /* does the step from `a` to `b` go over this stretch of road? */
@@ -88,8 +89,8 @@ function beside(at, roads, half) {
 }
 
 async function main() {
-  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy, inPoly }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
-    ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "buildings.js", "frontage.js"].map(engine));
+  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
+    ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js"].map(engine));
   const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
   const facing = headings(Object.keys(shapes), town);
@@ -155,12 +156,17 @@ async function main() {
   const crowded = [];
   for (const one of placed) {
     const { m, at, real, k, n } = one;
-    const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD);
-    const theirs = (p) => !carriageways.some((road) => off(real, road) > METRE && crosses(real, p, road));
-    const onRoad = (p, part = 1) => carriageways.some((road) => off(p, road) < stature.kerb(TOWN_PPU, road[0]) * part);
+    /* the roads that its foot can come to from any place within reach, which are few of the town's thousands of stretches */
+    const reach = MOST + METRE + Math.max(...footprint({ ...m, raise: k, front: n && { n } }, real).map((p) => Math.hypot(p[0] - real[0], p[1] - real[1])));
+    const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD).map((road) => [road, stature.kerb(TOWN_PPU, road[0])])
+      .filter(([road, half]) => off(real, road) < reach + half);
+    const between = carriageways.map(([road]) => road).filter((road) => off(real, road) > METRE);
+    const theirs = (p) => !between.some((road) => crosses(real, p, road));
+    const onRoad = (p, part = 1) => carriageways.some(([road, half]) => off(p, road) < half * part);
+    const sizes = FIT.filter((size) => size === 1 || large(m, k * size));
     let [found, least, over] = [null, Infinity, 1];
     /* a main road is painted so wide that there may be no room beside it: its middle then keeps as much clear of the paint as it can */
-    for (const part of MIDDLE) {
+    for (const [again, part] of MIDDLE.entries()) {
       /* one clear of the rails and on the land is not given up for more room from the road */
       if (least < OFF_LAND) break;
       for (let r = 0; r <= MOST && r < least; r += 2 * METRE)
@@ -169,15 +175,19 @@ async function main() {
           /* as it is written to the file, or the rounding of it there puts it over */
           const q = [real[0] + Math.cos(turn) * r, real[1] + Math.sin(turn) * r].map(rounded);
           if (Math.hypot(q[0] - real[0], q[1] - real[1]) > MOST || !theirs(q) || onRoad(q, part)) continue;
-          for (const size of FIT) {
-            if (size < 1 && !large(m, k * size)) continue;
+          /* it was tried with more room from the road, and costs only more with less */
+          if (again && !onRoad(q, MIDDLE[again - 1])) continue;
+          let near;
+          for (const size of sizes) {
+            const move = r + (1 - size) * 10 * TENTH + (1 - part) * NEARER;
+            if (move >= least) continue;
             const as = { ...m, raise: rounded(k * size), front: n && { n } };
             const points = footprint(as, q);
             const share = points.filter((p) => onRoad(p)).length / points.length;
-            let cost = r + (1 - size) * 10 * TENTH + share * ON_ROAD + (1 - part) * NEARER;
+            let cost = move + share * ON_ROAD;
             if (cost >= least) continue;
             /* asked last, as it takes longest */
-            const { land, rails } = fits(W, as, q);
+            const { land, rails } = fits(W, as, q, (near ??= lines(W, q)));
             /* where a foot cannot all be on the land, as little of it as can be hangs over the edge: it would seem to float */
             const beyond = land ? 0 : points.filter((p) => !inPoly(...p, m.town.poly)).length / points.length;
             cost += (land ? 0 : OFF_LAND * (1 + beyond)) + (rails ? 0 : OFF_LAND);

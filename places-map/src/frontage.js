@@ -58,13 +58,17 @@ export function footprint(m, at) {
     .map(([a, b]) => [at[0] + a * ny + b * nx, at[1] - a * nx + b * ny]);
 }
 /* Is the foot of `m`, put on `at`, clear of the rails and their trains, and all on its town's land? A station's own stands along its line */
-export function fits(W, m, at) {
+export function fits(W, m, at, near = m.along ? [] : lines(W, at)) {
   const pts = footprint(m, at);
-  const land = pts.every(([x, y]) => inPoly(x, y, m.town.poly) && distLine(x, y, m.town.poly, true) >= ASHORE_FOOT);
-  const rails = !!m.along || lines(W, at).every((line) => line.pieces.every((p) => pts.every(([x, y]) => {
+  /* what is further from `at` than any of its foot need not be asked about for each place of the foot */
+  const reach = Math.max(...pts.map((p) => Math.hypot(p[0] - at[0], p[1] - at[1])));
+  const inland = inPoly(...at, m.town.poly) && distLine(...at, m.town.poly, true) >= reach + ASHORE_FOOT;
+  const land = inland || pts.every(([x, y]) => inPoly(x, y, m.town.poly) && distLine(x, y, m.town.poly, true) >= ASHORE_FOOT);
+  const from = (p, x, y) => {
     const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v));
-    return Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on) >= RAILS;
-  })));
+    return Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on);
+  };
+  const rails = !!m.along || near.every((line) => line.pieces.every((p) => from(p, ...at) >= reach + RAILS || pts.every(([x, y]) => from(p, x, y) >= RAILS)));
   return { land, rails };
 }
 
