@@ -2728,7 +2728,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
-      const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
+      /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
+         where its place is past the edge of its town's land: it is not moved on to it */
+      const veiled = m.k === 'station' && m.local && (ppu < framed * (m.clearFrom || 0) || !inPoly(...m.p, m.town.poly));
+      if (veiled !== !!m.veiled) {
+        m.veiled = veiled;
+        if (veiled) m.out = false;
+        queueMicrotask(() => {
+          restand();
+          host.onMonuments?.();
+        });
+      }
+      const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       /* one of a town that has only now been built, behind another town, was never there: it does not spring down, which would
          keep the whole map moving for each town that is built */
       if (m.fresh && !goal) m.pop = 0;
@@ -3752,7 +3763,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return landing();
   }
   /* what stands for a place: its building in `town`, unless that stands too far off */
-  const builtFor = (town, links) => town.marks.find((o) => !o.off && links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
+  const builtFor = (town, links) => town.marks.find((o) => !o.off && !o.veiled && links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
   /* The building of the open place has come up after the place was opened: it is what stands for it now, in place of its pin, so it is
      what the camera frames, as when the place is opened again. A view that the reader has moved stays as it is */
   function cameUp(m) {
@@ -4328,7 +4339,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the landmarks of this town, where they are stood */
     landmarks: (slug) => W.marks.filter((m) => m.t === slug),
     /* the pubs and churches of this raised town that are there to stand in for their pins */
-    locals: (slug) => W.locals.filter((m) => m.t === slug && m.mesh && art.ready(m.pic)),
+    locals: (slug) => W.locals.filter((m) => m.t === slug && m.mesh && !m.veiled && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */
     markSpots: () =>
       every.map((m) => ({
@@ -4341,6 +4352,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* and where that is on the land */
         on: [...m.q],
         clearing: m.stand,
+        veiled: !!m.veiled,
         pop: m.pop,
         /* how much taller for its width it is drawn right now than at rest, 1 when it is still: its squash and stretch */
         stretch: stretched(m),

@@ -103,8 +103,7 @@ export function adjust(W, by) {
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     /* one that stands this far from its place does not stand for it while the place is open: the app's pin is at the real one */
     const [to, real] = [move(m.spot || m.real), xy(m.x, m.y)];
-    /* a station's stands for it however far beside its line that is */
-    m.off = m.k !== 'station' && Math.hypot(to[0] - real[0], to[1] - real[1]) > AT_PLACE * METRE;
+    m.off = Math.hypot(to[0] - real[0], to[1] - real[1]) > AT_PLACE * METRE;
     if (m.local && SHAPES[m.id]) {
       m.unsettled = { scale, spin: turn, east, north };
       if (scale === 1 && !east && !north) continue;
