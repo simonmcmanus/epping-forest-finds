@@ -27,7 +27,7 @@ export function plan(W) {
       .map((p) => view(...p));
   const placed = [];
   for (const m of W.marks) {
-    m.H = m.high ? m.high : m.k === 'statue' ? 6.4 : m.k === 'obelisk' ? 8.2 : MAIN[m.k] ? MAIN[m.k].high : m.k === 'station' ? 4.4 : 9;
+    m.H = m.high ? m.high : m.k === 'statue' ? 6.4 : m.k === 'obelisk' ? 8.2 : MAIN[m.k] ? MAIN[m.k].high : 9;
     const slim = m.k === 'obelisk' || m.k === 'statue',
       /* half its width, for its height */
       wide = m.wide || (slim ? 0.3 : m.k === 'pub' ? 0.64 : m.k === 'station' ? 0.68 : 0.46),

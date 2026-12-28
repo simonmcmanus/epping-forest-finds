@@ -539,3 +539,12 @@ test("every stop on every route has a name to be listed by", () => {
   const nameless = Object.values(routes).flatMap((ways) => ways.flatMap((way) => way.stops.map(([id]) => id))).filter((id) => !names[id]);
   assert.deepEqual(nameless.slice(0, 5), []);
 });
+
+test("a live bus waits behind all of a station building that stands as a 3D shape, which goes further from the line than a flat one", async () => {
+  const { m, building } = await loughton(0.7);
+  const { q, off } = building;
+  const at = [q[0] + off[0] * 0.1, q[1] + off[1] * 0.1];
+  const across = (p) => (p[0] - q[0]) * off[0] + (p[1] - q[1]) * off[1];
+  const drawn = m.behind(at, { ...building, reach: 2 }, [0.3, 0.3]);
+  assert.ok(across(drawn) >= 2.3 - 1e-9, `${across(drawn).toFixed(2)} from the middle of the building`);
+});

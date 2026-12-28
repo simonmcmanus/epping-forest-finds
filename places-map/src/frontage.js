@@ -5,7 +5,7 @@ import { SHAPE_SIZE, TOWN_POP, fullSize, landmark } from './stature.js';
 import { CAR, YAW } from './constants.js';
 import { distLine, inPoly } from './util.js';
 /* how large its shape is with its town in view, for one of its own height */
-export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1) * fullSize(m, 1, 1) * scale * TOWN_POP * SHAPE_SIZE;
+export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1, 1, m.small) * fullSize(m, 1, 1) * scale * TOWN_POP * SHAPE_SIZE;
 
 /* how far before a building, towards whoever looks, a house and a tree are low enough to hide nothing of it worth seeing, in
    map units; and how deep a flat painting's foot is */
@@ -54,6 +54,9 @@ export function screens(m, at) {
    of a line their outer side is */
 const SHOWN = 0.45;
 export const RAILS = (CAR.lane + (CAR.W / 2) * CAR.K) * SHOWN;
+/* and how far from the middle of a line a platform beside it reaches, with a town in view (rails.js `platforms`: 0.62 wide, 1.72 out): a
+   station's building stands beyond that */
+export const PLATFORM_EDGE = (1.72 + 0.31) * SHOWN;
 /* and how far in from the edge of its town's land all of a building's foot stays */
 export const ASHORE_FOOT = 0.05;
 const ALONG = 16;

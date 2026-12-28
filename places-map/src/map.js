@@ -8,7 +8,7 @@ import SIZES from 'places-map:pictures';
 import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
-import { adjust, seat, realPlace } from './buildings.js';
+import { adjust, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
@@ -2281,7 +2281,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of W.marks) {
       if (m.k !== 'station' || !m.mesh?.visible || !m.foot) continue;
       const line = (m.over > 0.5 ? m.rails.far : m.rails.near).find((l) => l.n === m.along);
-      if (line) out.push({ q: m.q, foot: m.foot, half: (m.W * m.size * Math.min(1, m.pop)) / 2, off: line.off, rails: -Math.abs(away(line, ...m.q)) });
+      if (!line) continue;
+      const at = { q: m.q, foot: m.foot, half: (m.W * m.size * Math.min(1, m.pop)) / 2, off: line.off, rails: -Math.abs(away(line, ...m.q)) };
+      /* one that stands as a 3D shape takes what its shape does: along its line, and how far from it */
+      if (m.solid?.on) {
+        const far = (way) => Math.max(...shapeBox(m).map(([x, , z]) => (x - m.q[0]) * way[0] + (z - m.q[1]) * way[1]));
+        Object.assign(at, { half: far(at.foot), reach: Math.max(far(at.off), 0) });
+      }
+      out.push(at);
     }
     return out;
   }
@@ -2570,16 +2577,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function relisted() {
     every = [...W.marks, ...W.towns.flatMap((t) => t.marks?.filter((m) => m.local) || [])];
   }
-  /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down */
+  /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down.
+     A station's stands as its shape over the whole forest too */
   function dressing() {
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = up === m.town && !dive.on && !tale.on;
+      const raised = (m.k === 'station' || up === m.town) && !dive.on && !tale.on;
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);
-      } else if (!raised && m.solid && heightOf(m.town) < 0.02) {
+      } else if (!raised && m.solid && m.k !== 'station' && heightOf(m.town) < 0.02) {
         unshape(m);
         art.drop(sheet);
       }
@@ -2641,13 +2649,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* is something that stands there, or its top, on the screen? */
   const inSight = ([x, y]) => x > -size().w * 0.15 && x < size().w * 1.15 && y > -size().h * 0.05 && y < size().h * 1.4;
   /* `dt`: one that is planned on the other side of a line goes over the rails in one hop when it is time, and never rests on them */
-  /* For a station's own building on its raised town, the one kind the railway still moves as it is drawn, so that it stays by its
-     line: `to`, or with `full` of the way as far towards it from `from` as `most` */
-  const railed = (to, from, most, full) => {
-    const apart = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    const by = apart > most ? lerp(1, most / apart, full) : 1;
-    return [from[0] + (to[0] - from[0]) * by, from[1] + (to[1] - from[1]) * by];
-  };
   function stood(m, home, size, pop, yaw, px, dt = 1e3) {
     const at = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
     const own = m.along && m.rails.near.find((l) => l.n === m.along);
@@ -2664,7 +2665,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Is a building, its painting here, still waiting for its bushes and its shape, so that they do not come after it? Not for
      long: a request can hang, and they come up when they arrive */
   function undressed(m) {
-    if ((!m.bushes || art.settled('bushes')) && (!m.local || !m.solid || art.settled(shapeSheet(m)))) return false;
+    if ((!m.bushes || art.settled('bushes')) && (!m.solid || (!m.local && m.k !== 'station') || art.settled(shapeSheet(m)))) return false;
     if (!m.since) {
       m.since = performance.now();
       setTimeout(changed, DRESSING);
@@ -2727,7 +2728,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
-      const goal = tale.star(m, wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
+      /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
+         where its place is past the edge of its town's land: it is not moved on to it */
+      const veiled = m.k === 'station' && m.local && (ppu < framed * (m.clearFrom || 0) || !inPoly(...m.p, m.town.poly));
+      if (veiled !== !!m.veiled) {
+        m.veiled = veiled;
+        if (veiled) m.out = false;
+        queueMicrotask(() => {
+          restand();
+          host.onMonuments?.();
+        });
+      }
+      const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       /* one of a town that has only now been built, behind another town, was never there: it does not spring down, which would
          keep the whole map moving for each town that is built */
       if (m.fresh && !goal) m.pop = 0;
@@ -2783,9 +2795,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* over the app's map all of them face us on their real places */
       let { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
       /* on its raised town it is where scripts/settle-places-map.js put it, which is clear of the railway for how large it is there
-         wherever there is room. A station's own keeps along its line, near its real place with the owner's move */
-      if (m.full && !m.front && !m.along) [q, rest] = [q, rest].map((to) => [lerp(to[0], m.p[0], m.full), lerp(to[1], m.p[1], m.full)]);
-      else if (m.full && m.along) [q, rest] = [q, rest].map((to) => railed(to, realPlace(m), 55 * METRE, m.full));
+         wherever there is room. A station's is beside its line there */
+      if (m.full && !m.front && (!m.along || m.k === 'station')) [q, rest] = [q, rest].map((to) => [lerp(to[0], m.p[0], m.full), lerp(to[1], m.p[1], m.full)]);
       /* a pub with a 3D shape grows about its middle, which stays on its place */
       if (m.front) [q, rest] = [[...m.p], [...m.p]];
       const over = apart && !m.side ? 0 : e;
@@ -3752,7 +3763,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return landing();
   }
   /* what stands for a place: its building in `town`, unless that stands too far off */
-  const builtFor = (town, links) => town.marks.find((o) => !o.off && links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
+  const builtFor = (town, links) => town.marks.find((o) => !o.off && !o.veiled && links.includes(o.link) && (!o.local || art.ready(o.pic))) || null;
   /* The building of the open place has come up after the place was opened: it is what stands for it now, in place of its pin, so it is
      what the camera frames, as when the place is opened again. A view that the reader has moved stays as it is */
   function cameUp(m) {
@@ -4328,7 +4339,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the landmarks of this town, where they are stood */
     landmarks: (slug) => W.marks.filter((m) => m.t === slug),
     /* the pubs and churches of this raised town that are there to stand in for their pins */
-    locals: (slug) => W.locals.filter((m) => m.t === slug && m.mesh && art.ready(m.pic)),
+    locals: (slug) => W.locals.filter((m) => m.t === slug && m.mesh && !m.veiled && art.ready(m.pic)),
     /* where each building stands on the screen, foot and top */
     markSpots: () =>
       every.map((m) => ({
@@ -4341,6 +4352,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* and where that is on the land */
         on: [...m.q],
         clearing: m.stand,
+        veiled: !!m.veiled,
         pop: m.pop,
         /* how much taller for its width it is drawn right now than at rest, 1 when it is still: its squash and stretch */
         stretch: stretched(m),
