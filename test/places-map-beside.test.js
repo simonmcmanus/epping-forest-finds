@@ -225,12 +225,15 @@ test("close to, a building comes down evenly with the zoom to its size among the
   }
 });
 
-test("in a raised town the stations' platforms lie along their line, beside the rails and on the far side of them", async () => {
+test("in a raised town the stations' platforms lie along their line, beside the rails and on both sides of them", async () => {
   const [{ buildWorld }, { sites, geometry, SHOWN, BIG, eased }, { CAR, YAW }] = await Promise.all(["world.js", "platforms.js", "constants.js"].map(engine));
   const W = buildWorld();
   const shaped = sites(W);
   // Every station with a drawn open line by it has one. Wanstead and Redbridge are in tunnel; by Roding Valley and Leyton none is drawn with their own town.
-  assert.deepEqual(shaped.map((p) => p.id.replace("station-", "")).sort(), ["buckhurst-hill", "chingford", "debden", "epping", "highams-park", "leyton-midland-road", "leytonstone", "leytonstone-high-road", "loughton", "snaresbrook", "south-woodford", "theydon-bois", "walthamstow-central", "walthamstow-queens-road", "wood-street", "woodford"]);
+  assert.deepEqual(shaped.filter((p) => !p.near).map((p) => p.id.replace("station-", "")).sort(), ["buckhurst-hill", "chingford", "debden", "epping", "highams-park", "leyton-midland-road", "leytonstone", "leytonstone-high-road", "loughton", "snaresbrook", "south-woodford", "theydon-bois", "walthamstow-central", "walthamstow-queens-road", "wood-street", "woodford"]);
+  // and one across the line from it, but where another line's trains run there
+  const both = shaped.filter((p) => p.near).map((p) => p.id);
+  assert.ok(both.length >= 12 && both.includes("station-epping") && both.includes("station-loughton"), both.join());
   const off = (route, [x, y]) =>
     Math.min(...route.p.slice(1).map((b, i) => {
       const a = route.p[i];
@@ -263,7 +266,7 @@ test("in a raised town the stations' platforms lie along their line, beside the 
     const [a, b] = [W.where(site.r, site.s - site.half), W.where(site.r, site.s + site.half)];
     const parallel = Math.abs(((b[0] - a[0]) * site.t[0] + (b[1] - a[1]) * site.t[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]));
     assert.ok(parallel > 0.999, `${site.id} lies along its line`);
-    assert.ok(site.n[0] * Math.sin(YAW) + site.n[1] * Math.cos(YAW) < 0, `${site.id} hides no train from the camera`);
+    assert.ok(site.n[0] * Math.sin(YAW) + site.n[1] * Math.cos(YAW) < 0 !== !!site.near, `${site.id} is on its own side of the line`);
     // the station's own building, there from close up, stands by it: behind it, or at one end of it, never before it
     const spot = require("../places-map/data/spots.json")[site.id];
     const { wide, deep } = require("../places-map/data/shapes.json")[site.id];
@@ -273,7 +276,7 @@ test("in a raised town the stations' platforms lie along their line, beside the 
     /* (but where the drawn line ends first, as far along it as it goes) */
     const ends = site.r.runs.some((run) => run.t === site.town && [run.a + site.half, run.b - site.half].some((s) => Math.abs(s - site.s) < 1e-6));
     if (!ends) assert.ok(along <= (site.half / SHOWN) * BIG + Math.max(wide, deep) * 0.75 * spot[6], `${site.id} is ${along.toFixed(2)} along the line from its building`);
-    if (out < 0) assert.ok(along >= (site.half / SHOWN) * BIG + (Math.min(wide, deep) / 2) * spot[6], `${site.id} is clear of its building`);
+    if (site.near ? out > 0 : out < 0) assert.ok(along >= (site.half / SHOWN) * BIG + (Math.min(wide, deep) / 2) * spot[6], `${site.id} is clear of its building`);
     // the line beside all of it is drawn when its town is raised
     assert.ok(site.r.runs.some((run) => run.t === site.town && run.a <= site.s - site.half + 1e-6 && run.b >= site.s + site.half - 1e-6), site.id);
   }

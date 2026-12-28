@@ -451,7 +451,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (at < r.under || W.townOf(c) !== t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
         seen.push(c);
         const up = rise(r, at);
-        const own = shaped.find((p) => p.town === t && Math.hypot(p.at[0] - c[0], p.at[1] - c[1]) < 2.5);
+        const own = shaped.filter((p) => p.town === t && Math.hypot(p.at[0] - c[0], p.at[1] - c[1]) < 2.5);
         for (const sd of [-1, 1])
           for (let k = -4; k <= 4; k++) {
             const a = W.where(r, at + k * 0.62 - 0.31),
@@ -462,7 +462,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               ny = ((b[0] - a[0]) / l) * sd,
               yaw = Math.atan2(b[0] - a[0], b[1] - a[1]),
               /* a piece that a platform's shape takes the place of: on its side and within its length */
-              under = own && nx * own.n[0] + ny * own.n[1] > 0 && Math.abs(at + k * 0.62 - own.s) < own.half + 0.31;
+              under = own.some((o) => nx * o.n[0] + ny * o.n[1] > 0 && Math.abs(at + k * 0.62 - o.s) < o.half + 0.31);
             if (W.townOf([a[0] + nx * 2.7, a[1] + ny * 2.7]) !== t) continue;
             for (const [w, h, o, col] of [
               [0.62, 0.3, 1.72, '#b9b3a6'],
