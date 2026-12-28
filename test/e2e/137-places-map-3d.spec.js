@@ -4345,7 +4345,7 @@ for (const theme of ["light", "dark"]) {
     // The town with the most of them: its painted pubs and churches, its two buildings of the whole forest and its drinking fountain.
     test(`snapshot: a town raised with its painted pubs and churches, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/chingford/");
-      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(25);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(26);
       await drawnOut(page);
       await expect(page).toHaveScreenshot(`places-3d-town-pubs${suffix}.png`);
     });
