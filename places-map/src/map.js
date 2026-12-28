@@ -20,7 +20,7 @@ import { behindPanel } from './behind.js';
 import { fades, leaving, toLondon } from './ends.js';
 import { skyline } from './london.js';
 import { railway } from './rails.js';
-import { cuttings, decksOn, goUnder } from './bridges.js';
+import { HOLD, LEAD as WARNING, barriers, barriersDown, cuttings, decksOn, goUnder } from './bridges.js';
 import { banksOn } from './cutting.js';
 import { seams } from './seams.js';
 import { GONE } from './pace.js';
@@ -2401,12 +2401,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const down = bridge.y - sunk(bridge.stand);
     links.position.y = down;
     show(links, there > 0.01 && bridge.stand > 0);
+    /* how far the trains go on in this frame */
+    let gone = 0;
     /* a stopped train still comes to where the page wants it */
     if (!calm() && !tale.asleep && !(growth && growth.t < OPENING.trains[0])) {
       /* The trains and buses go by the clock, however few frames a second are drawn: the trains in short steps, so that none
          runs past a station, and the buses, which are real, whether or not the scenery sleeps */
       const late = dt ? (lapse * S.speed) / dt : 0;
-      for (let left = (halted ? dt : living) * late; left > 0; left -= STEP) fleet.drive(Math.min(STEP, left), halted);
+      gone = (halted ? dt : living) * late;
+      for (let left = gone; left > 0; left -= STEP) fleet.drive(Math.min(STEP, left), halted);
       buses.drive(lapse, halted);
     } else if (calm() && host.stopped) {
       /* a homepage's reader who comes to want no movement has the buses stand as for one who has stopped it */
@@ -2420,6 +2423,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
     buses.place(out, stands, tale.bus(big), slim, ppu, stationed(), tale.calls(sees), rails.bus, tale.kerb);
     rails.fade(there);
+    /* the level crossing's arms fall for a train and rise after it. Nothing is worked out where they are not to be seen */
+    const arms = rails.arms();
+    const watched = !!arms && sees(arms[0], heightOf(arms[2]), arms[1]) !== false;
+    barriers(watched, watched && fleet.due(calm() ? 0 : barriersDown() === 1 ? HOLD : WARNING), gone, calm());
     veil = growth ? come(OPENING.names, growth.t) : calm() ? 1 : tale.asleep ? 0 : Math.min(1, veil + dt / CHANGE);
     opacity(over, (tale.alone ? 1 : tale.names) * fade * (dive.on ? 1 - smooth(0, 0.12, dive.p) : 1));
   }
@@ -2910,6 +2917,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.rest = [lerp(rest[0], m.p[0], over), lerp(rest[1], m.p[1], over)];
       m.q[0] = lerp(q[0], m.p[0], over);
       m.q[1] = lerp(q[1], m.p[1], over);
+      /* a station's shape grows and shrinks about its side by the line, which stays where it is (scripts/settle-places-map.js):
+         its spot is its middle at the size `hold.at` */
+      if (m.hold && m.solid) {
+        const tall = Math.max(m.pop, 0) * m.size * m.H * (m.solid.shape.size ?? stature.SHAPE_SIZE);
+        for (let k = 0; k < 2; k++) m.q[k] += m.hold.by[k] * (tall - m.hold.at) * (1 - e);
+      }
       m.turn = turn * (1 - e);
       m.foot = foot;
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);

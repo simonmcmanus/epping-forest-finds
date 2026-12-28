@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1482806
+  "js/places-map-3d.js": 1488920
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -427,6 +427,7 @@
   "data/places-map/platforms/station-south-woodford.webp": 28784,
   "data/places-map/platforms/station-theydon-bois.webp": 16496,
   "data/places-map/platforms/station-walthamstow-central.webp": 30260,
+  "data/places-map/platforms/station-walthamstow-queens-road.webp": 18390,
   "data/places-map/platforms/station-wood-street.webp": 31272,
   "data/places-map/platforms/station-woodford.webp": 31882,
   "data/places-map/pub-kings-oak.webp": 74666,
