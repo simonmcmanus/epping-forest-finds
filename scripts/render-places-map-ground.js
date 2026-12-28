@@ -8,13 +8,15 @@
  *
  * Run it after `node scripts/build-places-towns.js`, and after anything that changes how a town's ground, houses or small trees are
  * drawn (places-map/src/: streets.js, detail.js, stature.js, ground.js, planting.js) or a town's outline. It runs places-map/src/painting.js in a
- * browser, which draws with the engine's own code.
+ * browser, which draws with the engine's own code. test/places-map-stills.test.js says when its data has changed since. The still pictures of the
+ * forest lie on it, so those come after it: npm run picture:places-map -- stale
  */
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { chromium } = require("@playwright/test");
 const { inBrowser } = require("./build-places-map.js");
+const { current, drew, stamps } = require("./lib/places-map-stamps.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "data/places-map/ground");
@@ -24,6 +26,8 @@ const { maxFileBytes } = require("./image-budgets.json").places3dGround;
 
 async function main() {
   const wanted = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  await current();
+  const from = await stamps();
   const code = await inBrowser("painting.js", "Painting");
   const server = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: "ignore" });
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
@@ -53,6 +57,7 @@ async function main() {
       fs.writeFileSync(path.join(OUT, `${name}.webp`), Buffer.from(made.file, "base64"));
       if (process.env.KEEP) fs.writeFileSync(path.join(process.env.KEEP, `${name}.png`), Buffer.from(made.whole, "base64"));
       console.log(`${name}.webp: ${made.width}x${made.height}, ${Math.round(fs.statSync(path.join(OUT, `${name}.webp`)).size / 1024)} KB at quality ${made.quality.toFixed(2)}; ${made.houses} houses, ${made.trees} trees`);
+      drew([`ground-${name}`], from);
     }));
   } finally {
     await browser.close();

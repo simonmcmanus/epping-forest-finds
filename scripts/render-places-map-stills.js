@@ -7,6 +7,7 @@
  * town raised by itself, as its own page has it, for a phone and for a wider screen.
  *
  *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall] [-- town] [-- town loughton phone] [-- town mouse]   (all of them, or only those)
+ *   npm run picture:places-map -- stale   (only those whose data has changed since they were drawn: scripts/lib/places-map-stamps.js)
  *
  * Run it after anything that changes how the whole forest looks or lies: places-map/, its pictures, a town's outline. It opens
  * the app itself with the real engine, so the pictures are the live map's own first frame, wider than any screen shows it.
@@ -16,6 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const { chromium } = require("@playwright/test");
+const { commands, current, drew, stale, stamps } = require("./lib/places-map-stamps.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "data/places-map/still");
@@ -28,8 +30,11 @@ const { places3dStill: { maxFileBytes: MOST }, places3dStillTown: { maxFileBytes
 const SEED = { width: 36, quality: 0.5 };
 // How they are named: all of the forest standing, and the flat land that the opening begins with.
 const KINDS = ["forest", "land"];
-const only = process.argv.slice(2);
-const wanted = (name) => KINDS.filter((of) => only.every((word) => word === of || word === name));
+const only = process.argv.slice(2).filter((word) => word !== "stale");
+// With the word `stale`: the names of those that are old.
+let old = null;
+const isOld = (name) => !old || [name, `${name}-light`, `${name}-dark`].some((of) => old.has(of));
+const wanted = (name) => KINDS.filter((of) => only.every((word) => word === of || word === name) && isOld(`${of}-${name}`));
 // The towns by themselves: `like` is the screen as above. They are drawn on one so many times as large, for the country round them, and
 // what is kept of that is the town with so much of its own width on each side of it (`round`), all of which runs into the flat tone. On a
 // wide one a town fills the height, so there its upper and its lower part are drawn by themselves, moved by so much of that (`by`), and
@@ -45,7 +50,7 @@ const LEANS = {
   finger: [[820, 1180], [1024, 1366], [1180, 820]],
   mouse: [[820, 1180], [1024, 768], [1440, 900], [1920, 1080]],
 };
-const townWanted = (slug, shape) => only.every((word) => word === "town" || word === slug || word === shape);
+const townWanted = (slug, shape) => only.every((word) => word === "town" || word === slug || word === shape) && isOld(`town-${slug}-${shape}`);
 // `like`: the screen whose view of the forest this is, seen from as far off. `size`: the screen it is drawn on, `centre` where
 // on that its middle is (shares), and `fine` its pixels to a CSS pixel. `crop` is the part of it that is
 // kept (shares), all of it if not said. The country runs into one flat tone over `edge` of each side.
@@ -318,34 +323,52 @@ async function leans(browser, hand, slugs) {
 }
 
 async function main() {
+  await current();
+  // as the data is now: what changes while they are drawn leaves them old
+  const from = await stamps();
+  if (process.argv.includes("stale")) {
+    old = new Set(stale(from));
+    const ground = [...old].filter((name) => name.startsWith("ground-"));
+    if (ground.length) throw new Error(`the forest lies on the painted ground, which is old itself. First: ${commands(ground)[0]}`);
+    if (!old.size) return console.log("Every still picture is as new as its data.");
+  }
+  const done = [];
   const server = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: "ignore" });
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
   try {
     await new Promise((done) => setTimeout(done, 1500));
     const table = /(\/\/ stills:start.*\n)([\s\S]*?)(\/\/ stills:end)/;
     const written = (file) => table.exec(fs.readFileSync(file, "utf8"))[2];
-    const all = new Function(`${written(HEAD)}${written(APP)}; return PLACES_MAP_STILLS;`)();
+    const made = { town: {} };
     for (const name of Object.keys(SHOTS)) {
       if (!wanted(name).length) continue;
       const [light, dark] = await Promise.all(["light", "dark"].map((theme) => shoot(browser, name, theme)));
       for (const of of wanted(name)) {
         const { size, boxes, end, towns, look } = light[of];
-        (all[of] ||= {})[name] = { size, boxes, end, towns, light: look, dark: dark[of].look };
+        (made[of] ||= {})[name] = { size, boxes, end, towns, light: look, dark: dark[of].look };
+        done.push(`${of}-${name}-light`, `${of}-${name}-dark`);
       }
     }
     const slugs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((town) => town.slug);
     await Promise.all(Object.keys(TOWNS).map(async (shape) => {
       const mine = slugs.filter((slug) => townWanted(slug, shape));
       if (!mine.length) return;
-      const { made, lean } = await towns(browser, shape, mine);
-      for (const [slug, row] of Object.entries(made)) ((all.town ||= {})[slug] ||= {})[shape] = row;
-      for (const [slug, of] of Object.entries(lean)) all.town[slug].lean = of;
+      const { made: rows, lean } = await towns(browser, shape, mine);
+      for (const [slug, row] of Object.entries(rows)) (made.town[slug] ||= {})[shape] = row;
+      for (const [slug, of] of Object.entries(lean)) made.town[slug].lean = of;
+      done.push(...mine.flatMap((slug) => [`town-${slug}-${shape}-light`, `town-${slug}-${shape}-dark`]));
     }));
     await Promise.all(Object.keys(LEANS).map(async (hand) => {
       const mine = slugs.filter((slug) => townWanted(slug, hand));
       if (!mine.length) return;
-      for (const [slug, rows] of Object.entries(await leans(browser, hand, mine))) ((all.town ||= {})[slug] ||= {})[hand] = rows;
+      for (const [slug, rows] of Object.entries(await leans(browser, hand, mine))) (made.town[slug] ||= {})[hand] = rows;
+      done.push(...mine.map((slug) => `town-${slug}-${hand}`));
     }));
+    // The numbers of the others are read only now: another run may have drawn some of them meanwhile.
+    const all = new Function(`${written(HEAD)}${written(APP)}; return PLACES_MAP_STILLS;`)();
+    for (const of of KINDS) all[of] = { ...all[of], ...made[of] };
+    all.town = { ...all.town };
+    for (const [slug, own] of Object.entries(made.town)) all.town[slug] = { ...all.town[slug], ...own };
     const lines = (of) => Object.entries(all[of]).map(([name, { size, boxes, end, towns, light, dark }]) => [
       `    ${name}: {`,
       `      size: ${JSON.stringify(size)}, boxes: ${JSON.stringify(boxes)},${end ? ` end: ${JSON.stringify(end)},` : ""}`,
@@ -362,6 +385,7 @@ async function main() {
 // lean: its depth and its tallest building as shares of its width, as a phone sees it.
 // finger, mouse: its width as a share of the screen's height, and its depth and its tallest building as shares of its width, on four screens
 const PLACES_TOWN_STILLS = {\n${slugs.filter((slug) => all.town?.[slug]).map((slug) => `  ${JSON.stringify(slug)}: ${JSON.stringify(all.town[slug])},\n`).join("")}};\n`);
+    drew(done, from);
   } finally {
     await browser.close();
     server.kill();
