@@ -34,6 +34,8 @@ const FACES = {
   "station-loughton": [10, 0, 90, 100],
   "engine-house": [0, 0, 88, 100],
   "walthamstow-town-hall": [24, 0, 76, 100],
+  "snaresbrook-crown-court": [22, 0, 78, 100],
+  "ripley-grange": [38, 0, 100, 100],
 };
 
 // The painted buildings that show in every view of the map, and the pubs and churches that only a raised town has (or only their icons).

@@ -3,9 +3,14 @@
 // 3D map is built with. Run it after adding a building or a road, or changing a building's scale, turn, move or shape in
 // data/places-map/buildings.json.
 //
-// Each stands on its real place (with the owner's move). What moves it: its foot, as large as it is at rest with its town in
-// view, being on the carriageway, over the rails or off its town's land. It then steps as little as it takes, on the same side
-// of the road as the place is and never more than 60 m, and is drawn a little smaller where that is what it takes.
+// Each stands on its real place (with the owner's move). The one thing that moves it is a carriageway under its middle: it then
+// steps off the paint, on the same side of the road as the place is, only as far as that takes and never more than 15 m. Where
+// that is not far enough it stays on its place and lies over the road. Nothing else moves it: for the rails, the edge of its
+// town's land and the buildings round it, it is drawn smaller where it stands.
+//
+// A town's station is placed by its line instead: on its real place, or up to 15 m further from the track, and as much smaller as
+// it takes to be clear of the rails as they are drawn from near. The line is drawn wider the further off it is seen from, so each
+// also gets how near it has to be seen, as times the town view, to be clear; until then it is not shown (map.js).
 const fs = require("node:fs");
 const path = require("node:path");
 const { engine } = require("./build-places-map.js");
@@ -17,8 +22,8 @@ const OUT = "places-map/data/spots.json";
 const METRE = 1 / 111.2;
 /* pixels of the screen to a map unit on a phone with a town in view, or a little more than the widest paint of its roads needs */
 const TOWN_PPU = 8.5;
-/* how much clear of the paint its middle is, and the furthest it may step off its place, in map units */
-const [CLEAR, MOST] = [3 * METRE, 60 * METRE];
+/* how much clear of the paint its middle is made, where there is room, and the furthest it may step off its place, in map units */
+const [CLEAR, MOST] = [METRE, 15 * METRE];
 /* the roads with a carriageway: motorway to residential (scripts/build-places-towns.js) */
 const ROAD = 4;
 /* how much of one may be hidden behind a nearer one before that nearer one is drawn smaller, and the sizes then tried */
@@ -29,6 +34,9 @@ const CHURCH = [0.65, 0.55, 0.5];
 const BURIED = 0.5;
 /* the least of its settled size that one is drawn at to let another behind it show */
 const KEEP = 0.6;
+/* but a main church that a pub stands right behind is drawn down to this much of the height of the town's middle pub, where that
+   is what it takes for the pub to show */
+const HEMMED = 0.74;
 /* and how much of one is aimed at, where there is room, over the `SHOWS` it has at the least: the outlines are rough */
 const AIM = 0.42;
 /* how near a main building another stands to be on its site */
@@ -38,22 +46,23 @@ const WIDE = 1.1;
 /* The most land a 3D shape stands on, in square map units, for a main building and for one of a town's others: a long or deep
    church drawn as tall as the rest has a roof that dwarfs the town */
 const LAND = { main: 4.5, other: 3 };
-/* The sizes tried, against its own, to have its foot clear of the roads and the rails and on its town's land, and how far a
-   move a tenth smaller is as much of a change as: size gives way before the place does */
+/* The sizes tried, against its own, to have its foot clear of the roads and the rails and on its town's land, and how much a size
+   a tenth smaller weighs, against the foot on the road */
 const FIT = [1, 0.9, 0.8, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35];
 const TENTH = 10 * METRE;
 /* how tall a main church and a pub stay with their town in view, made to fit, in map units, or they are not to be made out */
 const [LEAST_CHURCH, LEAST_PUB] = [1.25, 0.55];
-/* the most of its size that a pub is drawn at where nothing within reach is clear of the rails, so that as little of it as can be is
-   over the line */
+/* the most of its size that a pub on the rails or off the land is drawn at, so that as little of it as can be is over */
 const SQUEEZED = 0.45;
-/* what a foot that is all on the carriageway is as bad as, as a move; and one that is not clear of the rails or not all on
-   the land, which is put up with only where there is nothing else */
+/* how near, as times the town view, a station is aimed to be clear of its line: the latest it is let be, at its least size */
+const [STATION_NEAR, STATION_MID, STATION_LATEST] = [3, 4.5, 7];
+/* the sizes tried for one, the smallest last */
+const STATION_SIZES = [1, 0.9, 0.8, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3];
+/* its middle is no further than this from the middle of its line */
+const BY_LINE = 44 * METRE;
+/* what a foot that is all on the carriageway weighs; and one that is not clear of the rails or not all on the land, which is put up
+   with only where no size is */
 const [ON_ROAD, OFF_LAND] = [120 * METRE, 1000 * METRE];
-/* how much of the half width of a road its middle keeps clear of it, tried in turn */
-const MIDDLE = [1, 0.75, 0.5, 0.25, 0];
-/* and what keeping none of it clear is as bad as, as a move */
-const NEARER = 400 * METRE;
 const rounded = (v) => Math.round(v * 1000) / 1000;
 /* how much of the land's depth is seen as height (settings.js `tilt`, and lower over one town) */
 const SLANT = 0.7;
@@ -72,24 +81,61 @@ const crosses = (a, b, road) => {
   return side(a, road) * side(b, road) < 0 && side([road[1], road[2]], step) * side([road[3], road[4]], step) <= 0;
 };
 
-/* `at`, or the nearest place beside the roads that it stands on, without going over one; where every such place is on a road too,
-   as between the arms of a fork, the nearest one that is off them all */
-function beside(at, roads, half) {
-  const inRoad = (p) => roads.some((road) => off(p, road) < half(road[0]));
-  if (!inRoad(at)) return at;
-  for (const sameSide of [true, false])
-    for (let r = METRE; r <= MOST; r += METRE)
+/* Where a town's station stands and how large, from its real place: `{ at, raise, from }`. `from`: how near it has to be seen, as
+   times the town view, to be clear of the drawn rails from there on (0: from the town view itself). Null with no line by it */
+function besideLine({ CAR, footprint, lines, stature }, W, m, real) {
+  const near = lines(W, real);
+  const from = (p, [x, y]) => {
+    const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v));
+    return [Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on), x - p.x - p.u * on, y - p.y - p.v * on];
+  };
+  const pieces = near.flatMap((line) => line.pieces);
+  const [gap, dx, dy, p] = pieces.map((p) => [...from(p, real), p]).sort((a, b) => a[0] - b[0])[0] || [Infinity];
+  if (gap > 2) return null;
+  const away = dx * -p.v + dy * p.u < 0 ? [p.v, -p.u] : [-p.v, p.u];
+  /* its size and the line's at `z` times the town view, as the map draws them */
+  const grown = (z) => (stature.landmark(z, 0.4, 1) / stature.landmark(1, 0.4, 1)) * (stature.fullSize(m, z, 1) / stature.fullSize(m, 1, 1));
+  const clear = (at, raise, z) => {
+    const rails = (CAR.lane + (CAR.W / 2) * CAR.K) * stature.line(z, 0.4, 1, 0.3) + CLEAR / 2;
+    return footprint({ ...m, raise: raise * grown(z), front: { n: away } }, at).every((q) => pieces.every((p) => from(p, q)[0] >= rails));
+  };
+  /* the furthest off the track it may stand: 15 m from its place, and no further from the line than `BY_LINE` */
+  const most = Math.min(MOST, BY_LINE - gap);
+  const steps = most <= 0 ? [most] : Array.from({ length: 31 }, (_, i) => (most * i) / 30);
+  const spot = (step) => [real[0] + away[0] * step, real[1] + away[1] * step];
+  let found = null;
+  for (const [z, raise] of [...STATION_SIZES.filter((k) => k >= 0.6).map((k) => [STATION_NEAR, k]), ...STATION_SIZES.filter((k) => k >= 0.6).map((k) => [STATION_MID, k]), ...STATION_SIZES.map((k) => [STATION_LATEST, k])]) {
+    const step = steps.find((step) => clear(spot(step), raise, z));
+    if (step === undefined) continue;
+    found = [spot(step), raise];
+    break;
+  }
+  const [at, raise] = found || [spot(steps[steps.length - 1]), STATION_SIZES[STATION_SIZES.length - 1]];
+  let z = 0.8;
+  for (let next = 0.8; next <= 30; next += 0.05) if (!clear(at, raise, next)) z = next + 0.05;
+  return { at, raise, from: z > 0.85 ? rounded(z) : 0 };
+}
+
+/* `real`, or the nearest place off the paint of every road, on the same side of each as `real` is and within `MOST` of it: clear of
+   the paint by `CLEAR`, or else only just off it. `real` itself where there is neither */
+function cleared(real, roads, kerb) {
+  const between = roads.filter((road) => off(real, road) > METRE);
+  for (const spare of [CLEAR, 0]) {
+    const free = (p) => roads.every((road) => off(p, road) >= kerb(road[0]) + spare);
+    if (free(real)) return real;
+    for (let r = METRE / 2; r <= MOST; r += METRE / 2)
       for (let i = 0; i < 180; i++) {
         const turn = (i / 180) * 2 * Math.PI;
-        const q = [at[0] + Math.cos(turn) * r, at[1] + Math.sin(turn) * r];
-        if (!inRoad(q) && !(sameSide && roads.some((road) => off(at, road) > METRE && crosses(at, q, road)))) return q;
+        /* as it is written to the file, or the rounding of it there puts it over */
+        const q = [real[0] + Math.cos(turn) * r, real[1] + Math.sin(turn) * r].map(rounded);
+        if (Math.hypot(q[0] - real[0], q[1] - real[1]) <= MOST && free(q) && !between.some((road) => crosses(real, q, road))) return q;
       }
-  /* none: it is left to the search below */
-  return at;
+  }
+  return real;
 }
 
 async function main() {
-  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
+  const [{ buildWorld }, { YAW, CAR }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js"].map(engine));
   const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
@@ -101,7 +147,7 @@ async function main() {
   adjust(W, own);
   const all = [...W.marks, ...W.locals].filter((m) => m.town).sort((a, b) => a.id.localeCompare(b.id));
   const ways = roads(all.map((m) => m.id), town, 3);
-  const half = (kind) => stature.kerb(TOWN_PPU, kind) + CLEAR;
+  const kerb = (kind) => stature.kerb(TOWN_PPU, kind);
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
 
   const placed = all.map((m) => {
@@ -109,13 +155,15 @@ async function main() {
     const [x, y] = xy(m.x, m.y);
     const move = [east * METRE, -north * METRE];
     const real = [x + move[0], y + move[1]];
-    const at = beside(real, ways[m.id].filter(([kind]) => kind <= ROAD), half);
     const shape = !flat && shapes[m.id];
+    const station = shape && m.local && m.k === "station"
+      ? besideLine({ CAR, footprint, lines, stature }, W, { ...m, sizes: own.get(m.id)?.sizes, spin: turn, outline: { ...m.outline, shape } }, real) : null;
+    const at = station?.at || cleared(real, ways[m.id].filter(([kind]) => kind <= ROAD), kerb);
     const n = shape ? (((shape.heading ?? facing[m.id]) - turn) * Math.PI) / 180 : null;
     /* the land its shape would stand on at its full size */
     const full = shape ? (townSize({ ...m, raise: 1 }, scale) * (shape.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE : 0;
-    const base = shape ? Math.min(1, Math.sqrt(WIDE / shape.wide), Math.sqrt(LAND[m.local ? "other" : "main"] / (shape.wide * shape.deep * full * full))) : 1;
-    return { m, scale, move, real, at, shape, n: shape ? [Math.sin(n), Math.cos(n)] : null, base, k: base };
+    const base = station ? station.raise : shape ? Math.min(1, m.k === "station" ? 1 : Math.sqrt(WIDE / shape.wide), Math.sqrt(LAND[m.local ? "other" : "main"] / (shape.wide * shape.deep * full * full))) : 1;
+    return { m, scale, move, real, at, shape, station, n: shape ? [Math.sin(n), Math.cos(n)] : null, base, k: base };
   });
   /* what one takes of the picture, drawn `k` of its full size: up from the middle of its foot, as it is seen */
   const box = ({ m, scale, at, shape, n }, k) => {
@@ -130,7 +178,10 @@ async function main() {
   /* how much of `back` is behind `front`, 0 to 1: the one that stands further down the picture is before the other */
   const hidden = (back, front) =>
     front[3] <= back[3] ? 0 : (Math.max(0, Math.min(back[2], front[2]) - Math.max(back[0], front[0])) * Math.max(0, Math.min(back[3], front[3]) - Math.max(back[1], front[1]))) / ((back[2] - back[0]) * (back[3] - back[1]));
-  const others = (one) => placed.filter((other) => other !== one && other.m.town === one.m.town);
+  /* how much of `a` lies under or over `b`, 0 to 1, whichever is before the other: a long shape reaches past the middle of its foot */
+  const shared = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / ((a[2] - a[0]) * (a[3] - a[1]));
+  /* one that is placed by its line is not shown with the whole town in view, so the others are not sized for it, nor it for them */
+  const others = (one) => placed.filter((other) => other !== one && other.m.town === one.m.town && !other.station && !one.station);
   /* a church's shape is so much larger than a pub that it can stand over one altogether */
   const covers = (front, back) => front.shape && front.m.k === "church" && screens({ ...front.m, raise: front.k, outline: { shape: front.shape }, front: { n: front.n } }, front.at)(...back.at);
   /* the nearer of two that would hide the other badly is drawn smaller, and a main church that another stands under */
@@ -150,60 +201,42 @@ async function main() {
     if (one.shape && one.m.local && others(one).some((main) => !main.m.local && main.m.k === "church" && Math.hypot(main.at[0] - one.at[0], main.at[1] - one.at[1]) < SITE))
       one.k = Math.min(1, Math.sqrt(WIDE / one.shape.wide));
   const large = (m, size) => (m.local ? m.k !== "pub" || tall(m, size) >= LEAST_PUB : m.k !== "church" || tall(m, size) >= LEAST_CHURCH);
-  /* Then each is made to fit: its middle off the carriageway and on the same side of it, never more than `MOST` from its real
-     place, and there with as much of its foot off the carriageway, clear of the rails and on its town's land as there is
-     room for, for as little a move as that takes */
+  const stuck = placed.filter(({ m, at }) => ways[m.id].some((road) => road[0] <= ROAD && off(at, road) < kerb(road[0])));
+  if (stuck.length) console.log(`middle still on the road: ${stuck.map((one) => one.m.id).join(" ")}`);
+
+  /* Then each is made to fit where it stands: with as much of its foot off the carriageway, clear of the rails and on its town's
+     land as a size gives, for as little made smaller as that takes */
   const crowded = [];
   for (const one of placed) {
-    const { m, at, real, k, n } = one;
-    /* the roads that its foot can come to from any place within reach, which are few of the town's thousands of stretches */
-    const reach = MOST + METRE + Math.max(...footprint({ ...m, raise: k, front: n && { n } }, real).map((p) => Math.hypot(p[0] - real[0], p[1] - real[1])));
-    const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD).map((road) => [road, stature.kerb(TOWN_PPU, road[0])])
-      .filter(([road, half]) => off(real, road) < reach + half);
-    const between = carriageways.map(([road]) => road).filter((road) => off(real, road) > METRE);
-    const theirs = (p) => !between.some((road) => crosses(real, p, road));
-    const onRoad = (p, part = 1) => carriageways.some(([road, half]) => off(p, road) < half * part);
-    const sizes = FIT.filter((size) => size === 1 || large(m, k * size));
-    let [found, least, over] = [null, Infinity, 1];
-    /* a main road is painted so wide that there may be no room beside it: its middle then keeps as much clear of the paint as it can */
-    for (const [again, part] of MIDDLE.entries()) {
-      /* one clear of the rails and on the land is not given up for more room from the road */
-      if (least < OFF_LAND) break;
-      for (let r = 0; r <= MOST && r < least; r += 2 * METRE)
-        for (let i = 0; i < (r ? 36 : 1); i++) {
-          const turn = (i / 36) * 2 * Math.PI;
-          /* as it is written to the file, or the rounding of it there puts it over */
-          const q = [real[0] + Math.cos(turn) * r, real[1] + Math.sin(turn) * r].map(rounded);
-          if (Math.hypot(q[0] - real[0], q[1] - real[1]) > MOST || !theirs(q) || onRoad(q, part)) continue;
-          /* it was tried with more room from the road, and costs only more with less */
-          if (again && !onRoad(q, MIDDLE[again - 1])) continue;
-          let near;
-          for (const size of sizes) {
-            const move = r + (1 - size) * 10 * TENTH + (1 - part) * NEARER;
-            if (move >= least) continue;
-            const as = { ...m, raise: rounded(k * size), front: n && { n } };
-            const points = footprint(as, q);
-            const share = points.filter((p) => onRoad(p)).length / points.length;
-            let cost = move + share * ON_ROAD;
-            if (cost >= least) continue;
-            /* asked last, as it takes longest */
-            const { land, rails } = fits(W, as, q, (near ??= lines(W, q)));
-            /* where a foot cannot all be on the land, as little of it as can be hangs over the edge: it would seem to float */
-            const beyond = land ? 0 : points.filter((p) => !inPoly(...p, m.town.poly)).length / points.length;
-            cost += (land ? 0 : OFF_LAND * (1 + beyond)) + (rails ? 0 : OFF_LAND);
-            if (cost < least) [found, least, over] = [[q, as.raise], cost, share];
-          }
-        }
+    const { m, at, k, n } = one;
+    if (one.station) continue;
+    const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD).map((road) => [road, kerb(road[0])]);
+    const onRoad = (p) => carriageways.some(([road, half]) => off(p, road) < half);
+    const near = lines(W, at);
+    let [found, least, over] = [k, Infinity, 0];
+    for (const size of FIT.filter((size) => size === 1 || large(m, k * size))) {
+      const as = { ...m, raise: rounded(k * size), front: n && { n } };
+      const points = footprint(as, at);
+      const share = points.filter(onRoad).length / points.length;
+      const fit = fits(W, as, at, near);
+      const { land } = fit;
+      const { rails } = fit;
+      /* where a foot cannot all be on the land, as little of it as can be hangs over the edge: it would seem to float */
+      const beyond = land ? 0 : points.filter((p) => !inPoly(...p, m.town.poly)).length / points.length;
+      const cost = (1 - size) * 10 * TENTH + share * ON_ROAD + (land ? 0 : OFF_LAND * (1 + beyond)) + (rails ? 0 : OFF_LAND);
+      if (cost < least) [found, least, over] = [as.raise, cost, share];
     }
-    if (found) [one.at, one.k] = found;
-    if (m.local && m.k === "pub" && !fits(W, { ...m, raise: one.k, front: n && { n } }, one.at).rails)
+    one.k = found;
+    /* a pub that no size clears of the rails, or whose place is off its town's land, is drawn small */
+    if (m.local && m.k === "pub" && (!inPoly(...at, m.town.poly) || !fits(W, { ...m, raise: one.k, front: n && { n } }, at).rails))
       one.k = Math.min(one.k, Math.max(SQUEEZED, Math.ceil((LEAST_PUB / tall(m, 1)) * 1000) / 1000));
-    if (!found || over > 0.2) crowded.push(`${m.id}:${found ? Math.round(over * 100) + "%" : "none"}`);
+    if (over > 0.2) crowded.push(`${m.id}:${Math.round(over * 100)}%`);
   }
   /* Last, what all the nearer ones hide together: those in front of one that hardly shows are drawn smaller where they stand,
      the one that hides most of it first, never so small that they cannot be made out */
   const as = (one, k = one.k) => pictured({ ...one.m, raise: k, front: one.n && { n: one.n }, outline: { ...one.m.outline, shape: one.shape || undefined } }, one.at);
   const floor = (one) => {
+    if (one.station) return one.was;
     const least = one.m.local ? (one.m.k === "pub" ? LEAST_PUB : 0) : one.m.k === "church" ? Math.max(LEAST_CHURCH, 0.8 * usual) : 0;
     return Math.min(one.was, Math.max(one.was * KEEP, Math.ceil((least / tall(one.m, 1)) * 1000) / 1000));
   };
@@ -212,6 +245,7 @@ async function main() {
   for (let again = true; again;) {
     again = false;
     for (const back of placed) {
+      if (back.station) continue;
       const mine = as(back), near = others(back);
       if (hard.has(back)) continue;
       const now = shows(mine, near.map((o) => as(o)));
@@ -227,6 +261,16 @@ async function main() {
       again = true;
     }
   }
+  for (const back of [...hard].filter((one) => one.m.local && one.m.k === "pub"))
+    for (const front of others(back).filter((o) => !o.m.local && o.m.k === "church")) {
+      const least = Math.ceil(((HEMMED * usual) / tall(front.m, 1)) * 1000) / 1000;
+      let k = front.k;
+      const then = () => shows(as(back), others(back).map((o) => as(o, o === front ? k : o.k)));
+      while (k > least && then() < SHOWS) k = Math.max(least, rounded(k * 0.95));
+      if (then() < SHOWS) continue;
+      front.k = k;
+      hard.delete(back);
+    }
   if (hard.size) console.log(`still mostly hidden: ${[...hard].map((one) => one.m.id).join(" ")}`);
   for (const one of placed) if (one.k < one.was) console.log(`shrunk\t${one.m.id}\t${one.was} -> ${one.k}\t${Math.round((1 - one.k / one.was) * 100)}%`);
 
@@ -235,7 +279,7 @@ async function main() {
   const spots = {};
   for (const one of placed) {
     const { m, move, real, at, k } = one;
-    spots[m.id] = [at[0] - move[0], at[1] - move[1], k].map((v) => Math.round(v * 1000) / 1000);
+    spots[m.id] = [at[0] - move[0], at[1] - move[1], k, ...(one.station?.from ? [one.station.from] : [])].map((v) => Math.round(v * 1000) / 1000);
     console.log(`${m.t}\t${m.id}\t${Math.round(Math.hypot(at[0] - real[0], at[1] - real[1]) * 111.2)} m\t${k}`);
   }
   fs.writeFileSync(path.join(ROOT, OUT), `{\n${Object.entries(spots).map(([id, spot]) => `  ${JSON.stringify(id)}: ${JSON.stringify(spot)}`).join(",\n")}\n}\n`);

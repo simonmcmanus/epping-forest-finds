@@ -3,7 +3,7 @@
    its town in view, clear of the other buildings, the railway, the water and the edge of the town's land. Each is EXTRA of a main one
    its kind (stature.js). This says which have room and how tall they are: where each then stands, on its real place, is
    places-map/data/spots.json (scripts/settle-places-map.js), and this spot is for one that has none there yet. No part of its foot, where it is drawn (which is off the railway, beside.js),
-   is off its town's land: one that would hang over the edge is moved in to the nearest free spot, or left out. */
+   is off its town's land: one that would hang over the edge is moved in to the nearest free spot, and keeps its first one where there is none. */
 import { STOOD } from './monuments.js';
 import { free, grown, lines, sides } from './beside.js';
 import { S } from './settings.js';
@@ -70,6 +70,8 @@ export function spread(W) {
   /* where one that stands at `at` is drawn with its town in view: off the railway, as the map puts it (map.js `stood`) */
   const drawn = (beside, at, wide) => grown(beside.over(at) ? beside.far : beside.near, at, [co, -si], wide / TOWN_POP / 2, TOWN_POP, S.hoverOne, SHOWN, SHOWN).q;
   const taken = [];
+  /* those of them that are of a building with a 3D shape */
+  const shaped = new Set();
   /* each pond with the box round it, so that one too far off is passed over at once: this is asked very often */
   const ponds = W.water.map((r) => [r, Math.min(...r.map((q) => q[0])), Math.min(...r.map((q) => q[1])), Math.max(...r.map((q) => q[0])), Math.max(...r.map((q) => q[1]))]);
   const wet = ([x, y]) => ponds.some(([r, x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && inPoly(x, y, r));
@@ -79,13 +81,18 @@ export function spread(W) {
     const real = xy(m.x, m.y);
     const [w, h] = PAINTED[m.pic];
     /* a long low one is lower, or it would take the room of two */
-    const mains = W.marks.filter((o) => o.t === m.t && o.k === m.k).map((o) => o.H);
-    const full = Math.min(EXTRA * MAIN[m.k].high, UNDER * Math.min(...mains)) / Math.sqrt(Math.max(1, w / h));
+    const mains = W.marks.filter((o) => o.t === m.t && o.k === m.k);
+    /* from close it keeps to the width of the usual main one, so beside a wide one it has to take less of the screen still */
+    const close = mains.map((o) => (UNDER * MAIN[m.k].wide) / Math.sqrt((PAINTED[o.id][0] / PAINTED[o.id][1]) * (w / h)));
+    const full = Math.min(Math.min(EXTRA * MAIN[m.k].high, UNDER * Math.min(...mains.map((o) => o.H))) / Math.sqrt(Math.max(1, w / h)), ...close);
     const rails = lines(W, real);
     const near = inland(real, town.poly, ASHORE);
     let best = null;
     const beside = (at) => sides(W, near, at);
-    for (const [far, room, size] of [SMALLER, LAST].flatMap((sizes) => TRIES.flatMap((q) => sizes.map((size) => [...q, size])))) {
+    const tries = (sizes, crowded) => TRIES.flatMap((q) => sizes.map((size) => [...q, size, crowded]));
+    /* where the others leave no room at all, it may be behind or before those with a 3D shape, and one with a shape behind any:
+       those stand on their real places whatever is here */
+    for (const [far, room, size, crowded] of [...tries(SMALLER), ...tries(LAST), ...tries(SMALLER, true)]) {
       const high = full * size * RAISED;
       const wide = (high * w) / h;
       const foot = inside && feet(m, high, wide);
@@ -99,7 +106,8 @@ export function spread(W) {
           const mine = box(at, high, wide);
           if (notable.some((other) => over(mine, other) > NOTE)) continue;
           const most = Math.max(0, ...taken.map((other) => over(mine, other)));
-          if (most > OVER) continue;
+          const kept = crowded ? (SHAPES[m.id] ? [] : taken.filter((other) => !shaped.has(other))) : null;
+          if (kept ? kept.some((other) => over(mine, other) > OVER) : most > OVER) continue;
           const cost = ring * 0.25 + most;
           if (best && cost >= best.cost) continue;
           /* asked last, as it takes longest */
@@ -116,13 +124,18 @@ export function spread(W) {
   const found = STOOD.map((m) => {
     const best = place(m);
     if (best) taken.push(best.mine);
+    if (best && SHAPES[m.id]) shaped.add(best.mine);
     return [m, best];
   });
   /* Then those that hang over the edge are placed again, round all the others, which stay as they are */
   for (const one of found.filter(([, best]) => best?.hangs)) {
-    taken.splice(taken.indexOf(one[1].mine), 1);
-    one[1] = place(one[0], true);
-    if (one[1]) taken.push(one[1].mine);
+    const over = one[1];
+    taken.splice(taken.indexOf(over.mine), 1);
+    /* one with no spot clear of the edge stays at the spot found first, rather than off the map: scripts/settle-places-map.js then
+       stands it as far on the land as it can */
+    one[1] = place(one[0], true) || over;
+    taken.push(one[1].mine);
+    if (SHAPES[one[0].id]) shaped.add(one[1].mine);
   }
   /* with no room anywhere near, one is left off the map, and keeps its pin */
   return Object.fromEntries(found.map(([m, best]) => [m.id, best && [best.at[0], best.at[1], best.H]]));

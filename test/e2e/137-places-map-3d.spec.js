@@ -856,9 +856,9 @@ test.describe("The 3D Places map, real engine", () => {
     expect(own.length).toBeGreaterThan(8);
     await expect.poll(() => stood(page, "loughton")).toEqual(own);
     expect([...new Set(asked)].sort(), "only the raised town's").toEqual(own);
-    // A tap on one opens its page. Trinity Church, larger and nearer, stands before its lower half: it is tapped where it shows.
-    const { at, top, link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
-    await page.mouse.click((at[0] + top[0]) / 2, top[1] + (at[1] - top[1]) * 0.3);
+    // A tap on one opens its page. Its neighbours on their real places overlap it: it is tapped where it shows.
+    const { link } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
+    await clickShown(page, "pub-gunmakers-arms");
     await expect(page).toHaveURL(new RegExp(link));
     await goTo(page, "/places/");
     await settled(page, "/places/");
@@ -889,6 +889,30 @@ test.describe("The 3D Places map, real engine", () => {
     expect(gone.length, "nearly all of the town stays").toBeLessThan(all.length / 5);
     // And each that went stood by one of them: no further from its middle than twice its height on the screen.
     expect(gone.filter(([x, y]) => !sized.some(({ at, tall }) => Math.hypot(x - at[0], y - (at[1] - tall / 2)) < tall * 2))).toEqual([]);
+  });
+
+  test("a raised town's houses come back to the plots its pubs and churches no longer cover from close to, and clear again from further off", async ({ page }) => {
+    await openReal(page, "/places/loughton/", { drawn: true });
+    const own = locals("loughton").map((place) => place.id).sort();
+    await expect.poll(() => stood(page, "loughton")).toEqual(own);
+    const still = () => expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    const away = async () => (await page.evaluate(() => placesMap3d.map.taken("loughton")))?.now || 0;
+    await expect.poll(away).toBeGreaterThan(own.length);
+    await still();
+    const rest = await away();
+    const wheel = async (by) => {
+      for (let i = 0; i < 9; i++) {
+        const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-gunmakers-arms"));
+        await page.mouse.move(at[0], at[1] - 5);
+        await page.mouse.wheel(0, by);
+        await waitForFrames(page, 20);
+      }
+      await still();
+    };
+    await wheel(-200);
+    await expect.poll(away, "most of the room made for the large size is built on again").toBeLessThan(rest / 2);
+    await wheel(200);
+    await expect.poll(away).toBeGreaterThan(rest * 0.8);
   });
 
   test("a painted pub stands in for its own pin on its town, and keeps its pin where its picture cannot be fetched", async ({ page }) => {
@@ -962,6 +986,12 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(async () => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "church-st-barnabas-st-james")?.shape))).toBe(true);
   });
 
+  // On a phone it is within a finger's reach of the railway, where a tap is for the train standing there: the tap is tried on the others.
+  test("Winchester Road Methodist Church stands as a shape of its pictures on raised Chingford", async ({ page }) => {
+    await openReal(page, "/places/chingford/");
+    await expect.poll(async () => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "church-winchester-road-methodist-church")?.shape))).toBe(true);
+  });
+
   test("St Thomas of Canterbury stands as a shape on raised Woodford, smaller than All Saints there, and opens its page", async ({ page }) => {
     const spot = (id) => page.evaluate((wanted) => placesMap3d.map.spots().find((one) => one.id === wanted), id);
     await openReal(page, "/places/woodford/");
@@ -973,7 +1003,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
-  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-midnight-chapel", "waltham-abbey", "Waltham Abbey"], ["church-buckhurst-hill-baptist", "buckhurst-hill", "Buckhurst Hill"], ["church-st-elisabeth", "buckhurst-hill", "Buckhurst Hill"], ["church-st-james-urc", "buckhurst-hill", "Buckhurst Hill"], ["church-st-stephen-buckhurst-hill", "buckhurst-hill", "Buckhurst Hill"], ["church-immaculate-conception", "epping", "Epping"], ["church-epping-friends", "epping", "Epping"], ["church-gilwell-synagogue", "high-beach", "High Beach"]]) {
+  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-midnight-chapel", "waltham-abbey", "Waltham Abbey"], ["church-buckhurst-hill-baptist", "buckhurst-hill", "Buckhurst Hill"], ["church-st-elisabeth", "buckhurst-hill", "Buckhurst Hill"], ["church-st-james-urc", "buckhurst-hill", "Buckhurst Hill"], ["church-st-stephen-buckhurst-hill", "buckhurst-hill", "Buckhurst Hill"], ["church-immaculate-conception", "epping", "Epping"], ["church-epping-friends", "epping", "Epping"], ["church-gilwell-synagogue", "high-beach", "High Beach"], ["church-epping", "epping", "Epping"], ["church-leytonstone", "leytonstone", "Leytonstone"], ["church-wanstead", "wanstead", "Wanstead"], ["church-united-free", "chingford", "Chingford"], ["church-waltham-abbey", "waltham-abbey", "Waltham Abbey"], ["church-all-saints", "woodford", "Woodford"], ["church-chingford", "chingford", "Chingford"], ["church-st-peter-s-and-st-paul-s", "chingford", "Chingford"], ["church-epping-urc-church", "epping", "Epping"], ["church-christ-church", "wanstead", "Wanstead"], ["church-wanstead-united-reformed-church", "wanstead", "Wanstead"], ["church-wanstead-baptist-church", "wanstead", "Wanstead"], ["church-hermon-hill-methodist-church", "wanstead", "Wanstead"], ["church-st-peter-in-the-forest", "walthamstow", "Walthamstow"], ["church-st-edmund-of-canterbury", "loughton", "Loughton"], ["church-holy-trinity-with-st-augustine", "leytonstone", "Leytonstone"], ["church-leytonstone-methodist-church", "leytonstone", "Leytonstone"], ["church-st-andrew-s-church", "leytonstone", "Leytonstone"], ["church-saint-thomas-upshire", "high-beach", "High Beach"], ["church-all-saints-church-of-england-highams-park", "chingford", "Chingford"], ["church-aldersbrook-baptist-church", "wanstead", "Wanstead"], ["church-cann-hall-methodist-church", "leytonstone", "Leytonstone"], ["church-double-edge-church", "walthamstow", "Walthamstow"], ["church-gospel-generation", "leytonstone", "Leytonstone"], ["church-grove-hill-evangelical-church", "woodford", "Woodford"], ["church-international-pentecostal-city-mission", "leytonstone", "Leytonstone"], ["church-moreia-leytonstone", "leytonstone", "Leytonstone"], ["church-our-lady-and-st-george", "walthamstow", "Walthamstow"], ["church-our-lady-of-lourdes-church", "wanstead", "Wanstead"], ["church-saint-anne-line-roman-catholic-church", "woodford", "Woodford"], ["church-salway-evangelical-church", "woodford", "Woodford"], ["church-shern-hall-methodist-church", "walthamstow", "Walthamstow"], ["church-st-gabriel-s-church", "wanstead", "Wanstead"], ["church-st-margaret-with-saint-columba", "leytonstone", "Leytonstone"], ["church-the-cornerstone-st-catherine-and-st-paul", "leytonstone", "Leytonstone"], ["church-the-salvation-army", "leytonstone", "Leytonstone"], ["church-wesleyan-christian-centre", "leytonstone", "Leytonstone"], ["church-woodford-spiritualist-church", "woodford", "Woodford"], ["church-cann-hall-masjid", "leytonstone", "Leytonstone"], ["church-leytonstone-mosque", "leytonstone", "Leytonstone"], ["church-qurani-murkuz", "woodford", "Woodford"], ["church-shree-nathji-sanatan", "leytonstone", "Leytonstone"], ["church-sukkat-shalom-reform-synagogue", "wanstead", "Wanstead"], ["church-wanstead-quaker-meeting-house", "wanstead", "Wanstead"], ["church-epping-forest-community-church", "loughton", "Loughton"], ["church-forest-hall", "loughton", "Loughton"], ["church-kings-road-baptist-church-chingford", "chingford", "Chingford"], ["church-north-chingford-methodist-church", "chingford", "Chingford"], ["church-our-lady-of-grace-and-st-teresa", "chingford", "Chingford"], ["church-saint-andrew", "chingford", "Chingford"], ["church-sewardstone-evangelical-church", "chingford", "Chingford"], ["church-st-anne-s", "chingford", "Chingford"], ["church-roman-catholic-chapel", "high-beach", "High Beach"], ["church-gilwell-mosque", "high-beach", "High Beach"]]) {
     test(`${id} stands as a shape of its pictures on raised ${named}, and opens its page`, async ({ page }) => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
       await openReal(page, `/places/${town}/`);
@@ -1448,7 +1478,7 @@ async function openMoving(page, path, { made = null, drawn = false } = {}) {
   if (!page.noPaintedPubs && /^\/places\/[a-z-]+\//.test(path)) await page.waitForFunction(() => {
     const [kind, slug] = placesMap3d.mode.split(":");
     if (kind !== "town") return true;
-    const spots = placesMap3d.map.spots().filter((spot) => spot.t === slug);
+    const spots = placesMap3d.map.spots().filter((spot) => spot.t === slug && !spot.veiled);
     // The last of a spring is too little to be drawn for: it has come to rest when no size changes any more.
     const sizes = spots.map((spot) => spot.pop).join();
     const same = sizes === window.__sizes;
@@ -2124,6 +2154,192 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect(frames.every((now) => now.near === 0)).toBe(true);
     await page.clock.resume();
     await page.waitForFunction(() => placesMap3d.map.state.near > 25 && placesMap3d.map.state.detailed);
+  });
+});
+
+// The ground that is painted from close to, while the map is moved.
+test.describe("The 3D Places map moved about from close to", () => {
+  const rested = (page) => page.waitForFunction(() => { const { detailed, moving, near } = placesMap3d.map.state; return detailed && !moving && near > 0; });
+  // Over the middle of the clear part, a turn of the wheel at a time, each from where the last one came to rest.
+  async function closeOver(page, wheels = 5) {
+    // Drawing in software is so slow that the map would take the device for one that cannot keep up: a picture is drawn when it is taken.
+    await openReal(page, "/places/loughton/");
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const at = [(left + right) / 2, (top + bottom) / 2];
+    await page.mouse.move(...at);
+    for (let turns = 0; turns < wheels; turns += 1) {
+      const { dist } = await look(page);
+      await page.mouse.wheel(0, -780);
+      await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is <= was && !moving; }, dist);
+    }
+    await rested(page);
+    // The upper part of it: a large building stands at the foot, whose size is not the ground's.
+    return { at, across: (right - left) * 0.6, clip: { x: left, y: top, width: right - left, height: (bottom - top) * 0.65 } };
+  }
+  // How many times something is handed to the graphics card, or made smaller there, over this long.
+  const handed = (page, ms = 1000) => page.evaluate((wait) => new Promise((done) => {
+    const card = WebGL2RenderingContext.prototype;
+    const was = { texSubImage2D: card.texSubImage2D, generateMipmap: card.generateMipmap };
+    let many = 0;
+    for (const name of Object.keys(was)) card[name] = function counted(...what) { many += 1; return was[name].apply(this, what); };
+    setTimeout(() => { Object.assign(card, was); done(many); }, wait);
+  }), ms);
+  async function drag(page, [x, y], dx) {
+    await page.mouse.move(x - dx / 2, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(x - dx / 2 + (dx * step) / 8, y);
+      await waitForFrames(page, 1);
+    }
+  }
+  // A long drag, and the finger stays down: the map has not rested since.
+  async function dragAndHold(page, [x, y], dx) {
+    await page.mouse.move(x - dx / 2, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(x - dx / 2 + (dx * step) / 8, y);
+      await waitForFrames(page, 1);
+    }
+    await page.waitForFunction(() => placesMap3d.map.state.closeShare > 0.99, undefined, { timeout: 20000 });
+  }
+
+  test("after a long drag close up the roads in view are sharp before the finger is lifted, and a zoom paints them finer", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    expect(await page.evaluate(() => placesMap3d.map.state.closeShare)).toBeGreaterThan(0.99);
+    await dragAndHold(page, at, -across);
+    await page.mouse.up();
+    await rested(page);
+    const scale = await page.evaluate(() => placesMap3d.map.state.near);
+    await page.mouse.wheel(0, -780);
+    await page.waitForFunction((was) => placesMap3d.map.state.near > was * 1.05, scale);
+  });
+
+  test("four long drags in a row end with the roads in view sharp, and with the finger held still nothing more is painted", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    for (let i = 0; i < 3; i += 1) {
+      await drag(page, at, -across);
+      await page.mouse.up();
+    }
+    await dragAndHold(page, at, -across);
+    await page.waitForTimeout(1500);
+    expect(await handed(page), "while the finger is still").toBe(0);
+    await page.mouse.up();
+    await rested(page);
+    await page.waitForTimeout(1200);
+    expect(await handed(page), "at rest").toBe(0);
+    expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on, not only made whole").toBeGreaterThan(0);
+  });
+
+  test("where the graphics card refuses a painting it is not asked again while the map rests, only after another move", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    await page.evaluate(() => {
+      const card = WebGL2RenderingContext.prototype;
+      const { texSubImage2D } = card;
+      window.__refused = 0;
+      card.texSubImage2D = function refuse(...what) {
+        if (!(what[what.length - 1] instanceof HTMLCanvasElement)) return texSubImage2D.apply(this, what);
+        window.__refused += 1;
+        throw new Error("refused");
+      };
+    });
+    const refused = () => page.evaluate(() => window.__refused);
+    const move = async (dx) => {
+      await drag(page, at, dx);
+      await page.mouse.up();
+      await page.waitForFunction(() => !placesMap3d.map.state.moving);
+    };
+    await move(-across);
+    await expect.poll(refused).toBeGreaterThan(0);
+    // A whole second with nothing handed to the card: it has stopped asking.
+    await expect.poll(() => handed(page), { message: "not while it rests" }).toBe(0);
+    const once = await refused();
+    await move(across);
+    await expect.poll(refused, { message: "after another move" }).toBeGreaterThan(once);
+  });
+
+  test("a view whose painting was refused is painted when the reader comes back to it", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    // The first painting from close to is refused, and the card takes all the others.
+    await page.evaluate(() => {
+      const card = WebGL2RenderingContext.prototype;
+      const { texSubImage2D } = card;
+      window.__refused = 0;
+      card.texSubImage2D = function refuseOnce(...what) {
+        if (!(what[what.length - 1] instanceof HTMLCanvasElement)) return texSubImage2D.apply(this, what);
+        card.texSubImage2D = texSubImage2D;
+        window.__refused += 1;
+        throw new Error("refused");
+      };
+    });
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const at = [(left + right) / 2, (top + bottom) / 2];
+    const across = (right - left) * 0.6;
+    await page.mouse.move(...at);
+    for (let turns = 0; turns < 5; turns += 1) {
+      const { dist } = await look(page);
+      await page.mouse.wheel(0, -780);
+      await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is <= was && !moving; }, dist);
+    }
+    await expect.poll(() => page.evaluate(() => window.__refused)).toBe(1);
+    for (const dx of [-across, across]) {
+      await drag(page, at, dx);
+      await page.mouse.up();
+      await page.waitForFunction(() => !placesMap3d.map.state.moving);
+    }
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.near)).toBeGreaterThan(0);
+  });
+
+  test.describe("on a screen large and fine enough for a second, finer painting of what is looked at", () => {
+    test.use({ viewport: { width: 799, height: 1400 }, deviceScaleFactor: 2 });
+    test("after a pan that one is there again, and then nothing more is painted", async ({ page }) => {
+      const { at, across } = await closeOver(page, 7);
+      await page.waitForFunction(() => placesMap3d.map.state.nearest > 0 && placesMap3d.map.state.detailed);
+      const before = await page.evaluate(() => placesMap3d.map.state.finestShare);
+      expect(before).toBeGreaterThan(0.2);
+      await drag(page, at, -across);
+      await waitForFrames(page, 12);
+      await page.mouse.up();
+      await rested(page);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.finestShare), { timeout: 20000 }).toBeGreaterThan(before - 0.1);
+      await page.waitForTimeout(1200);
+      expect(await handed(page, 1500)).toBe(0);
+    });
+  });
+
+  test("the ground after a pan away and back, painted a strip at a time, is as it was painted all at once", async ({ page }) => {
+    const { at, across, clip } = await closeOver(page);
+    // Nothing is pointed at, and the last frame has been drawn.
+    const picture = async () => {
+      await rested(page);
+      await page.evaluate(() => { window.__drawing = true; placesMap3d.map.resize(); });
+      const shot = await page.screenshot({ clip });
+      await page.evaluate(() => { window.__drawing = false; });
+      return shot.toString("base64");
+    };
+    const first = await picture();
+    const from = await page.evaluate(() => placesMap3d.map.state.at);
+    for (const dx of [-across, -across, across, across]) {
+      await dragAndHold(page, at, dx);
+      await page.mouse.up();
+      await rested(page);
+    }
+    expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on a strip at a time").toBeGreaterThan(0);
+    const to = await page.evaluate(() => placesMap3d.map.state.at);
+    expect(Math.hypot(to[0] - from[0], to[1] - from[1]), "back where it began").toBeLessThan(0.02);
+    // The share of the pixels that are plainly another colour.
+    const other = await page.evaluate(async (pictures) => {
+      const [a, b] = await Promise.all(pictures.map(async (data) => {
+        const shot = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const canvas = new OffscreenCanvas(shot.width, shot.height);
+        const g = canvas.getContext("2d");
+        g.drawImage(shot, 0, 0);
+        return g.getImageData(0, 0, shot.width, shot.height).data;
+      }));
+      let many = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 48) many += 1;
+      return many / (a.length / 4);
+    }, [first, await picture()]);
+    expect(other).toBeLessThan(0.002);
   });
 });
 
@@ -4086,10 +4302,10 @@ for (const theme of ["light", "dark"]) {
       });
     }
 
-    // The town with the most of them: twelve painted pubs and churches, and its two buildings of the whole forest.
+    // The town with the most of them: twenty painted pubs and churches, and its two buildings of the whole forest.
     test(`snapshot: a town raised with its painted pubs and churches, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/chingford/");
-      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(15);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(22);
       await drawnOut(page);
       await expect(page).toHaveScreenshot(`places-3d-town-pubs${suffix}.png`);
     });
@@ -10098,6 +10314,28 @@ test.describe("The 3D Places map on a poor connection", () => {
     await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).shape).not.toBeNull();
   });
 
+  test("a station under the wide line with its town in view comes up on zooming in, where it is marked", async ({ page }) => {
+    await openReal(page, "/places/woodford/");
+    await expect.poll(async () => (await Promise.all(["station-woodford", "station-south-woodford"].map((id) => spot(page, id)))).every(Boolean)).toBe(true);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.spots().some((s) => s.t === "woodford" && s.id.startsWith("pub-") && s.pop > 0.95)), { timeout: 20_000 }).toBe(true);
+    const before = await spot(page, "station-south-woodford");
+    expect(before.pop).toBeLessThan(0.01);
+    await expect.poll(async () => {
+      const { at } = await spot(page, "station-south-woodford");
+      const box = await page.locator("#placesMapStage").boundingBox();
+      await page.mouse.move(box.x + at[0], box.y + at[1]);
+      await page.mouse.wheel(0, -240);
+      return (await spot(page, "station-south-woodford")).pop;
+    }, { timeout: 30_000, intervals: [700] }).toBeGreaterThan(0.9);
+    expect((await spot(page, "station-south-woodford")).on).toEqual(before.on);
+  });
+
+  test("a station whose place is past the edge of its town's land is not stood in the air beside it", async ({ page }) => {
+    await openReal(page, "/places/wanstead/");
+    await expect.poll(async () => (await spot(page, "station-wanstead"))?.pop ?? 0, { timeout: 20_000 }).toBeGreaterThan(0.9);
+    expect((await spot(page, "station-redbridge")).pop).toBeLessThan(0.01);
+  });
+
   test("a buildings.json that comes late turns a pub shape that already stands", async ({ page }) => {
     const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees: 90 }] } }));
     await openReal(page, "/places/theydon-bois/");
@@ -10131,7 +10369,7 @@ test.describe("The 3D Places map on a poor connection", () => {
   });
 
   test("a buildings.json that comes late puts a town's moved pubs where one that came in time does", async ({ page }) => {
-    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton").map((place) => place.id).sort();
+    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton" && place.k !== "station").map((place) => place.id).sort();
     // The owner's lines here take every one of them to Loughton station, on the railway.
     let buildings = [];
     const answer = (route) => route.fulfill({ json: { buildings } });
@@ -10495,7 +10733,7 @@ test.describe("The 3D Places map's place open apart from its painted building", 
   const moves = [
     { what: "far off has the pub's pin come, and the camera goes to the pub", eastMetres: 300, far: true },
     // As far as the settle script may step one: it still stands for the pub.
-    { what: "no further than a roadside step takes the camera with it, and no pin comes", eastMetres: 55, far: false },
+    { what: "no further than a roadside step takes the camera with it, and no pin comes", eastMetres: 14, far: false },
   ];
   for (const { what, eastMetres, far } of moves) {
     test(`a buildings.json that comes late and moves the open pub's building ${what}`, async ({ page }) => {

@@ -748,7 +748,9 @@ test("Loughton's cricket ground is there as cricket, and every pitch's markings 
 const paintedPub = (stand, p, plot) => ({ stand, p, plot, H: 1, scale: 1, k: "pub", outline: { picture: [1, 1] } });
 
 test("a pub clears what stands in it or close before it, and nothing beside or behind it", async () => {
-  const { plotsOf, REAL } = await import("../places-map/src/plots.js");
+  const { plotsOf, cleared, REAL, SPOT } = await import("../places-map/src/plots.js");
+  /* which spots take a thing: with the town in view, and from near */
+  const taken = (mark) => [(mark % REAL) % SPOT, Math.floor(mark / REAL) % SPOT];
   const square = (x, y, half) => [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]];
   const plots = plotsOf([paintedPub([0, 0], [0, 0], 0)]);
   /* under it, just before it, behind it, and well to one side */
@@ -757,11 +759,24 @@ test("a pub clears what stands in it or close before it, and nothing beside or b
     shapes: [{ p: square(0.1, 0, 0.08) }, { p: square(2, 0, 0.2) }],
   };
   const { homes, large } = plots.made(plan);
-  assert.deepEqual([...homes], [1 + 2 * REAL, 1 + 2 * REAL, 0, 0]);
-  assert.deepEqual([...large], [[plan.shapes[0].p, 1 + 2 * REAL]]);
-  assert.equal(plots.at(0, 0.3), 1 + 2 * REAL, "a tree before it, which would hide it");
+  assert.deepEqual([...homes].map(taken), [[1, 2], [1, 2], [0, 0], [0, 0]]);
+  assert.deepEqual([...large].map(([p, mark]) => [p, taken(mark)]), [[plan.shapes[0].p, [1, 2]]]);
+  assert.deepEqual(taken(plots.at(0, 0.3)), [1, 2], "a tree before it, which would hide it");
   assert.equal(plots.at(0, -0.5), 0, "one behind it stays");
   assert.equal(plots.at(1, 0), 0, "one beside it stays");
+  /* drawn smaller, as from close to: the one directly before it, which would cover it, stays away, and one before an end of its
+     foot, which it no longer reaches, stands again */
+  const wide = plots.made({ homes: { n: 3, x: [0.05, 0, 0.2], y: [0, 0.15, 0.1] }, shapes: [] }).homes;
+  assert.deepEqual([...wide].map((mark) => cleared(mark, [1, 0])), [1, 1, 1], "all in its way at rest");
+  assert.deepEqual([...wide].map((mark) => cleared(mark, [0.3, 0])), [1, 1, 0]);
+});
+
+test("the house a pub's pin is at the door of stays away however small the pub is drawn, and the next one along stands again", async () => {
+  const { plotsOf, cleared } = await import("../places-map/src/plots.js");
+  const plots = plotsOf([paintedPub([0, 0], [0, 0], 0)]);
+  /* two long houses, their middles well behind the pin: one ends at it, the other beside it */
+  const homes = { n: 2, x: [-0.05, -0.3], y: [-0.17, -0.17], long: [0.3, 0.3], short: [0.1, 0.1], an: [Math.PI / 2, Math.PI / 2] };
+  assert.deepEqual([...plots.made({ homes, shapes: [] }).homes].map((mark) => cleared(mark, [0.1, 0])), [1, 0]);
 });
 
 test("a pub clears only the spot that it is at, and one drawn off its spot clears where it is drawn", async () => {
@@ -770,7 +785,7 @@ test("a pub clears only the spot that it is at, and one drawn off its spot clear
   const one = paintedPub([0, 0], [3, 0], 0);
   const plots = plotsOf([one, paintedPub([9, 0], [6, 0], 1)]);
   const plan = { homes: { n: 4, x: [0.03, 3.05, 9.02, 1.5], y: [0, 0, 0, 0] }, shapes: [] };
-  const gone = (stood) => [...plots.made(plan).homes].map((mark) => cleared(mark, stood));
+  const gone = (stood) => [...plots.made(plan).homes].map((mark) => cleared(mark, stood) === 1);
   assert.deepEqual(gone([1, 0, 0, 0]), [true, false, false, false], "with the town in view, only the one there");
   assert.deepEqual(gone([0, 1, 0, 0]), [false, true, false, false], "from near, only the one at its real place");
   assert.deepEqual(gone([0, 0, 1, 0]), [false, false, true, false]);
@@ -1150,6 +1165,42 @@ test("no road or railway runs through a pond, and no house or tree stands in one
   }
   assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} in water`);
   assert.deepEqual([...paths].filter((n) => !CROSSINGS.includes(n)), []);
+});
+
+/* lines, each as wide as it is, to ask what is within one: a line's piece is known in every square of a unit that it reaches */
+const soaking = (lines) => {
+  const squares = new Map();
+  for (const { p, half } of lines)
+    p.slice(1).forEach((b, k) => {
+      const a = p[k];
+      for (let i = Math.floor(Math.min(a[0], b[0]) - half); i <= Math.floor(Math.max(a[0], b[0]) + half); i++)
+        for (let j = Math.floor(Math.min(a[1], b[1]) - half); j <= Math.floor(Math.max(a[1], b[1]) + half); j++) (squares.get(`${i},${j}`) || squares.set(`${i},${j}`, []).get(`${i},${j}`)).push({ p: [a, b], half });
+    });
+  return (q) => !!squares.get(`${Math.floor(q[0])},${Math.floor(q[1])}`)?.some((o) => toLine(q, o.p) < o.half);
+};
+
+test("no tree stands in a pond, a river or a stream as it is drawn, in any town, from far off or from close to", async (t) => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ buildWorld }, { unpack }, { thicken }, { WIDE }] = await Promise.all(["world.js", "detail.js", "thicket.js", "stature.js"].map(engine));
+  const W = buildWorld();
+  const inRiver = soaking(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/rivers.json"), "utf8")).map((r) => ({ p: r.p, half: r.w / 2 })));
+  for (const slug of slugs) {
+    /* the file's trees, and with them those that come up between a wood's from close to (thicket.js) */
+    const at = W.towns.find((o) => o.slug === slug);
+    const plan = await thicken(unpack(Uint8Array.from(served(slug)).buffer), at.poly, async () => {}, W.inWater);
+    /* a stream from close to, with the 0.03 of bank that is painted round it (streets.js) */
+    const inStream = soaking(plan.ways.filter((w) => w.kind === WAYS.stream).map((w) => ({ p: w.p, half: (WIDE[WAYS.stream] + 0.03) / 2 })));
+    const wet = [];
+    for (let i = 0; i < plan.trees.n; i++) {
+      const q = [plan.trees.x[i], plan.trees.y[i]];
+      const where = inWater(q, 0) ? "pond" : inRiver(q) ? "river" : inStream(q) && "stream";
+      if (where) wet.push(`${where} at ${q.map((v) => v.toFixed(3))}`);
+    }
+    /* and the large trees that stand for the woods before a town's own file has come */
+    for (const { x, y } of at.wood) if (inWater([x, y], 0) || inRiver([x, y])) wet.push(`far off at ${x.toFixed(3)},${y.toFixed(3)}`);
+    t.diagnostic(`${slug}: ${plan.trees.n} trees, ${at.wood.length} from far off`);
+    assert.deepEqual(wet.slice(0, 6), [], `${slug}: ${wet.length} trees in water`);
+  }
 });
 
 test("where a road as it is drawn reaches a pond, the road is above the water", async () => {

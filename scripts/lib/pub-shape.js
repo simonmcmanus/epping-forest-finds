@@ -53,30 +53,42 @@ function faces(m, views, atlas) {
 
   // The side picture is of the left end, and mirrored at the right one. With words on it (`lettered`) it is turned round there to be read.
   const endOf = (x) => (S.lettered && x > 0 ? { ...S, wall: [S.wall[1], S.wall[0]], eaves: [S.eaves[1], S.eaves[0]] } : S);
+  /* What stands above a wall's eaves: a parapet with words on it, a shaped gable, turrets. An upright strip of the wall's own picture from
+     the row `top` down to the eaves, across the wall or only across `x`; the clear parts of the picture are not drawn. `place` puts a part
+     of the way along the wall */
+  const crest = (view, tone, c, wall, eaves, base, place) => {
+    if (!c) return;
+    const high = (eave * (base - c.top)) / (base - (eaves[0] + eaves[1]) / 2);
+    const [p0, p1] = c.x || wall;
+    const along = (px) => place((px - wall[0]) / (wall[1] - wall[0]));
+    const corner = (px, y, row) => [along(px)[0], y, along(px)[1], [px, row]];
+    add(view, tone, [corner(p0, high, c.top), corner(p1, high, c.top), corner(p1, eave, eaves[1]), corner(p0, eave, eaves[0])]);
+  };
+  /* the two end walls of a flat or hipped roof, up to the eaves and what stands above them */
+  const end = (x) => {
+    const E = endOf(x);
+    add("side", SHADE.side, [[x, 0, -deep, [E.wall[0], E.base]], [x, eave, -deep, [E.wall[0], E.eaves[0]]], [x, eave, deep, [E.wall[1], E.eaves[1]]], [x, 0, deep, [E.wall[1], E.base]]]);
+    crest("side", SHADE.side, E.crest, E.wall, E.eaves, E.base, (k) => [x, (2 * k - 1) * deep]);
+  };
   // Front and back walls, from the ground to the eaves. The back picture is seen from behind, so its left is our right.
   const walls = (view, v, z, turn) => {
     add(view, SHADE[view], [
       [-half * turn, eave, z, [v.wall[0], v.eave]], [half * turn, eave, z, [v.wall[1], v.eave]],
       [half * turn, 0, z, [v.wall[1], v.base]], [-half * turn, 0, z, [v.wall[0], v.base]],
     ]);
+    crest(view, SHADE[view], v.crest, v.wall, [v.eave, v.eave], v.base, (k) => [(2 * k - 1) * half * turn, z]);
   };
   walls("front", F, deep, 1);
   walls("back", B, -deep, -1);
 
   if (flat) {
-    for (const x of [-half, half]) {
-      const E = endOf(x);
-      add("side", SHADE.side, [[x, 0, -deep, [E.wall[0], E.base]], [x, eave, -deep, [E.wall[0], E.eaves[0]]], [x, eave, deep, [E.wall[1], E.eaves[1]]], [x, 0, deep, [E.wall[1], E.base]]]);
-    }
+    for (const x of [-half, half]) end(x);
     const p = F.roofPatch || [F.wall[0], F.eave, F.wall[0] + 40, F.eave + 40];
     roof("front", SHADE.under, [[-half, eave, -deep, [p[0], p[1]]], [half, eave, -deep, [p[2], p[1]]], [half, eave, deep, [p[2], p[3]]], [-half, eave, deep, [p[0], p[3]]]], p, F.tiled);
   } else if (hipped) {
     // Four slopes: from the outline of the roof at the eaves up to its outline at the top, which may be a ridge. The ends are walls up to
     // the eaves, and a flat floor closes what a parapet leaves open.
-    for (const x of [-half, half]) {
-      const E = endOf(x);
-      add("side", SHADE.side, [[x, 0, -deep, [E.wall[0], E.base]], [x, eave, -deep, [E.wall[0], E.eaves[0]]], [x, eave, deep, [E.wall[1], E.eaves[1]]], [x, 0, deep, [E.wall[1], E.base]]]);
-    }
+    for (const x of [-half, half]) end(x);
     const wide = (r) => (r[1] - r[0]) / 2;
     const [lowX, topX, lowZ, topZ] = [wide(F.roof), wide(F.ridgeRoof), wide(S.roof) * sideScale, wide(S.ridgeRoof) * sideScale];
     for (const [view, v, way] of [["front", F, 1], ["back", B, -1]]) {
@@ -91,6 +103,8 @@ function faces(m, views, atlas) {
       else add("side", SHADE.side, ends);
     }
     const p = F.roofPatch || [F.ridgeRoof[0], F.ridge, F.ridgeRoof[1], F.eave];
+    // Slopes that stop short of a ridge leave a flat top, which is closed with tiles.
+    if (topX > 4 && topZ > 4) roof("front", SHADE.front, [[-topX, ridge, -topZ, [p[0], p[1]]], [topX, ridge, -topZ, [p[2], p[1]]], [topX, ridge, topZ, [p[2], p[3]]], [-topX, ridge, topZ, [p[0], p[3]]]], F.roofPatch, F.tiled);
     add("front", SHADE.under, [[-half, eave - 2, -deep, [p[0], p[1]]], [half, eave - 2, -deep, [p[2], p[1]]], [half, eave - 2, deep, [p[2], p[3]]], [-half, eave - 2, deep, [p[0], p[3]]]]);
   } else {
     // The two roof slopes, each a little past its wall.
@@ -154,7 +168,8 @@ function faces(m, views, atlas) {
     const [view, end] = b.side ? ["side", b.side] : ["front", { x: b.x, eave: b.eave, base }];
     for (const x of [l, r]) add(view, SHADE.side, [[x, low, z0, [end.x[0], end.eave]], [x, low, z1, [end.x[1], end.eave]], [x, 0, z1, [end.x[1], end.base]], [x, 0, z0, [end.x[0], end.base]]]);
     // Its roof: four slopes and the flat they end on, all of the painted band between its eaves and its top.
-    const tiles = [[x0 + i, b.top], [x1 - i, b.top], [x1, b.eave], [x0, b.eave]];
+    const [p0, q0, p1, q1] = b.patch || [];
+    const tiles = b.patch ? [[p0, q0], [p1, q0], [p1, q1], [p0, q1]] : [[x0 + i, b.top], [x1 - i, b.top], [x1, b.eave], [x0, b.eave]];
     const slope = (tone, corners) => add("front", tone, corners.map((c, k) => [...c, tiles[k]]));
     slope(SHADE.front, [[l + i, high, z1 - j], [r - i, high, z1 - j], [r, low, z1], [l, low, z1]]);
     slope(SHADE.back, [[r - i, high, z0 + j], [l + i, high, z0 + j], [l, low, z0], [r, low, z0]]);
@@ -162,7 +177,8 @@ function faces(m, views, atlas) {
     slope(SHADE.side, [[r - i, high, z1 - j], [r - i, high, z0 + j], [r, low, z0], [r, low, z1]]);
     // the flat takes the middle of the band, clear of the gutter along its eaves
     const [up, low1] = [b.top + (b.eave - b.top) * 0.2, b.top + (b.eave - b.top) * 0.6];
-    add("front", SHADE.side, [[l + i, high, z0 + j, [x0 + i, up]], [r - i, high, z0 + j, [x1 - i, up]], [r - i, high, z1 - j, [x1 - i, low1]], [l + i, high, z1 - j, [x0 + i, low1]]]);
+    const flatAt = b.patch ? tiles : [[x0 + i, up], [x1 - i, up], [x1 - i, low1], [x0 + i, low1]];
+    add("front", SHADE.side, [[l + i, high, z0 + j], [r - i, high, z0 + j], [r - i, high, z1 - j], [l + i, high, z1 - j]].map((c, k) => [...c, flatAt[k]]));
   }
   // Chimneys, on the ridge unless `z` puts one nearer the front or the back, from the front picture.
   for (const c of m.chimneys || []) {
@@ -182,7 +198,8 @@ function faces(m, views, atlas) {
   }
   const all = out.flatMap((f) => Array.from({ length: (f.length - 1) / 5 }, (_, i) => f.slice(1 + i * 5, 4 + i * 5)));
   const reach = (k) => round(Math.max(...all.map((q) => Math.abs(q[k]))));
-  return { wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, faces: out };
+  /* `size`: how tall it is drawn, in place of a pub's usual size (places-map/src/shaped.js): a single-storey hall stands lower */
+  return { wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, ...(m.size && { size: m.size }), faces: out };
 }
 
 module.exports = { faces };

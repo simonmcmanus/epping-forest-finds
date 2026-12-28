@@ -29,6 +29,10 @@ export function solid(m, { art, night }) {
   geo.setAttribute('position', new T.Float32BufferAttribute(at, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setAttribute('tone', new T.Float32BufferAttribute(tone, 1));
+  /* the middle of the whole of it, wings and all, stands on its spot, which is what the eye takes it to be on */
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox;
+  geo.translate(-(min.x + max.x) / 2, 0, -(min.z + max.z) / 2);
   geo.computeBoundingSphere();
   const u = m.mesh.material.uniforms;
   const mat = new T.ShaderMaterial({

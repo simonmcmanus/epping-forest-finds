@@ -2,14 +2,15 @@
    scripts/build-places-towns.js). It is fetched when the town is gone into, and comes up out of the ground in place of the
    few houses and large trees that stand for it from far off. streets.js paints its ground. */
 import * as T from 'three';
-import { cutouts, GONE_GLSL, high, inView } from './cutouts.js';
+import { cutouts, GONE_DECL, high, inView } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
 import { PLOTS, cleared, plotsOf } from './plots.js';
 import { S } from './settings.js';
 import { TREE_CELLS } from './constants.js';
+import { townSize } from './frontage.js';
 import { METRE, homesOf, treesOf, without } from './plan.js';
-import { closeness, houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
+import { SHAPE_SIZE, closeness, houseGap, kerb, least, rowGap, rowSize, rows, treeGap, treeSize } from './stature.js';
 import { lived } from './streets.js';
 import { thicken } from './thicket.js';
 import { box, clamp, distLine, inPoly, rnd, smooth } from './util.js';
@@ -128,7 +129,7 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;attribute float gone;uniform float stood[${2 * PLOTS}];uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
+        attribute vec4 spot,how,look;${GONE_DECL}uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
         varying vec3 tint;varying vec3 face;varying float roofed;varying vec3 front,kindly;
         ${STRIP}
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}${list('overOf', OVER)}${list('largeOf', LARGE)}
@@ -137,6 +138,8 @@ function homesMaterial(uniforms) {
         float there=smoothstep(gap,gap*1.18,how.y);
         /* the railway is wider from far off than it is, and the houses beside it wait until it has drawn in */
         there*=smoothstep(bed,bed+.12,fract(look.w)*4.);
+        /* and one that a pub or church covers is as much smaller: it grows back as that draws in */
+        there*=1.-taken();
         float L=max(spot.z,row.x),D=max(spot.w,min(row.y,L));
         float flat1=step(1.5,look.y);
         tallness=look.z*max(1.,D/spot.w*.85);
@@ -151,8 +154,8 @@ function homesMaterial(uniforms) {
         float turnBy=how.z-how.x,room=(abs(cos(turnBy))*L+abs(sin(turnBy))*D)*.5;
         on+=vec2(cos(how.z),sin(how.z))*max(0.,edge[int(look.w)-1]+room-how.w);
         stretched=vec3(spot.x+on.x,(up-(over>1.05&&position.y<1.5?ridge*.16:0.))*there,spot.y+on.y);
-        /* none on a plot whose pub or church stands: all its corners in one place */
-        ${GONE_GLSL}stretched=vec3(spot.x,0.,spot.y);
+        /* one that has made way has all its corners in one place */
+        if(there<=0.)stretched=vec3(spot.x,0.,spot.y);
         vec3 wayOut=roofed>.75?normalize(vec3(0.,D*.5,normal.z*ridge)):normal;
         vec3 objectNormal=vec3(turned*wayOut.xz,wayOut.y).xzy;
         /* from far off a row is its roofs, all of a kind, and its pale walls are held back until it is come nearer to */
@@ -388,7 +391,7 @@ function largeMaterial(uniforms) {
   const m = new T.MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how;attribute vec3 own;attribute float gone;uniform float stood[${2 * PLOTS}];uniform float close;varying vec4 lies;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nlies=how;${GONE_GLSL}transformed=vec3(0.);`).replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 how;attribute vec3 own;${GONE_DECL}uniform float close;varying vec4 lies;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nlies=how;float left=1.-taken();transformed.y*=left;if(left<=0.)transformed=vec3(0.);`).replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,own,close);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float dusk;varying vec4 lies;float lit;${PAINTED}${list('terraceOf', TERRACE)}
@@ -691,11 +694,16 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
   }
   return {
     load,
-    /* a pub or church is at `at`, from near or not (`near`, 0 or 1): which of the spots of its town it takes now, and clears */
-    stands(m, near, at, on) {
+    /* A pub or church is `home` of the way from where it stands with the town in view to where it is from near (0 to 1), at `at` if it
+       is at either, and drawn `size` times its own (0 where it is not): how large it is at its spot, against its size at rest, and so
+       what makes way for it. On its way between two that are side by side it is at both */
+    stands(m, home, at, size) {
       const t = m.town;
-      if (on && at && plots(t).moved(m, near, at)) remark(t);
-      for (const k of [0, 1]) stood(t).value[2 * m.plot + k] = on && near === k ? 1 : 0;
+      if (size > 0 && at && plots(t).moved(m, home < 0.5 ? 0 : 1, at)) remark(t);
+      const share = size > 0 ? (size * m.H * SHAPE_SIZE) / townSize(m, m.scale) : 0;
+      const { value } = stood(t);
+      value[2 * m.plot] = share * Math.min(1, 2 - 2 * home);
+      value[2 * m.plot + 1] = share * Math.min(1, 2 * home);
     },
     again: () => failed.clear(),
     /* the owner's sizes and places have come (buildings.js): what each pub and church clears is worked out anew */
@@ -718,18 +726,18 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const lift = () => groups[t.i].position.y;
       const seen = (part) => t.fine === fine && fine[part].visible;
       const { gone } = fine.homes.geometry.attributes;
-      const taken = (mark) => cleared(mark, t.stood.value);
+      const left = (mark) => 1 - cleared(mark, t.stood.value);
       for (let i = 0; i < h.n; i++) {
         if (!near(h.x[i], h.y[i])) continue;
         const tall = (h.levels[i] || STOREYS[h.kind[i]]) * STOREY;
-        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && !taken(gone.getX(i)) && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
+        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y * left(gone.getX(i)) : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
       }
       for (let i = 0; i < w.n; i++) {
         if (near(w.x[i], w.y[i])) out.push({ x: w.x[i], z: w.y[i], lift, h: () => (seen('trees') ? high(fine.trees, i) : 0), w: () => high(fine.trees, i) * 0.75 });
       }
       for (const o of shapes) {
         const tall = (o.levels || STOREYS[o.kind]) * STOREY;
-        const post = { stiff: true, lift, h: () => (seen('large') && !taken(plots(t).made(plan).large.get(o.p) || 0) ? tall * fine.large.scale.y : 0), w: () => 0.16 };
+        const post = { stiff: true, lift, h: () => (seen('large') ? tall * fine.large.scale.y * left(plots(t).made(plan).large.get(o.p) || 0) : 0), w: () => 0.16 };
         o.p.forEach((a, i) => {
           const b = o.p[(i + 1) % o.p.length];
           const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1);
@@ -809,7 +817,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const { homes: h, shapes } = plan;
       const out = this.woods(t).map((q) => [q.x, q.y]);
       const { gone } = fine.homes.geometry.attributes;
-      const stands = (mark = 0) => !cleared(mark, t.stood.value);
+      const stands = (mark = 0) => cleared(mark, t.stood.value) < 0.5;
       if (fine.homes.visible) for (let i = 0; i < h.n; i++) if (h.gap[i] >= t.shared.gap.value && stands(gone.getX(i))) out.push([h.x[i], h.y[i]]);
       if (fine.large.visible) for (const o of shapes) if (stands(plots(t).made(plan).large.get(o.p))) for (const q of o.p) out.push(q);
       return out;
@@ -819,7 +827,9 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const { plan, fine } = t;
       if (!fine) return null;
       const count = (part) => part.geometry.attributes.gone.array.reduce((n, is) => n + (is > 0), 0);
-      return { homes: count(fine.homes), large: plots(t).made(plan).large.size, trees: [fine.trees, ...fine.trees.children].reduce((n, part) => n + count(part), 0) };
+      /* `now`: the houses that have made way just now */
+      const now = fine.homes.geometry.attributes.gone.array.reduce((n, is) => n + (cleared(is, t.stood.value) > 0.5), 0);
+      return { homes: count(fine.homes), large: plots(t).made(plan).large.size, trees: [fine.trees, ...fine.trees.children].reduce((n, part) => n + count(part), 0), now };
     },
     /* the trees of its woods that are on the screen now, how tall each is drawn, and whether it is one of those that are there from far off */
     woods(t) {

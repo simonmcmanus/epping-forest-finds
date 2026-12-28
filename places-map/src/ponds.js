@@ -9,12 +9,12 @@ import { box, chaikin, trace } from './util.js';
 const SHORE = [[0.03, 14], [0.012, 6]];
 const shore = (wide, i, ppu, r) => Math.min(wide, r, Math.max(SHORE[i][0], SHORE[i][1] / ppu));
 
-/* `on(a, b)`: is anything between these heights on this strip? `close`: is it painted for close to? */
-export function ponds(g, on, ppu, close) {
+/* `on(a, b)`: is anything between these heights on this strip? `close`: is it painted for close to? `sides`: the strip's west and east */
+export function ponds(g, on, ppu, close, sides) {
   g.lineJoin = 'round';
   for (const v of WATER) {
     const b = box(v.o);
-    if (!on(b[1] - 1, b[3] + 1)) continue;
+    if (!on(b[1] - 1, b[3] + 1) || (sides && (b[2] < sides[0] - 1 || b[0] > sides[1] + 1))) continue;
     const k = Math.min(1, v.r / 1.3);
     /* from close to the few corners that the map's data has are no pond's */
     const round = (o) => (close ? chaikin(o.slice(0, -1), true, 3) : o);
