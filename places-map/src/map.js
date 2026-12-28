@@ -2776,11 +2776,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
           m.bushes.userData.put = put;
         }
       }
-      /* the houses and trees of its plot make way while it stands there */
+      /* the houses and trees that it covers, as large as it is drawn, make way */
       if (m.local) {
         /* at one end of its way, and over the rails if it is going: where it is drawn is its spot */
         const at = (home === 0 || home === 1) && (!m.over || m.over === 1) ? m.rest : null;
-        close1.stands(m, home < 0.5 ? 0 : 1, at, m.pop > 0.003 && !dive.clear);
+        close1.stands(m, home, at, m.pop > 0.003 && !dive.clear ? m.size * m.pop : 0);
       }
       const under = shaped ? shadow(m) : null;
       if (under) m.town.lies?.[m.order].set(...under.along);
