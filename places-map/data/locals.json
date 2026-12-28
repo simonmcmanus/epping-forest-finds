@@ -186,5 +186,10 @@
  {"id":"restaurant-primo-piatto","t":"high-beach","n":"Primo Piatto","x":0.0401,"y":51.67818,"k":"pub","link":"/find/primo-piatto/","a":1.593},
  {"id":"restaurant-tandoor-at-the-chambers","t":"buckhurst-hill","n":"Tandoor at The Chambers","x":0.0367,"y":51.62593,"k":"pub","link":"/find/tandoor-at-the-chambers/","a":1.052},
  {"id":"cafe-original-tea-hut","t":"high-beach","n":"Original Tea Hut","x":0.03707,"y":51.65677,"k":"pub","link":"/find/original-tea-hut/","a":2.667},
- {"id":"cafe-wanstead-tea-hut","t":"wanstead","n":"Wanstead Tea Hut","x":0.04156,"y":51.56582,"k":"pub","link":"/find/wanstead-tea-hut/","a":1.129}
+ {"id":"cafe-wanstead-tea-hut","t":"wanstead","n":"Wanstead Tea Hut","x":0.04156,"y":51.56582,"k":"pub","link":"/find/wanstead-tea-hut/","a":1.129},
+ {"id":"historic-aldersbrook-library","t":"wanstead","n":"Aldersbrook Library","x":0.03304,"y":51.56337,"k":"pub","link":"/nearby#place=id:manual/aldersbrook-library","a":1.82},
+ {"id":"historic-buckhurst-hill-library","t":"buckhurst-hill","n":"Buckhurst Hill Library","x":0.0364,"y":51.62619,"k":"pub","link":"/nearby#place=id:manual/buckhurst-hill-library","a":1.536},
+ {"id":"library-hale-end","t":"chingford","n":"Hale End Library","x":0.00121,"y":51.60923,"k":"pub","link":"/nearby#place=id:manual/hale-end-library","a":2.01},
+ {"id":"library-leytonstone","t":"leytonstone","n":"LibraryPlus Leytonstone","x":0.01043,"y":51.56817,"k":"pub","link":"/nearby#place=id:manual/libraryplus-leytonstone","a":2},
+ {"id":"historic-wanstead-library","t":"wanstead","n":"Wanstead Library","x":0.02529,"y":51.57583,"k":"pub","link":"/nearby#place=id:manual/wanstead-library","a":2.743}
 ]

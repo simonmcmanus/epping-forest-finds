@@ -52,7 +52,10 @@ test("a drinking fountain is drawn lower than every pub of its town, with the to
   // to fit where they stand (scripts/settle-places-map.js).
   const LOW = ["pub-united-services-chingford-club", "pub-larkshall", "pub-rusty-bike", "pub-the-stag-and-lantern", "pub-county-arms",
     // and the Robin Hood, drawn at half size on its own spot beside a road painted wide over it
-    "restaurant-robin-hood"];
+    "restaurant-robin-hood",
+    // and three long, low libraries drawn at half size or so to fit
+    "library-hale-end", "library-leytonstone",
+    "historic-wanstead-library"];
   // How tall each is drawn with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js): a flat
   // painting as tall as its size, a 3D shape by its own measures, as shaped.js `pose` draws it.
   const drawn = (m) => {

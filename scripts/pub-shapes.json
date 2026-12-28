@@ -15604,6 +15604,187 @@
     }
    ],
    "bytes": 40960
+  },
+  "historic-aldersbrook-library": {
+   "kind": "church",
+   "parts": [
+    {
+     "part": "gable",
+     "x": [-109, 109],
+     "z": [-205, 205],
+     "eave": 97,
+     "ridge": 184,
+     "axis": "z",
+     "over": 4,
+     "front": ["front", 149, 295, 367, 479],
+     "back": ["back", 174, 295, 373, 479],
+     "left": ["side", 20, 359, 430, 479],
+     "right": ["side", 430, 359, 20, 479],
+     "roof": ["side", 22, 296, 434, 357]
+    }
+   ],
+   "bytes": 40960
+  },
+  "historic-buckhurst-hill-library": {
+   "kind": "church",
+   "parts": [
+    {
+     "part": "gable",
+     "x": [-127, 127],
+     "z": [-225, 225],
+     "eave": 141,
+     "ridge": 239,
+     "axis": "z",
+     "over": 4,
+     "front": ["front", 128, 240, 384, 479],
+     "back": ["back", 136, 232, 377, 479],
+     "left": ["side", 20, 338, 479, 479],
+     "right": ["side", 479, 338, 20, 479],
+     "roof": ["side", 24, 252, 474, 338]
+    },
+    {
+     "part": "lean",
+     "inner": -127,
+     "outer": -177,
+     "z": [-225, 225],
+     "eave": 73,
+     "top": 109,
+     "wall": ["side", 24, 406, 474, 479],
+     "roof": ["side", 24, 250, 474, 338],
+     "front": ["front", 80, 370, 133, 479],
+     "back": ["back", 82, 370, 136, 479]
+    },
+    {
+     "part": "lean",
+     "inner": 127,
+     "outer": 177,
+     "z": [-225, 225],
+     "eave": 73,
+     "top": 109,
+     "wall": ["side", 24, 406, 474, 479],
+     "roof": ["side", 24, 250, 474, 338],
+     "front": ["front", 378, 370, 432, 479],
+     "back": ["back", 82, 370, 136, 479]
+    }
+   ],
+   "bytes": 40960
+  },
+  "library-hale-end": {
+   "flat": true,
+   "front": {
+    "wall": [27, 486],
+    "eave": 300,
+    "base": 479,
+    "ridge": 290,
+    "roof": [27, 486],
+    "ridgeRoof": [27, 486],
+    "crest": {
+     "top": 290
+    },
+    "roofPatch": [40, 296, 470, 305]
+   },
+   "back": {
+    "wall": [53, 459],
+    "eave": 300,
+    "base": 479,
+    "ridge": 290,
+    "roof": [53, 459],
+    "ridgeRoof": [53, 459],
+    "crest": {
+     "top": 290
+    }
+   },
+   "side": {
+    "wall": [21, 491],
+    "base": 479,
+    "eaves": [300, 300],
+    "ridge": 290,
+    "apex": [256, 290],
+    "roof": [21, 491],
+    "ridgeRoof": [21, 491],
+    "crest": {
+     "top": 290
+    }
+   },
+   "bytes": 40960
+  },
+  "library-leytonstone": {
+   "flat": true,
+   "front": {
+    "wall": [20, 492],
+    "eave": 350,
+    "base": 479,
+    "ridge": 340,
+    "roof": [20, 492],
+    "ridgeRoof": [20, 492],
+    "crest": {
+     "top": 298
+    },
+    "roofPatch": [100, 327, 400, 342]
+   },
+   "back": {
+    "wall": [60, 451],
+    "eave": 350,
+    "base": 479,
+    "ridge": 340,
+    "roof": [60, 451],
+    "ridgeRoof": [60, 451],
+    "crest": {
+     "top": 298
+    }
+   },
+   "side": {
+    "wall": [119, 391],
+    "base": 479,
+    "eaves": [350, 350],
+    "ridge": 340,
+    "apex": [255, 340],
+    "roof": [119, 391],
+    "ridgeRoof": [119, 391],
+    "crest": {
+     "top": 298
+    }
+   },
+   "bytes": 40960
+  },
+  "historic-wanstead-library": {
+   "flat": true,
+   "front": {
+    "wall": [31, 481],
+    "eave": 362,
+    "base": 479,
+    "ridge": 352,
+    "roof": [31, 481],
+    "ridgeRoof": [31, 481],
+    "crest": {
+     "top": 321
+    },
+    "roofPatch": [40, 364, 160, 372]
+   },
+   "back": {
+    "wall": [17, 494],
+    "eave": 362,
+    "base": 479,
+    "ridge": 362,
+    "roof": [17, 494],
+    "ridgeRoof": [17, 494],
+    "crest": {
+     "top": 321
+    }
+   },
+   "side": {
+    "wall": [18, 492],
+    "base": 479,
+    "eaves": [362, 362],
+    "ridge": 352,
+    "apex": [255, 352],
+    "roof": [18, 492],
+    "ridgeRoof": [18, 492],
+    "crest": {
+     "top": 321
+    }
+   },
+   "bytes": 40960
   }
  }
 }
