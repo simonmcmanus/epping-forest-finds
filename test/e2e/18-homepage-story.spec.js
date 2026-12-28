@@ -4053,6 +4053,10 @@ test.describe("the homepage story", () => {
       expect(width > 200 && height > 60, `${walk.name}: the list is not cut to a point`).toBe(true);
       for (const what of [".walk-named", ".walk-from", "ol", ".trees-say", ".coin-trees"]) if (await panel.locator(what).count()) parts.push([`${walk.name}: ${what}`, await box(panel.locator(what))]);
     }
+    /* the number of each stop is light on the disc of its walk's colour, each as the sum of its red, green and blue */
+    const discs = await page.locator(".walk-list ol li").evaluateAll((all) => all.map((li) => { const { color, backgroundColor } = getComputedStyle(li, "::before"); return [color, backgroundColor].map((c) => c.match(/[\d.]+/g).slice(0, 3).reduce((sum, n) => sum + Number(n), 0)); }));
+    expect(discs.length).toBe(SHOWN.reduce((all, n) => all + stopsOf(WALKS[n]).length, 0));
+    for (const [number, disc] of discs) expect(number - disc).toBeGreaterThan(250);
     for (let i = 1; i < parts.length; i++) expect(parts[i][1].top, parts[i][0]).toBeGreaterThanOrEqual(parts[i - 1][1].bottom - 1);
     /* no words are faint, in the story or below it */
     const faint = await page.locator("main :is(h1, h2, h3, p, dd, li)").evaluateAll((all) => all.filter((el) => el.getClientRects().length).filter((el) => {

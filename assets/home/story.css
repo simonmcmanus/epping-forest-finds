@@ -1187,14 +1187,14 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story .walk-badge { background-image: url("story/walk-badges.webp"); }
   /* a stop and what there is to tell of it are one sentence after the other */
   .walk-list li { display: block !important; }
-  .walk-list ol li::before { display: inline-grid; margin-right: var(--space-2); }
+  .walk-list ol li::before { display: inline-grid; margin-right: var(--space-2); color: var(--btn-ink); }
   .seen .walk-list .pub::after { display: inline-block; margin-left: var(--space-1); vertical-align: middle; }
   .story-stops *, .reveal { opacity: 1 !important; transition: none !important; }
   :is(.bar b, .lookup dd, .reign > *, .check > *, .slot img), .reveal { transform: none !important; }
   /* the bars of a record that is still being filled in */
   :is(.lookup dl div, .reign, .check)::after, .reign::before { content: none !important; }
   /* what is drawn as a background, and not only stands on one */
-  .bar b, .walk-badge, .rail-line li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .bar b, .walk-badge, .walk-list ol li::before, .rail-line li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 /* the words over the line only where there is room for them */
