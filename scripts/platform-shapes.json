@@ -1,0 +1,19 @@
+{
+ "station-epping": {"deck": 433, "track": "right", "edge": [141, 372], "front": 281, "back": 157, "roof": [145, 362], "ends": [47, 468], "hipped": {"eave": 245, "ridge": [145, 380], "at": 216}, "high": 2, "copies": 1},
+ "station-theydon-bois": {"deck": 465, "track": "left", "edge": [202, 310], "front": 233, "back": 297, "roof": [202, 309], "ends": [40, 480], "high": 1.4},
+ "station-debden": {"deck": 433, "track": "right", "edge": [179, 332], "front": 303, "back": 197, "roof": [182, 328], "ends": [44, 481]},
+ "station-loughton": {"deck": 458, "track": "right", "edge": [161, 350], "front": 285, "back": 225, "roof": [141, 370], "ends": [66, 455]},
+ "station-buckhurst-hill": {"cap": 259, "deck": 442, "track": "left", "edge": [178, 334], "front": 202, "back": 300, "roof": [180, 325], "ends": [40, 475]},
+ "station-roding-valley": {"deck": 462, "track": "right", "edge": [192, 320], "front": 228, "back": 196, "roof": [192, 320], "ends": [50, 468]},
+ "station-woodford": {"cap": 240, "deck": 437, "track": "right", "edge": [192, 319], "front": 287, "back": 199, "roof": [213, 319], "ends": [40, 480]},
+ "station-south-woodford": {"cap": 222, "deck": 437, "track": "right", "edge": [180, 332], "front": 300, "back": 190, "roof": [200, 331], "ends": [42, 478]},
+ "station-snaresbrook": {"deck": 451, "track": "right", "edge": [160, 352], "front": 262, "back": 250, "roof": [161, 350], "ends": [57, 468]},
+ "station-leytonstone": {"deck": 456, "track": "left", "edge": [180, 331], "front": 206, "back": 306, "roof": [180, 330], "ends": [57, 463]},
+ "station-leyton": {"deck": 448, "track": "right", "edge": [187, 325], "front": 243, "back": 194, "roof": [200, 324], "ends": [42, 478]},
+ "station-chingford": {"deck": 437, "track": "right", "edge": [190, 321], "front": 259, "back": 251, "roof": [190, 321], "ends": [40, 472]},
+ "station-highams-park": {"deck": 459, "track": "left", "edge": [179, 333], "front": 241, "back": 326, "roof": [180, 333], "ends": [44, 469]},
+ "station-wood-street": {"deck": 443, "track": "left", "edge": [169, 343], "front": 201, "back": 310, "roof": [176, 333], "ends": [52, 461]},
+ "station-walthamstow-central": {"deck": 440, "track": "right", "edge": [168, 344], "front": 319, "back": 180, "roof": [170, 340], "ends": [47, 465]},
+ "station-leyton-midland-road": {"cap": 160, "deck": 428, "track": "right", "edge": [149, 362], "front": 294, "back": 172, "roof": [165, 303], "ends": [40, 470], "copies": 3},
+ "station-leytonstone-high-road": {"cap": 240, "deck": 424, "track": "right", "edge": [176, 337], "front": 291, "back": 170, "roof": [181, 300], "ends": [57, 387]}
+}

@@ -81,10 +81,10 @@ const mapPlugin = {
       if (name === "fields") return { contents: await once(name, async () => (await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
       // The 3D shapes of the pubs that have elevation pictures, each turned to its nearest road, and without their faces where a town's file has them.
       if (name === "shapes") return { contents: await once(name, async () => {
-        const shapes = readShapes();
+        const shapes = await allShapes();
         const heading = (await engine("heading.js")).headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)));
         const { kept } = await placed();
-        /* a church says itself how it is turned (lib/church-shape.js) */
+        /* a church says itself how it is turned (lib/church-shape.js). A fountain has no faces here: the engine models them (fountains.js) */
         return Object.fromEntries(Object.entries(shapes).map(([id, { faces, ...shape }]) => [id, { ...shape, ...(kept.has(id) && { faces }), heading: shape.heading ?? heading[id] }]));
       }), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
@@ -99,17 +99,20 @@ const mapPlugin = {
   },
 };
 
-// `places-map:story`: the homepage's story, or for the app (and for the files run here) a stand-in that does nothing.
+// `places-map:story`: the homepage's story, or for the app (and for the files run here) a stand-in that does nothing. The homepage has the buses of
+// one station (scripts/build-places-buses.js --station) and never the app's routes, so its bundle takes that file in place of theirs.
 const storyPlugin = (home) => ({
   name: "places-map-story",
   setup(build) {
     build.onResolve({ filter: /^places-map:story$/ }, () => ({ path: path.join(ROOT, "places-map/src/story", home ? "story.js" : "quiet.js") }));
+    if (home) build.onResolve({ filter: /\/bus-routes\.json$/ }, () => ({ path: path.join(ROOT, "places-map/data/station-buses.json") }));
   },
 });
 
 // One of the engine's own files, run here.
 // `file` may also be a few lines of `export ... from`, for tests that need two files to share what they hold.
-async function engine(file) {
+// `home`: with the homepage's story and its station's buses.
+async function engine(file, { home = false } = {}) {
   const { build } = require("esbuild");
   const result = await build({
     ...(file.startsWith("export ") ? { stdin: { contents: file, resolveDir: path.join(ROOT, "places-map/src") } } : { entryPoints: [path.join(ROOT, "places-map/src", file)] }),
@@ -118,12 +121,17 @@ async function engine(file) {
     write: false,
     format: "cjs",
     platform: "node",
-    plugins: [townsPlugin, mapPlugin, storyPlugin(false)],
+    plugins: [townsPlugin, mapPlugin, storyPlugin(home)],
   });
   const module = { exports: {} };
   new Function("module", "exports", "require", result.outputFiles[0].text)(module, module.exports, require);
   return module.exports;
 }
+// The 3D shapes of the pubs and churches, and the measures of the modelled drinking fountains.
+const allShapes = async () => ({
+  ...readShapes(),
+  ...(await engine("fountains.js")).measures(),
+});
 // Where every tree, house, building and line goes is worked out here (places-map/src/layout.js), not on the phone.
 const layout = async () => (await engine("layout.js")).layout();
 
@@ -189,7 +197,7 @@ async function inBrowser(file, globalName) {
   return result.outputFiles[0].text;
 }
 
-module.exports = { bundle, engine, inBrowser, layout, offlineList, shapeFiles, OUTPUT, HOME_OUTPUT, OFFLINE_OUTPUT, SHAPE_FILES };
+module.exports = { allShapes, bundle, engine, inBrowser, layout, offlineList, shapeFiles, OUTPUT, HOME_OUTPUT, OFFLINE_OUTPUT, SHAPE_FILES };
 
 if (require.main === module) {
   const faces = shapeFiles().then((files) => {

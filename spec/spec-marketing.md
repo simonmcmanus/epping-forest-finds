@@ -238,7 +238,8 @@ the story, and the map does the rest by itself.
 | Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
-| Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from, Tube, rail and bus counts | `/nearby/transport/` |
+| Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from | `/nearby/underground/` |
+| Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Bus positions are worked out from arrival times. Powered by TfL Open Data” | `/nearby/transport/` |
 | Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its painting, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
 | Buckhurst Hill | The wood near the station by its whole name, Knighton Wood and Lord's Bushes as the City of London has it, that it is a piece of Epping Forest and how long the walk there takes. The minutes are the app's own routing from the station to the edge of the wood (`WOOD` in `scripts/build-home-story.js`) | `/places/buckhurst-hill/` |
 | Tag 1056 | “15,000 trees have a tag”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`), then “They stand all over the forest. Look one up, check it's still there and earn a coin.” and one line that this one is in Knighton Wood. A look-up of it: species, girth, estimated age, and a coin for checking it (Beta). The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
@@ -249,11 +250,11 @@ the story, and the map does the rest by itself.
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
-**Eight beats.** With the 3D forest the fourteen stops are eight beats, and each beat
+**Eight beats.** With the 3D forest the fifteen stops are eight beats, and each beat
 between the hero and the waiting list is one screen of scrolling, but for the one
-from Woodford to Loughton, which has a screen for each of its five stops (`data-each`). So
-the whole story is about thirteen screens long. Nature, food and history share one
-card, and so do Woodford, Buckhurst Hill, the tagged tree, the veteran trees and Loughton. A row of tabs across the top of the
+from Leytonstone to Loughton, which has a screen for each of its six stops (`data-each`). So
+the whole story is about fourteen screens long. Nature, food and history share one
+card, and so do Leytonstone, Woodford, Buckhurst Hill, the tagged tree, the veteran trees and Loughton. A row of tabs across the top of the
 first of these cards, and the train's line across the top of the other (below),
 names what is on it, and one of them is on at a time. The tabs of nature, food and history have
 the picture that their kind has on the filters card, and so have the headings of the
@@ -265,7 +266,7 @@ tabs and buttons can be scrolled to where it can be pressed.
 **The pictures on the cards.** Nature, food, history, Woodford, Buckhurst Hill and Loughton have a
 small painted piece of the forest standing on the top edge of their card. The train,
 the veteran trees, the tagged tree, the longhorns and the walks have none, as their
-stop shows the thing itself on the map, and neither has the filters stop.
+stop shows the thing itself on the map, and neither have Leytonstone and the filters stop.
 
 ### The 3D forest
 
@@ -350,8 +351,9 @@ not by scrolling, and it plays again when the reader comes back:
 | --- | --- |
 | Nature | 14.5 seconds: 2.5 with all of nature on the map, and then the trees alone, 1.5 seconds each: beeches, oaks, hornbeams and others, and by age under 100, 100 to 149, 150 to 199 and 200 or more (below). The signs of each type have its own leaf: beech, oak, hornbeam and, for the others, holly, the commonest of them (`LEAF_OF`; `leaf-*.webp` are the app's `data/icons/trees/` with a pale rim, which shows them on the dark signs). By age they have a tree |
 | Food, history | 6 seconds each, and each lights its kind on the map |
-| Train | The train comes out from behind London. As the camera flies to the south end of the land, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) come up from their foot in 0.7 s in front of where the line comes onto the land, so they stand there before the camera rests, clear of the card and the buttons. Nothing of the train is to be seen at first. It then comes out over St Paul's, carriage after carriage and up the line, for about 3 seconds. Once the last carriage is clear they go down into their foot in half a second, the front ones first, and only then the camera rides with the train to Woodford in one move, naming the next stop, and stands there. All of it takes 13 seconds. It is so by the clock and from either side, and a reader who comes back to the stop sees it again from its beginning. London is nowhere else on the homepage: a reader who goes on or back while it stands there sees it go down at once, and nothing brings it up at another stop, in the opening or for a tap. It hides a train there, so it does not burst when it is touched. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train half out from behind London (`london` in the stop's look says how far through that is), and from there Play goes on |
-| Woodford | The train waits at the station for 17 seconds, and the walk to the landmarks is drawn meanwhile (owner, 27 Dec 2026): from 0.4 to 2.6 seconds from the station to Churchill's statue, which is then shown until 8, and from 9 to 11.4 on to All Saints' Church, which is shown until the end |
+| Train | The train comes out from behind London. As the camera flies to the south end of the land, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) come up from their foot in 0.7 s in front of where the line comes onto the land, so they stand there before the camera rests, clear of the card and the buttons. Nothing of the train is to be seen at first. It then comes out over St Paul's, carriage after carriage and up the line, for about 2 seconds. Once the last carriage is clear they go down into their foot in half a second, the front ones first, and only then the camera rides with the train to Leytonstone in one move, and stands there. All of it takes 8 seconds. It is so by the clock and from either side, and a reader who comes back to the stop sees it again from its beginning. London is nowhere else on the homepage: a reader who goes on or back while it stands there sees it go down at once, and nothing brings it up at another stop, in the opening or for a tap. It hides a train there, so it does not burst when it is touched. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train half out from behind London (`london` in the stop's look says how far through that is), and from there Play goes on |
+| Leytonstone | The train waits for 9 seconds among the real buses on their streets, with the next departures on the card |
+| Woodford | The train brings the reader there past Snaresbrook and South Woodford in about 5 seconds. It waits at the station for 17 seconds, and the walk to the landmarks is drawn meanwhile (owner, 27 Dec 2026): from 0.4 to 2.6 seconds from the station to Churchill's statue, which is then shown until 8, and from 9 to 11.4 on to All Saints' Church, which is shown until the end |
 | Buckhurst Hill | The train takes the reader there from Woodford in about 3 seconds and stops. The way from the station to the wood is drawn in the app's dashes, with the wood's name at its end, both in the picture. About 6 seconds, as its words take to read |
 | Tag 1056 | The camera leaves the train at the station and goes over to the tagged oak in Knighton Wood beside it, in one move of 2 seconds that ends with the roofs of Buckhurst Hill behind the wood where the screen has room for them. On the way a plate comes up on the map, “Knighton Wood” with “Buckhurst Hill” under it. The search field waits, empty, until the camera has stood at the tree for half a second (owner, 26 Dec 2026). Then the field is pressed and the number typed in, the plate goes, the tree's tag comes up and beats, the record fills in, with a quiet bar in the place of each value until it comes, and the coin is paid and flies into the score, in 4.2 seconds. A reader who goes on in the middle of it leaves it whole, and it is empty again as they come the next time |
 | Veteran trees | The camera leaves the wood northwards and goes low over the forest from one veteran tree to the next, always further up the map, in 20 seconds: a hornbeam (tag 4694), an English oak (20863) and a common beech (4951), a little over 5 seconds at each (below). Each is told of for 2 seconds, then it is checked and pays its coin. Meanwhile the train goes on to Loughton. A reader who has stopped the movement, or wants none, sees the first of them, and goes to the others with a button on the panel |
@@ -391,7 +393,7 @@ the focus is still at the heading of one before.
 
 **The address says where the reader is** (owner, 26 Dec 2026), and nothing else does:
 no storage has it. At a stop it ends in the stop's name: `#nature`, `#food`,
-`#history`, `#train`, `#woodford`, `#buckhurst`, `#tag`, `#trees`, `#loughton`, `#walks`, `#cows`,
+`#history`, `#train`, `#leytonstone`, `#woodford`, `#buckhurst`, `#tag`, `#trees`, `#loughton`, `#walks`, `#cows`,
 `#filters` and, for the waiting list, `#signup`. In the opening it has no name. Below the
 story it has that of the card there (`#ledger`, `#offline`, `#faq`, `#index`), and a
 question that was linked to keeps its own for as long as it is to be seen. It is written in place
@@ -511,7 +513,7 @@ as high; one herd alone leaves the second one's room free. The search is `aria-h
 finds is once in the card's visually hidden sentence too, as soon as it is known: “The nearest are 1.9km from Loughton
 station, 23 min on foot. Others are 7.1km from there, 1h 25min on foot.”, or “Their nearest pasture is …” where no collar has said that they are there. It is not announced.
 
-**The journey from Woodford by Buckhurst Hill to Loughton.** The view of Woodford has the station
+**The journey from Leytonstone by Woodford and Buckhurst Hill to Loughton.** At Leytonstone the train waits among the buses (below). The view of Woodford has the station
 with the waiting train, the statue and the church in it, and “You” at the station. The walk to the
 statue draws itself from there along its streets, in the dashes of the other ways from a station, and as it
 comes there the camera goes near to the statue. Then it goes back out, the walk goes on to the church (for a stretch
@@ -528,8 +530,8 @@ train stays where it is. It sets out for Loughton as the first of them is met an
 `train` of a look has two stations and how far it is between them), so that it stands at the station as the camera comes back. No other train of its line comes to stand beside it
 while it waits at a station. A reader who scrolls on from Woodford, or
 presses another station, sends the train off at once, and scrolling back up, or a station
-before, brings them back with it. From Woodford to Loughton, or back, it goes past Buckhurst Hill, and one who goes on from the veteran trees before the train has come in rides the rest with it. In the middle of a ride
-it turns round where it is. Who comes from above finds the train at Woodford, and who
+before, brings them back with it. It goes past the stations between, as from Woodford to Loughton past Buckhurst Hill, and one who goes on from the veteran trees before the train has come in rides the rest with it. In the middle of a ride
+it turns round where it is. Who comes from above finds the train at Leytonstone, and who
 comes from below at Loughton. Pause holds the train:
 with the landmark that is on, or on its way. While it is paused a station goes to its town
 at once. Another train that is ahead of it on its track turns back. A card
@@ -539,11 +541,23 @@ reader comes to it: with a button or a key, by itself, from below or by the addr
 
 **The line across the journey's card** (owner, 27 Dec 2026). It is the train stop's own line, stations and roundel, in the same
 place, carried on to Loughton (`layLine()` and `track()` in `story.js`, `.line` in `story.css`). It shows four stations, and three on a screen narrower than 360px.
-As the train sets out from Woodford those that are passed go off to the left and the coming ones come in at the right, all by the page's clock, and
-then it stays, so that the three that can be pressed are always there. It does so as soon as the keyboard comes to one of them, too. The roundel is where the map's train is, also while that goes on to Loughton
-behind the veteran trees. The station that it is at is in heavier letters, and over the line is “Next stop” with the coming one, or “This stop: Loughton” at the end (not on a screen lower than 700px). Woodford, Buckhurst Hill and Loughton
+The line goes along with the train: from Snaresbrook on those that are passed go off to the left and the coming ones come in at the right, until Loughton is at its end (`--place`).
+It moves as far as it takes to show a station that the keyboard comes to, too. The roundel is where the map's train is, also while that goes on to Loughton
+behind the veteran trees. The station that it is at is in heavier letters, and over the line is “Next stop” with the coming one, or “This stop: Loughton” at the end (not on a screen lower than 700px). Leytonstone, Woodford, Buckhurst Hill and Loughton
 are buttons, 44px to press, in a group called “Stations”; the tagged tree and the veteran trees belong to Buckhurst Hill until the train is at Loughton. The line takes no more room at one
 stop than at another. With reduced motion it changes without sliding.
+
+**The departures at Leytonstone** (owner, 28 Dec 2026; `tellTimes()` and `calls()` in `story.js`, `.board` in `story.css`). The page itself
+says “In the app, buses and trains move with Transport for London's live times.” over the counts of Tube stations, rail stations and
+bus stops. While the forest has a true answer from TfL (below) the words are “These buses and times are real, live from TfL. All except
+this train, which is just for you.”, and a board comes in the place of the counts: “Leytonstone station”, “Live” with a dot that beats, and the four that leave
+soonest (three on a phone held sideways), each with the roundel or the number on a red plate, where it goes to and “2 min” or, under 30 seconds, “Due”. There is a train
+and a bus among them where both run. The minutes count down; one that has left makes way, and the next slides in at the foot. With no bus
+in the answer the words are “These times are real, live from TfL. Only this train is made up, just for you.” Both have the same room on the card, so
+nothing on it moves as one comes for the other. The page's own words and counts are there without JavaScript, without the 3D, with
+reduced motion, on paper, with no answer, with one older than two minutes, and once the forest has given up; a count that the keyboard is at stays until
+it has gone on. TfL is asked while the train is at the station and as it draws away. Pause stops the dot, and the board stays and counts.
+A screen reader has the board as a list, and no change in it is announced. The train that is followed is the story's own, and the card says so.
 
 The names and facts are in the card's own markup as a list, so that they are
 there without JavaScript, without the 3D and with reduced motion, as two rows
@@ -672,7 +686,7 @@ Knighton Wood has, comes up over it (`onHalt`), and the train comes along the la
 draws it, orange and white, and 1.4 times as long as one that waits elsewhere. The plate goes, “You” gets off in its place for about a second, and then the
 first pin comes up, the walk's line sets out and the camera draws back to all of the walk. A walk takes 5.4 seconds longer for it, which the page is told as part of its turn (`stroll`), so its stops, coins, stamps and
 the line round Pause keep their time. The box on the panel says meanwhile: “The way there”, “By train to Chingford station” and “London Overground, and the walk begins right there.” It gives no
-journey time: none is in the data. In the page that is one line over the walk's stops, as for the ways on foot. The train is the story's own (`cast.js`): it fades out where it was and
+journey time: none is in the data. In the page that is one line over the walk's stops, as for the ways on foot. The train is the story's own: it fades out where it was and
 in again on its way to the station, so that it never jumps, no other stands there with it, and it goes back up its line once the camera has left the station. A reader who goes on, back or to another walk in the middle leaves nothing of it
 behind. With reduced motion, or where the reader comes to the walk with the movement stopped, the train stands at the platform from the start, there is no plate and no wait, and the camera is at the walk.
 What each walk has is in `WALK_TRAINS` in `scripts/build-home-story.js` (`train` in `walks.json`: the map's name for the `line`, the `station`, the one that it comes `from`, and what the line is called, `of`), and its times
@@ -797,25 +811,38 @@ where it is not there yet, or storage has no room for it, there is no such key.
 the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
 files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
 own made from the same source as the app's 3D map. It runs nothing under `/js/`
-or `/css/`, though the source of that bundle takes in one of the app's files (“Real trains”, below). The 3D files are never asked for with data saving, without WebGL2 or
+or `/css/`, though the source of that bundle takes in one of the app's files (“The real buses at Leytonstone station”, below). The 3D files are never asked for with data saving, without WebGL2 or
 on software drawing.
 `forest-3d.js` is built, never edited by hand.
 
-**Real trains.** The trains on the homepage's railway are the real Central line and Overground ones,
-as on the app's map (`spec/spec-data-rendering.md`, “Live trains”). The browser asks
-Transport for London straight, `https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals`, about
-every 45 seconds, without cookies or the page's address. The code is the app's own file,
-`js/tfl-live-trains.js`, built into `forest-3d.js` (`asks` in
-`places-map/src/story/story.js`), so the page still runs no script of the app's. It asks
-(`trains()` in `story.js`) only once the forest is awake with all of its opening behind
-it, and while the story is on the screen, the page is not hidden and what moves is not
-stopped; never with reduced motion, data saving or a connection that the browser calls
-slower than 4g; and in an automated browser only where a test sets `__ffLiveTrainsOn`.
-Where no answer comes the made-up trains run on, and nothing is said. From the stop before the
-train's, whose look is already in the mix as the page leans that way, until the journey has gone on
-from Loughton, the story has the trains to itself (`cast.js`): the one that
-is followed is always a made-up one, which reaches Woodford, Buckhurst Hill and Loughton, and the real
-ones are back once the camera has left them. The privacy page says that the request is made.
+**Made-up trains** (owner, 28 Dec 2026). Every train on the homepage's railway is a made-up one, at every
+stop: a real one could run into the one that the story follows. The page asks TfL for no train to put
+on the map. The others keep clear of the followed one (`leader` in `places-map/src/story/story.js`):
+one ahead of it that goes its way turns back, on either branch of the Central line where both run on the
+same tracks, and none comes to stand with it at a station. At Leytonstone, where the card says that this
+one alone is made up, it is the only train in the picture, the Overground's line included. From the stop
+before, a train that is out of the picture is put away, one that is in it drives on out of it without a
+stop, and they are back only where nobody sees them come. With no movement wanted they are gone at once.
+
+**The real buses at Leytonstone station** (owner, 28 Dec 2026). `api.station({ onBoard, good })`
+(`places-map/src/story/station.js`) gives `start()` and `stop()`. While it is started it asks TfL
+for the arrivals at the Underground station, at the station's own bus stops and at the next stop of
+each way out, puts those buses on the map, and gives the page the next departures for its board.
+Its routes are all day routes that call at the station, both ways, on the land about 2 km round it:
+`places-map/data/station-buses.json`, written by `node scripts/build-places-buses.js --station`. The
+homepage's bundle has that file in place of the app's `bus-routes.json`.
+
+- One small request for each stop, about 8 KB together, and all of them once more 30 seconds later
+  for a reader who is still there. Whole lines would be 33 KB early on a bank holiday, and more by day.
+- Only real ones: with no answer, an answer over two minutes old or no service there is no bus and
+  the board is told so (`onBoard(null)`). Nothing is asked with data saving, a slow connection, a
+  hidden page or reduced motion, and in an automated browser only where a test sets `__ffLiveBusesOn`.
+- TfL gives times, not places, so each bus is as far before its stop as it goes in that time. One
+  that has called there drives on; one that has not set out is not drawn; and one that would stand in
+  another waits a little behind it.
+- Where a street runs along the railway, which is drawn wider than life, a bus keeps beside the tracks.
+- They are half as large again as beside other trains, so that they read as London buses on a phone.
+- The waiting train is the story's own, so the page must not call that one real.
 
 **A head start for the app.** Once the 3D is up and the reader has gone past the
 opening, `story.js` fetches the app's own 3D engine for the browser's cache, so

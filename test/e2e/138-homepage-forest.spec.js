@@ -6,6 +6,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { waitForFrames } = require("./helpers");
+const ARRIVALS = require("../fixtures/leytonstone-arrivals.json");
 
 const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
 const VETERANS = [{ at: [0.043424, 51.669063], tag: "4951", kind: "beech" }, { at: [0.043833, 51.668431], tag: "20863", kind: "oak" }, { at: [0.039368, 51.666818], tag: "4694", kind: "hornbeam" }];
@@ -169,49 +170,85 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(async () => apart(stand, await trains())).toBeGreaterThan(2);
   });
 
-  test("the real trains are on the map until the story needs its own, which goes to Woodford and on to Loughton, and are there again after", async ({ page }) => {
+  test("no real train is ever on the map, TfL is not asked for any, and the followed one is the only train in the picture at Leytonstone", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.addInitScript(() => { /** @type {any} */ (window).__ffLiveTrainsOn = true; });
-    // Both of the main line are at Epping, further on than the story goes.
-    const due = (vehicleId, stationName, platformName) => ({ vehicleId, stationName: `${stationName} Underground Station`, timeToStation: 0, platformName, timestamp: new Date().toISOString() });
-    let answers = 0;
-    await page.route("https://api.tfl.gov.uk/**", (route) => { answers++; return route.fulfill({ json: [due("1", "Epping", "Eastbound - Platform 1"), due("2", "Epping", "Westbound - Platform 2")] }); });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => { const w = /** @type {any} */ (window); w.__ffLiveTrainsOn = w.__ffLiveBusesOn = true; });
+    const asked = new Set();
+    await page.route("https://api.tfl.gov.uk/**", (route) => { asked.add(new URL(route.request().url()).pathname); return route.fulfill({ json: ARRIVALS["940GZZLULYS"].map((train) => ({ ...train, timestamp: new Date().toISOString() })) }); });
     await forest(page, { quick: true });
-    const EPPING = [0.1139, 51.6937];
-    const [WOODFORD, LOUGHTON] = [[0.0340, 51.6070], [0.0558, 51.6412]];
-    const near = (at) => page.evaluate((at) => { const { api } = /** @type {any} */ (window); const [x, y] = api.place(...at); return Math.min(...api.state.carriages.map((c) => Math.hypot(c[0] - x, c[1] - y))); }, at);
-    await page.evaluate(() => { const w = /** @type {any} */ (window); w.feed = w.api.asks({ onTrains: (list) => { w.heard = list.length; w.api.live(list); } }); w.feed.start(); });
-    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).heard)).toBe(2);
-    await expect.poll(() => near(EPPING), { timeout: 60_000 }).toBeLessThan(12);
-    // The train part: the followed one is at the station that the page says, though the real ones are both at Epping.
-    const [atWoodford, atLoughton] = [
-      { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] },
-      { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
-    ];
-    await go(page, atWoodford);
-    await expect.poll(() => near(WOODFORD), { timeout: 60_000 }).toBeLessThan(40);
+    expect(await page.evaluate(() => "asks" in /** @type {any} */ (window).api)).toBe(false);
+    // The trains in the clear part of the picture, by how far each of their carriages is from the station.
+    const trains = () => page.evaluate(() => {
+      const { api } = /** @type {any} */ (window);
+      const [x, y] = api.place(0.0082, 51.5683);
+      return api.state.carriages.filter((c) => c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight).map((c) => Math.round(Math.hypot(c[0] - x, c[1] - y)));
+    });
+    expect((await trains()).length, "over the whole forest there are several").toBeGreaterThan(6);
+    const LEYTONSTONE = { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.75, share: [0.36, 0.42], train: ["main", "Leytonstone"] };
     await page.evaluate(([from, to, insets]) => new Promise((done) => {
-      const ride = { ride: [from, to], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
       let k = 0;
       (function on() {
-        k = Math.min(1, k + 0.008);
-        /** @type {any} */ (window).api.look({ mix: [[ride, k, insets], [ride, k, insets], 0], names: 0 });
+        k = Math.min(1, k + 0.004);
+        /** @type {any} */ (window).api.look({ mix: [[from, k, insets], [to, 0, insets], 0], names: 0 });
         if (k < 1) requestAnimationFrame(on);
         else done(null);
       })();
-    }), /** @type {const} */ ([atWoodford, atLoughton, INSETS]));
-    await go(page, atLoughton);
-    await expect.poll(() => near(LOUGHTON), { timeout: 60_000 }).toBeLessThan(40);
+    }), /** @type {const} */ ([{ rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46 }, LEYTONSTONE, INSETS]));
+    await page.evaluate(() => { const w = /** @type {any} */ (window); w.api.station({ onBoard: (board) => { w.board = board; } }).start(); });
+    await go(page, LEYTONSTONE);
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).board?.rows.length)).toBeGreaterThan(3);
+    await expect.poll(async () => (await trains()).length, { timeout: 60_000 }).toBe(3);
+    for (let i = 0; i < 8; i++) {
+      await page.waitForTimeout(700);
+      const cars = await trains();
+      expect(cars).toHaveLength(3);
+      expect(Math.max(...cars)).toBeLessThan(90);
+    }
+    expect([...asked].every((path) => path.startsWith("/StopPoint/")), [...asked].join()).toBe(true);
     await go(page, {});
-    await expect.poll(() => near(EPPING), { timeout: 90_000 }).toBeLessThan(12);
-    // With nothing to go by they run on as made-up ones.
-    await page.evaluate(() => /** @type {any} */ (window).feed.stop());
-    expect(await page.evaluate(() => /** @type {any} */ (window).heard)).toBe(0);
-    await expect.poll(() => near(EPPING), { timeout: 60_000 }).toBeGreaterThan(20);
-    expect(answers).toBeGreaterThan(0);
+    await expect.poll(async () => (await trains()).length, { timeout: 60_000 }).toBeGreaterThan(6);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("the real buses at Leytonstone station are on their streets while the story stands there, drive on, and are gone once it leaves", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.addInitScript(() => { /** @type {any} */ (window).__ffLiveBusesOn = true; });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    let answers = 0;
+    let down = true;
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      answers++;
+      const stop = route.request().url().split("/").at(-2);
+      const now = new Date().toISOString();
+      return down ? route.abort() : route.fulfill({ json: ARRIVALS[stop].map((bus) => ({ ...bus, timestamp: now })) });
+    });
+    await forest(page, { quick: true });
+    const buses = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); const [x, y] = api.place(0.0082, 51.5683); return api.state.buses.map((b) => Math.round(Math.hypot(b[0] - x, b[1] - y))).sort((a, b) => a - b); });
+    const visit = () => page.evaluate(() => { const w = /** @type {any} */ (window); w.boards = []; w.station = w.api.station({ onBoard: (board) => w.boards.push(board) }); w.station.start(); });
+    await go(page, { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.75, share: [0.36, 0.42], train: ["main", "Leytonstone"] });
+    // Without an answer there is no board, and no bus is made up.
+    await visit();
+    await expect.poll(() => answers).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).boards)).toEqual([null]);
+    expect(await buses()).toEqual([]);
+    await page.evaluate(() => /** @type {any} */ (window).station.stop());
+    down = false;
+    await visit();
+    await expect.poll(async () => (await buses()).filter((far) => far < 200).length, { timeout: 60_000 }).toBeGreaterThan(1);
+    const [board] = await page.evaluate(() => /** @type {any} */ (window).boards);
+    expect(board.rows.slice(0, 2).map(({ kind, line, to }) => `${kind} ${line} ${to}`)).toEqual(["tube Central Hainault", "bus W15 North Walthamstow"]);
+    const there = await buses();
+    await expect.poll(buses, { timeout: 30_000 }).not.toEqual(there);
+    await page.evaluate(() => /** @type {any} */ (window).station.stop());
+    await expect.poll(buses, { timeout: 30_000 }).toEqual([]);
+    const asked = answers;
+    await go(page, { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] });
+    await page.waitForTimeout(1000);
+    expect(await buses()).toEqual([]);
+    expect(answers).toBe(asked);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
   test("the train comes out from behind London at the south end of the land, London then goes, and it is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
     test.setTimeout(180_000);
     await forest(page, { quick: true, london: false });
@@ -241,7 +278,7 @@ test.describe("the homepage's 3D forest", () => {
       // It stands whole in what the card leaves clear.
       await expect.poll(async () => { const b = await box(); return b[0] >= 0 && b[1] >= INSETS.top && b[0] + b[2] <= 390 && b[1] + b[3] <= 664 - INSETS.bottom + 1; }, { timeout: 40_000 }).toBe(true);
       await there(0, 0, "nothing of the train is to be seen yet");
-      await there(0.2, 1, "its first carriage");
+      await there(0.24, 1, "its first carriage");
       await there(0.38, 3, "all of it");
       await there(0, 0, "and behind London again for one who goes back");
       await there(0.38, 3, "and out once more");
@@ -664,7 +701,7 @@ test.describe("the homepage's 3D forest", () => {
     expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.2));
     // Once at rest there, the painting that was made on the way is left as it is: none of it is painted over.
     const [on] = await state(page, "paintedOn");
-    await page.waitForTimeout(2000);
+    await waitForFrames(page, 120);
     expect(await state(page, "paintedOn")).toEqual([on]);
     expect(on).toBe(0);
   });
@@ -766,7 +803,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await page.route("**/api/cows**", (route) => route.abort());
     await page.goto("/");
     await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
-    await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + innerHeight + 2, behavior: "instant" }));
     await expect(page.locator('.stop[data-stop="woodford"]')).toHaveClass(/\bhere\b/);
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 45_000 }).toBe(true);
     await atRest(page);

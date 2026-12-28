@@ -1,0 +1,69 @@
+{
+"940GZZLULYS": [
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Eastbound - Platform 3", "direction": "outbound", "destinationName": "Hainault Underground Station", "timeToStation": 78, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V1"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Westbound - Platform 2", "direction": "inbound", "destinationName": "Ealing Broadway Underground Station", "timeToStation": 258, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V2"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Eastbound - Platform 3", "direction": "outbound", "destinationName": "Epping Underground Station", "timeToStation": 439, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V3"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Westbound - Platform 2", "direction": "inbound", "destinationName": "West Ruislip Underground Station", "timeToStation": 498, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V4"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Westbound - Platform 1", "direction": "inbound", "destinationName": "Ealing Broadway Underground Station", "timeToStation": 798, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V5"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Eastbound - Platform 3", "direction": "outbound", "destinationName": "Hainault Underground Station", "timeToStation": 859, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V6"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Westbound - Platform 2", "direction": "inbound", "destinationName": "West Ruislip Underground Station", "timeToStation": 918, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V7"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Eastbound - Platform 3", "direction": "outbound", "destinationName": "Epping Underground Station", "timeToStation": 1159, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V8"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Westbound - Platform 2", "direction": "inbound", "destinationName": "West Ruislip Underground Station", "timeToStation": 1278, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V9"},
+  {"naptanId": "940GZZLULYS", "stationName": "Leytonstone Underground Station", "lineId": "central", "lineName": "Central", "platformName": "Eastbound - Platform 3", "direction": "outbound", "destinationName": "Hainault Underground Station", "timeToStation": 1579, "timestamp": "2026-12-28T07:05:20.8359989Z", "vehicleId": "V10"}
+ ],
+"490000137T": [
+  {"naptanId": "490000137T", "stationName": "Leytonstone Station", "lineId": "145", "lineName": "145", "platformName": "T", "direction": "inbound", "destinationName": "Dagenham, Asda", "timeToStation": 1526, "timestamp": "2026-12-28T07:05:26.9041727Z", "vehicleId": "V11"},
+  {"naptanId": "490000137T", "stationName": "Leytonstone Station", "lineId": "66", "lineName": "66", "platformName": "T", "direction": "inbound", "destinationName": "Romford Station", "timeToStation": 1544, "timestamp": "2026-12-28T07:05:26.9041727Z", "vehicleId": "V12"}
+ ],
+"490000137W": [
+  {"naptanId": "490000137W", "stationName": "Leytonstone Station", "lineId": "257", "lineName": "257", "platformName": "W", "direction": "inbound", "destinationName": "Stratford", "timeToStation": 415, "timestamp": "2026-12-28T07:05:26.9487621Z", "vehicleId": "V13"},
+  {"naptanId": "490000137W", "stationName": "Leytonstone Station", "lineId": "w13", "lineName": "W13", "platformName": "W", "direction": "inbound", "destinationName": "Leyton Mills, Retail Park", "timeToStation": 1179, "timestamp": "2026-12-28T07:05:26.9487621Z", "vehicleId": "V14"},
+  {"naptanId": "490000137W", "stationName": "Leytonstone Station", "lineId": "257", "lineName": "257", "platformName": "W", "direction": "inbound", "destinationName": "Stratford", "timeToStation": 1483, "timestamp": "2026-12-28T07:05:26.9487621Z", "vehicleId": "V15"}
+ ],
+"490000137X": [
+  {"naptanId": "490000137X", "stationName": "Leytonstone Station", "lineId": "66", "lineName": "66", "platformName": "X", "direction": "outbound", "destinationName": "Leytonstone", "timeToStation": 330, "timestamp": "2026-12-28T07:05:27.4097795Z", "vehicleId": "V12"},
+  {"naptanId": "490000137X", "stationName": "Leytonstone Station", "lineId": "145", "lineName": "145", "platformName": "X", "direction": "outbound", "destinationName": "Leytonstone", "timeToStation": 1159, "timestamp": "2026-12-28T07:05:27.4097795Z", "vehicleId": "V11"}
+ ],
+"490009139": [
+  {"naptanId": "490009139", "stationName": "Leytonstone Station / Grove Green Road", "lineId": "339", "lineName": "339", "platformName": "C", "direction": "inbound", "destinationName": "Leytonstone", "timeToStation": 807, "timestamp": "2026-12-28T07:05:27.6760728Z", "vehicleId": "V16"},
+  {"naptanId": "490009139", "stationName": "Leytonstone Station / Grove Green Road", "lineId": "w16", "lineName": "W16", "platformName": "C", "direction": "outbound", "destinationName": "Leytonstone", "timeToStation": 923, "timestamp": "2026-12-28T07:05:27.6760728Z", "vehicleId": "V17"}
+ ],
+"490009139A": [
+  {"naptanId": "490009139A", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "w15", "lineName": "W15", "platformName": "A", "direction": "inbound", "destinationName": "North Walthamstow, Cogan Avenue", "timeToStation": 84, "timestamp": "2026-12-28T07:05:28.6047248Z", "vehicleId": "V18"},
+  {"naptanId": "490009139A", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "w12", "lineName": "W12", "platformName": "A", "direction": "inbound", "destinationName": "Walthamstow, Coppermill Lane", "timeToStation": 978, "timestamp": "2026-12-28T07:05:28.6047248Z", "vehicleId": "V19"},
+  {"naptanId": "490009139A", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "w19", "lineName": "W19", "platformName": "A", "direction": "inbound", "destinationName": "Walthamstow, Argall Avenue", "timeToStation": 1241, "timestamp": "2026-12-28T07:05:28.6047248Z", "vehicleId": "V20"},
+  {"naptanId": "490009139A", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "w16", "lineName": "W16", "platformName": "A", "direction": "inbound", "destinationName": "Chingford Mount", "timeToStation": 1520, "timestamp": "2026-12-28T07:05:28.6047248Z", "vehicleId": "V17"}
+ ],
+"490009139B": [
+  {"naptanId": "490009139B", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "w15", "lineName": "W15", "platformName": "B", "direction": "outbound", "destinationName": "Hackney, Town Hall", "timeToStation": 186, "timestamp": "2026-12-28T07:05:28.386289Z", "vehicleId": "V21"},
+  {"naptanId": "490009139B", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "w15", "lineName": "W15", "platformName": "B", "direction": "outbound", "destinationName": "Hackney, Town Hall", "timeToStation": 1760, "timestamp": "2026-12-28T07:05:28.386289Z", "vehicleId": "V22"}
+ ],
+"490009139Z": [
+  {"naptanId": "490009139Z", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "339", "lineName": "339", "platformName": "Z", "direction": "outbound", "destinationName": "Shadwell", "timeToStation": 914, "timestamp": "2026-12-28T07:05:32.0727047Z", "vehicleId": "V16"}
+ ],
+"490005357N": [
+  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w15", "lineName": "W15", "platformName": "null", "direction": "inbound", "destinationName": "North Walthamstow, Cogan Avenue", "timeToStation": 151, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V18"},
+  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w12", "lineName": "W12", "platformName": "null", "direction": "inbound", "destinationName": "Walthamstow, Coppermill Lane", "timeToStation": 878, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V19"},
+  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w19", "lineName": "W19", "platformName": "null", "direction": "inbound", "destinationName": "Walthamstow, Argall Avenue", "timeToStation": 1296, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V20"},
+  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w16", "lineName": "W16", "platformName": "null", "direction": "inbound", "destinationName": "Chingford Mount", "timeToStation": 1572, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V17"}
+ ],
+"490007490N": [
+  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "257", "lineName": "257", "platformName": "N", "direction": "outbound", "destinationName": "Walthamstow Central", "timeToStation": 2, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V23"},
+  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "145", "lineName": "145", "platformName": "N", "direction": "inbound", "destinationName": "Dagenham, Asda", "timeToStation": 45, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V24"},
+  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "w13", "lineName": "W13", "platformName": "N", "direction": "outbound", "destinationName": "Woodford Wells", "timeToStation": 1064, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V25"},
+  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "145", "lineName": "145", "platformName": "N", "direction": "inbound", "destinationName": "Dagenham, Asda", "timeToStation": 1601, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V11"}
+ ],
+"490001179S": [
+  {"naptanId": "490001179S", "stationName": "Leytonstone High Road Station", "lineId": "257", "lineName": "257", "platformName": "J", "direction": "inbound", "destinationName": "Stratford", "timeToStation": 572, "timestamp": "2026-12-28T07:05:33.3893301Z", "vehicleId": "V13"},
+  {"naptanId": "490001179S", "stationName": "Leytonstone High Road Station", "lineId": "w13", "lineName": "W13", "platformName": "J", "direction": "inbound", "destinationName": "Leyton Mills, Retail Park", "timeToStation": 1326, "timestamp": "2026-12-28T07:05:33.3893301Z", "vehicleId": "V14"},
+  {"naptanId": "490001179S", "stationName": "Leytonstone High Road Station", "lineId": "257", "lineName": "257", "platformName": "J", "direction": "inbound", "destinationName": "Stratford", "timeToStation": 1668, "timestamp": "2026-12-28T07:05:33.3893301Z", "vehicleId": "V15"}
+ ],
+"490007738S": [
+  {"naptanId": "490007738S", "stationName": "Hampton Road", "lineId": "w15", "lineName": "W15", "platformName": "BB", "direction": "outbound", "destinationName": "Hackney, Town Hall", "timeToStation": 277, "timestamp": "2026-12-28T07:05:37.9465637Z", "vehicleId": "V21"},
+  {"naptanId": "490007738S", "stationName": "Hampton Road", "lineId": "339", "lineName": "339", "platformName": "BB", "direction": "outbound", "destinationName": "Shadwell", "timeToStation": 986, "timestamp": "2026-12-28T07:05:37.9465637Z", "vehicleId": "V16"}
+ ],
+"490007882H": [
+  {"naptanId": "490007882H", "stationName": "Harvey Road", "lineId": "w13", "lineName": "W13", "platformName": "H", "direction": "outbound", "destinationName": "Woodford Wells", "timeToStation": 946, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V25"}
+ ],
+"490016503N": []
+}

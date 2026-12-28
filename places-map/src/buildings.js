@@ -73,8 +73,9 @@ export function seat(W, m) {
 
 /* the furthest, in metres, that the settle script (scripts/settle-places-map.js) may step a building off its place, to clear a road */
 export const STEP = 15;
-/* metres from its place within which a painted building stands for it: that step, and a little for the rounding of spots.json */
-const AT_PLACE = STEP + 2;
+/* metres from its place within which a painted building stands for it: more than that step, as the owner's file moves some a few
+   metres further (data/places-map/buildings.json) */
+const AT_PLACE = 25;
 
 /* a building's real place with the owner's move, for one `adjust` has been over */
 export const realPlace = (m) => (m.unmoved ? [m.unmoved[0] + m.nudge[0], m.unmoved[1] + m.nudge[1]] : m.p);
@@ -95,7 +96,8 @@ export function adjust(W, by) {
     /* the owner's move, in map units */
     m.nudge = [east * METRE, -north * METRE];
     m.bounce = bounce;
-    m.flat = flat;
+    /* a fountain has no painting to be flat (fountains.js) */
+    m.flat = flat && !m.fountain;
     /* a pub with a 3D shape faces its road, which is worked out once it is wanted (`seat`) */
     /* kept from before anything moved it: a file that comes late places it anew from here */
     m.real ||= [...m.p];

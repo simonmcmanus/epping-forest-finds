@@ -50,7 +50,7 @@
     { "id": "debden-house", "name": "Debden House", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
     { "id": "epping-forest-district-museum", "name": "Epping Forest District Museum", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "ripley-grange", "name": "Ripley Grange", "scale": 0.7, "eastMetres": 0, "northMetres": 0 },
-    { "id": "snaresbrook-crown-court", "name": "Snaresbrook Crown Court", "scale": 2, "eastMetres": 0, "northMetres": 0 },
+    { "id": "snaresbrook-crown-court", "name": "Snaresbrook Crown Court", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": { "zoomedOut": 1.7, "closeUp": 2.3 } },
     { "id": "theydon-hall", "name": "Theydon Hall", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
     { "id": "wanstead-grotto", "name": "Wanstead Grotto", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "station-loughton", "name": "Loughton Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
@@ -218,6 +218,12 @@
     { "id": "station-walthamstow-central", "name": "Walthamstow Central Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 9 },
     { "id": "station-walthamstow-queens-road", "name": "Walthamstow Queen’s Road Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 95 },
     { "id": "station-chingford", "name": "Chingford Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 2 },
-    { "id": "station-highams-park", "name": "Highams Park Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -2 }
+    { "id": "station-highams-park", "name": "Highams Park Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -2 },
+    { "id": "fountain-loughton", "name": "Drinking fountain, Lopping Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-snaresbrook", "name": "Drinking fountain, Hollybush Hill", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-wanstead", "name": "Jubilee drinking fountain, The Green", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-chingford", "name": "Drinking fountain, Rangers Road", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-leytonstone", "name": "Drinking fountain, Davies Lane", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-fry", "name": "Joseph Fry Memorial Drinking Fountain", "scale": 1, "eastMetres": 11, "northMetres": 56 }
   ]
 }

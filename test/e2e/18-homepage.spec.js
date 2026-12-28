@@ -250,7 +250,7 @@ test.describe("the marketing homepage", () => {
     // Its cue is a link down to the first stop, and there is no button.
     await expect(page.locator(".hero-stop").locator("a, button")).toHaveText(["Scroll to explore"]);
     await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toHaveAttribute("href", "/reports/");
-    for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/transport/"],
+    for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/underground/"], ["leytonstone", "/nearby/transport/"],
       ["woodford", "/places/woodford/"], ["tag", "/nearby/search"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
       await expect(page.locator(`.stop[data-stop="${stop}"] a[href="${href}"]`).first(), stop).toBeVisible();
     }

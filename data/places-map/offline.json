@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1430108
+  "js/places-map-3d.js": 1478331
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 27352,
+  "data/places-map/buildings.json": 28165,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -412,6 +412,23 @@
   "data/places-map/london.webp": 73142,
   "data/places-map/lopping-hall.webp": 13270,
   "data/places-map/obelisk.webp": 21260,
+  "data/places-map/platforms/station-buckhurst-hill.webp": 31040,
+  "data/places-map/platforms/station-chingford.webp": 18994,
+  "data/places-map/platforms/station-debden.webp": 31758,
+  "data/places-map/platforms/station-epping.webp": 32370,
+  "data/places-map/platforms/station-highams-park.webp": 31102,
+  "data/places-map/platforms/station-leyton-midland-road.webp": 16932,
+  "data/places-map/platforms/station-leyton.webp": 30782,
+  "data/places-map/platforms/station-leytonstone-high-road.webp": 27112,
+  "data/places-map/platforms/station-leytonstone.webp": 26306,
+  "data/places-map/platforms/station-loughton.webp": 31836,
+  "data/places-map/platforms/station-roding-valley.webp": 30724,
+  "data/places-map/platforms/station-snaresbrook.webp": 24500,
+  "data/places-map/platforms/station-south-woodford.webp": 28784,
+  "data/places-map/platforms/station-theydon-bois.webp": 16496,
+  "data/places-map/platforms/station-walthamstow-central.webp": 30260,
+  "data/places-map/platforms/station-wood-street.webp": 31272,
+  "data/places-map/platforms/station-woodford.webp": 31882,
   "data/places-map/pub-kings-oak.webp": 74666,
   "data/places-map/ripley-grange.webp": 10270,
   "data/places-map/shaped/arabin-house.webp": 47894,

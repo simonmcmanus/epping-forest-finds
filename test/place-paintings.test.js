@@ -24,7 +24,7 @@ const painted = Object.values(app.PLACE_PAINTINGS).map(([id]) => id);
 test("the app's table of painted places is the 3D Places map's landmarks", async () => {
   const { MARKS: forest, LOCALS } = await engine("monuments.js");
   // Those of the whole forest, and the pubs and churches, those of a raised town and those that only have an icon.
-  const MARKS = [...forest, ...LOCALS];
+  const MARKS = [...forest, ...LOCALS.filter((m) => !m.fountain)];
   assert.equal(withTable(SOURCE, MARKS), SOURCE, RUN);
   // Every landmark but the one that opens its town, which is no place.
   assert.deepEqual([...painted].sort(), MARKS.filter(({ link }) => !link.startsWith("/places/")).map(({ id }) => id).sort());

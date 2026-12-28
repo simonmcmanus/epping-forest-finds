@@ -284,35 +284,6 @@ async function running() {
 }
 const apart = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
 
-test("while the trains are made-up ones they run on from where they are, whatever comes from TfL, and then go to where the real ones are by now at a train's pace", async () => {
-  const { fleet, targets, pace } = await running();
-  const [ours, alone] = [await fleet(), await fleet()];
-  const jump = pace * 1.2 + 0.2;
-  for (const it of [ours, alone]) it.steer(targets(0.3));
-  const held = ours.run(60).at;
-  alone.run(60);
-  assert.ok(apart(ours.run(3).at, held) < 1e-6, "a real train stands where it is told to");
-  alone.run(3);
-  for (const it of [ours, alone]) it.scripted(true);
-  ours.steer(targets(0.55));
-  for (let n = 0; n < 8; n++) {
-    const [a, b] = [ours.run(1), alone.run(1)];
-    assert.ok(a.most < jump, `no jump: ${a.most}`);
-    assert.ok(apart(a.at, b.at) < 1e-9, "what TfL says meanwhile moves none of them");
-  }
-  assert.ok(apart(ours.run(1).at, held) > 3, "they run on");
-  ours.scripted(false);
-  const back = ours.run(90);
-  assert.ok(back.most < jump, `at a train's pace: ${back.most}`);
-  // where a fleet is that only ever heard the newest
-  const fresh = await fleet();
-  fresh.steer(targets(0.55));
-  const there = fresh.run(90).at;
-  // whichever of them took which real one
-  const off = Math.max(...back.at.map((p) => Math.min(...there.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])))));
-  assert.ok(off < 0.5, `they are where the real ones are by now: ${off}`);
-});
-
 // What a phone shows of one answer from TfL, when its clock reads `ahead` seconds more than TfL's. `date` is the answer's
 // Date header, which a browser only has where TfL lets it be read.
 async function shownBy(ahead, { date } = {}) {
@@ -381,7 +352,7 @@ test("a train that is left right at the end of its line, nearer to it than the o
   const it = await fleet();
   it.steer(targets(0.3).map((train) => (train.line === "chingford" ? { ...train, d: 2, dir: -1 } : train)));
   const stood = it.run(60).at;
-  it.scripted(true);
+  it.steer([]);
   const { most } = it.run(2);
   assert.ok(most < pace * 1.2 + 0.2, `it jumps by ${most}`);
   assert.ok(apart(it.run(20).at, stood) > 5, "and it does not stay there");
