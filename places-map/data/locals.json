@@ -178,5 +178,13 @@
  {"id":"church-st-anne-s","t":"chingford","n":"St Anne's","x":0.00074,"y":51.61732,"k":"church","link":"/find/st-anne-s/","a":0.969},
  {"id":"church-winchester-road-methodist-church","t":"chingford","n":"Winchester Road Methodist Church","x":-0.00305,"y":51.60381,"k":"church","link":"/find/winchester-road-methodist-church/","a":0.815},
  {"id":"church-roman-catholic-chapel","t":"high-beach","n":"Roman Catholic Chapel","x":0.00153,"y":51.64922,"k":"church","link":"/find/roman-catholic-chapel/","a":1.204},
- {"id":"church-gilwell-mosque","t":"high-beach","n":"Gilwell Mosque","x":0.00157,"y":51.64987,"k":"church","link":"/find/gilwell-mosque/","a":1.846}
+ {"id":"church-gilwell-mosque","t":"high-beach","n":"Gilwell Mosque","x":0.00157,"y":51.64987,"k":"church","link":"/find/gilwell-mosque/","a":1.846},
+ {"id":"restaurant-robin-hood","t":"loughton","n":"Robin Hood","x":0.04002,"y":51.65582,"k":"pub","link":"/find/robin-hood/","a":1.506},
+ {"id":"restaurant-miller-and-carter-cm16","t":"high-beach","n":"Miller & Carter","x":0.06231,"y":51.67561,"k":"pub","link":"/find/miller-and-carter-cm16/","a":2.824},
+ {"id":"restaurant-bakers-arms","t":"high-beach","n":"Bakers Arms","x":0.00236,"y":51.66809,"k":"pub","link":"/find/bakers-arms/","a":1.62},
+ {"id":"restaurant-haywards","t":"epping","n":"Haywards","x":0.09762,"y":51.69043,"k":"pub","link":"/find/haywards/","a":1.855},
+ {"id":"restaurant-primo-piatto","t":"high-beach","n":"Primo Piatto","x":0.0401,"y":51.67818,"k":"pub","link":"/find/primo-piatto/","a":1.593},
+ {"id":"restaurant-tandoor-at-the-chambers","t":"buckhurst-hill","n":"Tandoor at The Chambers","x":0.0367,"y":51.62593,"k":"pub","link":"/find/tandoor-at-the-chambers/","a":1.052},
+ {"id":"cafe-original-tea-hut","t":"high-beach","n":"Original Tea Hut","x":0.03707,"y":51.65677,"k":"pub","link":"/find/original-tea-hut/","a":2.667},
+ {"id":"cafe-wanstead-tea-hut","t":"wanstead","n":"Wanstead Tea Hut","x":0.04156,"y":51.56582,"k":"pub","link":"/find/wanstead-tea-hut/","a":1.129}
 ]
