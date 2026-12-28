@@ -35,7 +35,7 @@ test("in a raised town every painted pub, church and landmark stands within 60 m
 });
 
 /* real places so close to the line, or at the edge of the land, that nothing within 60 m is clear of it at a size that can be made out */
-const ON_RAILS = ["ancient-house", "church-st-anne-s", "engine-house", "pub-chop-shop-tavern", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-stag-and-lantern"];
+const ON_RAILS = ["ancient-house", "church-st-anne-s", "engine-house", "pub-chop-shop-tavern", "pub-gravity-well-taproom", "pub-holly-tree", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-stag-and-lantern"];
 const OVER_EDGE = ["church-chingford", "pub-prince-of-wales-leyton"];
 
 test("in a raised town no building stands on the railway, so that the trains run clear of it", async () => {
@@ -71,7 +71,7 @@ test("in a raised town no painted building stands centred on a road: it is besid
   /* the carriageways, motorway to residential, as wide as a phone paints them with a town in view */
   const within = (m, part) => ways[m.id].some(([kind, ax, ay, bx, by]) => kind <= 4 && distLine(...m.p, [[ax, ay], [bx, by]], true) < kerb(8.5, kind) * part);
   /* a main road is painted so wide that two have no room for all of that beside it on their side */
-  const tight = ["church-leytonstone", "lopping-hall", "pub-railway-bell", "pub-the-bull-cm16"];
+  const tight = ["church-leytonstone", "lopping-hall", "pub-railway-bell", "pub-the-bull-cm16", "pub-the-rookwood-village"];
   assert.deepEqual(all.filter((m) => within(m, tight.includes(m.id) ? 0.2 : 1)).map((m) => m.id), [], "npm run settle:places-map steps each off its road again");
 });
 

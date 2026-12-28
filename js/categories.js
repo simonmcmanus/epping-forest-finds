@@ -305,6 +305,7 @@ const PLACE_PAINTINGS = {
   "/find/nightingale-on-the-green/": ["pub-nightingale-on-the-green"],
   "/find/the-nightingale/": ["pub-nightingale"],
   "/find/the-north-star/": ["pub-north-star"],
+  "/find/o-neill-s/": ["pub-oneills"],
   "/find/the-old-crown/": ["pub-old-crown"],
   "/find/the-plume-of-feathers/": ["pub-plume-of-feathers"],
   "/find/prince-of-wales/": ["pub-prince-of-wales-leyton"],

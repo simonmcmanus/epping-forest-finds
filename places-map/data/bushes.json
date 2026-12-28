@@ -121,5 +121,6 @@
   "church-st-peter-s-and-st-paul-s": [0, 0.003, 0.997, 0.003, 0.36, 0.64, 1.259],
   "church-wanstead-baptist-church": [0.021, 0.026, 0.973, 0.003, 0.36, 0.64, 0.878],
   "church-wanstead-united-reformed-church": [0, 0.006, 0.997, 0.006, 0.36, 0.64, 1.091],
-  "church-all-saints-church-of-england-highams-park": [0, 0.005, 0.997, 0.005, 0.36, 0.64, 1.99]
+  "church-all-saints-church-of-england-highams-park": [0, 0.005, 0.997, 0.005, 0.36, 0.64, 1.99],
+  "pub-oneills": [0, 0.02, 0.997, 0, 0.36, 0.64, 2.595]
 }

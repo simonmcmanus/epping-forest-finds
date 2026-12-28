@@ -102,3 +102,16 @@ test("a wing's roof can be painted from a patch of tiles picked for it", () => {
   assert.ok(places({ ...wing, patch: [31, 41, 39, 49] }).has("0.1033 0.41"));
   assert.ok(!places(wing).has("0.1033 0.41"));
 });
+
+test("a single-storey hall can be drawn lower than a pub usually is", () => {
+  assert.equal(shape({ size: 0.45 }).size, 0.45);
+  assert.equal("size" in shape({}), false);
+});
+
+test("a hipped roof that stops at a flat top is closed there, with no hole to see into", () => {
+  const eaves = { ...face, roof: [20, 80], ridgeRoof: [35, 65] };
+  const hip = { hipped: true, front: eaves, back: eaves, side: { wall: [30, 70], base: 100, eaves: [60, 60], ridge: 40, roof: [30, 70], ridgeRoof: [40, 60] } };
+  const top = (made) => made.faces.filter(([, ...all]) => Array.from({ length: all.length / 5 }, (_, i) => all[i * 5 + 1]).every((y) => y === 0.6));
+  assert.equal(top(shape(hip)).length, 1);
+  assert.equal(top(shape({ ...hip, side: { ...hip.side, ridgeRoof: [50, 50] } })).length, 0, "a ridge needs none");
+});

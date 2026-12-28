@@ -81,6 +81,7 @@
  {"id":"pub-nightingale-on-the-green","t":null,"n":"Nightingale on the Green","x":0.02805,"y":51.58223,"k":"pub","link":"/find/nightingale-on-the-green/","twin":"pub-nightingale"},
  {"id":"pub-nightingale","t":"wanstead","n":"The Nightingale","x":0.02844,"y":51.58164,"k":"pub","link":"/find/the-nightingale/","a":1.1},
  {"id":"pub-north-star","t":"leytonstone","n":"The North Star","x":0.01548,"y":51.56986,"k":"pub","link":"/find/the-north-star/","a":0.76},
+ {"id":"pub-oneills","t":"leytonstone","n":"O’Neill’s","x":0.01524,"y":51.57055,"k":"pub","link":"/find/o-neill-s/","a":2.595},
  {"id":"pub-old-crown","t":"leytonstone","n":"The Old Crown","x":0.01231,"y":51.56908,"k":"pub","link":"/find/the-old-crown/","a":0.763},
  {"id":"pub-plume-of-feathers","t":"loughton","n":"The Plume of Feathers","x":0.06641,"y":51.65524,"k":"pub","link":"/find/the-plume-of-feathers/","a":0.826},
  {"id":"pub-prince-of-wales-leyton","t":"leyton","n":"Prince of Wales","x":-0.00986,"y":51.57369,"k":"pub","link":"/find/prince-of-wales/","a":1.208},
