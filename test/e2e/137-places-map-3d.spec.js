@@ -2434,10 +2434,11 @@ test.describe("The 3D Places map's opening", () => {
   });
   // It, from its first frame to where everything is at rest, with all of the forest there and the clock standing still. The live map is
   // all there, over its still picture, from frame 0 on.
-  async function opening(page, until = (now) => !now.moving) {
+  // `asked`: the frames begin with the one drawn as the opening is asked for, not with the first once the picture is all there.
+  async function opening(page, until = (now) => !now.moving, { asked = false } = {}) {
     const errors = await openMoving(page, "/places/");
     await page.evaluate(() => { placesMap3d.map.open({ animate: true }); });
-    await film(page, (at) => at.fade === 1);
+    if (!asked) await film(page, (at) => at.fade === 1);
     const frames = [await frame(page)];
     while (!until(frames.at(-1))) {
       await page.clock.fastForward(FRAME);
@@ -2519,7 +2520,9 @@ test.describe("The 3D Places map's opening", () => {
   });
 
   test("the camera leans down in one smooth movement, with no stop and no jerk in it", async ({ page }) => {
-    const { errors, frames } = await opening(page);
+    const { errors, frames } = await opening(page, undefined, { asked: true });
+    // The first of them is from before the camera has set off (`OPENING.camera`), so the first step measured is its first.
+    expect(frames[0].t).toBeLessThan(0.05);
     const speed = frames.slice(1).map((at, i) => {
       const was = frames[i];
       return Math.hypot(at.at[0] - was.at[0], at.at[1] - was.at[1]) / was.dist + Math.abs(Math.log(at.dist / was.dist)) + Math.abs(at.pitch - was.pitch) + Math.abs(at.yaw - was.yaw);
