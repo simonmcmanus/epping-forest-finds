@@ -254,6 +254,8 @@ const NEXT = 0.3;
    their trains, or those that go the other way would come through them */
 const RUNS = 0.56;
 const WAITS = [92, 150];
+/* and a bus beside it is so much larger than it is beside other trains */
+const BUS = 1.5;
 /* and one that comes in for a walk so much longer: it is what there is to see there */
 const COMING = 1.4;
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
@@ -780,6 +782,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* and so is the train, on a track that is narrow enough to be drawn as it is from near (rails.js) */
     rails: (slim) => lerp(lerp(slim, Math.max(slim, waiting()), part.stand), RUNS, part.rail),
     train: (big) => (large = lerp(lerp(big, Math.max(big, waiting()), part.stand), RUNS, part.rail)),
+    /* the buses are what is looked at beside a waiting train, and are to be known as London's on a phone */
+    bus: (big) => lerp(big, big * BUS, part.stand),
     /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
        on the ground, and nothing stands in front of it (`shown`) */
     star(m, goal, dt) {

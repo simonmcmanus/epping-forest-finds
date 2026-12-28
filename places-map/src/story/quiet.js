@@ -20,6 +20,7 @@ export const story = () => ({
   many: (real) => real,
   rails: (slim) => slim,
   train: (big) => big,
+  bus: (big) => big,
   star: (m, goal) => goal,
   guard: () => {},
   step: () => false,

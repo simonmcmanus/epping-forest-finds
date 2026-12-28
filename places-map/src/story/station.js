@@ -3,7 +3,7 @@
    ever real ones: with nothing true to show there is no board and no bus */
 import live from '../../../js/tfl-live-trains.js';
 import buses from '../../../js/tfl-live-buses.js';
-import { SPEED } from '../buses.js';
+import { SPEED, along, busTargets, where } from '../buses.js';
 import STATION from '../../data/station-buses.json';
 
 const WAYS = STATION.routes;
@@ -53,6 +53,30 @@ export const under = ({ line, stop, seconds, way }) => {
   return !!at && at[1] / 10 >= seconds * SPEED;
 };
 
+/* No bus is drawn in another. TfL's times do not say where in a queue each of them is, so of two that come out closer than `ROOM`, in map units, now or in one of the next
+   seconds of `SOON`, the one that is due later waits a little further back, and it is left out where there is no room for that. Two that pass one another have a side of the road each */
+const ROOM = 1;
+const SOON = [0, 8, 16, 24, 32];
+const BACK = 5;
+export function queued(list) {
+  const kept = [];
+  const out = [];
+  for (const bus of [...list].sort((a, b) => a.seconds - b.seconds)) {
+    const [target] = busTargets([bus]);
+    if (!target) continue;
+    const path = (late) => SOON.map((t) => where(target.route, along({ ...target, seconds: bus.seconds + late - t })));
+    for (let i = 0; i <= BACK; i++) {
+      const late = (i * ROOM) / 2 / SPEED;
+      const mine = path(late);
+      if (kept.some((other) => other.some((q, k) => q && mine[k] && Math.hypot(q[0] - mine[k][0], q[1] - mine[k][1]) < ROOM && q[2] * mine[k][2] + q[3] * mine[k][3] > -0.5))) continue;
+      kept.push(mine);
+      out.push({ ...bus, seconds: bus.seconds + late });
+      break;
+    }
+  }
+  return out;
+}
+
 /* `onBoard({ rows, at })` with each answer, `at` being now by the reader's clock, and `onBoard(null)` when there is nothing true to show. `drive(list)` puts the
    buses on the map. `good(connection)`: may this one be asked over? The rest is for tests */
 export function station({ onBoard = () => {}, good = () => true, drive, ...world }) {
@@ -100,7 +124,7 @@ export function station({ onBoard = () => {}, good = () => true, drive, ...world
     const at = now();
     list = onward(buses.estimate(arrivals, at).filter(under), list || [], (at - heard) / 1000);
     heard = at;
-    drive(list);
+    drive(queued(list));
     const rows = board(arrivals, at);
     say(rows.length ? { rows, at } : null);
     never(old);

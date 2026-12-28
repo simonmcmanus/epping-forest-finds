@@ -214,8 +214,14 @@ async function stationOnly() {
       const near = made.points.map((q) => (apart(q.p, middle) < REACH ? q : { ...q, town: null }));
       const close = (d) => near.some((q) => q.town && Math.abs(q.d - d / 10) < 0.5);
       const last = made.stops.length - 1;
+      const kept = pieces(near);
+      // the simpler line is a little shorter than the street, and a bus that ends its way here is to stay on it until it has faded
+      const { a, p } = kept[kept.length - 1];
+      let end = a;
+      for (let k = 2; k < p.length; k += 2) end += apart([p[k], p[k + 1]], [p[k - 2], p[k - 1]]);
+      if (made.stops[last][1] - end < 10) made.stops[last][1] = Math.min(made.stops[last][1], Math.floor(end));
       // its first and last stop stay, wherever they are: the map goes by them (places-map/src/buses.js)
-      routes[id].push({ stops: made.stops.filter(([, d], i) => !i || i === last || close(d)), pieces: pieces(near) });
+      routes[id].push({ stops: made.stops.filter(([, d], i) => !i || i === last || close(d)), pieces: kept });
       let at = made.stops.findLastIndex(([stop]) => stops.includes(stop));
       if (at < 0) {
         // this way passes the station with a stop of another name, which is asked about for the buses that come to it

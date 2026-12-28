@@ -817,6 +817,25 @@ from Loughton, the story has the trains to itself (`cast.js`): the one that
 is followed is always a made-up one, which reaches Woodford, Buckhurst Hill and Loughton, and the real
 ones are back once the camera has left them. The privacy page says that the request is made.
 
+**The real buses at Leytonstone station** (owner, 28 Dec 2026). `api.station({ onBoard, good })`
+(`places-map/src/story/station.js`) gives `start()` and `stop()`. While it is started it asks TfL
+for the arrivals at the Underground station, at the station's own bus stops and at the next stop of
+each way out, puts those buses on the map, and gives the page the next departures for its board.
+Its routes are all day routes that call at the station, both ways, on the land about 2 km round it:
+`places-map/data/station-buses.json`, written by `node scripts/build-places-buses.js --station`. The
+homepage's bundle has that file in place of the app's `bus-routes.json`.
+
+- One small request for each stop, about 8 KB together, and all of them once more 30 seconds later
+  for a reader who is still there. Whole lines would be 33 KB early on a bank holiday, and more by day.
+- Only real ones: with no answer, an answer over two minutes old or no service there is no bus and
+  the board is told so (`onBoard(null)`). Nothing is asked with data saving, a slow connection, a
+  hidden page or reduced motion, and in an automated browser only where a test sets `__ffLiveBusesOn`.
+- TfL gives times, not places, so each bus is as far before its stop as it goes in that time. One
+  that has called there drives on; one that has not set out is not drawn; and one that would stand in
+  another waits a little behind it.
+- They are half as large again as beside other trains, so that they read as London buses on a phone.
+- The waiting train is the story's own, so the page must not call that one real.
+
 **A head start for the app.** Once the 3D is up and the reader has gone past the
 opening, `story.js` fetches the app's own 3D engine for the browser's cache, so
 that a reader who goes into a town does not wait for it there. It reads the
