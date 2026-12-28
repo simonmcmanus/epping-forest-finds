@@ -1445,7 +1445,7 @@ self.addEventListener("message", (event) => {
   // One file of the 3D map, or of the data it goes by, to be kept for when there is no signal (js/places-map-offline.js).
   if (event.data?.type === "SAVE_FILE") {
     const [port] = event.ports || [];
-    event.waitUntil(saveFile(event.data.url, port).then((answer) => port && port.postMessage(answer)));
+    event.waitUntil(saveFile(event.data.url, port, event.data.base === true).then((answer) => port && port.postMessage(answer)));
     return;
   }
 
@@ -1637,22 +1637,30 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  const joins = savable(requestUrl);
+
   if (IS_DEV) {
     // Always prefer the network locally so edits show up on refresh
     // Cache is kept as an offline fallback only
-    event.respondWith(
-      fetch(event.request)
+    const fromNetwork = () => {
+      const arrived = joins ? onItsWay(requests, event.request.url) : () => {};
+      return fetch(event.request)
         .then((response) => {
           // Only a successful answer is kept: a 404 or 5xx stored here would be served offline later.
           if (response.ok) {
             const copy = response.clone();
-            caches.open(cacheName).then((cache) => cache.put(event.request, copy));
-          }
+            caches.open(cacheName).then((cache) => cache.put(event.request, copy)).finally(arrived);
+          } else arrived();
           return response;
         })
-        .catch(async (error) => (await caches.match(event.request))
-          || cachedPictureFallback(await caches.open(cacheName), requestUrl, error))
-    );
+        .catch(async (error) => {
+          arrived();
+          return (await caches.match(event.request)) || cachedPictureFallback(await caches.open(cacheName), requestUrl, error);
+        });
+    };
+    event.respondWith(saves.has(event.request.url)
+      ? caches.open(cacheName).then((cache) => fromItsWay(cache, event.request)).then((came) => came || fromNetwork())
+      : fromNetwork());
     return;
   }
 
@@ -1662,9 +1670,16 @@ self.addEventListener("fetch", (event) => {
     caches.open(cacheName).then(async (cache) => {
       const cached = (await cache.match(event.request))
         || (cacheName === APP_CACHE_NAME ? await otherReleaseMatch(event.request, requestUrl) : undefined);
-      if (cached) return cached.headers.has(PLACES_OLD) ? oldPlacesFile(cache, event.request, cached) : cached;
+      if (cached) {
+        if (!cached.headers.has(PLACES_OLD)) return cached;
+        const renewed = await fromItsWay(cache, event.request);
+        return renewed && !renewed.headers.has(PLACES_OLD) ? renewed : oldPlacesFile(cache, event.request, cached);
+      }
       // The page shows the 2D map.
       if (cacheName === APP_CACHE_NAME && olderOptionalCode(requestUrl)) return Response.error();
+      const came = await fromItsWay(cache, event.request);
+      if (came) return came;
+      const arrived = joins ? onItsWay(requests, event.request.url) : () => {};
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
         // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png
@@ -1676,13 +1691,35 @@ self.addEventListener("fetch", (event) => {
         const badFont = isAppFont(requestUrl) && /^text\/html/i.test(type);
         if (response.ok && !badIcon && !badData && !badFont && !signInPageForCode(requestUrl, response)) {
           const copy = response.clone();
-          caches.open(cacheName).then((cache) => cache.put(event.request, copy));
-        }
+          caches.open(cacheName).then((cache) => cache.put(event.request, copy)).finally(arrived);
+        } else arrived();
         return response;
-      }).catch((error) => cachedPictureFallback(cache, requestUrl, error));
+      }).catch((error) => { arrived(); return cachedPictureFallback(cache, requestUrl, error); });
     })
   );
 });
+
+// The 3D map's files on their way into the caches, by address, so that each is downloaded once: the page's request waits for
+// a save (never for another request of its own), and a save waits for either. Gone with the worker, which costs only a
+// second download.
+const saves = new Map();
+const requests = new Map();
+// How long a request of the page waits for a save: one that has stalled must not hold up the opening of the map.
+const JOIN_MS = 2000;
+// Returns what says that the file has come, or is not coming.
+function onItsWay(map, url) {
+  let arrived;
+  const going = new Promise((resolve) => { arrived = resolve; });
+  map.set(url, going);
+  return () => { if (map.get(url) === going) map.delete(url); arrived(); };
+}
+// The copy that a save on its way has left, or nothing: then the page's request goes to the network as usual.
+async function fromItsWay(cache, request) {
+  const going = saves.get(request.url);
+  if (!going) return undefined;
+  await Promise.race([going, new Promise((resolve) => setTimeout(resolve, JOIN_MS))]);
+  return cache.match(request);
+}
 
 // What the page may ask to have kept: this release's own engine, and the kinds of file under /data/ that the 3D map and
 // the way along the paths are made of. An older release's address is refused, as its page is not given the engine either.
@@ -1695,22 +1732,40 @@ function savable(url) {
 
 // Fetches one file with little urgency and puts it where the fetch handler looks for it. { ok } once it is there, and
 // { full } where the phone has no room for it. The page says on `port` when it has given up, and the fetch stops.
-async function saveFile(address, port) {
+async function saveFile(address, port, base) {
   const stop = new AbortController();
   if (port) port.onmessage = () => stop.abort();
+  let arrived;
   try {
     const url = new URL(address, self.location.href);
     if (!savable(url)) return { ok: false };
     const code = isAppCodePath(url.pathname);
     const cache = await caches.open(code ? APP_CACHE_NAME : DATA_CACHE_NAME);
-    const response = await fetch(url.href, { priority: "low", cache: "no-cache", signal: stop.signal });
-    const picture = url.pathname.endsWith(".webp");
-    if (!usablePlacesFile(response) || (picture && !/^image\//i.test(response.headers.get("content-type") || ""))) return { ok: false };
-    await cache.put(url.href, response);
-    if (code) await cache.put(SAVED_MARK, new Response("1"));
+    // Given up while the cache was opening: that is not heard again.
+    if (stop.signal.aborted) return { ok: false, full: false };
+    // It may be on its way already.
+    const going = saves.get(url.href) || requests.get(url.href);
+    if (going) await Promise.race([going, new Promise((resolve) => stop.signal.addEventListener("abort", resolve))]);
+    else arrived = onItsWay(saves, url.href);
+    let old = await cache.match(url.href);
+    if (!going || !old || old.headers.has(PLACES_OLD)) {
+      // A copy that an update could not ask about is asked about now, and stays if it is still right.
+      old = old?.headers.has(PLACES_OLD) ? old : undefined;
+      const response = await fetch(url.href, { priority: "low", cache: "no-cache", signal: stop.signal, headers: old ? conditionalHeaders(old) : {} });
+      if (old && response.status === 304) await cache.put(url.href, unmarked(old, await old.arrayBuffer()));
+      else {
+        const picture = url.pathname.endsWith(".webp");
+        if (!usablePlacesFile(response) || (picture && !/^image\//i.test(response.headers.get("content-type") || ""))) return { ok: false };
+        await cache.put(url.href, response);
+      }
+    }
+    // The mark is the full set's: the base set, which nobody asked for, carries nothing through an update while saving data.
+    if (code && !base) await cache.put(SAVED_MARK, new Response("1"));
     return { ok: true };
   } catch (error) {
     return { ok: false, full: Boolean(error && error.name === "QuotaExceededError") };
+  } finally {
+    arrived?.();
   }
 }
 

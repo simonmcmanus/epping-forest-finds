@@ -13061,6 +13061,23 @@ test("applying an update activates the fully downloaded waiting worker and never
   app.state.swPendingReload = false;
 });
 
+test("applying an update stops the 3D map's save before the waiting worker is told to take over", async () => {
+  resetData(app);
+  const done = [];
+  app.state.swWaiting = { postMessage: (m) => done.push(m.type) };
+  const previous = app.swapGlobalFunction("offline3dHold", () => done.push("held"));
+  try {
+    await withFakeServiceWorker(app, {}, async () => {
+      assert.equal(await app.applySwUpdate(), true);
+      assert.deepEqual(done, ["held", "SKIP_WAITING"]);
+    });
+  } finally {
+    app.swapGlobalFunction("offline3dHold", previous);
+    app.state.swWaiting = null;
+    app.state.swPendingReload = false;
+  }
+});
+
 test("applying an update does not reload while the old worker still controls the page", async () => {
   resetData(app);
   const messages = [];

@@ -1,7 +1,8 @@
 // @ts-check
-// The 3D map saved for offline (spec-data-rendering.md "The 3D map saved for offline"): saved in the background while 3D
-// navigation is on, said under its switch in Settings, and enough to open the 3D map cold with no signal. The states use a
-// stand-in worker and a short list of files; the saving itself and the cold start use the real worker and the real files.
+// The 3D map saved for offline (spec-data-rendering.md "The 3D map saved for offline"): the base set saved in the background
+// while 3D view is on, so that moving about the map does not wait for the signal, and the whole map while 3D navigation is on,
+// said under its switch in Settings, and enough to open the 3D map cold with no signal. The states use a stand-in worker and a
+// short list of files; the saving itself and the cold start use the real worker and the real files.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
 
@@ -33,7 +34,7 @@ async function loaded(page) {
 async function standIn(page, { on = true, answer = "ok", hold = "" } = {}) {
   await prepare(page, { on });
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
-  await page.route("**/data/places-map/offline.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ engine: {}, files: { "data/places-map/first.webp": 4500000, "data/places-map/second.webp": 5500000 }, route: [] }) }));
+  await page.route("**/data/places-map/offline.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ engine: {}, files: { "data/places-map/first.webp": 4500000, "data/places-map/second.webp": 5500000 }, base: { all: ["data/places-map/first.webp"], phone: [], wide: [] }, route: [] }) }));
   await page.addInitScript(([said, held]) => {
     const worker = window.__worker = { asked: [], answer: said, hold: held, waiting: [] };
     const keep = async (url, port) => {
@@ -44,6 +45,8 @@ async function standIn(page, { on = true, answer = "ok", hold = "" } = {}) {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
       get: () => ({ postMessage: ({ type, url }, ports) => {
+        // The app's own offline data is all saved: the base set waits for that.
+        if (type === "SAVE_STATUS") setOfflineSaveStatus({ cached: 1, total: 1, complete: true });
         if (type !== "SAVE_FILE") return;
         worker.asked.push(new URL(url).pathname);
         if (worker.hold && url.includes(worker.hold)) worker.waiting.push([url, ports[0]]);
@@ -65,18 +68,35 @@ test("saving starts by itself once the app is at rest, with 3D navigation on", a
   await expect.poll(() => asked(page), { timeout: 20_000 }).toEqual(["/data/places-map/first.webp", "/data/places-map/second.webp"]);
 });
 
-test("nothing is saved with 3D navigation off, until it is switched on", async ({ page }) => {
+test("with 3D view on and 3D navigation off, only the base set is saved, and the rest once navigation is switched on", async ({ page }) => {
   await standIn(page, { on: false });
   await page.clock.install();
   await openSettings(page);
   // Well past the wait for the app to be at rest.
   await page.clock.runFor(20_000);
-  expect(await asked(page)).toEqual([]);
+  await expect.poll(() => asked(page)).toEqual(["/data/places-map/first.webp"]);
   await expect(page.locator("#settingsOffline3d")).toBeHidden();
   await toggle(page).check();
   await expect(line(page)).toHaveText("Ready offline", { timeout: 20_000 });
   expect(await asked(page)).toHaveLength(2);
 });
+
+for (const [when, setUp] of [
+  ["with 3D view off", () => localStorage.setItem("ff-3d-off-v1", "1")],
+  ["while saving data", () => Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ saveData: true, effectiveType: "4g" }) })],
+  ["on a slow connection", () => Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ effectiveType: "3g" }) })],
+]) {
+  test(`nothing is saved ${when}`, async ({ page }) => {
+    await standIn(page, { on: false });
+    await page.addInitScript(setUp);
+    await page.clock.install();
+    await page.goto("/nearby");
+    await loaded(page);
+    // Well past the wait for the app to be at rest.
+    await page.clock.runFor(20_000);
+    expect(await asked(page)).toEqual([]);
+  });
+}
 
 test("Save now saves at once, the line follows it, and Settings looks again each time it is opened", async ({ page }) => {
   await standIn(page, { hold: "second" });
@@ -195,6 +215,37 @@ test.describe("with the real worker and files", () => {
       expect(lost).toEqual([]);
     });
   }
+
+  // What the caches hold of the 3D map, by its path under data/places-map/.
+  const keptFiles = (page) => page.evaluate(async () => {
+    const found = [];
+    for (const name of await caches.keys()) for (const { url } of await (await caches.open(name)).keys()) found.push(new URL(url).pathname);
+    return found.filter((file) => file.startsWith("/data/places-map/")).map((file) => file.slice("/data/places-map/".length));
+  });
+
+  test("with 3D navigation off the base set is kept, every town answers with no signal, and switching it on saves the rest", async ({ page, context }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prepare(page, { on: false });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 30_000 });
+    await loaded(page);
+    const list = await page.evaluate(() => fetch("/data/places-map/offline.json").then((answer) => answer.json()));
+    const base = [...list.base.all, ...list.base.phone].map((file) => file.slice("data/places-map/".length));
+    await expect.poll(async () => { const kept = await keptFiles(page); return base.filter((file) => !kept.includes(file)); }, { timeout: 60_000 }).toEqual([]);
+    expect((await keptFiles(page)).filter((file) => /^(local|shaped)\/|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
+    await context.setOffline(true);
+    const towns = base.filter((file) => file.startsWith("towns/"));
+    expect(towns).toHaveLength(12);
+    expect(await page.evaluate((files) => Promise.all(files.map((file) => fetch(`./data/places-map/${file}`).then((answer) => answer.ok, () => false))), towns)).toEqual(towns.map(() => true));
+    await page.evaluate(() => navigateInApp("/places/high-beach/"));
+    await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 40_000 });
+    await rested(page);
+    await context.setOffline(false);
+    await page.evaluate(() => navigateInApp("/settings"));
+    await toggle(page).check();
+    await expect(line(page)).toHaveText("Ready offline", { timeout: 60_000 });
+  });
 
   // That it is the saved files which show it: without the town's own, there is no 3D town.
   test("a town whose file was not saved is not shown in 3D with no signal", async ({ page, context }) => {
