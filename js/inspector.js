@@ -900,7 +900,7 @@ function showCowDetails(cow, distance) {
   els.inspectorTitle.textContent = cowName(cow);
   els.inspectorType.textContent = "Grazing cow";
   const rows = [
-    ["Serial", cow.serialNo],
+    ["ID", cow.serialNo],
     ["Type", cow.type],
     ["Direction", directionTextFor(cow)],
     ["Position updated", formatTimeAgo(state.cowLastUpdatedAt), "cow-updated"],
