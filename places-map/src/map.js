@@ -2407,7 +2407,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
          runs past a station, and the buses, which are real, whether or not the scenery sleeps */
       const late = dt ? (lapse * S.speed) / dt : 0;
       for (let left = (halted ? dt : living) * late; left > 0; left -= STEP) fleet.drive(Math.min(STEP, left), halted);
-      buses.drive(halted ? 0 : lapse);
+      buses.drive(lapse, halted);
+    } else if (calm() && host.stopped) {
+      /* a homepage's reader who comes to want no movement has the buses stand as for one who has stopped it */
+      buses.drive(0, true);
     }
     const slim = tale.rails(slimOf(ppu));
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
@@ -4499,6 +4502,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* each carriage as it is drawn: from one end to the other (`a`, `b`), half its width (`r`) and its line */
         drawnTrains: kit ? kit.fleet.running.map((c) => ({ ...shownAs({ ...c, key: 0, y: c.y0 }, pr), line: lineOf(c.r) })) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* how much of each is there as it is drawn, from 0 to about 1 */
+        busesUp: kit ? kit.buses.running.map((b) => b.long * 2) : [],
         /* the stations' platforms that stand as shapes (platforms.js): the two ends of each as drawn, on the screen */
         platforms: kit && up ? kit.rails.platforms().map(({ id, ends, up: high }) => ({ id, ends: ends.map(([x, y]) => pr(x, heightOf(up) + BED + high, y)) })) : [],
         /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */

@@ -259,6 +259,44 @@ test.describe("the homepage's 3D forest", () => {
     expect(answers).toBe(asked);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
+  test("a reader who has stopped the movement has the real buses at once, whole and standing still, and none once their times are too old", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.addInitScript(() => { /** @type {any} */ (window).__ffLiveBusesOn = true; });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      const now = new Date().toISOString();
+      return route.fulfill({ json: ARRIVALS[route.request().url().split("/").at(-2)].map((bus) => ({ ...bus, timestamp: now })) });
+    });
+    await forest(page, { quick: true, is: { stopped: true } });
+    await go(page, { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] });
+    // `old()` lets the two minutes pass after which the times are too old.
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      const setTimeout = (run, ms) => { if (ms > 60_000) w.old = run; return w.setTimeout(run, ms); };
+      w.boards = [];
+      w.api.station({ onBoard: (board) => w.boards.push(!!board), setTimeout }).start();
+    });
+    const sizes = () => page.evaluate(() => /** @type {any} */ (window).api.state.busesUp);
+    const places = () => page.evaluate(() => /** @type {any} */ (window).api.state.buses);
+    await expect.poll(async () => (await sizes()).filter(Boolean).length, { timeout: 60_000 }).toBeGreaterThan(1);
+    // The first time that any is there all in view are there, and as large as they stay, and the camera then comes to rest over them.
+    const first = await sizes();
+    let at;
+    await expect.poll(async () => {
+      const was = JSON.stringify(at);
+      at = await places();
+      return JSON.stringify(at) === was;
+    }, { timeout: 30_000, intervals: [1000] }).toBe(true);
+    expect(await sizes()).toEqual(first);
+    await set(page, { stopped: false });
+    await expect.poll(places, { timeout: 30_000 }).not.toEqual(at);
+    expect(Math.min(...(await sizes()).filter(Boolean)), "none comes up again").toBeGreaterThan(Math.min(...first.filter(Boolean)) * 0.99);
+    await set(page, { stopped: true });
+    await page.evaluate(() => /** @type {any} */ (window).old());
+    await expect.poll(places).toEqual([]);
+    expect(await page.evaluate(() => /** @type {any} */ (window).boards.at(-1))).toBe(false);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
   test("the train comes out from behind London at the south end of the land, London then goes, and it is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
     test.setTimeout(180_000);
     await forest(page, { quick: true, london: false });

@@ -176,6 +176,14 @@ export const risen = ({ age }) => (age === null ? 0 : age >= SPRUNG ? 1 : MARK.a
 /* these buses come onto the map now, one shortly after the other */
 export const arise = (buses) => buses.forEach((bus, i) => (bus.age = -i * APART));
 
+/* while all of the movement is stopped nothing springs up or fades: those that are on the map are whole, now and after, and the ones that are to go have gone */
+export function stand(fleet) {
+  for (const [key, bus] of fleet) {
+    if (bus.fading !== undefined) fleet.delete(key);
+    else if (bus.age !== null) bus.age = Infinity;
+  }
+}
+
 /* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest
    start to fade */
 export function steer(fleet, targets) {
