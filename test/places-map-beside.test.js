@@ -230,7 +230,9 @@ test("in a raised town the stations' platforms lie along their line, beside the 
   const W = buildWorld();
   const shaped = sites(W);
   // Every station with a drawn open line by it has one. Wanstead and Redbridge are in tunnel; by Roding Valley and Leyton none is drawn with their own town.
-  assert.deepEqual(shaped.map((p) => p.id.replace("station-", "")).sort(), ["buckhurst-hill", "chingford", "debden", "epping", "highams-park", "leyton-midland-road", "leytonstone", "leytonstone-high-road", "loughton", "snaresbrook", "south-woodford", "theydon-bois", "walthamstow-central", "walthamstow-queens-road", "wood-street", "woodford"]);
+  // each has one on each side of its line
+  assert.deepEqual(shaped.filter((p) => p.near).map((p) => p.id).sort(), shaped.filter((p) => !p.near).map((p) => p.id).sort());
+  assert.deepEqual([...new Set(shaped.map((p) => p.id.replace("station-", "")))].sort(), ["buckhurst-hill", "chingford", "debden", "epping", "highams-park", "leyton-midland-road", "leytonstone", "leytonstone-high-road", "loughton", "snaresbrook", "south-woodford", "theydon-bois", "walthamstow-central", "walthamstow-queens-road", "wood-street", "woodford"]);
   const off = (route, [x, y]) =>
     Math.min(...route.p.slice(1).map((b, i) => {
       const a = route.p[i];
@@ -242,6 +244,7 @@ test("in a raised town the stations' platforms lie along their line, beside the 
   const trains = CAR.lane + (CAR.W * CAR.K) / 2;
   for (const site of shaped) {
     const g = geometry(site, 0);
+    // a platform on the camera's side of the line may hide its trains: the one on the far side hides none
     const [position, mid] = [g.attributes.position.array, g.attributes.mid.array];
     assert.ok(position.length > 0, site.id);
     // with its town in view, and from as near as the line gets
@@ -249,7 +252,7 @@ test("in a raised town the stations' platforms lie along their line, beside the 
       let along = [];
       for (let i = 0; i < position.length; i += 3) {
         const q = [mid[i] + (position[i] - mid[i]) * slim, mid[i + 1] + (position[i + 2] - mid[i + 1]) * slim];
-        for (const route of W.routes) assert.ok(off(route, q) >= trains * slim, `${site.id} is in the way of the ${route.n} line's trains: ${off(route, q) / slim}`);
+        for (const route of W.routes) if (!site.near) assert.ok(off(route, q) >= trains * slim, `${site.id} is in the way of the ${route.n} line's trains: ${off(route, q) / slim}`);
         along.push((q[0] - site.at[0]) * site.t[0] + (q[1] - site.at[1]) * site.t[1]);
       }
       const long = Math.max(...along) - Math.min(...along);
@@ -258,12 +261,16 @@ test("in a raised town the stations' platforms lie along their line, beside the 
     const [a, b] = [W.where(site.r, site.s - site.half), W.where(site.r, site.s + site.half)];
     const parallel = Math.abs(((b[0] - a[0]) * site.t[0] + (b[1] - a[1]) * site.t[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]));
     assert.ok(parallel > 0.999, `${site.id} lies along its line`);
-    assert.ok(site.n[0] * Math.sin(YAW) + site.n[1] * Math.cos(YAW) < 0, `${site.id} hides no train from the camera`);
+    // the far side hides no train from the camera; the near side is on the camera's side of the line
+    const facing = site.n[0] * Math.sin(YAW) + site.n[1] * Math.cos(YAW);
+    if (site.near) assert.ok(facing > 0, `${site.id} stands on the camera's side`);
+    else assert.ok(facing < 0, `${site.id} hides no train from the camera`);
     // the station's own building, there from close up, does not stand in it
     const spot = require("../places-map/data/spots.json")[site.id];
     const [x, y] = [spot[0] - site.on[0], spot[1] - site.on[1]];
     const out = x * site.n[0] + y * site.n[1];
-    if (out > 0 && out < 0.5) assert.ok(Math.abs(x * site.t[0] + y * site.t[1]) > (site.half / SHOWN) * 0.058 + 0.2, `${site.id} is clear of its building`);
+    // (the station's building is placed beside the far-side platform, so only that one is kept clear of it)
+    if (!site.near && out > 0 && out < 0.5) assert.ok(Math.abs(x * site.t[0] + y * site.t[1]) > (site.half / SHOWN) * 0.058 + 0.2, `${site.id} is clear of its building`);
     // the line beside all of it is drawn when its town is raised
     assert.ok(site.r.runs.some((run) => run.t === site.town && run.a <= site.s - site.half + 1e-6 && run.b >= site.s + site.half - 1e-6), site.id);
   }

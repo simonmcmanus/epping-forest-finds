@@ -30,7 +30,8 @@ export const sheet = (id) => `platforms/${id}`;
 
 /* where each platform stands: `at`, the middle of the line there, `[tx, ty]` the way along it that is rightwards as seen from the
    track, `[nx, ny]` out from the line to the platform's side, `s` how far along the line `r` that is, and `half` how much of the line
-   it takes either way */
+   it takes either way. Each station has two: one on the side away from the camera (`near` false), where no train is hidden, and one
+   on the camera's side (`near` true), so the platforms stand on both sides of the track; that one may hide trains */
 export function sites(W) {
   return Object.entries(SHEETS).flatMap(([id, shape]) => {
     const station = [...LOCALS, ...MARKS].find((m) => m.id === id);
@@ -69,7 +70,13 @@ export function sites(W) {
       [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2].map((k) => beside(W, { ...fit, s: Math.max(from, Math.min(to, fit.s + k * half)) }, half)),
     );
     const best = placed.find((p) => p.clear) || placed[0];
-    return best ? [{ id, half, shape, ...clear(W, best, half, SPOTS[id]) }] : [];
+    if (!best) return [];
+    /* and the other side of the same line, from the same place along it */
+    const other = beside(W, { ...best.fit }, half, true).site;
+    return [
+      { id, half, shape, ...clear(W, best, half, SPOTS[id]) },
+      { id, half, shape, near: true, ...other },
+    ];
   });
 }
 
@@ -87,13 +94,13 @@ function clear(W, { fit, site }, half, spot) {
   return beside(W, { ...fit, s: fit.s + way * (along - (along < 0 ? -gap : gap)) }, half).site;
 }
 
-/* a platform beside the line `r` at `s`: see `sites` */
-function beside(W, { r, s, town }, half) {
+/* a platform beside the line `r` at `s`: see `sites`. `near`: on the camera's side of the line, not away from it */
+function beside(W, { r, s, town }, half, near = false) {
   const [a, b, c] = [W.where(r, s - half), W.where(r, s), W.where(r, s + half)];
   const long = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
   let [nx, ny] = [-(c[1] - a[1]) / long, (c[0] - a[0]) / long];
   /* away from the camera: up the picture */
-  if (nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0) [nx, ny] = [-nx, -ny];
+  if (near ? nx * Math.sin(YAW) + ny * Math.cos(YAW) < 0 : nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0) [nx, ny] = [-nx, -ny];
   /* out by as much as the line bends towards its side, so that it is nowhere on the rails. It narrows about `on`, a point of the
      line itself, so that from near it is still beside them */
   let out = 0;
