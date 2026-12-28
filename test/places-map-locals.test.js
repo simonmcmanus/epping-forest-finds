@@ -1,4 +1,4 @@
-// The painted pubs, churches and landmarks of a town that stands by itself: each on its real place, beside its road and not in it,
+// The painted pubs, churches and landmarks of a town that stands by itself: each on its real place, its middle off the road where a few metres do that,
 // large enough to stand out, with only what would hide it cleared (scripts/settle-places-map.js, places-map/src/frontage.js).
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -23,27 +23,27 @@ async function raised() {
   return { W, all, own, ways, distLine, kerb, xy, frontage, stature };
 }
 
-test("in a raised town every painted pub, church and landmark stands within 60 m of its real place", async () => {
-  const { all, own, xy } = await raised();
-  /* a station stands beside its line, however far from its real place that is */
-  const far = all.filter((m) => m.k !== "station").map((m) => {
+// A building's foot is on the spot its pin marks (with the owner's move): the map takes it no further than it takes to clear a road.
+test("in a raised town every painted pub, church and landmark stands on its marked place, never more than 15 m from it", async () => {
+  const { all, own, xy, frontage } = await raised();
+  const far = all.map((m) => {
     const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id) || {};
     const real = [x + east * METRE, y - north * METRE];
     return [m.id, Math.round(Math.hypot(m.p[0] - real[0], m.p[1] - real[1]) / METRE)];
-  }).filter(([, metres]) => metres > 60);
-  assert.deepEqual(far, []);
+  }).filter(([, metres]) => metres > 15);
+  assert.deepEqual(far, [], "npm run settle:places-map");
 });
 
-/* real places so close to the line, or at the edge of the land, that nothing within 60 m is clear of it at a size that can be made out */
-const ON_RAILS = ["ancient-house", "engine-house", "pub-chop-shop-tavern", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-stag-and-lantern"];
-const OVER_EDGE = ["church-chingford", "pub-prince-of-wales-leyton"];
-/* and a station in a tunnel, with no line to stand beside, whose place is past the edge */
-const EDGE_STATIONS = ["station-redbridge"];
+/* their real places are on the line, at the edge of their town's land, or so near that they cannot clear it at any size */
+const ON_RAILS = ["ancient-house", "church-st-anne-s", "church-cann-hall-methodist-church", "church-double-edge-church", "church-moreia-leytonstone", "church-qurani-murkuz", "church-leytonstone", "church-st-stephen-buckhurst-hill", "church-walthamstow", "church-winchester-road-methodist-church", "engine-house", "pub-chop-shop-tavern",
+  "pub-county-arms", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
+/* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
+const OVER_EDGE = ["church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club"];
 
 test("in a raised town no building stands on the railway, so that the trains run clear of it", async () => {
   const { W, all, frontage } = await raised();
-  assert.deepEqual(all.filter((m) => m.k !== "station" && !ON_RAILS.includes(m.id) && !frontage.fits(W, m, m.p).rails).map((m) => m.id), [], "npm run settle:places-map draws each smaller, or moves it a little");
+  assert.deepEqual(all.filter((m) => !ON_RAILS.includes(m.id) && !frontage.fits(W, m, m.p).rails).map((m) => m.id), [], "npm run settle:places-map draws each smaller");
 });
 
 test("a pub that nothing near its real place clears of the railway is drawn small there, so that less of it is over the line", async () => {
@@ -51,14 +51,15 @@ test("a pub that nothing near its real place clears of the railway is drawn smal
   assert.deepEqual(all.filter((m) => m.local && m.k === "pub" && !frontage.fits(W, m, m.p).rails && m.raise > 0.45).map((m) => `${m.id} ${m.raise}`), [], "npm run settle:places-map draws each smaller");
 });
 
+/* the United Free Church is half on the land at its own size: its middle is a metre or two past the edge */
 test("in a raised town no building floats beyond the edge of the land, its middle past it", async () => {
   const [{ all }, { inPoly }] = [await raised(), await engine("util.js")];
-  assert.deepEqual(all.filter((m) => m.id !== "church-chingford" && !inPoly(...m.p, m.town.poly)).map((m) => m.id), [], "npm run settle:places-map moves each inland");
+  assert.deepEqual(all.filter((m) => m.id !== "church-united-free" && !inPoly(...m.p, m.town.poly)).map((m) => m.id), [], "npm run settle:places-map");
 });
 
 test("in a raised town every building stands on its town's land, and none hangs over the edge", async () => {
   const { W, all, frontage } = await raised();
-  assert.deepEqual(all.filter((m) => !OVER_EDGE.includes(m.id) && !EDGE_STATIONS.includes(m.id) && !frontage.fits(W, m, m.p).land).map((m) => m.id), [], "npm run settle:places-map draws each smaller, or moves it inland");
+  assert.deepEqual(all.filter((m) => !OVER_EDGE.includes(m.id) && !frontage.fits(W, m, m.p).land).map((m) => m.id), [], "npm run settle:places-map draws each smaller");
 });
 
 test("a church that is far wider than it is high is drawn smaller for it, so that it is not the largest thing in its town", async () => {
@@ -73,9 +74,13 @@ test("in a raised town no painted building stands centred on a road: it is besid
   const { all, ways, distLine, kerb } = await raised();
   /* the carriageways, motorway to residential, as wide as a phone paints them with a town in view */
   const within = (m, part) => ways[m.id].some(([kind, ax, ay, bx, by]) => kind <= 4 && distLine(...m.p, [[ax, ay], [bx, by]], true) < kerb(8.5, kind) * part);
-  /* a main road is painted so wide that two have no room for all of that beside it on their side */
-  const tight = ["church-leytonstone", "lopping-hall", "pub-railway-bell", "pub-the-bull-cm16", "station-woodford"];
-  assert.deepEqual(all.filter((m) => within(m, tight.includes(m.id) ? 0.2 : 1)).map((m) => m.id), [], "npm run settle:places-map steps each off its road again");
+  /* a road is painted so wide that there is no way off it within 15 m of their places: they stay on their spots, over it */
+  const stuck = ["church-buckhurst-hill-baptist", "churchill", "lopping-hall", "pub-auctioneer", "pub-black-lion-epping", "pub-break-lounge", "pub-european",
+    "pub-fishers-green-sailing-club", "pub-george-dragon-epping", "pub-george-dragon-wanstead", "pub-hollybush-loughton", "pub-king-william-iv", "pub-kings-head",
+    "pub-lokkum-of-woodford", "pub-railway-bell", "pub-rusty-bike", "pub-slug-and-lettuce", "pub-the-bull-cm16", "pub-the-cricketers", "pub-the-george",
+    "pub-the-stag-and-lantern", "pub-travellers-friend", "pub-walnut-tree", "pub-woodbine-inn",
+    "church-north-chingford-methodist-church", "church-saint-andrew", "church-winchester-road-methodist-church"];
+  assert.deepEqual(all.filter((m) => !stuck.includes(m.id) && within(m, 1)).map((m) => m.id), [], "npm run settle:places-map steps each off its road again");
 });
 
 test("a pub or church in a raised town stands on the same side of its road as the real place", async () => {
@@ -129,7 +134,7 @@ test("no station's building lies on the drawn railway with its town in view: it 
     const by = pieces.map((p) => ({ p, gap: from(p, m.p) })).filter(({ gap }) => gap[0] < 3);
     if (!by.length) continue;
     beside += 1;
-    const turn = (m.outline.shape.heading * Math.PI) / 180;
+    const turn = ((m.outline.shape.heading - (m.spin || 0)) * Math.PI) / 180;
     const [fx, fy] = [Math.sin(turn), Math.cos(turn)];
     /* where two lines run by it, the one it belongs to */
     assert.ok(by.some(({ p, gap }) => Math.abs(fx * p.u + fy * p.v) < 0.25 && fx * gap[1] + fy * gap[2] > 0), `${m.id} stands square to its line, its front away from it`);
@@ -176,8 +181,24 @@ test("a raised town's building clears what is under it and close before it, and 
   assert.ok(!hides(...at(0, 3 * size), 0.45), "well in front");
 });
 
-/* Belgian Brewer is just behind St John's church in Epping: no size of the church that leaves it recognisable shows it */
-const BEHIND = ["pub-belgian-brewer-epping"];
+test("what stands directly in front of a painted building stays cleared when it is drawn small from close to, and nothing beside or further off", async () => {
+  const { all, frontage } = await raised();
+  const { YAW } = await engine("constants.js");
+  const at = (m, right, nearer) => [m.p[0] + right * Math.cos(YAW) + nearer * Math.sin(YAW), m.p[1] - right * Math.sin(YAW) + nearer * Math.cos(YAW)];
+  /* a fifth of its size at rest, about as it is at the closest */
+  const small = 0.2;
+  const { house, tree } = frontage.COVER || {};
+  const covered = all.filter((m) => {
+    const needs = frontage.reach(m, m.p);
+    return needs(...at(m, 0, 0.14), frontage.BEFORE.house, house) > small || needs(...at(m, 0, 0.3), frontage.BEFORE.tree, tree) > small;
+  }).map((m) => m.id);
+  assert.deepEqual(covered, []);
+  const m = all.find((o) => o.id === "pub-gunmakers-arms");
+  const needs = frontage.reach(m, m.p);
+  assert.ok(needs(...at(m, 0.6, 0.14), frontage.BEFORE.house, house) > small, "beside");
+  assert.ok(needs(...at(m, 0, 0.6), frontage.BEFORE.house, house) > small, "further in front");
+  assert.ok(needs(...at(m, 0, -0.3), frontage.BEFORE.house, house) > small, "behind");
+});
 
 test("in a raised town every painted building shows past all the nearer ones together, so that it can be seen and tapped", async () => {
   const { all, frontage, stature } = await raised();
@@ -189,8 +210,14 @@ test("in a raised town every painted building shows past all the nearer ones tog
     const turn = shape ? (((shape.heading ?? facing[m.id]) - (m.spin || 0)) * Math.PI) / 180 : 0;
     return [m.id, frontage.pictured({ ...m, front: shape && { n: [Math.sin(turn), Math.cos(turn)] } }, m.p)];
   }));
-  const hidden = all.filter((m) => !BEHIND.includes(m.id))
+  const hidden = all
     .map((m) => [m.id, frontage.shows(seen.get(m.id), all.filter((o) => o !== m && o.town === m.town).map((o) => seen.get(o.id)))])
     .filter(([, share]) => share < frontage.SHOWS).map(([id, share]) => `${id} ${share.toFixed(2)}`);
   assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
+});
+
+test("Lopping Hall and the Hollybush are drawn smaller than the rest from close to, where the road is painted over their junction", async () => {
+  const { all, stature } = await raised();
+  const { closeUp } = stature.SIZES;
+  for (const id of ["lopping-hall", "pub-hollybush-loughton"]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < 0.75 * closeUp, id);
 });

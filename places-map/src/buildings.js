@@ -60,7 +60,7 @@ export function seat(W, m) {
   const by = m.unsettled;
   if (!by) return;
   m.unsettled = null;
-  const shape = m.outline.shape;
+  const shape = SHAPES[m.id];
   const turn = ((shape.heading - by.spin) * Math.PI) / 180;
   const spot = m.spot || m.real;
   m.unmoved = m.real;
@@ -71,8 +71,8 @@ export function seat(W, m) {
   m.v = { Y: m.p[0] * Math.sin(YAW) + m.p[1] * Math.cos(YAW) };
 }
 
-/* the furthest, in metres, that the settle script (scripts/settle-places-map.js) may step a building off its place, to the roadside */
-export const STEP = 60;
+/* the furthest, in metres, that the settle script (scripts/settle-places-map.js) may step a building off its place, to clear a road */
+export const STEP = 15;
 /* metres from its place within which a painted building stands for it: that step, and a little for the rounding of spots.json */
 const AT_PLACE = STEP + 2;
 
@@ -88,8 +88,7 @@ export function adjust(W, by) {
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
     const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, sizes = by.sizes || SIZES } = by.get(m.id) || {};
-    const shape = SHAPES[m.id];
-    m.outline = { shape: shape && m.facing !== undefined ? { ...shape, heading: m.facing } : shape, picture: PAINTED[m.pic || m.id] };
+    m.outline = { shape: SHAPES[m.id], picture: PAINTED[m.pic || m.id] };
     m.sizes = sizes;
     m.scale = scale;
     m.spin = turn;

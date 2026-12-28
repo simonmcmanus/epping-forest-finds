@@ -748,7 +748,9 @@ test("Loughton's cricket ground is there as cricket, and every pitch's markings 
 const paintedPub = (stand, p, plot) => ({ stand, p, plot, H: 1, scale: 1, k: "pub", outline: { picture: [1, 1] } });
 
 test("a pub clears what stands in it or close before it, and nothing beside or behind it", async () => {
-  const { plotsOf, REAL } = await import("../places-map/src/plots.js");
+  const { plotsOf, cleared, REAL, SPOT } = await import("../places-map/src/plots.js");
+  /* which spots take a thing: with the town in view, and from near */
+  const taken = (mark) => [(mark % REAL) % SPOT, Math.floor(mark / REAL) % SPOT];
   const square = (x, y, half) => [[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]];
   const plots = plotsOf([paintedPub([0, 0], [0, 0], 0)]);
   /* under it, just before it, behind it, and well to one side */
@@ -757,11 +759,16 @@ test("a pub clears what stands in it or close before it, and nothing beside or b
     shapes: [{ p: square(0.1, 0, 0.08) }, { p: square(2, 0, 0.2) }],
   };
   const { homes, large } = plots.made(plan);
-  assert.deepEqual([...homes], [1 + 2 * REAL, 1 + 2 * REAL, 0, 0]);
-  assert.deepEqual([...large], [[plan.shapes[0].p, 1 + 2 * REAL]]);
-  assert.equal(plots.at(0, 0.3), 1 + 2 * REAL, "a tree before it, which would hide it");
+  assert.deepEqual([...homes].map(taken), [[1, 2], [1, 2], [0, 0], [0, 0]]);
+  assert.deepEqual([...large].map(([p, mark]) => [p, taken(mark)]), [[plan.shapes[0].p, [1, 2]]]);
+  assert.deepEqual(taken(plots.at(0, 0.3)), [1, 2], "a tree before it, which would hide it");
   assert.equal(plots.at(0, -0.5), 0, "one behind it stays");
   assert.equal(plots.at(1, 0), 0, "one beside it stays");
+  /* drawn smaller, as from close to: the one directly before it, which would cover it, stays away, and one before an end of its
+     foot, which it no longer reaches, stands again */
+  const wide = plots.made({ homes: { n: 3, x: [0.05, 0, 0.2], y: [0, 0.15, 0.1] }, shapes: [] }).homes;
+  assert.deepEqual([...wide].map((mark) => cleared(mark, [1, 0])), [1, 1, 1], "all in its way at rest");
+  assert.deepEqual([...wide].map((mark) => cleared(mark, [0.3, 0])), [1, 1, 0]);
 });
 
 test("a pub clears only the spot that it is at, and one drawn off its spot clears where it is drawn", async () => {
@@ -770,7 +777,7 @@ test("a pub clears only the spot that it is at, and one drawn off its spot clear
   const one = paintedPub([0, 0], [3, 0], 0);
   const plots = plotsOf([one, paintedPub([9, 0], [6, 0], 1)]);
   const plan = { homes: { n: 4, x: [0.03, 3.05, 9.02, 1.5], y: [0, 0, 0, 0] }, shapes: [] };
-  const gone = (stood) => [...plots.made(plan).homes].map((mark) => cleared(mark, stood));
+  const gone = (stood) => [...plots.made(plan).homes].map((mark) => cleared(mark, stood) === 1);
   assert.deepEqual(gone([1, 0, 0, 0]), [true, false, false, false], "with the town in view, only the one there");
   assert.deepEqual(gone([0, 1, 0, 0]), [false, true, false, false], "from near, only the one at its real place");
   assert.deepEqual(gone([0, 0, 1, 0]), [false, false, true, false]);

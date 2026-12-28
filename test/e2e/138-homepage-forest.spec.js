@@ -662,6 +662,11 @@ test.describe("the homepage's 3D forest", () => {
     expect([near, errors]).toEqual([early, []]);
     /* the trees are themselves seen from near */
     expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.2));
+    // Once at rest there, the painting that was made on the way is left as it is: none of it is painted over.
+    const [on] = await state(page, "paintedOn");
+    await page.waitForTimeout(2000);
+    expect(await state(page, "paintedOn")).toEqual([on]);
+    expect(on).toBe(0);
   });
 
   test("as the camera comes in from all of the forest and goes back out, no building slides over the land: each is on one of its two places, and changes them once", async ({ page }) => {
