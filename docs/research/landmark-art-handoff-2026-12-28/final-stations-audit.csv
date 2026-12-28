@@ -1,0 +1,28 @@
+name,id,findSlug,lat,lon,assetStem,platformStem,priority,assigned,town,building_status,platform_status
+Loughton,node/6353329614,,51.641227,0.055323,station-loughton,station-loughton-platform,True,1,loughton,complete,complete
+Buckhurst Hill,node/3076573914,,51.625944,0.046816,station-buckhurst-hill,station-buckhurst-hill-platform,True,2,buckhurst-hill,complete,complete
+Debden,node/3076573917,,51.645281,0.083583,station-debden,station-debden-platform,True,3,loughton,complete,complete
+Roding Valley,node/3076574238,,51.617081,0.043755,station-roding-valley,station-roding-valley-platform,True,4,buckhurst-hill,complete,complete
+Chingford,node/6997675368,,51.632535,0.009471,station-chingford,station-chingford-platform,True,5,chingford,complete,complete
+Epping,node/1950186711,,51.693632,0.113989,station-epping,station-epping-platform,True,6,epping,complete,complete
+Theydon Bois,node/6353325014,,51.671776,0.103321,station-theydon-bois,station-theydon-bois-platform,True,1,theydon-bois,complete,complete
+Cheshunt,node/3749263909,,51.702864,-0.02378,station-cheshunt,station-cheshunt-platform,False,2,,complete,complete
+Forest Gate,node/6593924753,,51.549251,0.023281,station-forest-gate,station-forest-gate-platform,False,3,,complete,complete
+Highams Park,node/6997680159,,51.608893,-0.00013,station-highams-park,station-highams-park-platform,False,4,chingford,complete,complete
+Leyton,node/6367227349,,51.556818,-0.005132,station-leyton,station-leyton-platform,False,5,leytonstone,complete,complete
+Leyton Midland Road,node/6997668561,,51.569475,-0.007076,station-leyton-midland-road,station-leyton-midland-road-platform,False,6,,complete,complete
+Leytonstone,node/5183791821,,51.568803,0.008617,station-leytonstone,station-leytonstone-platform,False,1,leytonstone,complete,complete
+Leytonstone High Road,node/1742846162,,51.563529,0.008541,station-leytonstone-high-road,station-leytonstone-high-road-platform,False,2,leytonstone,complete,complete
+Manor Park,node/6593922082,,51.5522,0.045035,station-manor-park,station-manor-park-platform,False,3,,complete,complete
+Powdermill Cut,node/9968666754,,51.699576,-0.013182,station-powdermill-cut,station-powdermill-cut-platform,False,4,,not applicable (open air stop),complete
+Redbridge,node/34595046,,51.57632,0.04541,station-redbridge,station-redbridge-platform,False,5,,complete,complete
+Royal Gunpowder Mills Railway,node/9968666772,,51.694184,-0.012103,station-royal-gunpowder-mills-railway,station-royal-gunpowder-mills-railway-platform,False,6,,not applicable (open air stop),complete
+Snaresbrook,node/1586683103,,51.580803,0.021586,station-snaresbrook,station-snaresbrook-platform,False,1,wanstead,complete,complete
+South Woodford,node/4860750355,,51.59178,0.027428,station-south-woodford,station-south-woodford-platform,False,2,woodford,complete,complete
+Walthamstow Central,node/6391246144,,51.582893,-0.019994,station-walthamstow-central,station-walthamstow-central-platform,False,3,,complete,complete
+Walthamstow Queen's Road,node/25316887,,51.581524,-0.023759,station-walthamstow-queens-road,station-walthamstow-queens-road-platform,False,4,,complete,complete
+Wanstead,node/6486933492,,51.575646,0.028637,station-wanstead,station-wanstead-platform,False,5,wanstead,complete,complete
+Wanstead Park,node/1742840596,,51.551761,0.026073,station-wanstead-park,station-wanstead-park-platform,False,6,,complete,complete
+Wood Street,node/6543594082,,51.587041,-0.001679,station-wood-street,station-wood-street-platform,False,1,,complete,complete
+Woodford,node/6353333968,,51.606807,0.034022,station-woodford,station-woodford-platform,False,2,woodford,complete,complete
+Woodgrange Park,node/6753887325,,51.549168,0.044728,station-woodgrange-park,station-woodgrange-park-platform,False,3,,complete,complete

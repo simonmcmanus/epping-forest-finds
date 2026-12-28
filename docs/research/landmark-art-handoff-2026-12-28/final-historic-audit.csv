@@ -1,0 +1,28 @@
+name,category,findSlug,id,assetStem,status,assigned,town,reason
+Snaresbrook Crown Court,court,snaresbrook-crown-court,manual/snaresbrook-crown-court,historic-snaresbrook-crown-court,complete/shared,3,wanstead,
+Boat House,ruins,,way/275043843,historic-wanstead-grotto,complete/shared,2,wanstead,
+Theydon Hall,historic,,manual/theydon-hall,historic-theydon-hall,complete/shared,6,theydon-bois,
+Coopersale Hall,historic,,manual/coopersale-hall,historic-coopersale-hall,complete/shared,6,epping,
+Coopersale House,historic,,manual/coopersale-house,historic-coopersale-house,complete/shared,6,epping,
+Valentines Mansion,historic,,manual/valentines-mansion,historic-valentines-mansion,complete/shared,2,,
+The Grotto,attraction,,node/3432300477,historic-wanstead-grotto,complete/shared,2,wanstead,
+The Temple,museum,,way/109883852,historic-wanstead-temple,complete/shared,2,wanstead,
+Copped Hall House and gardens,attraction,,way/122135243,historic-copped-hall,complete/shared,4,high-beach,
+Epping Signalling Museum,museum,,way/1350921476,historic-epping-signalling-museum,outstanding,4,epping,Museum area and building identified; no verified full cabin exterior available. Official museum confirms 1949 brick-and-concrete cabin; closed for maintenance until March 2027. https://www.eppingmuseum.com/signalcabin
+Epping Forest District Museum,museum,,manual/epping-forest-district-museum,historic-epping-forest-district-museum,complete/shared,1,,
+National Jazz Archive,museum,,manual/national-jazz-archive,historic-loughton-town-hall,outstanding,5,loughton,Current library pin confirmed; no reliable full side/rear exterior. https://nationaljazzarchive.org.uk/
+"The Water House, Lloyd Park (William Morris Gallery)",museum,,manual/the-water-house-william-morris-gallery,historic-william-morris-gallery,complete/shared,3,,
+Dower House,building,,way/448319486,historic-dower-house,outstanding,5,high-beach,"Exact public 2025 front brochure photo confirms Dower House, but private residence, no reliable full left/rear exterior. https://www.rightmove.co.uk/properties/166523675"
+Arabin House,building,,way/448319488,historic-arabin-house,complete/shared,5,high-beach,
+Copped Hall Temple,folly,,way/556704883,historic-copped-hall-temple,complete/shared,4,high-beach,
+The Warren,building,,way/815832344,historic-the-warren,complete/shared,4,loughton,
+Lopping Hall,public_hall,,manual/lopping-hall,historic-lopping-hall,complete/shared,1,loughton,
+Loughton Town Hall,townhall,,manual/loughton-town-hall,historic-loughton-town-hall,outstanding,5,loughton,National Jazz Archive library wing remains Traps Hill but side/rear civic-wing geometry unavailable; council town hall at same pin is stale (now Buckingham Court). https://www.loughton-tc.gov.uk/Contact_2604.aspx
+Queen Elizabeth's Hunting Lodge,history,,queen-elizabeths-hunting-lodge,historic-queen-elizabeths-hunting-lodge,complete/shared,0,chingford,
+Butler's Retreat,history,,folklore-46,historic-butlers-retreat,complete/shared,1,chingford,
+Debden House Film Location,history,,folklore-56,historic-debden-house,complete/shared,6,loughton,
+East 15 Acting School and the Corbett Theatre,history,east-15-acting-school-and-the-corbett-theatre,folklore-63,historic-corbett-theatre,complete/shared,6,loughton,
+"Greensted Church, Chipping Ongar",history,greensted-church-chipping-ongar,folklore-126,historic-greensted-church,outside town,5,,
+Ripley Grange,building,,relation/12024223,historic-ripley-grange,complete/shared,5,loughton,
+Sir Winston Churchill,memorial,,node/3590858249,memorial-winston-churchill,complete/shared,0,woodford,
+Epping Forest District Council offices,townhall,,manual/epping-forest-district-council-offices,historic-epping-forest-district-council-offices,complete/shared,6,epping,

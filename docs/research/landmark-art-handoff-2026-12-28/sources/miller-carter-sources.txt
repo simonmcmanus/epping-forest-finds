@@ -1,0 +1,14 @@
+Miller & Carter, Wake Arms Roundabout, High Road, Epping CM16 5HW
+Exact findSlug miller-and-carter-cm16; OSM way/197754841.
+Verified in High Beach town polygon by root.
+No matching current/alias art (Miller, Carter, Wake Arms, Old Orleans) on 7837c4b.
+References used solely for architecture (generated original illustrations; no third-party images delivered):
+https://www.millerandcarter.co.uk/restaurants/east-of-england/millerandcartereppingforest (identity)
+https://www.pubsgalore.co.uk/pubpictures/76780/ (June 2016 photos by John McGraw: southwest/west elevation and frontal projecting porch)
+https://commons.wikimedia.org/wiki/File:Miller_%5E_Carter_Steakhouse,_Wake_Arms_Roundabout_-_geograph.org.uk_-_5490872.jpg (JThomas, 2017, CC BY-SA 2.0, southeastern angle showing front/east side)
+https://www.tripadvisor.co.uk/Restaurant_Review-g503778-d2421685-Reviews-MILLER_AND_CARTER_STEAKHOUSE-Epping_Essex_England.html (night face-on porch photograph)
+https://www.openstreetmap.org/way/197754841 (26m wide x 29m deep approximate footprint)
+https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer (aerial tiles at z19 north-up show flat/slate central roof with hipped tiled perimeter and modest rear projection)
+https://pubwiki.co.uk/EssexPubs/Upshire/wakearms.shtml (original Wake Arms site history: current structure is not the original pub)
+Rear wall detailed service openings are conservatively inferred (no direct rear photo verified); shell is documented from aerial/OSM; side/front well photographed.
+Original built-in ImageGen generation; sheets split uniformly using one common scaling factor, bottom align 480, genuine alpha; 2D 1300x1000 PNG transparent.
