@@ -103,6 +103,11 @@ const HOME = 0.7;
 /* nearer to a group of the app's pins, which then take up this share of the width and height that no panel covers */
 const NEARER = 0.6;
 const PARTED = [0.62, 0.5];
+/* and on, by this much nearer at a time, until they stand as groups and pins enough, this far in from the sides of the clear part */
+const NEARER_STEP = 0.85;
+const FROM_SIDES = 30;
+/* and no further off than this many times what the town rests at, to have them all in */
+const WIDER = 1.5;
 /* A group of more places than this, as a wood's trees are, is come nearer to where they stand thickest, this many times nearer at the most
    and in this long: all of it in sight would hardly be nearer at all */
 const CROWD = 40;
@@ -1781,6 +1786,84 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     size().w < PHONE_TOWN.under
       ? fit(outline(t, YAW), YAW, TOWN_TILT, PHONE_TOWN.fills, buildings(t, YAW))
       : fit(outline(t, YAW), YAW, TOWN_TILT, TOWN_FILLS);
+  /* a view of the raised town as the app's pins are grouped by it (`lensOf`), whatever the camera does */
+  function lensAt(v) {
+    const m = middle();
+    aim(lastCam, v, m);
+    return lensOf(v, m, lastCam, S.lift);
+  }
+  /* The view of the raised town from `dist` with the land at `mid` in the middle of the clear part, or as near to that as it may rest */
+  function towards(mid, dist) {
+    const a = area();
+    const v = { ...rests, dist, pitch: leans(dist, 0) };
+    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + PIN / 2, v, [0, 0], middle(), S.lift);
+    v.x += mid[0] - q[0];
+    v.z += mid[1] - q[1];
+    const { x, z } = bounds(v, { x: 0, z: 0 });
+    return Object.assign(v, { x, z });
+  }
+  const middleOfAll = (on) => [0, 1].map((k) => (Math.min(...on.map((q) => q[k])) + Math.max(...on.map((q) => q[k]))) / 2);
+  /* whether all of these, [x, z], are in the clear part with their pins as `v` sees them */
+  function allSeen(on, v) {
+    const [a, m] = [area(), middle()];
+    aim(probe, v, m);
+    return on.every(([x, z]) => {
+      const [px, py] = pr(x, S.lift, z, probe);
+      return px >= a.x + FROM_SIDES && px <= a.x + a.w - FROM_SIDES && py >= a.y + PIN && py <= a.y + a.h;
+    });
+  }
+  /* The nearest view that has all of them so, with them in its middle; further off than the town rests where that takes it */
+  function allIn(on) {
+    const [a, m] = [area(), middle()];
+    const mid = middleOfAll(on);
+    const centred = (dist) => {
+      const v = towards(mid, dist);
+      for (let i = 0; i < 2; i++) {
+        aim(probe, v, m);
+        const at = on.map(([x, z]) => pr(x, S.lift, z, probe));
+        const [cx, cy] = [0, 1].map((k) => (Math.min(...at.map((p) => p[k])) + Math.max(...at.map((p) => p[k]))) / 2);
+        const from = floor(cx, cy, v, [0, 0], m, S.lift);
+        const to1 = floor(a.x + a.w / 2, a.y + a.h / 2 + PIN / 2, v, [0, 0], m, S.lift);
+        v.x += from[0] - to1[0];
+        v.z += from[1] - to1[1];
+      }
+      return v;
+    };
+    let [near, far] = [nearest0, rests.dist * WIDER];
+    for (let i = 0; i < 14; i++) {
+      const dist = Math.sqrt(near * far);
+      if (allSeen(on, centred(dist))) far = dist;
+      else near = dist;
+    }
+    return centred(far);
+  }
+  /* From `dist` nearer, step by step, to the middle of them or to where they stand thickest, until `count` of the view's lens says three
+     groups or pins (or `need`) stand in sight. Null where nothing nearer does */
+  function parted(on, count, dist, need) {
+    const a = area();
+    const mid = middleOfAll(on);
+    for (let d = dist; d > nearest0 * NEARER_STEP; d *= NEARER_STEP) {
+      const from = Math.max(nearest0, d);
+      const mids = [mid, thickest(on, (Math.min(a.w, a.h) * 0.4) / ppuAt(from))];
+      const found = mids.map((to1) => towards(to1, from)).find((v) => count(lensAt(v)) >= need);
+      if (found) return found;
+    }
+    return null;
+  }
+  /* The town that is chosen from: { slug, land: [x, z, ...], count(lens) }, of at least three places, or null. Its view, where the town at
+     rest would not show all of them as three groups or pins: the nearest that has them all in sight where they then stand as three, or else
+     nearer to where they stand as three */
+  let chosen = null;
+  function forChosen() {
+    if (!chosen || visit || up?.slug !== chosen.slug) return null;
+    const { land, count } = chosen;
+    const on = Array.from({ length: land.length / 2 }, (_, i) => [land[i * 2], land[i * 2 + 1]]);
+    const whole0 = count(lensAt(rests));
+    if (whole0 >= 3 && allSeen(on, rests)) return null;
+    const all = allIn(on);
+    const shows = count(lensAt(all));
+    return shows >= 3 ? all : parted(on, count, Math.min(all.dist, rests.dist) * NEARER_STEP, 3) || (shows > whole0 ? all : null);
+  }
   /* the view it rests at, how far off that is, and the nearest a reader can come */
   const rests = { ...view };
   let room = 300;
@@ -1826,7 +1909,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       visit.near = under0(visit.view).far;
       lead(0);
     }
-    Object.assign(to, visit ? visit.view : rests);
+    const near = forChosen();
+    /* from further off than it rests, the reader's hand may stay there */
+    if (near) room = Math.max(room, near.dist);
+    Object.assign(to, visit ? visit.view : near || rests);
   }
   /* One place of the raised town that the camera has gone down to: { p, m, town, yaw, view, before, due }. `m` is its landmark, if it has one,
      `view` how it is seen, `before` where the reader was when they opened it (null for all of the town), and `due` that the landmark
@@ -4143,6 +4229,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
        gone down to it is back to that, unless the town was pinched away to its `whole` */
     home({ whole = false } = {}) {
       if (!live() || flight) return Promise.resolve(false);
+      if (whole) chosen = null;
       reset();
       grip.clear();
       if (visit) visit.free = visit.held = false;
@@ -4197,9 +4284,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const top = found ? crown(q, heightOf(town), h.H * found.c.k * (found.c.big || 1) * h.scale) : pr(q[0], heightOf(town), q[1]);
       return V.z > 1 ? null : [top[0], top[1]];
     },
+    /* Which places of a town are chosen (`chosen`, above), before it is entered or while it is up; null: all of it. The camera goes there
+       as part of the way it is on, or else in a move of its own */
+    choose(choice) {
+      const had = chosen;
+      chosen = choice;
+      if (!up || !shown || (!had && !choice)) return;
+      const was1 = { ...to };
+      frame();
+      if (!flight && PARTS.some((k) => Math.abs(to[k] - was1[k]) > 1e-3)) fly(HOME);
+    },
     /* nearer to these [lon, lat] of the raised town, until they fill a good part of what no panel covers, or to the thickest of a crowd
-       of them. False when it is as near as it goes already */
-    nearer(places) {
+       of them, and on until `count` says that three of their groups and pins stand in sight, or `need`. False when it is as near as it goes
+       already */
+    nearer(places, count, need = 3) {
       if (!up || !live() || flight || view.dist < nearest0 * 1.06) return false;
       const high = heightOf(up);
       const on = places.map(([lon, lat]) => xy(lon, lat));
@@ -4229,7 +4327,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         else far = half;
       }
       grip.clear();
-      const { v } = over(far);
+      let { v } = over(far);
+      if (count && !crowd && count(lensAt({ ...v, ...bounds(v, { x: 0, z: 0 }) })) < need) v = parted(on, count, far * NEARER_STEP, need) || v;
       /* a group by the edge of the land: to where it may rest, or the next touch would push the land aside */
       const { x, z } = bounds(v, { x: 0, z: 0 });
       Object.assign(to, v, { x, z });

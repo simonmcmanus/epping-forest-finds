@@ -75,6 +75,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     place: (lon, lat) => [lon * 10, lat * 10],
     // As near as it goes: a group of pins cannot be come nearer to.
     nearest: false,
+    choose: () => {},
     nearer: (places) => { calls.push(["nearer", places]); return !map.nearest; },
     hop: (links) => { calls.push(["hop", [...links]]); },
     // How much of the 2D map has come up through the painted land on the way down into it.
@@ -684,6 +685,23 @@ test("the pins on a raised town go through its own camera, and are drawn again w
   assert.deepEqual({ ...app.run("placesMapToScreen({ x: 3, y: 4 })") }, { x: 60, y: 80 });
   app.map.place = () => null;
   assert.equal(Number.isNaN(app.run("placesMapToScreen({ x: 3, y: 4 })").x), true, "a place behind the camera is nowhere on the screen");
+});
+
+test("a tap on a group asks to come near enough for three groups or pins, or each place where there are fewer", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  await app.land();
+  await app.show("/places/loughton/pubs/");
+  const asked = [];
+  app.map.flat = (places) => Float64Array.from(places.flat());
+  app.map.nearer = (places, count, need) => { asked.push(need); return true; };
+  app.context.crowdField = () => ({ items: [], land: new Float64Array(0) });
+  const at = (...spots) => ({ cluster: { items: spots.map((longitude) => ({ longitude, latitude: 0 })) } });
+  for (const group of [at(1, 2, 3, 4), at(1, 1, 2, 2), at(1, 2)]) {
+    app.context.under = group;
+    app.host().pin(50, 60)();
+  }
+  assert.deepEqual(asked, [3, 2, 2]);
 });
 
 test("a tap on a pin of a raised town opens it as on the 2D map, and one on a group comes nearer for as long as it can", async () => {
