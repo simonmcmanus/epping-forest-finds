@@ -973,6 +973,34 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a town whose shapes' file does not come keeps the paintings, with no error, and its buildings stand as shapes once it is asked for again", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const bull = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-bull-cm16"));
+    const there = () => expect.poll(async () => { const spot = await bull(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
+    const asked = [];
+    page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
+    await page.route("**/places-map/shapes/*.json", (route) => route.abort());
+    await openReal(page, "/places/theydon-bois/");
+    await there();
+    expect((await bull()).shape, "the painting").toBeNull();
+    expect([...new Set(asked)]).toEqual(["/data/places-map/shapes/theydon-bois.json"]);
+    await page.unroute("**/places-map/shapes/*.json");
+    await page.evaluate(() => navigateInApp("/places/"));
+    await expect.poll(async () => Boolean(await bull()), { timeout: 20_000 }).toBe(false);
+    await page.evaluate(() => navigateInApp("/places/theydon-bois/"));
+    await expect.poll(async () => Boolean((await bull())?.shape), { timeout: 30_000 }).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {
+    const asked = [];
+    page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
+    await openReal(page, "/places/");
+    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
+    expect(asked).toEqual([]);
+  });
+
   // The historic drinking fountains have no painting: each is modelled by the engine (places-map/src/fountains.js).
   const spotOf = (page, id) => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
   const stoodUp = (page, id) => expect.poll(async () => { const spot = await spotOf(page, id); return Boolean(spot && spot.seen && spot.shape && spot.pop > 0.95); }).toBe(true);
@@ -2218,17 +2246,119 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the ground is drawn finer once it rests close to, and not while it is moving @desktop", async ({ page }) => {
+  test("the ground is painted close to on the way in, before the view rests, and finer once it does @desktop", async ({ page }) => {
     await openMoving(page, "/places/");
     await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 8);
     const frames = await film(page, (now) => !now.moving, 200, 17);
-    expect(frames.every((now) => now.near === 0)).toBe(true);
+    expect(frames.some((now) => now.moving && now.near > 0)).toBe(true);
     await page.clock.resume();
     await page.waitForFunction(() => placesMap3d.map.state.near > 25 && placesMap3d.map.state.detailed);
   });
 });
 
 // The ground that is painted from close to, while the map is moved.
+// How many times something is handed to the graphics card, or made smaller there, over this long.
+const handedToCard = (page, ms = 1000) => page.evaluate((wait) => new Promise((done) => {
+  const card = WebGL2RenderingContext.prototype;
+  const was = { texSubImage2D: card.texSubImage2D, generateMipmap: card.generateMipmap };
+  let many = 0;
+  for (const name of Object.keys(was)) card[name] = function counted(...what) { many += 1; return was[name].apply(this, what); };
+  setTimeout(() => { Object.assign(card, was); done(many); }, wait);
+}), ms);
+
+test.describe("The 3D Places map while it is being zoomed", () => {
+  test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+  // Two fingers on the middle of the clear part, `from` pixels apart and drawn to `to`. They are left there until lifted.
+  async function pinch(page, from, to, steps = 12, between = () => waitForFrames(page, 2)) {
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, apart) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: apart === undefined ? [] : [{ x: x - apart / 2, y, id: 0 }, { x: x + apart / 2, y, id: 1 }] });
+    await send("touchStart", from);
+    for (let step = 1; step <= steps; step += 1) {
+      await send("touchMove", from * (to / from) ** (step / steps));
+      await between();
+    }
+    return () => send("touchEnd");
+  }
+  const atRest = (page) => page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
+  const open = async (page) => {
+    await openReal(page, "/places/loughton/");
+    await atRest(page);
+  };
+
+  test("while two fingers hold a town drawn near, its ground is painted close to as it will stay once they are lifted", async ({ page }) => {
+    await open(page);
+    expect(await page.evaluate(() => placesMap3d.map.state.near)).toBe(0);
+    const lift = await pinch(page, 30, 300);
+    // Painted, and nothing finer or coarser in its place for a second.
+    let was = 0;
+    await expect.poll(async () => {
+      const is = await page.evaluate(() => placesMap3d.map.state.near);
+      const same = is > 0 && is === was;
+      was = is;
+      return same;
+    }, { intervals: [1000], timeout: 30000 }).toBe(true);
+    const held = was;
+    await lift();
+    await expect.poll(() => handedToCard(page), { timeout: 20000 }).toBe(0);
+    expect(await page.evaluate(() => placesMap3d.map.state.near)).toBeCloseTo(held, 0);
+  });
+
+  test("drawn near and straight out again, a town comes to rest with nothing more being painted", async ({ page }) => {
+    await open(page);
+    const before = await look(page);
+    await (await pinch(page, 30, 300, 6))();
+    await page.waitForFunction((was) => placesMap3d.map.state.dist < was * 0.7, before.dist);
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    await page.mouse.move((left + right) / 2, (top + bottom) / 2);
+    for (let turn = 0; turn < 8; turn += 1) await page.mouse.wheel(0, 780);
+    await atRest(page);
+    await expect.poll(async () => (await look(page)).dist).toBeGreaterThan(before.dist * 0.9);
+    await expect.poll(() => handedToCard(page), { timeout: 20000 }).toBe(0);
+  });
+
+  // A frame at a time, so that every step on the way is there to be seen.
+  test("while two fingers draw a town nearer, its ground is painted finer and finer under them", async ({ page }) => {
+    await openMoving(page, "/places/loughton/");
+    const seen = [];
+    const lift = await pinch(page, 30, 300, 48, async () => {
+      for (let frame = 0; frame < 3; frame += 1) {
+        await page.clock.fastForward(17);
+        seen.push((await look(page)).near);
+      }
+    });
+    // In turn: one, then a finer, then a finer still.
+    const painted = [...new Set(seen.filter((near) => near > 0))];
+    expect(painted.length).toBeGreaterThan(2);
+    expect(Math.max(...painted)).toBeGreaterThan(painted[0] * 2);
+    await lift();
+  });
+
+
+  test("zooms that stop short of what was being painted for them leave no pictures behind on the graphics card", async ({ page }) => {
+    await openMoving(page, "/places/loughton/");
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const frames = async (many) => {
+      for (let frame = 0; frame < many; frame += 1) await page.clock.fastForward(17);
+    };
+    // Drawn near quickly and stopped dead, held, let go, and all the way out again.
+    const leftBehind = async () => {
+      const lift = await pinch(page, 40, 200, 6, () => frames(1));
+      await frames(60);
+      await lift();
+      await page.mouse.move((left + right) / 2, (top + bottom) / 2);
+      for (let turn = 0; turn < 10; turn += 1) await page.mouse.wheel(0, 780);
+      await film(page, (now) => !now.moving && now.detailed && now.near === 0, 300, 50);
+      return (await look(page)).textures;
+    };
+    const before = (await look(page)).textures;
+    for (let i = 0; i < 2; i += 1) await leftBehind();
+    expect(await leftBehind()).toBeLessThanOrEqual(before);
+  });
+});
+
 test.describe("The 3D Places map moved about from close to", () => {
   const rested = (page) => page.waitForFunction(() => { const { detailed, moving, near } = placesMap3d.map.state; return detailed && !moving && near > 0; });
   // Over the middle of the clear part, a turn of the wheel at a time, each from where the last one came to rest.
@@ -2247,14 +2377,6 @@ test.describe("The 3D Places map moved about from close to", () => {
     // The upper part of it: a large building stands at the foot, whose size is not the ground's.
     return { at, across: (right - left) * 0.6, clip: { x: left, y: top, width: right - left, height: (bottom - top) * 0.65 } };
   }
-  // How many times something is handed to the graphics card, or made smaller there, over this long.
-  const handed = (page, ms = 1000) => page.evaluate((wait) => new Promise((done) => {
-    const card = WebGL2RenderingContext.prototype;
-    const was = { texSubImage2D: card.texSubImage2D, generateMipmap: card.generateMipmap };
-    let many = 0;
-    for (const name of Object.keys(was)) card[name] = function counted(...what) { many += 1; return was[name].apply(this, what); };
-    setTimeout(() => { Object.assign(card, was); done(many); }, wait);
-  }), ms);
   async function drag(page, [x, y], dx) {
     await page.mouse.move(x - dx / 2, y);
     await page.mouse.down();
@@ -2293,11 +2415,11 @@ test.describe("The 3D Places map moved about from close to", () => {
     }
     await dragAndHold(page, at, -across);
     await waitForFrames(page, 90);
-    expect(await handed(page), "while the finger is still").toBe(0);
+    expect(await handedToCard(page), "while the finger is still").toBe(0);
     await page.mouse.up();
     await rested(page);
     await waitForFrames(page, 72);
-    expect(await handed(page), "at rest").toBe(0);
+    expect(await handedToCard(page), "at rest").toBe(0);
     expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on, not only made whole").toBeGreaterThan(0);
   });
 
@@ -2322,7 +2444,7 @@ test.describe("The 3D Places map moved about from close to", () => {
     await move(-across);
     await expect.poll(refused).toBeGreaterThan(0);
     // A whole second with nothing handed to the card: it has stopped asking.
-    await expect.poll(() => handed(page), { message: "not while it rests" }).toBe(0);
+    await expect.poll(() => handedToCard(page), { message: "not while it rests" }).toBe(0);
     const once = await refused();
     await move(across);
     await expect.poll(refused, { message: "after another move" }).toBeGreaterThan(once);
@@ -2362,6 +2484,28 @@ test.describe("The 3D Places map moved about from close to", () => {
 
   test.describe("on a screen large and fine enough for a second, finer painting of what is looked at", () => {
     test.use({ viewport: { width: 799, height: 1400 }, deviceScaleFactor: 2 });
+    // Near to, the view is at its flattest, and the middle of it is well under half of what is in sight.
+    test("a turn of the wheel to the nearest there is has that one painted once, not thrown away and painted again", async ({ page }) => {
+      // The map's frames are told a time that can be made to pass slowly: the way there then lasts long enough to paint on it.
+      await page.addInitScript(() => {
+        const next = window.requestAnimationFrame.bind(window);
+        let [last, told] = [0, 0];
+        window.requestAnimationFrame = (work) => next((time) => {
+          if (time > last) [told, last] = [told + (time - last) * (window.slowed || 1), time];
+          work(told);
+        });
+      });
+      await openReal(page, "/places/loughton/");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const [left, top, right, bottom] = await page.evaluate(clearPart);
+      await page.mouse.move((left + right) / 2, (top + bottom) / 2);
+      await page.evaluate(() => { window.slowed = 0.04; });
+      for (let turn = 0; turn < 8; turn += 1) await page.mouse.wheel(0, -780);
+      await page.waitForFunction(() => { const { detailed, moving, nearest } = placesMap3d.map.state; return detailed && !moving && nearest > 0; }, undefined, { timeout: 60000 });
+      await expect.poll(() => handedToCard(page), { timeout: 20000 }).toBe(0);
+      expect(await page.evaluate(() => placesMap3d.map.state.middlePaintings)).toBe(1);
+    });
+
     test("after a pan that one is there again, and then nothing more is painted", async ({ page }) => {
       const { at, across } = await closeOver(page, 7);
       await page.waitForFunction(() => placesMap3d.map.state.nearest > 0 && placesMap3d.map.state.detailed);
@@ -2373,7 +2517,7 @@ test.describe("The 3D Places map moved about from close to", () => {
       await rested(page);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.finestShare), { timeout: 20000 }).toBeGreaterThan(before - 0.1);
       await waitForFrames(page, 72);
-      expect(await handed(page, 1500)).toBe(0);
+      expect(await handedToCard(page, 1500)).toBe(0);
     });
   });
 

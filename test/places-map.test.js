@@ -1942,10 +1942,10 @@ test("when a building bounces each of its bushes moves for itself, never much sm
   assert.equal(bushes.step(1.5, 0.1).changed, true);
 });
 
-test("Loughton station is at its full size with its town raised, as tall as a main pub like the other stations", async () => {
+test("Loughton station is at its full size with its town raised, as tall as a town pub like the other stations", async () => {
   const [{ MAIN }, { MARKS }, { footing }] = await Promise.all([engine("stature.js"), engine("monuments.js"), engine("beside.js")]);
   const station = MARKS.find((mark) => mark.id === "station-loughton");
-  assert.equal(station.high, MAIN.pub.high);
+  assert.ok(Math.abs(station.high - MAIN.pub.high * 0.7) < 0.01);
   assert.equal(station.small, undefined, "it is not made smaller with its town in view or from nearer");
   // What stands behind it is told where its foot is, how large it is and which side is away from the line.
   const rails = { near: [{ n: "main", off: [1, 0] }] };

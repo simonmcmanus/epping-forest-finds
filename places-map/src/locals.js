@@ -140,6 +140,6 @@ export function spread(W) {
     if (SHAPES[one[0].id]) shaped.add(one[1].mine);
   }
   /* with no room anywhere near, one is left off the map, and keeps its pin */
-  /* a station is not one of the extras: it is as tall as a main pub (stature.js) */
+  /* a station's height goes by its shape (stature.js `stationHigh`) */
   return Object.fromEntries(found.map(([m, best]) => [m.id, best && [best.at[0], best.at[1], m.k === 'station' ? stationHigh(SHAPES[m.id]?.wide || 2) : best.H]]));
 }

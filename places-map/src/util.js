@@ -218,3 +218,12 @@ export function inHull(x, y, points) {
   };
   return inPoly(x, y, [...half(by), ...half(by.reverse())]);
 }
+/* points close enough along a line for it to bend down and up, as the railway's strips are drawn (rails.js) */
+export function fine(p) {
+  return p.flatMap((b, i) => {
+    if (!i) return [b];
+    const a = p[i - 1],
+      n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
+    return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]);
+  });
+}

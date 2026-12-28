@@ -28,11 +28,11 @@ export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
 }
 /* How tall a main pub, church, station or drinking fountain is, and how wide one of the usual shape: the King's Oak's, most churches' and Loughton Station's */
 export const MAIN = { fountain: { high: 2.5, wide: 1.2 }, pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 }, station: { high: 4.4, wide: 4.4 * 1.36 } };
-/* A town's station is as tall as a main pub, however small its own painting, but for a shape more than twice as wide as it is
-   tall, which is as much lower (by the square root of the excess): it still takes more of the picture than the pub does */
-export const stationHigh = (wide) => MAIN.pub.high * Math.min(1, Math.sqrt(2 / wide));
 /* the pubs and churches that only a raised town has are this much of that, or the town is cluttered (locals.js) */
 export const EXTRA = 0.7;
+/* A town's station is as tall as one of its pubs, however small its own painting, but for a shape more than twice as wide as it
+   is tall, which is as much lower (by the square root of the excess) */
+export const stationHigh = (wide) => MAIN.pub.high * EXTRA * Math.min(1, Math.sqrt(2 / wide));
 /* with its town in view a building is drawn this much larger than its size (map.js) */
 export const TOWN_POP = 1.12;
 /* A station that has come up goes again only when seen from so many times further off than where it came, so that a pinch

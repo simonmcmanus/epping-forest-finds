@@ -226,7 +226,7 @@ test("close to, a building comes down evenly with the zoom to its size among the
 });
 
 test("in a raised town the stations' platforms lie along their line, beside the rails and on the far side of them", async () => {
-  const [{ buildWorld }, { sites, geometry, SHOWN }, { CAR, YAW }] = await Promise.all(["world.js", "platforms.js", "constants.js"].map(engine));
+  const [{ buildWorld }, { sites, geometry, SHOWN, BIG, eased }, { CAR, YAW }] = await Promise.all(["world.js", "platforms.js", "constants.js"].map(engine));
   const W = buildWorld();
   const shaped = sites(W);
   // Every station with a drawn open line by it has one. Wanstead and Redbridge are in tunnel; by Roding Valley and Leyton none is drawn with their own town. At Walthamstow Queen's Road the other Overground line passes too near for one.
@@ -245,15 +245,20 @@ test("in a raised town the stations' platforms lie along their line, beside the 
     const [position, mid] = [g.attributes.position.array, g.attributes.mid.array];
     assert.ok(position.length > 0, site.id);
     // with its town in view, and from as near as the line gets
-    for (const slim of [SHOWN, 0.058]) {
+    for (const slim of [SHOWN, 0.2, 0.13, 0.09, 0.058]) {
       let along = [];
       for (let i = 0; i < position.length; i += 3) {
-        const q = [mid[i] + (position[i] - mid[i]) * slim, mid[i + 1] + (position[i + 2] - mid[i + 1]) * slim];
+        /* as the shader draws it (platforms.js `drawn`) */
+        const [fx, fy, ex, ey] = g.attributes.front.array.slice((i / 3) * 4, (i / 3) * 4 + 4);
+        const big = Math.max(slim, BIG);
+        const q = [mid[i] + fx * slim + ex * eased(slim) + (position[i] - mid[i] - fx) * big, mid[i + 1] + fy * slim + ey * eased(slim) + (position[i + 2] - mid[i + 1] - fy) * big];
         for (const route of W.routes) assert.ok(off(route, q) >= trains * slim, `${site.id} is in the way of the ${route.n} line's trains: ${off(route, q) / slim}`);
         along.push((q[0] - site.at[0]) * site.t[0] + (q[1] - site.at[1]) * site.t[1]);
       }
       const long = Math.max(...along) - Math.min(...along);
       assert.ok(long > 2 * trains * slim, `${site.id} is long along its line: ${long / slim}`);
+      // from close to it is still long enough to be made out beside its station
+      assert.ok(long > 0.4, `${site.id} is only ${long.toFixed(2)} long`);
     }
     const [a, b] = [W.where(site.r, site.s - site.half), W.where(site.r, site.s + site.half)];
     const parallel = Math.abs(((b[0] - a[0]) * site.t[0] + (b[1] - a[1]) * site.t[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]));
@@ -267,8 +272,8 @@ test("in a raised town the stations' platforms lie along their line, beside the 
     const along = Math.abs(x * site.t[0] + y * site.t[1]);
     /* (but where the drawn line ends first, as far along it as it goes) */
     const ends = site.r.runs.some((run) => run.t === site.town && [run.a + site.half, run.b - site.half].some((s) => Math.abs(s - site.s) < 1e-6));
-    if (!ends) assert.ok(along <= (site.half / SHOWN) * 0.08 + Math.max(wide, deep) * 0.75 * spot[6], `${site.id} is ${along.toFixed(2)} along the line from its building`);
-    if (out < 0) assert.ok(along >= (site.half / SHOWN) * 0.08 + (Math.min(wide, deep) / 2) * spot[6], `${site.id} is clear of its building`);
+    if (!ends) assert.ok(along <= (site.half / SHOWN) * BIG + Math.max(wide, deep) * 0.75 * spot[6], `${site.id} is ${along.toFixed(2)} along the line from its building`);
+    if (out < 0) assert.ok(along >= (site.half / SHOWN) * BIG + (Math.min(wide, deep) / 2) * spot[6], `${site.id} is clear of its building`);
     // the line beside all of it is drawn when its town is raised
     assert.ok(site.r.runs.some((run) => run.t === site.town && run.a <= site.s - site.half + 1e-6 && run.b >= site.s + site.half - 1e-6), site.id);
   }

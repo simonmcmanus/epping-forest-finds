@@ -801,7 +801,96 @@ test("the road at Theydon Bois station goes over the railway on a bridge, and ev
   assert.deepEqual(road.map(([, how]) => how), ["over"]);
   const count = {};
   for (const [, how] of rows) count[how] = (count[how] || 0) + 1;
-  assert.deepEqual(count, { over: 29, under: 46, foot: 13, level: 5, tunnel: 28, unsaid: 30 });
+  assert.deepEqual(count, { over: 29, under: 46, foot: 13, level: 1, tunnel: 28, unsaid: 34 });
+});
+
+// the highest of a shape's triangles over [x, z]: how high it is there, and its colour (linear), or null where it has none
+const topAt = (g, x, z) => {
+  const [p, c] = [g.attributes.position, g.attributes.color];
+  let best = null;
+  for (let i = 0; i < g.drawRange.count; i += 3) {
+    const [ax, az, bx, bz, cx, cz] = [p.getX(i), p.getZ(i), p.getX(i + 1), p.getZ(i + 1), p.getX(i + 2), p.getZ(i + 2)];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-9) continue;
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d,
+      v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+    if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+    const y = u * p.getY(i) + v * p.getY(i + 1) + (1 - u - v) * p.getY(i + 2);
+    if (!best || y > best.y) best = { y, light: c ? c.getX(i) + c.getY(i) + c.getZ(i) : 0 };
+  }
+  return best;
+};
+
+test("the only level crossing is Highams Park's, where the road runs flat over the line with the rails across it", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [both, { buildWorld }, T] = [await engine("export * from './rails.js'; export * from './bridges.js';"), await engine("world.js"), await import("three")];
+  const [rails, bridges] = [both, both];
+  const level = bridges.CROSSINGS.filter((c) => c.how === "level");
+  assert.deepEqual(level.map((c) => [c.town, c.kind, c.x, c.y]), [["chingford", 3, -22.04, 32.31]]);
+  const [c] = level;
+  const W = buildWorld();
+  bridges.cuttings(W);
+  W.carve = { value: 0.2 };
+  // the railway's own strip of track here, as it is drawn
+  const nothing = new Proxy(function () {}, { get: (o, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
+  const was = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => nothing }) };
+  const town = W.towns.find((t) => t.slug === "chingford");
+  const groups = W.towns.map(() => new T.Group());
+  try {
+    const kit = await rails.railway({ W, groups, links: new T.Group(), shift: (p) => p, depth: 1, aniso: 1, rnd: () => 0.5, lane: 0.6, turn: async () => {} });
+    await kit.lay(town);
+  } finally {
+    globalThis.document = was;
+  }
+  const track = groups[town.i].children.find((m) => m.renderOrder === 1).geometry;
+  const ways = (await read(served("chingford"))).ways.filter((w) => w.kind === c.kind || w.kind === c.kind - 1).map((w) => w.p || w.points);
+  // the painted road that goes over the line: the town's streets of its kind, along the crossing's own line
+  const own = Array.from({ length: c.way.length / 2 }, (_, i) => [c.way[2 * i], c.way[2 * i + 1]]);
+  const painted = ways.flatMap((way) => way.slice(1).flatMap((b, i) => Array.from({ length: 100 }, (_, k) => [way[i][0] + ((b[0] - way[i][0]) * k) / 100, way[i][1] + ((b[1] - way[i][1]) * k) / 100]))).filter((q) => toLine(q, own) < 0.02);
+  const fromPaint = (q) => Math.min(...ways.map((way) => (way.length > 1 ? toLine(q, way) : 1e9)));
+
+  for (const [slim, ppu] of [[0.12, 90], [0.25, 60], [0.45, 30]]) {
+    const shape = bridges.bridgeShape(W, [c]);
+    shape.place(slim, slim, ppu, 0);
+    // each stretch of the track by the crossing: its middle and the way across it, at both ends
+    const [p, mid, ix] = [track.attributes.position, track.attributes.mid, track.index.array];
+    const cross = (i) => ({ m: [mid.getX(i), mid.getY(i)], n: [(p.getX(i) - p.getX(i + 1)) / 3.4, (p.getZ(i) - p.getZ(i + 1)) / 3.4] });
+    const bed = [];
+    for (let i = 0; i < ix.length; i += 6) {
+      const [a, b] = [cross(ix[i]), cross(ix[i + 1])];
+      if (toLine([c.x, c.y], [a.m, b.m]) < 2) bed.push([a, b]);
+    }
+    const centre = bed.map(([a, b]) => [a.m, b.m]);
+    const across = (q) => Math.min(...centre.map((seg) => toLine(q, seg)));
+    const half = bridges.halfRoad(c.kind, ppu);
+    const under = painted.filter((q) => across(q) <= 1.75 * slim);
+    assert.ok(under.length > 10);
+    for (const [j, q] of under.entries()) {
+      if (j % 5) continue;
+      const y = topAt(shape.top, ...q)?.y;
+      assert.ok(y > 0.09 && y < 0.12, `no road over the bed at ${q.map((v) => v.toFixed(2))}, ${across(q).toFixed(2)} from the line, at ${slim}: ${y}`);
+    }
+    const road = shape.top.attributes.position;
+    for (let i = 0; i < shape.top.drawRange.count; i++) assert.ok(fromPaint([road.getX(i), road.getZ(i)]) <= half + 0.025, "off the painted road");
+    // the four rails, where the painted track has them: over the road, and seen as steel
+    for (const u of [-0.85, -0.35, 0.35, 0.85]) {
+      let seen = 0;
+      for (const [a, b] of bed) {
+        const [from, to] = [a, b].map((e) => [e.m[0] + e.n[0] * u * slim, e.m[1] + e.n[1] * u * slim]);
+        for (let k = 0; k <= 1; k += 0.002) {
+          const q = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
+          if (toLine(q, own) > half * 0.8) continue;
+          const [deck, over] = [topAt(shape.top, ...q), topAt(shape.walls, ...q)];
+          assert.ok(deck && over && over.y > deck.y && over.y < 0.12 && over.light > 1.5, `no rail ${u} at ${q.map((v) => v.toFixed(3))}, at ${slim}`);
+          seen++;
+        }
+      }
+      assert.ok(seen > 3, `rail ${u} is not across the road`);
+    }
+  }
+  // and a bus drives over it
+  assert.ok(bridges.overBridge([c], c.x, c.y, 0.25, 0.25, 0) > 0);
 });
 
 // the road's hump over the railway (bridges.js): what a reader sees of it

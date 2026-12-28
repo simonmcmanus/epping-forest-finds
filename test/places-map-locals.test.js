@@ -160,8 +160,8 @@ test("zoomed in close, every station building stands right beside its drawn plat
   const stations = await beside();
   assert.ok(stations.length >= 18, `${stations.length} stations have a line to stand beside`);
   for (const { m, by, real, gap, rails, from } of stations) {
-    /* the line is at its narrowest from about 6.4 times nearer than the town view, and its platform reaches 2.03 times that out */
-    const platform = 2.03 * 0.058;
+    /* the line is at its narrowest from about 6.4 times nearer than the town view, and its platform's back is this far out then */
+    const platform = 1.28 * 0.058 + 0.75 * 0.13;
     for (const z of [NEARBY, 12, 20, 40]) {
       assert.ok(gap(z) >= rails(z), `${m.id} is on the rails ${z} times nearer`);
       assert.ok(gap(z) <= platform + 3 * METRE, `${m.id} stands ${Math.round(gap(z) / METRE)} m from the middle of its line ${z} times nearer`);
@@ -172,14 +172,14 @@ test("zoomed in close, every station building stands right beside its drawn plat
   }
 });
 
-test("a station building keeps its full depth, and is at least as large as a main pub", async () => {
+test("a station building keeps its full depth, and reads as large as a town's pub, not larger", async () => {
   const stations = await byLine();
   const { stature } = stations[0];
-  const pub = { H: stature.MAIN.pub.high };
+  const pub = { H: stature.MAIN.pub.high * stature.EXTRA };
   for (const { m } of stations) {
     const { shape } = m.outline;
     assert.ok(shape.deep > 0.4, `${m.id} is a flat slab: ${shape.deep} deep for its height`);
-    assert.ok(m.H * Math.sqrt(Math.max(1, shape.wide)) >= pub.H, `${m.id} is smaller than a main pub`);
+    assert.ok(m.H * Math.sqrt(Math.max(1, shape.wide)) >= pub.H - 0.01 && m.H <= pub.H + 0.01, `${m.id} is ${m.H} tall beside a town pub's ${pub.H}`);
   }
 });
 

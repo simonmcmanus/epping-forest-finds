@@ -5,8 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, trainsUnder } from './bridges.js';
 import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
-import { ends as platformEnds, geometry, sheet, sites } from './platforms.js';
-import { smooth } from './util.js';
+import { BIG, TALL, eased, ends as platformEnds, geometry, sheet, sites } from './platforms.js';
+import { fine, smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
 /* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
@@ -26,15 +26,6 @@ const SEEN = 0.015;
 /* Are the sizes `now` (line, train, pixels a unit, how much a map) other than those `built` for? `much`: by more than what
    is seen; with 0, at all */
 export const resized = (now, built, much) => !built.length || now.some((v, i) => Math.abs(v - built[i]) > much * (i < 3 ? built[i] : 1));
-/* points close enough along a line for it to bend down and up */
-function fine(p) {
-  return p.flatMap((b, i) => {
-    if (!i) return [b];
-    const a = p[i - 1],
-      n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
-    return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]);
-  });
-}
 const cnv = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -288,6 +279,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     return t;
   };
   const slim = { value: 1 };
+  const ease = { value: 0 };
   /* how much of it is drawn as on a map, from far off (stature.js) */
   const mapped = { value: 0 };
   /* `along`: which way its picture is repeated along the line. `tall`: a platform's shape, all as much lower as it is narrower, and
@@ -298,9 +290,11 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide, forceSinglePass: true, ...o });
     const narrowed = (s) => {
       Object.assign(s.uniforms, { slim, mapped });
+      /* a platform's shape keeps its size from close to, and only its front draws in (platforms.js `drawn`) */
+      if (tall) Object.assign(s.uniforms, { ease });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim,mapped;')
-        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${tall ? 'transformed.y=position.y*slim+.092;' : o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim*(mid.z<0.?1.-smoothstep(0.,.8,mapped):1.);`)
+        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim,mapped;' + (tall ? '\nattribute vec4 front;uniform float ease;' : ''))
+        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${tall ? `transformed.xz=mid.xy+front.xy*slim+front.zw*ease+(position.xz-mid.xy-front.xy)*max(slim,${BIG});transformed.y=position.y*max(slim,${TALL})+.092;` : o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim*(mid.z<0.?1.-smoothstep(0.,.8,mapped):1.);`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
     };
@@ -495,6 +489,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         s.vertexShader = s.vertexShader.replace('transformed.y*=lip.x;', '');
       };
       m.customProgramCacheKey = () => 'deck';
+      /* a level crossing's road is hardly above the track, which is itself drawn a little nearer than it lies */
+      Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       top.userData.turf = turf;
       top.material = m;
     }
@@ -569,6 +565,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
        the sizes have changed by what is seen; once it rests, exactly. True while another is still to be made */
     narrow(v, afar, big = v, ppu = 1, sees = () => true) {
       slim.value = v;
+      ease.value = eased(v);
       mapped.value = afar;
       seen = [v, big, afar];
       W.carve.value = v * (1 - smooth(0, 0.8, afar));

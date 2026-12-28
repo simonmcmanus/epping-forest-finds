@@ -59,7 +59,7 @@ const [LEAST_CHURCH, LEAST_PUB] = [1.25, 0.55];
 const SQUEEZED = 0.45;
 /* A station's side is placed as the line is drawn from this many times nearer than the town view on, where the line is at its
    narrowest: the gap it leaves, and how far out from the middle of the line a platform reaches with the line at its full width
-   (scripts/lib/platform-shape.js) */
+   (scripts/lib/platform-shape.js). From close to a platform keeps `BIG` of that depth (platforms.js) */
 const [STATION_TOUCH, STATION_GAP, PLATFORM_BACK] = [7, METRE, 2.03];
 /* what a foot that is all on the carriageway weighs; and one that is not clear of the rails or not all on the land, which is put up
    with only where no size is */
@@ -87,7 +87,7 @@ const crosses = (a, b, road) => {
    `{ at, hold: [x, y, size], from }`: `at`, its middle when it is `size` large, as it is `STATION_TOUCH` times nearer than the
    town view, and `[x, y]` how far the middle moves out for each unit larger. `from`: how near it has to be seen, as times the
    town view, to be clear of the drawn rails from there on (0: from the town view itself). Null with no line by it */
-function besideLine({ CAR, footprint, townSize, inPoly, lines, stature, YAW }, W, m, real, platform) {
+function besideLine({ BIG, NEAR, CAR, footprint, townSize, inPoly, lines, stature, YAW }, W, m, real, platform) {
   const near = lines(W, real);
   const from = (p, [x, y]) => {
     const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v));
@@ -135,7 +135,8 @@ function besideLine({ CAR, footprint, townSize, inPoly, lines, stature, YAW }, W
   const clear = (at, z, least, hold = [0, 0]) => foot([0, 1].map((k) => at[k] + hold[k] * (unit(z) - size)), z).every((q) => pieces.every((p) => from(p, q)[0] >= least));
   /* on the platform's side, the one away from the camera, it stands beyond the platform: on the other, beyond the rails */
   const behind = away[0] * Math.sin(YAW) + away[1] * Math.cos(YAW) < 0;
-  const least = Math.max(half(30), behind ? PLATFORM_BACK * stature.line(30, 0.4, 1, 0.3) : 0) + STATION_GAP;
+  const back = NEAR * stature.line(30, 0.4, 1, 0.3) + (PLATFORM_BACK - NEAR) * BIG + (platform ? Math.hypot(...platform.ease) : 0);
+  const least = Math.max(half(30), behind ? back : 0) + STATION_GAP;
   const spot = (out, along) => [on[0] + away[0] * out - away[1] * along, on[1] + away[1] * out + away[0] * along];
   /* the nearest to the line it is clear at, abreast of there, or else as little along the line from there as will do */
   const town = W.towns.find((t) => t.slug === m.t);
@@ -183,7 +184,7 @@ function cleared(real, roads, kerb) {
 }
 
 async function main() {
-  const [{ buildWorld }, { YAW, CAR }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }, { sites }] = await Promise.all(
+  const [{ buildWorld }, { YAW, CAR }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }, { sites, BIG, NEAR }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js", "platforms.js"].map(engine));
   const shapes = await allShapes();
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
@@ -208,7 +209,7 @@ async function main() {
     const real = [x + move[0], y + move[1]];
     const shape = !flat && shapes[m.id];
     const station = shape && m.k === "station"
-      ? besideLine({ CAR, YAW, footprint, townSize, inPoly, lines, stature }, W, { ...m, sizes: own.get(m.id)?.sizes, spin: turn, outline: { ...m.outline, shape: { ...shape, heading: shape.heading ?? facing[m.id] } } }, real, platforms[m.id]) : null;
+      ? besideLine({ BIG, NEAR, CAR, YAW, footprint, townSize, inPoly, lines, stature }, W, { ...m, sizes: own.get(m.id)?.sizes, spin: turn, outline: { ...m.outline, shape: { ...shape, heading: shape.heading ?? facing[m.id] } } }, real, platforms[m.id]) : null;
     const at = station?.at || cleared(real, ways[m.id].filter(([kind]) => kind <= ROAD), kerbFor(m));
     const n = shape ? (((shape.heading ?? facing[m.id]) - turn) * Math.PI) / 180 : null;
     /* the land its shape would stand on at its full size */
