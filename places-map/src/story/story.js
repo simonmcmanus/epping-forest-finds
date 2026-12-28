@@ -13,6 +13,7 @@ import { poller } from '../../../js/tfl-live-trains.js';
 import { cast } from './cast.js';
 import { COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
+import { station } from './station.js';
 import { LEANS, STRETCH, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
 import { PUSHED, drop } from './drop.js';
@@ -70,7 +71,7 @@ export function hosted(host) {
 }
 
 /* what the page can ask of the story, on top of the map's own */
-export const storyApi = (tale, touched) => ({
+export const storyApi = (tale, touched, drive) => ({
   look(o) {
     const next = tale.look(o);
     touched();
@@ -118,6 +119,9 @@ export const storyApi = (tale, touched) => ({
   /* Asks for the real Central line trains, as the app does and with its own file, which is in this bundle: the page runs none of the app's scripts. The
      page starts it and stops it, and gives what it hears to `live` */
   asks: (how) => poller(how),
+  /* What really runs at Leytonstone station while it is started: the buses on the map, and for the page's board { rows: [{ kind: 'tube' | 'bus', line, to, seconds }], at }
+     or null with nothing true to show (station.js) */
+  station: (how) => station({ ...how, drive }),
 });
 
 /* One train goes where the page has been scrolled to, and waits where it is told to. Another on its line that is no further ahead of it than this

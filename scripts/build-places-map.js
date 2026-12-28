@@ -72,11 +72,13 @@ const mapPlugin = {
   },
 };
 
-// `places-map:story`: the homepage's story, or for the app (and for the files run here) a stand-in that does nothing.
+// `places-map:story`: the homepage's story, or for the app (and for the files run here) a stand-in that does nothing. The homepage has the buses of
+// one station (scripts/build-places-buses.js --station) and never the app's routes, so its bundle takes that file in place of theirs.
 const storyPlugin = (home) => ({
   name: "places-map-story",
   setup(build) {
     build.onResolve({ filter: /^places-map:story$/ }, () => ({ path: path.join(ROOT, "places-map/src/story", home ? "story.js" : "quiet.js") }));
+    if (home) build.onResolve({ filter: /\/bus-routes\.json$/ }, () => ({ path: path.join(ROOT, "places-map/data/station-buses.json") }));
   },
 });
 

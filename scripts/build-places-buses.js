@@ -8,6 +8,9 @@
 //   node scripts/build-places-buses.js --cut leyton leytonstone
 //                                                after those towns' outlines have changed: the lines in the file that run on
 //                                                them are cut into towns again, with nothing asked of TfL
+//   node scripts/build-places-buses.js --station the day routes that call at Leytonstone station, near it, and the stops to ask
+//                                                TfL about: places-map/data/station-buses.json, which only the homepage's
+//                                                bundle has, in place of the other file (spec-marketing.md §5)
 //
 // The candidates are the day routes with a stop near a town's centre, but for night and school routes. Each town that any of
 // them serves gets the one with the most kilometres on its land, and the rest of the COUNT places go to those with the most
@@ -20,6 +23,7 @@ const { layout } = require("./build-places-map.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUTPUT = path.join(ROOT, "places-map/data/bus-routes.json");
+const STATION_OUTPUT = path.join(ROOT, "places-map/data/station-buses.json");
 const API = "https://api.tfl.gov.uk";
 // TfL answers one request for the arrivals of all of them: more routes make that answer larger for a phone.
 const COUNT = 10;
@@ -187,6 +191,51 @@ function choose(candidates, count) {
   return [...chosen].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 
+// The homepage's station. `NEAR` metres round it are searched for the stops that are named after it, and the lines are kept `REACH` map units
+// round it, about 2 km. A bus leaves the station's lists as it sets off, so of each way one stop a little further on is asked about too: `ON` says
+// between how far and how far.
+const STATION = { lat: 51.568324, lon: 0.008194, named: /^Leytonstone St(atio)?n\b/ };
+const NEAR = 350, REACH = 18, ON = [1, 7];
+const dayRoute = (id) => !/^n\d/.test(id) && !/^6\d\d$/.test(id);
+
+async function stationOnly() {
+  const middle = xy(STATION.lon, STATION.lat);
+  const towns = await outlines();
+  const { stopPoints } = await get(`/StopPoint?lat=${STATION.lat}&lon=${STATION.lon}&radius=${NEAR}&stopTypes=NaptanPublicBusCoachTram&modes=bus`);
+  const own = stopPoints.filter((s) => STATION.named.test(s.commonName)).map((s) => ({ id: s.naptanId, lines: s.lines.map((l) => l.id).filter(dayRoute) })).filter((s) => s.lines.length);
+  const order = [...new Set(own.flatMap((s) => s.lines))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const stops = own.map((s) => s.id).sort();
+  const routes = {}, leaving = [];
+  for (const id of order) {
+    routes[id] = [];
+    for (const way of ["inbound", "outbound"]) {
+      const made = await direction(id, way, towns);
+      if (!made) throw new Error(`No ${way} line for ${id}`);
+      const near = made.points.map((q) => (apart(q.p, middle) < REACH ? q : { ...q, town: null }));
+      const close = (d) => near.some((q) => q.town && Math.abs(q.d - d / 10) < 0.5);
+      const last = made.stops.length - 1;
+      // its first and last stop stay, wherever they are: the map goes by them (places-map/src/buses.js)
+      routes[id].push({ stops: made.stops.filter(([, d], i) => !i || i === last || close(d)), pieces: pieces(near) });
+      let at = made.stops.findLastIndex(([stop]) => stops.includes(stop));
+      if (at < 0) {
+        // this way passes the station with a stop of another name, which is asked about for the buses that come to it
+        const off = made.stops.map(([, d]) => apart(made.points.reduce((a, b) => (Math.abs(b.d - d / 10) < Math.abs(a.d - d / 10) ? b : a)).p, middle));
+        at = off.indexOf(Math.min(...off));
+        leaving.push([made.stops[at][0]]);
+      }
+      if (at < last) leaving.push(made.stops.slice(at + 1).filter(([, d]) => d - made.stops[at][1] > ON[0] * 10 && d - made.stops[at][1] < ON[1] * 10).map(([stop]) => stop));
+    }
+  }
+  // the fewest stops that every way out passes one of
+  const beyond = [];
+  for (let left = leaving.filter((l) => l.length); left.length; left = left.filter((l) => !l.includes(beyond[beyond.length - 1]))) {
+    const count = (stop) => left.filter((l) => l.includes(stop)).length;
+    beyond.push([...new Set(left.flat())].sort((a, b) => count(b) - count(a) || a.localeCompare(b))[0]);
+  }
+  write({ order, routes, names: {}, stops, beyond }, STATION_OUTPUT);
+  console.log(`${order.join(", ")}; asks about ${stops.join(", ")} and ${beyond.join(", ")}`);
+}
+
 // every town's outline as the map draws it
 async function outlines() {
   const { towns } = await layout();
@@ -202,7 +251,7 @@ async function main() {
     for (const stop of stopPoints) for (const { id } of stop.lines) ids.add(id);
   }
   // not night routes, and not the school routes, which TfL numbers from 600
-  const day = [...ids].filter((id) => !/^n\d/.test(id) && !/^6\d\d$/.test(id)).sort();
+  const day = [...ids].filter(dayRoute).sort();
   console.log(`${day.length} candidates`);
   const candidates = [];
   for (const id of day) {
@@ -228,10 +277,10 @@ async function main() {
   write({ order: ordered, routes, names });
 }
 
-function write(data) {
+function write(data, output = OUTPUT) {
   const text = JSON.stringify(data);
-  fs.writeFileSync(OUTPUT, text);
-  console.log(`${path.relative(ROOT, OUTPUT)}: ${(text.length / 1024).toFixed(1)} KB`);
+  fs.writeFileSync(output, text);
+  console.log(`${path.relative(ROOT, output)}: ${(text.length / 1024).toFixed(1)} KB`);
 }
 
 async function namesOnly() {
@@ -252,7 +301,7 @@ async function cutOnly() {
   write(data);
 }
 
-(process.argv.includes("--cut") ? cutOnly : process.argv.includes("--names") ? namesOnly : main)().catch((error) => {
+(process.argv.includes("--station") ? stationOnly : process.argv.includes("--cut") ? cutOnly : process.argv.includes("--names") ? namesOnly : main)().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
