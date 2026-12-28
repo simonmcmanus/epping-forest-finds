@@ -35,7 +35,7 @@ test("in a raised town every painted pub, church and landmark stands within 60 m
 });
 
 /* real places so close to the line, or at the edge of the land, that nothing within 60 m is clear of it at a size that can be made out */
-const ON_RAILS = ["ancient-house", "engine-house", "pub-chop-shop-tavern", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-stag-and-lantern"];
+const ON_RAILS = ["ancient-house", "church-st-anne-s", "engine-house", "pub-chop-shop-tavern", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-stag-and-lantern"];
 const OVER_EDGE = ["church-chingford", "pub-prince-of-wales-leyton"];
 
 test("in a raised town no building stands on the railway, so that the trains run clear of it", async () => {

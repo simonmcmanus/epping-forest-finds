@@ -147,5 +147,16 @@
  {"id":"pub-william-the-conqueror","t":null,"n":"William the Conqueror","x":0.0483,"y":51.55082,"k":"pub","link":"/find/william-the-conqueror/"},
  {"id":"pub-william-the-fourth","t":null,"n":"William The Fourth","x":-0.01129,"y":51.57484,"k":"pub","link":"/find/william-the-fourth/","twin":"pub-king-william-iv"},
  {"id":"pub-woodbine-inn","t":"high-beach","n":"The Woodbine Inn","x":0.0424,"y":51.67863,"k":"pub","link":"/find/the-woodbine-inn/","a":1.043},
- {"id":"pub-woodford-wells-club","t":"woodford","n":"Woodford Wells Cricket and Lawn Tennis Club","x":0.02808,"y":51.61492,"k":"pub","link":"/find/woodford-wells-cricket-and-lawn-tennis-club/","a":2.22}
+ {"id":"pub-woodford-wells-club","t":"woodford","n":"Woodford Wells Cricket and Lawn Tennis Club","x":0.02808,"y":51.61492,"k":"pub","link":"/find/woodford-wells-cricket-and-lawn-tennis-club/","a":2.22},
+ {"id":"church-epping-forest-community-church","t":"loughton","n":"Epping Forest Community Church","x":0.07974,"y":51.65917,"k":"church","link":"/find/epping-forest-community-church/","a":1.655},
+ {"id":"church-forest-hall","t":"loughton","n":"Forest Hall","x":0.05219,"y":51.6451,"k":"church","link":"/find/forest-hall/","a":0.932},
+ {"id":"church-kings-road-baptist-church-chingford","t":"chingford","n":"Kings Road Baptist Church, Chingford","x":0.00157,"y":51.62919,"k":"church","link":"/find/kings-road-baptist-church-chingford/","a":1.494},
+ {"id":"church-north-chingford-methodist-church","t":"chingford","n":"North Chingford Methodist Church","x":0.00405,"y":51.63124,"k":"church","link":"/find/north-chingford-methodist-church/","a":0.846},
+ {"id":"church-our-lady-of-grace-and-st-teresa","t":"chingford","n":"Our Lady of Grace and St Teresa","x":0.00163,"y":51.63024,"k":"church","link":"/find/our-lady-of-grace-and-st-teresa/","a":0.859},
+ {"id":"church-saint-andrew","t":"chingford","n":"Saint Andrew","x":0.01929,"y":51.61088,"k":"church","link":"/find/saint-andrew/","a":2.053},
+ {"id":"church-sewardstone-evangelical-church","t":"chingford","n":"Sewardstone Evangelical Church","x":-0.01251,"y":51.63897,"k":"church","link":"/find/sewardstone-evangelical-church/","a":1.46},
+ {"id":"church-st-anne-s","t":"chingford","n":"St Anne's","x":0.00074,"y":51.61732,"k":"church","link":"/find/st-anne-s/","a":0.969},
+ {"id":"church-winchester-road-methodist-church","t":"chingford","n":"Winchester Road Methodist Church","x":-0.00305,"y":51.60381,"k":"church","link":"/find/winchester-road-methodist-church/","a":0.815},
+ {"id":"church-roman-catholic-chapel","t":"high-beach","n":"Roman Catholic Chapel","x":0.00153,"y":51.64922,"k":"church","link":"/find/roman-catholic-chapel/","a":1.204},
+ {"id":"church-gilwell-mosque","t":"high-beach","n":"Gilwell Mosque","x":0.00157,"y":51.64987,"k":"church","link":"/find/gilwell-mosque/","a":1.846}
 ]

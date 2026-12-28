@@ -1,47 +1,64 @@
-/* What a pub or church of a raised town (locals.js) takes the place of. Of the town's own things only those go that would stand in it
-   or hide it: the houses, large buildings and trees under its foot and just in front of it (frontage.js `screens`), as large as it
-   is at rest. It has two spots, where it stands with the town in view and where it is from near, and only the one that it is at is
-   cleared. What that is is worked out when the town is made, and again only where a pub is drawn off its spot (a railway pushes it,
-   beside.js): from then on the graphics card only goes by which spots are taken (`t.stood`, one number for each). */
-import { BEFORE, screens } from './frontage.js';
-import { inPoly } from './util.js';
+/* What a pub or church of a raised town (locals.js) takes the place of. Of the town's own things only those make way that would
+   stand in it or hide it: the houses, large buildings and trees under its foot and just in front of it (frontage.js `reach`), and
+   each only while it is drawn large enough for that. It is largest with the town in view and comes down from nearer, and what it
+   no longer covers stands again. It has two spots, where it stands with the town in view and where it is from near.
+   Which things a spot can take, and how large the pub has to be drawn for each, is worked out when the town is made, and again only
+   where a pub is drawn off its spot (a railway pushes it, beside.js). From then on the graphics card only goes by how large the pub
+   at each spot is drawn (`t.stood`, one number for each: its share of the size at rest, 0 where it is not). */
+import { BEFORE, reach } from './frontage.js';
+import { inPoly, smooth } from './util.js';
 
 /* how many a town can have */
 export const PLOTS = 28;
-/* A thing is marked with the spot that takes it with the town in view, and `REAL` times the one that takes it from near. A spot's
-   number is from 1: two for each pub, in that order. 0 is none */
-export const REAL = 64;
+/* A thing's mark is one whole number for each of two spots that can take it: the spot (from 1, two for each pub: town in view,
+   then from near) and `SPOT` times how large the pub has to be there, in 1 to `STEPS` of its size at rest. The one with the town
+   in view, and `REAL` times the one from near. 0 is none */
+export const SPOT = 64;
+export const STEPS = 63;
+export const REAL = SPOT * (STEPS + 1);
+/* a thing sinks as the pub over it grows from this much of the size that covers it */
+export const SOFT = 0.8;
 /* how far off its spot one may be drawn before what is cleared goes with it */
 const OFF = 0.15;
 
-/* is this thing, so marked, gone while these spots are taken? */
-export const cleared = (mark, stood) => [mark % REAL, Math.floor(mark / REAL)].some((is) => is > 0 && stood[is - 1] > 0);
+/* how much of a thing, so marked, is gone while the pubs are drawn so large: 0 to 1 */
+const hidden = (code, stood) => {
+  if (!code) return 0;
+  const need = Math.floor(code / SPOT) / STEPS;
+  return smooth(need * SOFT, need, stood[(code % SPOT) - 1]);
+};
+export const cleared = (mark, stood) => Math.max(hidden(mark % REAL, stood), hidden(Math.floor(mark / REAL), stood));
 
 /* `locals`: those of one town. Returns `at(x, y)`: the mark of a tree at that place. `made(plan)`: the buildings that go, `homes` by
-   their place in the plan and `large` by their outline, each with its mark. No two pubs take the same one. `moved(m, near, to)`:
+   their place in the plan and `large` by their outline, each with its mark. A thing is of the pub that needs to be the least large to take it. `moved(m, near, to)`:
    that one is drawn at `to`, from near or not. True if that is off its spot, which then goes there */
 export function plotsOf(locals) {
   const drawn = new Map(locals.map((m) => [m, [m.stand, m.p]]));
   /* all of them with the town in view, and then all from near */
-  const spots = () => [0, 1].map((near) => locals.map((m) => ({ covers: screens(m, drawn.get(m)[near]), is: (2 * m.plot + near + 1) * (near ? REAL : 1) })));
-  /* of each of the two, the first that a thing is in the way of */
-  const mark = (lists, is) => lists.reduce((sum, list) => sum + (list.find(is)?.is || 0), 0);
+  const spots = () => [0, 1].map((near) => locals.map((m) => ({ needs: reach(m, drawn.get(m)[near]), at: drawn.get(m)[near], spot: 2 * m.plot + near + 1 })));
+  /* of each of the two, the one that takes it soonest */
+  const mark = (lists, needs) => lists.reduce((sum, list, near) => {
+    let [spot, least] = [0, Infinity];
+    for (const q of list) {
+      const need = needs(q);
+      if (need <= 1 && need < least) [spot, least] = [q.spot, need];
+    }
+    return sum + (spot ? (spot + SPOT * Math.max(1, Math.ceil(least * STEPS))) * (near ? REAL : 1) : 0);
+  }, 0);
   let known = new WeakMap();
   let trees = null;
-  const at = (x, y) => mark((trees ||= spots()), (q) => q.covers(x, y, BEFORE.tree));
+  const at = (x, y) => mark((trees ||= spots()), (q) => q.needs(x, y, BEFORE.tree));
   const made = (plan) => {
     if (!known.has(plan)) {
       const { homes: h, shapes } = plan;
       const lists = spots();
-      const homes = new Uint16Array(h.n);
-      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => q.covers(h.x[i], h.y[i], BEFORE.house));
+      const homes = new Float32Array(h.n);
+      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => q.needs(h.x[i], h.y[i], BEFORE.house));
       const large = new Map();
       for (const o of shapes) {
         const middle = o.p.reduce(([x, y], c) => [x + c[0] / o.p.length, y + c[1] / o.p.length], [0, 0]);
-        const is = mark(lists, (q) => {
-          const spot = drawn.get(locals[Math.floor(((q.is % REAL || q.is / REAL) - 1) / 2)])[q.is < REAL ? 0 : 1];
-          return inPoly(...spot, o.p) || [middle, ...o.p].some((c) => q.covers(c[0], c[1], BEFORE.house));
-        });
+        /* one that the pub stands on goes however small it is drawn */
+        const is = mark(lists, (q) => (inPoly(...q.at, o.p) ? 0 : Math.min(...[middle, ...o.p].map((c) => q.needs(c[0], c[1], BEFORE.house)))));
         if (is) large.set(o.p, is);
       }
       known.set(plan, { homes, large });

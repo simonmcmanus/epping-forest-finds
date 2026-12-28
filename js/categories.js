@@ -372,6 +372,17 @@ const PLACE_PAINTINGS = {
   "/find/william-the-fourth/": ["pub-william-the-fourth"],
   "/find/the-woodbine-inn/": ["pub-woodbine-inn"],
   "/find/woodford-wells-cricket-and-lawn-tennis-club/": ["pub-woodford-wells-club"],
+  "/find/epping-forest-community-church/": ["church-epping-forest-community-church"],
+  "/find/forest-hall/": ["church-forest-hall"],
+  "/find/kings-road-baptist-church-chingford/": ["church-kings-road-baptist-church-chingford"],
+  "/find/north-chingford-methodist-church/": ["church-north-chingford-methodist-church"],
+  "/find/our-lady-of-grace-and-st-teresa/": ["church-our-lady-of-grace-and-st-teresa"],
+  "/find/saint-andrew/": ["church-saint-andrew"],
+  "/find/sewardstone-evangelical-church/": ["church-sewardstone-evangelical-church"],
+  "/find/st-anne-s/": ["church-st-anne-s"],
+  "/find/winchester-road-methodist-church/": ["church-winchester-road-methodist-church"],
+  "/find/roman-catholic-chapel/": ["church-roman-catholic-chapel"],
+  "/find/gilwell-mosque/": ["church-gilwell-mosque"],
 };
 // </place-paintings>
 
