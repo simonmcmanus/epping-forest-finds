@@ -72,7 +72,7 @@ const once = (name, make) => {
 const mapPlugin = {
   name: "places-map",
   setup(build) {
-    build.onResolve({ filter: /^places-map:(layout|pictures|forest|fields|shapes)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
+    build.onResolve({ filter: /^places-map:(layout|pictures|forest|fields|shapes|weights)$/ }, ({ path: name }) => ({ path: name.split(":")[1], namespace: "places-map" }));
     build.onLoad({ filter: /.*/, namespace: "places-map" }, async ({ path: name }) => {
       if (name === "layout") return { contents: await once(name, layout), loader: "json" };
       // Every town from far off, cut from the files it has from near.
@@ -87,6 +87,11 @@ const mapPlugin = {
         /* a church says itself how it is turned (lib/church-shape.js). A fountain has no faces here: the engine models them (fountains.js) */
         return Object.fromEntries(Object.entries(shapes).map(([id, { faces, ...shape }]) => [id, { ...shape, ...(kept.has(id) && { faces }), heading: shape.heading ?? heading[id] }]));
       }), loader: "json" };
+      // What the files weigh that the homepage's story chooses from (story/near.js), in bytes: the shapes' pictures, the other buildings' paintings, and each town's faces, which are sent compressed.
+      if (name === "weights") return { contents: JSON.stringify(Object.fromEntries([
+        ...["shaped/", "local/"].flatMap((folder) => fs.readdirSync(path.join(PICTURES, folder)).filter((file) => file.endsWith(".webp")).sort().map((file) => [folder + path.basename(file, ".webp"), fs.statSync(path.join(PICTURES, folder, file)).size])),
+        ...fs.readdirSync(SHAPE_FILES).sort().map((file) => [`shapes/${path.basename(file, ".json")}`, require("node:zlib").gzipSync(fs.readFileSync(path.join(SHAPE_FILES, file))).length]),
+      ])), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
       // is left out of the map (places-map/src/monuments.js).
       // Those in local/ (the pubs and churches of a raised town, build-local-pictures.js) are known by their folder too.

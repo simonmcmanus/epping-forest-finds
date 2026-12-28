@@ -8,12 +8,14 @@ import { METRE } from '../plan.js';
 import { clamp, distLine, lerp, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
-import { TREE } from '../stature.js';
+import { shapeSheet, spread } from '../shaped.js';
+import { SHAPE_SIZE, TREE } from '../stature.js';
 import { AMONG, COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { berth, kerbs, station } from './station.js';
 import { LEANS, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
+import { nearby } from './near.js';
 import { PUSHED, drop } from './drop.js';
 import { OVER as MET, circuit, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
@@ -290,7 +292,7 @@ const GROWS = 0.45;
 /* One that the line on the land comes to is drawn after that, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, standing, london, art }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, standing, framed, tallest, london, art }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
@@ -379,8 +381,15 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const far = (h) => wayOf(h)?.told.metres ?? Infinity;
   /* how large the train is drawn */
   let large = RUNS;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, traced, circuit: () => rounding(), far, arrived: (town) => town?.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, traced, circuit: () => rounding(), far, shaped: (m, yaw) => (shapeSheet(m) && shapes.has(shapeSheet(m)) ? spread(m, yaw) : null), arrived: (town) => town?.arrive, calm });
   const trod = { value: strolls.trod };
+  /* the app's 3D shapes at the stops (near.js), and the lines on the ground that none of them may hide */
+  const shapes = nearby({
+    W, art, aim, within: host.within, rests: view.rests, size, phone, calm, cam, to, tall: tallest, framed, covers, changed,
+    ways: () => [SIGHTS, ...dashed].flatMap((id) => strolls.route(id)?.runs || []),
+    /* a reader may have come to a poor connection, or to saving data, since the page asked for the forest */
+    spare: () => { const { saveData, effectiveType = '4g' } = globalThis.navigator?.connection || {}; return !saveData && effectiveType === '4g'; },
+  });
   /* how much of the glade in front of the tagged tree there is, and the side that it is seen from */
   const glade = { value: 0 };
   let facing = 0;
@@ -392,6 +401,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const inGlade = [[ox, oy], ...others.places];
   for (const t of W.towns) t.shade = (x, y) => (!glade.value || inGlade.every(([a, b]) => Math.abs(x - a) > 3 || Math.abs(y - b) > 3) ? 1 : [1.7, 0, 1][room(x, y, true, facing, met) * 2]);
   let looking = null;
+  let dashed = [];
   let fleet = null;
   let lead = null;
   const beside = kerbs(W.routes.map((r) => r.up));
@@ -725,6 +735,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get ahead() {
       return ahead;
     },
+    /* the picture of something that stands now, by itself or in place of its painting: what the rule has for this stop */
+    holds: shapes.has,
+    near: () => void (looking && !dive.on && shapes.step()),
     /* the scene is there to put things in */
     ready(kit) {
       fleet = kit.fleet;
@@ -746,7 +759,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         host.stand?.(null);
         falls.turn('reader');
         lead?.hold(null);
-      }
+        shapes.leave();
+      } else shapes.turn(o.mix);
       if (!reframe()) return null;
       return riding?.next || null;
     },
@@ -776,7 +790,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const [stop, , insets] = t < LEANS ? a : b;
       ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
       /* seen from so near it needs its large painting */
-      if (seen.star && seen.star.m !== star?.m) larger(seen.star.m.id);
+      if (seen.star && seen.star.m !== star?.m && !shapes.has(shapeSheet(seen.star.m))) larger(seen.star.m.id);
       star = seen.star;
       ({ raised, trail, search, london: visited } = seen);
       /* "You" sets out from the station for the cows and for Woodford's landmarks */
@@ -817,11 +831,16 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const shown = m.grown > 0 || (!!m.shown && Math.abs(m.pop - 1) > 0.03);
       if (shown !== !!m.shown) m.mesh.material.depthFunc = shown ? T.AlwaysDepth : T.LessEqualDepth;
       m.shown = shown;
+      /* its shape stands before all else as well, and is as tall as its painting would be */
+      const front = m.solid?.mesh.material.uniforms.front;
+      if (front) front.value = shown ? 1 : 0;
+      const shape = m.solid?.on ? (m.solid.shape.size ?? SHAPE_SIZE) : 1;
       const over = shown && !!(on ? star : seen)?.over;
       if (over !== !!m.first) Object.assign(m.mesh, { renderOrder: over ? OVER : 4 }).material.transparent = over;
       /* (`over` is another matter: on which side of a railway it is, map.js) */
+      if (m.solid) Object.assign(m.solid.mesh, { renderOrder: over ? OVER : 4 }).material.transparent = over;
       m.first = over;
-      return m.grown ? lerp(goal, Math.max(goal, m.tall / (m.H * m.size)), smooth(0, 1, m.grown)) : goal;
+      return m.grown ? lerp(goal, Math.max(goal, m.tall / (m.H * m.size * shape)), smooth(0, 1, m.grown)) : goal;
     },
     /* on the homepage a drag or a wheel is the page's own: only a tap, and a mouse's pointing, are for the map */
     guard(listeners, tap) {
@@ -851,6 +870,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     /* `list`: [{ line: [[lon, lat, gap]] }], and for one that is a way to a place `dashes` and `to`, the name there. None is drawn before it is picked: one at a time, or -1 for none */
     walks(list) {
+      dashed = list.flatMap(({ dashes }, i) => (dashes ? [i] : []));
       strolls.take(list);
       if (looking) reframe();
     },

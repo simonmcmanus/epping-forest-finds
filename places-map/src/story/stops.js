@@ -137,7 +137,7 @@ const SMALL = 500;
 /* what the station takes there with its train, in pixels */
 const STATION = [44, 96];
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, circuit = () => null, traced = () => null, far = () => Infinity, arrived, calm = () => false }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, circuit = () => null, traced = () => null, far = () => Infinity, shaped = () => null, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall a tree that is met is from near: those round it are larger until its town's own have come */
   let ends = false;
@@ -264,13 +264,34 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
      It leans back towards us as all the paintings do (`crown`, map.js) */
   function show(o, insets, eye) {
     const m = W.marks.find((v) => v.id === o.mark);
-    const { h } = size();
-    const { top = 0, bottom = 0 } = insets || {};
+    const { w, h } = size();
+    const { left = 0, right = 0, top = 0, bottom = 0 } = insets || {};
     const high = Math.max(80, h - top - bottom - 16);
     const f = h / (2 * Math.tan((cam.fov * Math.PI) / 360));
     const [sin, cos] = [Math.sin(o.pitch), Math.cos(o.pitch)];
     const dist = f / o.scale;
-    const back = ((high / 2) * dist) / (f * sin + (high / 2) * cos);
+    const behind = (px) => (px * dist) / (f * sin + px * cos);
+    /* its 3D shape stands on the land on all of its own ground: that and its whole height fit, with its near side at the foot of what is clear */
+    const shape = shaped(m, o.yaw);
+    if (shape) {
+      const front = behind(high / 2);
+      const [across, near] = [shape.across / 2, shape.near / 2];
+      /* so large all of its corners are in there */
+      const fits = (tall) => [-near, near].every((side) => [0, shape.high].every((up) => {
+        const [by, y] = [front + (side - near) * tall, up * tall];
+        const px = f / (dist - by * cos - y * sin);
+        return (y * cos - by * sin) * px <= (FILLS - 0.5) * high && across * tall * px <= (FILLS * (w - left - right)) / 2;
+      }));
+      let [tall, over] = [0, dist];
+      for (let i = 0; i < 24; i++) {
+        const half = (tall + over) / 2;
+        if (fits(half)) tall = half;
+        else over = half;
+      }
+      const back = front - near * tall;
+      return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });
+    }
+    const back = behind(high / 2);
     const [up, near] = [0.55 + 0.45 * cos, 0.45 * sin].map((v) => v / Math.hypot(0.55 + 0.45 * cos, 0.45 * sin));
     const tall = (FILLS * high * (dist - back * cos)) / (f * up + (FILLS - 0.5) * high * near);
     return eye(m.p[0] - Math.sin(o.yaw) * back, m.p[1] - Math.cos(o.yaw) * back, { dist, star: { m, tall } });
@@ -447,6 +468,22 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     }
   }
 
+  /* The views that a look comes to rest at, and some of those that it goes through on the way, each with the look it is of and its insets: what is near there is known before the camera
+     comes (near.js). As they are once the towns' own trees have come */
+  function rests(o, insets) {
+    if (o.ride) return [...rests(o.ride[0], insets), ...[0.3, 0.5, 0.7].map((k) => ({ look: o, insets, ...view(o, k, insets) })), ...rests(o.ride[1], insets)];
+    ends = true;
+    try {
+      const at = (look, k) => ({ look, insets, ...view(look, k, insets), raised: raised(look, insets) });
+      if (o.rail) return [0.05, 0.5, 0.75, 1].map((k) => at(o, k));
+      if (o.veterans) return [...o.veterans.map((round) => at({ ...o, round, lift: 0 }, 1)), at({ ...o, round: 1, lift: 1 }, 1)];
+      if (o.hunt) return [at({ ...o, hunt: { ...o.hunt, known: true, picked: true } }, 0), at({ ...o, hunt: { ...o.hunt, known: true, picked: true } }, 1)];
+      return [at(o, 1)];
+    } finally {
+      ends = false;
+    }
+  }
+
   /* Sets `to` to the view at `mix`. Gives the train that is to be there, how much of the way in it is to the train,
      the cows and the tag, which are drawn larger there, and the landmark that is to be shown, which waits until we are nearly there */
   function aim(to, [a, b, t]) {
@@ -485,5 +522,5 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? -1, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.36, 0.44, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
-  return { aim, at, herd, herds, last, oakTall, metTall, view };
+  return { aim, at, herd, herds, last, rests, oakTall, metTall, view };
 }

@@ -13,6 +13,7 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { standsOverForest } from './monuments.js';
+import { sheet as platform } from './platforms.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
 import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
@@ -1406,7 +1407,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const { w, h } = size();
     const seen = every
       /* a fountain is modelled: it has no painting to draw large (fountains.js) */
-      .filter((m) => !m.fountain && m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
+      .filter((m) => !m.fountain && !(tale.on && m.solid?.on) && m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
       .map((m) => ({ id: m.pic, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
       .filter(({ at, r }) => at[0] > -r && at[0] < w + r && at[1] > -r && at[1] < h + r)
       .sort((a, b) => Math.hypot(a.at[0] - w / 2, a.at[1] - h / 2) - Math.hypot(b.at[0] - w / 2, b.at[1] - h / 2))
@@ -2635,6 +2636,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      drawn as 3D shapes do not wait for that: one whose pictures are there while the town is still coming up is made then, to hop with its landmarks */
   const unmade = (t) => W.locals.filter((m) => m.town === t && !m.mesh);
   const holdsLocals = (t) => !!t.marks?.some((m) => m.local);
+  /* the picture that it cannot stand without: in the homepage's story a shape does without the painting */
+  const faceOf = (m) => (tale.on && m.local && shapeSheet(m)) || m.pic;
   const ready = (m) => art.ready(m.pic) && art.ready(shapeSheet(m)) && art.settled('bushes');
   /* all of them, or those of them that are asked for */
   function furnish(t, locals = unmade(t)) {
@@ -2650,7 +2653,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         art.load([shapeSheet(m)]).then(changed, changed);
       }
       /* one that does not come is left out, and keeps its pin */
-      art.load([m.pic]).then(() => {
+      art.load([faceOf(m)]).then(() => {
         changed();
         cameUp(m);
         host.onMonuments?.();
@@ -2692,21 +2695,30 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = (standsOverForest(m) || up === m.town) && !dive.on && !tale.on;
+      const raised = tale.on ? tale.holds(sheet) : (standsOverForest(m) || up === m.town) && !dive.on;
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);
-      } else if (!raised && m.solid && !standsOverForest(m) && heightOf(m.town) < 0.02) {
+      } else if (!raised && m.solid && (tale.on || !standsOverForest(m)) && heightOf(m.town) < 0.02) {
         unshape(m);
         art.drop(sheet);
       }
     }
   }
   function furnishing() {
+    tale.near();
     dressing();
     /* and their stations' platforms (rails.js), which are part of the railway and not places */
-    kit?.rails.raise(dive.on || tale.on ? null : up, (town) => heightOf(town) < 0.02);
-    /* the homepage's story has none of them */
+    kit?.rails.raise((p) => (tale.on ? tale.holds(platform(p.id)) : !dive.on && p.town === up), (town) => heightOf(town) < 0.02);
+    /* the homepage's story has some of them near its stops, once their pictures are here (story/near.js) */
+    for (let come; tale.on && !growth && !up && (come = W.locals.find((m) => !m.mesh && m.town?.rooted && tale.holds(faceOf(m)))); ) {
+      furnish(come.town, [come]);
+      /* one a frame, so that none is long */
+      if (!calm()) {
+        changed();
+        break;
+      }
+    }
     if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
       up.fetching = true;
       /* one that does not come is asked for again when it is made */
@@ -2730,7 +2742,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         for (const m of W.locals) if (m.town === t) for (const id of [m.pic, shapeSheet(m)]) if (id) art.drop(id);
       }
       if (!(t.furnished || holdsLocals(t)) || t === up || visit?.town === t || (dive.on && dive.slug === t.slug)) continue;
-      if (t.marks.every((m) => !m.local || m.pop <= 0.003)) unfurnish(t);
+      if (t.marks.every((m) => !m.local || (m.pop <= 0.003 && !(tale.on && tale.holds(faceOf(m)))))) unfurnish(t);
     }
   }
   /* the size a monument keeps over the app's map */
@@ -2786,8 +2798,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* how big a building is to be */
   function wanted(m, small) {
     /* one that only its raised town has is nowhere else, but for the place that is gone to */
-    if (m.local && up !== m.town && visit?.m !== m && dive.mark !== m) return 0;
-    if (!art.ready(m.pic) || undressed(m)) return 0;
+    if (m.local && up !== m.town && visit?.m !== m && dive.mark !== m && !(tale.on && tale.holds(faceOf(m)))) return 0;
+    if (!art.ready(faceOf(m)) || undressed(m)) return 0;
     const mine = up === m.town;
     if (dive.out !== null) return anim[m.town.i].rising || anim[m.town.i].out === 1 ? (mine ? TOWN_POP : 1) : 0;
     if (dive.clear || (dive.on && !(dive.back && dive.bare))) {
@@ -2831,11 +2843,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
          composed with them large */
       const usual = stature.landmark(ppu, far, framed, m.life, m.small);
       /* `full`, 0 to 1: how much it is drawn as in a raised town, full size at every zoom (stature.js `FULL`). It eases over */
-      const raised = up === m.town && !dive.on && !tale.on ? 1 : 0;
+      const raised = (tale.on ? m.local : up === m.town) && !dive.on ? 1 : 0;
       m.full = calm() || m.full === undefined || Math.abs(raised - m.full) < 0.005 ? raised : lerp(m.full, raised, 1 - Math.exp(-8 * dt));
       if (m.full !== raised) stir = Math.max(stir, 1);
       /* one whose turn to grow has not come is waited for, or the map comes to rest with it small */
-      if (raised && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
+      if (raised && up && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
@@ -3818,6 +3830,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     ready: () => all,
     up: () => !!up,
     detail: (slug) => detail(townBy(slug), false),
+    framed: () => area().w / TOWN_WIDE,
+    /* one of the other pubs and churches is as large as on its raised town */
+    tallest: (m, ppu) => m.H * stature.landmark(ppu, far, area().w / TOWN_WIDE, m.life, m.small) * (m.local ? stature.fullSize(m, ppu, area().w / TOWN_WIDE) : 1),
     standing: (m, ppu) => m.H * stature.landmark(ppu, far, framed, m.life, m.small),
     larger: (id) => {
       large = [id, ...large.filter((v) => v !== id)];
@@ -4518,7 +4533,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* how much of each is there as it is drawn, from 0 to about 1 */
         busesUp: kit ? kit.buses.running.map((b) => b.long * 2) : [],
         /* the stations' platforms that stand as shapes (platforms.js): the two ends of each as drawn, on the screen */
-        platforms: kit && up ? kit.rails.platforms().map(({ id, ends, up: high }) => ({ id, ends: ends.map(([x, y]) => pr(x, heightOf(up) + BED + high, y)) })) : [],
+        platforms: kit && (up || tale.on) ? kit.rails.platforms().map(({ id, ends, up: high }) => ({ id, ends: ends.map(([x, y]) => pr(x, (up ? heightOf(up) : 0) + BED + high, y)) })) : [],
         /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
         bridges:
           kit && up
