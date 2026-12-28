@@ -643,7 +643,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .stop-card .walk-named h3 { margin: 0; font: 700 1.35rem/1.15 var(--heading-font); }
 .walk-named h3 { color: color-mix(in srgb, var(--ink) var(--walk-lift), var(--walk)); }
 .stop-card .walk-named p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; font-size: .95rem; line-height: 1.3; }
-/* the stops by name, and the trees by the way that pay a coin. What there is to tell of each stop is with it for a screen reader and on paper */
+/* the stops by name, and the trees by the way that pay a coin. On paper each walk has them all, with what there is to tell of each stop. On the
+   screen that and the trees are for a screen reader: how many trees pay is on the walk's line */
 .walk-list { margin-top: var(--space-3); }
 .walk-list .walk-from + ol { margin-top: var(--space-2); }
 .walk-list ol { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; color: var(--ink); font-weight: 600; line-height: 1.3; list-style: none; counter-reset: stop; }
@@ -653,7 +654,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .stop-card .trees-say { color: var(--ink); font-size: .92rem; }
 .coin-trees { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; padding: 0; color: var(--ink); font-size: .92rem; font-weight: 600; line-height: 1.5; list-style: none; }
 .coin-trees li { padding-left: calc(var(--space-4) + var(--space-2)); background: url("story/coin-front.webp") 0 50% / 18px no-repeat; }
-@media screen { .walk-list .tells { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@media screen { .walk-list :is(.tells, .trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 /* one under another where there is no forest, by their names and not by what they ask */
 .walk-way + .walk-way { margin-top: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-2); }
 [data-stop="walks"] .walk-ways { margin-top: var(--space-4); }
@@ -663,11 +664,11 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 /* With the forest up and moving, four walks go by on the card (`rail`, story.js), and then one of them has all of it: its question is the card's title then. The rail and the panels
    lie over one another, so the card is as high for one as for another. A panel has its line, which fills as the one on the map goes on, and the stop that it has come to is told in
    the box. The list lies under those, unseen until all of the walk is there at once, as for a reader who picks it with the movement stopped. Where nothing moves the four are there
-   one below the other: the last with its stops, and the others on a line each, with theirs for a screen reader */
-.walk-way:not([data-told]) .walk-list { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-.walk-way:not([data-told]) .walk-named .walk-badge { width: 54px; height: 54px; margin-block: 0; }
-/* with the forest up the map has the coins */
-.story-3d .story:not(.is-plain) .walk-list :is(.trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+   one below the other: the last with its stops, and the others on a line each, with theirs for a screen reader. On paper all four are whole */
+@media screen {
+  .walk-way:not([data-told]) .walk-list { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .walk-way:not([data-told]) .walk-named .walk-badge { width: 54px; height: 54px; margin-block: 0; }
+}
 :is(.walk-rail, .walk-back) { display: none; }
 @media screen and (prefers-reduced-motion: no-preference) {
   /* the card's heading is there all the same, over the question */
@@ -1186,14 +1187,14 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story .walk-badge { background-image: url("story/walk-badges.webp"); }
   /* a stop and what there is to tell of it are one sentence after the other */
   .walk-list li { display: block !important; }
-  .walk-list ol li::before { display: inline-grid; margin-right: var(--space-2); }
+  .walk-list ol li::before { display: inline-grid; margin-right: var(--space-2); color: var(--btn-ink); }
   .seen .walk-list .pub::after { display: inline-block; margin-left: var(--space-1); vertical-align: middle; }
   .story-stops *, .reveal { opacity: 1 !important; transition: none !important; }
   :is(.bar b, .lookup dd, .reign > *, .check > *, .slot img), .reveal { transform: none !important; }
   /* the bars of a record that is still being filled in */
   :is(.lookup dl div, .reign, .check)::after, .reign::before { content: none !important; }
   /* what is drawn as a background, and not only stands on one */
-  .bar b, .walk-badge, .rail-line li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .bar b, .walk-badge, .walk-list ol li::before, .rail-line li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 /* the words over the line only where there is room for them */

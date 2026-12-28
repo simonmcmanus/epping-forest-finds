@@ -617,8 +617,8 @@ walker has checked it, and nothing for its stops or its end: the app's own rule
 `[lon, lat, kind, tag]`. The `coins` in `data/walks.json` are not paid and never shown. Each
 panel has the coin with “+N” beside the walk's length, for a screen reader “N coins
 to win”, and “Beta” after it. The whole list of the trees is in the page under the stops, each with
-the number of stops that the walk has come to before it (`data-after`): for a screen reader only while the forest plays the
-walks, and to be seen without the forest, on paper and with reduced motion.
+the number of stops that the walk has come to before it (`data-after`): to be seen on paper, and on the screen for a screen reader only, as their number is
+on the walk's line.
 
 **Checking a tree** (owner, 26 Dec 2026: each veteran tree that is visited is verified and pays a coin, and that is worth celebrating).
 The tagged tree and each of the three veteran trees have the same row at the foot of the card: the check, what is said of it and “Beta”
@@ -661,8 +661,8 @@ station, and the app's own dashes, as on the way to the cows, come from there al
 Only then does the walk's own line set out, 2.3 s later than without a way. The camera has all of that way in the picture first, and goes on to the
 walk while its first stop is read; where the walk is seen with its way from hardly further off, both stay in view. The dashes stay on the map, a little paler, for as long as the
 walk is told, and “You” does too unless a pin of the walk would lie over it. The box on the panel says it meanwhile: “The way there”,
-“37 min walk from Loughton station” and “3.1km, and the app shows you the way.” In the page the same is one line over the walk's stops (`.walk-from`), for a screen reader, on paper,
-without the forest and with reduced motion, where the whole way is on the map from the start and the camera is at the walk.
+“37 min walk from Loughton station” and “3.1km, and the app shows you the way.” In the page the same is one line over the walk's stops (`.walk-from`), to be seen on paper and, on the screen, for
+a screen reader and over the stops of a walk that is picked with the movement stopped. With reduced motion the whole way is on the map from the start and the camera is at the walk.
 The ways are made by the app's own routing as those to the cows are (`WALK_WAYS` in `scripts/build-home-story.js`, `way` in `walks.json`: `from`, `metres`
 and `line`), with the distance and time in the app's own words. Turpin's trail and Save the forest have one from Loughton station, where the reader has just come with the train, and
 the Loughton pub trail sets out from the station itself. A royal hunting forest begins with a train.
@@ -708,9 +708,10 @@ height of the tallest from the start and nothing moves but what is told. Before 
 way there is to be read, and the last stays until the journey goes on. There are no tiles and no list
 in sight. On phones the map keeps about the upper 40% of the screen.
 
-The list of the stops stays in the page, with what there is to tell of each: for a screen reader all the time, by name without the
-forest, and on paper. With reduced motion there is no rail and no panel: the card has the four one under another as the plain page has them, the pub trail with its stops and
-what is told of them, and the map has that walk's line whole. On a phone of 664px height that is all in view. On a phone held sideways, and where the cookie banner leaves too little room while it is asked, it scrolls past whole as any taller card does. A walk that is picked with the movement stopped has the names in the room of the line and the box.
+The whole of each walk stays in the page: the way there, its stops, what there is to tell of each and its trees. **On paper** all
+four walks are printed whole, with all of that. **On the screen** without the forest, without a script and with reduced motion there is no
+rail and no panel but a short list: the four one under another, each on one line, and under the pub trail its stops by name. All
+the rest is there for a screen reader. With reduced motion the map has the pub trail's line whole. On a phone of 664px height that is all in view. On a phone held sideways, and where the cookie banner leaves too little room while it is asked, it scrolls past whole as any taller card does. A walk that is picked with the movement stopped has the way there and its stops by name in the room of the line and the box.
 To a screen reader the walks card's heading is “Go for a walk”, each walk's name is a
 heading over its list, and nothing is announced as they go by.
 
