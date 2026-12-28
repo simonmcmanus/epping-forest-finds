@@ -37,7 +37,7 @@ export const TOWN_POP = 1.12;
    with its town in view, `closeUp` from `CLOSE` times nearer on, and `pointed` on top of either while it is pointed at */
 export const FULL = S.townOne;
 const CLOSE = 3;
-export const SIZES = { zoomedOut: 1, closeUp: 1, pointed: 1.25 };
+export const SIZES = { zoomedOut: 0.85, closeUp: 1.15, pointed: 1.25 };
 export const fullSize = (m, ppu, town) => {
   const { zoomedOut, closeUp } = m.sizes || SIZES;
   return (m.raise || 1) * FULL * lerp(zoomedOut, closeUp, smooth(0, 1, Math.log(Math.max(1, ppu / town)) / Math.log(CLOSE)));

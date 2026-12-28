@@ -76,6 +76,9 @@ export const STEP = 60;
 /* metres from its place within which a painted building stands for it: that step, and a little for the rounding of spots.json */
 const AT_PLACE = STEP + 2;
 
+/* a building's real place with the owner's move, for one `adjust` has been over */
+export const realPlace = (m) => (m.unmoved ? [m.unmoved[0] + m.nudge[0], m.unmoved[1] + m.nudge[1]] : m.p);
+
 /* Moves and sizes the buildings of a map (world.js) that have not been yet: their real places and where they stand with all of
    the forest or their town in view, so their bushes, taps and the plots they clear (plots.js) go with them. Each has its `scale`,
    which map.js takes its size times. A landmark that is moved or enlarged here also clears the houses and trees at its foot, and the far-off

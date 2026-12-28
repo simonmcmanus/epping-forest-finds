@@ -44,6 +44,9 @@ const FIT = [1, 0.9, 0.8, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35];
 const TENTH = 10 * METRE;
 /* how tall a main church and a pub stay with their town in view, made to fit, in map units, or they are not to be made out */
 const [LEAST_CHURCH, LEAST_PUB] = [1.25, 0.55];
+/* the most of its size that a pub is drawn at where nothing within reach is clear of the rails, so that as little of it as can be is
+   over the line */
+const SQUEEZED = 0.45;
 /* what a foot that is all on the carriageway is as bad as, as a move; and one that is not clear of the rails or not all on
    the land, which is put up with only where there is nothing else */
 const [ON_ROAD, OFF_LAND] = [120 * METRE, 1000 * METRE];
@@ -181,6 +184,8 @@ async function main() {
         }
     }
     if (found) [one.at, one.k] = found;
+    if (m.local && m.k === "pub" && !fits(W, { ...m, raise: one.k, front: n && { n } }, one.at).rails)
+      one.k = Math.min(one.k, Math.max(SQUEEZED, Math.ceil((LEAST_PUB / tall(m, 1)) * 1000) / 1000));
     if (!found || over > 0.2) crowded.push(`${m.id}:${found ? Math.round(over * 100) + "%" : "none"}`);
   }
   /* Last, what all the nearer ones hide together: those in front of one that hardly shows are drawn smaller where they stand,

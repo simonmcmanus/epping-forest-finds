@@ -457,11 +457,27 @@ test("a building's sizes are data/places-map/buildings.json's own, then its line
     adjust(W, parse(file));
     return [W.locals.find(({ id }) => id === "pub-the-bull-cm16").sizes, W.marks.find(({ id }) => id === "lopping-hall").sizes];
   };
-  const usual = { zoomedOut: 1, closeUp: 1, pointed: 1.25 };
+  const usual = { zoomedOut: 0.85, closeUp: 1.15, pointed: 1.25 };
   assert.deepEqual(sizes(null), [usual, usual]);
   assert.deepEqual(sizes({ sizes: { zoomedOut: "big", closeUp: -1 }, buildings: [] }), [usual, usual]);
   assert.deepEqual(sizes({ sizes: { closeUp: 1.5 }, buildings: [{ id: "pub-the-bull-cm16", sizes: { pointed: 1.1 } }] }),
-    [{ zoomedOut: 1, closeUp: 1.5, pointed: 1.1 }, { ...usual, closeUp: 1.5 }]);
+    [{ ...usual, closeUp: 1.5, pointed: 1.1 }, { ...usual, closeUp: 1.5 }]);
+});
+
+test("where data/places-map/buildings.json does not arrive, buildings are drawn the sizes that file gives, which their places are settled for", async () => {
+  const { SIZES } = await engine("stature.js");
+  assert.deepEqual(SIZES, JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8")).sizes);
+});
+
+test("a station the owner has moved stays by where they moved it, not its old place", async () => {
+  const [{ buildWorld }, { adjust, parse, realPlace }] = [await engine("world.js"), await engine("buildings.js")];
+  const place = (file) => {
+    const W = buildWorld();
+    adjust(W, parse(file));
+    return realPlace(W.marks.find(({ id }) => id === "station-loughton"));
+  };
+  const [was, moved] = [place(null), place({ buildings: [{ id: "station-loughton", eastMetres: 111.2, northMetres: -222.4 }] })];
+  assert.ok(Math.abs(moved[0] - was[0] - 1) < 1e-9 && Math.abs(moved[1] - was[1] - 2) < 1e-9, `${moved} from ${was}`);
 });
 
 test("the pubs painted from three sides stand as 3D shapes, smaller than the main ones", async () => {

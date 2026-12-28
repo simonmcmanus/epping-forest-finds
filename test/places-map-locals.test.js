@@ -43,6 +43,11 @@ test("in a raised town no building stands on the railway, so that the trains run
   assert.deepEqual(all.filter((m) => !ON_RAILS.includes(m.id) && !frontage.fits(W, m, m.p).rails).map((m) => m.id), [], "npm run settle:places-map draws each smaller, or moves it a little");
 });
 
+test("a pub that nothing near its real place clears of the railway is drawn small there, so that less of it is over the line", async () => {
+  const { W, all, frontage } = await raised();
+  assert.deepEqual(all.filter((m) => m.local && m.k === "pub" && !frontage.fits(W, m, m.p).rails && m.raise > 0.45).map((m) => `${m.id} ${m.raise}`), [], "npm run settle:places-map draws each smaller");
+});
+
 test("in a raised town every building stands on its town's land, and none hangs over the edge", async () => {
   const { W, all, frontage } = await raised();
   assert.deepEqual(all.filter((m) => !OVER_EDGE.includes(m.id) && !frontage.fits(W, m, m.p).land).map((m) => m.id), [], "npm run settle:places-map draws each smaller, or moves it inland");
