@@ -38,7 +38,7 @@
   "gunpowder-mills": [-27.065,-52.37,1],
   "hunting-lodge": [-10.855,5.461,0.712],
   "leyton-town-hall": [-26.588,81.312,1],
-  "lopping-hall": [11.466,-5.23,0.551],
+  "lopping-hall": [11.546,-5.37,0.388],
   "obelisk": [10.244,-56.26,1],
   "pub-auctioneer": [-30.11,65.709,0.8],
   "pub-bald-faced-stag": [-1.495,14.341,0.665],
@@ -67,7 +67,7 @@
   "pub-greene-man": [-31.201,14.917,1],
   "pub-gunmakers-arms": [26.903,-17.26,0.833],
   "pub-hair-of-the-dog": [14.233,-11.23,0.997],
-  "pub-hollybush-loughton": [11.085,-5.8,0.6],
+  "pub-hollybush-loughton": [11.085,-5.8,0.735],
   "pub-horse-and-well": [-5.212,23.095,0.973],
   "pub-king-william-iv": [-28.365,64.855,0.9],
   "pub-kings-head": [-22.716,7.738,1],
@@ -102,7 +102,7 @@
   "pub-the-foresters-arms": [17.143,-19.22,0.814],
   "pub-the-george": [-7.537,45.396,0.932],
   "pub-the-horseshoes": [6.397,-50.33,0.989],
-  "pub-the-loughton-club": [11.972,-5.501,0.735],
+  "pub-the-loughton-club": [11.972,-5.501,1],
   "pub-the-owl": [-9.133,-14.36,0.794],
   "pub-the-plough-e4": [-22.12,-24.3,0.743],
   "pub-the-queen-s-head": [-9.167,-50.686,1],
@@ -121,7 +121,7 @@
   "pub-woodbine-inn": [4.551,-38.86,0.688],
   "pub-woodford-wells-club": [-4.265,24.921,0.706],
   "station-loughton": [12.465,-1.499,1],
-  "temple": [4.486,72.19,1],
+  "temple": [4.486,72.19,0.429],
   "walthamstow-town-hall": [-30.128,48.772,0.6],
-  "william-morris-gallery": [-34.361,48.704,1]
+  "william-morris-gallery": [-34.361,48.74,0.729]
 }
