@@ -132,6 +132,29 @@ test("a map that is taken down leaves no channel open behind it, and what waited
   }
 });
 
+test("a piece that was wanted during a move is made though a finger comes down as it is asked for, and others wait for the finger to lift", { timeout: 5000 }, async () => {
+  const { pacer } = await import("../places-map/src/pace.js");
+  let busy = false;
+  const turn = pacer({ busy: () => busy, gone: () => false });
+  // Longer than a piece runs before it hands the page back.
+  const spend = () => { const spent = performance.now() + 15; while (performance.now() < spent); };
+  const soon = () => new Promise((done) => setTimeout(done, 200, "waiting"));
+  try {
+    for (const [ask, then] of [[() => turn.along(), "made"], [() => turn(), "waiting"]]) {
+      busy = false;
+      spend();
+      const piece = ask().then(() => "made");
+      busy = true;
+      assert.equal(await Promise.race([piece, soon()]), then);
+      busy = false;
+      await piece;
+    }
+  } finally {
+    busy = false;
+    turn.close();
+  }
+});
+
 test("the painted edge of the land runs on round a town by the distance along it, in whole repeats, with no stretch or jump at a corner", async () => {
   const { engine } = require("../scripts/build-places-map.js");
   const { land } = await engine("land.js");
