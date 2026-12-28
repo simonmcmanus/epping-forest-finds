@@ -427,7 +427,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     const { height } = els.inspector.getBoundingClientRect();
     return Math.round((height / els.inspector.offsetParent.getBoundingClientRect().height) * 100);
   });
-  const PEEK = 15;
+  const PEEK = 20;
   const HALF = 50;
   const handle = (page) => page.locator("#inspectorDragHandle");
   async function drag(page, to) {
@@ -460,11 +460,12 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     ["the device draws in software", { force: false }, null],
     ["3D view is off", {}, () => localStorage.setItem("ff-3d-off-v1", "1")],
   ]) {
-    test(`it opens at its usual height where ${why}`, async ({ page }) => {
+    test(`it is folded to its title and tabs too where ${why}`, async ({ page }) => {
       if (prepare) await page.addInitScript(prepare);
       await open(page, "/places/", options);
-      await expect(page.locator("[data-forest-panel]")).toBeVisible();
-      expect(await sheet(page)).toBeGreaterThan(HALF - 5);
+      await expect(page.locator("[data-forest-panel]")).toBeHidden();
+      await expect(page.locator(".town-tabs").getByRole("link", { name: "Nearby" })).toBeInViewport({ ratio: 1 });
+      expect(await sheet(page)).toBeLessThan(PEEK);
     });
   }
 
@@ -500,7 +501,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     await expect(list).toBeVisible();
   });
 
-  test("a town opens at the usual height, and Places comes back from it as it was left", async ({ page }) => {
+  test("a town opens at the usual height, and Places comes back from it folded", async ({ page }) => {
     await open(page, "/places/");
     await expectForest(page);
     await tapMap(page);
@@ -517,7 +518,8 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     await expect.poll(() => sheet(page)).toBe(HALF);
     await page.goBack();
     await expectForest(page);
-    await expect.poll(() => sheet(page)).toBe(pulled);
+    // Coming back folds it again, however it was left.
+    await expect.poll(() => sheet(page)).toBeLessThan(PEEK);
   });
 
   test("any other screen has its usual sheet, and Places starts again from its peek after it", async ({ page }) => {
@@ -4460,7 +4462,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test(`snapshot: the 3D forest above the list pulled up, ${theme}`, async ({ page, isMobile }) => {
-      test.skip(!isMobile, "only a phone's sheet starts at its peek; a desktop's panel is always open, as in the snapshot of the whole forest");
+      test.skip(!isMobile, "the list pulled up is a phone's sheet");
       await openStill(page, "/places/");
       await placesList(page);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.names.filter((name) => name.shown > 0.98).length), { timeout: 15000 }).toBeGreaterThan(4);
@@ -7494,7 +7496,7 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
   test.skip(({ isMobile }) => !isMobile, "only a phone's sheet is put down; a desktop's panel is always open");
 
   // The served page with the app's scripts held back: what a reader has in front of them on a slow signal.
-  async function served(page, { motion = true, touched = false } = {}) {
+  async function served(page, { motion = true, touched = false, opened = false } = {}) {
     let arrive;
     const held = new Promise((done) => { arrive = done; });
     await page.route(/\/js\/shared\.js/, async (route) => { await held; await route.continue(); });
@@ -7506,7 +7508,14 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
     // Every look that the test takes at the page counts as a touch to the browser, so only a test that means one is let see it.
     if (!touched) await page.addInitScript(() => Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } }));
     await page.goto("/places/", { waitUntil: "commit" });
-    await expect(page.locator("#inspectorBody .towns-index")).toBeVisible();
+    await expect(page.locator("#inspectorBody .towns-index")).toBeAttached();
+    // The served page is folded; a tap on it opens its list before the app has come.
+    if (opened) {
+      await page.locator("#inspectorDragHandle").click();
+      await expect(page.locator("#inspectorBody .towns-index")).toBeVisible();
+      // Once it has slid right up.
+      await expect.poll(() => page.evaluate(() => document.getElementById("inspector").getAnimations().length)).toBe(0);
+    } else await expect(page.locator("#inspectorBody .towns-index")).toBeHidden();
     // Where the sheet's top is in every frame from here on.
     await page.evaluate(() => {
       window.__tops = [];
@@ -7525,11 +7534,9 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
     const scroller = document.querySelector("#inspector .inspector-scroll");
     return { down: document.getElementById("inspector").classList.contains("minimized"), scrolled: Math.round(scroller.scrollTop), top: Math.round(document.getElementById("inspector").getBoundingClientRect().top) };
   });
-  // Heights on the way: neither where it began nor where it ended.
-  const between = (tops) => new Set(tops.filter((top) => top > tops[0] + 4 && top < tops.at(-1) - 4)).size;
 
   test("a list that the reader has scrolled stays where it was", async ({ page }) => {
-    const { take } = await served(page);
+    const { take } = await served(page, { opened: true });
     await page.evaluate(() => { document.querySelector("#inspector .inspector-scroll").scrollTop = 120; });
     const before = await list(page);
     expect(before.scrolled).toBeGreaterThan(50);
@@ -7542,26 +7549,17 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
   });
 
   test("a list that the reader has tapped stays up", async ({ page }) => {
-    const { take } = await served(page, { touched: true });
+    const { take } = await served(page, { touched: true, opened: true });
     await page.locator("#townsIndexHeading").click();
     await take();
     expect((await list(page)).down).toBe(false);
   });
 
-  test("left alone it goes down to its line in one glide", async ({ page }) => {
+  test("left alone it is folded from the first paint and never moves", async ({ page }) => {
     const { take } = await served(page);
     const tops = await take();
     expect((await list(page)).down).toBe(true);
-    expect(between(tops), tops.join()).toBeGreaterThan(2);
-    // Never back up on the way.
-    expect(tops.every((top, i) => !i || top >= tops[i - 1] - 1), tops.join()).toBe(true);
-  });
-
-  test("with reduced motion it is down at once", async ({ page }) => {
-    const { take } = await served(page, { motion: false });
-    const tops = await take();
-    expect((await list(page)).down).toBe(true);
-    expect(between(tops), tops.join()).toBe(0);
+    expect(Math.max(...tops) - Math.min(...tops), tops.join()).toBeLessThanOrEqual(1);
   });
 });
 
