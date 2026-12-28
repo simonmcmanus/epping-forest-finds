@@ -297,6 +297,37 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).boards.at(-1))).toBe(false);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
+  test("where the train waits the forest has the app's 3D shapes, platforms and pubs, with their paintings from far off, and a shape that does not come leaves its painting", async ({ page }) => {
+    test.setTimeout(240_000);
+    const asked = [];
+    page.on("request", (request) => { const [, name] = request.url().match(/places-map\/(shaped\/.+|platforms\/.+|local\/.+)\.webp/) || []; if (name) asked.push(name); });
+    await page.route("**/shaped/church-loughton.webp", (route) => route.abort());
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await forest(page, { size: [1280, 720], insets: { left: 540, right: 10, top: 16, bottom: 66 } });
+    const there = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); const [marks, { platforms }] = [api.markSpots(), api.state]; return { shapes: marks.filter((m) => m.shape && m.pop > 0.5).map((m) => m.id), flat: marks.filter((m) => !m.shape && m.pop > 0.5).map((m) => m.id), platforms: platforms.map((p) => p.id) }; });
+    await expect.poll(async () => (await there()).shapes, { message: "only the station from far off", timeout: 60_000 }).toEqual(["station-loughton"]);
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      const look = { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] };
+      const insets = { left: 540, right: 10, top: 16, bottom: 66 };
+      // as the page has it: read about at the stop before, then flown to
+      w.api.look({ mix: [[{}, 0, insets], [look, 0, insets], 0], names: 0 });
+      w.fly = () => { const from = performance.now(); (function on() { const t = Math.min(1, (performance.now() - from) / 2500); w.api.look({ mix: t < 1 ? [[{}, 0, insets], [look, 0, insets], t] : [[look, 0, insets], [look, 0, insets], 0], names: 0 }); if (t < 1) requestAnimationFrame(on); })(); };
+    });
+    await expect.poll(() => asked.includes("shaped/lopping-hall") && asked.includes("platforms/station-loughton"), { timeout: 60_000 }).toBe(true);
+    await waitForFrames(page, 60);
+    expect((await there()).shapes, "nothing turns while it is looked at").toEqual(["station-loughton"]);
+    await page.evaluate(() => /** @type {any} */ (window).fly());
+    await expect.poll(async () => (await there()).shapes, { timeout: 60_000 }).toEqual(expect.arrayContaining(["station-loughton", "lopping-hall"]));
+    await expect.poll(async () => (await there()).shapes.filter((id) => /^pub-|^church-/.test(id)).length, { message: "and some of the town's other buildings", timeout: 60_000 }).toBeGreaterThan(0);
+    const { flat, platforms } = await there();
+    expect(flat).toContain("church-loughton");
+    expect(platforms).toContain("station-loughton");
+    // The other pubs and churches go as the camera does.
+    await go(page, {});
+    await expect.poll(async () => { const { shapes, flat } = await there(); return [...shapes, ...flat].filter((id) => /baptist|methodist|hair-of-the-dog/.test(id)); }, { timeout: 60_000 }).toEqual([]);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
   test("the train comes out from behind London at the south end of the land, London then goes, and it is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
     test.setTimeout(180_000);
     await forest(page, { quick: true, london: false });

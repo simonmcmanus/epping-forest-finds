@@ -16,6 +16,12 @@ import { SHAPE_SIZE } from './stature.js';
 /* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
 export const shapeSheet = (m) => (m.fountain ? m.pic : SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
 
+/* how wide a building's shape is for its height as seen from anywhere, and that height against its painting's */
+export const measured = (m) => {
+  const { wide, deep, size = SHAPE_SIZE } = SHAPES[m.id];
+  return { wide: Math.max(wide, deep), size };
+};
+
 /* a request can hang for ever on a weak signal */
 const STALL_MS = 60000;
 /* by id, once its town's file has come; those that stand over the whole forest have theirs in SHAPES */
@@ -72,9 +78,11 @@ function coloured(geo, { at, colour }) {
   geo.setAttribute('paint', new T.Float32BufferAttribute(colour, 3));
 }
 /* its sheet's colour, clear where nothing is painted; or the fountain's own. The foot of each is in shade, and both go to night as the land does */
+/* `front`: how much of the way before all else it is drawn, as the homepage's landmark is that is told of (story.js) */
 const PAINT = {
-  vertex: `attribute float tone;varying vec2 vUv;varying float shade,hh;
-      void main(){vUv=uv;shade=tone;hh=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  vertex: `attribute float tone;uniform float front;varying vec2 vUv;varying float shade,hh;
+      void main(){vUv=uv;shade=tone;hh=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      gl_Position.z=mix(gl_Position.z,gl_Position.z*.02-gl_Position.w*.98,front);}`,
   head: `uniform sampler2D map;uniform float dim,night;varying vec2 vUv;varying float shade,hh;vec4 c;`,
   colour: `c=texture2D(map,vUv);float a=clamp((c.a-.42)/max(fwidth(c.a),.0001)+.5,0.,1.);if(a<.02)discard;
       vec3 k=c.rgb*shade*1.02;`,
@@ -106,7 +114,7 @@ export function solid(m, { art, night }) {
   const geo = new T.BufferGeometry();
   const u = m.mesh.material.uniforms;
   const mat = new T.ShaderMaterial({
-    uniforms: { dim: u.dim, night, ...(!m.fountain && { map: { value: art.texture(shapeSheet(m)) } }) },
+    uniforms: { dim: u.dim, night, ...(!m.fountain && { front: { value: 0 }, map: { value: art.texture(shapeSheet(m)) } }) },
     /* a fountain's solids are closed, and the line round each is its inside */
     side: m.fountain ? T.FrontSide : T.DoubleSide,
     alphaToCoverage: true,

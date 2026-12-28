@@ -447,6 +447,22 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     }
   }
 
+  /* The views that a look comes to rest at, and some of those that it goes through on the way, each with the look it is of and its insets: what is near there is known before the camera
+     comes (near.js). As they are once the towns' own trees have come */
+  function rests(o, insets) {
+    if (o.ride) return [...rests(o.ride[0], insets), ...[0.3, 0.5, 0.7].map((k) => ({ look: o, insets, ...view(o, k, insets) })), ...rests(o.ride[1], insets)];
+    ends = true;
+    try {
+      const at = (look, k) => ({ look, insets, ...view(look, k, insets), raised: raised(look, insets) });
+      if (o.rail) return [0.05, 0.5, 0.75, 1].map((k) => at(o, k));
+      if (o.veterans) return [...o.veterans.map((round) => at({ ...o, round, lift: 0 }, 1)), at({ ...o, round: 1, lift: 1 }, 1)];
+      if (o.hunt) return [at({ ...o, hunt: { ...o.hunt, known: true, picked: true } }, 0), at({ ...o, hunt: { ...o.hunt, known: true, picked: true } }, 1)];
+      return [at(o, 1)];
+    } finally {
+      ends = false;
+    }
+  }
+
   /* Sets `to` to the view at `mix`. Gives the train that is to be there, how much of the way in it is to the train,
      the cows and the tag, which are drawn larger there, and the landmark that is to be shown, which waits until we are nearly there */
   function aim(to, [a, b, t]) {
@@ -485,5 +501,5 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].on ?? -1, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.36, 0.44, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }
-  return { aim, at, herd, herds, last, oakTall, metTall, view };
+  return { aim, at, herd, herds, last, rests, oakTall, metTall, view };
 }

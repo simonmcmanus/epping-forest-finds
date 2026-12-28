@@ -209,7 +209,7 @@ async function telling(t, W, screen, calm = true, host = {}, london = noLondon()
   const everything = [...W.towns.flatMap((town) => town.poly.map((p) => [p[0], 0, p[1]])), ...W.marks.map((m) => [m.stand[0], w < 800 ? m.H * 1.35 : 5.88 + m.H * 2.19, m.stand[1]])];
   seen.whole = (...a) => { const v = seen.fit(...a); return { ...v, dist: v.dist * 1.048 }; };
   const tale = story({
-    W, london, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; }, ...host }, art: { texture: () => new T.Texture() }, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
+    W, london, groups, scene, host: { within: (_, work) => work(), insets: () => insets, onError(error) { throw error; }, ...host }, art: { texture: () => new T.Texture(), soon: () => Promise.resolve(), drop() {} }, framed: () => 8, standing: (m) => m.H, canvas: { style: {} }, cam: seen.cam, to: { dist: 400 }, size: () => box, phone: () => w < 800,
     calm: () => calm, night: { value: 0 }, changed() {}, dive: { on: false }, reframe: () => false, tilt: () => 0.99, fit: seen.whole,
     aim: (eye, v) => { seen.aim(v); if (eye !== seen.cam) eye.copy(seen.cam); }, everything: () => everything,
   });
@@ -2085,4 +2085,134 @@ test("in all twelve towns no cow stands in a pond or a lake, and no bush of a pa
   }
   assert.deepEqual(wet, []);
   assert.ok(grown > 40, `${grown} bushes`);
+});
+
+// The rule for the app's 3D shapes at the page's stops (story/near.js), run on the whole list of buildings. `STAYS`: the four places the train waits at, as the page has them.
+const STAYS = {
+  Leytonstone: { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] },
+  Woodford: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] },
+  "Buckhurst Hill": { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
+  Loughton: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
+};
+async function standsAt(W, screen, { calm = false, art = {}, ...host } = {}) {
+  const file = await engine("export { nearby, pictureOf } from './story/near.js'; export { stops } from './story/stops.js'; export { sheet, sites } from './platforms.js'; export { shapeSheet } from './shaped.js'; export { landmark, fullSize } from './stature.js'; export { default as SHAPES } from 'places-map:shapes';", { home: true });
+  const [w, h, insets] = screen;
+  const seen = lens(screen);
+  const { cam } = seen;
+  const phone = () => w < 800;
+  const unit = h / (2 * Math.tan((cam.fov * Math.PI) / 360));
+  const framed = (w - insets.left - insets.right) / 48;
+  // as large as map.js has them
+  const tall = (m, ppu) => m.H * file.landmark(ppu, unit / (phone() ? 900 : 390), framed, m.life, m.small) * (m.local ? file.fullSize(m, ppu, framed) : 1);
+  const view = file.stops({ W, size: () => ({ w, h }), phone, tilt: () => 0.9, cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), arrived: () => 1, walk: () => null, calm: () => calm });
+  const [asked, dropped, to] = [[], [], {}];
+  const near = file.nearby({
+    W, cam, to, tall, size: () => ({ w, h }), phone, calm: () => calm, framed: () => framed, rests: view.rests, within: (_, work) => work(), ways: () => [], covers: () => true, changed() {},
+    aim: (eye, v) => { const was = cam.clone(); seen.aim(v); eye.copy(cam); if (eye !== cam) cam.copy(was); },
+    art: { soon: ([id]) => { asked.push(id); return Promise.resolve(); }, drop: (id) => dropped.push(id), ...art }, ...host,
+  });
+  // The camera is over that look, and what has been asked for has come.
+  const over = (look) => { Object.assign(to, view.view(look, 1, insets)); seen.aim(to); };
+  const settle = async () => { for (let i = 0; i < 60; i++) { near.step(); await new Promise(setImmediate); } };
+  const px = (m, look) => { const v = view.view(look, 1, insets); seen.aim(v); const at = seen.pr(m.p[0], 0, m.p[1]); return { at, tall: tall(m, unit / v.dist) * (unit / v.dist) }; };
+  return { ...file, near, over, settle, asked, dropped, px, insets, look: (a, b = a, t = 0) => near.turn([[a, 1, insets], [b, 0, insets], t]) };
+}
+
+for (const screen of [[390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }]]) test(`at ${screen[0]}x${screen[1]} every main building with a 3D shape that is large where the train waits stands as that, every platform near is there, and none of the other buildings is over the budget or before the train`, async () => {
+  const W = await forest();
+  const budget = screen[0] < 800 ? 400e3 : 700e3;
+  let others = 0;
+  for (const [name, look] of Object.entries(STAYS)) {
+    const it = await standsAt(W, screen);
+    it.over({});
+    it.look({}, look, 0.5);
+    await it.settle();
+    const main = W.marks.filter((m) => it.shapeSheet(m)).filter((m) => {
+      const { at, tall } = it.px(m, look);
+      return tall > 60 && at[0] > 0 && at[0] < screen[0] && at[1] > 0 && at[1] < screen[1] - (screen[2].left ? 0 : screen[2].bottom);
+    });
+    for (const m of main) assert.ok(it.near.has(it.shapeSheet(m)), `${m.id} at ${name}`);
+    const station = `platforms/station-${name.toLowerCase().replace(" ", "-")}`;
+    assert.ok(it.near.has(station), station);
+    const bytes = it.near.now.others.filter((m) => !m.fountain).map((m) => fs.statSync(path.join(ROOT, `data/places-map/${it.pictureOf(m)}.webp`)).size);
+    assert.ok(bytes.reduce((a, b) => a + b, 0) <= budget, `${name}: ${bytes}`);
+    others += bytes.length;
+    for (const m of it.near.now.others) assert.ok(it.near.has(it.pictureOf(m)), m.id);
+  }
+  assert.ok(others > 0, "some of the towns' other buildings are there");
+});
+
+test("a new 3D shape, a new pub and a new platform are there with nothing done for the homepage", async () => {
+  const world = await forest();
+  const screen = [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }];
+  const statue = world.marks.find((m) => m.id === "churchill");
+  const plain = world.locals.find((m) => m.t === "woodford" && m.k === "pub");
+  const fake = { ...plain, id: "pub-new", pic: "local/pub-new", H: plain.H * 2, p: [statue.p[0] + 6, statue.p[1]], mesh: null };
+  const W = { ...world, locals: [...world.locals, fake] };
+  const it = await standsAt(W, screen, { weights: { "shaped/pub-new": 50e3, "local/pub-new": 50e3 } });
+  it.over({});
+  it.look({}, STAYS.Woodford, 0.5);
+  await it.settle();
+  assert.ok(!it.near.has("shaped/churchill"));
+  assert.ok(it.near.has("local/pub-new"));
+  for (const id of ["churchill", "pub-new"]) it.SHAPES[id] = { wide: 1, deep: 1, high: 1, heading: 0 };
+  const next = await standsAt(W, screen, { weights: { "shaped/pub-new": 50e3 } });
+  for (const id of ["churchill", "pub-new"]) next.SHAPES[id] = it.SHAPES[id];
+  next.over({});
+  next.look({}, STAYS.Woodford, 0.5);
+  await next.settle();
+  assert.ok(next.near.has("shaped/churchill") && next.near.has("shaped/pub-new"));
+});
+
+test("a painting turns into its shape only while the camera flies, one that comes too late stays for that stop, one that fails stays, and for a reader who wants no movement it is there at once", async () => {
+  const W = await forest();
+  const screen = [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }];
+  const lopping = "shaped/lopping-hall";
+  let come;
+  const late = await standsAt(W, screen, { art: { soon: () => new Promise((is) => { (come ||= []).push(is); }) } });
+  late.over(STAYS.Loughton);
+  late.look(STAYS.Loughton);
+  late.near.step();
+  for (let i = 0; i < 40; i++) { come.splice(0).forEach((is) => is()); await new Promise(setImmediate); late.near.step(); }
+  assert.ok(!late.near.has(lopping), "it is not changed before the reader's eyes");
+  late.look({}, STAYS.Loughton, 0.5);
+  late.near.step();
+  assert.ok(late.near.has(lopping), "but with the next flight");
+  const none = await standsAt(W, screen, { art: { soon: () => Promise.reject(new Error("no signal")) } });
+  none.look({}, STAYS.Loughton, 0.5);
+  none.over({});
+  await none.settle();
+  assert.ok(!none.near.has(lopping) && none.near.failed(lopping));
+  const still = await standsAt(W, screen, { calm: true });
+  still.over(STAYS.Loughton);
+  still.look(STAYS.Loughton);
+  await still.settle();
+  assert.ok(still.near.has(lopping));
+  // On a poor connection nothing is asked for.
+  const poor = await standsAt(W, screen, { spare: () => false });
+  poor.over({});
+  poor.look({}, STAYS.Loughton, 0.5);
+  await poor.settle();
+  assert.deepEqual(poor.asked, []);
+});
+
+test("with all of the forest in view the buildings are their paintings, but for the stations, and what no stop of late had is given back", async () => {
+  const W = await forest();
+  for (const screen of [[390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }]]) {
+    const it = await standsAt(W, screen);
+    it.over({});
+    it.look({ yaw: -0.62, pitch: 0.7, share: [0.98, 0.88] });
+    await it.settle();
+    assert.deepEqual(it.asked, ["shaped/station-loughton"]);
+    it.look({}, STAYS.Loughton, 0.5);
+    await it.settle();
+    assert.ok(it.near.has("platforms/station-loughton"));
+    for (const look of [STAYS.Leytonstone, {}, { yaw: 1 }, { yaw: 2 }, { yaw: 3 }, { yaw: 4 }]) {
+      it.over(look);
+      it.look(look, look, 0);
+      await it.settle();
+    }
+    assert.ok(it.dropped.includes("platforms/station-loughton"));
+    assert.ok(!it.dropped.includes("shaped/station-loughton"));
+  }
 });

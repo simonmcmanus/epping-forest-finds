@@ -608,14 +608,15 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       for (const p of shaped) stage(p, !!p.mesh);
       dress();
     },
-    /* the platforms of the town that is raised, with null of none: their pictures are fetched then, and given back after. `gone(town)`:
+    /* the platforms that are to stand (`stands(p)`), those of the town that is raised: their pictures are fetched then, and given back after. `gone(town)`:
        that town is down, and its shapes may be taken */
-    raise(town, gone) {
+    raise(stands, gone) {
       for (const p of shaped) {
-        if (p.town === town && !p.wanted) {
+        const on = stands(p);
+        if (on && !p.wanted) {
           p.wanted = true;
           art.soon([sheet(p.id)]).then(changed, changed);
-        } else if (p.wanted && p.town !== town && gone(p.town)) {
+        } else if (p.wanted && !on && gone(p.town)) {
           p.wanted = false;
           stage(p, false);
           art.drop(sheet(p.id));
