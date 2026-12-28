@@ -2157,6 +2157,161 @@ test.describe("The 3D Places map in the reader's hands", () => {
   });
 });
 
+// The ground that is painted from close to, while the map is moved.
+test.describe("The 3D Places map moved about from close to", () => {
+  const rested = (page) => page.waitForFunction(() => { const { detailed, moving, near } = placesMap3d.map.state; return detailed && !moving && near > 0; });
+  // Over the middle of the clear part, a turn of the wheel at a time, each from where the last one came to rest.
+  async function closeOver(page, wheels = 5) {
+    // Drawing in software is so slow that the map would take the device for one that cannot keep up: a picture is drawn when it is taken.
+    await openReal(page, "/places/loughton/");
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const at = [(left + right) / 2, (top + bottom) / 2];
+    await page.mouse.move(...at);
+    for (let turns = 0; turns < wheels; turns += 1) {
+      const { dist } = await look(page);
+      await page.mouse.wheel(0, -780);
+      await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is <= was && !moving; }, dist);
+    }
+    await rested(page);
+    // The upper part of it: a large building stands at the foot, whose size is not the ground's.
+    return { at, across: (right - left) * 0.6, clip: { x: left, y: top, width: right - left, height: (bottom - top) * 0.65 } };
+  }
+  // How many times something is handed to the graphics card, or made smaller there, over this long.
+  const handed = (page, ms = 1000) => page.evaluate((wait) => new Promise((done) => {
+    const card = WebGL2RenderingContext.prototype;
+    const was = { texSubImage2D: card.texSubImage2D, generateMipmap: card.generateMipmap };
+    let many = 0;
+    for (const name of Object.keys(was)) card[name] = function counted(...what) { many += 1; return was[name].apply(this, what); };
+    setTimeout(() => { Object.assign(card, was); done(many); }, wait);
+  }), ms);
+  async function drag(page, [x, y], dx) {
+    await page.mouse.move(x - dx / 2, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(x - dx / 2 + (dx * step) / 8, y);
+      await waitForFrames(page, 1);
+    }
+  }
+  // A long drag, and the finger stays down: the map has not rested since.
+  async function dragAndHold(page, [x, y], dx) {
+    await page.mouse.move(x - dx / 2, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(x - dx / 2 + (dx * step) / 8, y);
+      await waitForFrames(page, 1);
+    }
+    await page.waitForFunction(() => placesMap3d.map.state.closeShare > 0.99, undefined, { timeout: 20000 });
+  }
+
+  test("after a long drag close up the roads in view are sharp before the finger is lifted, and a zoom paints them finer", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    expect(await page.evaluate(() => placesMap3d.map.state.closeShare)).toBeGreaterThan(0.99);
+    await dragAndHold(page, at, -across);
+    await page.mouse.up();
+    await rested(page);
+    const scale = await page.evaluate(() => placesMap3d.map.state.near);
+    await page.mouse.wheel(0, -780);
+    await page.waitForFunction((was) => placesMap3d.map.state.near > was * 1.05, scale);
+  });
+
+  test("four long drags in a row end with the roads in view sharp, and with the finger held still nothing more is painted", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    for (let i = 0; i < 3; i += 1) {
+      await drag(page, at, -across);
+      await page.mouse.up();
+    }
+    await dragAndHold(page, at, -across);
+    await page.waitForTimeout(1500);
+    expect(await handed(page), "while the finger is still").toBe(0);
+    await page.mouse.up();
+    await rested(page);
+    await page.waitForTimeout(1200);
+    expect(await handed(page), "at rest").toBe(0);
+    expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on, not only made whole").toBeGreaterThan(0);
+  });
+
+  test("where the graphics card refuses a painting it is not asked again while the map rests, only after another move", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    await page.evaluate(() => {
+      const card = WebGL2RenderingContext.prototype;
+      const { texSubImage2D } = card;
+      window.__refused = 0;
+      card.texSubImage2D = function refuse(...what) {
+        if (!(what[what.length - 1] instanceof HTMLCanvasElement)) return texSubImage2D.apply(this, what);
+        window.__refused += 1;
+        throw new Error("refused");
+      };
+    });
+    const refused = () => page.evaluate(() => window.__refused);
+    const move = async (dx) => {
+      await drag(page, at, dx);
+      await page.mouse.up();
+      await page.waitForFunction(() => !placesMap3d.map.state.moving);
+      await page.waitForTimeout(1500);
+    };
+    await move(-across);
+    const once = await refused();
+    expect(once).toBeGreaterThan(0);
+    await page.waitForTimeout(1500);
+    expect(await refused(), "not while it rests").toBe(once);
+    await move(across);
+    expect(await refused(), "after another move").toBeGreaterThan(once);
+  });
+
+  test.describe("on a screen large and fine enough for a second, finer painting of what is looked at", () => {
+    test.use({ viewport: { width: 799, height: 1400 }, deviceScaleFactor: 2 });
+    test("after a pan that one is there again, and then nothing more is painted", async ({ page }) => {
+      const { at, across } = await closeOver(page, 7);
+      await page.waitForFunction(() => placesMap3d.map.state.nearest > 0 && placesMap3d.map.state.detailed);
+      const before = await page.evaluate(() => placesMap3d.map.state.finestShare);
+      expect(before).toBeGreaterThan(0.2);
+      await drag(page, at, -across);
+      await waitForFrames(page, 12);
+      await page.mouse.up();
+      await rested(page);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.finestShare), { timeout: 20000 }).toBeGreaterThan(before - 0.1);
+      await page.waitForTimeout(1200);
+      expect(await handed(page, 1500)).toBe(0);
+    });
+  });
+
+  test("the ground after a pan away and back, painted a strip at a time, is as it was painted all at once", async ({ page }) => {
+    const { at, across, clip } = await closeOver(page);
+    // Nothing is pointed at, and the last frame has been drawn.
+    const picture = async () => {
+      await rested(page);
+      await page.evaluate(() => { window.__drawing = true; placesMap3d.map.resize(); });
+      const shot = await page.screenshot({ clip });
+      await page.evaluate(() => { window.__drawing = false; });
+      return shot.toString("base64");
+    };
+    const first = await picture();
+    const from = await page.evaluate(() => placesMap3d.map.state.at);
+    for (const dx of [-across, -across, across, across]) {
+      await dragAndHold(page, at, dx);
+      await page.mouse.up();
+      await rested(page);
+    }
+    expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on a strip at a time").toBeGreaterThan(0);
+    const to = await page.evaluate(() => placesMap3d.map.state.at);
+    expect(Math.hypot(to[0] - from[0], to[1] - from[1]), "back where it began").toBeLessThan(0.02);
+    // The share of the pixels that are plainly another colour.
+    const other = await page.evaluate(async (pictures) => {
+      const [a, b] = await Promise.all(pictures.map(async (data) => {
+        const shot = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const canvas = new OffscreenCanvas(shot.width, shot.height);
+        const g = canvas.getContext("2d");
+        g.drawImage(shot, 0, 0);
+        return g.getImageData(0, 0, shot.width, shot.height).data;
+      }));
+      let many = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 48) many += 1;
+      return many / (a.length / 4);
+    }, [first, await picture()]);
+    expect(other).toBeLessThan(0.002);
+  });
+});
+
 test.describe("The 3D Places map's opening", () => {
   test.use({ deviceScaleFactor: 1 });
   // One frame of it. `edge`: west, north, east and south of all the land on the screen, and `free` the part of the screen it has.

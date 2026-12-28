@@ -151,8 +151,9 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
     await turn();
   });
   /* what of a pond lies beyond the towns' outlines. Each town paints its own again, under its roads */
-  ponds(g, on, ppu, close);
-  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides: [area[0], area[2]], ppu, px: scale, slim, turn, apart, strew, water: () => ponds(g, on, ppu, close) });
+  const sides = [area[0], area[2]];
+  ponds(g, on, ppu, close, sides);
+  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides, ppu, px: scale, slim, turn, apart, strew, water: () => ponds(g, on, ppu, close, sides) });
   /* a worn, lighter lip along the edge of the land, and all round a town that is by itself. Two towns side by side have none between them */
   for (const t of towns) {
     g.save();

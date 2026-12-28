@@ -377,11 +377,16 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
 
   /* ---------- what falls on it: the shadows of the houses and the trees as they are drawn from this far off ---------- */
   const out = [0, 0, 0, 0];
-  /* a few hundred at a time */
+  /* a few hundred at a time. Of a small piece of the ground most hold nothing: there is then nothing to fill, and it goes on without
+     handing the page back for each, though for every tenth of them, so that no step is long */
+  let many = 0;
+  let idle = 0;
   const some = async () => {
+    if (!many && ++idle < 10) return;
     g.fill();
     await turn();
     g.beginPath();
+    many = idle = 0;
   };
   g.fillStyle = `rgba(38,46,30,${0.4 - 0.2 * calm})`;
   g.beginPath();
@@ -392,6 +397,7 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
     const tall = 0.055 * out[3];
     const [c, s, l, d] = [Math.cos(h.an[i]), Math.sin(h.an[i]), out[0] / 2, out[1] / 2];
     const [x, y] = [h.x[i] + Math.cos(h.from[i]) * out[2] + AWAY[0] * tall * 0.8, h.y[i] + Math.sin(h.from[i]) * out[2] + AWAY[1] * tall * 0.8];
+    many++;
     g.moveTo(x + l * c - d * s, y + l * s + d * c);
     g.lineTo(x - l * c - d * s, y - l * s + d * c);
     g.lineTo(x - l * c + d * s, y - l * s - d * c);
@@ -412,14 +418,17 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
     g.beginPath();
     for (let i = 0; i < w.n; i++) {
       if (i % 400 === 399) await some();
+      /* where it is first: most of a town is outside a small piece of the ground */
+      if (!on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
       const [gap, size] = w.row[i] ? [lined, rowSize(lined)] : closeTree(spaced ? 0 : closeness(ppu), apart, treeSize(apart), w.own?.[i]);
-      if (w.gap[i] < gap || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
+      if (w.gap[i] < gap) continue;
       /* none for a tree that a herd has had cleared away */
       if (t.keeps && !t.keeps(w.x[i], w.y[i], size)) continue;
       /* `shade`: how large it is against the others, 0 for one that has made way (story/) */
       const wide1 = size * 0.27 * large * (t.shade ? t.shade(w.x[i], w.y[i]) : 1);
       if (!wide1) continue;
       const [x, y] = [w.x[i] + wide1 * 0.42, w.y[i]];
+      many++;
       g.moveTo(x + wide1, y);
       g.ellipse(x, y, wide1, wide1 * 0.5, 0.1, 0, 7);
     }
