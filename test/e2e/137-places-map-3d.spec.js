@@ -2158,6 +2158,64 @@ test.describe("The 3D Places map in the reader's hands", () => {
 });
 
 // The ground that is painted from close to, while the map is moved.
+// How many times something is handed to the graphics card, or made smaller there, over this long.
+const handedToCard = (page, ms = 1000) => page.evaluate((wait) => new Promise((done) => {
+  const card = WebGL2RenderingContext.prototype;
+  const was = { texSubImage2D: card.texSubImage2D, generateMipmap: card.generateMipmap };
+  let many = 0;
+  for (const name of Object.keys(was)) card[name] = function counted(...what) { many += 1; return was[name].apply(this, what); };
+  setTimeout(() => { Object.assign(card, was); done(many); }, wait);
+}), ms);
+
+test.describe("The 3D Places map while it is being zoomed", () => {
+  test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+  // Two fingers on the middle of the clear part, `from` pixels apart and drawn to `to`. They are left there until lifted.
+  async function pinch(page, from, to, steps = 12) {
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, apart) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: apart === undefined ? [] : [{ x: x - apart / 2, y, id: 0 }, { x: x + apart / 2, y, id: 1 }] });
+    await send("touchStart", from);
+    for (let step = 1; step <= steps; step += 1) {
+      await send("touchMove", from * (to / from) ** (step / steps));
+      await waitForFrames(page, 2);
+    }
+    return () => send("touchEnd");
+  }
+  const atRest = (page) => page.waitForFunction(() => { const { detailed, moving } = placesMap3d.map.state; return detailed && !moving; });
+  const open = async (page) => {
+    await openReal(page, "/places/loughton/");
+    await atRest(page);
+  };
+
+  test("while two fingers hold a town drawn near, its ground is painted close to as it will stay once they are lifted", async ({ page }) => {
+    await open(page);
+    expect(await page.evaluate(() => placesMap3d.map.state.near)).toBe(0);
+    const lift = await pinch(page, 30, 300);
+    await page.waitForFunction(() => { const { detailed, near } = placesMap3d.map.state; return detailed && near > 0; }, undefined, { timeout: 20000 });
+    const held = await page.evaluate(() => placesMap3d.map.state.near);
+    await lift();
+    await page.waitForTimeout(500);
+    await atRest(page);
+    expect(await page.evaluate(() => placesMap3d.map.state.near)).toBeCloseTo(held, 0);
+  });
+
+  test("drawn near and straight out again, a town comes to rest with nothing more being painted", async ({ page }) => {
+    await open(page);
+    const before = await look(page);
+    (await pinch(page, 30, 300, 6))();
+    await page.waitForFunction((was) => placesMap3d.map.state.dist < was * 0.7, before.dist);
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    await page.mouse.move((left + right) / 2, (top + bottom) / 2);
+    for (let turn = 0; turn < 8; turn += 1) await page.mouse.wheel(0, 780);
+    await atRest(page);
+    await page.waitForTimeout(1500);
+    expect((await look(page)).dist).toBeGreaterThan(before.dist * 0.9);
+    expect(await handedToCard(page)).toBe(0);
+  });
+});
+
 test.describe("The 3D Places map moved about from close to", () => {
   const rested = (page) => page.waitForFunction(() => { const { detailed, moving, near } = placesMap3d.map.state; return detailed && !moving && near > 0; });
   // Over the middle of the clear part, a turn of the wheel at a time, each from where the last one came to rest.
@@ -2176,14 +2234,6 @@ test.describe("The 3D Places map moved about from close to", () => {
     // The upper part of it: a large building stands at the foot, whose size is not the ground's.
     return { at, across: (right - left) * 0.6, clip: { x: left, y: top, width: right - left, height: (bottom - top) * 0.65 } };
   }
-  // How many times something is handed to the graphics card, or made smaller there, over this long.
-  const handed = (page, ms = 1000) => page.evaluate((wait) => new Promise((done) => {
-    const card = WebGL2RenderingContext.prototype;
-    const was = { texSubImage2D: card.texSubImage2D, generateMipmap: card.generateMipmap };
-    let many = 0;
-    for (const name of Object.keys(was)) card[name] = function counted(...what) { many += 1; return was[name].apply(this, what); };
-    setTimeout(() => { Object.assign(card, was); done(many); }, wait);
-  }), ms);
   async function drag(page, [x, y], dx) {
     await page.mouse.move(x - dx / 2, y);
     await page.mouse.down();
@@ -2222,11 +2272,11 @@ test.describe("The 3D Places map moved about from close to", () => {
     }
     await dragAndHold(page, at, -across);
     await page.waitForTimeout(1500);
-    expect(await handed(page), "while the finger is still").toBe(0);
+    expect(await handedToCard(page), "while the finger is still").toBe(0);
     await page.mouse.up();
     await rested(page);
     await page.waitForTimeout(1200);
-    expect(await handed(page), "at rest").toBe(0);
+    expect(await handedToCard(page), "at rest").toBe(0);
     expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on, not only made whole").toBeGreaterThan(0);
   });
 
@@ -2251,7 +2301,7 @@ test.describe("The 3D Places map moved about from close to", () => {
     await move(-across);
     await expect.poll(refused).toBeGreaterThan(0);
     // A whole second with nothing handed to the card: it has stopped asking.
-    await expect.poll(() => handed(page), { message: "not while it rests" }).toBe(0);
+    await expect.poll(() => handedToCard(page), { message: "not while it rests" }).toBe(0);
     const once = await refused();
     await move(across);
     await expect.poll(refused, { message: "after another move" }).toBeGreaterThan(once);
@@ -2302,7 +2352,7 @@ test.describe("The 3D Places map moved about from close to", () => {
       await rested(page);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.finestShare), { timeout: 20000 }).toBeGreaterThan(before - 0.1);
       await page.waitForTimeout(1200);
-      expect(await handed(page, 1500)).toBe(0);
+      expect(await handedToCard(page, 1500)).toBe(0);
     });
   });
 

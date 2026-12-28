@@ -182,7 +182,7 @@ const SOONER = 0.2;
 const LATE = 600;
 /* And none is made on a device that was busy for longer than this, in milliseconds to the million pixels, with the last painting of a town:
    each would be late, and be paid for in frames */
-const TARDY = 1000;
+const TARDY = 1200;
 const BEGUN = 150;
 const HURRY = 8;
 /* What is painted on the way to it has this much more all round it than is in view there, and so much more towards the camera, against how far off
@@ -1301,24 +1301,27 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* a step on the way of a zoom has once been too slow to be of use here */
   let sluggish = false;
   let tardy = false;
-  function foresee() {
+  function paintAhead() {
     if (size().plain || tale.on || flight || !looking() || near.painting || fore.painting || brokeAt === eye) return;
     const end = grip.ahead();
     /* with fingers on it, whatever is painted is a step on the way, of the view that is coming or else as it is */
     const coming = !end && grip.held;
-    if (coming && (sluggish || tardy)) return;
-    const there = end || (coming && grip.coming(SOONER)) || view;
+    const soon = coming ? grip.coming(SOONER) : null;
+    /* fingers that are held still have a still picture, which anything can paint behind */
+    if (soon && (sluggish || tardy)) return;
+    const there = end || soon || view;
     const grain = size().dpr * ppuOf(there);
     const has = underneath();
     if (grain < has * 1.3) return;
     /* drawing away past what is painted close to, which leaves the edges with only the town's own painting */
     const wider = !!near.at && there.dist > view.dist * 1.05 && !within(inView(0, 0, there), near.at);
     const have = near.at && near.rim === !!up ? near.scale : has;
-    const at = inView(coming ? 0.05 : 0.12, 0, there);
-    const pixels = coming ? STEP_PIXELS : PATCH[budget()];
+    /* (fingers that are held still are as good as at rest) */
+    const at = inView(soon ? 0.05 : 0.12, 0, there);
+    const pixels = soon ? STEP_PIXELS : PATCH[budget()];
     const scale = Math.min(FINEST, grain, Math.sqrt(pixels / ((at[2] - at[0]) * (at[3] - at[1]))));
     /* one for where it ends is as it would be made there at rest, so that it is not made again */
-    if (!wider && (end ? will(near, scale) : scale < have * WORTH)) {
+    if (!wider && (soon ? scale < have * WORTH : will(near, scale))) {
       /* and with that there, the finer one of the middle */
       const sharpest = Math.min(SHARPEST, grain);
       if (!end || sharpest < near.scale * FINER) return;
@@ -1332,13 +1335,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const since = performance.now();
     /* while fingers draw it nearer, one of the steps on the way: not one that is late, nor one only just begun once the end is known to be much finer */
     const wanted = () => {
-      if (!coming) return true;
+      if (!soon) return !grip.coming(SOONER) || performance.now() - since >= BEGUN;
       const took = performance.now() - since;
       if (took > LATE) sluggish = true;
       const last = grip.ahead();
       return !sluggish && !(last && took < BEGUN && size().dpr * ppuOf(last) > scale * FINER);
     };
-    lay(near, at, scale, () => wanted() && better() && stillOn(at, grip.ahead() || view), there, coming ? Math.ceil(STEP_PIXELS / 2 / ((at[2] - at[0]) * scale)) : undefined).catch(ignore);
+    lay(near, at, scale, () => wanted() && better() && stillOn(at, grip.ahead() || view), there, soon ? Math.ceil(STEP_PIXELS / 2 / ((at[2] - at[0]) * scale)) : undefined).catch(ignore);
   }
   /* `moving`: a hand or a move has the view, and only what there is is painted on ahead of it */
   async function closer(moving = false) {
@@ -3176,7 +3179,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       });
     } else if (wasHeld) releasedAt = performance.now();
     [last[0], last[1]] = [view.x, view.z];
-    if (grip.busy) foresee();
+    if (grip.busy) paintAhead();
     if (holding && !size().plain && near.at && !tale.on && looking()) closer(true).catch(ignore);
     if (holding || wasHeld) soon();
     wasHeld = holding;
