@@ -60,7 +60,8 @@ test("what is painted lies beside what is kept, fills the window with it, in sla
     let painted = area(keep);
     for (const { rect, window } of steps) {
       painted += area(rect);
-      assert.ok(painted >= area(window) * 0.3 && holds(window, rect) && holds(window, keep));
+      assert.ok(holds(window, rect) && holds(window, keep));
+      assert.equal(painted, area(window), `all of ${window} is painted`);
     }
   }
 });

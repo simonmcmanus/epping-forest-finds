@@ -2227,6 +2227,35 @@ test.describe("The 3D Places map moved about from close to", () => {
     await rested(page);
     await page.waitForTimeout(1200);
     expect(await handed(page), "at rest").toBe(0);
+    expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on, not only made whole").toBeGreaterThan(0);
+  });
+
+  test("where the graphics card refuses a painting it is not asked again while the map rests, only after another move", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    await page.evaluate(() => {
+      const card = WebGL2RenderingContext.prototype;
+      const { texSubImage2D } = card;
+      window.__refused = 0;
+      card.texSubImage2D = function refuse(...what) {
+        if (!(what[what.length - 1] instanceof HTMLCanvasElement)) return texSubImage2D.apply(this, what);
+        window.__refused += 1;
+        throw new Error("refused");
+      };
+    });
+    const refused = () => page.evaluate(() => window.__refused);
+    const move = async (dx) => {
+      await drag(page, at, dx);
+      await page.mouse.up();
+      await page.waitForFunction(() => !placesMap3d.map.state.moving);
+      await page.waitForTimeout(1500);
+    };
+    await move(-across);
+    const once = await refused();
+    expect(once).toBeGreaterThan(0);
+    await page.waitForTimeout(1500);
+    expect(await refused(), "not while it rests").toBe(once);
+    await move(across);
+    expect(await refused(), "after another move").toBeGreaterThan(once);
   });
 
   test.describe("on a screen large and fine enough for a second, finer painting of what is looked at", () => {
@@ -2237,7 +2266,7 @@ test.describe("The 3D Places map moved about from close to", () => {
       const before = await page.evaluate(() => placesMap3d.map.state.finestShare);
       expect(before).toBeGreaterThan(0.2);
       await drag(page, at, -across);
-      await page.waitForTimeout(200);
+      await waitForFrames(page, 12);
       await page.mouse.up();
       await rested(page);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.finestShare), { timeout: 20000 }).toBeGreaterThan(before - 0.1);
@@ -2263,6 +2292,7 @@ test.describe("The 3D Places map moved about from close to", () => {
       await page.mouse.up();
       await rested(page);
     }
+    expect(await page.evaluate(() => placesMap3d.map.state.paintedOn), "painted on a strip at a time").toBeGreaterThan(0);
     const to = await page.evaluate(() => placesMap3d.map.state.at);
     expect(Math.hypot(to[0] - from[0], to[1] - from[1]), "back where it began").toBeLessThan(0.02);
     // The share of the pixels that are plainly another colour.

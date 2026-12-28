@@ -1142,11 +1142,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       o.come.value = before ? 1 : 0;
     } catch (error) {
       broke = error !== STALE;
-      if (broke) throw error;
+      if (broke) {
+        brokeAt = eye;
+        throw error;
+      }
     } finally {
       o.painting = false;
       attended = '';
-      /* not again at once after something broke: the next frame or move asks for it */
+      /* not again at once after something broke: the next move asks for it */
       if (!broke) soon();
       changed();
     }
@@ -1208,7 +1211,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       }
     } catch (error) {
       broke = error !== STALE;
-      if (broke) throw error;
+      if (broke) {
+        brokeAt = eye;
+        throw error;
+      }
     } finally {
       o.painting = false;
       attended = '';
@@ -1219,6 +1225,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const texel = new T.Vector2();
   /* Once a hand or a move has let go: what is missing from the view at once, and a little later what it takes to have it round the view
      again. `travel`: the way the view last went, west to east and north to south, and `releasedAt`: when it was let go */
+  let brokeAt = null;
   const travel = [0, 0];
   const last = [0, 0];
   let releasedAt = -1e9;
@@ -1237,6 +1244,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const reading = () => (grip.busy || gliding) && !flight && !tale.on;
   /* `moving`: a hand or a move has the view, and only what there is is painted on ahead of it */
   async function closer(moving = false) {
+    /* something broke in painting for this very view: it is not asked for again until that has changed */
+    if (brokeAt === eye) return;
+    brokeAt = null;
     const i = budget();
     const mid = up || W.townOf([view.x, view.z]);
     const has = mid?.own?.full ? mid.own.grain : !up && land.full ? GROUND[i] : GROUND_SMALL;
