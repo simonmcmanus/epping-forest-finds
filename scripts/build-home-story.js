@@ -62,9 +62,9 @@ const ASKS = {
   "royal-hunting-forest": ["Feeling royal?", "Let's see the lodge built for Henry VIII."],
 };
 const STORY_WALKS = Object.keys(ASKS);
-// As they go by on the walks card. The last is the one that is told in full by itself.
-const TOLD = "loughton-pub-trail";
-const FEATURED = [...STORY_WALKS.filter((id) => id !== TOLD), TOLD];
+// As they go by on the walks card: the pub trail is the last of them.
+const LAST = "loughton-pub-trail";
+const FEATURED = [...STORY_WALKS.filter((id) => id !== LAST), LAST];
 // A walk that had a stop of its own is still found by the name of that in an old link.
 const NAMES = { "royal-hunting-forest": "chingford" };
 /* The walk that the reader is taken round to meet them, one of the app's own */
@@ -588,7 +588,7 @@ function wayOf(walks, w) {
   const [ask, answer] = ASKS[w.id];
   const stops = w.stops.slice(0, isRound(w) ? -1 : undefined);
   return [
-    `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}"${isRound(w) ? " data-round" : ""}${w.id === TOLD ? " data-told" : ""} style="--walk:${colours[n % colours.length]}">`,
+    `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}"${isRound(w) ? " data-round" : ""} style="--walk:${colours[n % colours.length]}">`,
     `    <p class="walk-ask"><strong>${escapeHtml(ask)}</strong> <span>${escapeHtml(answer)}</span></p>`,
     `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3><p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
     '    <div class="walk-list">',
