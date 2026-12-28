@@ -3,7 +3,7 @@
    quiet.js in its place (scripts/build-places-map.js). map.js, trains.js and index.js call it. */
 import * as T from 'three';
 import { cutouts } from '../cutouts.js';
-import { CAR, TAGGED } from '../constants.js';
+import { CAR, SHARED, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
 import { clamp, distLine, lerp, lonLat, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
@@ -124,8 +124,6 @@ export const storyApi = (tale, touched, drive) => ({
    in view, and one that is as near as `BESIDE` already goes on out of there without a stop, or back if it came up behind */
 const AHEAD = 45;
 const BESIDE = 20;
-/* the two branches of the Central line are one line from Leytonstone to London, for this last part of each: there a train of the other one is on the same tracks */
-const SHARED = 26;
 /* in seconds */
 const FADES = 0.3;
 /* a train that reaches into the picture may have its middle outside it, by this share of half of that */
