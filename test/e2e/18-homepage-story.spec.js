@@ -1184,7 +1184,7 @@ test.describe("the homepage story", () => {
         const look = () => { window.__scrolled = Math.max(window.__scrolled, el.scrollLeft); requestAnimationFrame(look); };
         look();
       });
-      await stop(page, "train").locator("h2").evaluate((el) => { el.tabIndex = -1; el.focus(); });
+      await stop(page, "train").getByRole("link").last().focus();
       for (let n = 0; n < 4; n++) await page.keyboard.press("Tab");
       await expect(tab(page, "loughton")).toBeFocused();
       await expect(tab(page, "loughton"), "the station with the focus is whole").toBeInViewport({ ratio: 0.99 });
@@ -2915,7 +2915,7 @@ test.describe("the homepage story", () => {
       expect(await stageOn(page)).toBe("train");
       await expect(page.locator(".story-stops > .past .turns-card").first(), "what has been read makes way").toHaveCSS("opacity", "0");
       await page.keyboard.press("Tab");
-      await expect(tab(page, "leytonstone"), "the keyboard goes on from the stop that is on").toBeFocused();
+      await expect(stop(page, "train").getByRole("link", { name: "See Tube stations on the map" }), "the keyboard goes on from the stop that is on").toBeFocused();
     });
   }
 
@@ -5019,8 +5019,7 @@ test.describe("the homepage story", () => {
       await firstVisit(page);
       const asked = await box(banner(page));
       expect((await box(page.locator(".cue"))).bottom, "Scroll to explore").toBeLessThanOrEqual(asked.top);
-      /* the train's stop has no button */
-      for (const name of STOPS.slice(1).filter((name) => name !== "train")) {
+      for (const name of STOPS.slice(1)) {
         await scrollToStop(page, name);
         /* with reduced motion the walks are a list, which goes past whole where the banner leaves too little room for it */
         const past = name === "walks" && await stop(page, name).evaluate((el) => el.matches(".is-tall"));
@@ -5528,7 +5527,7 @@ test.describe("the homepage story", () => {
       }).map((el) => el.textContent.trim()));
     expect(cut).toEqual([]);
     for (const name of STOPS) {
-      if (!["start", "train"].includes(name)) {
+      if (name !== "start") {
         await stop(page, name).locator(".cta-btn").first().focus();
         await expect.poll(() => reach(page, name), { message: name, timeout: 5000 }).toBe(true);
       }
