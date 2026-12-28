@@ -172,8 +172,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
      (`behind`, buses.js). `sees(x, y, z)`: is that in view (`sighted`, opening.js)? `bridge(x, y)`: how high a bus stands
-     on a bridge there, or null under one (bridges.js) */
-  function place(grown, stands, big, wide, ppu, stations, sees = () => true, bridge = () => 0) {
+     on a bridge there, or null under one (bridges.js). `kerb`: where a bus drives beside a railway (story/station.js), or null for where its road is */
+  function place(grown, stands, big, wide, ppu, stations, sees = () => true, bridge = () => 0, kerb = null) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
     for (const m of [under, bold]) m.userData.widen();
     const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
@@ -214,6 +214,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
       const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
       for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
+      if (kerb) road = kerb(road, [dx, dy], wide, (WIDE * large) / 2);
       const high = bridge(road[0], road[1]);
       spot.set(road[0], heightOf(town) + BED * (high ? 1.1 : 0.5) + (high || 0), road[1]);
       spin.setFromAxisAngle(up, Math.atan2(dx, dy));

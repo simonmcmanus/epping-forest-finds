@@ -72,17 +72,20 @@ const mapPlugin = {
   },
 };
 
-// `places-map:story`: the homepage's story, or for the app (and for the files run here) a stand-in that does nothing.
+// `places-map:story`: the homepage's story, or for the app (and for the files run here) a stand-in that does nothing. The homepage has the buses of
+// one station (scripts/build-places-buses.js --station) and never the app's routes, so its bundle takes that file in place of theirs.
 const storyPlugin = (home) => ({
   name: "places-map-story",
   setup(build) {
     build.onResolve({ filter: /^places-map:story$/ }, () => ({ path: path.join(ROOT, "places-map/src/story", home ? "story.js" : "quiet.js") }));
+    if (home) build.onResolve({ filter: /\/bus-routes\.json$/ }, () => ({ path: path.join(ROOT, "places-map/data/station-buses.json") }));
   },
 });
 
 // One of the engine's own files, run here.
 // `file` may also be a few lines of `export ... from`, for tests that need two files to share what they hold.
-async function engine(file) {
+// `home`: with the homepage's story and its station's buses.
+async function engine(file, { home = false } = {}) {
   const { build } = require("esbuild");
   const result = await build({
     ...(file.startsWith("export ") ? { stdin: { contents: file, resolveDir: path.join(ROOT, "places-map/src") } } : { entryPoints: [path.join(ROOT, "places-map/src", file)] }),
@@ -91,7 +94,7 @@ async function engine(file) {
     write: false,
     format: "cjs",
     platform: "node",
-    plugins: [townsPlugin, mapPlugin, storyPlugin(false)],
+    plugins: [townsPlugin, mapPlugin, storyPlugin(home)],
   });
   const module = { exports: {} };
   new Function("module", "exports", "require", result.outputFiles[0].text)(module, module.exports, require);
