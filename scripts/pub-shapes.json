@@ -5009,6 +5009,433 @@
     }
    ]
   },
+  "pub-belgian-brewer-epping": {
+   "flat": true,
+   "front": {
+    "wall": [115, 397],
+    "eave": 159,
+    "base": 479,
+    "ridge": 159,
+    "roof": [115, 397],
+    "ridgeRoof": [115, 397],
+    "roofPatch": [130, 135, 192, 155]
+   },
+   "back": {
+    "wall": [115, 396],
+    "eave": 159,
+    "base": 479,
+    "ridge": 159,
+    "roof": [115, 396],
+    "ridgeRoof": [115, 396]
+   },
+   "side": {
+    "wall": [15, 497],
+    "base": 479,
+    "eaves": [159, 159],
+    "apex": [256, 159]
+   },
+   "chimneys": [
+    { "x": [124, 200], "top": 124, "z": -0.5, "foot": 160 }
+   ]
+  },
+  "pub-bell-leytonstone": {
+   "hipped": true,
+   "front": {
+    "wall": [23, 489],
+    "eave": 297,
+    "base": 479,
+    "ridge": 236,
+    "roof": [18, 496],
+    "ridgeRoof": [150, 385],
+    "roofPatch": [192, 240, 322, 262],
+    "crest": { "x": [151, 369], "top": 265 }
+   },
+   "back": {
+    "wall": [43, 469],
+    "eave": 298,
+    "base": 479,
+    "ridge": 236,
+    "roof": [36, 477],
+    "ridgeRoof": [167, 384]
+   },
+   "side": {
+    "wall": [134, 376],
+    "base": 479,
+    "eaves": [308, 308],
+    "ridge": 247,
+    "roof": [134, 380],
+    "ridgeRoof": [236, 274]
+   },
+   "chimneys": [
+    { "x": [163, 185], "top": 205, "foot": 262 },
+    { "x": [336, 357], "top": 205, "foot": 262 },
+    { "x": [68, 86], "top": 232, "foot": 280 },
+    { "x": [433, 451], "top": 232, "foot": 280 }
+   ]
+  },
+  "pub-bull-wanstead": {
+   "front": {
+    "wall": [16, 496],
+    "eave": 202,
+    "base": 479,
+    "ridge": 150,
+    "roof": [18, 494],
+    "ridgeRoof": [40, 474]
+   },
+   "back": {
+    "wall": [34, 478],
+    "eave": 196,
+    "base": 479,
+    "ridge": 150,
+    "roof": [36, 476],
+    "ridgeRoof": [56, 452]
+   },
+   "side": {
+    "wall": [141, 366],
+    "base": 479,
+    "eaves": [220, 215],
+    "apex": [243, 150]
+   },
+   "chimneys": [
+    { "x": [18, 43], "top": 92, "foot": 195 },
+    { "x": [448, 494], "top": 97, "foot": 195 }
+   ]
+  },
+  "pub-castle-e17": {
+   "flat": true,
+   "front": {
+    "wall": [77, 434],
+    "eave": 201,
+    "base": 479,
+    "ridge": 201,
+    "roof": [77, 434],
+    "ridgeRoof": [77, 434],
+    "crest": {
+     "top": 155
+    },
+    "roofPatch": [86, 186, 134, 195]
+   },
+   "back": {
+    "wall": [78, 433],
+    "eave": 205,
+    "base": 479,
+    "ridge": 205,
+    "roof": [78, 433],
+    "ridgeRoof": [78, 433],
+    "crest": {
+     "top": 162
+    }
+   },
+   "side": {
+    "wall": [28, 370],
+    "base": 479,
+    "eaves": [200, 200],
+    "apex": [199, 200],
+    "crest": {
+     "top": 153
+    },
+    "lettered": true
+   }
+  },
+  "pub-chop-shop-tavern": {
+   "flat": true,
+   "front": {
+    "wall": [17, 495],
+    "eave": 75,
+    "base": 476,
+    "ridge": 75,
+    "roof": [17, 495],
+    "ridgeRoof": [17, 495],
+    "crest": {
+     "top": 65
+    },
+    "roofPatch": [60, 105, 200, 135]
+   },
+   "back": {
+    "wall": [17, 495],
+    "eave": 76,
+    "base": 479,
+    "ridge": 76,
+    "roof": [17, 495],
+    "ridgeRoof": [17, 495],
+    "crest": {
+     "top": 68
+    }
+   },
+   "side": {
+    "wall": [20, 492],
+    "base": 479,
+    "eaves": [72, 72],
+    "apex": [256, 72]
+   }
+  },
+  "pub-county-arms": {
+   "hipped": true,
+   "front": {
+    "wall": [55, 446],
+    "eave": 267,
+    "base": 479,
+    "ridge": 185,
+    "roof": [55, 450],
+    "ridgeRoof": [66, 392],
+    "gables": [
+     { "left": [372, 265], "apex": [410, 200], "right": [457, 268] }
+    ]
+   },
+   "back": {
+    "wall": [62, 450],
+    "eave": 272,
+    "base": 479,
+    "ridge": 185,
+    "roof": [54, 458],
+    "ridgeRoof": [100, 438]
+   },
+   "side": {
+    "wall": [23, 488],
+    "base": 479,
+    "eaves": [272, 272],
+    "ridge": 185,
+    "roof": [23, 495],
+    "ridgeRoof": [82, 420],
+    "lettered": true
+   },
+   "chimneys": [
+    { "x": [408, 442], "top": 103, "z": 0.3, "foot": 232 },
+    { "x": [200, 233], "top": 163, "foot": 195 },
+    { "x": [75, 112], "top": 168, "foot": 205 }
+   ]
+  },
+  "pub-cuckfield": {
+   "flat": true,
+   "front": {
+    "wall": [147, 433],
+    "eave": 82,
+    "base": 479,
+    "ridge": 82,
+    "roof": [147, 433],
+    "ridgeRoof": [147, 433],
+    "roofPatch": [160, 86, 300, 100]
+   },
+   "back": {
+    "wall": [79, 374],
+    "eave": 82,
+    "base": 479,
+    "ridge": 82,
+    "roof": [79, 374],
+    "ridgeRoof": [79, 374]
+   },
+   "side": {
+    "wall": [35, 475],
+    "base": 479,
+    "eaves": [82, 82],
+    "apex": [255, 82]
+   },
+   "blocks": [
+    {
+     "x": [74, 147],
+     "eave": 377,
+     "top": 342,
+     "z": [-1, 1],
+     "inset": 14,
+     "patch": [118, 357, 144, 374],
+     "side": { "x": [20, 490], "eave": 377, "base": 479 }
+    }
+   ]
+  },
+  "pub-dovecote": {
+   "front": {
+    "wall": [20, 485],
+    "eave": 325,
+    "base": 479,
+    "ridge": 262,
+    "roof": [18, 486],
+    "ridgeRoof": [64, 470],
+    "roofPatch": [360, 268, 460, 310],
+    "gables": [
+     { "left": [124, 318], "apex": [202, 243], "right": [271, 318], "tall": true },
+     { "left": [262, 315], "apex": [332, 239], "right": [403, 315], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [35, 480],
+    "eave": 328,
+    "base": 479,
+    "ridge": 258,
+    "roof": [34, 482],
+    "ridgeRoof": [42, 448]
+   },
+   "side": {
+    "wall": [154, 388],
+    "base": 479,
+    "eaves": [325, 322],
+    "apex": [312, 250]
+   },
+   "chimneys": [
+    { "x": [113, 135], "top": 220, "foot": 290 },
+    { "x": [132, 152], "top": 209, "foot": 280 },
+    { "x": [307, 328], "top": 209, "foot": 270 },
+    { "x": [383, 406], "top": 221, "foot": 280 }
+   ]
+  },
+  "pub-duke-of-wellington": {
+   "front": {
+    "wall": [195, 495],
+    "eave": 313,
+    "base": 479,
+    "ridge": 220,
+    "roof": [195, 496],
+    "ridgeRoof": [197, 486],
+    "gables": [
+     { "left": [283, 305], "apex": [347, 215], "right": [414, 305], "tall": true }
+    ],
+    "roofPatch": [198, 235, 285, 300]
+   },
+   "back": {
+    "wall": [20, 347],
+    "eave": 328,
+    "base": 479,
+    "ridge": 225,
+    "roof": [18, 350],
+    "ridgeRoof": [52, 346]
+   },
+   "side": {
+    "wall": [156, 361],
+    "base": 479,
+    "eaves": [322, 322],
+    "apex": [251, 212]
+   },
+   "blocks": [
+    {
+     "x": [20, 195],
+     "eave": 397,
+     "top": 340,
+     "z": [-0.7, 0.8],
+     "inset": 28,
+     "side": { "x": [149, 350], "eave": 400, "base": 479 }
+    }
+   ],
+   "chimneys": [
+    { "x": [196, 218], "top": 178, "foot": 243 },
+    { "x": [463, 487], "top": 178, "foot": 243 }
+   ]
+  },
+  "pub-duke-wanstead": {
+   "hipped": true,
+   "front": {
+    "wall": [163, 492],
+    "eave": 292,
+    "base": 479,
+    "ridge": 228,
+    "roof": [157, 495],
+    "ridgeRoof": [233, 400],
+    "roofPatch": [180, 250, 245, 285],
+    "gables": [
+     { "left": [250, 292], "apex": [325, 213], "right": [402, 292], "tall": true }
+    ]
+   },
+   "back": {
+    "wall": [24, 334],
+    "eave": 296,
+    "base": 479,
+    "ridge": 228,
+    "roof": [23, 336],
+    "ridgeRoof": [105, 275]
+   },
+   "side": {
+    "wall": [149, 361],
+    "base": 479,
+    "eaves": [298, 298],
+    "ridge": 232,
+    "roof": [143, 365],
+    "ridgeRoof": [225, 295],
+    "crest": { "x": [200, 362], "top": 216 },
+    "lettered": true
+   },
+   "blocks": [
+    { "x": [21, 165], "eave": 345, "top": 279, "z": [-0.8, 1], "inset": 60, "patch": [95, 305, 155, 338] }
+   ],
+   "chimneys": [
+    { "x": [178, 203], "top": 182, "foot": 275, "z": -0.2 }
+   ]
+  },
+  "pub-forest-gate-inn": {
+   "front": {
+    "wall": [140, 488],
+    "eave": 348,
+    "base": 479,
+    "ridge": 241,
+    "roof": [137, 490],
+    "ridgeRoof": [141, 477]
+   },
+   "back": {
+    "wall": [19, 383],
+    "eave": 349,
+    "base": 479,
+    "ridge": 241,
+    "roof": [17, 385],
+    "ridgeRoof": [30, 380]
+   },
+   "side": {
+    "wall": [135, 318],
+    "base": 479,
+    "eaves": [350, 350],
+    "apex": [224, 236]
+   },
+   "blocks": [
+    {
+     "x": [22, 142],
+     "eave": 408,
+     "top": 377,
+     "z": [0.1, 1.25],
+     "inset": 20,
+     "patch": [100, 362, 136, 378],
+     "side": { "x": [263, 380], "eave": 402, "base": 479 }
+    }
+   ],
+   "chimneys": [
+    { "x": [325, 360], "top": 198, "foot": 262 },
+    { "x": [129, 148], "top": 216, "foot": 305 }
+   ]
+  },
+  "pub-george-dragon-wanstead": {
+   "hipped": true,
+   "front": {
+    "wall": [20, 492],
+    "eave": 195,
+    "base": 479,
+    "ridge": 148,
+    "roof": [20, 492],
+    "ridgeRoof": [60, 452],
+    "crest": {
+     "top": 77
+    },
+    "roofPatch": [132, 146, 168, 182]
+   },
+   "back": {
+    "wall": [18, 494],
+    "eave": 195,
+    "base": 479,
+    "ridge": 148,
+    "roof": [18, 494],
+    "ridgeRoof": [60, 452],
+    "crest": {
+     "top": 80
+    },
+    "roofPatch": [60, 146, 120, 180]
+   },
+   "side": {
+    "wall": [123, 388],
+    "base": 479,
+    "eaves": [195, 195],
+    "ridge": 145,
+    "roof": [123, 388],
+    "ridgeRoof": [255, 256],
+    "crest": {
+     "top": 78
+    },
+    "lettered": true
+   }
+  },
   "church-epping": {
    "kind": "church",
    "heading": -51,

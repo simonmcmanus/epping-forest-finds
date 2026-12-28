@@ -91,7 +91,9 @@ test("a shaped pub is as sharp from close to as its pictures allow, up to 512px 
   assert.deepEqual(tall.filter(([name, height]) => (height <= 256 && !low.includes(name)) || height > 512), []);
   // Of those painted on larger pictures than 512px, most are 512 tall: the others named here were painted on 512px ones.
   const small = ["gardeners-arms", "garnon-bushes", "hair-of-the-dog", "the-loughton-club", "lokkum-of-woodford", "monkhams", "the-george", "woodford-wells-club",
-    "bald-faced-stag", "carpenters-arms", "gunmakers-arms", "kings-oak", "the-horseshoes", "the-plough-e4", "warren-wood", "woodbine-inn", "the-three-colts"].map((name) => `pub-${name}.webp`);
+    "bald-faced-stag", "carpenters-arms", "gunmakers-arms", "kings-oak", "the-horseshoes", "the-plough-e4", "warren-wood", "woodbine-inn", "the-three-colts",
+    "belgian-brewer-epping", "bell-leytonstone", "bull-wanstead", "castle-e17", "chop-shop-tavern", "county-arms", "cuckfield", "dovecote", "duke-of-wellington", "duke-wanstead",
+    "forest-gate-inn", "george-dragon-wanstead"].map((name) => `pub-${name}.webp`);
   const large = tall.filter(([name]) => !small.includes(name));
   assert.ok(large.filter(([, height]) => height === 512).length > large.length / 2, "most were painted finer than 512 tall, and are kept at it");
 });
