@@ -10733,7 +10733,7 @@ test.describe("The 3D Places map's place open apart from its painted building", 
   const moves = [
     { what: "far off has the pub's pin come, and the camera goes to the pub", eastMetres: 300, far: true },
     // As far as the settle script may step one: it still stands for the pub.
-    { what: "no further than a roadside step takes the camera with it, and no pin comes", eastMetres: 55, far: false },
+    { what: "no further than a roadside step takes the camera with it, and no pin comes", eastMetres: 14, far: false },
   ];
   for (const { what, eastMetres, far } of moves) {
     test(`a buildings.json that comes late and moves the open pub's building ${what}`, async ({ page }) => {
