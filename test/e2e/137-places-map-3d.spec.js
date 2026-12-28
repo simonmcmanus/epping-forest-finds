@@ -10369,7 +10369,7 @@ test.describe("The 3D Places map on a poor connection", () => {
   });
 
   test("a buildings.json that comes late puts a town's moved pubs where one that came in time does", async ({ page }) => {
-    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton").map((place) => place.id).sort();
+    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton" && place.k !== "station").map((place) => place.id).sort();
     // The owner's lines here take every one of them to Loughton station, on the railway.
     let buildings = [];
     const answer = (route) => route.fulfill({ json: { buildings } });
