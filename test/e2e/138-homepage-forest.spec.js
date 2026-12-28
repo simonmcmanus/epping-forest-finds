@@ -805,7 +805,7 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await page.route("**/api/cows**", (route) => route.abort());
     await page.goto("/");
     await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
-    await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + 2, behavior: "instant" }));
+    await page.evaluate(() => scrollTo({ top: document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + innerHeight + 2, behavior: "instant" }));
     await expect(page.locator('.stop[data-stop="woodford"]')).toHaveClass(/\bhere\b/);
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 45_000 }).toBe(true);
     await atRest(page);
