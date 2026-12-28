@@ -27,6 +27,10 @@ const SMALLER = [0.9, 0.8, 0.75];
 /* and further for a church that another stands under: a main one is still larger than any pub */
 const CHURCH = [0.65, 0.55, 0.5];
 const BURIED = 0.5;
+/* the least of its settled size that one is drawn at to let another behind it show */
+const KEEP = 0.6;
+/* and how much of one is aimed at, where there is room, over the `SHOWS` it has at the least: the outlines are rough */
+const AIM = 0.42;
 /* how near a main building another stands to be on its site */
 const SITE = 100 * METRE;
 /* one whose 3D shape is wider than this, for its height, is drawn smaller for it, or a long low one is the largest thing in town */
@@ -81,7 +85,7 @@ function beside(at, roads, half) {
 }
 
 async function main() {
-  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy }, { adjust, parse }, { townSize, screens, fits, footprint }] = await Promise.all(
+  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "buildings.js", "frontage.js"].map(engine));
   const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
@@ -179,6 +183,36 @@ async function main() {
     if (found) [one.at, one.k] = found;
     if (!found || over > 0.2) crowded.push(`${m.id}:${found ? Math.round(over * 100) + "%" : "none"}`);
   }
+  /* Last, what all the nearer ones hide together: those in front of one that hardly shows are drawn smaller where they stand,
+     the one that hides most of it first, never so small that they cannot be made out */
+  const as = (one, k = one.k) => pictured({ ...one.m, raise: k, front: one.n && { n: one.n }, outline: { ...one.m.outline, shape: one.shape || undefined } }, one.at);
+  const floor = (one) => {
+    const least = one.m.local ? (one.m.k === "pub" ? LEAST_PUB : 0) : one.m.k === "church" ? Math.max(LEAST_CHURCH, 0.8 * usual) : 0;
+    return Math.min(one.was, Math.max(one.was * KEEP, Math.ceil((least / tall(one.m, 1)) * 1000) / 1000));
+  };
+  for (const one of placed) one.was = one.k;
+  const hard = new Set();
+  for (let again = true; again;) {
+    again = false;
+    for (const back of placed) {
+      const mine = as(back), near = others(back);
+      if (hard.has(back)) continue;
+      const now = shows(mine, near.map((o) => as(o)));
+      if (now >= AIM) continue;
+      /* where even the least size of all of them would not do, none is made smaller for it */
+      const best = shows(mine, near.map((o) => as(o, Math.min(o.k, floor(o)))));
+      if (best < SHOWS) { hard.add(back); continue; }
+      if (now >= Math.min(AIM, best)) continue;
+      const [front] = near.filter((o) => o.k > floor(o)).map((o) => [o, shows(mine, [as(o)]), shows(mine, [as(o, floor(o))])])
+        .filter(([, now, then]) => then > now).sort((a, b) => a[1] - b[1]);
+      if (!front) { hard.add(back); continue; }
+      front[0].k = Math.max(floor(front[0]), rounded(front[0].k * 0.95));
+      again = true;
+    }
+  }
+  if (hard.size) console.log(`still mostly hidden: ${[...hard].map((one) => one.m.id).join(" ")}`);
+  for (const one of placed) if (one.k < one.was) console.log(`shrunk\t${one.m.id}\t${one.was} -> ${one.k}\t${Math.round((1 - one.k / one.was) * 100)}%`);
+
   if (crowded.length) console.log(`foot still on the road: ${crowded.join(" ")}`);
 
   const spots = {};

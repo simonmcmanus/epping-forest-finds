@@ -118,3 +118,22 @@ test("a raised town's building clears what is under it and close before it, and 
   assert.ok(!hides(...at(0, -3 * size), 0.25), "well behind");
   assert.ok(!hides(...at(0, 3 * size), 0.45), "well in front");
 });
+
+/* Belgian Brewer is just behind St John's church in Epping: no size of the church that leaves it recognisable shows it */
+const BEHIND = ["pub-belgian-brewer-epping"];
+
+test("in a raised town every painted building shows past all the nearer ones together, so that it can be seen and tapped", async () => {
+  const { all, frontage, stature } = await raised();
+  const { headings } = await engine("heading.js");
+  const shapes = JSON.parse(read("places-map/data/shapes.json"));
+  const facing = headings(Object.keys(shapes), (slug) => read(`data/places-map/towns/${slug}.bin`));
+  const seen = new Map(all.map((m) => {
+    const shape = !m.flat && m.outline.shape;
+    const turn = shape ? (((shape.heading ?? facing[m.id]) - (m.spin || 0)) * Math.PI) / 180 : 0;
+    return [m.id, frontage.pictured({ ...m, front: shape && { n: [Math.sin(turn), Math.cos(turn)] } }, m.p)];
+  }));
+  const hidden = all.filter((m) => !BEHIND.includes(m.id))
+    .map((m) => [m.id, frontage.shows(seen.get(m.id), all.filter((o) => o !== m && o.town === m.town).map((o) => seen.get(o.id)))])
+    .filter(([, share]) => share < frontage.SHOWS).map(([id, share]) => `${id} ${share.toFixed(2)}`);
+  assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
+});

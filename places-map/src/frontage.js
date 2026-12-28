@@ -67,3 +67,62 @@ export function fits(W, m, at) {
   })));
   return { land, rails };
 }
+
+/* how much of a painted building's picture is to be seen past all the nearer ones together, at the least */
+export const SHOWS = 0.33;
+/* over a town at rest the camera looks down at 44 degrees (map.js TOWN_TILT): how much of the land's depth is seen as height, of a
+   shape's height (its box is 0.85 of it: shaped.js `shapeBox`), and of a painting's, whose card leans towards the camera */
+const SLANT = 0.7;
+const [RISE, CARD] = [0.55, 0.9];
+const SAMPLES = 24;
+
+/* roughly what `m`, standing at `at`, takes of the picture of its town at rest: the outline of its shape's box, or of its painting,
+   as places across and down, and how far down its front is at each place across, as the one further down there is in front */
+export function pictured(m, at) {
+  const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
+  const onto = ([x, y]) => [x * co - y * si, (x * si + y * co) * SLANT];
+  const shape = !m.flat && m.outline.shape;
+  const size = (townSize(m, m.scale ?? 1) * (shape?.size ?? SHAPE_SIZE)) / SHAPE_SIZE;
+  const [X, Y] = onto(at);
+  let ground, high;
+  if (shape) {
+    const turn = (((shape.heading ?? 0) - (m.spin || 0)) * Math.PI) / 180;
+    const [nx, ny] = m.front?.n || [Math.sin(turn), Math.cos(turn)];
+    const [w, d] = [(shape.wide * size) / 2, (shape.deep * size) / 2];
+    ground = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([a, b]) => onto([at[0] + a * ny + b * nx, at[1] - a * nx + b * ny]));
+    high = size * RISE;
+  } else {
+    const w = painted(m, m.scale ?? 1) / 2;
+    ground = [[X - w, Y], [X + w, Y]];
+    high = (size / SHAPE_SIZE) * CARD;
+  }
+  /* the hull of its foot and of the same as far up as it is tall */
+  const points = [...ground, ...ground.map(([x, y]) => [x, y - high])].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turns = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const chain = (list) => list.reduce((out, p) => {
+    while (out.length > 1 && turns(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+    out.push(p);
+    return out;
+  }, []).slice(0, -1);
+  /* how far down the picture the front of its foot is, straight under a place across */
+  const front = (x) => ground.reduce((most, [ax, ay], i) => {
+    const [bx, by] = ground[(i + 1) % ground.length];
+    return (ax - x) * (bx - x) > 0 ? most : Math.max(most, ax === bx ? Math.max(ay, by) : ay + ((by - ay) * (x - ax)) / (bx - ax));
+  }, -Infinity);
+  return { hull: [...chain(points), ...chain([...points].reverse())], front };
+}
+
+/* how much of `back` (from `pictured`) is to be seen past those of `others` that are nearer, all of them together: 0 to 1 */
+export function shows(back, others) {
+  const xs = back.hull.map((p) => p[0]), ys = back.hull.map((p) => p[1]);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const [wide, high] = [Math.max(...xs) - left, Math.max(...ys) - top];
+  let own = 0, seen = 0;
+  for (let i = 0; i < SAMPLES; i++) for (let j = 0; j < SAMPLES; j++) {
+    const [x, y] = [left + ((i + 0.5) / SAMPLES) * wide, top + ((j + 0.5) / SAMPLES) * high];
+    if (!inPoly(x, y, back.hull)) continue;
+    own++;
+    if (!others.some((other) => inPoly(x, y, other.hull) && other.front(x) > back.front(x))) seen++;
+  }
+  return own ? seen / own : 0;
+}
