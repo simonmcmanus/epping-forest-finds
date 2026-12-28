@@ -32,7 +32,8 @@ test("only the homepage's copy of the map can tell the story, so the app carries
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shape[ds]|^(buildings|offline)\.json$/.test(file)).sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shapes($|[\\/])|^shaped($|[\\/](?!station-loughton\.))|^(buildings|offline)\.json$/.test(file)).sort());
+  // Loughton Station's 3D shape stands over the whole forest, so its sheet is one of them.
   // The painted pubs and churches of a raised town are not among them: nothing fetches or keeps them ahead of the town that has them.
   // The trees over the still picture while it is on its way, which the app itself shows.
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
@@ -79,7 +80,10 @@ test("each pub and church of a raised town has its two pictures, none is left ov
 test("every pub and church of a town is a place of the app's, one building to an address, and the whole forest has none of them", async () => {
   const { LOCALS, MARKS } = await engine("monuments.js");
   const pages = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/business-slugs.json"), "utf8")).entries.map(({ slug }) => `/find/${slug}/`));
-  assert.deepEqual(LOCALS.filter(({ link }) => !pages.has(link)).map(({ id }) => id), []);
+  /* a station's is a place of the app's map, and has no page of its own */
+  const places = fs.readFileSync(path.join(ROOT, "data/boot-places.json"), "utf8");
+  const opens = ({ k, link }) => pages.has(link) || (k === "station" && places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1])));
+  assert.deepEqual(LOCALS.filter((local) => !opens(local)).map(({ id }) => id), []);
   const all = [...MARKS, ...LOCALS];
   assert.equal(new Set(all.map(({ id }) => id)).size, all.length);
   assert.equal(new Set(all.map(({ link }) => link)).size, all.length);
@@ -131,7 +135,10 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
   for (const [far, town] of [[3.2, 7.8], [5.3, 21.5]]) {
     for (const times of [1, 2, 4, 8, 20, 40]) {
       const tall = (mark) => mark.H * stature.sized(mark, town * times, far, town);
-      for (const extra of W.locals) {
+      /* a station is a low building beside its line: no larger than Loughton Station's full size */
+      for (const extra of W.locals.filter((mark) => mark.k === "station"))
+        assert.ok(extra.H < stature.MAIN.station.high, `${extra.id}: ${extra.H}`);
+      for (const extra of W.locals.filter((mark) => mark.k !== "station")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
         assert.ok(share > 0.4 && share < 0.75, `${extra.id} at ${times} times a town: ${share.toFixed(2)} of ${usual.id}`);

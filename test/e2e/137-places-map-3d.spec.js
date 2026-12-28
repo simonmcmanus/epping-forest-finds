@@ -1498,7 +1498,7 @@ async function openMoving(page, path, { made = null, drawn = false } = {}) {
   if (!page.noPaintedPubs && /^\/places\/[a-z-]+\//.test(path)) await page.waitForFunction(() => {
     const [kind, slug] = placesMap3d.mode.split(":");
     if (kind !== "town") return true;
-    const spots = placesMap3d.map.spots().filter((spot) => spot.t === slug);
+    const spots = placesMap3d.map.spots().filter((spot) => spot.t === slug && !spot.veiled);
     // The last of a spring is too little to be drawn for: it has come to rest when no size changes any more.
     const sizes = spots.map((spot) => spot.pop).join();
     const same = sizes === window.__sizes;
@@ -10391,6 +10391,28 @@ test.describe("The 3D Places map on a poor connection", () => {
     await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).shape).not.toBeNull();
   });
 
+  test("a station under the wide line with its town in view comes up on zooming in, where it is marked", async ({ page }) => {
+    await openReal(page, "/places/woodford/");
+    await expect.poll(async () => (await Promise.all(["station-woodford", "station-south-woodford"].map((id) => spot(page, id)))).every(Boolean)).toBe(true);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.spots().some((s) => s.t === "woodford" && s.id.startsWith("pub-") && s.pop > 0.95)), { timeout: 20_000 }).toBe(true);
+    const before = await spot(page, "station-south-woodford");
+    expect(before.pop).toBeLessThan(0.01);
+    await expect.poll(async () => {
+      const { at } = await spot(page, "station-south-woodford");
+      const box = await page.locator("#placesMapStage").boundingBox();
+      await page.mouse.move(box.x + at[0], box.y + at[1]);
+      await page.mouse.wheel(0, -240);
+      return (await spot(page, "station-south-woodford")).pop;
+    }, { timeout: 30_000, intervals: [700] }).toBeGreaterThan(0.9);
+    expect((await spot(page, "station-south-woodford")).on).toEqual(before.on);
+  });
+
+  test("a station whose place is past the edge of its town's land is not stood in the air beside it", async ({ page }) => {
+    await openReal(page, "/places/wanstead/");
+    await expect.poll(async () => (await spot(page, "station-wanstead"))?.pop ?? 0, { timeout: 20_000 }).toBeGreaterThan(0.9);
+    expect((await spot(page, "station-redbridge")).pop).toBeLessThan(0.01);
+  });
+
   test("a buildings.json that comes late turns a pub shape that already stands", async ({ page }) => {
     const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees: 90 }] } }));
     await openReal(page, "/places/theydon-bois/");
@@ -10424,7 +10446,7 @@ test.describe("The 3D Places map on a poor connection", () => {
   });
 
   test("a buildings.json that comes late puts a town's moved pubs where one that came in time does", async ({ page }) => {
-    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton").map((place) => place.id).sort();
+    const ids = JSON.parse(fs.readFileSync(path.join(__dirname, "../../places-map/data/locals.json"), "utf8")).filter((place) => place.t === "loughton" && place.k !== "station").map((place) => place.id).sort();
     // The owner's lines here take every one of them to Loughton station, on the railway.
     let buildings = [];
     const answer = (route) => route.fulfill({ json: { buildings } });
@@ -10788,7 +10810,7 @@ test.describe("The 3D Places map's place open apart from its painted building", 
   const moves = [
     { what: "far off has the pub's pin come, and the camera goes to the pub", eastMetres: 300, far: true },
     // As far as the settle script may step one: it still stands for the pub.
-    { what: "no further than a roadside step takes the camera with it, and no pin comes", eastMetres: 55, far: false },
+    { what: "no further than a roadside step takes the camera with it, and no pin comes", eastMetres: 14, far: false },
   ];
   for (const { what, eastMetres, far } of moves) {
     test(`a buildings.json that comes late and moves the open pub's building ${what}`, async ({ page }) => {

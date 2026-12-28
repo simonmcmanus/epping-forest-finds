@@ -28,6 +28,8 @@
  *   blocks: wings, lean-tos and verandahs, lower than the walls: [{ x: [left, right], eave, top (of its roof), on the front picture,
  *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends,
  *     patch: [left, top, right, bottom] of plain roof on the front picture, where the painted roof is no rectangle }]
+ * A station's building (ids "station-...") has an entry with "kind": "station", a list of parts (scripts/lib/station-shape.js),
+ * measured by hand; its `heading` is given where its entrance is not towards the nearest road.
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
  * measured by hand and keeps its own `heading` and `size`. `bytes`: a smaller cap for its sheet than its kind's.
  */
@@ -35,6 +37,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { faces } = require("./lib/pub-shape.js");
 const { church } = require("./lib/church-shape.js");
+const { station } = require("./lib/station-shape.js");
 
 const ROOT = path.join(__dirname, "..");
 const MEASURES = path.join(ROOT, "scripts/pub-shapes.json");
@@ -47,6 +50,8 @@ const FINE = 512;
 const GAP = 2;
 // What a pub's sheet is painted down to, so that all of them together stay within their budget.
 const PUB_BYTES = 100 * 1024;
+// Station sheets are of small, plain buildings, and there are many of them.
+const STATION_BYTES = 64 * 1024;
 
 // Runs in the browser. Each picture's painted part, and guesses at what is measured on it.
 async function look(sources) {
@@ -153,7 +158,7 @@ const writeJson = (file, pubs, wrap = (p) => p) => fs.writeFileSync(file, `${JSO
 async function main() {
   const [from, ...wanted] = process.argv.slice(2);
   if (!from) throw new Error("Which folder are the elevation pictures in?");
-  const ids = wanted.length ? wanted : fs.readdirSync(from).map((f) => /^((?:pub|church)-.+)-front\.png$/.exec(f)?.[1]).filter(Boolean).sort();
+  const ids = wanted.length ? wanted : fs.readdirSync(from).map((f) => /^((?:pub|church|station)-(?:(?!-platform).)+)-front\.png$/.exec(f)?.[1]).filter(Boolean).sort();
   const measures = readJson(MEASURES, { pubs: {} });
   const shapes = readJson(SHAPES, {});
   const { chromium } = require("@playwright/test");
@@ -165,7 +170,7 @@ async function main() {
       const sources = Object.fromEntries(VIEWS.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
       const read = await page.evaluate(look, sources);
       const m = measures.pubs[id];
-      if (!m && id.startsWith("church-")) throw new Error(`${id}: measure it in scripts/pub-shapes.json first`);
+      if (!m && /^(church|station)-/.test(id)) throw new Error(`${id}: measure it in scripts/pub-shapes.json first`);
       if (!m) {
         measures.pubs[id] = guess(read);
         console.log(`${id}: measurements guessed, check them in scripts/pub-shapes.json`);
@@ -179,10 +184,11 @@ async function main() {
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }
       const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
-      const pub = measures.pubs[id].kind !== "church";
-      const made = await page.evaluate(pack, { sources, plan, size, most: measures.pubs[id].bytes ?? (pub ? PUB_BYTES : maxFileBytes), hard: pub });
+      const { kind, bytes } = measures.pubs[id];
+      const hard = kind !== "church";
+      const made = await page.evaluate(pack, { sources, plan, size, most: bytes ?? (kind === "station" ? STATION_BYTES : hard ? PUB_BYTES : maxFileBytes), hard });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
-      shapes[id] = (measures.pubs[id].kind === "church" ? church : faces)(measures.pubs[id], plan, size);
+      shapes[id] = ({ church, station }[kind] || faces)(measures.pubs[id], plan, size);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);
     }
   } finally {

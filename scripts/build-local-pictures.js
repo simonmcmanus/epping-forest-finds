@@ -6,6 +6,7 @@
  *
  *   node scripts/build-local-pictures.js <folder of PNGs> [id ...]
  *
+ * One with no <id>.png is painted from <id>-front.png, the front of its three elevation pictures: the stations' buildings.
  * For each with a town: data/places-map/local/<id>.webp and data/places-map/close/local/<id>.webp, its width for its height in
  * locals.json, and where its bushes can stand in places-map/data/bushes.json. For each without one: its icon,
  * data/icons/places/<id>.webp (the icons of the others are painted by `npm run icons:places -- --paint`, run next). Then
@@ -72,7 +73,8 @@ async function main() {
     };
     for (const entry of list) {
       if (wanted.length && !wanted.includes(entry.id)) continue;
-      const source = `data:image/png;base64,${fs.readFileSync(path.join(from, `${entry.id}.png`)).toString("base64")}`;
+      const painting = [`${entry.id}.png`, `${entry.id}-front.png`].map((name) => path.join(from, name)).find((file) => fs.existsSync(file)) || path.join(from, `${entry.id}.png`);
+      const source = `data:image/png;base64,${fs.readFileSync(painting).toString("base64")}`;
       if (!entry.t) {
         save(path.join(ROOT, placePaintings.root, `${entry.id}.webp`), await paint(source, { maxHeight: placePaintings.maxSide, maxFileBytes: placePaintings.maxFileBytes }));
         continue;

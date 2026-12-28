@@ -199,6 +199,25 @@
     { "id": "pub-wanstead-house-community-assoc", "name": "Wanstead House Community Assoc", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-warren-wood", "name": "The Warren Wood", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
     { "id": "pub-woodbine-inn", "name": "The Woodbine Inn", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
-    { "id": "pub-woodford-wells-club", "name": "Woodford Wells Cricket and Lawn Tennis Club", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 }
+    { "id": "pub-woodford-wells-club", "name": "Woodford Wells Cricket and Lawn Tennis Club", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
+    { "id": "station-epping", "name": "Epping Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "station-theydon-bois", "name": "Theydon Bois Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -24 },
+    { "id": "station-debden", "name": "Debden Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -2 },
+    { "id": "station-buckhurst-hill", "name": "Buckhurst Hill Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "station-roding-valley", "name": "Roding Valley Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -15 },
+    { "id": "station-woodford", "name": "Woodford Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 2 },
+    { "id": "station-south-woodford", "name": "South Woodford Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "station-snaresbrook", "name": "Snaresbrook Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -111 },
+    { "id": "station-wanstead", "name": "Wanstead Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "station-redbridge", "name": "Redbridge Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "station-leytonstone", "name": "Leytonstone Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 5 },
+    { "id": "station-leytonstone-high-road", "name": "Leytonstone High Road Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -155 },
+    { "id": "station-leyton", "name": "Leyton Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 52 },
+    { "id": "station-leyton-midland-road", "name": "Leyton Midland Road Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -178 },
+    { "id": "station-wood-street", "name": "Wood Street Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -5 },
+    { "id": "station-walthamstow-central", "name": "Walthamstow Central Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 9 },
+    { "id": "station-walthamstow-queens-road", "name": "Walthamstow Queen’s Road Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 95 },
+    { "id": "station-chingford", "name": "Chingford Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 2 },
+    { "id": "station-highams-park", "name": "Highams Park Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -2 }
   ]
 }
