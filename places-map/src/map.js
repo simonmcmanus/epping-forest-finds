@@ -3483,7 +3483,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const targets = real.length ? targetsFor(W, real) : null;
     const idOf = (c) => (targets ? trainAt(W, targets, [c.x, c.z], c.r) : null);
     const cars = afar() ? kit.fleet.running.filter(idOf) : kit.fleet.running;
-    const car = busAt(cars.map((c) => shownAs({ ...c, key: c, y: c.y0 }, inFront)), x, y, ...reach());
+    const drawn = cars.map((c) => shownAs({ ...c, key: c, y: c.y0 }, inFront));
+    let car = busAt(drawn, x, y, ...reach());
+    /* on a building's own picture, only the carriage's own body wins over it, not the finger's room round that */
+    if (car && (up || (visit && close())) && markOn(x, y, false)) car = busAt(drawn, x, y, 0);
     return car && { line: lineOf(car.r), id: idOf(car) };
   };
   /* a bus or a train: what a tap opens wherever it has got to */
