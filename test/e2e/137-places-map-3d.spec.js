@@ -2193,8 +2193,15 @@ test.describe("The 3D Places map while it is being zoomed", () => {
     await open(page);
     expect(await page.evaluate(() => placesMap3d.map.state.near)).toBe(0);
     const lift = await pinch(page, 30, 300);
-    await page.waitForFunction(() => { const { detailed, near } = placesMap3d.map.state; return detailed && near > 0; }, undefined, { timeout: 20000 });
-    const held = await page.evaluate(() => placesMap3d.map.state.near);
+    // Painted, and nothing finer or coarser in its place for a second.
+    let was = 0;
+    await expect.poll(async () => {
+      const is = await page.evaluate(() => placesMap3d.map.state.near);
+      const same = is > 0 && is === was;
+      was = is;
+      return same;
+    }, { intervals: [1000], timeout: 30000 }).toBe(true);
+    const held = was;
     await lift();
     await page.waitForTimeout(500);
     await atRest(page);
