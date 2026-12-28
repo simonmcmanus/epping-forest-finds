@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 2010590
+  "js/places-map-3d.js": 2010598
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -606,11 +606,11 @@
   "data/places-map/theydon-hall.webp": 16232,
   "data/places-map/towns/buckhurst-hill.bin": 78248,
   "data/places-map/towns/chingford.bin": 282084,
-  "data/places-map/towns/epping.bin": 115432,
+  "data/places-map/towns/epping.bin": 115421,
   "data/places-map/towns/high-beach.bin": 217993,
   "data/places-map/towns/leyton.bin": 130378,
   "data/places-map/towns/leytonstone.bin": 208991,
-  "data/places-map/towns/loughton.bin": 260400,
+  "data/places-map/towns/loughton.bin": 260378,
   "data/places-map/towns/theydon-bois.bin": 74898,
   "data/places-map/towns/waltham-abbey.bin": 196446,
   "data/places-map/towns/walthamstow.bin": 330260,
