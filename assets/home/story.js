@@ -2135,7 +2135,14 @@
   }
   function tellTimes() {
     const gone = times ? (Date.now() - times.at) / 1000 : 0;
-    const left = times && gone * 1000 < STALE_MS ? times.rows.map((row) => ({ ...row, key: `${row.line} ${row.to} ${row.seconds}`, seconds: row.seconds - gone })).filter(({ seconds }) => seconds > -5) : [];
+    /* two may leave for one place at the same moment: each is counted, so that it has a row of its own */
+    const alike = {};
+    const keyed = ({ line, to, seconds }) => {
+      const said = `${line} ${to} ${seconds}`;
+      alike[said] = (alike[said] || 0) + 1;
+      return `${said} ${alike[said]}`;
+    };
+    const left = times && gone * 1000 < STALE_MS ? times.rows.map((row) => ({ ...row, key: keyed(row), seconds: row.seconds - gone })).filter(({ seconds }) => seconds > -5) : [];
     /* the soonest, with a train and a bus among them where there are both */
     const next = left.slice(0, ROWS);
     for (const kind of ["tube", "bus"]) {

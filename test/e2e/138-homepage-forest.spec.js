@@ -200,7 +200,7 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).board?.rows.length)).toBeGreaterThan(3);
     await expect.poll(async () => (await trains()).length, { timeout: 60_000 }).toBe(3);
     for (let i = 0; i < 8; i++) {
-      await page.waitForTimeout(700);
+      await waitForFrames(page, 40);
       const cars = await trains();
       expect(cars).toHaveLength(3);
       expect(Math.max(...cars)).toBeLessThan(90);
@@ -244,7 +244,7 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(buses, { timeout: 30_000 }).toEqual([]);
     const asked = answers;
     await go(page, { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] });
-    await page.waitForTimeout(1000);
+    await waitForFrames(page, 60);
     expect(await buses()).toEqual([]);
     expect(answers).toBe(asked);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);

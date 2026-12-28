@@ -506,6 +506,21 @@ test.describe("The 3D Places map's sheet on a phone", () => {
 
 // How many towns the app has, all of them with land.
 const TOWNS = 12;
+// `key` of the map's state once it has stood unchanged through so many frames. They are counted and not timed, so that a device that draws slowly
+// does not pass for one that has finished. `drawn`: only frames that the map itself drew count, for while it goes on drawing. Otherwise it is
+// frames of the page, once the map says that what is in view is as fine as it gets.
+const unchanged = async (page, key, { drawn = false, frames = 90 } = {}) => {
+  await page.evaluate(() => { delete window.__unchanged; });
+  const handle = await page.waitForFunction(([key, drawn, frames]) => {
+    const { state } = placesMap3d.map;
+    const was = window.__unchanged;
+    const same = was?.value === state[key] && (drawn ? state[key] > 0 : state.detailed && !state.moving);
+    const more = !drawn || was?.frame !== state.frames;
+    window.__unchanged = { value: state[key], frame: state.frames, seen: same ? was.seen + Number(more) : 0 };
+    return window.__unchanged.seen >= frames && { value: state[key] };
+  }, [key, drawn, frames], { timeout: 30000 });
+  return (await handle.jsonValue()).value;
+};
 // The real engine, once the screen's own picture is showing and nothing in it is on its way anywhere. A category's page and a
 // town's Nearby tab are the raised town, with pins.
 const modeOf = (path) => {
@@ -1292,8 +1307,7 @@ test.describe("The 3D Places map, real engine", () => {
       const drawn = () => page.evaluate(() => placesMap3d.map.state.frames);
       // The forest at rest makes a few towns ready, and is drawn as each is made: that comes to an end, and then nothing more is drawn.
       if (path === "/places/") await expect.poll(() => page.evaluate(() => placesMap3d.map.state.streets.length), { timeout: 30000 }).toBe(page.viewportSize().width > 900 ? 4 : 3);
-      let before = -1;
-      await expect.poll(async () => { const was = before; before = await drawn(); return before === was; }, { intervals: [1000] }).toBe(true);
+      const before = await unchanged(page, "frames");
       await waitForFrames(page, 60);
       expect(await drawn()).toBe(before);
       if (path !== "/places/") {
@@ -2257,14 +2271,19 @@ test.describe("The 3D Places map in the reader's hands", () => {
 });
 
 // The ground that is painted from close to, while the map is moved.
-// How many times something is handed to the graphics card, or made smaller there, over this long.
-const handedToCard = (page, ms = 1000) => page.evaluate((wait) => new Promise((done) => {
+// How many times something is handed to the graphics card, or made smaller there, over so many frames.
+const handedToCard = (page, frames = 60) => page.evaluate((wait) => new Promise((done) => {
   const card = WebGL2RenderingContext.prototype;
   const was = { texSubImage2D: card.texSubImage2D, generateMipmap: card.generateMipmap };
   let many = 0;
   for (const name of Object.keys(was)) card[name] = function counted(...what) { many += 1; return was[name].apply(this, what); };
-  setTimeout(() => { Object.assign(card, was); done(many); }, wait);
-}), ms);
+  let seen = 0;
+  requestAnimationFrame(function tick() {
+    if (++seen < wait) return void requestAnimationFrame(tick);
+    Object.assign(card, was);
+    done(many);
+  });
+}), frames);
 
 test.describe("The 3D Places map while it is being zoomed", () => {
   test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
@@ -2292,15 +2311,8 @@ test.describe("The 3D Places map while it is being zoomed", () => {
     await open(page);
     expect(await page.evaluate(() => placesMap3d.map.state.near)).toBe(0);
     const lift = await pinch(page, 30, 300);
-    // Painted, and nothing finer or coarser in its place for a second.
-    let was = 0;
-    await expect.poll(async () => {
-      const is = await page.evaluate(() => placesMap3d.map.state.near);
-      const same = is > 0 && is === was;
-      was = is;
-      return same;
-    }, { intervals: [1000], timeout: 30000 }).toBe(true);
-    const held = was;
+    // Painted, and nothing finer or coarser in its place through many pictures.
+    const held = await unchanged(page, "near", { drawn: true });
     await lift();
     await expect.poll(() => handedToCard(page), { timeout: 20000 }).toBe(0);
     expect(await page.evaluate(() => placesMap3d.map.state.near)).toBeCloseTo(held, 0);
@@ -2517,7 +2529,7 @@ test.describe("The 3D Places map moved about from close to", () => {
       await rested(page);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.finestShare), { timeout: 20000 }).toBeGreaterThan(before - 0.1);
       await waitForFrames(page, 72);
-      expect(await handedToCard(page, 1500)).toBe(0);
+      expect(await handedToCard(page, 90)).toBe(0);
     });
   });
 
