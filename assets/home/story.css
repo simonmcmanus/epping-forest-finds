@@ -476,13 +476,12 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .tree-walk .tree-stop .its-tag { position: absolute; grid-area: auto; bottom: calc(var(--space-2) + var(--space-1)); left: var(--space-2); width: var(--pic); color: var(--ink); font-size: .76rem; font-weight: 800; line-height: 1.3; text-align: center; }
 .tree-walk .tree-stop strong { margin: 0; font-size: 1.2rem; }
 .stop-card .tree-walk .tree-stop p { margin: var(--space-1) 0 0; font-size: .92rem; line-height: 1.3; }
-.tree-walk + .check { margin-top: var(--space-2); border: 0; padding-top: 0; }
 [data-stop="trees"] .two { margin-top: var(--space-3); }
 /* under the forest the room is the map's, and its first button is enough */
 @media screen and (max-width: 639px) { .story-3d .story:not(.is-plain) [data-stop="trees"] .two .more { display: none; } }
 @media screen {
   /* where nothing moves the list has the place of those two, and goes on under its foot */
-  .story-3d .story:not(.is-plain) .veterans { max-height: 13rem; overflow-y: auto; border-radius: var(--radius-control); }
+  .story-3d .story:not(.is-plain) .veterans { max-height: 12rem; overflow-y: auto; border-radius: var(--radius-control); }
   @media (prefers-reduced-motion: no-preference) {
     .story-3d.story-js .story:not(.is-plain) .tree-walk { position: relative; display: grid; grid-template: auto auto / minmax(0, 1fr); }
     .story-3d.story-js .story:not(.is-plain) .tree-walk .walk-now { grid-area: 2 / 1; }
@@ -503,6 +502,22 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .story-3d [data-stop="trees"] .two .more { margin: 0; white-space: nowrap; }
   .tree-walk .tree-stop { --pic: 68px; }
   .stop-card .tree-walk .tree-stop p { margin: 0; font-size: .88rem; }
+  .story-3d .story:not(.is-plain) .veterans { max-height: 11.4rem; }
+}
+/* and on its side it has no more room than the other stops take, or the card would not be held in view */
+@media screen and (max-height: 430px) {
+  .tree-walk { --badge: 36px; margin-top: var(--space-1); }
+  .stop-card .tree-walk h3 { font-size: 1.06rem; }
+  .story-3d.story-js .story:not(.is-plain) .tree-walk .walk-now { gap: var(--space-1); margin-top: var(--space-1); }
+  .stop-card .tree-walk .tree-stop { --pic: 62px; padding-block: var(--space-1); padding-left: calc(var(--pic) + 2 * var(--space-2)); }
+  .stop-card .tree-walk .tree-stop strong { font-size: 1.06rem; }
+  .stop-card .tree-walk .tree-stop p { font-size: .84rem; line-height: 1.25; }
+  .tree-walk .tree-stop::before { top: var(--space-1); bottom: var(--space-1); }
+  .tree-walk .tree-stop .its-tag { bottom: var(--space-1); }
+  .stop-card .tree-walk + .check { margin-top: var(--space-1); }
+  .story-3d .story:not(.is-plain) [data-stop="trees"] .two { margin-top: var(--space-1); }
+  .story-3d .story:not(.is-plain) [data-stop="trees"] .two .more { display: none; }
+  .story-3d [data-stop="trees"] .two .go { flex: 1; }
 }
 
 /* ---------- the tagged tree. The record keeps its full height while it is filled in, so the card never jumps, and has a quiet bar in the

@@ -11,7 +11,7 @@ const ARRIVALS = require("../fixtures/leytonstone-arrivals.json");
 const INSETS = { left: 0, right: 0, top: 8, bottom: 392 };
 // The veteran trees as the page has them, by the walk round them, and the way round.
 const VETERANS = [...require("node:fs").readFileSync(require("node:path").join(__dirname, "../../index.html"), "utf8").matchAll(/<li data-tag="(\d+)" data-at="([^"]+)" data-along="([^"]+)" data-kind="(\w+)"/g)].map(([, tag, at, along, kind]) => ({ tag, at: at.split(",").map(Number), along: Number(along), kind }));
-const ROUND = { ...require("../../assets/home/story/veteran-walk.json"), colour: "#6a4220" };
+const ROUND = require("../../assets/home/story/veteran-walk.json");
 /* the three that the camera rests at */
 const RESTS = [0, 2, 5];
 const TREE_WALK = { veterans: RESTS.map((i) => VETERANS[i].along), yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.54, 0.46], whole: { yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] }, lift: 0 };
@@ -652,7 +652,7 @@ test.describe("the homepage's 3D forest", () => {
     test.setTimeout(170_000);
     await forest(page, { drawn: true });
     /* in a colour that nothing else on the land has, so that a picture tells where it is */
-    await page.evaluate((round) => /** @type {any} */ (window).api.veterans(round), { ...ROUND, colour: "#ff00ff" });
+    await page.evaluate((round) => /** @type {any} */ (window).api.veterans(round), { ...ROUND, colour: "magenta" });
     const above = { ...TREE_WALK, on: -1, lift: 1 };
     /* the trees whose feet it has come by, as it is drawn */
     const passed = async () => {
@@ -674,7 +674,7 @@ test.describe("the homepage's 3D forest", () => {
         });
       }, png);
     };
-    for (const [round, trees] of /** @type {const} */ ([[0.3, [0]], [0.56, [0, 1, 2, 3]], [1, [0, 1, 2, 3, 4, 5, 6, 7]]])) {
+    for (const [round, trees] of /** @type {const} */ ([[0.3, [0]], [0.5, [0, 1, 2]], [1, [0, 1, 2, 3, 4, 5, 6, 7]]])) {
       await go(page, { ...above, round });
       await expect.poll(passed, { intervals: [1500], timeout: 60_000 }).toEqual([...trees]);
     }

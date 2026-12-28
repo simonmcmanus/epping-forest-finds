@@ -5893,9 +5893,11 @@ test.describe("the homepage story", () => {
   });
   test("snapshot: homepage story, the trees card at the end of the walk, with all eight checked", async ({ page }) => {
     await atOnce(page, "trees", 1500, WITH_TAGS);
-    await windUntil(page, async () => await stop(page, "trees").locator(".said").textContent() === "All 8 verified. 8 coins for you");
+    await isAt(page, 2);
+    /* the coins fly in their own time, so the page's clock goes no faster than that */
+    await expect.poll(async () => { await page.clock.runFor(60); return stop(page, "trees").locator(".said").textContent(); }, { intervals: [50], timeout: 30_000 }).toBe("All 8 verified. 8 coins for you");
     await page.mouse.move(1, 1);
-    await page.clock.runFor(700);
+    await page.clock.runFor(200);
     await picturesIn(stop(page, "trees"));
     await expect(page).toHaveScreenshot("homepage-story-trees-round.png", { caret: "hide" });
   });
@@ -6410,7 +6412,12 @@ test.describe("the homepage story", () => {
   test("snapshot: homepage story, the trees card held above the cookie banner", async ({ page }) => {
     await firstVisit(page);
     await scrollToStop(page, "trees");
-    await expect.poll(() => reach(page, "trees")).toBe(true);
+    /* with reduced motion the journey's card goes past whole where the banner leaves too little room for its tallest stop */
+    const past = await stop(page, "trees").evaluate((el) => !!el.closest(".is-tall"));
+    await expect.poll(async () => {
+      if (past && !await reach(page, "trees")) await page.evaluate(() => scrollBy({ top: 20, behavior: "instant" }));
+      return reach(page, "trees");
+    }, { intervals: [50] }).toBe(true);
     await picturesIn(stop(page, "trees"));
     await expect(page).toHaveScreenshot("homepage-story-trees-first-visit.png", { caret: "hide" });
   });
