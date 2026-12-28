@@ -2247,15 +2247,46 @@ test.describe("The 3D Places map moved about from close to", () => {
       await drag(page, at, dx);
       await page.mouse.up();
       await page.waitForFunction(() => !placesMap3d.map.state.moving);
-      await page.waitForTimeout(1500);
     };
     await move(-across);
+    await expect.poll(refused).toBeGreaterThan(0);
+    // A whole second with nothing handed to the card: it has stopped asking.
+    await expect.poll(() => handed(page), { message: "not while it rests" }).toBe(0);
     const once = await refused();
-    expect(once).toBeGreaterThan(0);
-    await page.waitForTimeout(1500);
-    expect(await refused(), "not while it rests").toBe(once);
     await move(across);
-    expect(await refused(), "after another move").toBeGreaterThan(once);
+    await expect.poll(refused, { message: "after another move" }).toBeGreaterThan(once);
+  });
+
+  test("a view whose painting was refused is painted when the reader comes back to it", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    // The first painting from close to is refused, and the card takes all the others.
+    await page.evaluate(() => {
+      const card = WebGL2RenderingContext.prototype;
+      const { texSubImage2D } = card;
+      window.__refused = 0;
+      card.texSubImage2D = function refuseOnce(...what) {
+        if (!(what[what.length - 1] instanceof HTMLCanvasElement)) return texSubImage2D.apply(this, what);
+        card.texSubImage2D = texSubImage2D;
+        window.__refused += 1;
+        throw new Error("refused");
+      };
+    });
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const at = [(left + right) / 2, (top + bottom) / 2];
+    const across = (right - left) * 0.6;
+    await page.mouse.move(...at);
+    for (let turns = 0; turns < 5; turns += 1) {
+      const { dist } = await look(page);
+      await page.mouse.wheel(0, -780);
+      await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is <= was && !moving; }, dist);
+    }
+    await expect.poll(() => page.evaluate(() => window.__refused)).toBe(1);
+    for (const dx of [-across, across]) {
+      await drag(page, at, dx);
+      await page.mouse.up();
+      await page.waitForFunction(() => !placesMap3d.map.state.moving);
+    }
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.near)).toBeGreaterThan(0);
   });
 
   test.describe("on a screen large and fine enough for a second, finer painting of what is looked at", () => {
