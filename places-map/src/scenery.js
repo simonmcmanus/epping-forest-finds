@@ -370,14 +370,15 @@ export function standing(t, { W, art, sizes, group, night }) {
 }
 /* one painted building, with its bushes, not yet to be seen */
 export function building(m, { art, sizes, group, night, wind, inWater }) {
-  const [w, h] = sizes[m.pic];
+  /* a fountain has no painting (fountains.js): what carries its shape is as wide as that */
+  const [w, h] = m.fountain ? [m.shape, 1] : sizes[m.pic];
   m.W = (m.H * w) / h;
   m.mesh = cutouts(art.texture(m.pic), [{ x: m.q[0], y: m.q[1], h: m.H, w: m.W, z0: -m.H * 0.012, tone: 1.02 }], { night, panes: m.panes || [] });
   m.mesh.renderOrder = 4;
   m.mesh.visible = false;
   m.speed = 0;
   group.add(m.mesh);
-  bushed(m, { art, night, wind, inWater });
+  if (!m.fountain) bushed(m, { art, night, wind, inWater });
 }
 /* What shares a building's size, bounce, ripple and light with it: its bushes grow and go as it does. The wind is the trees' */
 const WITH = ['dim', 'grow', 'away', 'keep', 'kick', 'amp', 'from', 'rip', 'lean', 'pop', 'give', 'heading'];

@@ -39,7 +39,8 @@ const FACES = {
 // The painted buildings that show in every view of the map, and the pubs and churches that only a raised town has (or only their icons).
 const landmarks = async () => {
   const { MARKS, LOCALS } = await engine("monuments.js");
-  return [...MARKS, ...LOCALS];
+  /* a drinking fountain is modelled and has no painting (places-map/src/fountains.js) */
+  return [...MARKS, ...LOCALS.filter((m) => !m.fountain)];
 };
 // Every landmark that has a page of its own in the app. One that opens its town is no place.
 const table = (marks) => marks

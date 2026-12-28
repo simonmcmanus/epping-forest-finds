@@ -64,7 +64,9 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
       texture.flipY = false;
       texture.colorSpace = T.SRGBColorSpace;
       texture.anisotropy = aniso;
-      held.set(id, { texture, ready: false, asked: null, large: null });
+      /* a fountain is modelled and has no file (fountains.js): there is nothing to wait for */
+      const none = id.startsWith('fountain/');
+      held.set(id, { texture, ready: none, asked: none ? Promise.resolve() : null, large: null });
     }
     return held.get(id);
   }
@@ -107,7 +109,7 @@ export function pictures({ R, base, aniso, turn, ahead = () => null }) {
     /* Large, from now on: true once it has just become so. Without signal it stays as it is */
     async larger(id) {
       const p = get(id);
-      if (!p.ready || p.large) return false;
+      if (!p.ready || p.large || id.startsWith('fountain/')) return false;
       const mine = (p.large = {});
       try {
         await swap(id, p, `${base}close/${id}.webp`, () => p.large === mine);

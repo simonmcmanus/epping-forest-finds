@@ -189,6 +189,12 @@
     { "id": "pub-wanstead-house-community-assoc", "name": "Wanstead House Community Assoc", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-warren-wood", "name": "The Warren Wood", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 75, "bounce": 1 },
     { "id": "pub-woodbine-inn", "name": "The Woodbine Inn", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
-    { "id": "pub-woodford-wells-club", "name": "Woodford Wells Cricket and Lawn Tennis Club", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 60, "bounce": 1 }
+    { "id": "pub-woodford-wells-club", "name": "Woodford Wells Cricket and Lawn Tennis Club", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 60, "bounce": 1 },
+    { "id": "fountain-loughton", "name": "Drinking fountain, Lopping Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-snaresbrook", "name": "Drinking fountain, Hollybush Hill", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-wanstead", "name": "Jubilee drinking fountain, The Green", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-chingford", "name": "Drinking fountain, Rangers Road", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-leytonstone", "name": "Drinking fountain, Davies Lane", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "fountain-fry", "name": "Joseph Fry Memorial Drinking Fountain", "scale": 1, "eastMetres": 11, "northMetres": 56 }
   ]
 }

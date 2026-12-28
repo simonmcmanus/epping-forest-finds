@@ -13,6 +13,7 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
+import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
 import { behindPanel } from './behind.js';
 import { fades, leaving, toLondon } from './ends.js';
@@ -2819,7 +2820,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm() || !m.bounce));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
-      const shaped = !!m.solid && pose(m, !dive.on && art.ready(shapeSheet(m)));
+      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)));
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);
@@ -3230,7 +3231,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function depth(m, x, y) {
     shoot(x, y);
     const face = m.solid?.on && ray.intersectObject(m.solid.mesh, false)[0];
-    if (face) return face.distance;
+    /* a fountain is drawn before what is close to it (fountains.js) */
+    if (face) return face.distance - (m.fountain ? AHEAD : 0);
     const a = lean();
     upright.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(a);
     upright.y += 1 - a;

@@ -111,11 +111,11 @@ export function buildWorld() {
      `stand` where it is with its town in view (locals.js), which for one with a 3D shape is `p` too */
   const locals = STOOD.filter((m) => LAYOUT.locals[m.id]).map((m) => {
     const [x, y, H] = LAYOUT.locals[m.id];
-    const p = inland(xy(m.x, m.y), towns.find((t) => t.slug === m.t).poly, ASHORE);
+    const p = m.fountain ? xy(m.x, m.y) : inland(xy(m.x, m.y), towns.find((t) => t.slug === m.t).poly, ASHORE);
     /* one with a 3D shape has but the one spot, or it would be seen to jump between them */
     const stand = SHAPES[m.id] ? [...p] : [x, y];
     /* `v.Y`: how far to the front it is, for which of two is pointed at */
-    return { ...m, ...settled(m.id), shape: PAINTED[m.pic][0] / PAINTED[m.pic][1], p, stand, q: [...stand], H, size: 1, bounce: 1, pop: 0, speed: 0, born: 0, v: { Y: stand[0] * Math.sin(YAW) + stand[1] * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
+    return { ...m, ...settled(m.id), shape: m.fountain ? SHAPES[m.id].wide : PAINTED[m.pic][0] / PAINTED[m.pic][1], p, stand, q: [...stand], H, size: 1, bounce: 1, pop: 0, speed: 0, born: 0, v: { Y: stand[0] * Math.sin(YAW) + stand[1] * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
   });
   /* which of its town's each is (plots.js) */
   locals.forEach((m, i) => (m.plot = locals.slice(0, i).filter((o) => o.town === m.town).length));

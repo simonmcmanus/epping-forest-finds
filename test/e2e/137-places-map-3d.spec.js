@@ -960,6 +960,45 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  // The historic drinking fountains have no painting: each is modelled by the engine (places-map/src/fountains.js).
+  const spotOf = (page, id) => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+  const stoodUp = (page, id) => expect.poll(async () => { const spot = await spotOf(page, id); return Boolean(spot && spot.seen && spot.shape && spot.pop > 0.95); }).toBe(true);
+  const tapOn = async (page, id) => {
+    const { at, top } = await spotOf(page, id);
+    await page.mouse.click((at[0] + top[0]) / 2, (at[1] + top[1]) / 2);
+  };
+
+  test("the drinking fountain by Lopping Hall stands on raised Loughton, in front of the hall, and the whole forest has no fountain", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    await stoodUp(page, "fountain-loughton");
+    // It has no page of its own. The tap is its own and not the hall's behind it, which would open the hall's page.
+    await tapOn(page, "fountain-loughton");
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    await openReal(page, "/places/");
+    expect(await page.evaluate(() => placesMap3d.map.spots().filter((spot) => spot.id.startsWith("fountain-") && spot.seen).length)).toBe(0);
+  });
+
+  for (const [town, id, link] of [
+    ["wanstead", "fountain-fry", "/nearby#place=id:node/10018641866"],
+    ["wanstead", "fountain-snaresbrook", "/nearby#place=id:way/1069430785"],
+    ["wanstead", "fountain-wanstead", "/nearby#place=id:node/4313670399"],
+    ["leytonstone", "fountain-leytonstone", "/nearby#place=id:node/608688087"],
+  ]) {
+    test(`${id} stands on raised ${town} and opens its place when tapped`, async ({ page }) => {
+      await openReal(page, `/places/${town}/`);
+      await stoodUp(page, id);
+      await tapOn(page, id);
+      await expect.poll(() => decodeURIComponent(page.url())).toContain(link);
+      await expect(page.locator("#inspectorTitle")).toBeVisible();
+    });
+  }
+
+  test("the drinking fountain on Rangers Road stands on raised Chingford", async ({ page }) => {
+    await openReal(page, "/places/chingford/");
+    await stoodUp(page, "fountain-chingford");
+  });
+
   test("a main church with pictures of its front, side and back stands as a shape on its raised town, and as its painting with the whole forest in view", async ({ page }) => {
     const church = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "church-high-beach"));
     await openReal(page, "/places/high-beach/");
@@ -1174,8 +1213,8 @@ test.describe("The 3D Places map, real engine", () => {
       placesMap3d.marks = before;
       return left !== 0;
     }).map(({ link }) => link));
-    // St Mary's in Woodford has no page of its own: its monument opens the town.
-    expect(unmatched).toEqual(["/places/woodford/"]);
+    // St Mary's in Woodford has no page of its own, nor has the fountain by Lopping Hall: each opens its town.
+    expect(unmatched.sort()).toEqual(["/places/loughton/", "/places/woodford/"]);
     // Close up, where the church would have a pin to itself.
     await page.evaluate(() => {
       const { longitude, latitude } = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
@@ -1203,7 +1242,8 @@ test.describe("The 3D Places map, real engine", () => {
       if (path !== "/places/") {
         // The forest is not made behind it: only this town's own pictures were asked for.
         expect(await page.evaluate(() => placesMap3d.map.has("forest"))).toBe(false);
-        const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id));
+        // A drinking fountain is modelled: it has no picture to ask for.
+        const own = await page.evaluate(() => placesMap3d.map.monuments("loughton").map(({ id }) => id).filter((id) => !id.startsWith("fountain-")));
         expect([...pictures].sort()).toEqual(["bushes", "cows", "trees", ...own].sort());
         return;
       }
@@ -4302,10 +4342,10 @@ for (const theme of ["light", "dark"]) {
       });
     }
 
-    // The town with the most of them: twenty painted pubs and churches, and its two buildings of the whole forest.
+    // The town with the most of them: its painted pubs and churches, its two buildings of the whole forest and its drinking fountain.
     test(`snapshot: a town raised with its painted pubs and churches, ${theme}`, async ({ page }) => {
       await openStill(page, "/places/chingford/");
-      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(22);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("chingford").length)).toBe(25);
       await drawnOut(page);
       await expect(page).toHaveScreenshot(`places-3d-town-pubs${suffix}.png`);
     });

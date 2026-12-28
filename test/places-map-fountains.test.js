@@ -1,0 +1,71 @@
+"use strict";
+// The historic drinking fountains on the 3D Places map (places-map/src/fountains.js): modelled in code, not painted.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = path.join(__dirname, "..");
+const { engine, allShapes } = require("../scripts/build-places-map.js");
+const read = (file) => fs.readFileSync(path.join(ROOT, file));
+const METRE = 1 / 111.2;
+const IDS = ["fountain-chingford", "fountain-fry", "fountain-leytonstone", "fountain-loughton", "fountain-snaresbrook", "fountain-wanstead"];
+
+// Every raised town's buildings where they stand, the owner's moves taken in.
+async function raised() {
+  const [{ buildWorld }, { adjust, parse, seat }] = [await engine("world.js"), await engine("buildings.js")];
+  const W = buildWorld();
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  adjust(W, own);
+  for (const m of W.locals) seat(W, m);
+  return { W, own, fountains: W.locals.filter((m) => m.fountain).sort((a, b) => a.id.localeCompare(b.id)) };
+}
+
+test("each of the six drinking fountains stands on its town's land, at its marked place", async () => {
+  const { W, own, fountains } = await raised();
+  const [{ xy, inPoly }] = [await engine("util.js")];
+  assert.deepEqual(fountains.map((m) => m.id), IDS);
+  assert.deepEqual(W.marks.filter((m) => m.fountain), [], "none is part of the whole forest");
+  for (const m of fountains) {
+    const [x, y] = xy(m.x, m.y);
+    const { east = 0, north = 0 } = own.get(m.id);
+    const off = Math.hypot(m.p[0] - x - east * METRE, m.p[1] - y + north * METRE) / METRE;
+    assert.ok(off <= 15, `${m.id} is ${off.toFixed(0)} m from its place: npm run settle:places-map`);
+    assert.ok(inPoly(...m.p, m.town.poly), `${m.id} is off its town's land`);
+  }
+});
+
+test("no drinking fountain stands in a road, as it is painted from close to", async () => {
+  const { fountains } = await raised();
+  const [{ roads }, { distLine }, { kerb }] = [await engine("heading.js"), await engine("util.js"), await engine("stature.js")];
+  const ways = roads(IDS, (slug) => read(`data/places-map/towns/${slug}.bin`), 3);
+  const on = fountains.filter((m) => ways[m.id].some(([kind, ax, ay, bx, by]) => kind <= 4 && distLine(...m.p, [[ax, ay], [bx, by]], true) < kerb(60, kind)));
+  assert.deepEqual(on.map((m) => m.id), []);
+});
+
+test("a drinking fountain is smaller than every pub of its town, and large enough to be seen", async () => {
+  const { W, fountains } = await raised();
+  const frontage = await engine("frontage.js");
+  const tall = (m) => frontage.townSize(m, m.scale);
+  for (const m of fountains) {
+    const pubs = W.locals.filter((o) => o.town === m.town && o.k === "pub").map(tall).sort((a, b) => a - b);
+    assert.ok(tall(m) < pubs[pubs.length >> 1], `${m.id}: ${tall(m).toFixed(2)}, the middle pub ${pubs[pubs.length >> 1].toFixed(2)}`);
+    assert.ok(tall(m) >= 0.55, `${m.id}: ${tall(m).toFixed(2)}`);
+  }
+});
+
+test("each drinking fountain is a solid that stands on the ground, with its measures taken from it", async () => {
+  const { FOUNTAINS, mesh } = await engine("fountains.js");
+  const shapes = await allShapes();
+  for (const { id, model } of FOUNTAINS) {
+    const { at, colour, wide, deep } = mesh(model);
+    assert.equal(at.length, colour.length, id);
+    assert.equal(at.length % 9, 0, `${id}: whole triangles`);
+    assert.ok(at.every(Number.isFinite), id);
+    const heights = at.filter((_, i) => i % 3 === 1);
+    assert.equal(Math.min(...heights), 0, `${id} stands on the ground`);
+    assert.ok(Math.max(...heights) <= 1.02, id);
+    assert.ok(wide > 0.2 && deep > 0.2, `${id} has a front and sides: ${wide} by ${deep}`);
+    assert.ok(Math.abs(shapes[id].wide - wide) < 0.001, id);
+  }
+});

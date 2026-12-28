@@ -95,7 +95,8 @@ export function adjust(W, by) {
     /* the owner's move, in map units */
     m.nudge = [east * METRE, -north * METRE];
     m.bounce = bounce;
-    m.flat = flat;
+    /* a fountain has no painting to be flat (fountains.js) */
+    m.flat = flat && !m.fountain;
     /* a pub with a 3D shape faces its road, which is worked out once it is wanted (`seat`) */
     /* kept from before anything moved it: a file that comes late places it anew from here */
     m.real ||= [...m.p];
