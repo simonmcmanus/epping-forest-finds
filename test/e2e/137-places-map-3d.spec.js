@@ -2147,11 +2147,11 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the ground is drawn finer once it rests close to, and not while it is moving @desktop", async ({ page }) => {
+  test("the ground is painted close to on the way in, before the view rests, and finer once it does @desktop", async ({ page }) => {
     await openMoving(page, "/places/");
     await comeIn(page, (await spotsOf(page))["lopping-hall"].at, 8);
     const frames = await film(page, (now) => !now.moving, 200, 17);
-    expect(frames.every((now) => now.near === 0)).toBe(true);
+    expect(frames.some((now) => now.moving && now.near > 0)).toBe(true);
     await page.clock.resume();
     await page.waitForFunction(() => placesMap3d.map.state.near > 25 && placesMap3d.map.state.detailed);
   });
