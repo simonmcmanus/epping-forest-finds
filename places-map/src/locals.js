@@ -79,8 +79,10 @@ export function spread(W) {
     const real = xy(m.x, m.y);
     const [w, h] = PAINTED[m.pic];
     /* a long low one is lower, or it would take the room of two */
-    const mains = W.marks.filter((o) => o.t === m.t && o.k === m.k).map((o) => o.H);
-    const full = Math.min(EXTRA * MAIN[m.k].high, UNDER * Math.min(...mains)) / Math.sqrt(Math.max(1, w / h));
+    const mains = W.marks.filter((o) => o.t === m.t && o.k === m.k);
+    /* from close it keeps to the width of the usual main one, so beside a wide one it has to take less of the screen still */
+    const close = mains.map((o) => (UNDER * MAIN[m.k].wide) / Math.sqrt((PAINTED[o.id][0] / PAINTED[o.id][1]) * (w / h)));
+    const full = Math.min(Math.min(EXTRA * MAIN[m.k].high, UNDER * Math.min(...mains.map((o) => o.H))) / Math.sqrt(Math.max(1, w / h)), ...close);
     const rails = lines(W, real);
     const near = inland(real, town.poly, ASHORE);
     let best = null;
