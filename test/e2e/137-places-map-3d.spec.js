@@ -994,6 +994,26 @@ test.describe("The 3D Places map, real engine", () => {
     });
   }
 
+  test.describe("on a sharp screen", () => {
+    // Where a picture is drawn with more dots than the small one of it has.
+    test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+
+    test("from close to, a town with a drinking fountain still has its larger pictures drawn @desktop", async ({ page }) => {
+      const large = [];
+      page.on("request", (request) => { if (/\/places-map\/close\/(local\/|trees\.webp)/.test(request.url())) large.push(request.url()); });
+      await openReal(page, "/places/chingford/");
+      await stoodUp(page, "fountain-chingford");
+      // In on the fountain, as far as the wheel goes: it stays in the middle of what is looked at.
+      await expect.poll(async () => {
+        const { at } = await spotOf(page, "fountain-chingford");
+        await page.mouse.move(at[0], at[1]);
+        await page.mouse.wheel(0, -600);
+        return large.length;
+      }, { intervals: [1000], timeout: 30000 }).toBeGreaterThan(0);
+      await stoodUp(page, "fountain-chingford");
+    });
+  });
+
   test("the drinking fountain on Rangers Road stands on raised Chingford", async ({ page }) => {
     await openReal(page, "/places/chingford/");
     await stoodUp(page, "fountain-chingford");

@@ -11,11 +11,11 @@ export const AHEAD = 1.2;
 export const FOUNTAINS = [
   /* on the High Road's pavement, between Lopping Hall and the road. The look of this one is not known yet: a plain Victorian stone pillar, to be reshaped from a photograph (MODELS.pillar) */
   { id: 'fountain-loughton', t: 'loughton', n: 'Drinking fountain, Lopping Hall', x: 0.05333, y: 51.64547, model: 'pillar', high: 2, link: '/places/loughton/' },
-  { id: 'fountain-snaresbrook', t: 'wanstead', n: 'Drinking fountain, Hollybush Hill', x: 0.020361, y: 51.581784, model: 'canopy', high: 2.8, link: '/nearby#place=id:way/1069430785' },
-  { id: 'fountain-wanstead', t: 'wanstead', n: 'Jubilee drinking fountain, The Green', x: 0.027936, y: 51.575382, model: 'threeSided', high: 2.7, link: '/nearby#place=id:node/4313670399' },
+  { id: 'fountain-snaresbrook', t: 'wanstead', n: 'Drinking fountain, Hollybush Hill', x: 0.020361, y: 51.581784, model: 'canopy', high: 2.3, link: '/nearby#place=id:way/1069430785' },
+  { id: 'fountain-wanstead', t: 'wanstead', n: 'Jubilee drinking fountain, The Green', x: 0.027936, y: 51.575382, model: 'threeSided', high: 2.3, link: '/nearby#place=id:node/4313670399' },
   { id: 'fountain-chingford', t: 'chingford', n: 'Drinking fountain, Rangers Road', x: 0.018797, y: 51.634664, model: 'granite', high: 2, link: '/places/chingford/' },
-  { id: 'fountain-leytonstone', t: 'leytonstone', n: 'Drinking fountain, Davies Lane', x: 0.014304, y: 51.563775, model: 'small', high: 1.8, link: '/nearby#place=id:node/608688087' },
-  { id: 'fountain-fry', t: 'wanstead', n: 'Joseph Fry Memorial Drinking Fountain', x: 0.025579, y: 51.554287, model: 'obelisk', high: 2.5, link: '/nearby#place=id:node/10018641866' },
+  { id: 'fountain-leytonstone', t: 'leytonstone', n: 'Drinking fountain, Davies Lane', x: 0.014304, y: 51.563775, model: 'small', high: 1.7, link: '/nearby#place=id:node/608688087' },
+  { id: 'fountain-fry', t: 'wanstead', n: 'Joseph Fry Memorial Drinking Fountain', x: 0.025579, y: 51.554287, model: 'obelisk', high: 2.3, link: '/nearby#place=id:node/10018641866' },
 ].map((m) => ({ ...m, k: 'fountain', fountain: true, pic: `fountain/${m.id}` }));
 
 const COLOURS = {

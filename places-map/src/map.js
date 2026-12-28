@@ -1308,7 +1308,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const k = grainOf();
     const { w, h } = size();
     const seen = every
-      .filter((m) => m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
+      /* a fountain is modelled: it has no painting to draw large (fountains.js) */
+      .filter((m) => !m.fountain && m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
       .map((m) => ({ id: m.pic, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
       .filter(({ at, r }) => at[0] > -r && at[0] < w + r && at[1] > -r && at[1] < h + r)
       .sort((a, b) => Math.hypot(a.at[0] - w / 2, a.at[1] - h / 2) - Math.hypot(b.at[0] - w / 2, b.at[1] - h / 2))
@@ -3780,7 +3781,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function readied(m) {
     close1.ask();
     if (m) art.larger(m.pic).then((is) => is && changed(), ignore);
-    large = m ? [m.pic, ...large.filter((id) => id !== m.pic)] : large;
+    large = m && !m.fountain ? [m.pic, ...large.filter((id) => id !== m.pic)] : large;
     if (flight) closer().catch(ignore);
   }
   const parts = (name) => {

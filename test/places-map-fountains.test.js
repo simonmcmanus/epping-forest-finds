@@ -43,14 +43,20 @@ test("no drinking fountain stands in a road, as it is painted from close to", as
   assert.deepEqual(on.map((m) => m.id), []);
 });
 
-test("a drinking fountain is smaller than every pub of its town, and large enough to be seen", async () => {
+test("a drinking fountain is smaller than every pub of its town, with the town in view and from close to, and large enough to be seen", async () => {
   const { W, fountains } = await raised();
-  const frontage = await engine("frontage.js");
-  const tall = (m) => frontage.townSize(m, m.scale);
+  const [frontage, { SIZES }] = [await engine("frontage.js"), await engine("stature.js")];
+  // How tall each is with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js).
+  const tall = (m) => {
+    const { zoomedOut, closeUp } = m.sizes || SIZES;
+    const far = frontage.townSize(m, m.scale);
+    return [far, (far * closeUp) / zoomedOut];
+  };
   for (const m of fountains) {
-    const pubs = W.locals.filter((o) => o.town === m.town && o.k === "pub").map(tall).sort((a, b) => a - b);
-    assert.ok(tall(m) < pubs[pubs.length >> 1], `${m.id}: ${tall(m).toFixed(2)}, the middle pub ${pubs[pubs.length >> 1].toFixed(2)}`);
-    assert.ok(tall(m) >= 0.55, `${m.id}: ${tall(m).toFixed(2)}`);
+    const pubs = W.locals.filter((o) => o.town === m.town && o.k === "pub");
+    assert.ok(pubs.length, m.town.slug);
+    for (const pub of pubs) tall(m).forEach((mine, i) => assert.ok(mine < tall(pub)[i], `${m.id} ${mine.toFixed(3)}, ${pub.id} ${tall(pub)[i].toFixed(3)}`));
+    assert.ok(tall(m)[0] >= 0.55, `${m.id}: ${tall(m)[0].toFixed(3)}`);
   }
 });
 
