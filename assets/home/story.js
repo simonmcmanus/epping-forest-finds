@@ -603,8 +603,6 @@
   });
   /* The forest has them as soon as both are there, whichever asked for them. It has all of its opening behind it by then (`idled`) */
   let idled = false;
-  /* what asks for the real trains (`trains`) */
-  let feed = null;
   let handed = false;
   function hand() {
     if (!idled || !walks || handed) return;
@@ -1500,7 +1498,7 @@
   }
   /* What the reader picks holds the journey. The button says what it would do now: in the opening there is no journey yet, only what moves in the forest */
   function signal() {
-    trains();
+    calls();
     if (!pilot) return;
     const [go, stop] = step > 0 ? ["go", "stop"] : ["move", "freeze"];
     mark(pilot.halt, stopped || beats[step]?.picked ? go : stop);
@@ -2115,17 +2113,6 @@
       .catch(() => {}));
   }
 
-  /* ---------- the real Central line trains. The forest asks Transport for London for them as the app's map does, with the same code in its own bundle, while
-     it is on the screen with all of its opening behind it, and only where the connection has room to spare. Where nothing comes the made-up ones run on,
-     and nothing is said. The story takes the trains over by itself while its own is followed (places-map/src/story/cast.js) ---------- */
-  function trains() {
-    calls();
-    if (idled && inView && !stopped && !calm.matches) {
-      feed ||= api.asks?.({ onTrains: (list) => api?.live(list), good: spares });
-      feed?.start();
-    } else feed?.stop();
-  }
-
   /* ---------- the next trains and buses from Leytonstone station, on the card of that stop. The forest asks for them and puts the real buses on its streets
      (places-map/src/story/station.js). While there is nothing true to show the card has its own words and figures, in the same room ---------- */
   const ROWS = 4;
@@ -2134,7 +2121,7 @@
   const departures = piece("ol", "departures");
   const timesBoard = piece("div", "board", piece("p", "board-head", put("strong", "Leytonstone station"), piece("span", "live-now", put("i"), "Live")), departures);
   /* the words are there from the start, so that the card has the room for them */
-  const REAL = { bus: "These buses are where they really are now, worked out from TfL’s live times.", tube: "These are the next trains to leave, from TfL’s live times." };
+  const REAL = { bus: "These buses and times are real, live from TfL. All except this train, which is just for you.", tube: "These times are real, live from TfL. Only this train is made up, just for you." };
   const timedLead = piece("span", "is-real", REAL.bus);
   let times = null;
   let shownTimes = null;
@@ -2687,7 +2674,7 @@
     live = grown = made = idled = false;
     you = null;
     setsOff();
-    trains();
+    calls();
     times = null;
     tellTimes();
     timedLead.remove();
@@ -2873,7 +2860,7 @@
     if (api !== forest) return;
     idled = true;
     hand();
-    trains();
+    calls();
     wantWays();
     wantSights();
   }
@@ -2898,7 +2885,7 @@
       const was = inView;
       inView = entry.isIntersecting;
       if (inView && !was && live) api.resize();
-      trains();
+      calls();
       if (inView) wake();
       else hush();
       /* a little before it is seen, so that it is there by then */
@@ -2924,7 +2911,7 @@
     dark.addEventListener?.("change", refit);
     /* with an own list: Chrome does not tell one that has been read since of the change */
     matchMedia(calm.media).addEventListener?.("change", () => {
-      trains();
+      calls();
       setOutOn(null);
       settle();
     });

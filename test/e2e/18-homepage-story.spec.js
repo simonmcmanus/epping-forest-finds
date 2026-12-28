@@ -41,7 +41,7 @@ window.HomeForest3d = { create: async (host) => {
     walks: (list) => { list.forEach((w) => { w.shown = w.line.length > 0; w.near = false; }); log.walked++; },
     stroll: (i, how) => { log.strolled.push(i); log.bare.push(!!how?.bare); log.reads.push(!!how?.reads); log.waits.push(how?.trees); log.told.push({ within: how?.within, quick: how?.quick }); return log.secs; },
     ways: (list) => { log.ways = list; }, herds: () => log.herds, far: () => log.far,
-    station: ({ onBoard }) => { log.onBoard = onBoard; return { start: () => { log.station.push("start"); if ("__board" in window) onBoard(window.__board && { at: Date.now(), rows: window.__board }); }, stop: () => log.station.push("stop") }; },
+    station: ({ onBoard, good }) => { Object.assign(log, { onBoard, good }); return { start: () => { log.station.push("start"); if ("__board" in window) onBoard(window.__board && { at: Date.now(), rows: window.__board }); }, stop: () => log.station.push("stop") }; },
     tag: () => null, streets: (slugs) => log.streets.push(...slugs), point: (slug) => { log.pointed = slug; },
     resize: () => log.resized++,
     destroy: () => { log.destroyed = true; },
@@ -1215,7 +1215,7 @@ test.describe("the homepage story", () => {
   /* ---------- Leytonstone: the station's next trains and buses, as the forest has them from Transport for London ---------- */
   const ROWS = [["tube", "Central", "Epping", 65], ["bus", "257", "Walthamstow", 95], ["bus", "W14", "Woodford Bridge", 200], ["bus", "66", "Romford", 260], ["tube", "Central", "Ealing Broadway", 400]].map(([kind, line, to, seconds]) => ({ kind, line, to, seconds }));
   const PLAIN = "In the app, buses and trains move with Transport for London’s live times.";
-  const REAL = "These buses are where they really are now, worked out from TfL’s live times.";
+  const REAL = "These buses and times are real, live from TfL. All except this train, which is just for you.";
   const timesOn = (page) => stop(page, "leytonstone").locator(".departures").getByRole("listitem");
   const saysNow = async (page, words) => expect(stop(page, "leytonstone").locator(".lead").getByText(words)).toBeVisible();
   const atLeytonstone = async (page, rows = ROWS) => {
@@ -1234,7 +1234,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "leytonstone").getByRole("heading")).toHaveText("Real buses and trains");
     await saysNow(page, REAL);
     await expect(timesOn(page)).toHaveText(["Central line Epping 1 min", "Bus 257 Walthamstow 2 min", "Bus W14 Woodford Bridge 3 min", "Bus 66 Romford 4 min"].map((words) => new RegExp(words.replace(/ /g, "\\s*"))));
-    await expect(stop(page, "leytonstone").getByText("Powered by TfL Open Data")).toBeVisible();
+    await expect(stop(page, "leytonstone").locator(".fine")).toHaveText("Bus positions are worked out from arrival times. Powered by TfL Open Data");
     expect(await stop(page, "leytonstone").locator(".times").evaluate((el) => !!el.closest("[aria-live], [role=status], [role=log]") || !!el.querySelector("[aria-live], [role=status], [role=log]")), "nothing of it is read out as it changes").toBe(false);
     /* nine seconds, and nobody has scrolled */
     const passed = new Set();
@@ -1267,7 +1267,7 @@ test.describe("the homepage story", () => {
     await expect(timesOn(page).last()).toContainText("Ealing Broadway");
     await expect(timesOn(page)).toHaveCount(4);
     await page.evaluate((rows) => window.__forest.onBoard({ at: Date.now(), rows }), [ROWS[0]]);
-    await saysNow(page, "These are the next trains to leave, from TfL’s live times.");
+    await saysNow(page, "These times are real, live from TfL. Only this train is made up, just for you.");
     await expect(timesOn(page)).toHaveCount(1);
   });
 
@@ -1277,7 +1277,7 @@ test.describe("the homepage story", () => {
       await atLeytonstone(page, null);
       const it = stop(page, "leytonstone");
       await saysNow(page, PLAIN);
-      await expect(it.getByRole("link")).toHaveText([/15\s*Tube stations|Tube stations/, /rail stations/, /1,067\s*bus stops|bus stops/, "See transport on the map"]);
+      await expect(it.getByRole("link")).toHaveText([/^\d+\s*Tube stations$/, /^\d+\s*Rail stations$/, /^[\d,]+\s*Bus stops$/, "See transport on the map"]);
       await expect(it.locator(".board")).toBeHidden();
       const places = () => it.locator("h2, .lead, .times, .fine, .go").evaluateAll((all) => all.map((el) => { const { top, bottom } = el.getBoundingClientRect(); return [Math.round(top), Math.round(bottom)]; }));
       const before = await places();
@@ -1297,7 +1297,7 @@ test.describe("the homepage story", () => {
 
   test("a figure that the keyboard is at stays until it has gone on, though the times have come", async ({ page }) => {
     await atLeytonstone(page, null);
-    const figure = stop(page, "leytonstone").getByRole("link", { name: /bus stops/ });
+    const figure = stop(page, "leytonstone").getByRole("link", { name: /Bus stops/ });
     await figure.focus();
     await page.evaluate((rows) => window.__forest.onBoard({ at: Date.now(), rows }), ROWS);
     await page.clock.runFor(1500);
@@ -4617,50 +4617,21 @@ test.describe("the homepage story", () => {
     }
   });
 
-  /* ---------- the real trains ---------- */
-  /* a forest that notes when the page has it ask for the real trains, and what it is given */
-  const ASKED = STAND_IN.replace("tag: () => null", `live: (list) => { log.trains = list.length; },
-    asks: (how) => { log.asks = how; log.asked = []; return { start: () => { if (log.asked.at(-1) !== "on") log.asked.push("on"); }, stop: () => { if (log.asked.at(-1) === "on") log.asked.push("off"); } }; }, tag: () => null`);
-  const asked = (page) => page.evaluate(() => (window.__forest.asked || []).join(" "));
-
-  test("the real trains are asked for only while the forest is on the screen and moves", async ({ page }) => {
+  test("no real trains are asked for or put on the map at any stop: they would run into the one that is followed", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await withForest(page, ASKED);
-    await expect.poll(() => asked(page)).toBe("on");
-    await page.evaluate(() => window.__forest.asks.onTrains([{}, {}]));
-    expect(await page.evaluate(() => window.__forest.trains)).toBe(2);
-    await stopMoving(page).click();
-    expect(await asked(page)).toBe("on off");
-    await startMoving(page).click();
-    expect(await asked(page)).toBe("on off on");
-    await scrollPage(page, await page.evaluate(() => document.documentElement.scrollHeight));
-    await expect.poll(() => asked(page)).toBe("on off on off");
-    await scrollToBeat(page, "trees");
-    await expect.poll(() => asked(page)).toBe("on off on off on");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect.poll(() => asked(page)).toBe("on off on off on off");
-  });
-
-  test("the real trains are left alone with reduced motion, on a slow connection, and once the forest has given up", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await withForest(page, ASKED);
+    await withForest(page, STAND_IN.replace("tag: () => null", `live: () => { log.trains = "put on the map"; },
+      asks: () => { log.trains = "asked for"; return { start() {}, stop() {} }; }, tag: () => null`));
     await covered(page);
-    await expect.poll(() => page.evaluate(() => window.__forest.walked), "all of the opening is behind it").toBe(1);
-    expect(await asked(page)).toBe("");
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expect.poll(() => asked(page)).toBe("on");
+    for (const name of STOPS) await scrollToStop(page, name);
+    expect(await page.evaluate(() => window.__forest.trains)).toBeUndefined();
+    /* only the board at Leytonstone is live, with nothing to spare on a slow connection */
     const good = (effectiveType, saveData = false) => page.evaluate((connection) => {
       Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
-      return window.__forest.asks.good(connection);
+      return window.__forest.good(connection);
     }, { effectiveType, saveData });
     expect(await good("3g")).toBe(false);
     expect(await good("4g", true)).toBe(false);
     expect(await good("4g")).toBe(true);
-    await page.evaluate(() => window.__forest.host.onError(new Error("lost")));
-    expect(await asked(page)).toBe("on off");
-    /* an answer that comes after that is for nobody */
-    await page.evaluate(() => window.__forest.asks.onTrains([]));
-    await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
   });
 
   test("snapshot: homepage story, the food card on a page that is opened there, before the forest has come", async ({ page }) => {
@@ -5370,7 +5341,8 @@ test.describe("the homepage story", () => {
     await withForest(page);
     await listen(page);
     await scrollToBeat(page, "news");
-    const at = await page.evaluate(() => scrollY);
+    /* how far down its screen the sign-up is. The cards above it can still become taller meanwhile */
+    const at = () => page.evaluate(() => document.querySelector('.stop[data-stop="news"]').closest(".story-stops > *").getBoundingClientRect().top);
     for (const key of ["ArrowDown", "Space", "PageDown"]) {
       await page.keyboard.press(key);
       expect(await left(page), key).toBe(true);
@@ -5379,10 +5351,11 @@ test.describe("the homepage story", () => {
     await page.keyboard.press("PageUp");
     expect(await left(page), "far below the story").toBe(true);
     await pageRests(page);
-    await page.evaluate((at) => scrollTo({ top: at + 200, behavior: "instant" }), at);
+    await page.evaluate((by) => scrollBy({ top: by + 200, behavior: "instant" }), await at());
     await page.keyboard.press("ArrowUp");
     await expectStage(page, "news");
-    expect(Math.abs(await page.evaluate(() => scrollY) - at)).toBeLessThan(2);
+    /* that stage was on before the key too, so the page may still be on its way */
+    await expect.poll(async () => Math.abs(await at())).toBeLessThan(2);
     await page.keyboard.press("ArrowUp");
     await expectStage(page, "filters");
   });

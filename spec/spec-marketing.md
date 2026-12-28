@@ -239,7 +239,7 @@ the story, and the map does the rest by itself.
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from | none |
-| Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Powered by TfL Open Data” | `/nearby/transport/` |
+| Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Bus positions are worked out from arrival times. Powered by TfL Open Data” | `/nearby/transport/` |
 | Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its painting, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
 | Buckhurst Hill | The wood near the station by its whole name, Knighton Wood and Lord's Bushes as the City of London has it, that it is a piece of Epping Forest and how long the walk there takes. The minutes are the app's own routing from the station to the edge of the wood (`WOOD` in `scripts/build-home-story.js`) | `/places/buckhurst-hill/` |
 | Tag 1056 | “15,000 trees have a tag”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`), then “They stand all over the forest. Look one up, check it's still there and earn a coin.” and one line that this one is in Knighton Wood. A look-up of it: species, girth, estimated age, and a coin for checking it (Beta). The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
@@ -549,15 +549,15 @@ stop than at another. With reduced motion it changes without sliding.
 
 **The departures at Leytonstone** (owner, 28 Dec 2026; `tellTimes()` and `calls()` in `story.js`, `.board` in `story.css`). The page itself
 says “In the app, buses and trains move with Transport for London's live times.” over the counts of Tube stations, rail stations and
-bus stops. While the forest has a true answer from TfL (below) the words are “These buses are where they really are now, worked out from
-TfL's live times.”, and a board comes in the place of the counts: “Leytonstone station”, “Live” with a dot that beats, and the four that leave
+bus stops. While the forest has a true answer from TfL (below) the words are “These buses and times are real, live from TfL. All except
+this train, which is just for you.”, and a board comes in the place of the counts: “Leytonstone station”, “Live” with a dot that beats, and the four that leave
 soonest (three on a phone held sideways), each with the roundel or the number on a red plate, where it goes to and “2 min” or, under 30 seconds, “Due”. There is a train
 and a bus among them where both run. The minutes count down; one that has left makes way, and the next slides in at the foot. With no bus
-in the answer the words are “These are the next trains to leave, from TfL's live times.” Both have the same room on the card, so
+in the answer the words are “These times are real, live from TfL. Only this train is made up, just for you.” Both have the same room on the card, so
 nothing on it moves as one comes for the other. The page's own words and counts are there without JavaScript, without the 3D, with
 reduced motion, on paper, with no answer, with one older than two minutes, and once the forest has given up; a count that the keyboard is at stays until
 it has gone on. TfL is asked while the train is at the station and as it draws away. Pause stops the dot, and the board stays and counts.
-A screen reader has the board as a list, and no change in it is announced. The train that is followed is the story's own, and no word on the page calls it real.
+A screen reader has the board as a list, and no change in it is announced. The train that is followed is the story's own, and the card says so.
 
 The names and facts are in the card's own markup as a list, so that they are
 there without JavaScript, without the 3D and with reduced motion, as two rows
