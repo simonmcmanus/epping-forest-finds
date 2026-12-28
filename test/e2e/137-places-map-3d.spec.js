@@ -2484,6 +2484,28 @@ test.describe("The 3D Places map moved about from close to", () => {
 
   test.describe("on a screen large and fine enough for a second, finer painting of what is looked at", () => {
     test.use({ viewport: { width: 799, height: 1400 }, deviceScaleFactor: 2 });
+    // Near to, the view is at its flattest, and the middle of it is well under half of what is in sight.
+    test("a turn of the wheel to the nearest there is has that one painted once, not thrown away and painted again", async ({ page }) => {
+      // The map's frames are told a time that can be made to pass slowly: the way there then lasts long enough to paint on it.
+      await page.addInitScript(() => {
+        const next = window.requestAnimationFrame.bind(window);
+        let [last, told] = [0, 0];
+        window.requestAnimationFrame = (work) => next((time) => {
+          if (time > last) [told, last] = [told + (time - last) * (window.slowed || 1), time];
+          work(told);
+        });
+      });
+      await openReal(page, "/places/loughton/");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const [left, top, right, bottom] = await page.evaluate(clearPart);
+      await page.mouse.move((left + right) / 2, (top + bottom) / 2);
+      await page.evaluate(() => { window.slowed = 0.04; });
+      for (let turn = 0; turn < 8; turn += 1) await page.mouse.wheel(0, -780);
+      await page.waitForFunction(() => { const { detailed, moving, nearest } = placesMap3d.map.state; return detailed && !moving && nearest > 0; }, undefined, { timeout: 60000 });
+      await expect.poll(() => handedToCard(page), { timeout: 20000 }).toBe(0);
+      expect(await page.evaluate(() => placesMap3d.map.state.middlePaintings)).toBe(1);
+    });
+
     test("after a pan that one is there again, and then nothing more is painted", async ({ page }) => {
       const { at, across } = await closeOver(page, 7);
       await page.waitForFunction(() => placesMap3d.map.state.nearest > 0 && placesMap3d.map.state.detailed);

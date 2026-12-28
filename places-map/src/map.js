@@ -1170,9 +1170,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       resumed = performance.now();
       full = await paint(landOf(window, fine), fine, { on: watch, rim: rimmed, ppu, wrap: T.RepeatWrapping, room, deepest: next ? 120 : deepest });
       if (o === near && !next) slow = (spent + performance.now() - resumed) / (((window[2] - window[0]) * (window[3] - window[1])) / 1e6) > TARDY;
-      /* one for a zoom waits until most of the view as it is now is in it. If the view comes to rest, or fingers hold it still, somewhere
-         that is not, it is of no use */
-      const short = () => shares(inView(0, 0, view), at) < 0.7;
+      /* one for a zoom waits until most of the view as it is now is in it, or, for the finer one, which is only of the middle, all that it
+         has to have of that. If the view comes to rest, or fingers hold it still, somewhere that is not, it is of no use */
+      const short = () => (o === fore ? !within(middlePart(Math.min(SHARPEST, size().dpr * ppuOf(view)), view).inner, at) : shares(inView(0, 0, view), at) < 0.7);
       while (ahead && moved() && !grip.rested && short()) await watch(true);
       if (ahead && short()) throw STALE;
       const before = o.at && (ahead || within(inView(-0.1, o === near ? 0 : FROM), o.at));
@@ -1312,6 +1312,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* In the reader's zoom, the ground close to is painted for what is coming: for where a wheel, a double tap or a glide ends, at once, and
      while fingers are still drawing nearer or farther, in quick steps of the view that is coming. One that is up stays until the next is whole.
      A move that does not zoom has nothing of this */
+  /* how often the finer one of the middle has been begun */
+  let middles = 0;
   /* the last painting was too slow for steps to be of use here */
   let slow = false;
   function paintAhead() {
@@ -1337,6 +1339,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!end || sharpest < near.scale * FINER) return;
       const { part, inner, fine } = middlePart(sharpest, end);
       if (serves(fore, inner, fine) || unready([part])) return;
+      middles++;
       return void lay(fore, part, fine, () => stillOn(part, grip.ahead() || view), end).catch(ignore);
     }
     /* (none that is coarser than the town's own painting under it) */
@@ -1393,6 +1396,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const onward = widening(fore, inner, fine, false);
     if (onward) return extend(fore, onward, (end) => within(middlePart(grain).inner, end));
     if (serves(fore, inner, fine) || blocked) return;
+    middles++;
     return lay(fore, part, fine, () => kept(part, FROM) && within(inView(-0.2, FROM), looked) && Math.min(SHARPEST, grainOf()) < grain * 1.6);
   }
   /* the large paintings of what is in view, where it is drawn bigger than the small ones are */
@@ -4543,6 +4547,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         nearest: fore.at ? fore.scale : 0,
         /* pictures that are on the graphics card */
         textures: R.info.memory.textures,
+        /* and how often the one of the middle has been begun */
+        middlePaintings: middles,
         /* the towns that have their real streets and houses, and how much of them there is */
         streets: W.towns.filter((t) => t.fine).map((t) => ({ slug: t.slug, there: t.near })),
         /* pixels to a map unit */
