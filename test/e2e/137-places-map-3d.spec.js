@@ -810,6 +810,28 @@ test.describe("The 3D Places map, real engine", () => {
     expect(off).toBeLessThan(1);
   });
 
+  test("on a phone every town is seen with its far edge at the top of the map and its painted buildings above the panel", async ({ page }) => {
+    test.setTimeout(240000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openReal(page, "/places/loughton/");
+    const seen = await page.evaluate(async () => {
+      const out = {};
+      for (const { slug } of loadedTowns()) {
+        await placesMap3d.map.prepare(`town:${slug}`);
+        placesMap3d.map.enter({ slug, animate: false });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const { town: [, , , , land], painted } = placesMap3d.map.lies([]);
+        const { area: { y, h } } = placesMapStillArea();
+        out[slug] = { over: land - y, under: painted[3] - (y + h) };
+      }
+      return out;
+    });
+    for (const [slug, { over, under }] of Object.entries(seen)) {
+      expect(over, `${slug}: nothing over its land`).toBeLessThan(45);
+      expect(under, `${slug}: a building behind the panel`).toBeLessThanOrEqual(0.5);
+    }
+  });
+
   test("a town whose streets cannot be fetched opens as it is seen from far off, and its buildings still open their pages", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));

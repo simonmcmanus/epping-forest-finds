@@ -38,7 +38,8 @@ const TOWNS = {
   phone: { like: { width: 390, height: 844 }, touch: true, larger: 1.4, wider: 1.6, fine: 1.5, round: 0.12, by: 0 },
   wide: { like: { width: 1280, height: 800 }, touch: false, larger: 1.3, wider: 1, fine: 0.9, round: 0.12, by: 0.2 },
 };
-const LARGE_PHONE = { width: 430, height: 932 };
+// How a town leans on a phone goes by the screen's height: measured on these, the shortest first.
+const PHONES = [{ width: 390, height: 664 }, { width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }];
 // How deep the land of a town looks, and how high its tallest building stands over it, by how large it is on the screen: measured on these screens,
 // with a finger and with a mouse, under which a building has room to grow. Nothing is drawn for it.
 const LEANS = {
@@ -227,17 +228,17 @@ async function towns(browser, shape, slugs) {
     await enter(model, slug);
     far[slug] = await model.evaluate(() => ({ dist: placesMap3d.map.lies([]).rests, insets: placesMap3d.insets }));
   }
-  // It leans a little differently on a larger phone, so what is kept is between the two.
-  for (const viewport of shape === "phone" ? [like, LARGE_PHONE] : []) {
+  // It leans a little differently on each height of phone, and each is kept.
+  for (const viewport of shape === "phone" ? PHONES : []) {
     await model.setViewportSize(viewport);
     for (const slug of slugs) {
       await enter(model, slug);
       const measured = await model.evaluate(async () => {
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const { town: [x0, top, x1, y1, land] } = placesMap3d.map.lies([]);
-        return [y1 - land, land - top].map((v) => v / (x1 - x0));
+        const { town: [x0, top, x1, y1, land], painted } = placesMap3d.map.lies([]);
+        return [y1 - land, land - top, (painted ? painted[3] : y1) - land].map((v) => v / (x1 - x0));
       });
-      lean[slug] = measured.map((v, i) => Math.round((lean[slug] ? (lean[slug][i] + v) / 2 : v) * 1e4) / 1e4);
+      (lean[slug] ||= []).push([viewport.height, ...measured.map((v) => Math.round(v * 1e4) / 1e4)]);
     }
   }
   await model.context().close();

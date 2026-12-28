@@ -86,8 +86,9 @@ const INTO = 0.95;
 /* How much of the clear part of the map a raised town takes across and down. On a phone (narrower than this) it comes closer: the rim of
    its land may go a little off the sides, never its painted buildings, which keep within so much of it. js/places-town-still.js has the same */
 const TOWN_FILLS = [0.95, 0.94];
-/* `head`: the room for its pins at the top stays in the part, this much of it down */
-const PHONE_TOWN = { under: 600, fills: [1.14, 1.12], painted: [0.96, 0.96], head: 0.03 };
+/* A phone's town has its far edge at the top of the part, under `pins` pixels of room, and the foot of its land goes behind the panel: as near as
+   its width allows (`fills[0]`), its painted buildings all in the part, and no more than `fills[1]` of the part's height taken */
+const PHONE_TOWN = { under: 600, fills: [1.14, 1.45], painted: [0.96, 0.98], pins: 22 };
 const BACK = 0.76;
 const SINK = 0.42;
 const RISE = 0.2;
@@ -1707,7 +1708,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return out;
   }
   /* the view that puts all these points in the clear part of the screen, each with as many pixels above it as its fourth number says, filling this
-     share of it and as far to the right of its middle. A fifth number: as many pixels below it */
+     share of it and as far to the right of its middle. A fifth number: as many pixels below it. With `keep`, they are at the top of the part
+     rather than in its middle, and `keep` stays within its share of the width and above its share of the height */
   function fit(points, yaw, pitch, share, keep = null) {
     const { h } = size();
     const a = area();
@@ -1726,19 +1728,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const b = around(points);
       const c = keep?.length ? around(keep) : null;
       let k = Math.max((b[2] - b[0]) / (a.w * share[0]), (b[3] - b[1]) / (a.h * share[1]));
-      if (c) k = Math.max(k, (c[2] - c[0]) / (a.w * PHONE_TOWN.painted[0]), (c[3] - c[1]) / (a.h * PHONE_TOWN.painted[1]));
+      if (c) k = Math.max(k, (c[2] - c[0]) / (a.w * PHONE_TOWN.painted[0]), (c[3] - b[1]) / (a.h * PHONE_TOWN.painted[1]));
       const per = (2 * v.dist * Math.tan((cam.fov * Math.PI) / 360)) / h;
-      /* how far what is seen is to move, and no less than it takes to have all of `keep` in its part */
-      const move = (axis, from, long, off) => {
-        const by = (b[axis] + b[axis + 2]) / 2 - (from + long * (0.5 + off));
-        if (!c) return by;
-        const spare = (long * (1 - PHONE_TOWN.painted[axis])) / 2;
-        const [least, most] = [c[axis + 2] - (from + long - spare), c[axis] - (from + spare)];
-        return least > most ? (least + most) / 2 : clamp(by, least, most);
-      };
-      const dx = move(0, a.x, a.w, share[2] || 0) * per;
-      const down = move(1, a.y, a.h, 0);
-      const dy = ((keep ? Math.min(down, b[1] - a.y - a.h * PHONE_TOWN.head) : down) * per) / Math.sin(pitch);
+      /* how far what is seen is to move across, and no less than it takes to have all of `keep` in its part */
+      let across = (b[0] + b[2]) / 2 - (a.x + a.w * (0.5 + (share[2] || 0)));
+      if (c) {
+        const spare = (a.w * (1 - PHONE_TOWN.painted[0])) / 2;
+        const [least, most] = [c[2] - (a.x + a.w - spare), c[0] - (a.x + spare)];
+        across = least > most ? (least + most) / 2 : clamp(across, least, most);
+      }
+      const dx = across * per;
+      const dy = ((keep ? b[1] - a.y : (b[1] + b[3]) / 2 - (a.y + a.h / 2)) * per) / Math.sin(pitch);
       v.x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
       v.z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
       v.dist *= lerp(1, k, 0.9);
@@ -1766,7 +1766,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   };
   /* one town where it stands raised, down to the foot of its land, with its buildings */
   const outline = (t, yaw) => {
-    const pins = Math.min(PINS[0], area().h * PINS[1]);
+    const pins = Math.min(size().w < PHONE_TOWN.under ? PHONE_TOWN.pins : PINS[0], area().h * PINS[1]);
     return [
       ...t.poly.filter((_, i) => i % 4 === 0).flatMap((p) => [
         [p[0], S.lift + TREETOP, p[1]],

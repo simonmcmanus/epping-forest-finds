@@ -55,3 +55,24 @@ test("a picture given up as too slow has its request stopped, and one that still
     Object.assign(globalThis, real);
   }
 });
+
+test("on a phone every town begins at the top of the map, and no painted building of it lies behind the panel or off the sides", () => {
+  const stills = require("node:vm").runInNewContext(`${require("node:fs").readFileSync(require("node:path").join(__dirname, "../js/places-town-still.js"), "utf8")};({ box: placesTownStillBox, towns: PLACES_TOWN_STILLS })`);
+  const towns = require("../data/towns.json").towns.map((t) => t.slug);
+  /* the map above the sheet, on a small phone, a middling one and a large one */
+  for (const [width, height, clear] of [[360, 740, 258], [390, 844, 310], [430, 932, 354]]) {
+    const area = { x: 8, y: 8, w: width - 16, h: clear };
+    for (const slug of towns) {
+      const box = stills.box(slug, { width, height }, area);
+      const picture = stills.towns[slug].phone;
+      const [k, d] = [box.w / picture[0], box.h / picture[1]];
+      const [left, land, right] = [box.x + box.land[0], box.y + box.land[1], box.x + box.land[2]];
+      /* room for a pin, or for its tallest building, and no more */
+      assert.ok(land - area.y < 45, `${slug} on ${width}: ${Math.round(land - area.y)}px of nothing over its land`);
+      assert.ok(right - left <= area.w * 1.14 + 0.5, `${slug} on ${width} is nearer than its width allows`);
+      const [l, , r, b] = picture.slice(9);
+      assert.ok(box.x + l * k >= area.x && box.x + r * k <= area.x + area.w, `${slug} on ${width} has a painted building off the side`);
+      assert.ok(box.y + b * d <= area.y + area.h + 0.5, `${slug} on ${width} has a painted building behind the panel`);
+    }
+  }
+});
