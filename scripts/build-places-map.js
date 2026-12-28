@@ -20,6 +20,25 @@ const PICTURES = path.join(ROOT, "data/places-map");
 // Every file of the 3D map that the app can ask for, with its size, for saving it all for offline (js/places-map-offline.js).
 const OFFLINE_OUTPUT = path.join(PICTURES, "offline.json");
 
+// The 3D shapes of the painted buildings (scripts/build-pub-shapes.js). The bundles have their sizes; their faces, which are
+// most of them, are in a file for each town that the map fetches when it wants them (places-map/src/shaped.js).
+const SHAPES = path.join(ROOT, "places-map/data/shapes.json");
+const SHAPE_FILES = path.join(PICTURES, "shapes");
+const readShapes = () => JSON.parse(fs.readFileSync(SHAPES, "utf8"));
+
+// The towns' files of faces, by name, one building to a line.
+async function shapeFiles() {
+  const { LOCALS, MARKS } = await engine("monuments.js");
+  const towns = new Map([...MARKS, ...LOCALS].map((m) => [m.id, m.t]));
+  const files = {};
+  for (const [id, { faces }] of Object.entries(readShapes())) {
+    const town = towns.get(id);
+    if (!town) throw new Error(`${id} has a 3D shape and is in no town`);
+    (files[`${town}.json`] ||= []).push(`${JSON.stringify(id)}:${JSON.stringify(faces)}`);
+  }
+  return Object.fromEntries(Object.entries(files).map(([name, lines]) => [name, `{\n${lines.join(",\n")}\n}\n`]));
+}
+
 const slugs = () => JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => t.slug);
 
 // The towns come from the app's own data, so a new town has land here as soon as the bundle is rebuilt.
@@ -53,12 +72,12 @@ const mapPlugin = {
       if (name === "forest") return { contents: await once(name, async () => (await require("./build-places-towns.js").forest(slugs())).toString("base64")), loader: "json" };
       // The open ground of the pastures that are known, from the same files.
       if (name === "fields") return { contents: await once(name, async () => (await engine("fields.js")).fields((slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)))), loader: "json" };
-      // The 3D shapes of the pubs that have elevation pictures (scripts/build-pub-shapes.js), each turned to its nearest road.
+      // The 3D shapes of the pubs that have elevation pictures, without their faces, each turned to its nearest road.
       if (name === "shapes") return { contents: await once(name, async () => {
-        const shapes = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"));
+        const shapes = readShapes();
         const heading = (await engine("heading.js")).headings(Object.keys(shapes), (slug) => fs.readFileSync(path.join(PICTURES, `towns/${slug}.bin`)));
         /* a church says itself how it is turned (lib/church-shape.js) */
-        return Object.fromEntries(Object.entries(shapes).map(([id, shape]) => [id, { ...shape, heading: shape.heading ?? heading[id] }]));
+        return Object.fromEntries(Object.entries(shapes).map(([id, { faces, ...shape }]) => [id, { ...shape, heading: shape.heading ?? heading[id] }]));
       }), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet
       // is left out of the map (places-map/src/monuments.js).
@@ -159,14 +178,19 @@ async function inBrowser(file, globalName) {
   return result.outputFiles[0].text;
 }
 
-module.exports = { bundle, engine, inBrowser, layout, offlineList, OUTPUT, HOME_OUTPUT, OFFLINE_OUTPUT };
+module.exports = { bundle, engine, inBrowser, layout, offlineList, shapeFiles, OUTPUT, HOME_OUTPUT, OFFLINE_OUTPUT, SHAPE_FILES };
 
 if (require.main === module) {
-  Promise.all([[OUTPUT, false], [HOME_OUTPUT, true]].map(async ([file, home]) => {
+  const faces = shapeFiles().then((files) => {
+    fs.rmSync(SHAPE_FILES, { recursive: true, force: true });
+    fs.mkdirSync(SHAPE_FILES);
+    for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(SHAPE_FILES, name), text);
+  });
+  Promise.all([faces, ...[[OUTPUT, false], [HOME_OUTPUT, true]].map(async ([file, home]) => {
     const text = await bundle({ home });
     fs.writeFileSync(file, text);
     console.log(`${path.relative(ROOT, file)}: ${Math.round(text.length / 1024)} KB`);
-  })).then(() => fs.writeFileSync(OFFLINE_OUTPUT, offlineList())).catch((error) => {
+  })]).then(() => fs.writeFileSync(OFFLINE_OUTPUT, offlineList())).catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });

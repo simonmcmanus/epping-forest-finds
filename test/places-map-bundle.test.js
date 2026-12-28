@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const webpSize = require("../scripts/lib/webp-size.js");
 
 const ROOT = path.join(__dirname, "..");
-const { bundle, engine, layout, OUTPUT, HOME_OUTPUT } = require("../scripts/build-places-map.js");
+const { bundle, engine, layout, shapeFiles, OUTPUT, HOME_OUTPUT, SHAPE_FILES } = require("../scripts/build-places-map.js");
 
 test("the committed 3D Places map is what its sources and the towns data build", async () => {
   assert.ok(fs.readFileSync(OUTPUT, "utf8") === (await bundle()), "out of date: run npm run build:places-map and commit js/places-map-3d.js");
@@ -32,7 +32,7 @@ test("only the homepage's copy of the map can tell the story, so the app carries
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shaped|^(buildings|offline)\.json$/.test(file)).sort());
+  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shape[ds]|^(buildings|offline)\.json$/.test(file)).sort());
   // The painted pubs and churches of a raised town are not among them: nothing fetches or keeps them ahead of the town that has them.
   // The trees over the still picture while it is on its way, which the app itself shows.
   assert.deepEqual(fs.readdirSync(path.join(ROOT, "data/places-map/waking")).sort(), ["dark.webp", "light.webp"]);
@@ -106,8 +106,8 @@ test("the pubs and churches of a raised town stand in their town, near their pla
     return [X - (high * width) / height / 2, Y - high, X + (high * width) / height / 2, Y];
   };
   const over = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
-  // One has no room on its town's land with its whole foot on it (places-map-locals.test.js), and keeps its pin.
-  assert.deepEqual(painted.STOOD.filter((mark) => !W.locals.some(({ id }) => id === mark.id)).map(({ id }) => id), ["pub-holly-tree"], "every other one has room");
+  // Also the ones with no spot clear of the edge of their town's land (places-map-locals.test.js).
+  assert.deepEqual(painted.STOOD.filter((mark) => !W.locals.some(({ id }) => id === mark.id)).map(({ id }) => id), [], "every one of them is on the map");
   const stand = [...W.marks.map((mark) => [mark, box(mark, mark.p)]), ...W.locals.map((mark) => [mark, box(mark, mark.stand)])];
   for (const mark of W.locals) {
     assert.ok(mark.H < 10.4, `${mark.id} is smaller than a church of the forest`);
@@ -498,4 +498,21 @@ test("the King's Oak, the pub of the whole forest, stands as a 3D shape where it
   const { MARKS } = await engine("monuments.js");
   assert.ok(MARKS.some(({ id }) => id === "pub-kings-oak"));
   assert.ok(SHAPES["pub-kings-oak"], "it has no shape");
+});
+
+test("the map's script carries none of the 3D buildings' faces, so that it stays quick to fetch and open, in the app and on the homepage", () => {
+  for (const file of [OUTPUT, HOME_OUTPUT]) assert.ok(fs.statSync(file).size < 1.5e6, `${path.relative(ROOT, file)}: ${fs.statSync(file).size} bytes`);
+});
+
+test("each town's 3D buildings have their faces in a file of its own, as places-map/data/shapes.json has them, and none is left over", async () => {
+  const built = await shapeFiles();
+  const committed = fs.existsSync(SHAPE_FILES) ? fs.readdirSync(SHAPE_FILES) : [];
+  assert.deepEqual(committed.sort(), Object.keys(built).sort(), "run npm run build:places-map and commit data/places-map/shapes/");
+  for (const file of committed) assert.ok(fs.readFileSync(path.join(SHAPE_FILES, file), "utf8") === built[file], `${file} is out of date: run npm run build:places-map`);
+  const { LOCALS, MARKS } = await engine("monuments.js");
+  const found = committed.flatMap((file) => Object.entries(JSON.parse(built[file])).map(([id, faces]) => {
+    assert.equal(file, `${[...MARKS, ...LOCALS].find((m) => m.id === id).t}.json`, id);
+    return [id, faces];
+  }));
+  assert.deepEqual(Object.fromEntries(found), Object.fromEntries(Object.entries(SHAPES).map(([id, shape]) => [id, shape.faces])));
 });

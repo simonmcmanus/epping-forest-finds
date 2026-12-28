@@ -36,8 +36,10 @@ test("in a raised town every painted pub, church and landmark stands on its mark
 });
 
 /* their real places are on the line, at the edge of their town's land, or so near that they cannot clear it at any size */
+/* The Rusty Bike's place is beside Chingford station, where the line ends: at the 45% a pub is drawn at there, its wide shape still
+   reaches the rails, and it would clear them only at about a quarter of its size, too small to make out */
 const ON_RAILS = ["ancient-house", "church-st-anne-s", "church-cann-hall-methodist-church", "church-double-edge-church", "church-moreia-leytonstone", "church-qurani-murkuz", "church-leytonstone", "church-st-stephen-buckhurst-hill", "church-walthamstow", "church-winchester-road-methodist-church", "engine-house", "pub-chop-shop-tavern",
-  "pub-county-arms", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
+  "pub-county-arms", "pub-gravity-well-taproom", "pub-holly-tree", "pub-railway-bar-grill", "pub-railway-bell", "pub-rusty-bike", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
 /* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
 const OVER_EDGE = ["church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club"];
 
@@ -176,4 +178,32 @@ test("the Hollybush is drawn smaller than the rest from close to, and Lopping Ha
   const { all, stature } = await raised();
   const { closeUp } = stature.SIZES;
   for (const [id, part] of [["lopping-hall", 0.9], ["pub-hollybush-loughton", 0.75]]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < part * closeUp, id);
+});
+
+/* A pub whose own street is not the road nearest its place: the way to that street, in degrees from south towards east */
+const FRONTS_ANOTHER = {
+  "pub-county-arms": -30, // Hale End Road, not Handsworth Avenue beside it
+  "pub-cuckfield": -45, // High Street, not Wellington Road
+  "pub-duke-of-wellington": -144, // High Street, not Half Moon Lane
+  "pub-gardeners-arms": -136, // York Hill, not Pump Hill
+  "pub-leytonstone-ex-servicemens-club": -10, // Harvey Road, not Mohmmad Khan Road
+  "pub-old-crown": -133, // High Road Leytonstone, not Aylmer Road
+  "pub-queen-elizabeth": 115, // Forest Side, not Woodedge Close
+  "pub-queen-victoria": -20, // Coppice Row, not the service road behind
+  "pub-the-george": -86, // High Road, not George Lane
+};
+
+/* turned to its road it hangs past the edge of its town's land, so it keeps the turn that holds it on */
+const TURNED_ON_TO_LAND = ["pub-holly-tree"];
+
+test("every pub drawn as a 3D shape has its front to its road", async () => {
+  const [{ headings }, { parse }] = await Promise.all(["heading.js", "buildings.js"].map(engine));
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  const ids = Object.keys(JSON.parse(read("places-map/data/shapes.json"))).filter((id) => id.startsWith("pub-") && !TURNED_ON_TO_LAND.includes(id));
+  const road = headings(ids, (slug) => fs.readFileSync(path.join(__dirname, "..", `data/places-map/towns/${slug}.bin`)));
+  const away = ids.flatMap((id) => {
+    const off = (((road[id] - (own.get(id)?.turn || 0) - (FRONTS_ANOTHER[id] ?? road[id])) % 360) + 540) % 360 - 180;
+    return Math.abs(off) > 30 ? [`${id}: ${Math.round(off)} degrees off`] : [];
+  });
+  assert.deepEqual(away, []);
 });
