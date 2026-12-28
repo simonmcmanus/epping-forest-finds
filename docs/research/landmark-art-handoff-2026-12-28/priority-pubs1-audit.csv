@@ -1,0 +1,7 @@
+name,record_id,find_slug,lat,lon,existing_town,art_stem,status,location_note
+King William IV,way/142241624,king-william-iv,51.574809,-0.011355,,pub-king-william-iv,complete,Existing OSM building; outside current towns; share with alias William the Fourth
+William The Fourth,manual/william-the-fourth,william-the-fourth,51.574844,-0.011292,,pub-king-william-iv,shared,Same physical building as way/142241624
+SHORT ROAD PIZZA at William the Fourth Public House,manual/short-road-pizza-at-william-the-fourth-public-house,short-road-pizza-at-william-the-fourth-public-house,51.574844,-0.011292,,pub-king-william-iv,shared,Same physical pub as way/142241624
+The Raglan,way/219045183,the-raglan,51.580961,-0.003522,,pub-raglan,complete,Existing OSM building; outside current towns
+The Auctioneer,way/444593912,the-auctioneer,51.574469,-0.013768,,pub-auctioneer,complete,Existing OSM building; outside current towns; side is hidden party-wall
+The European,way/444642776,the-european,51.574926,-0.013861,,pub-european,complete,Existing OSM building; outside current towns
