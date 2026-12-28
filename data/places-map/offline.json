@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1908696
+  "js/places-map-3d.js": 1927590
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 23360,
-  "data/places-map/buildings.json": 23925,
+  "data/places-map/buildings.json": 23976,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -437,6 +437,7 @@
   "data/places-map/shaped/church-woodford-spiritualist-church.webp": 25918,
   "data/places-map/shaped/copped-hall.webp": 101576,
   "data/places-map/shaped/hunting-lodge.webp": 122940,
+  "data/places-map/shaped/lopping-hall.webp": 87288,
   "data/places-map/shaped/pub-bald-faced-stag.webp": 96384,
   "data/places-map/shaped/pub-belgian-brewer-epping.webp": 72918,
   "data/places-map/shaped/pub-bell-leytonstone.webp": 73374,
@@ -496,6 +497,8 @@
   "data/places-map/shaped/pub-warren-wood.webp": 113286,
   "data/places-map/shaped/pub-woodbine-inn.webp": 77116,
   "data/places-map/shaped/pub-woodford-wells-club.webp": 43620,
+  "data/places-map/shaped/temple.webp": 51520,
+  "data/places-map/shaped/william-morris-gallery.webp": 60936,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 51142,
   "data/places-map/still/forest-phone-light.webp": 83402,

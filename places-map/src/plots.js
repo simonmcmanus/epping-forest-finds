@@ -6,7 +6,7 @@
    where a pub is drawn off its spot (a railway pushes it, beside.js). From then on the graphics card only goes by how large the pub
    at each spot is drawn (`t.stood`, one number for each: its share of the size at rest, 0 where it is not). */
 import { BEFORE, COVER, reach } from './frontage.js';
-import { inPoly, smooth } from './util.js';
+import { distLine, inPoly, smooth } from './util.js';
 
 /* how many a town can have */
 export const PLOTS = 28;
@@ -18,6 +18,9 @@ export const STEPS = 63;
 export const REAL = SPOT * (STEPS + 1);
 /* a thing sinks as the pub over it grows from this much of the size that covers it */
 export const SOFT = 0.8;
+/* how near its place the wall of a house or a large building has to be for that to be its own site, though the place itself is just
+   outside it: a pin is often at the door */
+const DOOR = 0.05;
 /* how far off its spot one may be drawn before what is cleared goes with it */
 const OFF = 0.15;
 
@@ -53,7 +56,13 @@ export function plotsOf(locals) {
       const { homes: h, shapes } = plan;
       const lists = spots();
       const homes = new Float32Array(h.n);
-      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => q.needs(h.x[i], h.y[i], BEFORE.house, COVER.house));
+      /* the one that the pub stands on, or at the door of, goes however small it is drawn */
+      const site = (i, [x, y]) => {
+        if (!h.long) return false;
+        const [dx, dy, co, si] = [x - h.x[i], y - h.y[i], Math.cos(h.an[i]), Math.sin(h.an[i])];
+        return Math.abs(dx * co + dy * si) < h.long[i] / 2 + DOOR && Math.abs(dy * co - dx * si) < h.short[i] / 2 + DOOR;
+      };
+      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => (site(i, q.at) ? 0 : q.needs(h.x[i], h.y[i], BEFORE.house, COVER.house)));
       const large = new Map();
       for (const o of shapes) {
         const middle = o.p.reduce(([x, y], c) => [x + c[0] / o.p.length, y + c[1] / o.p.length], [0, 0]);
@@ -63,8 +72,8 @@ export function plotsOf(locals) {
           const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / COVER.large.half));
           return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
         });
-        /* one that the pub stands on goes however small it is drawn */
-        const is = mark(lists, (q) => (inPoly(...q.at, o.p) ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, COVER.large)))));
+        /* one that the pub stands on, or at the door of, goes however small it is drawn */
+        const is = mark(lists, (q) => (inPoly(...q.at, o.p) || distLine(...q.at, o.p, true) < DOOR ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, COVER.large)))));
         if (is) large.set(o.p, is);
       }
       known.set(plan, { homes, large });

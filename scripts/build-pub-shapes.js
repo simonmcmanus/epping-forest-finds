@@ -28,7 +28,7 @@
  *     z: [back, front] as parts of half the building's depth, inset (of its roof's top), side: { x, eave, base } on the side picture for its ends,
  *     patch: [left, top, right, bottom] of plain roof on the front picture, where the painted roof is no rectangle }]
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
- * measured by hand and keeps its own `heading` and `size`.
+ * measured by hand and keeps its own `heading` and `size`. `bytes`: a smaller cap for its sheet than its kind's.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -179,7 +179,7 @@ async function main() {
       }
       const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
       const pub = measures.pubs[id].kind !== "church";
-      const made = await page.evaluate(pack, { sources, plan, size, most: pub ? PUB_BYTES : maxFileBytes, hard: pub });
+      const made = await page.evaluate(pack, { sources, plan, size, most: measures.pubs[id].bytes ?? (pub ? PUB_BYTES : maxFileBytes), hard: pub });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
       shapes[id] = (measures.pubs[id].kind === "church" ? church : faces)(measures.pubs[id], plan, size);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);

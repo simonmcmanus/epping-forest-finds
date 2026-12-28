@@ -172,8 +172,8 @@ test("in a raised town every painted building shows past all the nearer ones tog
   assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
 });
 
-test("Lopping Hall and the Hollybush are drawn smaller than the rest from close to, where the road is painted over their junction", async () => {
+test("the Hollybush is drawn smaller than the rest from close to, and Lopping Hall a little, where the road is painted over their junction", async () => {
   const { all, stature } = await raised();
   const { closeUp } = stature.SIZES;
-  for (const id of ["lopping-hall", "pub-hollybush-loughton"]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < 0.75 * closeUp, id);
+  for (const [id, part] of [["lopping-hall", 0.9], ["pub-hollybush-loughton", 0.75]]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < part * closeUp, id);
 });
