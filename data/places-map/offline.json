@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1624714
+  "js/places-map-3d.js": 1652768
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 23360,
-  "data/places-map/buildings.json": 17192,
+  "data/places-map/buildings.json": 17376,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
@@ -294,11 +294,23 @@
   "data/places-map/shaped/copped-hall.webp": 101576,
   "data/places-map/shaped/hunting-lodge.webp": 122940,
   "data/places-map/shaped/pub-bald-faced-stag.webp": 96384,
+  "data/places-map/shaped/pub-belgian-brewer-epping.webp": 72918,
+  "data/places-map/shaped/pub-bell-leytonstone.webp": 73374,
   "data/places-map/shaped/pub-black-lion-epping.webp": 107820,
+  "data/places-map/shaped/pub-bull-wanstead.webp": 101670,
   "data/places-map/shaped/pub-carpenters-arms.webp": 111330,
+  "data/places-map/shaped/pub-castle-e17.webp": 84594,
+  "data/places-map/shaped/pub-chop-shop-tavern.webp": 106922,
+  "data/places-map/shaped/pub-county-arms.webp": 93906,
+  "data/places-map/shaped/pub-cuckfield.webp": 99424,
+  "data/places-map/shaped/pub-dovecote.webp": 54110,
+  "data/places-map/shaped/pub-duke-of-wellington.webp": 73894,
+  "data/places-map/shaped/pub-duke-wanstead.webp": 71664,
+  "data/places-map/shaped/pub-forest-gate-inn.webp": 62126,
   "data/places-map/shaped/pub-gardeners-arms.webp": 64450,
   "data/places-map/shaped/pub-garnon-bushes.webp": 80630,
   "data/places-map/shaped/pub-george-dragon-epping.webp": 84644,
+  "data/places-map/shaped/pub-george-dragon-wanstead.webp": 99816,
   "data/places-map/shaped/pub-gravity-well-taproom.webp": 114326,
   "data/places-map/shaped/pub-gunmakers-arms.webp": 90920,
   "data/places-map/shaped/pub-hair-of-the-dog.webp": 90794,
