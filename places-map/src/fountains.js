@@ -9,7 +9,7 @@
 export const AHEAD = 1.2;
 
 export const FOUNTAINS = [
-  /* on the High Road's pavement, between Lopping Hall and the road. The look of this one is not known yet: a plain Victorian stone pillar, to be reshaped from a photograph (MODELS.pillar) */
+  /* on the High Road's pavement, between Lopping Hall and the road. Its look is not recorded, so it is a plain Victorian stone pillar (MODELS.pillar) */
   { id: 'fountain-loughton', t: 'loughton', n: 'Drinking fountain, Lopping Hall', x: 0.05333, y: 51.64547, model: 'pillar', high: 2, link: '/places/loughton/' },
   { id: 'fountain-snaresbrook', t: 'wanstead', n: 'Drinking fountain, Hollybush Hill', x: 0.020361, y: 51.581784, model: 'canopy', high: 1.9, link: '/nearby#place=id:way/1069430785' },
   { id: 'fountain-wanstead', t: 'wanstead', n: 'Jubilee drinking fountain, The Green', x: 0.027936, y: 51.575382, model: 'threeSided', high: 1.9, link: '/nearby#place=id:node/4313670399' },
