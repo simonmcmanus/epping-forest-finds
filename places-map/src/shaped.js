@@ -13,7 +13,7 @@ import { SHAPE_SIZE } from './stature.js';
 export const shapeSheet = (m) => (SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
 
 export function solid(m, { art, night }) {
-  const shape = SHAPES[m.id];
+  const shape = m.outline?.shape || SHAPES[m.id];
   const at = [], uv = [], tone = [];
   for (const [shade, ...corners] of shape.faces) {
     for (let i = 1; i + 1 < corners.length / 5; i++) {

@@ -18,18 +18,16 @@ async function raised() {
   const W = buildWorld();
   adjust(W, own);
   for (const m of W.locals) seat(W, m);
-  /* where each building really is: a station past the edge of its town's land, or right at it, is taken to be just in from it */
-  const { inland } = await engine("util.js");
-  const place = (m) => (m.k === "station" ? inland(xy(m.x, m.y), m.town.poly, stature.ASHORE) : xy(m.x, m.y));
   const all = [...W.marks, ...W.locals].filter((m) => m.town);
   const ways = roads(all.map((m) => m.id), (slug) => read(`data/places-map/towns/${slug}.bin`), 3);
-  return { W, all, own, ways, distLine, kerb, xy, place, frontage, stature };
+  return { W, all, own, ways, distLine, kerb, xy, frontage, stature };
 }
 
 test("in a raised town every painted pub, church and landmark stands within 60 m of its real place", async () => {
-  const { all, own, place } = await raised();
-  const far = all.map((m) => {
-    const [x, y] = place(m);
+  const { all, own, xy } = await raised();
+  /* a station stands beside its line, however far from its real place that is */
+  const far = all.filter((m) => m.k !== "station").map((m) => {
+    const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id) || {};
     const real = [x + east * METRE, y - north * METRE];
     return [m.id, Math.round(Math.hypot(m.p[0] - real[0], m.p[1] - real[1]) / METRE)];
@@ -40,8 +38,8 @@ test("in a raised town every painted pub, church and landmark stands within 60 m
 /* real places so close to the line, or at the edge of the land, that nothing within 60 m is clear of it at a size that can be made out */
 const ON_RAILS = ["ancient-house", "engine-house", "pub-chop-shop-tavern", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-stag-and-lantern"];
 const OVER_EDGE = ["church-chingford", "pub-prince-of-wales-leyton"];
-/* and stations whose place is at the edge of their town's land, or past it */
-const EDGE_STATIONS = ["station-leyton", "station-redbridge"];
+/* and a station in a tunnel, with no line to stand beside, whose place is past the edge */
+const EDGE_STATIONS = ["station-redbridge"];
 
 test("in a raised town no building stands on the railway, so that the trains run clear of it", async () => {
   const { W, all, frontage } = await raised();
@@ -81,10 +79,10 @@ test("in a raised town no painted building stands centred on a road: it is besid
 });
 
 test("a pub or church in a raised town stands on the same side of its road as the real place", async () => {
-  const { all, own, ways, distLine, place } = await raised();
+  const { all, own, ways, distLine, xy } = await raised();
   const side = ([x, y], [, ax, ay, bx, by]) => Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax));
-  const over = all.filter((m) => {
-    const [x, y] = place(m);
+  const over = all.filter((m) => m.k !== "station").filter((m) => {
+    const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id) || {};
     const real = [x + east * METRE, y - north * METRE];
     return ways[m.id].some((road) => {
@@ -114,20 +112,30 @@ test("each town's stations stand in it as 3D buildings, and each opens its own s
   }
 });
 
-test("a station's building keeps to its own side of the line, and is never made too small to make out", async () => {
-  const { W, all, place, distLine } = await raised();
+test("no station's building lies on the drawn railway with its town in view: it stands beside it, past the room for a platform, its back to the line", async () => {
+  const { W, all, frontage } = await raised();
   const { lines } = await engine("beside.js");
-  const crossed = all.filter((m) => m.k === "station" && m.local).filter((m) => {
-    const real = place(m);
-    return lines(W, real).some((line) => line.pieces.some((q) => {
-      const ends = [[q.x, q.y], [q.x + q.u * q.long, q.y + q.v * q.long]];
-      const side = ([x, y]) => Math.sign(q.u * (y - q.y) - q.v * (x - q.x));
-      const along = ([x, y]) => (x - q.x) * q.u + (y - q.y) * q.v;
-      return distLine(...real, ends, true) > METRE && side(real) * side(m.p) < 0 && along(m.p) > 0 && along(m.p) < q.long && distLine(...m.p, ends, true) < 60 * METRE;
-    }));
-  }).map((m) => m.id);
-  assert.deepEqual(crossed, []);
-  assert.deepEqual(all.filter((m) => m.k === "station" && m.local && m.raise < 0.69).map((m) => `${m.id} ${m.raise}`), []);
+  const from = (p, [x, y]) => {
+    const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v));
+    return [Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on), x - p.x - p.u * on, y - p.y - p.v * on];
+  };
+  let beside = 0;
+  for (const m of all.filter((m) => m.k === "station")) {
+    const pieces = lines(W, m.p).flatMap((line) => line.pieces);
+    const points = [m.p, ...frontage.footprint(m, m.p)];
+    const over = points.filter((point) => pieces.some((p) => from(p, point)[0] < frontage.PLATFORM_EDGE));
+    assert.equal(over.length, 0, `${m.id} lies on its line`);
+    /* Wanstead and Redbridge are in tunnel: no line is drawn by them */
+    const by = pieces.map((p) => ({ p, gap: from(p, m.p) })).filter(({ gap }) => gap[0] < 3);
+    if (!by.length) continue;
+    beside += 1;
+    const turn = (m.outline.shape.heading * Math.PI) / 180;
+    const [fx, fy] = [Math.sin(turn), Math.cos(turn)];
+    /* where two lines run by it, the one it belongs to */
+    assert.ok(by.some(({ p, gap }) => Math.abs(fx * p.u + fy * p.v) < 0.25 && fx * gap[1] + fy * gap[2] > 0), `${m.id} stands square to its line, its front away from it`);
+    assert.ok(m.raise === undefined || m.raise >= 0.69, `${m.id} is large enough to make out: ${m.raise}`);
+  }
+  assert.ok(beside >= 17, `${beside} stations have a line to stand beside`);
 });
 
 test("Trinity Church, Loughton is modest beside the town's pubs, no wider than a large one", async () => {

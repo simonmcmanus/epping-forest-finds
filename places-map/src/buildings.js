@@ -9,9 +9,9 @@ import SHAPES from 'places-map:shapes';
 import PAINTED from 'places-map:pictures';
 import { BEFORE, screens } from './frontage.js';
 import { METRE } from './plan.js';
-import { ASHORE, SIZES } from './stature.js';
+import { SIZES } from './stature.js';
 import { YAW } from './constants.js';
-import { clamp, inland, xy } from './util.js';
+import { clamp, xy } from './util.js';
 
 export const FILE = 'buildings.json';
 /* How long the map waits for it, in ms: it is made without it rather than late, and takes it when it comes. And how long
@@ -60,7 +60,7 @@ export function seat(W, m) {
   const by = m.unsettled;
   if (!by) return;
   m.unsettled = null;
-  const shape = SHAPES[m.id];
+  const shape = m.outline.shape;
   const turn = ((shape.heading - by.spin) * Math.PI) / 180;
   const spot = m.spot || m.real;
   m.unmoved = m.real;
@@ -88,7 +88,8 @@ export function adjust(W, by) {
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
     const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, sizes = by.sizes || SIZES } = by.get(m.id) || {};
-    m.outline = { shape: SHAPES[m.id], picture: PAINTED[m.pic || m.id] };
+    const shape = SHAPES[m.id];
+    m.outline = { shape: shape && m.facing !== undefined ? { ...shape, heading: m.facing } : shape, picture: PAINTED[m.pic || m.id] };
     m.sizes = sizes;
     m.scale = scale;
     m.spin = turn;
@@ -102,9 +103,9 @@ export function adjust(W, by) {
     m.stood ||= [...m.stand];
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     /* one that stands this far from its place does not stand for it while the place is open: the app's pin is at the real one */
-    /* a station past the edge of its town's land, or right at it, stands for its place from just in from it (scripts/settle-places-map.js) */
-    const [to, real] = [move(m.spot || m.real), m.k === 'station' && m.town ? inland(xy(m.x, m.y), m.town.poly, ASHORE) : xy(m.x, m.y)];
-    m.off = Math.hypot(to[0] - real[0], to[1] - real[1]) > AT_PLACE * METRE;
+    const [to, real] = [move(m.spot || m.real), xy(m.x, m.y)];
+    /* a station's stands for it however far beside its line that is */
+    m.off = m.k !== 'station' && Math.hypot(to[0] - real[0], to[1] - real[1]) > AT_PLACE * METRE;
     if (m.local && SHAPES[m.id]) {
       m.unsettled = { scale, spin: turn, east, north };
       if (scale === 1 && !east && !north) continue;

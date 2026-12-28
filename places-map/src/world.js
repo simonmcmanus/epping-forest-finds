@@ -22,7 +22,8 @@ const points = (flat) => {
 };
 
 /* where one stands in a raised town, off its streets, and how much smaller than full it has to be there (spots.json) */
-const settled = (id) => (SPOTS[id] ? { spot: SPOTS[id].slice(0, 2), raise: SPOTS[id][2] } : {});
+/* (a station beside its line also has which way it faces there: degrees from south toward east) */
+const settled = (id) => (SPOTS[id] ? { spot: SPOTS[id].slice(0, 2), raise: SPOTS[id][2], facing: SPOTS[id][3] } : {});
 
 export function buildWorld() {
   const plans = sketches(FOREST);

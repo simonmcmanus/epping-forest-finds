@@ -50,6 +50,26 @@ const SQUEEZED = 0.45;
 /* A station's building stands beside its line by nature, and the line is drawn many times wider than life, so few can be clear of
    it. It is moved and made smaller, never under this much of its size, for as little of its foot over the line as can be */
 const STATION_LEAST = 0.7;
+/* a station with a line this near its real place stands beside it, within so far of that place, and is made smaller only to save this much of a move */
+const BY_LINE = 2.5;
+const REACH = 8;
+const SMALL_COSTS = 2;
+const ON_LINE = 0.25;
+const BESIDE = 1.8;
+/* where the real building or entrance is (OpenStreetMap), for a station whose own place is on the drawn line: its side of it */
+const SIDE = {
+  "station-buckhurst-hill": [0.046599, 51.6266],
+  "station-debden": [0.083728, 51.645488],
+  "station-epping": [0.113829, 51.693704],
+  "station-leyton": [-0.005667, 51.556477],
+  "station-leyton-midland-road": [-0.007799, 51.569628],
+  "station-leytonstone": [0.008057, 51.568358],
+  "station-snaresbrook": [0.021458, 51.580944],
+  "station-south-woodford": [0.027282, 51.591973],
+  "station-theydon-bois": [0.103089, 51.671785],
+  "station-walthamstow-central": [-0.019852, 51.582808],
+  "station-woodford": [0.034005, 51.607117],
+};
 /* what a foot that is all on the carriageway is as bad as, as a move; and one that is not clear of the rails or not all on
    the land, which is put up with only where there is nothing else */
 const [ON_ROAD, OFF_LAND] = [120 * METRE, 1000 * METRE];
@@ -92,7 +112,7 @@ function beside(at, roads, half) {
 }
 
 async function main() {
-  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy, inPoly, inland }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS, RAILS }] = await Promise.all(
+  const [{ buildWorld }, { YAW }, stature, { roads, headings }, { xy, inPoly, inland }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS, RAILS, PLATFORM_EDGE }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js"].map(engine));
   const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const town = (slug) => read(`data/places-map/towns/${slug}.bin`);
@@ -161,16 +181,72 @@ async function main() {
      place, and there with as much of its foot off the carriageway, clear of the rails and on its town's land as there is
      room for, for as little a move as that takes */
   const crowded = [];
+  const settledStations = new Set();
+  /* how far a place is from the nearest piece of a line, that piece, and which side of it the place is on */
+  const nearest = (line, [x, y]) => line.pieces.reduce((best, p) => {
+    const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v));
+    const d = Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on);
+    return d < best.d ? { d, p, side: Math.sign((y - p.y) * p.u - (x - p.x) * p.v) || 1 } : best;
+  }, { d: Infinity });
+  /* A station's building stands beside its line, clear of the tracks and of the room for a platform, on the side its real building
+     is on: square to the line, its back to it, as near its real place as that allows (however far that is) */
+  const besideLine = (one) => {
+    const { m, real } = one;
+    const all = lines(W, real);
+    const own = all.map((line) => ({ line, ...nearest(line, real) })).sort((a, b) => a.d - b.d)[0];
+    if (!own || own.d > BY_LINE) return null;
+    /* where the drawn line runs over its real place and nothing says which side, whichever side is nearer */
+    const side = SIDE[m.id] ? nearest(own.line, xy(...SIDE[m.id])).side : own.d < ON_LINE ? 0 : own.side;
+    let [best, least] = [null, Infinity];
+    for (let r = 0; r <= REACH && r < least; r += 0.05)
+      for (let i = 0; i < (r ? 120 : 1); i++) {
+        const turn = (i / 120) * 2 * Math.PI;
+        const q = [real[0] + Math.cos(turn) * r, real[1] + Math.sin(turn) * r].map(rounded);
+        if (!inPoly(...q, m.town.poly)) continue;
+        const here = nearest(own.line, q);
+        if ((side && here.side !== side) || here.d < PLATFORM_EDGE) continue;
+        /* its middle is not in a road */
+        if (ways[m.id].some((road) => road[0] <= ROAD && off(q, road) < stature.kerb(TOWN_PPU, road[0]) + CLEAR)) continue;
+        /* straight away from the line */
+        /* to the whole degree, as it is written to the file */
+        const facing = Math.round((Math.atan2(-here.p.v * here.side, here.p.u * here.side) * 180) / Math.PI);
+        const n = [Math.sin((facing * Math.PI) / 180), Math.cos((facing * Math.PI) / 180)];
+        const near = lines(W, q);
+        for (const size of [1, 0.9, 0.8, STATION_LEAST]) {
+          /* beside its line, not only somewhere off it */
+          let cost = r + (1 - size) * SMALL_COSTS + Math.max(0, here.d - BESIDE);
+          if (cost >= least) continue;
+          const as = { ...m, raise: rounded(one.base * size), front: { n } };
+          const points = footprint(as, q);
+          if (near.some((line) => nearest(line, q).d < PLATFORM_EDGE || points.some((p) => nearest(line, p).d < PLATFORM_EDGE))) continue;
+          const onRoads = points.filter((p) => ways[m.id].some((road) => road[0] <= ROAD && off(p, road) < stature.kerb(TOWN_PPU, road[0]))).length;
+          /* and all of its foot on the land */
+          if (!fits(W, as, q, []).land) continue;
+          const mine = box({ ...one, at: q, n }, as.raise);
+          const over = others(one).filter((o) => o.m.k !== "station" || settledStations.has(o.m.id)).reduce((most, o) => Math.max(most, shared(box(o, o.k), mine)), 0);
+          cost += (onRoads / points.length) * ON_ROAD + over * OFF_LAND;
+          if (cost < least) [best, least] = [{ at: q, k: as.raise, n, facing }, cost];
+        }
+      }
+    return best;
+  };
   for (const one of placed) {
     const { m, at, real, k, n } = one;
+    if (m.k === "station") {
+      settledStations.add(m.id);
+      const found = besideLine(one);
+      if (found) {
+        Object.assign(one, found);
+        /* kept with its spot: which way it faces, before the owner's turn (world.js) */
+        one.heading = one.facing + (own.get(m.id)?.turn || 0);
+        continue;
+      }
+    }
     /* the roads that its foot can come to from any place within reach, which are few of the town's thousands of stretches */
     const reach = MOST + METRE + Math.max(...footprint({ ...m, raise: k, front: n && { n } }, real).map((p) => Math.hypot(p[0] - real[0], p[1] - real[1])));
     const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD).map((road) => [road, stature.kerb(TOWN_PPU, road[0])])
       .filter(([road, half]) => off(real, road) < reach + half);
     const between = carriageways.map(([road]) => road).filter((road) => off(real, road) > METRE);
-    /* a station's building does not go over to the other side of its line either */
-    const tracks = m.k === "station" ? lines(W, real).flatMap((line) => line.pieces.map((p) => [0, p.x, p.y, p.x + p.u * p.long, p.y + p.v * p.long])).filter((track) => off(real, track) > METRE) : [];
-    between.push(...tracks);
     const theirs = (p) => !between.some((road) => crosses(real, p, road));
     const onRoad = (p, part = 1) => carriageways.some(([road, half]) => off(p, road) < half * part);
     const sizes = FIT.filter((size) => size === 1 || large(m, k * size));
@@ -185,8 +261,6 @@ async function main() {
           /* as it is written to the file, or the rounding of it there puts it over */
           const q = [real[0] + Math.cos(turn) * r, real[1] + Math.sin(turn) * r].map(rounded);
           if (Math.hypot(q[0] - real[0], q[1] - real[1]) > MOST || !theirs(q) || onRoad(q, part)) continue;
-          /* a station's is so often at the edge of its town's land that its middle is never let off it */
-          if (m.k === "station" && !inPoly(...q, m.town.poly)) continue;
           /* it was tried with more room from the road, and costs only more with less */
           if (again && !onRoad(q, MIDDLE[again - 1])) continue;
           let near;
@@ -202,14 +276,7 @@ async function main() {
             const { land, rails } = fits(W, as, q, (near ??= lines(W, q)));
             /* where a foot cannot all be on the land, as little of it as can be hangs over the edge: it would seem to float */
             const beyond = land ? 0 : points.filter((p) => !inPoly(...p, m.town.poly)).length / points.length;
-            /* a station's by how much of it is over its line */
-            const railed = rails ? 0 : m.k !== "station" ? 1 : points.filter((p) => near.some((line) => line.pieces.some((q) => off(p, [0, q.x, q.y, q.x + q.u * q.long, q.y + q.v * q.long]) < RAILS))).length / points.length;
-            cost += (land ? 0 : OFF_LAND * (1 + beyond)) + railed * OFF_LAND * (m.k === "station" ? 0.5 : 1);
-            /* a station is long, and is not to stand over the door of a neighbour: that one is what a tap there should open */
-            if (m.k === "station") {
-              const mine = box({ ...one, at: q }, as.raise);
-              cost += OFF_LAND * 2 * others(one).reduce((most, other) => (other.m.k === "station" ? most : Math.max(most, shared(box(other, other.k), mine))), 0);
-            }
+            cost += (land ? 0 : OFF_LAND * (1 + beyond)) + (rails ? 0 : OFF_LAND);
             if (cost < least) [found, least, over] = [[q, as.raise], cost, share];
           }
         }
@@ -256,6 +323,7 @@ async function main() {
   for (const one of placed) {
     const { m, move, real, at, k } = one;
     spots[m.id] = [at[0] - move[0], at[1] - move[1], k].map((v) => Math.round(v * 1000) / 1000);
+    if (one.heading !== undefined) spots[m.id].push(one.heading);
     console.log(`${m.t}\t${m.id}\t${Math.round(Math.hypot(at[0] - real[0], at[1] - real[1]) * 111.2)} m\t${k}`);
   }
   fs.writeFileSync(path.join(ROOT, OUT), `{\n${Object.entries(spots).map(([id, spot]) => `  ${JSON.stringify(id)}: ${JSON.stringify(spot)}`).join(",\n")}\n}\n`);

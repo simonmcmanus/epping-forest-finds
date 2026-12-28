@@ -123,7 +123,7 @@
  {"id":"station-redbridge","t":"wanstead","n":"Redbridge Station","x":0.045415,"y":51.576332,"k":"station","link":"/nearby#place=id:node/34595046","a":1.518},
  {"id":"station-leytonstone","t":"leytonstone","n":"Leytonstone Station","x":0.008057,"y":51.568358,"k":"station","link":"/nearby#place=id:node/5183791821","a":3},
  {"id":"station-leytonstone-high-road","t":"leytonstone","n":"Leytonstone High Road Station","x":0.008541,"y":51.563529,"k":"station","link":"/nearby#place=id:node/1742846162","a":0.979},
- {"id":"station-leyton","t":"leytonstone","n":"Leyton Station","x":-0.00557,"y":51.556505,"k":"station","link":"/nearby#place=id:node/6367227349","a":1.949},
+ {"id":"station-leyton","t":"leyton","n":"Leyton Station","x":-0.00557,"y":51.556505,"k":"station","link":"/nearby#place=id:node/6367227349","a":1.949},
  {"id":"station-leyton-midland-road","t":"leyton","n":"Leyton Midland Road Station","x":-0.0078004,"y":51.569629,"k":"station","link":"/nearby#place=id:node/6997668561","a":1.692},
  {"id":"station-wood-street","t":"walthamstow","n":"Wood Street Station","x":-0.002308,"y":51.586501,"k":"station","link":"/nearby#place=id:node/6543594082","a":1.979},
  {"id":"station-walthamstow-central","t":"walthamstow","n":"Walthamstow Central Station","x":-0.019852,"y":51.582808,"k":"station","link":"/nearby#place=id:node/6391246144","a":2.887},

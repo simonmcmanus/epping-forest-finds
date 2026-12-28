@@ -7,7 +7,7 @@ import SIZES from 'places-map:pictures';
 import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
-import { adjust, seat, realPlace } from './buildings.js';
+import { adjust, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
@@ -2474,13 +2474,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* is something that stands there, or its top, on the screen? */
   const inSight = ([x, y]) => x > -size().w * 0.15 && x < size().w * 1.15 && y > -size().h * 0.05 && y < size().h * 1.4;
   /* `dt`: one that is planned on the other side of a line goes over the rails in one hop when it is time, and never rests on them */
-  /* For a station's own building on its raised town, the one kind the railway still moves as it is drawn, so that it stays by its
-     line: `to`, or with `full` of the way as far towards it from `from` as `most` */
-  const railed = (to, from, most, full) => {
-    const apart = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    const by = apart > most ? lerp(1, most / apart, full) : 1;
-    return [from[0] + (to[0] - from[0]) * by, from[1] + (to[1] - from[1]) * by];
-  };
   function stood(m, home, size, pop, yaw, px, dt = 1e3) {
     const at = [lerp(m.stand[0], m.p[0], home), lerp(m.stand[1], m.p[1], home)];
     const own = m.along && m.rails.near.find((l) => l.n === m.along);
@@ -2616,9 +2609,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* over the app's map all of them face us on their real places */
       let { q, rest, turn, foot } = stood(m, home, m.size, Math.max(m.pop, 0), view.yaw, ppu, dt);
       /* on its raised town it is where scripts/settle-places-map.js put it, which is clear of the railway for how large it is there
-         wherever there is room. A station's own keeps along its line, near its real place with the owner's move */
-      if (m.full && !m.front && !m.along) [q, rest] = [q, rest].map((to) => [lerp(to[0], m.p[0], m.full), lerp(to[1], m.p[1], m.full)]);
-      else if (m.full && m.along) [q, rest] = [q, rest].map((to) => railed(to, realPlace(m), 55 * METRE, m.full));
+         wherever there is room. A station's is beside its line there */
+      if (m.full && !m.front && (!m.along || m.k === 'station')) [q, rest] = [q, rest].map((to) => [lerp(to[0], m.p[0], m.full), lerp(to[1], m.p[1], m.full)]);
       /* a pub with a 3D shape grows about its middle, which stays on its place */
       if (m.front) [q, rest] = [[...m.p], [...m.p]];
       const over = apart && !m.side ? 0 : e;

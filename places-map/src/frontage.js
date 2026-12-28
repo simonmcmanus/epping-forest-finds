@@ -39,6 +39,9 @@ export function screens(m, at) {
    of a line their outer side is */
 const SHOWN = 0.45;
 export const RAILS = (CAR.lane + (CAR.W / 2) * CAR.K) * SHOWN;
+/* and how far from the middle of a line a platform beside it reaches, with a town in view (rails.js `platforms`: 0.62 wide, 1.72 out): a
+   station's building stands beyond that */
+export const PLATFORM_EDGE = (1.72 + 0.31) * SHOWN;
 /* and how far in from the edge of its town's land all of a building's foot stays */
 export const ASHORE_FOOT = 0.05;
 const ALONG = 16;
