@@ -3491,7 +3491,7 @@ function townFrameOffScreen() {
   let rect;
   try { rect = townFocusRect(); } finally { townFocusLive = false; }
   if (!rect || !(rect.width > 0 && rect.height > 0)) return false;
-  const points = townFitPoints(scope).map((point) => worldToScreen(point));
+  const points = (townChosenPoints(scope) || townFitPoints(scope)).map((point) => worldToScreen(point));
   const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
   const minY = Math.min(...points.map((p) => p.y)), maxY = Math.max(...points.map((p) => p.y));
   const slack = Math.min(rect.width, rect.height) * 0.04;
@@ -5672,6 +5672,7 @@ function syncWalkBackButton() {
 function backToTown() {
   dropUserHeading();
   state.townCameraMovedFor = null;
+  _townWholeKey = townChosenKey();
   stopViewportAnimation();
   townFocusLive = true;
   try { ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true }); } finally { townFocusLive = false; }
@@ -5834,6 +5835,52 @@ function townCategoryFrameBounds(context) {
 function townFitPoints(context) {
   const [west, south, east, north] = townCategoryFrameBounds(context);
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
+}
+
+// The flat map's side of the 3D map's `placesMapChosenFrom`: with a kind chosen on a town, where the whole town would show its places as
+// fewer than three groups or pins, the box of as many of them as can be seen as three (the farthest left out first). Else null.
+let _townChosen = { key: null, points: null };
+let _townWholeKey = null;
+const townChosenKey = () => `${window.location.pathname}|${state.overviewFilters.join()}`;
+function townChosenPoints(context) {
+  const rect = townFocusRect();
+  if (townChosenKey() === _townWholeKey || !rect || state.overviewFilters.length >= everythingFilterKeys().length) return null;
+  const lookup = activeIconLookup();
+  const key = `${townChosenKey()}|${Math.round(rect.width)}x${Math.round(rect.height)}|${Object.values(lookup).reduce((n, items) => n + (items.size ?? items.length ?? 0), 0)}`;
+  if (_townChosen.key === key) return _townChosen.points;
+  _townChosen = { key, points: null };
+  let kept = Object.entries(lookup).flatMap(([type, items]) => (type === "path" ? [] : Array.from(items)).filter((item) => item.point && pointInTown(context.town, item.longitude, item.latitude)).map((item) => ({ type, item })));
+  if (kept.length < 3 || kept.length > 300) return null;
+  const pad = Math.min((radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX) * pixelRatio(), rect.width * 0.2);
+  const middle = (axis) => kept.map(({ item }) => item.point[axis]).sort((a, b) => a - b)[kept.length >> 1];
+  const [midX, midY] = [middle("x"), middle("y")];
+  const boxOf = (points) => points.reduce(expandBounds, { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+  // The groups and pins that would be in sight with `box` fitted to the map, drawn `near` times nearer than that.
+  const parts = (box, near = 1) => {
+    const scale = Math.min(near * Math.min((rect.width - pad * 2) / Math.max(1e-4, box.maxX - box.minX), Math.max(1, rect.height - pad * 2) / Math.max(1e-4, box.maxY - box.minY)), clusterTapScaleCeiling());
+    const members = {};
+    for (const { type, item } of kept) (members[type] || (members[type] = [])).push(item);
+    _markerMemory.delete("town-chosen");
+    const [tx, ty] = [rect.x + rect.width / 2 - ((box.minX + box.maxX) / 2) * scale, rect.y + rect.height / 2 - ((box.minY + box.maxY) / 2) * scale];
+    const count = groupMapMarkers(members, (p) => ({ x: p.x * scale + tx, y: p.y * scale + ty }), "town-chosen", false, false, rect)
+      .filter(({ screenPt: at }) => at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height).length;
+    _markerMemory.delete("town-chosen");
+    return count;
+  };
+  let points = null;
+  if (parts(boxOf(townFitPoints(context))) < 3) {
+    kept.sort((a, b) => Math.hypot(a.item.point.x - midX, a.item.point.y - midY) - Math.hypot(b.item.point.x - midX, b.item.point.y - midY));
+    for (; kept.length >= 3 && !points; kept.pop()) {
+      const box = boxOf(kept.map(({ item }) => item.point));
+      // Those as they fit, or a little nearer about their middle.
+      const near = [1, 1.3, 1.7].find((n) => parts(box, n) >= 3);
+      if (!near) continue;
+      const [x, y, w, h] = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.maxX - box.minX) / 2 / near, (box.maxY - box.minY) / 2 / near];
+      points = [{ x: x - w, y: y - h }, { x: x + w, y: y + h }];
+    }
+  }
+  _townChosen.points = points;
+  return points;
 }
 
 // The map a town is framed in: the sheet and nav left out, measured once the sheet has settled when townFocusLive is set.
@@ -9852,7 +9899,7 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
   const townScope = townFrameScope();
   if (state.townChoosing) return allTownsFitPoints();
-  if (townScope) return townFitPoints(townScope);
+  if (townScope) return townChosenPoints(townScope) || townFitPoints(townScope);
   if (radiusOffSurvey()) {
     const surveyPoints = categorySurveyFitPoints();
     if (surveyPoints.length) {
@@ -11562,7 +11609,9 @@ function ensureOverviewTargetsVisible(options = {}) {
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
       padding: walksPageSurvey() ? WALKS_PAGE_FIT_PADDING_PX : radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
       // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
-      maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
+      // So may the few places chosen on a town, to stand apart.
+      maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale())
+        : townFrameScope() && townChosenPoints(townFrameScope()) ? clusterTapScaleCeiling() : undefined,
     });
   } else {
     // No radius circle to frame (no origin, or a zero radius). Centre on the user and

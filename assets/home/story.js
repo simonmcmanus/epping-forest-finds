@@ -1936,36 +1936,34 @@
     const [w, h, x0, , x1, y1, land, light, night, ...buildings] = town[innerWidth < 800 ? "phone" : "wide"];
     const { width, height } = back.getBoundingClientRect();
     const area = { w: Math.max(80, width - right - 16), h: Math.max(80, height - bottom - 16) };
-    const room = Math.min(pins[0], area.h * pins[1]);
-    const rows = town[mouse.matches ? "mouse" : "finger"];
-    /* a phone has the town closer, with its painted buildings kept in: left, top, right and foot */
+    /* a phone has the town closer, at the top of the part, with its painted buildings kept in: left, top, right and foot */
     const near = width < phone.under;
+    const room = Math.min(near ? phone.pins : pins[0], area.h * pins[1]);
+    const rows = near ? town.lean : town[mouse.matches ? "mouse" : "finger"];
     const painted = near && buildings.length ? buildings : null;
     const [across, tall] = [[area.w, 0], [area.h, 1]].map(([px, i]) => px * (near ? phone.fills : fills)[i]);
     let most = across;
     if (painted) most = Math.min(most, (area.w * phone.painted[0] * (x1 - x0)) / (painted[2] - painted[0]));
-    let [wide, deep, over] = [most, 0, 0];
+    let [wide, deep, over, low] = [most, 0, 0];
     for (let i = 0; i < 4; i += 1) {
-      const next = Math.max(1, rows.findIndex(([at], n) => at >= wide / height || n === rows.length - 1));
+      const at = near ? height : wide / height;
+      const next = Math.max(1, rows.findIndex(([of], n) => of >= at || n === rows.length - 1));
       const [[a, ...from], [b, ...to]] = [rows[next - 1], rows[next]];
-      [deep, over] = near ? town.lean : from.map((v, n) => v + ((to[n] - v) * (wide / height - a)) / (b - a || 1));
+      [deep, over, low] = from.map((v, n) => v + ((to[n] - v) * (at - a)) / (b - a || 1));
       wide = Math.min(most, tall / (deep + over), (tall - room) / deep);
+      if (painted) wide = Math.min(wide, (area.h * phone.painted[1]) / (low + over), (area.h * phone.painted[1] - room) / low);
     }
     const k = wide / (x1 - x0);
     const d = (wide * deep) / (y1 - land);
     const head = land * d - Math.max(over * wide, room);
-    let [left, top] = [8 + area.w / 2 - ((x0 + x1) / 2) * k, 8 + area.h / 2 - (head + y1 * d) / 2];
+    let left = 8 + area.w / 2 - ((x0 + x1) / 2) * k;
+    const top = near ? 8 - head : 8 + area.h / 2 - (head + y1 * d) / 2;
     if (painted) {
-      /* moved as far as it takes to have them all in */
-      const within = (at, from, to, long, share) => {
-        const spare = (long * (1 - share)) / 2;
-        const [least, high] = [8 + spare - from, 8 + long - spare - to];
-        return least > high ? (least + high) / 2 : Math.min(high, Math.max(least, at));
-      };
-      left = within(left, painted[0] * k, painted[2] * k, area.w, phone.painted[0]);
-      top = within(top, painted[1] * d, painted[3] * d, area.h, phone.painted[1]);
+      /* moved across as far as it takes to have them all in */
+      const spare = (area.w * (1 - phone.painted[0])) / 2;
+      const [least, high] = [8 + spare - painted[0] * k, 8 + area.w - spare - painted[2] * k];
+      left = least > high ? (least + high) / 2 : Math.min(high, Math.max(least, left));
     }
-    if (near) top = Math.max(top, 8 + area.h * phone.head - head);
     return { left, top, width: w * k, height: h * d, tone: pictureOf(slug).includes("-dark") ? night : light };
   }
   /* The town by itself, ready to come up over the forest, or null where there is no picture of it or the app is not going to begin with one */
