@@ -929,7 +929,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       }
       if (lead) lead.far = dist > FAR;
       const tagged = pulse(dt);
-      const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
+      const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1, halted);
       const flagged = [flagging(dt, there), marking(dt, there)].some(Boolean);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       trees(halted || calm());

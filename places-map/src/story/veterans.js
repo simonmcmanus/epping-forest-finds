@@ -167,10 +167,10 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
       if (trees.length) groups[trees[0].town.i].add(ring);
       changed();
     },
-    /* `round(town)`: how tall most of its trees are now, `far(town)`: how much of them is as from far off, where the woods are darker at night (WOODS, cutouts.js), `on`: the one that is told of, and `share`: how much of the way in the camera is to them. True while a tag comes or goes */
-    step(dt, round, far, on, share, there) {
+    /* `round(town)`: how tall most of its trees are now, `far(town)`: how much of them is as from far off, where the woods are darker at night (WOODS, cutouts.js), `on`: the one that is told of, and `share`: how much of the way in the camera is to them, `halted`: the ring round its tag beats no further. True while a tag comes or goes */
+    step(dt, round, far, on, share, there, halted) {
       if (!trees.length) return false;
-      now += dt;
+      if (!halted) now += dt;
       let busy = false;
       ring.visible = false;
       const e = cam.matrixWorld.elements;

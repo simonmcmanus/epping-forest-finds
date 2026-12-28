@@ -784,6 +784,8 @@ homepage's bundle has that file in place of the app's `bus-routes.json`.
 - One that is past the station is never drawn before it, however slow TfL reckons its way.
 - The camera has the land about 900 m round the station in view, and the buses come up one after
   the other once it is nearly there.
+- For a reader who has stopped the movement they are there at once at full size and stand still, go
+  on from there with Play, and go at once when the answer is over two minutes old.
 - Beside the waiting train they keep clear of it, its platforms and the ground that it hides.
 - They are 1.8 times as large as beside other trains, so that they read as London buses on a phone.
 - The waiting train is the story's own, so the page must not call that one real.

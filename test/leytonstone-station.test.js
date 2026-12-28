@@ -2,7 +2,7 @@
 // The homepage's stop at Leytonstone station: which buses it has, what its board says of TfL's answers, when it asks, and that no bus is ever made up.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { engine } = require("../scripts/build-places-map.js");
+const { engine, layout } = require("../scripts/build-places-map.js");
 const DATA = require("../places-map/data/station-buses.json");
 // What TfL answered on 28 December 2026, a little after seven, for each stop: only the fields that are read, and with numbers in place of the vehicles' own.
 const REAL = require("./fixtures/leytonstone-arrivals.json");
@@ -100,6 +100,57 @@ test("a bus on a street beside the railway keeps clear of the tracks on its own 
   }
   assert.deepEqual(drive([5, 0.2], [0, 1], 0.4, half), [5, 0.2]);
   assert.deepEqual(drive([5, 2], [1, 0], 0.4, half), [5, 2]);
+});
+
+// The buses' drawing, run here: `sizes()` is how long each bus is as it is drawn now, `whole` how long one is that is all there.
+async function drawnBuses(t) {
+  const [{ busfleet }, { towns }] = await Promise.all([engine("busfleet.js", { home: true }), layout()]);
+  const context = new Proxy({}, { get: () => () => {}, set: () => true });
+  globalThis.document = { createElement: () => ({ getContext: () => context }), dispatchEvent() {} };
+  t.after(() => delete globalThis.document);
+  const fleet = busfleet({ scene: { add() {} }, W: { towns: towns.map((town, i) => ({ ...town, i })) }, groups: towns.map(() => ({ add() {} })), aniso: 1, night: { value: 0 }, heightOf: () => 0 });
+  let sees = true;
+  const frame = (dt, halted) => { fleet.drive(dt, halted); fleet.place(1, () => 1, 1, 1, 10, [], () => sees); };
+  const sizes = () => fleet.running.map((b) => +(b.long * 2).toFixed(3));
+  const at = () => fleet.running.map((b) => [b.x, b.z]);
+  return { fleet, frame, sizes, at, look: (v) => { sees = v; }, list: [40, 90].map((seconds, i) => ({ id: `${i}`, line: "257", stop: "490000137W", seconds, way: 0 })), whole: [1.9, 1.9] };
+}
+
+test("while the movement is stopped the buses are there at once and whole, stand still, and go on from there with no jump in size", async (t) => {
+  const { fleet, frame, sizes, at, look, list, whole } = await drawnBuses(t);
+  look(false);
+  fleet.steer(list);
+  frame(0, true);
+  assert.deepEqual(sizes(), [0, 0], "not while the camera is still on its way");
+  look(true);
+  frame(0, true);
+  assert.deepEqual(sizes(), whole, "in the first frame, as no other may follow");
+  const stand = at();
+  for (let i = 0; i < 5; i++) frame(0, true);
+  assert.deepEqual([sizes(), at()], [whole, stand]);
+  for (let i = 0; i < 30; i++) { frame(0.05, false); assert.deepEqual(sizes(), whole); }
+  assert.ok(Math.hypot(at()[0][0] - stand[0][0], at()[0][1] - stand[0][1]) > 0.05, "they drive on");
+});
+
+test("buses that are stopped as they come up are whole at once, and those that are too old go at once while it is stopped", async (t) => {
+  const { fleet, frame, sizes, list, whole } = await drawnBuses(t);
+  fleet.steer(list);
+  frame(0.05, false);
+  frame(0.05, false);
+  assert.ok(sizes()[1] < 1, "one has hardly begun");
+  frame(0, true);
+  assert.deepEqual(sizes(), whole);
+  fleet.steer([]);
+  frame(0, true);
+  assert.deepEqual(sizes(), []);
+  // One that was fading as it was stopped goes too.
+  fleet.steer(list);
+  frame(0, true);
+  fleet.steer(list.slice(1));
+  frame(0.2, false);
+  assert.equal(sizes().length, 2);
+  frame(0, true);
+  assert.deepEqual(sizes(), whole.slice(1));
 });
 
 async function setup({ connection = { saveData: false }, onLine = true, calm = false, answer = (id) => REAL[id], ...how } = {}) {
