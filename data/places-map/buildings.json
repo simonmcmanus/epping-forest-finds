@@ -65,7 +65,7 @@
     { "id": "church-epping-urc-church", "name": "Epping URC Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-christ-church", "name": "Christ Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-wanstead-united-reformed-church", "name": "Wanstead United Reformed Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "church-wanstead-baptist-church", "name": "Wanstead Baptist Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "church-wanstead-baptist-church", "name": "Wanstead Baptist Church", "scale": 1, "eastMetres": 24, "northMetres": 0 },
     { "id": "church-hermon-hill-methodist-church", "name": "Hermon Hill Methodist Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-peter-in-the-forest", "name": "St Peter-in-the-Forest", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-edmund-of-canterbury", "name": "St Edmund Of Canterbury", "scale": 1, "eastMetres": 0, "northMetres": 0 },
