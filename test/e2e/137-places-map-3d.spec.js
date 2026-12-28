@@ -5264,6 +5264,19 @@ test.describe("You on the 3D map", () => {
     expect(errors).toEqual([]);
   });
 
+  test("a building that comes or goes just as the reader leaves a place leaves the page sound", async ({ page }) => {
+    const errors = await openMoving(page, "/places/loughton/");
+    await goTo(page, PUB);
+    await film(page, atPlace("loughton"));
+    // The map tells the app of such a building at any moment: here, after the place is let go and before the map has followed.
+    await page.evaluate(() => {
+      navigateInApp("/places/loughton/");
+      placesMapMonuments();
+    });
+    await film(page, raised("loughton"));
+    expect(errors).toEqual([]);
+  });
+
   test("a tap on a building of a raised town opens its page with no wait, as a pin does", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
     // A church that nothing stands before.
