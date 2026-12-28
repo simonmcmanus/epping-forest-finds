@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 2075101
+  "js/places-map-3d.js": 2100227
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -412,6 +412,17 @@
   "data/places-map/london.webp": 73142,
   "data/places-map/lopping-hall.webp": 13270,
   "data/places-map/obelisk.webp": 21260,
+  "data/places-map/platforms/station-buckhurst-hill.webp": 31040,
+  "data/places-map/platforms/station-debden.webp": 31758,
+  "data/places-map/platforms/station-epping.webp": 32370,
+  "data/places-map/platforms/station-leyton.webp": 30782,
+  "data/places-map/platforms/station-leytonstone.webp": 26306,
+  "data/places-map/platforms/station-loughton.webp": 31836,
+  "data/places-map/platforms/station-roding-valley.webp": 30724,
+  "data/places-map/platforms/station-snaresbrook.webp": 24500,
+  "data/places-map/platforms/station-south-woodford.webp": 28784,
+  "data/places-map/platforms/station-theydon-bois.webp": 16496,
+  "data/places-map/platforms/station-woodford.webp": 31882,
   "data/places-map/pub-kings-oak.webp": 74666,
   "data/places-map/ripley-grange.webp": 10270,
   "data/places-map/shaped/arabin-house.webp": 47894,

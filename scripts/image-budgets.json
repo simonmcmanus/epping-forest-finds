@@ -84,6 +84,13 @@
     "maxTotalBytes": 15728640,
     "why": "the front, side and back of a painted pub or church (or of the Hunting Lodge) on one sheet, for its 3D shape on a raised town: only that town's are downloaded. Each is as fine as it was painted, up to 512 tall (a pub's packed with hard edges, within 100 KB, the first ones within 112 KB, a station's within 64 KB). Loughton Station's stands over the whole forest too"
   },
+  "places3dPlatforms": {
+    "root": "data/places-map/platforms",
+    "maxHeight": 208,
+    "maxFileBytes": 32768,
+    "maxTotalBytes": 360448,
+    "why": "the front, side and back of a station's platform on one sheet, for its 3D shape on a raised town: only that town's are downloaded. Drawn small"
+  },
   "places3dStill": {
     "root": "data/places-map/still",
     "match": "^(forest|land)-",

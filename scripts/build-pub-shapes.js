@@ -199,4 +199,6 @@ async function main() {
   fs.writeFileSync(SHAPES, `{\n${Object.entries(sorted).map(([id, v]) => ` ${JSON.stringify(id)}: ${JSON.stringify(v)}`).join(",\n")}\n}\n`);
 }
 
-main().catch((error) => { console.error(error); process.exit(1); });
+/* (the platforms' sheets are read and packed the same way: build-platforms.js) */
+module.exports = { look, pack, VIEWS, FINE, GAP };
+if (require.main === module) main().catch((error) => { console.error(error); process.exit(1); });

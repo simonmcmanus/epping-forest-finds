@@ -530,7 +530,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     await turn();
     brush = await brushes(W, turn);
     const blocks = lands({ carve: W.carve, groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
-    const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
+    const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn, art, changed });
     await turn();
     /* Asked twice for every carriage in every frame. The map is cut into squares for it: one that no outline goes through is on the
        same town all over */
@@ -2595,6 +2595,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   function furnishing() {
     dressing();
+    /* and their stations' platforms (rails.js), which are part of the railway and not places */
+    kit?.rails.raise(dive.on || tale.on ? null : up, (town) => heightOf(town) < 0.02);
     /* the homepage's story has none of them */
     if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
       up.fetching = true;
@@ -4390,6 +4392,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* each carriage as it is drawn: from one end to the other (`a`, `b`), half its width (`r`) and its line */
         drawnTrains: kit ? kit.fleet.running.map((c) => ({ ...shownAs({ ...c, key: 0, y: c.y0 }, pr), line: lineOf(c.r) })) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* the stations' platforms that stand as shapes (platforms.js): the two ends of each as drawn, on the screen */
+        platforms: kit && up ? kit.rails.platforms().map(({ id, ends, up: high }) => ({ id, ends: ends.map(([x, y]) => pr(x, heightOf(up) + BED + high, y)) })) : [],
         /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
         bridges:
           kit && up
