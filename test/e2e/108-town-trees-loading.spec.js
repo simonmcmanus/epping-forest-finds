@@ -77,9 +77,10 @@ test("a town tree link whose file fails keeps its address, and Retry opens the t
   const note = page.locator(".town-trees-note");
   await expect(note).toContainText("Couldn't load the tree from your link.");
   await expect(note).toBeInViewport();
-  const list = page.locator("#inspectorBody .nearest-list").first();
-  await expect(list).toBeAttached();
-  await expectAbove(note, list, "said before the list, not after it");
+  // Out here Nearby is the too-far state rather than a list; the note still leads it.
+  const body = page.locator("#inspectorBody .nearby-too-far");
+  await expect(body).toBeAttached();
+  await expectAbove(note, body, "said before the screen's content, not after it");
   await expect(page).toHaveURL(/#towntree=/);
   failing = false;
   await note.getByRole("button", { name: "Retry" }).click();

@@ -381,12 +381,8 @@ const state = {
   // them on the map and the camera can fit all of them (updateSearchHighlight). Reset
   // to [] wherever Search stands down (setInspectorSelectionChrome, js/inspector.js).
   searchHighlightResults: [],
-  farNoticeShown: false,
-  farNoticeOpen: false,
-  farNoticeWaiting: false,
-  farTownPending: false,
   // A real fix more than FAR_FROM_FOREST_METRES from the forest boundary (updateFarFromForest):
-  // Nearby is centred on High Beach and no directions are offered.
+  // no walking figure is shown and Nearby says they are too far (nearbyTooFar, js/nav.js).
   farFromForest: false,
   nearestItemsCount: 10,
   walkingDistanceMinutes: DEFAULT_WALKING_DISTANCE_MINUTES,
@@ -1711,7 +1707,7 @@ function locateUser({ initial, preserveSelection = false }) {
         const nearestPlaceText = state.nearestPlace
           ? ` Nearest place: ${placeTitle(state.nearestPlace.place)} (${formatDistance(state.nearestPlace.metres)}).`
           : "";
-        setStatus(`Nearest tree: ${nearestTreeText} away.${nearestPlaceText}`);
+        setStatus(tooFarToWalk() ? "" : `Nearest tree: ${nearestTreeText} away.${nearestPlaceText}`);
       } else {
         setStatus("");
       }
@@ -1822,8 +1818,8 @@ function isBeyondForestDistance(latitude, longitude, metres) {
 }
 
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
-// flips, the Nearby list/camera re-centre (nearbyOrigin) and the compass/route aids switch on/off,
-// and the one far-from-the-forest notice is raised or cleared. Nothing here blocks the map.
+// flips, the Nearby screen swaps between its list and the too-far state, the camera is framed again
+// and the compass/route aids switch on/off.
 // Returns true when it recentred the camera on the selected place, so the caller makes no camera move of its own.
 function updateFarFromForest(latitude, longitude, previousPoint = null) {
   const far = isFarFromForestFix(latitude, longitude);
@@ -1851,21 +1847,14 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
   }
   const farChanged = far !== state.farFromForest;
   state.farFromForest = far;
-  const tellFar = () => {
-    if (!farChanged) return;
-    if (far) showFarFromForestNotice();
-    else hideFarFromForestNotice();
-  };
-  if (recentre) {
-    // The card comes or goes before the move, so that one move frames the place in the room there will be.
-    tellFar();
-    countNoticeCardRoom();
-    zoomToSelection();
+  if (recentre) zoomToSelection();
+  if (isOverviewScreenActive()) {
+    selectOverview();
+    // The too-far state and the list frame different ground, so a change of side frames the map again.
+    if (farChanged && !recentre && guidingSeenBefore) ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true });
   }
-  if (isOverviewScreenActive()) selectOverview();
   updateCompassOverlay();
   requestDraw();
-  if (!recentre) tellFar();
   return recentre;
 }
 
@@ -1883,11 +1872,11 @@ function farVerdictAwaitsTowns() {
     <= FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
 }
 
-// The towns have arrived, or are not coming: judge the fix again and say anything that was held back.
+// The towns have arrived, or are not coming: judge the fix again, and frame the forest if the reader is far from it.
 function settleFarFromForestForTowns() {
   if (!hasRealLocation()) return;
   updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
-  showFarFromForestNotice();
+  if (nearbyTooFar() && isOverviewScreenActive()) ensureOverviewTargetsVisible({ force: true });
 }
 
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
@@ -1900,76 +1889,6 @@ function isFarFromForestFix(latitude, longitude) {
   if (beyond != null) return beyond && !pointInForestTown(latitude, longitude);
   return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
     > FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
-}
-
-const FAR_FROM_FOREST_NOTICE_TITLE = "You're too far away to use the app fully";
-const FAR_FROM_FOREST_NOTICE_TEXT = "Directions and walking times come back once you're within 15 minutes' walk of the forest.";
-
-// The far-from-the-forest message is a non-blocking card, not a modal: the map, the Nearby list and the
-// High Beach framing behind it all stay usable. It reuses the location invite's floating card
-// (#locationInviteBanner) with no request button, since a real fix already exists and asking again
-// would only land the visitor back on the same far-away fix. Its OK does not record a location choice.
-// Raised once per page load, and held back while the consent card is up so the two never overlap.
-function showFarFromForestNotice() {
-  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest() || farVerdictAwaitsTowns()) return;
-  if (whenCardSlotFree(() => {
-    state.farNoticeWaiting = false;
-    showFarFromForestNotice();
-  })) {
-    state.farNoticeWaiting = true;
-    return;
-  }
-  state.farNoticeShown = true;
-  state.farNoticeOpen = true;
-  showLocationInviteBanner(FAR_FROM_FOREST_NOTICE_TEXT, {
-    canRequest: false,
-    title: FAR_FROM_FOREST_NOTICE_TITLE,
-    recordsChoice: false,
-    onClose: () => { state.farNoticeOpen = false; },
-  });
-  openNearestTownWhenFar();
-}
-
-// Far from the forest the visitor is taken to the screen of the town whose centre is nearest their real fix, so they can look
-// around (the notice above stays over it). Only from the plain Nearby overview: a town, a place, a category or any other
-// screen the visitor is already on is theirs and stays. The towns can arrive after the fix, so it waits for them
-// (state.farTownPending, retried by the loader once they land) and is done once per page load with the notice.
-function nearestTownToFix(towns, latitude, longitude) {
-  let best = null;
-  let bestMetres = Infinity;
-  for (const town of towns || []) {
-    if (!town.centre) continue;
-    const metres = distanceMetres(latitude, longitude, town.centre.lat, town.centre.lon);
-    if (metres < bestMetres) { best = town; bestMetres = metres; }
-  }
-  return best;
-}
-
-function openNearestTownWhenFar() {
-  if (!state.farTownPending && !state.farNoticeOpen) return;
-  if (!isFarFromForest() || !hasRealLocation()) { state.farTownPending = false; return; }
-  const towns = loadedTowns();
-  if (!towns) { state.farTownPending = true; return; }
-  state.farTownPending = false;
-  if (state.townSlug || state.townChoosing || state.townArrivalPending || !isOverviewScreenActive() || window.location.pathname !== NEARBY_PATH) return;
-  // A town tree link still waiting for its file keeps the address it came with.
-  if (window.location.hash.startsWith("#towntree=")) return;
-  const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
-  // A pending "Find my nearest tree" (js/beta-notices.js) is the visitor's own choice: it is not moved away from.
-  if (!town || (typeof betaTreeWish !== "undefined" && betaTreeWish)) return;
-  chooseTown(town.slug, { automatic: true });
-  // The notice says where the visitor has been taken, so the words and the screen behind them agree.
-  if (state.farNoticeOpen && els.locationInviteMessage) {
-    els.locationInviteMessage.textContent = `We're showing you ${town.name}, the forest town nearest you. ${FAR_FROM_FOREST_NOTICE_TEXT}`;
-  }
-}
-
-// Walking back inside the walking limit clears the notice, so it never describes a place the visitor
-// is no longer far from.
-function hideFarFromForestNotice() {
-  if (!state.farNoticeOpen || !els.locationInviteBanner) return;
-  state.farNoticeOpen = false;
-  hideNoticeCard(els.locationInviteBanner);
 }
 
 function getMinDistanceToForest(userLat, userLon, forestLayer) {
@@ -2888,15 +2807,6 @@ function syncNoticeCardRoom() {
     _tiltProjectionCache = undefined;
     reframeForSheet(null, { animate: !prefersReducedMotion(), durationMs: OVERVIEW_REFIT_ANIMATION_MS });
   }
-}
-
-// A card raised or cleared just before a camera move: the move frames round it, so it is no change to reframe for.
-function countNoticeCardRoom() {
-  _noticeCardBottom = undefined;
-  noticeCardBottom();
-  _noticeCardObserver?.takeRecords();
-  _panVisibleRectMemo = null;
-  _tiltProjectionCache = undefined;
 }
 
 // The panel's box where it rests: without the slide that brings it in on an arrival (css/map-ui.css).
@@ -4392,6 +4302,11 @@ function overviewItemsForActiveFilter() {
   if (!origin) return [];
   const { latitude, longitude } = origin;
 
+  if (nearbyTooFar()) {
+    state.overviewOutsideRadiusFallback = false;
+    return [];
+  }
+
   if (state.clusterExpanded) {
     state.overviewOutsideRadiusFallback = false;
     return expandedClusterOverviewEntries(state.clusterExpanded, latitude, longitude);
@@ -5309,7 +5224,8 @@ function walksOrigin() {
   // A town's Walks tab orders from the town centre: it does not use the reader's location.
   const sheet = townCategoryContext();
   if (sheet && sheet.town && sheet.town.centre && townWalksTabShowing()) return townStandIn(sheet.town);
-  return nearbyOrigin() || highBeachStandIn();
+  // Too far to walk, there is no "nearest": no origin orders them by title.
+  return tooFarToWalk() ? null : nearbyOrigin() || highBeachStandIn();
 }
 
 // The map data behind a walk card's preview: the forest, water, roads and paths around the route, as [x, y] world points
@@ -6876,6 +6792,15 @@ function showEverythingFromNearbyList() {
   if (target) setTimeout(() => { if (target.isConnected) target.focus({ preventScroll: true }); if (scroller) scroller.scrollTop = 0; }, 0);
 }
 
+function nearbyTooFarHtml() {
+  return uiEmptyStateHtml({
+    className: "nearby-too-far",
+    title: "You're a bit far from the forest",
+    hintHtml: "Nearby shows what's within a walk of you. Come back when you're closer, or look round the towns and forest now.",
+    actionsHtml: '<a class="button button-small" href="/places/" data-explore-forest>Explore the forest</a>',
+  });
+}
+
 function overviewPlacesListHtml() {
   // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
   lastOverviewRailHtml = state.walksPage && walksListActive() ? "" : filterRailHtml();
@@ -6887,6 +6812,10 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
+  if (nearbyTooFar() && !state.townSlug) {
+    lastOverviewRailHtml = "";
+    return `${placeDataNoteHtml()}${tabsHtml}${nearbyTooFarHtml()}`;
+  }
   const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
   const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
@@ -6973,7 +6902,7 @@ function overviewPlacesListHtml() {
     + (nudgeHtml ? "" : nearbyExcludedRowHtml(townScope, allEntries.filter((entry) => entry.type === "landmark").length));
 
   const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
-  return `${navigationHtml}${overviewCategoryContentHtml(`${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${walkFarNoteHtml()}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // How many matches of the active filters a radius of `minutes` holds, by the scan the list itself runs. Kept for as long as
@@ -7025,7 +6954,7 @@ function outsideSearchAreaHtml(entries) {
   const unknown = townTreesUnknownWithinRadius(Math.max(reach, metresToWalkingMinutes(nearest.metres)));
   const where = count > 0 && !unknown
     ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} outside your search area.`
-    : `${unknown ? "One" : "The closest"} is ${formatDistance(nearest.metres)} away, outside your search area.`;
+    : tooFarToWalk() ? "" : `${unknown ? "One" : "The closest"} is ${formatDistance(nearest.metres)} away, outside your search area.`;
   const button = count > 0
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
     : "";
@@ -8486,6 +8415,7 @@ function nearbyHeadingUpActive() {
   return Boolean(
     state.userHeading == null
     && state.userLocation
+    && !nearbyTooFar()
     && !cameraHeldOffReader()
     && !selectedCompassTarget()
     && !radiusOffSurvey()
@@ -8529,7 +8459,7 @@ function nearbyNavigationAnchorActive() {
   if (cameraHeldOffReader()) return false;
   // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
   if (townFrameScope() || townsMapStillComing()) return false;
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey() && !state.townChoosing);
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey() && !state.townChoosing && !nearbyTooFar());
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
@@ -9918,6 +9848,7 @@ function ringAloneScreenOpen() {
 // the plain-ring branch below -- the one restoreNearbyAnchorFromHistory falls back to once no
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
+  if (nearbyTooFar() && !state.selected && loadedTowns()) return allTownsFitPoints();
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
   const townScope = townFrameScope();
   if (state.townChoosing) return allTownsFitPoints();
@@ -11561,7 +11492,9 @@ function townsMapStillComing() {
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded || townsMapStillComing()) return;
   if ((options.force || options.deliberate) && tiltFlatScreenActive()) easeHeldHeadingForFit();
-  if (state.townChoosing) {
+  // Too far from the forest, Nearby lies over the whole of it, framed as the towns map is.
+  const wholeForest = state.townChoosing || (nearbyTooFar() && !state.selected && loadedTowns());
+  if (wholeForest) {
     // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
     if (options.deliberate) state.townsCameraMoved = false;
     fitToPoints(allTownsFitPoints(), false, {
@@ -12270,7 +12203,7 @@ function expandBounds(bounds, point) {
 }
 
 // Straight-line distance whenever there is a user location, null without one. Off the map the chip shows
-// "Too far to walk" instead of a time (see walkInfoExpandableHtml).
+// the crossed-out walker instead of a time (see walkInfoExpandableHtml).
 function distanceFromUser(item) {
   if (!state.userLocation) return null;
   return placeDistanceMetres(state.userLocation.latitude, state.userLocation.longitude, item);
@@ -12969,7 +12902,7 @@ function updateSelectedDetailFields() {
   const metres = routedMetres != null ? routedMetres : distanceFromUser(item);
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
-  // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
+  // Too far to walk there is no figure: walkInfoExpandableHtml gives the crossed-out walker.
   if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
     setLiveWalkFigure(distancePill, walkInfoExpandableHtml(metres));
   }

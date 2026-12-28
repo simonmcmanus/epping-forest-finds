@@ -444,7 +444,7 @@ function hiddenFindMetres() {
 
 function filterNudgeText() {
   const metres = hiddenFindMetres();
-  return metres == null ? "" : `Your filters are hiding something ${formatDistance(Math.max(1, metres))} away.`;
+  return metres == null || tooFarToWalk() ? "" : `Your filters are hiding something ${formatDistance(Math.max(1, metres))} away.`;
 }
 
 // The row for near the top of the Nearby list, or "". While a finger is on the list it stays as drawn.

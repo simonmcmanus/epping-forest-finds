@@ -620,7 +620,7 @@ test.describe("trail walks in the app", () => {
 });
 
 test.describe("a walk's camera", () => {
-  // The reader stands inside the forest: a fix more than 1250 m from it sends Nearby to the nearest town page (openNearestTownWhenFar), which is not the screen this camera test opens a walk from.
+  // The reader stands inside the forest: a fix more than 1250 m from it shows the too-far state on Nearby, which is not the screen this camera test opens a walk from.
   test.use({ geolocation: { latitude: 51.65, longitude: 0.06, accuracy: 10 }, permissions: ["geolocation"] });
   for (const scheme of ["light", "dark"]) {
     test(`opening a walk on a tilted map flattens it and fits the whole route in the map the sheet leaves, ${scheme}`, async ({ page }) => {
