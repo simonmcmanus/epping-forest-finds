@@ -1196,7 +1196,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       o.plans = plans(o.at);
       changed();
       for (const { rect, window } of steps) {
-        const deepest = Math.max(64, Math.ceil(PIECE / (rect[2] - rect[0])));
+        const deepest = Math.max(64, Math.ceil((moved() ? PIECE / 3 : PIECE) / (rect[2] - rect[0])));
         await ground(W, { area: landOf(rect, o.scale), scale: o.scale, brush, turn: watch, ppu: o.ppu, rim: o.rim, slim: slimOf(o.ppu), deepest }, put(rect));
         await watch(true);
         mipmap(map);
