@@ -7,7 +7,7 @@ import { BEFORE, screens } from './frontage.js';
 import { inPoly } from './util.js';
 
 /* how many a town can have */
-export const PLOTS = 16;
+export const PLOTS = 28;
 /* A thing is marked with the spot that takes it with the town in view, and `REAL` times the one that takes it from near. A spot's
    number is from 1: two for each pub, in that order. 0 is none */
 export const REAL = 64;
