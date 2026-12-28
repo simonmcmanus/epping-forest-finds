@@ -724,7 +724,7 @@ test("a tap on a pin of a raised town opens it as on the 2D map, and one on a gr
   assert.deepEqual(app.calls, [["fold"]], "a tap beside spread pins folds them together again");
 });
 
-test("a place's page is flat even when it is opened from a raised town, and navigation puts its town up again with its pin alone", async () => {
+test("a place opened from a raised town is looked at in 3D, setting off is the flat map, and navigation puts its town up again with its pin alone", async () => {
   const inn = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
   const hall = { ...inn, id: "hall", findSlug: "hall" };
   const app = harness();
@@ -737,10 +737,14 @@ test("a place's page is flat even when it is opened from a raised town, and navi
   };
   await app.show("/places/loughton/pubs/");
   await app.land();
+  const setOff = async () => { app.context.history.state = { ffWalk: true }; await app.settle(); await app.land(); };
   await open(inn);
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:id:inn");
+  assert.equal(app.stage.dataset.mode, "place");
+  assert.equal(app.run("placesMapGuides()"), false, "with no way there on it");
+  await setOff();
   assert.equal(app.run("placesMapScreen()"), "none");
   assert.equal(app.stage.dataset.mode, "hidden");
-  assert.equal(app.calls.some(([name]) => name === "visit"), false);
   await app.navigate();
   assert.equal(app.stage.dataset.mode, "place");
   assert.equal(app.run("placesMapPinned()"), false, "the other pins are not there");
@@ -750,15 +754,16 @@ test("a place's page is flat even when it is opened from a raised town, and navi
   app.host().onAway("loughton");
   assert.equal(app.run("placesMapHomePill()"), null);
   assert.equal(app.run("nav3dButtonState()"), "nav-back");
-  // Another place is another thing to go to: its page is flat.
+  // Another place is another thing to go to: it is only looked at.
   await open(hall);
-  assert.equal(app.run("placesMapScreen()"), "none");
+  assert.equal(app.run("placesMapScreen()"), "place:loughton:id:hall");
   assert.equal(app.run("nav3d.key"), "");
-  // Navigated to in its turn, its painted building is its marker.
+  // Set off for and navigated to in its turn, its painted building is its marker.
+  await setOff();
   await app.navigate();
   app.run("placesMap3d.old = null; placesMapPinTown(true)");
   assert.equal(app.run("placesMap3d.held"), false);
-  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(app.moved().filter(([name]) => name === "visit"))), [inn, inn, hall, hall].map(({ id, findSlug }) => ["visit", { lon: 1, lat: 2, links: [`/find/${findSlug}/`, `/find/${findSlug}/`, `/nearby#place=id:${id}`] }]));
   app.context.state.selected = null;
   await app.show("/places/loughton/pubs/");
   assert.equal(app.run("nav3d.key"), "", "leaving the page turns it off");
@@ -811,7 +816,7 @@ test("choosing something else while 3D is on its way cancels it", async () => {
   app.arrive();
   await app.settle();
   assert.equal(app.run("nav3d.key"), "");
-  assert.deepEqual(app.moved(), []);
+  assert.deepEqual(app.moved().filter(([name]) => name === "visit").map(([, to]) => to.links.at(-1)), ["/nearby#place=id:hall"], "only what is open is gone to");
 });
 
 test("3D that cannot be had leaves the flat map, says so once, and can be tried again", async () => {
@@ -942,18 +947,20 @@ test("a tree navigated to has its town up, with its own pin, whether it is of th
   }
 });
 
-test("a place, a tree or a cow opened from the 2D map stays on it", async () => {
+test("a place, a tree or a cow opened from the 2D map is looked at in 3D, and stays on the 2D map once set off for", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type, last] of [["/nearby", "landmark", null], ["/places/loughton/walks/", "landmark", null], ["/nearby", "tree", null], ["/places/loughton/walks/", "tree", null], ["/places/loughton/walks/", "cow", null]]) {
+  for (const [from, type] of [["/nearby", "landmark"], ["/places/loughton/walks/", "landmark"], ["/nearby", "tree"], ["/places/loughton/walks/", "tree"], ["/places/loughton/walks/", "cow"]]) {
     const app = harness();
     await app.show(from);
     await app.land();
     app.context.goTo("/find/inn/");
     app.context.state.selected = { type, item };
     await app.settle();
-    assert.equal(app.run("placesMapScreen()"), "none", `${type} from ${from}`);
-    assert.equal(app.calls.some(([name]) => name === "visit"), false);
-    if (last) assert.equal(app.calls.filter(([name]) => name === "hide" || name === "drop").at(-1)[0], last);
+    assert.match(app.run("placesMapScreen()"), /^place:loughton:/, `${type} from ${from}`);
+    assert.equal(app.calls.some(([name]) => name === "visit"), true);
+    app.context.history.state = { ffWalk: true };
+    await app.settle();
+    assert.equal(app.run("placesMapScreen()"), "none", `${type} from ${from}, set off`);
   }
 });
 
@@ -974,8 +981,9 @@ test("the pin of a place off the town's land stays over the town until that has 
   const app = harness();
   await app.show("/places/loughton/pubs/");
   await app.land();
-  // It is not on this town's land.
+  // It is not on any town's land.
   app.context.onLand = false;
+  app.context.townForPoint = () => null;
   app.context.goTo("/find/inn/");
   app.context.state.selected = { type: "landmark", item: { point: { x: 1, y: 2 } } };
   app.context.state.selectionTransition = { startedAt: 5 };
@@ -1206,6 +1214,7 @@ const find = (app) => { Object.assign(app.context.state, { searchScreenOpen: tru
 test("any other way out of a town page fades the 3D map off", async () => {
   const app = harness();
   await app.show("/places/loughton/");
+  app.context.state.filterScreenOpen = true;
   await find(app);
   assert.equal(app.stage.dataset.mode, "leaving");
   assert.deepEqual(app.moved().at(-1), ["hide", {}]);
@@ -1247,7 +1256,9 @@ test("Back and Forward in quick succession end on the screen the app is on", asy
 test("a town page left and come back to before the fade is over stays up", async () => {
   const app = harness();
   await app.show("/places/loughton/");
+  app.context.state.filterScreenOpen = true;
   await find(app);
+  app.context.state.filterScreenOpen = false;
   await app.show("/places/loughton/");
   await app.land();
   assert.equal(app.stage.dataset.mode, "town");

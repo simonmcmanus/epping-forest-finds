@@ -11223,6 +11223,20 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
     }
   });
 
+  test("the building of a place that is looked at stands in the middle of the clear part above the panel, and large", async ({ page }) => {
+    test.slow();
+    await open(page, PUB.page, { engine: "real" });
+    await looking(page);
+    const framed = () => page.evaluate(`(() => {
+      const spot = placesMap3d.map.spots().find((it) => it.link === "${PUB.page}");
+      const [, top, , bottom] = (${clearPart})();
+      return spot ? { tall: (spot.at[1] - spot.top[1]) / (bottom - top), off: Math.abs((spot.at[1] + spot.top[1]) / 2 - (top + bottom) / 2) / (bottom - top) } : { tall: 0, off: 1 };
+    })()`);
+    await expect.poll(async () => (await framed()).tall, { timeout: 40000 }).toBeGreaterThan(0.28);
+    expect((await framed()).tall).toBeLessThan(0.55);
+    await expect.poll(async () => (await framed()).off, { timeout: 40000 }).toBeLessThan(0.12);
+  });
+
   test.describe("snapshots", () => {
     const real = async (page, path) => {
       await open(page, path, { engine: "real", drawn: true });

@@ -122,8 +122,12 @@ const PINS = [43, 0.17];
 const SPOT = [3.2, 5];
 /* and with no way there to show, the place itself is what is looked at, from this much nearer */
 const LOOKING = [1.35, 2.4];
-/* and its painted building is drawn this much larger */
-const LOOKED = 1.4;
+/* Its painted building is drawn larger, to stand this share of the clear part high (its roof takes it higher still), though no wider than LOOKED_WIDE of
+   it and no more than LOOKED_MOST times. A tree has nothing of its own to enlarge: it is come nearer to, this much land across the clear part */
+const LOOKED = 0.36;
+const LOOKED_WIDE = 0.7;
+const LOOKED_MOST = 3;
+const LOOKING_TREE = [0.75, 1.4];
 const VISIT = 0.85;
 const ALONG = [0.7, 0.12, 1.1];
 const WHOLE = 0.5;
@@ -1849,18 +1853,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function spotted() {
     const { p, m, yaw } = visit;
     const [a, mid] = [area(), middle()];
+    /* a tree, looked at: nearer than a hand can otherwise come */
+    const tree = visit.look && !m && visit.cow === null;
     const at = (ppu) => {
-      const dist = Math.max(nearest0, high0() / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
+      const dist = Math.max(tree ? 0 : nearest0, high0() / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
       const v = over0({ x: p[0], z: p[1], far: 0 }, yaw, leans(dist, 0));
       v.dist = dist;
       aim(probe, v, mid);
       const foot = pr(p[0], high0(), p[1], probe);
-      const tall = m ? foot[1] - crown(p, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP * (visit.look ? LOOKED : 1), probe)[1] : PIN;
+      const tall = m ? foot[1] - crown(p, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
       return { v, tall };
     };
-    let ppu = a.w / (visit.look ? LOOKING : SPOT)[phone() ? 0 : 1];
+    let ppu = a.w / (tree ? LOOKING_TREE : visit.look ? LOOKING : SPOT)[phone() ? 0 : 1];
     for (let i = 0; m && i < 8 && at(ppu).tall > a.h * WHOLE; i++) ppu *= 0.85;
-    const { v, tall } = at(ppu);
+    const found = at(ppu);
+    const { v } = found;
+    /* `W` is its width to its height, as it is painted */
+    visit.big = m && visit.look ? clamp(Math.min((a.h * LOOKED) / found.tall, (a.w * LOOKED_WIDE) / (found.tall * m.W / m.H)), 1, LOOKED_MOST) : 1;
+    const tall = found.tall * visit.big;
+    if (tree) nearest0 = Math.min(nearest0, v.dist);
     /* its foot goes half of its height below the middle */
     const q = floor(a.x + a.w / 2, a.y + a.h / 2 + tall / 2, v, [0, 0], mid, high0());
     v.x += p[0] - q[0];
@@ -2839,7 +2850,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (raised && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
-      m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) * (visit && visit.m === m && visit.look ? LOOKED : 1) : 1;
+      m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) * (visit && visit.m === m ? visit.big || 1 : 1) : 1;
       /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
          where its place is past the edge of its town's land: it is not moved on to it */
       const veiled = m.k === 'station' && m.local && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
