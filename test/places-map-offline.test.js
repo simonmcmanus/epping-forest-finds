@@ -21,7 +21,9 @@ test("the committed list of the 3D map's files is up to date", () => {
 test("every file that the engine can ask for is on the list", async () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  const { MARKS, STOOD } = await engine("monuments.js");
+  const { MARKS, STOOD: all } = await engine("monuments.js");
+  // A drinking fountain is modelled: it has no file.
+  const STOOD = all.filter((m) => !m.fountain);
   const { shapeSheet } = await engine("shaped.js");
   const towns = JSON.parse(fs.readFileSync(path.join(ROOT, "data/towns.json"), "utf8")).towns.map((t) => `towns/${t.slug}.bin`);
   const named = [...context.api.PICTURES, ...towns, "buildings.json",

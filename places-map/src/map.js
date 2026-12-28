@@ -13,6 +13,7 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
+import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
 import { behindPanel } from './behind.js';
 import { fades, leaving, toLondon } from './ends.js';
@@ -530,7 +531,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     await turn();
     brush = await brushes(W, turn);
     const blocks = lands({ carve: W.carve, groups, blank, sharp: land.sharp, near, fore, cliff, grain, dusk: night, lip, turn });
-    const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn });
+    const rails = await railway({ W, groups, links, shift, depth: DEPTH, aniso, rnd, lane: CAR.lane, turn, art, changed });
     await turn();
     /* Asked twice for every carriage in every frame. The map is cut into squares for it: one that no outline goes through is on the
        same town all over */
@@ -1307,7 +1308,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const k = grainOf();
     const { w, h } = size();
     const seen = every
-      .filter((m) => m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
+      /* a fountain is modelled: it has no painting to draw large (fountains.js) */
+      .filter((m) => !m.fountain && m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
       .map((m) => ({ id: m.pic, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
       .filter(({ at, r }) => at[0] > -r && at[0] < w + r && at[1] > -r && at[1] < h + r)
       .sort((a, b) => Math.hypot(a.at[0] - w / 2, a.at[1] - h / 2) - Math.hypot(b.at[0] - w / 2, b.at[1] - h / 2))
@@ -2595,6 +2597,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   function furnishing() {
     dressing();
+    /* and their stations' platforms (rails.js), which are part of the railway and not places */
+    kit?.rails.raise(dive.on || tale.on ? null : up, (town) => heightOf(town) < 0.02);
     /* the homepage's story has none of them */
     if (up && !up.furnished && !up.fetching && !dive.on && !tale.on) {
       up.fetching = true;
@@ -2730,14 +2734,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
          where its place is past the edge of its town's land: it is not moved on to it */
-      const veiled = m.k === 'station' && m.local && (ppu < framed * (m.clearFrom || 0) || !inPoly(...m.p, m.town.poly));
-      if (veiled !== !!m.veiled) {
+      const veiled = m.k === 'station' && m.local && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
+      if (veiled !== m.veiled) {
+        const turns = veiled !== !!m.veiled;
         m.veiled = veiled;
-        if (veiled) m.out = false;
-        queueMicrotask(() => {
-          restand();
-          host.onMonuments?.();
-        });
+        if (turns) {
+          if (veiled) m.out = false;
+          queueMicrotask(() => {
+            restand();
+            host.onMonuments?.();
+          });
+        }
       }
       const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       /* one of a town that has only now been built, behind another town, was never there: it does not spring down, which would
@@ -2830,7 +2837,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm() || !m.bounce));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
-      const shaped = !!m.solid && pose(m, !dive.on && art.ready(shapeSheet(m)));
+      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)));
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);
@@ -3241,7 +3248,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function depth(m, x, y) {
     shoot(x, y);
     const face = m.solid?.on && ray.intersectObject(m.solid.mesh, false)[0];
-    if (face) return face.distance;
+    /* a fountain is drawn before what is close to it (fountains.js) */
+    if (face) return face.distance - (m.fountain ? AHEAD : 0);
     const a = lean();
     upright.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(a);
     upright.y += 1 - a;
@@ -3480,7 +3488,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const targets = real.length ? targetsFor(W, real) : null;
     const idOf = (c) => (targets ? trainAt(W, targets, [c.x, c.z], c.r) : null);
     const cars = afar() ? kit.fleet.running.filter(idOf) : kit.fleet.running;
-    const car = busAt(cars.map((c) => shownAs({ ...c, key: c, y: c.y0 }, inFront)), x, y, ...reach());
+    const drawn = cars.map((c) => shownAs({ ...c, key: c, y: c.y0 }, inFront));
+    let car = busAt(drawn, x, y, ...reach());
+    /* on a building's own picture, only the carriage's own body wins over it, not the finger's room round that */
+    if (car && (up || (visit && close())) && markOn(x, y, false)) car = busAt(drawn, x, y, 0);
     return car && { line: lineOf(car.r), id: idOf(car) };
   };
   /* a bus or a train: what a tap opens wherever it has got to */
@@ -3789,7 +3800,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function readied(m) {
     close1.ask();
     if (m) art.larger(m.pic).then((is) => is && changed(), ignore);
-    large = m ? [m.pic, ...large.filter((id) => id !== m.pic)] : large;
+    large = m && !m.fountain ? [m.pic, ...large.filter((id) => id !== m.pic)] : large;
     if (flight) closer().catch(ignore);
   }
   const parts = (name) => {
@@ -4390,6 +4401,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* each carriage as it is drawn: from one end to the other (`a`, `b`), half its width (`r`) and its line */
         drawnTrains: kit ? kit.fleet.running.map((c) => ({ ...shownAs({ ...c, key: 0, y: c.y0 }, pr), line: lineOf(c.r) })) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],
+        /* the stations' platforms that stand as shapes (platforms.js): the two ends of each as drawn, on the screen */
+        platforms: kit && up ? kit.rails.platforms().map(({ id, ends, up: high }) => ({ id, ends: ends.map(([x, y]) => pr(x, heightOf(up) + BED + high, y)) })) : [],
         /* the raised town's bridges: the deck on the screen, and the track under it (bridges.js) */
         bridges:
           kit && up

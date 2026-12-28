@@ -775,7 +775,8 @@ function placesMapChoice() { return `${window.location.pathname}|${state.overvie
 function placesMapPinsBehind() {
   const s = placesMap3d;
   if (placesMapUnder()) return false;
-  if (s.held && s.mode.startsWith("place:")) return placesMapScreen() !== s.mode;
+  // In a place with no pins round it there may be nothing selected any more, and nothing to draw them by.
+  if ((s.held || !placesMapPinned()) && s.mode.startsWith("place:")) return placesMapScreen() !== s.mode;
   return placesMapPinned() && (placesMapChoice() !== s.choice || placesMapScreen() !== s.mode);
 }
 // The 3D map has gone: the overlay is the 2D map's again.

@@ -122,6 +122,8 @@ export function spread(W) {
     return { ...best, H: full * best.size, hangs: hangs(town, drawn(beside(best.at), best.at, wide), feet(m, high, wide)) };
   };
   const found = STOOD.map((m) => {
+    /* a fountain is small and stands on its real place (fountains.js): no room is looked for, and it takes none from the others */
+    if (m.fountain) return [m, { at: xy(m.x, m.y), H: m.high }];
     const best = place(m);
     if (best) taken.push(best.mine);
     if (best && SHAPES[m.id]) shaped.add(best.mine);

@@ -6,16 +6,17 @@
 import * as T from 'three';
 import SHAPES from 'places-map:shapes';
 import { DUSK } from './cutouts.js';
+import { AHEAD, mesh as modelled } from './fountains.js';
 import { FOOT } from './bushes.js';
 import { SHAPE_SIZE } from './stature.js';
 
 /* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
-export const shapeSheet = (m) => (SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
+export const shapeSheet = (m) => (m.fountain ? m.pic : SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
 
-export function solid(m, { art, night }) {
-  const shape = SHAPES[m.id];
+/* the faces of a painted one, each corner with its place, its place on the sheet and how much light it takes */
+function sheeted(faces) {
   const at = [], uv = [], tone = [];
-  for (const [shade, ...corners] of shape.faces) {
+  for (const [shade, ...corners] of faces) {
     for (let i = 1; i + 1 < corners.length / 5; i++) {
       for (const k of [0, i, i + 1]) {
         const [x, y, z, u, v] = corners.slice(k * 5, k * 5 + 5);
@@ -29,6 +30,37 @@ export function solid(m, { art, night }) {
   geo.setAttribute('position', new T.Float32BufferAttribute(at, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setAttribute('tone', new T.Float32BufferAttribute(tone, 1));
+  return geo;
+}
+/* a fountain's, each corner with its place and its colour, the light already in it (fountains.js) */
+function coloured({ at, colour }) {
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(at, 3));
+  geo.setAttribute('paint', new T.Float32BufferAttribute(colour, 3));
+  return geo;
+}
+/* its sheet's colour, clear where nothing is painted; or the fountain's own. The foot of each is in shade, and both go to night as the land does */
+const PAINT = {
+  vertex: `attribute float tone;varying vec2 vUv;varying float shade,hh;
+      void main(){vUv=uv;shade=tone;hh=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  head: `uniform sampler2D map;uniform float dim,night;varying vec2 vUv;varying float shade,hh;vec4 c;`,
+  colour: `c=texture2D(map,vUv);float a=clamp((c.a-.42)/max(fwidth(c.a),.0001)+.5,0.,1.);if(a<.02)discard;
+      vec3 k=c.rgb*shade*1.02;`,
+};
+const MODEL = {
+  vertex: `attribute vec3 paint;varying vec3 tint;varying float hh;
+      void main(){tint=paint;hh=position.y;vec4 v=modelViewMatrix*vec4(position,1.);
+      /* nearer along the line of sight, so it is where it was on the screen and before what stands close to it (fountains.js) */
+      v.xyz*=1.-${AHEAD.toFixed(2)}/max(length(v.xyz),${(2 * AHEAD).toFixed(2)});gl_Position=projectionMatrix*v;}`,
+  head: `uniform float dim,night;varying vec3 tint;varying float hh;vec4 c;`,
+  /* the colours are written as they are seen: taken to linear light, as a sheet's are when it is sampled */
+  colour: `float a=1.;vec3 k=pow(tint,vec3(2.2))*1.02;c=vec4(k,a);`,
+};
+
+export function solid(m, { art, night }) {
+  const shape = SHAPES[m.id];
+  const geo = m.fountain ? coloured(modelled(m.model)) : sheeted(shape.faces);
+  const how = m.fountain ? MODEL : PAINT;
   /* the middle of the whole of it, wings and all, stands on its spot, which is what the eye takes it to be on */
   geo.computeBoundingBox();
   const { min, max } = geo.boundingBox;
@@ -36,20 +68,19 @@ export function solid(m, { art, night }) {
   geo.computeBoundingSphere();
   const u = m.mesh.material.uniforms;
   const mat = new T.ShaderMaterial({
-    uniforms: { map: { value: art.texture(shapeSheet(m)) }, dim: u.dim, night },
-    side: T.DoubleSide,
+    uniforms: { dim: u.dim, night, ...(!m.fountain && { map: { value: art.texture(shapeSheet(m)) } }) },
+    /* a fountain's solids are closed, and the line round each is its inside */
+    side: m.fountain ? T.FrontSide : T.DoubleSide,
     alphaToCoverage: true,
     blending: T.CustomBlending,
     blendSrc: T.OneFactor,
     blendDst: T.ZeroFactor,
     blendSrcAlpha: T.OneFactor,
     blendDstAlpha: T.OneFactor,
-    vertexShader: `attribute float tone;varying vec2 vUv;varying float shade,hh;
-      void main(){vUv=uv;shade=tone;hh=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform sampler2D map;uniform float dim,night;varying vec2 vUv;varying float shade,hh;vec4 c;
+    vertexShader: how.vertex,
+    fragmentShader: `${how.head}
       float glass(){return 0.;}
-      void main(){c=texture2D(map,vUv);float a=clamp((c.a-.42)/max(fwidth(c.a),.0001)+.5,0.,1.);if(a<.02)discard;
-      vec3 k=c.rgb*shade*1.02;k*=mix(.72,1.06,smoothstep(0.,.45,hh));k=mix(k,k*vec3(.62,.72,.74),dim);k=${DUSK};gl_FragColor=vec4(k,a);
+      void main(){${how.colour}k*=mix(.72,1.06,smoothstep(0.,.45,hh));k=mix(k,k*vec3(.62,.72,.74),dim);k=${DUSK};gl_FragColor=vec4(k,a);
 #include <colorspace_fragment>
       }`,
   });
@@ -78,7 +109,8 @@ export function pose(m, on) {
     m.solid.on = mesh.visible = on;
     m.solid.put = null;
     if (m.bushes) m.bushes.userData.put = null;
-    m.mesh.material.visible = !on;
+    /* a fountain has no painting to go back to */
+    m.mesh.material.visible = !on && !m.fountain;
     if (m.bushes && !on) {
       m.bushes.geometry.attributes.off.array.set(off);
       m.bushes.geometry.attributes.off.needsUpdate = true;

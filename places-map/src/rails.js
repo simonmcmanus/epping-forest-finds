@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, trainsUnder } from './bridges.js';
 import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
-import { smooth } from './util.js';
+import { ends as platformEnds, geometry, sheet, sites } from './platforms.js';
+import { fine, smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
 /* a line that runs on arches through a town: how high, how wide each arch, and how long its way up is. From near it is as
@@ -25,15 +26,6 @@ const SEEN = 0.015;
 /* Are the sizes `now` (line, train, pixels a unit, how much a map) other than those `built` for? `much`: by more than what
    is seen; with 0, at all */
 export const resized = (now, built, much) => !built.length || now.some((v, i) => Math.abs(v - built[i]) > much * (i < 3 ? built[i] : 1));
-/* points close enough along a line for it to bend down and up */
-function fine(p) {
-  return p.flatMap((b, i) => {
-    if (!i) return [b];
-    const a = p[i - 1],
-      n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6));
-    return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]);
-  });
-}
 const cnv = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -276,7 +268,7 @@ function portal(p, [u, v]) {
     return plain(g, colour);
   });
 }
-export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane, turn }) {
+export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane, turn, art, changed }) {
   /* `down`: whether its picture is repeated up and down as well as along */
   const tex = (c, down = true) => {
     const t = new T.CanvasTexture(c);
@@ -289,8 +281,9 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
   const slim = { value: 1 };
   /* how much of it is drawn as on a map, from far off (stature.js) */
   const mapped = { value: 0 };
-  /* `along`: which way its picture is repeated along the line */
-  const L = ({ along, ...o }) => {
+  /* `along`: which way its picture is repeated along the line. `tall`: a platform's shape, all as much lower as it is narrower, and
+     standing on the track's strip (0.09), under which it would be from near */
+  const L = ({ along, tall, ...o }) => {
     /* `forceSinglePass`: three.js would draw all that can be seen through twice, its back and then its front, and look its shader up again
        for both, in every frame. No two sides of these are ever seen one through the other */
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide, forceSinglePass: true, ...o });
@@ -298,12 +291,14 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       Object.assign(s.uniforms, { slim, mapped });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim,mapped;')
-        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim*(mid.z<0.?1.-smoothstep(0.,.8,mapped):1.);`)
+        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${tall ? 'transformed.y=position.y*slim+.092;' : o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim*(mid.z<0.?1.-smoothstep(0.,.8,mapped):1.);`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
     };
     const before = (s) => {
       narrowed(s);
+      /* a platform's shape is lit as the ground is from both its sides: three.js would turn its upward normals over on the back ones */
+      if (tall) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
       /* From far off a sleeper is less than a pixel. There it is drawn as a map would: one calm line of warm grey with a darker edge, a hint of
          sleepers across it, fewer and larger than they are, and a pale line for each track. The same line up to the edge, so that it is a
          railway and no road */
@@ -318,7 +313,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               c=mix(c,vec3(.6,.58,.52),.42*smoothstep(.1+fw.x*.6,.1-fw.x*.6,abs(u-${lane.toFixed(2)})));
               diffuseColor.rgb=mix(diffuseColor.rgb,c,.94*mapped);}`);
     };
-    m.customProgramCacheKey = () => `line,${along},${!!o.vertexColors}`;
+    m.customProgramCacheKey = () => `line,${along},${!!o.vertexColors},${!!tall}`;
     return thin(m, W, 'mid.xy', before);
   };
   const ties = track(rnd, lane);
@@ -424,6 +419,26 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         await turn();
       }
   }
+  /* The stations' platforms that are 3D shapes (platforms.js): `mesh` while its town is raised and its picture here, and `boxes`,
+     the part of the plain platform that it then stands in place of */
+  const shaped = sites(W);
+  const stage = (p, on) => {
+    if (on && !p.mesh && art.ready(sheet(p.id))) {
+      const material = L({ map: art.texture(sheet(p.id)), vertexColors: true, alphaTest: 0.5, tall: true });
+      p.mesh = new T.Mesh(geometry(p, rise(p.r, p.s)), material);
+      p.mesh.geometry.setAttribute('line', new T.Float32BufferAttribute(new Float32Array(p.mesh.geometry.attributes.position.count).fill(lineOf(W, p.r)), 1));
+      /* the shader moves it: its own bounds say nothing of where */
+      p.mesh.frustumCulled = false;
+      groups[p.town.i].add(p.mesh);
+    } else if (!on && p.mesh) {
+      groups[p.town.i].remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+      p.mesh = null;
+    }
+    if (p.mesh) p.mesh.visible = drawn && !flat;
+    if (p.boxes) p.boxes.visible = drawn && !(p.mesh && !flat);
+  };
   /* short platforms either side of each of its stations, following the bend of the line */
   function platforms(t, put) {
     const seen = [];
@@ -433,6 +448,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (at < r.under || W.townOf(c) !== t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
         seen.push(c);
         const up = rise(r, at);
+        const own = shaped.find((p) => p.town === t && Math.hypot(p.at[0] - c[0], p.at[1] - c[1]) < 2.5);
         for (const sd of [-1, 1])
           for (let k = -4; k <= 4; k++) {
             const a = W.where(r, at + k * 0.62 - 0.31),
@@ -441,7 +457,9 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
             if (l < 0.2) continue;
             const nx = (-(b[1] - a[1]) / l) * sd,
               ny = ((b[0] - a[0]) / l) * sd,
-              yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+              yaw = Math.atan2(b[0] - a[0], b[1] - a[1]),
+              /* a piece that a platform's shape takes the place of: on its side and within its length */
+              under = own && nx * own.n[0] + ny * own.n[1] > 0 && Math.abs(at + k * 0.62 - own.s) < own.half + 0.31;
             if (W.townOf([a[0] + nx * 2.7, a[1] + ny * 2.7]) !== t) continue;
             for (const [w, h, o, col] of [
               [0.62, 0.3, 1.72, '#b9b3a6'],
@@ -452,7 +470,9 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               const g = new T.BoxGeometry(w, h, 0.68);
               g.rotateY(yaw);
               g.translate((a[0] + b[0]) / 2 + nx * o, h / 2 + (up && w !== 0.5 ? 0.02 : 0), (a[1] + b[1]) / 2 + ny * o);
-              put('plain', plain(g, col, c, up), r);
+              if (under) (own.stubs ||= []).push(plain(g, col, c, up));
+              else put('plain', plain(g, col, c, up), r);
+              if (under) own.stubs.at(-1).setAttribute('line', new T.Float32BufferAttribute(new Float32Array(own.stubs.at(-1).attributes.position.count).fill(lineOf(W, r)), 1));
             }
           }
       }
@@ -466,6 +486,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         s.vertexShader = s.vertexShader.replace('transformed.y*=lip.x;', '');
       };
       m.customProgramCacheKey = () => 'deck';
+      /* a level crossing's road is hardly above the track, which is itself drawn a little nearer than it lies */
+      Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       top.userData.turf = turf;
       top.material = m;
     }
@@ -485,6 +507,14 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       };
       await lines(town, put);
       if (town) platforms(town, put);
+      for (const p of shaped)
+        if (p.stubs && p.town === town && !p.boxes) {
+          p.boxes = new T.Mesh(mergeGeometries(p.stubs), M.plain);
+          for (const g of p.stubs) g.dispose();
+          p.stubs = null;
+          p.boxes.visible = false;
+          groups[town.i].add(p.boxes);
+        }
       await turn();
       for (const [kind, list] of Object.entries(kinds)) {
         const q = new T.Mesh(mergeGeometries(list), M[kind]);
@@ -564,7 +594,25 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     show(on) {
       drawn = on;
       for (const q of pieces) q.visible = on;
+      for (const p of shaped) stage(p, !!p.mesh);
       dress();
     },
+    /* the platforms of the town that is raised, with null of none: their pictures are fetched then, and given back after. `gone(town)`:
+       that town is down, and its shapes may be taken */
+    raise(town, gone) {
+      for (const p of shaped) {
+        if (p.town === town && !p.wanted) {
+          p.wanted = true;
+          art.soon([sheet(p.id)]).then(changed, changed);
+        } else if (p.wanted && p.town !== town && gone(p.town)) {
+          p.wanted = false;
+          stage(p, false);
+          art.drop(sheet(p.id));
+        }
+        stage(p, p.wanted);
+      }
+    },
+    /* those that stand now, for a test to read */
+    platforms: () => shaped.filter((p) => p.mesh?.visible).map((p) => ({ id: p.id, ends: platformEnds(p, slim.value), up: rise(p.r, p.s) * slim.value })),
   };
 }

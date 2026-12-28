@@ -7,8 +7,8 @@
    town. Both are placed here, again whenever the line or the trains are drawn larger or smaller */
 import * as T from 'three';
 import ROWS from '../data/rail-crossings.json';
-import { BED, GH, GW, PAD } from './constants.js';
-import { box, chaikin, clamp, distLine, inPoly, smooth } from './util.js';
+import { BED, CAR, GH, GW, PAD } from './constants.js';
+import { box, chaikin, clamp, distLine, fine, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
 import { FLOOR, REACH, deepAt, halfAt, cut } from './cutting.js';
 
@@ -59,7 +59,11 @@ const LEVEL = 3,
   ON = 1.4,
   MOST = 20,
   /* a footbridge is drawn only where the line is this far down: on flat ground its stairs make a great grey block */
-  SUNK = 0.4;
+  SUNK = 0.4,
+  /* a level crossing's road: just over the track, which is painted at 0.09, and under a train's wheels (`BED`). And half the
+     width of the track's bed, ballast and verge, at a line's full width */
+  LEVELLED = 0.094,
+  VERGE = 1.75;
 /* the level ones, and for the trains' shader: [x, z, the road's normal], [the line's way, half the deck's width, how deep] */
 let level = [];
 const UNDER = { decks: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, lines: { value: Array.from({ length: MOST }, () => new T.Vector4()) }, reaches: { value: new Float32Array(MOST) } };
@@ -223,7 +227,8 @@ const paths = new WeakMap();
 export function along(c) {
   if (paths.has(c)) return paths.get(c);
   const own = c.way ? Array.from({ length: c.way.length / 2 }, (_, i) => [c.way[2 * i], c.way[2 * i + 1]]) : [[c.x - c.dx * 20, c.y - c.dy * 20], [c.x + c.dx * 20, c.y + c.dy * 20]];
-  const p = chaikin(c.way ? straightish(c, own) : own, false, 3);
+  /* a level crossing's road is the painted road itself, so its line is not smoothed away from it */
+  const p = c.how === 'level' ? straightish(c, own) : chaikin(c.way ? straightish(c, own) : own, false, 3);
   const cum = [0];
   for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
   const nearest = (x, y) => {
@@ -327,6 +332,87 @@ export function hump(c, slim, big, up = 1) {
   return { span, ends, high, thick, h, low };
 }
 
+/* A level crossing with the line as wide as `slim`: the road is flat for `flat` each way from its middle, which is all of the
+   track's bed however they cross, and ramps down to the ground by `end` */
+function crossingRoad(c, slim, up = 1) {
+  const { at, ends } = along(c),
+    half = halfRoad(c.kind, 20);
+  const across = (a, q) => {
+    const [x, y] = at(a, q);
+    return (x - c.x) * c.line[1] - (y - c.y) * c.line[0];
+  };
+  /* how far along the road, `e` way, all its width is `off` from the middle of the line or further: walked, as the road bends */
+  const reach = (off, e) => {
+    const far = Math.min(3, ends[e < 0 ? 0 : 1]);
+    let a = 0;
+    while (a < far && [-half, half].some((q) => Math.abs(across(e * a, q)) < off)) a += 0.02;
+    return a;
+  };
+  const flat = [-1, 1].map((e) => reach(VERGE * slim, e) + 0.02),
+    end = flat.map((a) => a + 0.25 + 0.6 * slim);
+  const h = (a) => {
+    const e = a < 0 ? 0 : 1;
+    return 0.002 + (LEVELLED - 0.002) * up * (1 - smooth(flat[e], end[e], Math.abs(a)));
+  };
+  return { flat, end, reach, h };
+}
+
+/* The line's own strip of track by [x, y], as rails.js draws it: `offset(u, slim)` is the line `u` across it */
+function trackBy(W, x, y) {
+  const town = W.townOf([x, y]);
+  let best = null;
+  for (const r of W.routes)
+    for (const s of r.runs) {
+      if (s.t !== town || s.p.length < 2) continue;
+      const d = distLine(x, y, s.p, false);
+      if (!best || d < best.d) best = { d, p: r.dips?.length || r.under ? fine(s.p) : s.p };
+    }
+  const near = best.p.flatMap((q, i, p) => {
+    const [a, b] = [p[Math.max(0, i - 1)], p[Math.min(p.length - 1, i + 1)]];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [{ q, n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] }];
+  });
+  /* only the stretches that come by the crossing */
+  const by = near.map((_, i) => i).filter((i) => i && distLine(x, y, [near[i - 1].q, near[i].q], false) < 3);
+  const points = near.slice(Math.max(0, by[0] - 1), by[by.length - 1] + 1);
+  return { offset: (u, slim) => points.map(({ q, n }) => [q[0] + n[0] * u * slim, q[1] + n[1] * u * slim]) };
+}
+
+/* what of the line `p` lies on the road, `half` to each side of its middle: its points from one edge to the other */
+function onto(c, p, half) {
+  const { at } = along(c);
+  const edges = [-half, half].map((q) => Array.from({ length: 81 }, (_, i) => at(i / 20 - 2, q)));
+  const cum = [0];
+  for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+  /* how far along `p` it meets each edge */
+  const meets = edges.map((edge) => {
+    let found = null;
+    for (let i = 1; i < p.length; i++)
+      for (let j = 1; j < edge.length; j++) {
+        const [a, b, d, e] = [p[i - 1], p[i], edge[j - 1], edge[j]];
+        const [rx, ry, sx, sy] = [b[0] - a[0], b[1] - a[1], e[0] - d[0], e[1] - d[1]];
+        const k = rx * sy - ry * sx;
+        if (!k) continue;
+        const t = ((d[0] - a[0]) * sy - (d[1] - a[1]) * sx) / k,
+          w = ((d[0] - a[0]) * ry - (d[1] - a[1]) * rx) / k;
+        if (t < 0 || t > 1 || w < 0 || w > 1) continue;
+        const s = cum[i - 1] + (cum[i] - cum[i - 1]) * t;
+        const off = Math.hypot(a[0] + rx * t - c.x, a[1] + ry * t - c.y);
+        if (!found || off < found.off) found = { s, off };
+      }
+    return found?.s;
+  });
+  if (meets.includes(undefined)) return [];
+  const [from, to] = meets.sort((a, b) => a - b);
+  const point = (s) => {
+    let i = 1;
+    while (i < p.length - 1 && cum[i] < s) i++;
+    const k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+    return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k];
+  };
+  return [point(from), ...p.filter((_, i) => cum[i] > from && cum[i] < to), point(to)];
+}
+
 /* a deck is this far each way from its crossing at the most, in map units */
 const DECK = 3;
 
@@ -358,8 +444,14 @@ export function decksOn(poly) {
    wide as `slim`, a train as large as `big` and so much of it drawn as a map */
 export function overBridge(list, x, y, slim, big, mapped) {
   for (const c of list) {
-    if (c.kind === 6 || (c.none && c.how === 'over') || (c.how !== 'over' && c.how !== 'under') || Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) continue;
-    if (c.how === 'under') {
+    if (c.kind === 6 || (c.none && c.how !== 'under') || !['over', 'under', 'level'].includes(c.how) || Math.abs(x - c.x) > 16 || Math.abs(y - c.y) > 16) continue;
+    if (c.how === 'level') {
+      const { a, d } = along(c).near(x, y);
+      if (d > 0.2 + 0.4 * slim) continue;
+      /* a bus stands `BED` and a bit over its height on a road that is raised, and half of `BED` over one that is not (busfleet.js) */
+      const height = crossingRoad(c, slim, raised(c, slim, mapped)).h(a) - BED * 0.6;
+      if (height > 0) return height;
+    } else if (c.how === 'under') {
       const a = (x - c.x) * c.dx + (y - c.y) * c.dy,
         b = Math.abs((y - c.y) * c.dx - (x - c.x) * c.dy);
       if (b <= 0.2 + 0.4 * slim && Math.abs(a) < HALF * c.slant * slim) return null;
@@ -482,7 +574,7 @@ export function bridgeShape(W, list, cuts = []) {
         }
     for (const { c, dir } of mine) {
       /* a point `a` along the way it lies and `q` across it: a road's bridge lies along the road */
-      const at = c.how === 'over' ? along(c).at : (a, q) => [c.x + dir[0] * a - dir[1] * q, c.y + dir[1] * a + dir[0] * q];
+      const at = c.how === 'over' || c.how === 'level' ? along(c).at : (a, q) => [c.x + dir[0] * a - dir[1] * q, c.y + dir[1] * a + dir[0] * q];
       /* four corners, each [a, q, height] */
       const quad = (p, rgb, alpha = 1, lit = 1) => {
         const each = Array.isArray(alpha);
@@ -521,7 +613,80 @@ export function bridgeShape(W, list, cuts = []) {
       const half = halfRoad(c.kind, ppu);
       const up = raised(c, slim, mapped);
       if (c.how === 'level') {
-        road(-span, span, half, () => 0.1);
+        /* The road runs on flat over the line, in its own paint, with the rails in it just where the track has them */
+        const { end, reach, h } = crossingRoad(c, slim, up),
+          wide = half + 0.006,
+          on = along(c);
+        const from = -Math.min(end[0], on.ends[0]),
+          to = Math.min(end[1], on.ends[1]),
+          n = Math.ceil((to - from) / 0.05);
+        for (let i = 0; i < n; i++) road(from + ((to - from) * i) / n, from + ((to - from) * (i + 1)) / n, wide, h);
+        if (up < 0.02) continue;
+        /* a flat face on the road, its corners [x, z] */
+        const lay = (corners, y, rgb, alpha) => {
+          const colour = colourOf(rgb);
+          for (const i of CORNERS) {
+            v.position.push(corners[i][0], y, corners[i][1]);
+            v.normal.push(0, 1, 0);
+            v.color.push(colour.r, colour.g, colour.b, alpha);
+          }
+        };
+        /* a strip along the track from edge to edge of the road, `w` wide and `u` across the line */
+        const track = trackBy(W, c.x, c.y),
+          top = h(0);
+        const strip = (u, w, y, rgb, alpha = up) => {
+          const [one, other] = [u - w / 2, u + w / 2].map((o) => onto(c, track.offset(o, slim), wide));
+          if (!one.length || !other.length) return;
+          /* the two sides may have a different number of bends */
+          const many = Math.max(one.length, other.length) - 1;
+          const pick = (list, i) => list[Math.round((i * (list.length - 1)) / many)];
+          for (let i = 0; i < many; i++) lay([pick(one, i), pick(one, i + 1), pick(other, i + 1), pick(other, i)], y, rgb, alpha);
+        };
+        for (const lane of [-CAR.lane, CAR.lane]) {
+          strip(lane, 0.86, top + 0.0005, '#2f2a26', 0.3 * up);
+          for (const s of [-1, 1]) {
+            const rail = lane + s * 0.25;
+            strip(rail - s * 0.062, 0.038, top + 0.001, '#241e1a', 0.85 * up);
+            strip(rail, 0.064, top + 0.0015, '#6b4a36');
+            strip(rail, 0.048, top + 0.002, '#eef2f5');
+          }
+        }
+        /* a white stop line across the lane that comes up to it, on the left as traffic here drives, and barriers that stand
+           up: a post with a red light and a striped arm at each side of the road, there from close to only */
+        const post = (1 - smooth(0.25, 0.42, slim)) * up;
+        for (const e of [-1, 1]) {
+          const line = reach(1.95 * slim, e) + 0.02,
+            thick = Math.max(0.007, 0.04 * slim);
+          /* (white on a pale road, so it has a darker edge) */
+          const bar = (a0, a1, q0, q1, y, rgb) => quad([[e * a0, e * q0, h(a0) + y], [e * a1, e * q0, h(a1) + y], [e * a1, e * q1, h(a1) + y], [e * a0, e * q1, h(a0) + y]], rgb, up);
+          const rim = thick * 0.3;
+          if (line + thick + rim < (e < 0 ? -from : to)) {
+            bar(line - rim, line + thick + rim, 0.003, half - 0.004, 0.001, '#8a7f66');
+            bar(line, line + thick, 0.008, half - 0.009, 0.002, '#ffffff');
+          }
+          if (post < 0.05) continue;
+          const a = e * (reach(1.5 * slim, e) + 0.01),
+            foot = h(a),
+            tall = big * post;
+          for (const s of [-1, 1]) {
+            const q = s * (wide + 0.09 * tall);
+            /* an upright block from `y0` to `y1`, `w` to each side, its top leaning `lean` over the road */
+            const block = (y0, y1, w, rgb, lean0 = 0, lean1 = 0) => {
+              const corner = [[-w, -w], [w, -w], [w, w], [-w, w]];
+              for (let i = 0; i < 4; i++) {
+                const [[a0, q0], [a1, q1]] = [corner[i], corner[(i + 1) % 4]];
+                quad([[a + a0, q + q0 - s * lean0, y0], [a + a1, q + q1 - s * lean0, y0], [a + a1, q + q1 - s * lean1, y1], [a + a0, q + q0 - s * lean1, y1]], rgb, 1, 1 - 0.12 * (i % 2));
+              }
+              quad(corner.map(([u, w]) => [a + u, q + w - s * lean1, y1]), rgb);
+            };
+            block(foot, foot + 0.5 * tall, 0.085 * tall, '#d7d4cc');
+            block(foot + 0.5 * tall, foot + 0.72 * tall, 0.13 * tall, '#e8261c');
+            for (let i = 0; i < 5; i++) {
+              const [k0, k1] = [i / 5, (i + 1) / 5];
+              block(foot + (0.72 + 1.05 * k0) * tall, foot + (0.72 + 1.05 * k1) * tall, 0.06 * tall, i % 2 ? '#f6f1e6' : '#cf2b21', 0.2 * tall * k0, 0.2 * tall * k1);
+            }
+          }
+        }
       } else if (c.how === 'under') {
         /* a footpath's way under a line that has gone down is out of sight */
         if (c.deep) continue;
@@ -713,7 +878,7 @@ export function bridgeShape(W, list, cuts = []) {
 
 /* the material of the walls: every face is lit as if it looked up, and those that stand are painted darker */
 export function bridgeMaterial() {
-  const m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, side: T.DoubleSide, forceSinglePass: true });
+  const m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, side: T.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
   };
