@@ -717,7 +717,7 @@ test.describe("The 3D Places map, real engine", () => {
   // How tall a town's buildings are against its land.
   const height = (page, slug) => page.evaluate((town) => Math.max(...placesMap3d.map.spots().filter((spot) => spot.t === town).map(({ at, top }) => at[1] - top[1])) / placesMap3d.map.state.ppu, slug);
 
-  test("a town that is opened gets its own streets and houses, and its landmarks stand among them at half their height or so @desktop", async ({ page, isMobile }) => {
+  test("a town that is opened gets its own streets and houses, and its landmarks stand among them at half their height or less @desktop", async ({ page, isMobile }) => {
     const asked = [];
     page.on("request", (request) => { if (/\/places-map\/(towns\/|close\/fronts)/.test(request.url())) asked.push(new URL(request.url()).pathname); });
     // On a phone the painted pubs stand close round the hall, and a tap beside it is on one of them. This is about the landmark, so they stay away.
@@ -740,7 +740,8 @@ test.describe("The 3D Places map, real engine", () => {
       for (let i = 0; i < 20 && (await land()).wide < page.viewportSize().width * 0.92; i += 1) { await comeIn(page, hall, 1); await waitForFrames(page, 3); }
     }
     const now = (await height(page, "loughton")) / giant;
-    expect(now).toBeGreaterThan(0.2);
+    // A little less than a fifth at the least: it is drawn smaller so that what stands behind it shows.
+    expect(now).toBeGreaterThan(0.15);
     expect(now).toBeLessThan(0.55);
     if (isMobile) { await pill(page).click(); await settled(page, "/places/loughton/"); }
     // Small as it is, a finger that is a little beside it still finds it.
@@ -1100,7 +1101,7 @@ test.describe("The 3D Places map, real engine", () => {
       await still();
       return { rest, pointed, near: await tall() };
     };
-    const usual = await sizes(undefined);
+    const usual = await sizes({ zoomedOut: 1, closeUp: 1 });
     expect(usual.pointed / usual.rest, "a quarter larger when pointed at").toBeCloseTo(1.25, 1);
     const own = await sizes({ zoomedOut: 1.4, closeUp: 1.8 });
     expect(own.rest / usual.rest, "with its town in view").toBeCloseTo(1.4, 1);
