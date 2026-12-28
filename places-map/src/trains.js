@@ -110,11 +110,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   let big = 1;
   /* on the homepage one of them is led (story/) */
   const lead = leader(fleet);
-  let real = [];
-  let telling = false;
   /* `halted`: only the one that is led moves */
   function drive(dt, halted = false) {
-    lead.drive(dt);
+    lead.drive(dt, halted);
     if (halted) return;
     for (const f of fleet) {
       if (lead.has(f)) continue;
@@ -200,8 +198,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
         let z = grown(k) * stands(over(f.r, d));
         /* past the edge of the land it has faded away */
-        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big);
-        kinds[c.kind].there.setX(c.slot, there * (f.here ?? 1));
+        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1);
+        kinds[c.kind].there.setX(c.slot, there);
         if (!there) z = 0;
         /* all of it in the tunnel, or its middle: then it cannot be met */
         const length = CAR.L * CAR.K * big;
@@ -273,14 +271,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     },
     /* where the real ones are (live.js) */
     steer(targets) {
-      real = targets;
-      if (!telling) pair(fleet, real);
-    },
-    /* The homepage's story has them (story/cast.js): each runs on from where it is as a made-up one, and goes back to being a real one,
-       on its own wheels, once the story gives them back */
-    scripted(on) {
-      telling = on;
-      pair(fleet, on ? [] : real);
+      pair(fleet, targets);
     },
     drive, place, lead, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
   };

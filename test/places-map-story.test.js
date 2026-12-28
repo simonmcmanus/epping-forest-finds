@@ -1971,7 +1971,9 @@ test("the app's stand-in for the story answers everything that the story does fo
   const quiet = (await engine("story/quiet.js")).story();
   const { story } = await engine("story/story.js");
   const real = story({ W, london: noLondon(), host: { within: (insets, work) => work() }, canvas: { style: {} } });
-  for (const [name, value] of Object.entries(quiet)) assert.equal(typeof real[name], typeof value, name);
+  // The app's buses have no kerb to keep to.
+  assert.deepEqual([quiet.kerb, typeof real.kerb], [null, "function"]);
+  for (const [name, value] of Object.entries(quiet)) if (name !== "kerb") assert.equal(typeof real[name], typeof value, name);
   // And the other way round: all that the stand-in leaves out is what only the homepage asks for. (Object.keys reads no getter.)
   assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "coin", "ways", "sights", "herds", "far", "cheer", "met", "tag", "point", "streets"]);
 });
@@ -2279,7 +2281,7 @@ async function cast(t, screen, { late = false, calm = false, fleet: plain, host 
   const other = lens(screen);
   const line = W.routes.flatMap((r) => Array.from({ length: Math.ceil(r.len) }, (_, d) => W.where(r, d)));
   const railway = () => line.some(([x, z]) => { const q = new T.Vector3(x, 0, z).project(cam); return Math.abs(q.x) < 1 && Math.abs(q.y) < 1 && Math.abs(q.z) < 1; });
-  const fleet = plain || { lead: null, scripted: (on) => calls.push({ on, dist: view.dist, railway: railway() }) };
+  const fleet = plain || { lead: null };
   const tale = story({
     W, london: noLondon(), host: { insets: () => insets, within: (_, work) => work(), veterans: VETERANS, ...host }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()), scene: new T.Scene(), night: { value: 0 }, changed() {}, to, cam, fit, everything, art: { texture: () => new T.Texture() },
     size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, calm: () => calm, dive: { on: false }, covers: () => true, hop() {}, larger() {}, reframe: () => { if (tale.on) tale.aim(to); return true; }, aim: (eye, v) => { other.aim(v); eye.copy(other.cam); },
@@ -2305,7 +2307,7 @@ async function comingIn(t, screen, n, how = {}) {
   const [plates, stands, frames] = [[], [], []];
   const W = await forest();
   const trains = W.routes.filter(({ trains }) => trains).map((r) => ({ r, d: r.len / 2, dir: 1, lane: 1, v: 5, dwell: 0 }));
-  const fleet = { lead: leader(trains), scripted() {} };
+  const fleet = { lead: leader(trains) };
   const list = structuredClone(TO_WALKS);
   const { tale, at, view, cam } = await cast(t, screen, { ...how, fleet, host: { onHalt: (id, on) => plates.push(id === null ? null : [id, on]), stand: (to) => stands.push(to) } });
   document.createElement = lettered;
@@ -2384,58 +2386,60 @@ for (const [who, how] of [["wants no movement", { calm: true }], ["has stopped i
   assert.ok(plates.every((v) => v === null), "and no name comes and goes");
 });
 
-for (const screen of [SCREENS[0], SCREENS[4]]) test(`the story takes the trains over before the camera is near them and gives them back once it has left them, once each time, on ${screen[0]}px`, async (t) => {
-  const { at, calls, told } = await cast(t, screen);
-  const down = [[ALL], [ALL, LOOKS.train], [ALL, LOOKS.train, 0.12], [LOOKS.train, LOOKS.woodford], [LOOKS.woodford, RIDE], [RIDE, LOOKS.statue], [RIDE, LOOKS.tag], [LOOKS.tag, RIDE], [LOOKS.town, LOOKS.trees], [LOOKS.town, LOOKS.trees, 0.12], [LOOKS.trees, LOOKS.cows], [LOOKS.cows, ALL]];
-  assert.deepEqual(at(...down[0]), [], "nothing is said of the trains over the whole forest");
-  assert.deepEqual(at(...down[1]), [true], "they are the story's when it is next");
-  for (const mix of down.slice(2, 10)) assert.deepEqual(at(...mix), [true], "and stay so as long as it is among them");
-  assert.deepEqual(at(...down[10], 0, 0), [true], "the page has gone on, but the camera is still at Loughton");
-  for (const mix of down.slice(10)) assert.deepEqual(at(...mix), [true, false]);
-  for (const mix of down.slice(3, 11).reverse()) at(...mix);
-  assert.deepEqual(told(), [true, false, true], "going up they are the story's again from Loughton on");
-  assert.deepEqual(at(ALL, ALL, 0, 1), [true, false, true], "and until the camera is far off");
-  assert.deepEqual(at(ALL), [true, false, true, false]);
-  for (const { on, dist, railway } of calls) assert.ok(!railway || dist > 200, `told ${on} from ${dist}, with the railway in view`);
+test("the followed train has Leytonstone to itself: one in the picture drives on out of it without a stop, one out of it is put away, and they are back only out of the picture", async () => {
+  const { leader, alone } = await engine("story/story.js");
+  const at = (look, next = look) => alone({ mix: [[look, 0], [next, 0], 0] });
+  const waits = { box: [], train: ["main", "Leytonstone"] };
+  assert.ok(at(waits) && at({ rail: "main", between: ["Leyton", "Leytonstone"] }, waits) && at({ ride: [waits, LOOKS.woodford], rail: "main", between: ["Leytonstone", "Woodford"] }));
+  assert.ok(!at(ALL) && !at(LOOKS.woodford) && !at(RIDE));
+  const W = await forest();
+  const [main, over] = ["main", "barking"].map((n) => W.routes.find((r) => r.n === n));
+  const fleet = [[main, 149], [main, 40], [over, 30], [over, 60]].map(([r, d]) => ({ r, d, dir: 1, lane: 1, v: 0, dwell: 2, cars: [{ d }] }));
+  const [ours, far, near, off] = fleet;
+  const seen = new Set([ours.cars[0], near.cars[0]]);
+  const lead = leader(fleet);
+  const all = () => fleet.map((f) => f.here ?? 1);
+  lead.hold({ r: main, d: 149.4 }, false);
+  lead.alone(true, (c) => seen.has(c), false);
+  lead.drive(0.05);
+  assert.deepEqual(all(), [1, 0, 1, 0]);
+  assert.ok(near.through && !ours.through);
+  seen.delete(near.cars[0]);
+  lead.drive(0.05);
+  assert.deepEqual(all(), [1, 0, 0, 0]);
+  seen.add(off.cars[0]);
+  lead.alone(false, (c) => seen.has(c), false);
+  for (let i = 0; i < 20; i++) lead.drive(0.05);
+  assert.deepEqual(all(), [1, 1, 1, 0], "one would come up in the middle of the picture");
+  seen.clear();
+  for (let i = 0; i < 20; i++) lead.drive(0.05);
+  assert.deepEqual(all(), [1, 1, 1, 1]);
+  // With no movement wanted they are gone at once, and there again at once. Where it has been stopped one in the picture fades.
+  lead.alone(true, () => true, true);
+  assert.deepEqual(all(), [1, 0, 0, 0]);
+  lead.alone(false, () => true, true);
+  assert.deepEqual(all(), [1, 1, 1, 1]);
+  lead.alone(true, () => true, false);
+  lead.drive(0.05, true);
+  assert.ok(far.here > 0 && far.here < 1);
+  for (let i = 0; i < 10; i++) lead.drive(0.05, true);
+  assert.deepEqual(all(), [1, 0, 0, 0]);
 });
 
-test("the trains are left alone by a reader who jumps past them, are the story's at once for one who jumps to them, and do not change for one who stops between two stops or turns back", async (t) => {
-  const { at, told } = await cast(t, SCREENS[4]);
-  at(ALL);
-  assert.deepEqual(at(LOOKS.cows, LOOKS.walks), [], "past them");
-  assert.deepEqual(at(LOOKS.cows, LOOKS.town, 0.05, 0), [true], "to them, before the camera has moved");
-  assert.deepEqual(at(LOOKS.town, LOOKS.trees, 0.2), [true], "between two stops");
-  assert.deepEqual(at(LOOKS.trees, LOOKS.cows, 0, 1), [true], "on, and before the camera has left");
-  assert.deepEqual(at(LOOKS.town, LOOKS.trees), [true], "back again");
-  at(ALL, ALL, 0, 0);
-  assert.deepEqual(told(), [true]);
-  assert.deepEqual(at(ALL), [true, false]);
-});
-
-test("the story's trains are right for a page that is there before them, for a reader who wants no movement, for the plain map, and after the map is gone", async (t) => {
-  const early = await cast(t, SCREENS[0], { late: true });
-  assert.deepEqual(early.at(LOOKS.woodford), []);
-  early.ready();
-  assert.deepEqual(early.told(), [true]);
-  early.tale.release();
-  assert.deepEqual(early.at(LOOKS.woodford), [true], "what the graphics card gives back changes nothing");
-  early.tale.look(null);
-  early.step(0);
-  assert.deepEqual(early.told(), [true]);
-  early.at(ALL);
-  assert.deepEqual(early.told(), [true, false]);
-  early.at(LOOKS.woodford);
-  early.tale.dispose();
-  early.tale.look(null);
-  early.step(1);
-  assert.deepEqual(early.told(), [true, false, true], "nothing is said once the map is gone");
-  const still = await cast(t, SCREENS[0], { calm: true });
-  still.at(ALL, ALL, 0, 1);
-  assert.deepEqual(still.at(LOOKS.town, LOOKS.town, 0, 1), [true]);
-  assert.ok(still.calls[0].dist > 200, "while the whole forest is still there");
-  assert.deepEqual(still.at(LOOKS.trees, LOOKS.trees, 0, 1), [true, false], "in the first frame that is without them");
-  const plain = await cast(t, SCREENS[0], { fleet: { lead: null } });
-  assert.doesNotThrow(() => { plain.at(LOOKS.town); plain.at(ALL); }, "a fleet that knows nothing of it");
+test("a train of the other branch turns back before the followed one too, where both run on the same tracks", async () => {
+  const { leader } = await engine("story/story.js");
+  const W = await forest();
+  const [main, branch] = ["main", "wanstead"].map((n) => W.routes.find((r) => r.n === n));
+  const turned = (from, d) => {
+    const fleet = [{ r: main, d: from, dir: -1, lane: -1, v: 5, dwell: 0 }, { r: branch, d, dir: -1, lane: -1, v: 5, dwell: 0 }];
+    const lead = leader(fleet);
+    lead.hold({ r: main, d: from, way: -1 }, false);
+    lead.drive(0.05);
+    return fleet[1].dir === 1;
+  };
+  // at Leyton, with the other one ten units ahead of it on the way to Leytonstone
+  assert.ok(turned(main.len - 9, branch.len - 19));
+  assert.ok(!turned(main.len / 2, branch.len - 19), "it is far from there");
 });
 
 test("on a phone the first view of Woodford has the station, the statue and the church, both large enough to be recognised", async () => {

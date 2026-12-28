@@ -686,7 +686,7 @@ Knighton Wood has, comes up over it (`onHalt`), and the train comes along the la
 draws it, orange and white, and 1.4 times as long as one that waits elsewhere. The plate goes, “You” gets off in its place for about a second, and then the
 first pin comes up, the walk's line sets out and the camera draws back to all of the walk. A walk takes 5.4 seconds longer for it, which the page is told as part of its turn (`stroll`), so its stops, coins, stamps and
 the line round Pause keep their time. The box on the panel says meanwhile: “The way there”, “By train to Chingford station” and “London Overground, and the walk begins right there.” It gives no
-journey time: none is in the data. In the page that is one line over the walk's stops, as for the ways on foot. The train is the story's own (`cast.js`): it fades out where it was and
+journey time: none is in the data. In the page that is one line over the walk's stops, as for the ways on foot. The train is the story's own: it fades out where it was and
 in again on its way to the station, so that it never jumps, no other stands there with it, and it goes back up its line once the camera has left the station. A reader who goes on, back or to another walk in the middle leaves nothing of it
 behind. With reduced motion, or where the reader comes to the walk with the movement stopped, the train stands at the platform from the start, there is no plate and no wait, and the camera is at the walk.
 What each walk has is in `WALK_TRAINS` in `scripts/build-home-story.js` (`train` in `walks.json`: the map's name for the `line`, the `station`, the one that it comes `from`, and what the line is called, `of`), and its times
@@ -811,25 +811,18 @@ where it is not there yet, or storage has no room for it, there is no such key.
 the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
 files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
 own made from the same source as the app's 3D map. It runs nothing under `/js/`
-or `/css/`, though the source of that bundle takes in one of the app's files (“Real trains”, below). The 3D files are never asked for with data saving, without WebGL2 or
+or `/css/`, though the source of that bundle takes in one of the app's files (“The real buses at Leytonstone station”, below). The 3D files are never asked for with data saving, without WebGL2 or
 on software drawing.
 `forest-3d.js` is built, never edited by hand.
 
-**Real trains.** The trains on the homepage's railway are the real Central line and Overground ones,
-as on the app's map (`spec/spec-data-rendering.md`, “Live trains”). The browser asks
-Transport for London straight, `https://api.tfl.gov.uk/Line/central,weaver,suffragette/Arrivals`, about
-every 45 seconds, without cookies or the page's address. The code is the app's own file,
-`js/tfl-live-trains.js`, built into `forest-3d.js` (`asks` in
-`places-map/src/story/story.js`), so the page still runs no script of the app's. It asks
-(`trains()` in `story.js`) only once the forest is awake with all of its opening behind
-it, and while the story is on the screen, the page is not hidden and what moves is not
-stopped; never with reduced motion, data saving or a connection that the browser calls
-slower than 4g; and in an automated browser only where a test sets `__ffLiveTrainsOn`.
-Where no answer comes the made-up trains run on, and nothing is said. From the stop before the
-train's, whose look is already in the mix as the page leans that way, until the journey has gone on
-from Loughton, the story has the trains to itself (`cast.js`): the one that
-is followed is always a made-up one, which reaches Woodford, Buckhurst Hill and Loughton, and the real
-ones are back once the camera has left them. The privacy page says that the request is made.
+**Made-up trains** (owner, 28 Dec 2026). Every train on the homepage's railway is a made-up one, at every
+stop: a real one could run into the one that the story follows. The page asks TfL for no train to put
+on the map. The others keep clear of the followed one (`leader` in `places-map/src/story/story.js`):
+one ahead of it that goes its way turns back, on either branch of the Central line where both run on the
+same tracks, and none comes to stand with it at a station. At Leytonstone, where the card says that this
+one alone is made up, it is the only train in the picture, the Overground's line included. From the stop
+before, a train that is out of the picture is put away, one that is in it drives on out of it without a
+stop, and they are back only where nobody sees them come. With no movement wanted they are gone at once.
 
 **The real buses at Leytonstone station** (owner, 28 Dec 2026). `api.station({ onBoard, good })`
 (`places-map/src/story/station.js`) gives `start()` and `stop()`. While it is started it asks TfL

@@ -9,8 +9,6 @@ import { clamp, distLine, lerp, lonLat, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
-import { poller } from '../../../js/tfl-live-trains.js';
-import { cast } from './cast.js';
 import { COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { kerbs, station } from './station.js';
@@ -116,9 +114,6 @@ export const storyApi = (tale, touched, drive) => ({
     touched();
   },
   streets: (slugs) => tale.streets(slugs),
-  /* Asks for the real Central line trains, as the app does and with its own file, which is in this bundle: the page runs none of the app's scripts. The
-     page starts it and stops it, and gives what it hears to `live` */
-  asks: (how) => poller(how),
   /* What really runs at Leytonstone station while it is started: the buses on the map, and for the page's board { rows: [{ kind: 'tube' | 'bus', line, to, seconds }], at }
      or null with nothing true to show (station.js) */
   station: (how) => station({ ...how, drive }),
@@ -129,15 +124,37 @@ export const storyApi = (tale, touched, drive) => ({
    in view, and one that is as near as `BESIDE` already goes on out of there without a stop, or back if it came up behind */
 const AHEAD = 45;
 const BESIDE = 20;
+/* the two branches of the Central line are one line from Leytonstone to London, for this last part of each: there a train of the other one is on the same tracks */
+const SHARED = 26;
 /* in seconds */
 const FADES = 0.3;
+/* a train that reaches into the picture may have its middle outside it, by this share of half of that */
+const NEARLY_IN = 1.2;
+/* The followed train has this station to itself, as its card says that it alone is made up: no other is in the picture there, on any line, from the stop before it on */
+const ITS_OWN = 'Leytonstone';
+export const alone = ({ mix }) => mix.slice(0, 2).some(([look]) => [...(look.ride || []), look].some((o) => o.between?.includes(ITS_OWN) || o.train?.includes(ITS_OWN)));
 export function leader(fleet) {
   let led = null;
+  let only = false;
+  let sees = () => false;
   return {
+    /* No train but the led one is to be in the picture, or with `on` false they may all be again. One that is in it drives on out of it with no stop, and only out of it is
+       one put away or brought back. `at once`: with no movement wanted there is no way out to drive */
+    alone(on, seen, atOnce) {
+      [only, sees] = [on, seen];
+      if (atOnce) for (const o of fleet) o.here = (o.away = on && o !== led?.f) ? 0 : 1;
+    },
     has: (f) => f === led?.f,
-    drive(dt) {
+    /* `halted`: the others stand still, so one that is in the picture cannot leave it and fades there */
+    drive(dt, halted = false) {
       for (const o of fleet) {
-        o.through = false;
+        const ours = o === led?.f;
+        o.through = only && !ours;
+        if (!!o.away !== (only && !ours) && (ours || (halted && only) || !o.cars?.some(sees))) o.away = only && !ours;
+        if (o.away) {
+          o.here = halted ? clamp((o.here ?? 1) - dt / FADES, 0, 1) : 0;
+          continue;
+        }
         /* one that is to come in from somewhere else fades away where it is first, and comes up there */
         if (o.here < 1 || o.goes) o.here = clamp((o.here ?? 1) + (o.goes ? -dt : dt) / FADES, 0, 1);
         if (o.goes && !o.here) Object.assign(o, { d: led?.f === o ? led.d : o.d, lane: o.dir, goes: false });
@@ -148,10 +165,13 @@ export function leader(fleet) {
       /* turned round, it goes over to the other track as it draws away */
       f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
       for (const o of fleet) {
-        const far = (o.d - f.d) * f.dir;
-        if (o === f || o.r.n !== f.r.n || Math.abs(far) > AHEAD) continue;
+        const more = o.r.n === f.r.n ? 0 : o.r.k === f.r.k && f.r.len - f.d < SHARED ? f.r.len - o.r.len : null;
+        if (o === f || more === null) continue;
+        const d = o.d + more;
+        const far = (d - f.d) * f.dir;
+        if (Math.abs(far) > AHEAD) continue;
         const same = o.dir === f.dir;
-        const comes = (o.d - led.d) * o.dir < 0;
+        const comes = (d - led.d) * o.dir < 0;
         if (led.waits ? comes && (same || Math.abs(far) > BESIDE) : same && far > 0) Object.assign(o, { dir: -o.dir, v: 0, dwell: 0 });
         else if (led.waits && Math.abs(far) < BESIDE) Object.assign(o, { through: true, dwell: 0 });
       }
@@ -164,7 +184,7 @@ export function leader(fleet) {
       if (!f) return;
       if (o.way) f.dir = o.way;
       if (o.fresh && !still && Math.abs(f.d - o.d) > 0.5) f.goes = true;
-      if (still) Object.assign(f, { goes: false, here: 1 });
+      if (still) Object.assign(f, { goes: false, away: false, here: 1 });
       if (f.goes) return;
       if (still || Math.abs(f.d - o.d) > 25) Object.assign(f, { d: o.d, lane: f.dir });
     },
@@ -408,7 +428,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let fleet = null;
   let lead = null;
   const kerb = kerbs(W.routes.map((r) => r.up));
-  const players = cast({ W, cam, rides: (look) => 'walk' in look && !!strolls.train(look.walk) });
+  /* is this carriage in the picture? One just outside it counts, as it reaches further than its middle */
+  const spot = new T.Vector3();
+  const seen = ({ x, z }) => {
+    spot.set(x, 0, z).project(cam);
+    return Math.abs(spot.x) < NEARLY_IN && Math.abs(spot.y) < NEARLY_IN && Math.abs(spot.z) < 1;
+  };
   let riding = null;
   /* the landmark that is shown, and how tall it is to be */
   let star = null;
@@ -712,12 +737,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     ready(kit) {
       fleet = kit.fleet;
       lead = fleet.lead;
-      players.ready(dead ? null : fleet);
+      if (looking) lead?.alone(alone(looking), seen, calm());
     },
     /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
     look(o) {
       looking = o;
-      players.scripted(o);
+      lead?.alone(!!o && alone(o), seen, calm());
       fetchFor(o);
       /* over the map a finger scrolls the page and two of them zoom it, as anywhere else on it */
       canvas.style.touchAction = loose() ? 'none' : 'manipulation';
@@ -898,7 +923,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     step(dt, there, dist, halted = false) {
       if (!halted) now += dt;
       awake(dt);
-      players.given(dist);
       visits();
       if ((comes[0] >= 0 || comes[3] >= 0) && heights() !== aimedAt) {
         reframe();
@@ -932,7 +956,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     dispose() {
       dead = true;
-      players.ready(null);
       this.release();
       strolls.dispose();
       for (const f of [...flags, ...marks.flatMap((m) => m.cards || [])]) f.drop();
