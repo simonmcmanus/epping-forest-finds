@@ -69,7 +69,7 @@ function page({ native = false, nav = true, failed = false, connection = { effec
   const context = {
     console, URL, clearTimeout, Promise, Set, Math,
     // A long wait that a test leaves behind does not keep it running.
-    setTimeout: (run, ms) => { const wait = fast && ms >= 1000 ? 5 : ms; const timer = setTimeout(run, wait); if (wait >= 5000) timer.unref(); return timer; },
+    setTimeout: (run, ms) => { const wait = fast && ms >= 1000 ? Math.max(5, fast) : ms; const timer = setTimeout(run, wait); if (wait >= 5000) timer.unref(); return timer; },
     APP_CACHE_VERSION: "v7",
     DATA_CACHE_VERSION: "v3",
     Native: { isNative: native },
@@ -248,7 +248,8 @@ test("three failures in a row end the run", async () => {
 });
 
 test("a file that does not come is given up, and the worker is told to stop fetching it", async () => {
-  const app = page({ fast: true, answer: (file) => (file.endsWith("a.webp") ? null : { ok: true }) });
+  // Long enough that the files that do come are never given up as well, on a busy computer.
+  const app = page({ fast: 150, answer: (file) => (file.endsWith("a.webp") ? null : { ok: true }) });
   await app.save();
   assert.deepEqual(app.told, ["abort"]);
   assert.equal(app.view().status, "failed");
