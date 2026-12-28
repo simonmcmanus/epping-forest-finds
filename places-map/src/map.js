@@ -2106,7 +2106,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of W.marks) {
       if (m.k !== 'station' || !m.mesh?.visible || !m.foot) continue;
       const line = (m.over > 0.5 ? m.rails.far : m.rails.near).find((l) => l.n === m.along);
-      if (line) out.push({ q: m.q, foot: m.foot, half: (m.W * m.size * Math.min(1, m.pop)) / 2, off: line.off, rails: -Math.abs(away(line, ...m.q)) });
+      if (!line) continue;
+      const at = { q: m.q, foot: m.foot, half: (m.W * m.size * Math.min(1, m.pop)) / 2, off: line.off, rails: -Math.abs(away(line, ...m.q)) };
+      /* one that stands as a 3D shape takes what its shape does: along its line, and how far from it */
+      if (m.solid?.on) {
+        const far = (way) => Math.max(...shapeBox(m).map(([x, , z]) => (x - m.q[0]) * way[0] + (z - m.q[1]) * way[1]));
+        Object.assign(at, { half: far(at.foot), reach: Math.max(far(at.off), 0) });
+      }
+      out.push(at);
     }
     return out;
   }
@@ -2395,16 +2402,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function relisted() {
     every = [...W.marks, ...W.towns.flatMap((t) => t.marks?.filter((m) => m.local) || [])];
   }
-  /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down */
+  /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down.
+     A station's stands as its shape over the whole forest too */
   function dressing() {
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = up === m.town && !dive.on && !tale.on;
+      const raised = (m.k === 'station' || up === m.town) && !dive.on && !tale.on;
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);
-      } else if (!raised && m.solid && heightOf(m.town) < 0.02) {
+      } else if (!raised && m.solid && m.k !== 'station' && heightOf(m.town) < 0.02) {
         unshape(m);
         art.drop(sheet);
       }
@@ -2489,7 +2497,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Is a building, its painting here, still waiting for its bushes and its shape, so that they do not come after it? Not for
      long: a request can hang, and they come up when they arrive */
   function undressed(m) {
-    if ((!m.bushes || art.settled('bushes')) && (!m.local || !m.solid || art.settled(shapeSheet(m)))) return false;
+    if ((!m.bushes || art.settled('bushes')) && (!m.solid || (!m.local && m.k !== 'station') || art.settled(shapeSheet(m)))) return false;
     if (!m.since) {
       m.since = performance.now();
       setTimeout(changed, DRESSING);

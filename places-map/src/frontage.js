@@ -5,7 +5,7 @@ import { SHAPE_SIZE, TOWN_POP, fullSize, landmark } from './stature.js';
 import { CAR, YAW } from './constants.js';
 import { distLine, inPoly } from './util.js';
 /* how large its shape is with its town in view, for one of its own height */
-export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1) * fullSize(m, 1, 1) * scale * TOWN_POP * SHAPE_SIZE;
+export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1, 1, m.small) * fullSize(m, 1, 1) * scale * TOWN_POP * SHAPE_SIZE;
 
 /* how far before a building, towards whoever looks, a house and a tree are low enough to hide nothing of it worth seeing, in
    map units; and how deep a flat painting's foot is */
