@@ -2424,6 +2424,28 @@ test("the followed train has Leytonstone to itself: one in the picture drives on
   assert.ok(far.here > 0 && far.here < 1);
   for (let i = 0; i < 10; i++) lead.drive(0.05, true);
   assert.deepEqual(all(), [1, 0, 0, 0]);
+  // From so far off that they are only marks on the land they fade as well, before the camera has come near.
+  lead.alone(false, () => false, true);
+  lead.alone(true, () => true, false);
+  lead.far = true;
+  for (let i = 0; i < 10; i++) lead.drive(0.05);
+  assert.deepEqual(all(), [1, 0, 0, 0]);
+});
+
+test("the buses come up once the camera is nearly at Leytonstone, not while it is on its way over the land, and stay as it leaves", async (t) => {
+  const { tale, at } = await cast(t, SCREENS[0]);
+  const waits = { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] };
+  const up = () => tale.calls(() => true)();
+  at(ALL);
+  assert.equal(up(), false);
+  at(waits, waits, 0, 3);
+  assert.equal(up(), false, "the camera is still far off");
+  at(waits);
+  assert.equal(up(), true);
+  at(waits, LOOKS.woodford, 0.5, 1);
+  assert.equal(up(), true);
+  at(LOOKS.woodford);
+  assert.equal(up(), false);
 });
 
 test("a train of the other branch turns back before the followed one too, where both run on the same tracks", async () => {

@@ -822,17 +822,17 @@ one ahead of it that goes its way turns back, on either branch of the Central li
 same tracks, and none comes to stand with it at a station. At Leytonstone, where the card says that this
 one alone is made up, it is the only train in the picture, the Overground's line included. From the stop
 before, a train that is out of the picture is put away, one that is in it drives on out of it without a
-stop, and they are back only where nobody sees them come. With no movement wanted they are gone at once.
+stop (from over the whole forest, where it is only a mark on the land, it fades), and they are back only where nobody sees them come. With no movement wanted they are gone at once.
 
 **The real buses at Leytonstone station** (owner, 28 Dec 2026). `api.station({ onBoard, good })`
 (`places-map/src/story/station.js`) gives `start()` and `stop()`. While it is started it asks TfL
-for the arrivals at the Underground station, at the station's own bus stops and at the next stop of
-each way out, puts those buses on the map, and gives the page the next departures for its board.
+for the arrivals at the Underground station, at the station's own bus stops and at one stop 700 m to
+1.2 km down each way out, which lists a bus until it is there, puts those buses on the map, and gives the page the next departures for its board.
 Its routes are all day routes that call at the station, both ways, on the land about 2 km round it:
 `places-map/data/station-buses.json`, written by `node scripts/build-places-buses.js --station`. The
 homepage's bundle has that file in place of the app's `bus-routes.json`.
 
-- One small request for each stop, about 8 KB together, and all of them once more 30 seconds later
+- One small request for each stop, 17 in all and about 11 KB together by day, and all of them once more 30 seconds later
   for a reader who is still there. Whole lines would be 33 KB early on a bank holiday, and more by day.
 - Only real ones: with no answer, an answer over two minutes old or no service there is no bus and
   the board is told so (`onBoard(null)`). Nothing is asked with data saving, a slow connection, a
@@ -841,7 +841,11 @@ homepage's bundle has that file in place of the app's `bus-routes.json`.
   that has called there drives on; one that has not set out is not drawn; and one that would stand in
   another waits a little behind it.
 - Where a street runs along the railway, which is drawn wider than life, a bus keeps beside the tracks.
-- They are half as large again as beside other trains, so that they read as London buses on a phone.
+- One that is past the station is never drawn before it, however slow TfL reckons its way.
+- The camera has the land about 900 m round the station in view, and the buses come up one after
+  the other once it is nearly there.
+- Beside the waiting train they keep clear of it, its platforms and the ground that it hides.
+- They are 1.8 times as large as beside other trains, so that they read as London buses on a phone.
 - The waiting train is the story's own, so the page must not call that one real.
 
 **A head start for the app.** Once the 3D is up and the reader has gone past the

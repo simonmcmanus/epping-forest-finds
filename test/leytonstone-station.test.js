@@ -52,6 +52,33 @@ test("a bus that has called at its stop and is on no list any more drives on, on
   assert.deepEqual(onward(now, before, 30), [now[0], { id: "a", line: "145", stop: SETS_OFF, seconds: -10, way: 0 }]);
 });
 
+test("a bus that is due at a stop further on, and at the station no more, is past the station, however long TfL gives it from there", async () => {
+  const { past, busTargets, along, SPEED } = await map();
+  const way = DATA.routes["257"][0].stops;
+  const [here, there] = ["490000137W", "490009141S"].map((id) => way.find(([stop]) => stop === id)[1] / 10);
+  const at = (bus) => along(busTargets([past({ id: "a", line: "257", way: 0, ...bus })])[0]);
+  assert.ok(Math.abs(at({ stop: "490009141S", seconds: 900 }) - here) < 1e-6);
+  assert.ok(Math.abs(at({ stop: "490009141S", seconds: 20 }) - (there - 20 * SPEED)) < 1e-6, "one nearer to it is where its time says");
+  assert.ok(Math.abs(at({ stop: "490000137W", seconds: 100 }) - (here - 100 * SPEED)) < 1e-6, "and so is one that has yet to come to the station");
+});
+
+test("beside the train that waits a bus is clear of it and seen whole, on its own side, and those of one street stay in their order", async () => {
+  const { berth } = await map();
+  const train = { at: [0, 0], line: [1, 0], half: 1.9, tall: 0.45, bed: 0.35, eye: [0, 1], slant: 0.9 };
+  const [side, long] = [0.2, 0.6];
+  const to = (x, y) => berth([x, y], train, side, long);
+  const near = [0.05, 0.4, 0.9, 1.6, 2.5, 4, 6];
+  for (const way of [1, -1]) {
+    const far = near.map((y) => to(0.5, y * way)[1] * way);
+    assert.ok(far[0] > 1.6 * 0.35 + 2 * side + 0.4, `clear of the tracks and of what hides behind: ${far[0]}`);
+    far.slice(1).forEach((y, i) => assert.ok(y - far[i] > (near[i + 1] - near[i]) * 0.5, "one behind the other"));
+    assert.equal(far.at(-1), 6, "further off nothing is moved");
+  }
+  assert.deepEqual(to(3, 0.2), [3, 0.2], "past its ends neither");
+  for (let x = 0, was = to(0, 0.3); x < 4; x += 0.05) { const next = to(x, 0.3); assert.ok(Math.hypot(next[0] - was[0], next[1] - was[1]) < 0.25, "and it does not jump"); was = next; }
+  assert.deepEqual(berth([1, 0.1], null, side, long), [1, 0.1]);
+});
+
 test("a bus that has not set out yet is nowhere on the road, and none is drawn in another", async () => {
   const { under, queued, busTargets, along, where } = await map();
   assert.equal(under({ line: "145", stop: SETS_OFF, seconds: 900, way: 0 }), false);
@@ -60,7 +87,7 @@ test("a bus that has not set out yet is nowhere on the road, and none is drawn i
   assert.equal(list.length, 3);
   assert.equal(list[0].seconds, 10, "the first is where TfL has it");
   const spots = busTargets(list).map((t) => where(t.route, along(t)));
-  for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.9);
+  for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 1.4);
 });
 
 test("a bus on a street beside the railway keeps clear of the tracks on its own side, and one that crosses them is not moved", async () => {

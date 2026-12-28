@@ -41,29 +41,38 @@
 "490009139Z": [
   {"naptanId": "490009139Z", "stationName": "Leytonstone Stn  / Grove Green Road", "lineId": "339", "lineName": "339", "platformName": "Z", "direction": "outbound", "destinationName": "Shadwell", "timeToStation": 914, "timestamp": "2026-12-28T07:05:32.0727047Z", "vehicleId": "V16"}
  ],
-"490005357N": [
-  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w15", "lineName": "W15", "platformName": "null", "direction": "inbound", "destinationName": "North Walthamstow, Cogan Avenue", "timeToStation": 151, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V18"},
-  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w12", "lineName": "W12", "platformName": "null", "direction": "inbound", "destinationName": "Walthamstow, Coppermill Lane", "timeToStation": 878, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V19"},
-  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w19", "lineName": "W19", "platformName": "null", "direction": "inbound", "destinationName": "Walthamstow, Argall Avenue", "timeToStation": 1296, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V20"},
-  {"naptanId": "490005357N", "stationName": "Clarendon Road", "lineId": "w16", "lineName": "W16", "platformName": "null", "direction": "inbound", "destinationName": "Chingford Mount", "timeToStation": 1572, "timestamp": "2026-12-28T07:05:32.5078298Z", "vehicleId": "V17"}
- ],
-"490007490N": [
-  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "257", "lineName": "257", "platformName": "N", "direction": "outbound", "destinationName": "Walthamstow Central", "timeToStation": 2, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V23"},
-  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "145", "lineName": "145", "platformName": "N", "direction": "inbound", "destinationName": "Dagenham, Asda", "timeToStation": 45, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V24"},
-  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "w13", "lineName": "W13", "platformName": "N", "direction": "outbound", "destinationName": "Woodford Wells", "timeToStation": 1064, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V25"},
-  {"naptanId": "490007490N", "stationName": "Green Man Roundabout", "lineId": "145", "lineName": "145", "platformName": "N", "direction": "inbound", "destinationName": "Dagenham, Asda", "timeToStation": 1601, "timestamp": "2026-12-28T07:05:32.9206768Z", "vehicleId": "V11"}
- ],
-"490001179S": [
-  {"naptanId": "490001179S", "stationName": "Leytonstone High Road Station", "lineId": "257", "lineName": "257", "platformName": "J", "direction": "inbound", "destinationName": "Stratford", "timeToStation": 572, "timestamp": "2026-12-28T07:05:33.3893301Z", "vehicleId": "V13"},
-  {"naptanId": "490001179S", "stationName": "Leytonstone High Road Station", "lineId": "w13", "lineName": "W13", "platformName": "J", "direction": "inbound", "destinationName": "Leyton Mills, Retail Park", "timeToStation": 1326, "timestamp": "2026-12-28T07:05:33.3893301Z", "vehicleId": "V14"},
-  {"naptanId": "490001179S", "stationName": "Leytonstone High Road Station", "lineId": "257", "lineName": "257", "platformName": "J", "direction": "inbound", "destinationName": "Stratford", "timeToStation": 1668, "timestamp": "2026-12-28T07:05:33.3893301Z", "vehicleId": "V15"}
- ],
-"490007738S": [
-  {"naptanId": "490007738S", "stationName": "Hampton Road", "lineId": "w15", "lineName": "W15", "platformName": "BB", "direction": "outbound", "destinationName": "Hackney, Town Hall", "timeToStation": 277, "timestamp": "2026-12-28T07:05:37.9465637Z", "vehicleId": "V21"},
-  {"naptanId": "490007738S", "stationName": "Hampton Road", "lineId": "339", "lineName": "339", "platformName": "BB", "direction": "outbound", "destinationName": "Shadwell", "timeToStation": 986, "timestamp": "2026-12-28T07:05:37.9465637Z", "vehicleId": "V16"}
- ],
 "490007882H": [
   {"naptanId": "490007882H", "stationName": "Harvey Road", "lineId": "w13", "lineName": "W13", "platformName": "H", "direction": "outbound", "destinationName": "Woodford Wells", "timeToStation": 946, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V25"}
  ],
-"490016503N": []
+"490004711E": [
+  {"naptanId": "490004711E", "stationName": "Cambridge Road", "lineId": "145", "lineName": "145", "platformName": "H", "direction": "inbound", "destinationName": "Dagenham, Asda", "timeToStation": 88, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V31"},
+  {"naptanId": "490004711E", "stationName": "Cambridge Road", "lineId": "w13", "lineName": "W13", "platformName": "H", "direction": "outbound", "destinationName": "Woodford Wells", "timeToStation": 704, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V32"}
+ ],
+"490005363N": [
+  {"naptanId": "490005363N", "stationName": "Clare Road", "lineId": "w15", "lineName": "W15", "platformName": "P", "direction": "inbound", "destinationName": "North Walthamstow, Cogan Avenue", "timeToStation": 346, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V33"},
+  {"naptanId": "490005363N", "stationName": "Clare Road", "lineId": "w19", "lineName": "W19", "platformName": "P", "direction": "inbound", "destinationName": "Walthamstow, Argall Avenue", "timeToStation": 541, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V34"}
+ ],
+"490003455S": [
+  {"naptanId": "490003455S", "stationName": "Ashville Road", "lineId": "w15", "lineName": "W15", "platformName": "null", "direction": "outbound", "destinationName": "Hackney, Town Hall", "timeToStation": 738, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V35"},
+  {"naptanId": "490003455S", "stationName": "Ashville Road", "lineId": "339", "lineName": "339", "platformName": "null", "direction": "outbound", "destinationName": "Shadwell", "timeToStation": 856, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V36"}
+ ],
+"490009141S": [
+  {"naptanId": "490009141S", "stationName": "Leytonstone Fire Station", "lineId": "w13", "lineName": "W13", "platformName": "D", "direction": "inbound", "destinationName": "Leyton Mills, Retail Park", "timeToStation": 153, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V37"},
+  {"naptanId": "490009141S", "stationName": "Leytonstone Fire Station", "lineId": "257", "lineName": "257", "platformName": "D", "direction": "inbound", "destinationName": "Stratford", "timeToStation": 394, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V38"}
+ ],
+"490004577W": [
+  {"naptanId": "490004577W", "stationName": "Bulwer Road", "lineId": "w16", "lineName": "W16", "platformName": "null", "direction": "inbound", "destinationName": "Chingford Mount", "timeToStation": 910, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V39"},
+  {"naptanId": "490004577W", "stationName": "Bulwer Road", "lineId": "w16", "lineName": "W16", "platformName": "null", "direction": "inbound", "destinationName": "Chingford Mount", "timeToStation": 1736, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V40"}
+ ],
+"490007491S": [
+  {"naptanId": "490007491S", "stationName": "Bush Road / Green Man Roundabout", "lineId": "w19", "lineName": "W19", "platformName": "S", "direction": "outbound", "destinationName": "Ilford, Hainault Street", "timeToStation": 63, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V41"},
+  {"naptanId": "490007491S", "stationName": "Bush Road / Green Man Roundabout", "lineId": "w19", "lineName": "W19", "platformName": "S", "direction": "outbound", "destinationName": "Ilford, Hainault Street", "timeToStation": 1382, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V42"}
+ ],
+"490009143W": [
+  {"naptanId": "490009143W", "stationName": "Leyton Way", "lineId": "257", "lineName": "257", "platformName": "NN", "direction": "outbound", "destinationName": "Walthamstow Central", "timeToStation": 184, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V43"},
+  {"naptanId": "490009143W", "stationName": "Leyton Way", "lineId": "257", "lineName": "257", "platformName": "NN", "direction": "outbound", "destinationName": "Walthamstow Central", "timeToStation": 828, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V44"}
+ ],
+"490018837N": [
+  {"naptanId": "490018837N", "stationName": "Gordon Road", "lineId": "66", "lineName": "66", "platformName": "null", "direction": "inbound", "destinationName": "Romford Station", "timeToStation": 237, "timestamp": "2026-12-28T07:05:38.3389449Z", "vehicleId": "V45"}
+ ]
 }

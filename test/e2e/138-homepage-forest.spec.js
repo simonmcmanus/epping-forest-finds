@@ -185,7 +185,7 @@ test.describe("the homepage's 3D forest", () => {
       return api.state.carriages.filter((c) => c[0] > 0 && c[0] < innerWidth && c[1] > 0 && c[1] < innerHeight).map((c) => Math.round(Math.hypot(c[0] - x, c[1] - y)));
     });
     expect((await trains()).length, "over the whole forest there are several").toBeGreaterThan(6);
-    const LEYTONSTONE = { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.75, share: [0.36, 0.42], train: ["main", "Leytonstone"] };
+    const LEYTONSTONE = { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] };
     await page.evaluate(([from, to, insets]) => new Promise((done) => {
       let k = 0;
       (function on() {
@@ -205,6 +205,11 @@ test.describe("the homepage's 3D forest", () => {
       expect(cars).toHaveLength(3);
       expect(Math.max(...cars)).toBeLessThan(90);
     }
+    // For one who jumps there from over the whole forest the others are gone before the camera has come near.
+    await go(page, {});
+    await expect.poll(async () => (await trains()).length, { timeout: 60_000 }).toBeGreaterThan(6);
+    await go(page, LEYTONSTONE);
+    await expect.poll(async () => (await trains()).length, { timeout: 5_000 }).toBe(3);
     expect([...asked].every((path) => path.startsWith("/StopPoint/")), [...asked].join()).toBe(true);
     await go(page, {});
     await expect.poll(async () => (await trains()).length, { timeout: 60_000 }).toBeGreaterThan(6);
@@ -226,7 +231,7 @@ test.describe("the homepage's 3D forest", () => {
     await forest(page, { quick: true });
     const buses = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); const [x, y] = api.place(0.0082, 51.5683); return api.state.buses.map((b) => Math.round(Math.hypot(b[0] - x, b[1] - y))).sort((a, b) => a - b); });
     const visit = () => page.evaluate(() => { const w = /** @type {any} */ (window); w.boards = []; w.station = w.api.station({ onBoard: (board) => w.boards.push(board) }); w.station.start(); });
-    await go(page, { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.75, share: [0.36, 0.42], train: ["main", "Leytonstone"] });
+    await go(page, { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] });
     // Without an answer there is no board, and no bus is made up.
     await visit();
     await expect.poll(() => answers).toBeGreaterThan(0);

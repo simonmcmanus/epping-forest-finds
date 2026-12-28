@@ -11,7 +11,7 @@ import { MORE } from '../meadows.js';
 import { TREE } from '../stature.js';
 import { COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
-import { kerbs, station } from './station.js';
+import { berth, kerbs, station } from './station.js';
 import { LEANS, STRETCH, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
 import { PUSHED, drop } from './drop.js';
@@ -130,6 +130,8 @@ const SHARED = 26;
 const FADES = 0.3;
 /* a train that reaches into the picture may have its middle outside it, by this share of half of that */
 const NEARLY_IN = 1.2;
+/* every look at all of the forest is from further off than this, in map units, and none at a train */
+const FAR = 240;
 /* The followed train has this station to itself, as its card says that it alone is made up: no other is in the picture there, on any line, from the stop before it on */
 const ITS_OWN = 'Leytonstone';
 export const alone = ({ mix }) => mix.slice(0, 2).some(([look]) => [...(look.ride || []), look].some((o) => o.between?.includes(ITS_OWN) || o.train?.includes(ITS_OWN)));
@@ -138,6 +140,8 @@ export function leader(fleet) {
   let only = false;
   let sees = () => false;
   return {
+    /* the camera is so far off that a train is only a mark on the land: one that is to go fades, and need not drive out of the picture first */
+    far: false,
     /* No train but the led one is to be in the picture, or with `on` false they may all be again. One that is in it drives on out of it with no stop, and only out of it is
        one put away or brought back. `at once`: with no movement wanted there is no way out to drive */
     alone(on, seen, atOnce) {
@@ -147,12 +151,13 @@ export function leader(fleet) {
     has: (f) => f === led?.f,
     /* `halted`: the others stand still, so one that is in the picture cannot leave it and fades there */
     drive(dt, halted = false) {
+      const fades = halted || this.far;
       for (const o of fleet) {
         const ours = o === led?.f;
         o.through = only && !ours;
-        if (!!o.away !== (only && !ours) && (ours || (halted && only) || !o.cars?.some(sees))) o.away = only && !ours;
+        if (!!o.away !== (only && !ours) && (ours || (fades && only) || !o.cars?.some(sees))) o.away = only && !ours;
         if (o.away) {
-          o.here = halted ? clamp((o.here ?? 1) - dt / FADES, 0, 1) : 0;
+          o.here = fades ? clamp((o.here ?? 1) - dt / FADES, 0, 1) : 0;
           continue;
         }
         /* one that is to come in from somewhere else fades away where it is first, and comes up there */
@@ -275,7 +280,9 @@ const NEXT = 0.3;
 const RUNS = 0.56;
 const WAITS = [92, 150];
 /* and a bus beside it is so much larger than it is beside other trains */
-const BUS = 1.5;
+const BUS = 1.8;
+/* the camera is nearly there when it has this share of how far off it is to be still to go */
+const COMES = 0.15;
 /* and one that comes in for a walk so much longer: it is what there is to see there */
 const COMING = 1.4;
 /* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
@@ -427,7 +434,32 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let looking = null;
   let fleet = null;
   let lead = null;
-  const kerb = kerbs(W.routes.map((r) => r.up));
+  const beside = kerbs(W.routes.map((r) => r.up));
+  /* and clear of the train that waits. So large as they are here, two that pass one another need more than their whole width between them: each keeps so many halves of it to the left */
+  const LEFT = 1.4;
+  const kerb = (at, on, slim, half, long) => {
+    const road = berth(beside(at, on, slim, (1 + LEFT) * half), waits(slim), half, long);
+    return [road[0] + on[1] * LEFT * half, road[1] - on[0] * LEFT * half];
+  };
+  /* where it stands, how it lies and how the camera looks at it, or null while none does */
+  const waits = (slim) => {
+    if (!riding || riding.way || !(part.stand > 0)) return null;
+    const [p, q] = [-0.35, 0.35].map((by) => W.where(riding.r, riding.d + by));
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const { elements: e } = cam.matrixWorld;
+    const back = Math.hypot(e[8], e[10]) || 1;
+    return {
+      at: W.where(riding.r, riding.d), line: [(q[0] - p[0]) / l, (q[1] - p[1]) / l], half: 1.5 * CAR.S * large, bed: slim, tall: CAR.H * CAR.K * large,
+      eye: [e[8] / back, e[10] / back], slant: back / Math.max(0.3, e[9]), there: part.stand,
+    };
+  };
+  /* The buses come up once the camera is nearly there, and not while it is on its way over the land. Those that are there stay as it leaves */
+  let nearly = false;
+  const arrived = () => {
+    const { x, z, yaw, pitch, dist } = to;
+    const flat = Math.cos(pitch) * dist;
+    return part.stand > 0.95 && Math.hypot(cam.position.x - x - Math.sin(yaw) * flat, cam.position.y - Math.sin(pitch) * dist, cam.position.z - z - Math.cos(yaw) * flat) < COMES * dist;
+  };
   /* is this carriage in the picture? One just outside it counts, as it reaches further than its middle */
   const spot = new T.Vector3();
   const seen = ({ x, z }) => {
@@ -811,6 +843,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* the buses are what is looked at beside a waiting train, and are to be known as London's on a phone */
     bus: (big) => lerp(big, big * BUS, part.stand),
     kerb,
+    calls: (sees) => {
+      nearly = !!looking && alone(looking) && (nearly || arrived());
+      return nearly ? sees : () => false;
+    },
     /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
        on the ground, and nothing stands in front of it (`shown`) */
     star(m, goal, dt) {
@@ -928,6 +964,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         reframe();
         changed();
       }
+      if (lead) lead.far = dist > FAR;
       const tagged = pulse(dt);
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1);
       const flagged = [flagging(dt, there), marking(dt, there)].some(Boolean);
