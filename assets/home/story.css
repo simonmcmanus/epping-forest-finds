@@ -117,7 +117,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 /* on a phone held sideways the tallest card needs that room for itself */
 @media (max-height: 430px) { .story-3d .story-stops > * { padding-block: var(--space-4); } }
 /* one screen for each of its stops, where passing the middle goes from the first to the second */
-.story-3d .story-stops > [data-each] { min-height: 500vh; }
+.story-3d .story-stops > [data-each] { min-height: 600vh; }
 .story-3d .story-stops > .is-tall { min-height: 0; }
 .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --left-over: calc(var(--story-screen) - var(--card-high, 0px) - var(--consent-space, 0px) - var(--space-4)); --room: min(24vh, var(--left-over)); position: sticky; top: var(--room); margin-top: 0; transition: top var(--motion-slow) var(--ease-out), bottom var(--motion-slow) var(--ease-out), opacity var(--motion-slow); }
 .story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; transition: opacity var(--motion-slow); }
@@ -316,16 +316,16 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .rail-line li:first-child::before { left: 50%; }
 .rail-line li:last-child::before { right: 50%; }
 .rail-line i { position: absolute; top: 0; left: 50%; width: 17px; height: 17px; border: 3px solid var(--story-rail-ink); border-radius: 50%; background: var(--story-field); transform: translateX(-50%); transition: transform var(--motion-base) var(--ease-out), background-color var(--motion-base); }
-/* The same line goes on across the journey's card, in the place of tabs (`layLine`, story.js): four of its stations are to be seen, or three on the narrowest phones, and once the reader
-   is on their way from Woodford those that are passed go off to the left. The roundel stands on it where the train is */
+/* The same line goes on across the journey's card, in the place of tabs (`layLine`, story.js): four of its stations are to be seen, or three on the narrowest phones. It goes along with
+   the train, which is at --place, so that those that are passed go off to the left. The roundel stands on it where the train is */
 .line { display: block; padding: var(--space-3) var(--card-pad) var(--space-2); }
 .line .next-stop { margin: 0 0 var(--space-3); line-height: 1.3; }
 /* A hair wider than the stations, so that what rounding leaves of the first and the last is not cut. The browser scrolls what is only hidden to a station that the keyboard comes to, and
    what is clipped it does not. Where it knows no `clip` the script puts it back (`layLine`) */
 .line-window { container-type: inline-size; margin-inline: calc(-1 * var(--hairline)); padding-inline: var(--hairline); overflow: hidden; overflow: clip; }
-.line-moves { --cols: 4; position: relative; transform: translateX(calc(-100% * (4 - var(--cols)) / var(--cols))); transition: transform calc(var(--motion-slow) * 3) var(--motion-slow) var(--ease-in-out); }
-/* also as soon as the keyboard is at one of them, which would be off the card before that */
-.line:is(.is-on, :focus-within) .line-moves { transform: translateX(calc(-100% * (6 - var(--cols)) / var(--cols))); }
+.line-moves { --cols: 4; --from: clamp(0, var(--place, 0) - 1, 6 - var(--cols)); position: relative; transform: translateX(calc(-100% * var(--from) / var(--cols))); }
+/* and as far as the one that the keyboard is at, which would be off the card before that */
+.line:has(:focus-visible) .line-moves { transform: translateX(calc(-100% * clamp(var(--focus) - var(--cols) + 1, var(--from), var(--focus)) / var(--cols))); }
 .line .rail-line { display: flex; margin: 0; font-size: min(.75rem, 5.2cqi); }
 /* three have room for their names on the narrowest phones, and with large letters anywhere */
 @container (max-width: 19rem) { .line-moves { --cols: 3; } }
@@ -345,6 +345,35 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .is-live .rail-line .soon { color: var(--ink); font-weight: 700; }
   .is-live .rail-line .soon i { border-color: transparent; border-radius: var(--space-1); background: url("story/roundel.svg") 50% / contain no-repeat border-box; transform: translateX(-50%) scale(1.3); }
 }
+
+/* ---------- what leaves Leytonstone station next (`tellTimes`, story.js). The card has its own words and figures until there is something true to show, and
+   both have the same room, so that nothing on it moves when one comes in the place of the other ---------- */
+.rows { grid-template-columns: minmax(0, 1fr); }
+.rows .fact { flex-direction: row; gap: var(--space-3); padding: var(--space-1) var(--space-4); }
+.rows .fact img { width: 28px; height: 28px; margin: 0; }
+.rows .fact strong { order: 1; margin-left: auto; }
+.board, .is-real { display: none; }
+@media screen {
+  .story-3d .story:not(.is-plain) [data-stop="leytonstone"] :is(.lead, .times) { display: grid; }
+  .story-3d .story:not(.is-plain) [data-stop="leytonstone"] :is(.lead, .times) > * { grid-area: 1 / 1; transition: opacity var(--motion-slow), visibility var(--motion-slow); }
+  .story-3d .story:not(.is-plain) [data-stop="leytonstone"] .stop-card:not(.is-timed) :is(.board, .is-real),
+  .story-3d .story:not(.is-plain) .is-timed :is(.facts, .lead > :first-child) { visibility: hidden; opacity: 0; }
+  .story-3d .story:not(.is-plain) .is-real { display: block; }
+  .story-3d .story:not(.is-plain) .board { display: grid; grid-template-rows: auto 1fr; margin-top: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-cell); overflow: hidden; background: var(--story-cell); }
+}
+.stop-card .board-head { display: flex; align-items: center; justify-content: space-between; margin: 0; border-bottom: 1px solid var(--line); padding: var(--space-2) var(--space-3); color: var(--ink); font-size: .92rem; line-height: 1.3; }
+.live-now { display: inline-flex; align-items: center; gap: var(--space-2); font-size: .82rem; font-weight: 700; }
+.live-now i { width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--story-rail); animation: live-now calc(2 * var(--motion-nod)) var(--ease-in-out) infinite; }
+.is-still .live-now i { animation: none; }
+@keyframes live-now { 50% { opacity: .35; } }
+.departures { display: grid; grid-template-rows: repeat(4, minmax(calc(2 * var(--space-4)), 1fr)); margin: 0; padding: 0; overflow: hidden; list-style: none; }
+.departures li { display: grid; grid-template-columns: 3.1rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); color: var(--ink); font-size: .95rem; line-height: 1.2; }
+.departures li + li { box-shadow: 0 -1px 0 var(--line); }
+.departures li > span:not(.due) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.departures .due { font-weight: 700; font-variant-numeric: tabular-nums; }
+.departures b { justify-self: center; }
+.departures img { display: block; width: 24px; height: 20px; }
+.plate-no { min-width: 2.6rem; border-radius: var(--space-1); padding: 0 var(--space-1); background: var(--story-rail); color: var(--join-ink); font-size: .82rem; line-height: 1.6; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* ---------- what there is to see where the train waits: two rows on the card, each with its painting. Where the forest is up and moves, it shows
    them itself, one after the other, with their words under them as on the label of an exhibit, and the card keeps the rows for screen readers ---------- */
@@ -1210,6 +1239,12 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-3d [data-stop="tag"] .this-one { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 }
 @media screen and (max-height: 430px) {
+  .story-3d [data-stop="leytonstone"] .stop-card { padding-block: var(--space-2) var(--space-3); }
+  .story-3d [data-stop="leytonstone"] .lead { margin-top: 0; font-size: .88rem; line-height: 1.3; }
+  .story-3d [data-stop="leytonstone"] :is(.facts, .board) { margin-top: var(--space-2); }
+  .story-3d [data-stop="leytonstone"] .stop-card > .go { margin-top: var(--space-1); }
+  .departures { grid-template-rows: repeat(3, minmax(calc(2 * var(--space-4)), 1fr)); }
+  .departures li:nth-child(4) { display: none; }
   .story-3d [data-stop="tag"] .lead { margin-top: 0; font-size: .88rem; line-height: 1.3; }
   .story-3d [data-stop="tag"] .stop-card > .go { margin-top: var(--space-1); }
   .story-3d [data-stop="tag"] .stop-card { padding-block: var(--space-2) var(--space-3); }
@@ -1219,4 +1254,3 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story-3d [data-stop="tag"] .check { margin-top: 0; }
   .story-3d [data-stop="tag"] .check :is(.slot, .slot img) { width: 28px; height: 28px; }
 }
-@media (prefers-reduced-motion: reduce) { .line-moves { transition: none; } }

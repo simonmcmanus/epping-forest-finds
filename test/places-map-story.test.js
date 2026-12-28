@@ -1544,14 +1544,17 @@ test("from near a wood has a tree wherever there is room for one, none of them i
 test("the ride goes from station to station, and from the tagged tree the reader is behind the train from the start, whichever way it goes", async () => {
   const W = await forest();
   const line = W.routes.find((r) => r.n === "main");
-  const [woodford, hill, loughton] = ["Woodford", "Buckhurst Hill", "Loughton"].map((name) => {
+  const [leytonstone, woodford, hill, loughton] = ["Leytonstone", "Woodford", "Buckhurst Hill", "Loughton"].map((name) => {
     const { p } = W.stations.find((s) => s.n === name);
     return line.cum[line.p.reduce((best, q, i) => (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(line.p[best][0] - p[0], line.p[best][1] - p[1]) ? i : best), 0)];
   });
   /* where the page has each station on the train's way */
   const halts = /data-halts="([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"))[1].split(" ").map(Number);
-  assert.deepEqual(halts, [0, halts[1], halts[1], halts[1], 1], "at Woodford, at Buckhurst Hill for that and for its trees, and at Loughton");
-  assert.ok(Math.abs((hill - woodford) / (loughton - woodford) - halts[1]) < 0.02, `Buckhurst Hill is ${(hill - woodford) / (loughton - woodford)} of the way from Woodford to Loughton`);
+  assert.deepEqual(halts, [0, halts[1], halts[2], halts[2], halts[2], 1], "at Leytonstone, at Woodford, at Buckhurst Hill for that and for its trees, and at Loughton");
+  for (const [name, at, halt] of [["Woodford", woodford, halts[1]], ["Buckhurst Hill", hill, halts[2]]]) {
+    const share = (at - leytonstone) / (loughton - leytonstone);
+    assert.ok(Math.abs(share - halt) < 0.02, `${name} is ${share} of the way from Leytonstone to Loughton`);
+  }
   const OUT = { ...RIDE, ride: [LOOKS.halt, LOOKS.town], between: ["Buckhurst Hill", "Loughton"], yaw: [-0.3, -0.2], aboard: true };
   const HOME = { ...RIDE, ride: [LOOKS.woodford, LOOKS.halt], between: ["Woodford", "Buckhurst Hill"], yaw: [-0.35, -0.3], aboard: true, back: true };
   for (const screen of FRONTS) for (const [look, k] of [[OUT, 0], [HOME, 1]]) {
