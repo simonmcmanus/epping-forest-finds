@@ -177,3 +177,28 @@ test("Lopping Hall and the Hollybush are drawn smaller than the rest from close 
   const { closeUp } = stature.SIZES;
   for (const id of ["lopping-hall", "pub-hollybush-loughton"]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < 0.75 * closeUp, id);
 });
+
+/* A pub whose own street is not the road nearest its place: the way to that street, in degrees from south towards east */
+const FRONTS_ANOTHER = {
+  "pub-county-arms": -30, // Hale End Road, not Handsworth Avenue beside it
+  "pub-cuckfield": -45, // High Street, not Wellington Road
+  "pub-duke-of-wellington": -144, // High Street, not Half Moon Lane
+  "pub-gardeners-arms": -136, // York Hill, not Pump Hill
+  "pub-leytonstone-ex-servicemens-club": -10, // Harvey Road, not Mohmmad Khan Road
+  "pub-old-crown": -133, // High Road Leytonstone, not Aylmer Road
+  "pub-queen-elizabeth": 115, // Forest Side, not Woodedge Close
+  "pub-queen-victoria": -20, // Coppice Row, not the service road behind
+  "pub-the-george": -86, // High Road, not George Lane
+};
+
+test("every pub drawn as a 3D shape has its front to its road", async () => {
+  const [{ headings }, { parse }] = await Promise.all(["heading.js", "buildings.js"].map(engine));
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  const ids = Object.keys(JSON.parse(read("places-map/data/shapes.json"))).filter((id) => id.startsWith("pub-"));
+  const road = headings(ids, (slug) => fs.readFileSync(path.join(__dirname, "..", `data/places-map/towns/${slug}.bin`)));
+  const away = ids.flatMap((id) => {
+    const off = (((road[id] - (own.get(id)?.turn || 0) - (FRONTS_ANOTHER[id] ?? road[id])) % 360) + 540) % 360 - 180;
+    return Math.abs(off) > 30 ? [`${id}: ${Math.round(off)} degrees off`] : [];
+  });
+  assert.deepEqual(away, []);
+});

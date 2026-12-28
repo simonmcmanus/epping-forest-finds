@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1908696
+  "js/places-map-3d.js": 1908698
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 23360,
-  "data/places-map/buildings.json": 23925,
+  "data/places-map/buildings.json": 23540,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/church-all-saints.webp": 37958,
   "data/places-map/church-buckhurst-hill.webp": 37744,
