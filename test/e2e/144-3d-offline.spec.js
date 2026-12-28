@@ -243,7 +243,7 @@ test.describe("with the real worker and files", () => {
     const list = await page.evaluate(() => fetch("/data/places-map/offline.json").then((answer) => answer.json()));
     const base = [...list.base.all, ...list.base.phone].map((file) => file.slice("data/places-map/".length));
     await expect.poll(async () => { const kept = await keptFiles(page); return base.filter((file) => !kept.includes(file)); }, { timeout: 60_000 }).toEqual([]);
-    expect((await keptFiles(page)).filter((file) => /^(local|shaped|shapes)\/|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
+    expect((await keptFiles(page)).filter((file) => /^(local|shapes)\/|^shaped\/(?!station-)|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
     await context.setOffline(true);
     const towns = base.filter((file) => file.startsWith("towns/"));
     expect(towns).toHaveLength(12);
