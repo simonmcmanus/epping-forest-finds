@@ -2127,6 +2127,83 @@ test.describe("The 3D Places map in the reader's hands", () => {
   });
 });
 
+// The ground that is painted from close to, while the map is moved.
+test.describe("The 3D Places map moved about from close to", () => {
+  const rested = (page) => page.waitForFunction(() => { const { detailed, moving, near } = placesMap3d.map.state; return detailed && !moving && near > 0; });
+  // Over the middle of the clear part, a turn of the wheel at a time, each from where the last one came to rest.
+  async function closeOver(page) {
+    // Drawing in software is so slow that the map would take the device for one that cannot keep up: a picture is drawn when it is taken.
+    await openReal(page, "/places/loughton/");
+    const [left, top, right, bottom] = await page.evaluate(clearPart);
+    const at = [(left + right) / 2, (top + bottom) / 2];
+    await page.mouse.move(...at);
+    for (let turns = 0; turns < 5; turns += 1) {
+      const { dist } = await look(page);
+      await page.mouse.wheel(0, -780);
+      await page.waitForFunction((was) => { const { dist: is, moving } = placesMap3d.map.state; return is <= was && !moving; }, dist);
+    }
+    await rested(page);
+    // The upper part of it: a large building stands at the foot, whose size is not the ground's.
+    return { at, across: (right - left) * 0.6, clip: { x: left, y: top, width: right - left, height: (bottom - top) * 0.65 } };
+  }
+  // A long drag, and the finger stays down: the map has not rested since.
+  async function dragAndHold(page, [x, y], dx) {
+    await page.mouse.move(x - dx / 2, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(x - dx / 2 + (dx * step) / 8, y);
+      await waitForFrames(page, 1);
+    }
+    await page.waitForFunction(() => placesMap3d.map.state.closeShare > 0.99, undefined, { timeout: 20000 });
+  }
+
+  test("after a long drag close up the roads in view are sharp before the finger is lifted, and a zoom paints them finer", async ({ page }) => {
+    const { at, across } = await closeOver(page);
+    expect(await page.evaluate(() => placesMap3d.map.state.closeShare)).toBeGreaterThan(0.99);
+    await dragAndHold(page, at, -across);
+    await page.mouse.up();
+    await rested(page);
+    const scale = await page.evaluate(() => placesMap3d.map.state.near);
+    await page.mouse.wheel(0, -780);
+    await page.waitForFunction((was) => placesMap3d.map.state.near > was * 1.05, scale);
+  });
+
+  test("the ground after a pan away and back, painted a strip at a time, is as it was painted all at once", async ({ page }) => {
+    const { at, across, clip } = await closeOver(page);
+    // Nothing is pointed at, and the last frame has been drawn.
+    const picture = async () => {
+      await rested(page);
+      await page.evaluate(() => { window.__drawing = true; placesMap3d.map.resize(); });
+      const shot = await page.screenshot({ clip });
+      await page.evaluate(() => { window.__drawing = false; });
+      return shot.toString("base64");
+    };
+    const first = await picture();
+    const from = await page.evaluate(() => placesMap3d.map.state.at);
+    for (const dx of [-across, -across, across, across]) {
+      await dragAndHold(page, at, dx);
+      await page.mouse.up();
+      await rested(page);
+    }
+    const to = await page.evaluate(() => placesMap3d.map.state.at);
+    expect(Math.hypot(to[0] - from[0], to[1] - from[1]), "back where it began").toBeLessThan(0.02);
+    // The share of the pixels that are plainly another colour.
+    const other = await page.evaluate(async (pictures) => {
+      const [a, b] = await Promise.all(pictures.map(async (data) => {
+        const shot = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const canvas = new OffscreenCanvas(shot.width, shot.height);
+        const g = canvas.getContext("2d");
+        g.drawImage(shot, 0, 0);
+        return g.getImageData(0, 0, shot.width, shot.height).data;
+      }));
+      let many = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 48) many += 1;
+      return many / (a.length / 4);
+    }, [first, await picture()]);
+    expect(other).toBeLessThan(0.002);
+  });
+});
+
 test.describe("The 3D Places map's opening", () => {
   test.use({ deviceScaleFactor: 1 });
   // One frame of it. `edge`: west, north, east and south of all the land on the screen, and `free` the part of the screen it has.
