@@ -3,6 +3,7 @@
    there. A town's are drawn while it is raised, in place of the plain platform they stand on, and given back once it is not. */
 import * as T from 'three';
 import SHEETS from '../data/platforms.json';
+import SHAPES from 'places-map:shapes';
 import SPOTS from '../data/spots.json';
 import { CAR, YAW } from './constants.js';
 import { LOCALS, MARKS } from './monuments.js';
@@ -13,9 +14,8 @@ import { xy } from './util.js';
 export const SHOWN = 0.45;
 /* a station further than this from every stop has no drawn line by it: its line is in a tunnel */
 const BY = 4;
-/* the line at its narrowest, from close up, when the station's own building is there (spots.json), and how much room that needs */
-const CLOSE = 0.058;
-const ROOM = 0.25;
+/* Where the station's own building comes up, a few times nearer than the town view, the line is this wide */
+const THERE = 0.08;
 /* how much further than the station's nearest stop another may be, and still be its own */
 const OWN = 0.6;
 /* how far from the middle of a line its trains reach, and how near to it the front of a platform's shape comes
@@ -29,8 +29,8 @@ export const sheet = (id) => `platforms/${id}`;
 
 /* where each platform stands: `at`, the middle of the line there, `[tx, ty]` the way along it that is rightwards as seen from the
    track, `[nx, ny]` out from the line to the platform's side, `s` how far along the line `r` that is, and `half` how much of the line
-   it takes either way */
-export function sites(W) {
+   it takes either way. `spots`: where the stations' buildings stand (spots.json), by which each is moved */
+export function sites(W, spots = SPOTS) {
   return Object.entries(SHEETS).flatMap(([id, shape]) => {
     const station = [...LOCALS, ...MARKS].find((m) => m.id === id);
     if (!station) return [];
@@ -64,23 +64,46 @@ export function sites(W) {
     fits.sort((p, q) => p.cost - q.cost);
     /* beside the first of its lines where no other line's trains run into it, where there is one */
     const placed = fits.map((fit) => beside(W, fit, half));
-    const best = placed.find((p) => p.clear) || placed[0];
-    return best ? [{ id, half, shape, ...clear(W, best, half, SPOTS[id]) }] : [];
+    /* or else as little along from the first of them as has it clear */
+    const along = fits.length
+      ? Array.from({ length: 24 }, (_, i) => fits[0].s + ((i % 2 ? -(i + 1) : i + 2) / 2) * 0.5)
+          .filter((s) => fits[0].r.runs.some((run) => run.t === fits[0].town && s - half >= Math.max(run.a, fits[0].r.under) && s + half <= run.b))
+          .map((s) => beside(W, { ...fits[0], s }, half))
+      : [];
+    const best = [...placed, ...along].find((p) => p.clear) || placed[0];
+    return best ? [{ id, half, shape, ...clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading) }] : [];
   });
 }
 
-/* `site`, moved along its line where the station's own building would stand in it: that is on the platform's side, and as near as
-   the platform comes from close up */
-function clear(W, { fit, site }, half, spot) {
-  if (!spot) return site;
+/* `site`, moved along its line to the station's own building (scripts/settle-places-map.js): abreast of it where that stands on
+   the platform's side of the line, and so behind the platform; to one end of it where it stands on the camera's side, as it would
+   cover a platform behind it */
+function clear(W, { fit, site }, half, spot, shape, heading) {
+  if (!spot || !shape) return site;
   const [x, y] = [spot[0] - site.on[0], spot[1] - site.on[1]];
   const along = x * site.t[0] + y * site.t[1];
-  const out = x * site.n[0] + y * site.n[1];
-  const gap = (half / SHOWN) * CLOSE + ROOM;
-  if (out <= 0 || out > 2 * ROOM || Math.abs(along) >= gap) return site;
+  const before = x * site.n[0] + y * site.n[1] < 0;
+  /* how far the building reaches to either side of its spot, along the line, at the size its spot is its middle at (spots.json) */
+  const turn = (heading * Math.PI) / 180;
+  const [fx, fy] = [Math.sin(turn), Math.cos(turn)];
+  const across = ((Math.abs(site.t[0] * fx + site.t[1] * fy) * shape.deep + Math.abs(site.t[0] * fy - site.t[1] * fx) * shape.wide) / 2) * (spot[6] || 1);
+  const gap = before ? (half / SHOWN) * THERE + across : 0;
   const [a, b] = [W.where(fit.r, fit.s - half), W.where(fit.r, fit.s + half)];
   const way = Math.sign((b[0] - a[0]) * site.t[0] + (b[1] - a[1]) * site.t[1]);
-  return beside(W, { ...fit, s: fit.s + way * (along - (along < 0 ? -gap : gap)) }, half).site;
+  /* the end of it that the platform is already towards, or the other where the drawn line ends first */
+  const near = along < 0 ? gap : -gap;
+  /* the stretch of the line that is drawn there, as far as a platform can lie on it */
+  const run = fit.r.runs.find((run) => run.t === fit.town && fit.s >= run.a && fit.s <= run.b);
+  const [from, to] = [Math.max(run.a, fit.r.under) + half, run.b - half];
+  const [moved] = [near, -near]
+    .map((end) => fit.s + way * (along + end))
+    /* behind its building, as near to abreast of it as the drawn line lets it; at one end of it, only where that is clear of it */
+    .map((s) => (before ? s : Math.max(from, Math.min(to, s))))
+    .filter((s) => s >= from && s <= to)
+    .map((s) => beside(W, { ...fit, s }, half))
+    /* never into another line's trains */
+    .filter((place) => place.clear);
+  return moved ? moved.site : site;
 }
 
 /* a platform beside the line `r` at `s`: see `sites` */
@@ -92,14 +115,14 @@ function beside(W, { r, s, town }, half) {
   if (nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0) [nx, ny] = [-nx, -ny];
   /* out by as much as the line bends towards its side, so that it is nowhere on the rails. It narrows about `on`, a point of the
      line itself, so that from near it is still beside them */
-  let out = 0;
+  let out = 0.01;
   for (let k = -8; k <= 8; k++) {
     const [x, y] = W.where(r, s + (half * k) / 8);
     out = Math.max(out, (x - b[0]) * nx + (y - b[1]) * ny);
   }
   const at = [b[0] + nx * out, b[1] + ny * out];
-  const front = Array.from({ length: 9 }, (_, k) => {
-    const x = half * (k / 4 - 1);
+  const front = Array.from({ length: 33 }, (_, k) => {
+    const x = half * (k / 16 - 1);
     return [at[0] - ny * x + nx * NEAR * SHOWN, at[1] + nx * x + ny * NEAR * SHOWN];
   });
   const clear = front.every((p) => W.routes.every((route) => off(route, p) >= TRAINS * SHOWN));

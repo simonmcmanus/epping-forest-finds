@@ -367,10 +367,9 @@ export const LANDMARKS = [
     x: 0.05515,
     y: 51.6416,
     k: 'station',
+    /* as tall as a main pub, like every station (stature.js `stationHigh`) */
+    high: 7,
     along: 'main',
-    /* at its full size among the others with all of the forest in view; with its town raised, and from nearer, only so
-       much of it, to sit beside the platforms at the trains' scale (stature.js) */
-    small: 0.6,
     link: '/nearby#place=id:node/6353329614',
   },
 ];

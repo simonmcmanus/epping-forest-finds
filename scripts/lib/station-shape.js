@@ -6,7 +6,6 @@
 const round = (v) => Math.round(v * 10000) / 10000;
 const SHADE = { front: 1, side: 0.86, back: 0.92, top: 0.8 };
 const mix = (a, b, k) => a + (b - a) * k;
-
 /* `m.side.wall`: the columns of the side picture from the back of the building to its front; `m.side.flip`: true where that picture is of
    the right end, with the front on its left. A part:
      x [left, right] on the front picture, eave (the row of its top), z [two columns of the side picture] for how deep it is
