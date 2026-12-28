@@ -1164,7 +1164,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* Paints what is newly wanted into the same texture, over what is left behind, a piece at a time. What is shown of it is at every step
      only what is painted there */
+  /* how often a painting has been painted on, rather than made whole */
+  let extensions = 0;
   async function extend(o, { keep, steps }, holds) {
+    extensions++;
     o.painting = true;
     let broke = false;
     const map = o.map.value;
@@ -1172,7 +1175,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const still = () => looking() && o.map.value === map && o.rim === !!up && o.plans === plans(o.at);
     const watch = async (whole) => {
       /* once let go it is short enough not to wait for the springs */
-      await (hurried() ? turn.along(whole) : turn(whole, () => !moved()));
+      await (hurried() ? turn.along(whole) : turn(whole, () => !moved() || hurried()));
       /* what one looks at gives way to the ground round it as soon as the reader moves */
       if (!still() || (o === fore && reading())) throw STALE;
     };
@@ -1253,8 +1256,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const more = widening(near, inView(LEAD), scale, moving);
     if (more) return extend(near, more, (end) => within(inView(0), end));
     if (!serves(near, inView(0), scale)) {
-      /* a move waits to have ended, unless it has left the one there is all but behind */
-      if (blocked || (moving && !(will(near, scale) && shares(inView(0), near.at) < 0.3))) return;
+      /* a move waits for it to have ended, or the finger to be still, unless it has left the one there is all but behind */
+      if (blocked || (moving && gliding && !(will(near, scale) && shares(inView(0), near.at) < 0.3))) return;
       return lay(near, at, scale, () => kept(at, 0) && scale >= Math.min(FINEST, grainOf()) * 0.4);
     }
     /* the whole view has it: now what one looks at, unless the view is still on its way or turns with the reader, or the reader moves it */
@@ -3768,11 +3771,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   };
 
   /* how much of the ground in the clear part of the screen has its painting from close to, 0 to 1 */
-  function closeShare() {
-    if (!near.at) return 0;
+  function closeShare(o = near) {
+    if (!o.at) return 0;
     const a = area();
-    const [x0, z0, x1, z1] = near.at;
-    const [ex, ez] = [(x1 - x0) * near.edge.value * 0.5, (z1 - z0) * near.edge.value * 0.5];
+    const [x0, z0, x1, z1] = o.at;
+    const [ex, ez] = [(x1 - x0) * o.edge.value * 0.5, (z1 - z0) * o.edge.value * 0.5];
     let [has, all] = [0, 0];
     for (let i = 0; i < 100; i++) {
       const [x, z] = floor(a.x + (a.w * ((i % 10) + 0.5)) / 10, a.y + (a.h * (Math.floor(i / 10) + 0.5)) / 10, view, [0, 0]);
@@ -4395,6 +4398,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         signs: tale.signs,
         /* how much of the ground in sight is painted from close to, 0 to 1 */
         closeShare: closeShare(),
+        /* and by the one of what is looked at */
+        finestShare: closeShare(fore),
+        /* how often it has been painted on as the view moved */
+        paintedOn: extensions,
         /* pixels of the finer painting of the ground in view to a map unit */
         near: near.at ? near.scale : 0,
         /* and of the one of what is looked at in it */
