@@ -103,6 +103,8 @@ function faces(m, views, atlas) {
       else add("side", SHADE.side, ends);
     }
     const p = F.roofPatch || [F.ridgeRoof[0], F.ridge, F.ridgeRoof[1], F.eave];
+    // Slopes that stop short of a ridge leave a flat top, which is closed with tiles.
+    if (topX > 4 && topZ > 4) roof("front", SHADE.front, [[-topX, ridge, -topZ, [p[0], p[1]]], [topX, ridge, -topZ, [p[2], p[1]]], [topX, ridge, topZ, [p[2], p[3]]], [-topX, ridge, topZ, [p[0], p[3]]]], F.roofPatch, F.tiled);
     add("front", SHADE.under, [[-half, eave - 2, -deep, [p[0], p[1]]], [half, eave - 2, -deep, [p[2], p[1]]], [half, eave - 2, deep, [p[2], p[3]]], [-half, eave - 2, deep, [p[0], p[3]]]]);
   } else {
     // The two roof slopes, each a little past its wall.
@@ -196,7 +198,8 @@ function faces(m, views, atlas) {
   }
   const all = out.flatMap((f) => Array.from({ length: (f.length - 1) / 5 }, (_, i) => f.slice(1 + i * 5, 4 + i * 5)));
   const reach = (k) => round(Math.max(...all.map((q) => Math.abs(q[k]))));
-  return { wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, faces: out };
+  /* `size`: how tall it is drawn, in place of a pub's usual size (places-map/src/shaped.js): a single-storey hall stands lower */
+  return { wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, ...(m.size && { size: m.size }), faces: out };
 }
 
 module.exports = { faces };

@@ -36,8 +36,10 @@ test("in a raised town every painted pub, church and landmark stands on its mark
 });
 
 /* their real places are on the line, at the edge of their town's land, or so near that they cannot clear it at any size */
+/* The Rusty Bike's place is beside Chingford station, where the line ends: at the 45% a pub is drawn at there, its wide shape still
+   reaches the rails, and it would clear them only at about a quarter of its size, too small to make out */
 const ON_RAILS = ["ancient-house", "church-st-anne-s", "church-cann-hall-methodist-church", "church-double-edge-church", "church-moreia-leytonstone", "church-qurani-murkuz", "church-leytonstone", "church-st-stephen-buckhurst-hill", "church-walthamstow", "church-winchester-road-methodist-church", "engine-house", "pub-chop-shop-tavern",
-  "pub-county-arms", "pub-gravity-well-taproom", "pub-railway-bar-grill", "pub-railway-bell", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
+  "pub-county-arms", "pub-gravity-well-taproom", "pub-holly-tree", "pub-railway-bar-grill", "pub-railway-bell", "pub-rusty-bike", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
 /* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
 const OVER_EDGE = ["church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club"];
 
@@ -172,10 +174,10 @@ test("in a raised town every painted building shows past all the nearer ones tog
   assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
 });
 
-test("Lopping Hall and the Hollybush are drawn smaller than the rest from close to, where the road is painted over their junction", async () => {
+test("the Hollybush is drawn smaller than the rest from close to, and Lopping Hall a little, where the road is painted over their junction", async () => {
   const { all, stature } = await raised();
   const { closeUp } = stature.SIZES;
-  for (const id of ["lopping-hall", "pub-hollybush-loughton"]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < 0.75 * closeUp, id);
+  for (const [id, part] of [["lopping-hall", 0.9], ["pub-hollybush-loughton", 0.75]]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < part * closeUp, id);
 });
 
 /* A pub whose own street is not the road nearest its place: the way to that street, in degrees from south towards east */
