@@ -187,9 +187,10 @@ function placesMapGroup() {
 }
 // Whether the raised town that is the screen has pins on it: any address of a town but its own page.
 function placesMapChosen() { return !/^\/places\/[a-z0-9-]+\/?$/.test(window.location.pathname); }
-// A screen over Places that has nothing of its own to show on the map.
+// A screen over Places that has nothing of its own to show on the map. Search is one, with results too: the 3D map stays
+// behind them.
 function placesMapBehind() {
-  return secondaryScreenActive() && state.selected?.type !== "community" && !(state.searchScreenOpen && state.searchHighlightResults.length);
+  return secondaryScreenActive() && state.selected?.type !== "community";
 }
 // The same over a raised town, or over a place in it: that stays behind the panel as it is, with its pins. Not behind Filters, which
 // are chosen for what the map shows.
