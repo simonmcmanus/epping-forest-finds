@@ -514,3 +514,12 @@ test("every building stands for its place, but for those whose real place is pas
   assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off).map((m) => m.id).sort(),
     ["church-chingford", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"]);
 });
+
+test("a station that has come up stays until the view is some way further off than where it came, so a pinch there does not swap it to and fro", async () => {
+  const { stationNear } = await engine("stature.js");
+  const from = 100;
+  const seen = [];
+  let shown = false;
+  for (const ppu of [90, 99, 100, 99, 101, 99, 95, 93, 92, 95, 99, 100]) seen.push((shown = stationNear(shown, ppu, from)));
+  assert.deepEqual(seen, [false, false, true, true, true, true, true, true, false, false, false, true]);
+});

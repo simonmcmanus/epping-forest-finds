@@ -32,6 +32,10 @@ export const MAIN = { pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wi
 export const EXTRA = 0.7;
 /* with its town in view a building is drawn this much larger than its size (map.js) */
 export const TOWN_POP = 1.12;
+/* A station that has come up goes again only when seen from so many times further off than where it came, so that a pinch
+   that hovers there does not swap it for its pin to and fro. `from`: the pixels to a map unit at which it comes */
+const STATION_HOLD = 1.08;
+export const stationNear = (shown, ppu, from) => ppu >= (shown ? from / STATION_HOLD : from);
 /* In a raised town every painted building is drawn `FULL` times its size (the size a pointed one used to grow to), and
    from close to it does not come down among the houses. data/places-map/buildings.json scales that with `sizes`: `zoomedOut`
    with its town in view, `closeUp` from `CLOSE` times nearer on, and `pointed` on top of either while it is pointed at */

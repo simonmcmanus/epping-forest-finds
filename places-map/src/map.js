@@ -2730,14 +2730,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
          where its place is past the edge of its town's land: it is not moved on to it */
-      const veiled = m.k === 'station' && m.local && (ppu < framed * (m.clearFrom || 0) || !inPoly(...m.p, m.town.poly));
-      if (veiled !== !!m.veiled) {
+      const veiled = m.k === 'station' && m.local && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
+      if (veiled !== m.veiled) {
+        const turns = veiled !== !!m.veiled;
         m.veiled = veiled;
-        if (veiled) m.out = false;
-        queueMicrotask(() => {
-          restand();
-          host.onMonuments?.();
-        });
+        if (turns) {
+          if (veiled) m.out = false;
+          queueMicrotask(() => {
+            restand();
+            host.onMonuments?.();
+          });
+        }
       }
       const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
       /* one of a town that has only now been built, behind another town, was never there: it does not spring down, which would
