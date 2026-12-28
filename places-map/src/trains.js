@@ -8,6 +8,7 @@ import { fading, thereOf } from './ends.js';
 import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE } from './constants.js';
 import { lifted } from './rails.js';
+import { CROSSINGS, halfRoad } from './bridges.js';
 import { S } from './settings.js';
 import { clamp, lerp } from './util.js';
 
@@ -126,39 +127,82 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         follow(f, 2 * S.trainSpeed * dt * Math.max(slim, 0.12));
         continue;
       }
-      if (f.dwell > 0) {
-        f.dwell -= dt;
-        f.v = 0;
-        continue;
-      }
-      /* a line that begins on the land has its last stop there, and a train does not go past that */
-      const stays = !r.startOpen && !(f.span?.[0] > 0);
-      const lo = stays ? half + 0.4 : f.span ? f.span[0] - OFF : -half - 2;
-      const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
-      let next = 99;
-      /* past where the followed one stands it goes without a stop (story/) */
-      if (!f.through) for (const s of r.stops) {
-        const far = (s - f.d) * f.dir;
-        if (far > 0.05 && far < next) next = far;
-      }
-      const stop = close(f);
-      const want = stop ? 0 : Math.min(S.trainSpeed, 1.1 + next * 1.5);
-      f.v += clamp(want - f.v, -26 * dt, S.trainPull * dt);
-      if (stop && f.v < 0.4) f.v = 0;
-      const was = f.d;
-      f.d += f.dir * f.v * dt * Math.max(slim, 0.12);
-      const at = r.stops.find((s) => (s - was) * f.dir > 0.0001 && (s - f.d) * f.dir <= 0.02);
-      if (at !== undefined && at > lo && at < hi) {
-        f.d = at;
-        f.dwell = S.trainStop;
-      } else if (f.d >= hi) {
-        Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: f.span ? AWAY : 2.6 });
-      } else if (f.d <= lo && (!stays || f.dir < 0)) {
-        /* one that the story has left right at the end of its line goes on from there */
-        Object.assign(f, { d: stays ? f.d : lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
-        if (!stays) f.lane = 1;
-      }
+      advance(f, dt);
     }
+  }
+
+  /* `dt` seconds of a made-up train. `ahead`: it is only being asked where it would be, so no other train holds it up */
+  function advance(f, dt, ahead = false) {
+    const { r } = f;
+    const half = LENGTH / 2;
+    if (f.dwell > 0) {
+      f.dwell -= dt;
+      f.v = 0;
+      return;
+    }
+    /* a line that begins on the land has its last stop there, and a train does not go past that */
+    const stays = !r.startOpen && !(f.span?.[0] > 0);
+    const lo = stays ? half + 0.4 : f.span ? f.span[0] - OFF : -half - 2;
+    const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
+    let next = 99;
+    /* past where the followed one stands it goes without a stop (story/) */
+    if (!f.through) for (const s of r.stops) {
+      const far = (s - f.d) * f.dir;
+      if (far > 0.05 && far < next) next = far;
+    }
+    const stop = !ahead && close(f);
+    const want = stop ? 0 : Math.min(S.trainSpeed, 1.1 + next * 1.5);
+    f.v += clamp(want - f.v, -26 * dt, S.trainPull * dt);
+    if (stop && f.v < 0.4) f.v = 0;
+    const was = f.d;
+    f.d += f.dir * f.v * dt * Math.max(slim, 0.12);
+    const at = r.stops.find((s) => (s - was) * f.dir > 0.0001 && (s - f.d) * f.dir <= 0.02);
+    if (at !== undefined && at > lo && at < hi) {
+      f.d = at;
+      f.dwell = S.trainStop;
+    } else if (f.d >= hi) {
+      Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: f.span ? AWAY : 2.6 });
+    } else if (f.d <= lo && (!stays || f.dir < 0)) {
+      /* one that the story has left right at the end of its line goes on from there */
+      Object.assign(f, { d: stays ? f.d : lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
+      if (!stays) f.lane = 1;
+    }
+  }
+
+  /* The level crossing on each line that has it, as a distance along it */
+  const gates = new Map();
+  for (const c of CROSSINGS.filter((c) => c.how === 'level'))
+    for (const r of W.routes)
+      for (let i = 1; i < r.p.length; i++) {
+        const [a, b] = [r.p[i - 1], r.p[i]];
+        const [u, v] = [b[0] - a[0], b[1] - a[1]];
+        const k = clamp(((c.x - a[0]) * u + (c.y - a[1]) * v) / (u * u + v * v || 1), 0, 1);
+        if (Math.hypot(c.x - a[0] - u * k, c.y - a[1] - v * k) < 0.2) gates.set(r, { at: r.cum[i - 1] + Math.hypot(u, v) * k, road: halfRoad(c.kind, 20) * c.slant + 0.05 });
+      }
+  /* Is a train on the level crossing, or will one be within `soon` seconds? A made-up one is asked where it is going to be,
+     stops and all. A real one goes by its feed, at up to twice the speed, so it counts as soon as it could be there */
+  function due(soon) {
+    /* from a train's middle to the end of its end carriage */
+    const length = (((CARS - 1) / 2) * CAR.S + (CAR.L * CAR.K) / 2) * big;
+    return fleet.some((f) => {
+      const gate = gates.get(f.r);
+      if (!gate) return false;
+      const reach = length + gate.road;
+      const off = gate.at - f.d;
+      if (Math.abs(off) <= reach) return true;
+      if (!soon) return false;
+      if (typeof f.live === 'number' || lead.has(f)) {
+        const short = off * (Math.sign((f.live ?? f.d) - f.d) || f.dir) - reach;
+        return short > 0 && short <= 2 * S.trainSpeed * Math.max(slim, 0.12) * soon;
+      }
+      if (only && !f.span) return false;
+      const then = { ...f };
+      for (let t = 0; t < soon; t += 0.1) {
+        advance(then, 0.1, true);
+        if (Math.abs(gate.at - then.d) <= reach) return true;
+      }
+      return false;
+    });
   }
 
   function onTrack(r, d, lane) {
@@ -273,6 +317,6 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     steer(targets) {
       pair(fleet, targets);
     },
-    drive, place, lead, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
+    drive, due, place, lead, keepTo, near, light, textures, meshes: each.flatMap(({ parts, shade }) => [...parts, shade]),
   };
 }

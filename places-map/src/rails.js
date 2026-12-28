@@ -2,7 +2,7 @@
    of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, trainsUnder } from './bridges.js';
+import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, posted, trainsUnder } from './bridges.js';
 import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
 import { ends as platformEnds, geometry, sheet, sites } from './platforms.js';
@@ -541,6 +541,13 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         }
         decks.push({ town, top, walls, place: deck.place, built: [] });
       }
+    },
+    /* the level crossing's [x, y, town] while its arms are drawn, or null */
+    arms() {
+      if (!drawn || flat) return null;
+      const c = CROSSINGS.find((c) => c.how === 'level' && !c.none);
+      const deck = c && decks.find((d) => d.town === W.townOf([c.x, c.y]));
+      return deck && groups[deck.town.i].visible && posted(c, seen[0], seen[2]) >= 0.05 ? [c.x, c.y, deck.town] : null;
     },
     /* how high a bus at [x, y] stands on a bridge, or null under one */
     bus: (x, y) => overBridge(CROSSINGS, x, y, ...seen),
