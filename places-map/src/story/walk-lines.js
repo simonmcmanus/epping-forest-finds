@@ -1,12 +1,14 @@
 /* A walk worked out from its route: the parts of it that are on the land, how far along it everything is, which trees it
-   comes by, and where its round marks go. Plain numbers, so node can run it. */
-import { YAW } from '../constants.js';
+   comes by, and where its name goes. Plain numbers, so node can run it. */
 import { box, clamp, distLine, smooth, xy } from '../util.js';
 
 /* A walk's colour goes by its place in the list: Save the forest, Turpin's trail and the pub trail, which are all from Loughton and
    far apart, and then the royal walk in its purple. None is one of the greens of the land or the red of its roofs, and each is dark
    enough for a number to be read in it on a white pin */
 export const COLOURS = ['#a8470a', '#c4133f', '#1a4fd0', '#7a1fa8', '#0b6a8f', '#a3127a', '#4a3fc4', '#7d3c1f', '#b3261a'];
+
+/* The walk round the old trees is by itself on the land, in the brown of their bark */
+export const AGED = '#6a4220';
 
 const gone = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
@@ -52,8 +54,6 @@ export function stretches(W, line) {
    after it. No two of its points are then further apart than a stride, so that what is beside it can be told from them */
 const CORNER = 0.072;
 const STRIDE = 0.2;
-/* and two of its stops this near each other are one */
-const SAME = 0.1;
 export function rounded(p) {
   const out = [p[0]];
   const go = (q) => {
@@ -73,101 +73,29 @@ export function rounded(p) {
   return out;
 }
 
-/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, the `pins` of its stops
-   as { at, d, n, name, pub, reads }, for how long there is something to read of it, the `calls` it makes at them on its way, [which pin, how far along], the `trees` by it that pay a coin, as { at, d, i, reads }, and where it sets out. Those of its stops that are off the land have no pin, and one that a walk comes back to has the one it has already.
-   `mark` is the painted landmark that a stop is at, and `hall` the one that the walk sets out from, if there is one with no other stop near it. Null with no route on the land */
-const HALL = 0.3;
-const ALONE = 2.5;
-/* what the page says at each of its trees (story.js) */
-const WINS = 'Check trees along the way and earn a coin for each.';
-/* a tree that is further from what there is of the walk than this is by a part of it that is not on the land */
-const BY = 0.4;
-/* How many seconds it takes to read all of these */
-const WORD = 0.28;
-const LEAST = 3;
-const reading = (...words) => Math.max(LEAST, WORD * words.join(' ').split(/\s+/).length);
-export function laid(W, { line, at, stops = [], trees = [] }) {
+/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, and for a way that has a name at its end (`to`) the `pin` there, { at, name }.
+   Null with no route on the land */
+export function laid(W, { line, to }) {
   let long = 0;
   const runs = stretches(W, line).map((run) => rounded(run).map((p, i, all) => [...p, (long += i ? gone(all[i - 1], p) : 0)]));
   if (!runs.length) return null;
-  const way = runs.flat();
-  const pins = [];
-  const calls = [];
-  stops.forEach(([lon, lat, name, { pub = false, tells, n: own } = {}], i) => {
-    const p = xy(lon, lat);
-    if (!onLand(W, p)) return;
-    /* a walk may come by a stop again on its way back, and they are in the order they are walked */
-    const from = calls.at(-1)?.[1] || 0;
-    const known = pins.findIndex((o) => gone(o.at, p) < SAME);
-    /* where two parts of the way are as near to it, as at the end of a round, it is the last of them for a stop that is come back to */
-    const q = way.filter((v) => v[2] >= from).reduce((a, b) => (gone(b, p) < gone(a, p) + (known < 0 ? 0 : 1e-3) ? b : a));
-    calls.push([known < 0 ? pins.length : known, q[2]]);
-    if (known < 0) pins.push({ at: p, d: q[2], n: own ?? i + 1, name, pub, mark: W.marks.find((m) => gone(m.p, p) < HALL) || null, reads: tells ? reading(name, tells) : 0 });
-  });
-  /* they are in the order they are walked too */
-  const coins = [];
-  trees.forEach(([lon, lat, kind, tag], i) => {
-    const p = xy(lon, lat);
-    const from = coins.at(-1)?.d || 0;
-    const q = way.filter((v) => v[2] >= from).reduce((a, b) => (gone(b, p) < gone(a, p) ? b : a));
-    if (gone(q, p) < BY) coins.push({ at: p, d: q[2], i, reads: reading(kind, 'tag', tag, WINS) });
-  });
-  const start = at && onLand(W, xy(...at)) ? xy(...at) : null;
-  const [first, ...others] = pins;
-  const hall = (first?.n === 1 && others.every(({ at: p }) => gone(p, first.at) > ALONE) && first.mark) || null;
-  return { runs, long, pins, calls, trees: coins, start, hall };
+  const at = to && xy(...line.at(-1));
+  return { runs, long, pin: at && onLand(W, at) ? { at, name: to } : null };
 }
 
-/* How a walk goes along: easily from one stop to the next, so that it slows down at each, and with time at every one to read its name.
-   `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, `calls` when it comes to each of its stops, `trees` when to each of those that
-   pay a coin, and `ends` when it is all there. `reads`: a reader has the page beside it, which shows each stop and each such tree as it comes to them, so it goes on from there
-   only once that can have been read, but it waits at no more than `most` of the trees, and goes by the others. `quick`: how long it takes over each stretch, as a share, and `within`: all of
-   it is to be told in so many seconds, for which it stays a little shorter at each. `marks` are all of these in the order that it comes to them, as how far along they are */
-const LEG = 1.1;
-const ROUTE = 2.2;
-const SHORT = 0.1;
-/* a stop with nothing told of it has its name to be read */
-const GLANCE = 1.8;
-/* it stays for no less than this much of the time that something takes to read: that goes on while the line is on its way to the next */
-const BRIEF = 0.3;
-export function paced({ long, calls, pins, trees = [] }, reads = false, most = Infinity, { quick = 1, within = Infinity } = {}) {
-  const legs = [];
-  let [d, t, wait] = [0, 0, 0];
-  const go = (to) => {
-    t = Math.max(t, wait);
-    const secs = quick * (LEG + (ROUTE * (to - d)) / long);
-    legs.push({ d, to, t, secs });
-    [d, t] = [to, t + secs];
-  };
-  /* where nothing is read the line goes by the trees as it goes */
-  const halts = [...calls.map(([k, to], i) => ({ to, i, stay: pins[k].reads || GLANCE })), ...(reads ? trees.slice(0, most).map(({ d: to, reads: stay }, i) => ({ to, i, tree: true, stay })) : [])].sort((a, b) => a.to - b.to);
-  /* what is read last is read when it is all there */
-  const reading = halts.slice(0, -1).reduce((sum, { stay }) => sum + stay, 0);
-  const share = reads && reading ? clamp((within - quick * (LEG * halts.length + ROUTE)) / reading, BRIEF, 1) : 1;
-  const [times, won] = [[], []];
-  halts.forEach(({ to, i, tree, stay }, n) => {
-    if (n || to > SHORT) go(to);
-    /* it all but stands by then */
-    const comes = Math.max(0, t - 0.15);
-    if (reads && stay) wait = comes + stay * share;
-    (tree ? won : times)[i] = comes;
-  });
-  if (long - d > SHORT) go(long);
-  else if (legs.length) legs.at(-1).to = long;
-  const at = (age) => {
-    const leg = legs.findLast((o) => age >= o.t) || legs[0];
-    return leg.d + (leg.to - leg.d) * smooth(leg.t, leg.t + leg.secs, age);
-  };
+/* How a line goes along, easily from its start to its end. `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, and `ends` when it is all
+   there. `quick`: how long it takes, as a share */
+const LONG = 3.3;
+export function paced({ long }, quick = 1) {
+  const ends = quick * LONG;
+  const at = (age) => long * smooth(0, ends, age);
   const when = (d) => {
-    let [a, b] = [0, t];
+    let [a, b] = [0, ends];
     for (let i = 0; i < 24; i++) [a, b] = at((a + b) / 2) < d ? [(a + b) / 2, b] : [a, (a + b) / 2];
     return b;
   };
-  const marks = [...halts.map(({ to }) => to), ...(reads ? trees.slice(most).map(({ d: by }) => by) : [])].sort((a, b) => a - b);
-  return { calls: times, trees: trees.map(({ d: by }, i) => won[i] ?? when(by)), ends: t, at, when, marks };
+  return { ends, at, when };
 }
-/* A landmark that a stop is at stands there itself, so the pin of that is at its feet */
-export const footed = ({ pins }, on, pin) => on.map(([x, y], i) => (pins[i].mark ? [x, y + pin / 2 + 1] : [x, y]));
 
 /* Does a tree this far from a path stand on it, or between it and us? `size`: how large it is, 1 for those that stand for a wood */
 const [ws, wc] = [Math.sin(-0.45), Math.cos(-0.45)];
@@ -203,82 +131,7 @@ export function passing({ runs }) {
   };
 }
 
-/* Round marks that would lie over each other on the screen step aside from one another, no further than they have to. `at`: where the
-   middle of each is to be, `near`: how close two of them may be, and `faces`: what they do not stand on, [left, top, right, bottom], for marks that are so large (`size`) */
-export function parted(at, near, faces = [], size = 0) {
-  const p = at.map((q) => [...q]);
-  /* each goes half of what is wanting */
-  const push = (a, b) => {
-    const l = gone(a, b);
-    if (l >= near) return;
-    const [x, y] = l > 0.01 ? [(a[0] - b[0]) / l, (a[1] - b[1]) / l] : [1, 0];
-    const half = (near - l) / 2;
-    [a[0], a[1], b[0], b[1]] = [a[0] + x * half, a[1] + y * half, b[0] - x * half, b[1] - y * half];
-  };
-  /* off to the side of it or to its foot, whichever is nearer: over it the mark would be on the land behind */
-  const leave = (a, face) => {
-    const half = size / 2;
-    if (!under(face, a, half)) return;
-    const [l, , r, foot] = face;
-    const [left, right, down] = [a[0] - (l - half), r + half - a[0], foot + half - a[1]];
-    if (down <= Math.min(left, right)) a[1] += down;
-    else a[0] += left < right ? -left : right;
-  };
-  for (let n = 0; n < 40; n++) {
-    for (let i = 1; i < p.length; i++) for (let j = 0; j < i; j++) push(p[i], p[j]);
-    for (const a of p) for (const face of faces) leave(a, face);
-  }
-  return p;
-}
-
-/* Where the beer of each pin that is a pub's goes: straight over it, or to one side of that where another pin or another beer is in the way. `on`: the
-   middles of the pins on the screen. How far from its pin, or null for one that is no pub */
-const POURS = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1, 2.6, -2.6];
-export function poured(on, pubs, pin, beer) {
-  const others = on.map((p) => [...p, pin]);
-  const far = (pin + beer) / 2 - 7;
-  return on.map((p, i) => {
-    if (!pubs[i]) return null;
-    const free = ([dx, dy]) => {
-      const [x, y] = [p[0] + dx, p[1] + dy];
-      return Math.min(...others.map((o, n) => (n === i ? Infinity : gone(o, [x, y]) - (o[2] + beer) / 2)));
-    };
-    const all = [far, far + 6, far - 5].flatMap((d) => POURS.map((a) => [Math.sin(a) * d, -Math.cos(a) * d]));
-    const best = all.find((o) => free(o) >= 0) || all.reduce((a, b) => (free(b) > free(a) ? b : a));
-    others.push([p[0] + best[0], p[1] + best[1], beer]);
-    return best;
-  });
-}
-
-/* Where the coin of each tree that pays one goes, [wide, high]: over the place on the way where that is, or beside it where a pin, a beer, another coin
-   or a landmark is in the way, and never over the edge of the clear part of the screen. `at`: those places, `rounds`: round marks, [x, y, size],
-   `boxes`: what else there is, `names`: for each of them the name that is up as it comes, or null, which can go elsewhere for it, and `room`. How far its middle is from its place */
-const RISES = [1, 1.5, 2.1, 2.8, 3.1];
-const ROUND = 16;
-export function strewn(at, [w, h], { rounds = [], boxes = [], names = [], room }) {
-  const taken = [...boxes];
-  const lies = (own, b) => (over(own, b, 1) ? 40 + 8 * Math.min(own[2] - b[0], b[2] - own[0], own[3] - b[1], b[3] - own[1]) : 0);
-  const [px, py] = [w / 2 + 6, h / 2 + 7];
-  const ways = Array.from({ length: ROUND }, (_, i) => (i % 2 ? -1 : 1) * Math.ceil(i / 2) * ((2 * Math.PI) / ROUND));
-  return at.map(([x, y], i) => {
-    let [best, least] = [null, Infinity];
-    for (const [k, rise] of RISES.entries())
-      for (const [n, a] of ways.entries()) {
-        const [dx, dy] = [Math.sin(a) * px * rise, -Math.cos(a) * py * rise];
-        const [mx, my] = [x + dx, y + dy];
-        const own = [mx - w / 2, my - h / 2, mx + w / 2, my + h / 2];
-        const out = Math.max(0, room[0] - own[0]) + Math.max(0, room[1] - own[1]) + Math.max(0, own[2] - room[2]) + Math.max(0, own[3] - room[3]);
-        const cost = k * 4 + n / 4 + out * 200
-          + rounds.reduce((sum, p) => sum + 40 * Math.max(0, p[2] / 2 + 1 - Math.hypot(p[0] - clamp(p[0], own[0], own[2]), p[1] - clamp(p[1], own[1], own[3]))), 0)
-          + taken.reduce((sum, b) => sum + 4 * lies(own, b), 0) + (names[i] ? lies(own, names[i]) : 0);
-        if (cost < least) [best, least] = [[dx, dy, own], cost];
-      }
-    taken.push(best[2]);
-    return best.slice(0, 2);
-  });
-}
-
-/* ---------- names: each lies behind its pin, which is at one end of it, as a station's is on a town's name ---------- */
+/* ---------- the name of a way: it lies behind its pin, which is at one end of it, as a station's is on a town's name ---------- */
 /* a name over so many lines, each as short as can be */
 export function broken(name, lines, wide) {
   const words = name.split(' ');
@@ -293,12 +146,10 @@ export function broken(name, lines, wide) {
 }
 /* two boxes, [left, top, right, bottom], that are nearer to each other than this */
 export const over = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
-/* a box and a round mark that is so large */
-export const under = ([l, t, r, b], [x, y], half) => Math.hypot(x - clamp(x, l, r), y - clamp(y, t, b)) < half;
 /* The places a name can have by its pin, `size` across: beyond it to the right or the left, and over or under it, more to one side or the other. `sizes`: how much room its words
    take over one line, two and three. As { box: [left, top, right, bottom], lines, words: the middle of them, side } */
 const PAD = 9;
-/* so far from its pin its words begin: the newest pin is larger, and does not reach them */
+/* so far from its pin its words begin: that is larger as it comes, and does not reach them */
 const BESIDE = 8;
 /* and in a crowd a name may lie this far under its pin or over it */
 const LOOSE = 18;
@@ -325,28 +176,18 @@ function places([x, y], size, sizes, [l, , r]) {
   });
   return out;
 }
-/* Where the name of each stop goes, once for all of the walk so that none ever changes sides. There is only ever one of them, so they need not make room for each other.
-   `pins`: their middles on the screen, `pin`: how large they are, `comes`: how far along the walk each comes up, `until`: and where its name goes again, `way`: places along the
-   line on the screen, `room`: the clear part of that, `names`: how much room each takes over one line, two and three, `rounds`: other round marks, [x, y, size, where along the walk
-   it comes up], `blocks`: what else is to be seen, [left, top, right, bottom, where it comes up], and `faces`: the painted landmarks, [left, top, right, bottom, does the walk stop there],
-   whose chimneys and spires it may touch (`TIPS`). A name lies over none of these, but on a small screen there may only be room for it at a landmark that is no stop of the walk, or
-   where something comes up once it has gone */
-const ON = [3000, 60];
-const NO_STOP = 800;
+/* Where that name goes. `pin`: the middle of its pin on the screen, `size`: how large that is, `way`: places along the line on the screen, `room`: the clear part of that, `sizes`: how much
+   room it takes over one line, two and three, and `faces`: the painted landmarks, [left, top, right, bottom], whose chimneys and spires it may touch (`TIPS`). It lies over none of those
+   where there is room for it elsewhere */
+const FACE = 800;
 const TIPS = 5;
-export function signed({ pins, pin, comes, until, way, room, names, rounds = [], blocks = [], faces = [] }) {
-  const cost = (o, own) => {
+export function signed({ pin, size, way, room, sizes, faces = [] }) {
+  const cost = (o) => {
     const [l, t, r, b] = o.box;
     const out = Math.max(0, room[0] - l) + Math.max(0, room[1] - t) + Math.max(0, r - room[2]) + Math.max(0, b - room[3]);
-    const on = (from = -1) => ON[from < until[own] ? 0 : 1];
     return (out ? 1e5 + out * 100 : 0) + [0, 6, 40][o.lines - 1] + o.side * 14
-      + pins.reduce((n, p, i) => n + (i !== own && under(o.box, p, pin / 2 - 2) ? on(comes[i]) : 0), 0)
-      + rounds.reduce((n, p) => n + (under(o.box, p, p[2] / 2 - 2) ? on(p[3]) : 0), 0) + blocks.reduce((n, b) => n + (over(o.box, b) ? on(b[4]) : 0), 0)
-      + faces.reduce((n, b) => n + (over(o.box, b, -TIPS) ? (b[4] ? ON[0] : NO_STOP) : 0), 0)
+      + faces.reduce((n, face) => n + (over(o.box, face, -TIPS) ? FACE : 0), 0)
       + way.reduce((n, p) => n + (over(o.box, [...p, ...p], 2) ? 1.5 : 0), 0);
   };
-  return names.map((sizes, i) => {
-    const all = places(pins[i], pin, sizes, room).map((o) => ({ ...o, cost: cost(o, i) }));
-    return all.reduce((a, b) => (b.cost < a.cost ? b : a));
-  });
+  return places(pin, size, sizes, room).map((o) => ({ ...o, cost: cost(o) })).reduce((a, b) => (b.cost < a.cost ? b : a));
 }

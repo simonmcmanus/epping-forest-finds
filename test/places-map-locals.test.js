@@ -31,7 +31,8 @@ test("in a raised town every painted pub, church and landmark stands on its mark
     const { east = 0, north = 0 } = own.get(m.id) || {};
     const real = [x + east * METRE, y - north * METRE];
     return [m.id, Math.round(Math.hypot(m.p[0] - real[0], m.p[1] - real[1]) / METRE)];
-  }).filter(([, metres]) => metres > 15);
+  /* a station stands by its drawn line instead, however far that is from its place (below) */
+  }).filter(([id, metres]) => metres > 15 && !id.startsWith("station-"));
   assert.deepEqual(far, [], "npm run settle:places-map");
 });
 
@@ -43,6 +44,8 @@ const ON_RAILS = ["ancient-house", "church-st-anne-s", "church-cann-hall-methodi
 /* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
 /* and a station whose place is by its line at the edge of the land; Redbridge's is past it, and is not drawn (137-places-map-3d) */
 const OVER_EDGE = ["station-leyton", "station-redbridge", "station-roding-valley", "station-woodford", "church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club", "fountain-fry", "fountain-leytonstone",
+  /* a station by its line, right at the edge of Leyton's land */
+  "station-leyton-midland-road",
   /* a wide, low restaurant at the very edge of High Beach's land, over it at any size */
   "restaurant-miller-and-carter-cm16"];
 
@@ -110,7 +113,7 @@ test("a pub or church in a raised town stands on the same side of its road as th
 /* the stations of the towns whose buildings are painted (Loughton's is one of the whole forest's) */
 /* A town's station is placed by its line (Loughton's, a main building, by its own place), and it is not shown where the line is drawn
    wide over it: the railway, the roads and the neighbours it is judged by here are not those of a building beside its road */
-const byItsLine = (m) => m.k === "station" && m.local;
+const byItsLine = (m) => m.k === "station";
 const STATIONS = ["buckhurst-hill", "chingford", "debden", "epping", "highams-park", "leyton", "leyton-midland-road", "leytonstone", "leytonstone-high-road", "loughton",
   "redbridge", "roding-valley", "snaresbrook", "south-woodford", "theydon-bois", "walthamstow-central", "walthamstow-queens-road", "wanstead", "wood-street", "woodford"];
 
@@ -130,49 +133,66 @@ test("each town's stations stand in it as 3D buildings, and each opens its own s
 
 /* a town's station is shown once the view is so many times nearer than the town view; further off the line is drawn over its place */
 const NEARBY = 7;
-/* a station's gap to the middle of its drawn line, and its foot, as large as it is drawn `z` times nearer than the town view */
+/* a station's gap to the middle of its drawn line, and its foot as the map draws it `z` times nearer than the town view: it grows
+   about its side by the line (spots.json, shaped.js) */
 async function byLine() {
   const { W, all, own, xy, frontage, stature } = await raised();
-  const [{ lines }, { CAR }] = await Promise.all(["beside.js", "constants.js"].map(engine));
+  const [{ lines }, { CAR, YAW }] = await Promise.all(["beside.js", "constants.js"].map(engine));
   const from = (p, [x, y]) => {
     const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v));
     return [Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on), x - p.x - p.u * on, y - p.y - p.v * on];
   };
+  const rails = (z) => (CAR.lane + (CAR.W / 2) * CAR.K) * stature.line(z, 0.4, 1, 0.3);
   return all.filter((m) => m.k === "station").map((m) => {
     const pieces = lines(W, m.p).flatMap((line) => line.pieces);
-    const by = pieces.map((p) => ({ p, gap: from(p, m.p) })).filter(({ gap }) => gap[0] < 2).sort((a, b) => a.gap[0] - b.gap[0]);
+    const by = pieces.map((p) => ({ p, gap: from(p, m.p) })).filter(({ gap }) => gap[0] < 3).sort((a, b) => a.gap[0] - b.gap[0]);
     const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id) || {};
-    /* is any of it under the line, its rails and trains, at `z`? */
-    const under = (z) => {
-      const grown = (stature.landmark(z, 0.4, 1) / stature.landmark(1, 0.4, 1)) * (stature.fullSize(m, z, 1) / stature.fullSize(m, 1, 1));
-      const rails = (CAR.lane + (CAR.W / 2) * CAR.K) * stature.line(z, 0.4, 1, 0.3);
-      return [m.p, ...frontage.footprint({ ...m, raise: (m.raise || 1) * grown }, m.p)].some((q) => pieces.some((p) => from(p, q)[0] < rails));
+    const real = [x + east * METRE, y - north * METRE];
+    const grown = (z) => (stature.landmark(z, 0.4, 1) / stature.landmark(1, 0.4, 1)) * (stature.fullSize(m, z, 1) / stature.fullSize(m, 1, 1));
+    const size = (z) => (frontage.townSize(m, m.scale ?? 1) * grown(z) * (m.outline.shape?.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE;
+    const foot = (z) => {
+      const at = m.hold ? [0, 1].map((k) => m.p[k] + m.hold.by[k] * (size(z) - m.hold.at)) : m.p;
+      return frontage.footprint({ ...m, raise: (m.raise || 1) * grown(z) }, at);
     };
-    return { m, by, under, moved: Math.hypot(m.p[0] - x - east * METRE, m.p[1] - y + north * METRE) / METRE };
+    /* from the middle of the nearest line to the nearest of its foot */
+    const gap = (z) => Math.min(...foot(z).flatMap((q) => pieces.map((p) => from(p, q)[0])));
+    return { m, by, real, foot, gap, size, rails, under: (z) => gap(z) < rails(z), from, pieces, YAW, stature, frontage };
   });
 }
+/* Wanstead and Redbridge are in tunnel: no line is drawn by them */
+const beside = async () => (await byLine()).filter((s) => s.by.length);
 
-test("seen from near, every town's station stands at its marked place beside its line, clear of the rails, its front away from them", async () => {
-  const stations = await byLine();
-  let beside = 0;
-  for (const { m, by, under, moved } of stations) {
-    assert.ok(moved <= 15.5, `${m.id} stands ${moved.toFixed(1)} m off its place`);
-    /* Wanstead and Redbridge are in tunnel: no line is drawn by them. Loughton's keeps the place the owner gave it */
-    if (!by.length || m.id === "station-loughton") continue;
-    beside += 1;
-    assert.equal(under(NEARBY), false, `${m.id} is under its line seen from near`);
-    assert.ok(by[0].gap[0] <= 45 * METRE, `${m.id} is ${Math.round(by[0].gap[0] / METRE)} m from its line`);
-    const turn = ((m.outline.shape.heading - (m.spin || 0)) * Math.PI) / 180;
-    const [fx, fy] = [Math.sin(turn), Math.cos(turn)];
-    assert.ok(by.slice(0, 3).some(({ p, gap }) => Math.abs(fx * p.u + fy * p.v) < 0.25 && fx * gap[1] + fy * gap[2] > 0), `${m.id} stands square to its line, its front away from it`);
+test("zoomed in close, every station building stands right beside its drawn platform or track, on its real side, never on the rails", async () => {
+  const stations = await beside();
+  assert.ok(stations.length >= 18, `${stations.length} stations have a line to stand beside`);
+  for (const { m, by, real, gap, rails, from } of stations) {
+    /* the line is at its narrowest from about 6.4 times nearer than the town view, and its platform's back is this far out then */
+    const platform = 1.28 * 0.058 + 0.75 * 0.13;
+    for (const z of [NEARBY, 12, 20, 40]) {
+      assert.ok(gap(z) >= rails(z), `${m.id} is on the rails ${z} times nearer`);
+      assert.ok(gap(z) <= platform + 3 * METRE, `${m.id} stands ${Math.round(gap(z) / METRE)} m from the middle of its line ${z} times nearer`);
+    }
+    const { p } = by[0];
+    const side = ([, dx, dy]) => Math.sign(dx * -p.v + dy * p.u);
+    assert.equal(side(from(p, m.p)), side(from(p, real)), `${m.id} is across the line from its place`);
   }
-  assert.ok(beside >= 17, `${beside} stations have a line to stand beside`);
 });
 
-test("a station whose place is under the line as it is drawn with the whole town in view is not shown there, and is from near", async () => {
-  for (const { m, by, under } of await byLine()) {
-    if (!by.length || m.id === "station-loughton") continue;
+test("a station building keeps its full depth, and reads as large as a town's pub, not larger", async () => {
+  const stations = await byLine();
+  const { stature } = stations[0];
+  const pub = { H: stature.MAIN.pub.high * stature.EXTRA };
+  for (const { m } of stations) {
+    const { shape } = m.outline;
+    assert.ok(shape.deep > 0.4, `${m.id} is a flat slab: ${shape.deep} deep for its height`);
+    assert.ok(m.H * Math.sqrt(Math.max(1, shape.wide)) >= pub.H - 0.01 && m.H <= pub.H + 0.01, `${m.id} is ${m.H} tall beside a town pub's ${pub.H}`);
+  }
+});
+
+test("a station is shown only once its line is clear of it, by 7 times nearer than the town view", async () => {
+  for (const { m, under } of await beside()) {
+    if (m.id === "station-loughton") continue;
     if (under(1)) assert.ok(m.clearFrom > 1, `${m.id} is shown with its town in view, under the line`);
     if (!m.clearFrom) continue;
     assert.ok(m.clearFrom <= NEARBY, `${m.id} comes up only ${m.clearFrom} times nearer`);

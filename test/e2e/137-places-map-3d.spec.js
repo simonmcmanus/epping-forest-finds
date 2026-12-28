@@ -10572,7 +10572,10 @@ test.describe("The 3D Places map on a poor connection", () => {
       await page.mouse.wheel(0, -240);
       return (await spot(page, "station-south-woodford")).pop;
     }, { timeout: 30_000, intervals: [700] }).toBeGreaterThan(0.9);
-    expect((await spot(page, "station-south-woodford")).on).toEqual(before.on);
+    /* its spot does not move; it grows out from its side by the line, about that spot */
+    const after = await spot(page, "station-south-woodford");
+    expect(after.true).toEqual(before.true);
+    expect(Math.hypot(after.on[0] - after.true[0], after.on[1] - after.true[1])).toBeLessThan(1);
   });
 
   test("a station whose place is past the edge of its town's land is not stood in the air beside it", async ({ page }) => {

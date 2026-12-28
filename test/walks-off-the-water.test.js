@@ -89,9 +89,9 @@ test("no walk of the app goes through a pond", () => {
   dry(lines, ponds);
 });
 
-test("no walk of the homepage, nor the way to it or to the cows, goes through a pond as it is or as the forest draws it", () => {
+test("no walk of the homepage, nor the way to the wood or to the cows, goes through a pond as it is or as the forest draws it", () => {
   const walks = json("assets/home/story/walks.json");
-  const lines = [...walks.map(({ id, line }) => [id, line]), ...walks.filter(({ way }) => way).map(({ id, way }) => [`the way to ${id}`, way.line]),
+  const lines = [...walks.map(({ id, line }) => [id, line]),
     ...json("assets/home/story/cow-routes.json").map(({ line }, i) => [`the way to the cows, ${i + 1}`, line]),
     ...json("assets/home/story/sights.json").legs.map(({ to, line }) => [`the walk to ${to}`, line])];
   assert.ok(lines.length >= 8);

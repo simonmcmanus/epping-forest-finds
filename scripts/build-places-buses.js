@@ -192,10 +192,10 @@ function choose(candidates, count) {
 }
 
 // The homepage's station. `NEAR` metres round it are searched for the stops that are named after it, and the lines are kept `REACH` map units
-// round it, about 2 km. A bus leaves the station's lists as it sets off, so of each way one stop a little further on is asked about too: `ON` says
-// between how far and how far.
+// round it, about 2 km. A bus leaves the station's lists as it sets off, so of each way one stop further on is asked about too, which lists it until it is
+// there: `ON` says between how far and how far from the station, a little over what the homepage's camera sees of the land.
 const STATION = { lat: 51.568324, lon: 0.008194, named: /^Leytonstone St(atio)?n\b/ };
-const NEAR = 350, REACH = 18, ON = [1, 7];
+const NEAR = 350, REACH = 18, ON = [6, 10];
 const dayRoute = (id) => !/^n\d/.test(id) && !/^6\d\d$/.test(id);
 
 async function stationOnly() {
@@ -229,7 +229,10 @@ async function stationOnly() {
         at = off.indexOf(Math.min(...off));
         leaving.push([made.stops[at][0]]);
       }
-      if (at < last) leaving.push(made.stops.slice(at + 1).filter(([, d]) => d - made.stops[at][1] > ON[0] * 10 && d - made.stops[at][1] < ON[1] * 10).map(([stop]) => stop));
+      const spot = (d) => made.points.reduce((a, b) => (Math.abs(b.d - d / 10) < Math.abs(a.d - d / 10) ? b : a)).p;
+      const on = made.stops.slice(at + 1).map(([stop, d]) => [stop, apart(spot(d), middle)]).filter(([, far]) => far > ON[0]);
+      const within = on.slice(0, Math.max(1, on.findIndex(([, far]) => far > ON[1])));
+      if (at < last) leaving.push(within.map(([stop]) => stop));
     }
   }
   // the fewest stops that every way out passes one of

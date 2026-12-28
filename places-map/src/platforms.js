@@ -3,6 +3,7 @@
    there. A town's are drawn while it is raised, in place of the plain platform they stand on, and given back once it is not. */
 import * as T from 'three';
 import SHEETS from '../data/platforms.json';
+import SHAPES from 'places-map:shapes';
 import SPOTS from '../data/spots.json';
 import { CAR, YAW } from './constants.js';
 import { LOCALS, MARKS } from './monuments.js';
@@ -13,24 +14,28 @@ import { xy } from './util.js';
 export const SHOWN = 0.45;
 /* a station further than this from every stop has no drawn line by it: its line is in a tunnel */
 const BY = 4;
-/* the line at its narrowest, from close up, when the station's own building is there (spots.json), and how much room that needs */
+/* From close to, a platform does not narrow and lower as far as its line does, or it is too small to be made out beside its station:
+   its length and the width of its deck stay at `BIG` of the shape's, its height at `TALL`, and only its front draws in with the line,
+   to as near the rails as ever. `CLOSE`: the line at its narrowest (stature.js `line`) */
+export const BIG = 0.13;
+export const TALL = 0.1;
 const CLOSE = 0.058;
-const ROOM = 0.25;
 /* how much further than the station's nearest stop another may be, and still be its own */
 const OWN = 0.6;
 /* how far from the middle of a line its trains reach, and how near to it the front of a platform's shape comes
    (scripts/lib/platform-shape.js), both with the line at its full width */
 export const TRAINS = CAR.lane + (CAR.W * CAR.K) / 2;
-const NEAR = 1.28;
-/* and how far out the middle of its deck is */
+export const NEAR = 1.28;
+/* how far out the middle of its deck is, and its back */
 const DECK = 1.65;
+const FAR = 2.03;
 
 export const sheet = (id) => `platforms/${id}`;
 
 /* where each platform stands: `at`, the middle of the line there, `[tx, ty]` the way along it that is rightwards as seen from the
    track, `[nx, ny]` out from the line to the platform's side, `s` how far along the line `r` that is, and `half` how much of the line
-   it takes either way */
-export function sites(W) {
+   it takes either way. `spots`: where the stations' buildings stand (spots.json), by which each is moved */
+export function sites(W, spots = SPOTS) {
   return Object.entries(SHEETS).flatMap(([id, shape]) => {
     const station = [...LOCALS, ...MARKS].find((m) => m.id === id);
     if (!station) return [];
@@ -64,23 +69,46 @@ export function sites(W) {
     fits.sort((p, q) => p.cost - q.cost);
     /* beside the first of its lines where no other line's trains run into it, where there is one */
     const placed = fits.map((fit) => beside(W, fit, half));
-    const best = placed.find((p) => p.clear) || placed[0];
-    return best ? [{ id, half, shape, ...clear(W, best, half, SPOTS[id]) }] : [];
+    /* or else as little along from the first of them as has it clear */
+    const along = fits.length
+      ? Array.from({ length: 24 }, (_, i) => fits[0].s + ((i % 2 ? -(i + 1) : i + 2) / 2) * 0.5)
+          .filter((s) => fits[0].r.runs.some((run) => run.t === fits[0].town && s - half >= Math.max(run.a, fits[0].r.under) && s + half <= run.b))
+          .map((s) => beside(W, { ...fits[0], s }, half))
+      : [];
+    const best = [...placed, ...along].find((p) => p.clear) || placed[0];
+    return best ? [{ id, half, shape, ...clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading) }] : [];
   });
 }
 
-/* `site`, moved along its line where the station's own building would stand in it: that is on the platform's side, and as near as
-   the platform comes from close up */
-function clear(W, { fit, site }, half, spot) {
-  if (!spot) return site;
+/* `site`, moved along its line to the station's own building (scripts/settle-places-map.js): abreast of it where that stands on
+   the platform's side of the line, and so behind the platform; to one end of it where it stands on the camera's side, as it would
+   cover a platform behind it */
+function clear(W, { fit, site }, half, spot, shape, heading) {
+  if (!spot || !shape) return site;
   const [x, y] = [spot[0] - site.on[0], spot[1] - site.on[1]];
   const along = x * site.t[0] + y * site.t[1];
-  const out = x * site.n[0] + y * site.n[1];
-  const gap = (half / SHOWN) * CLOSE + ROOM;
-  if (out <= 0 || out > 2 * ROOM || Math.abs(along) >= gap) return site;
+  const before = x * site.n[0] + y * site.n[1] < 0;
+  /* how far the building reaches to either side of its spot, along the line, at the size its spot is its middle at (spots.json) */
+  const turn = (heading * Math.PI) / 180;
+  const [fx, fy] = [Math.sin(turn), Math.cos(turn)];
+  const across = ((Math.abs(site.t[0] * fx + site.t[1] * fy) * shape.deep + Math.abs(site.t[0] * fy - site.t[1] * fx) * shape.wide) / 2) * (spot[6] || 1);
+  const gap = before ? (half / SHOWN) * BIG + across : 0;
   const [a, b] = [W.where(fit.r, fit.s - half), W.where(fit.r, fit.s + half)];
   const way = Math.sign((b[0] - a[0]) * site.t[0] + (b[1] - a[1]) * site.t[1]);
-  return beside(W, { ...fit, s: fit.s + way * (along - (along < 0 ? -gap : gap)) }, half).site;
+  /* the end of it that is towards the camera, as a building covers what is behind it, or the other where the drawn line ends first */
+  const near = site.t[0] * Math.sin(YAW) + site.t[1] * Math.cos(YAW) < 0 ? -gap : gap;
+  /* the stretch of the line that is drawn there, as far as a platform can lie on it */
+  const run = fit.r.runs.find((run) => run.t === fit.town && fit.s >= run.a && fit.s <= run.b);
+  const [from, to] = [Math.max(run.a, fit.r.under) + half, run.b - half];
+  const [moved] = [near, -near]
+    .map((end) => fit.s + way * (along + end))
+    /* behind its building, as near to abreast of it as the drawn line lets it; at one end of it, only where that is clear of it */
+    .map((s) => (before ? s : Math.max(from, Math.min(to, s))))
+    .filter((s) => s >= from && s <= to)
+    .map((s) => beside(W, { ...fit, s }, half))
+    /* never into another line's trains */
+    .filter((place) => place.clear);
+  return moved ? moved.site : site;
 }
 
 /* a platform beside the line `r` at `s`: see `sites` */
@@ -92,18 +120,34 @@ function beside(W, { r, s, town }, half) {
   if (nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0) [nx, ny] = [-nx, -ny];
   /* out by as much as the line bends towards its side, so that it is nowhere on the rails. It narrows about `on`, a point of the
      line itself, so that from near it is still beside them */
-  let out = 0;
+  let out = 0.01;
   for (let k = -8; k <= 8; k++) {
     const [x, y] = W.where(r, s + (half * k) / 8);
     out = Math.max(out, (x - b[0]) * nx + (y - b[1]) * ny);
   }
   const at = [b[0] + nx * out, b[1] + ny * out];
-  const front = Array.from({ length: 9 }, (_, k) => {
-    const x = half * (k / 4 - 1);
-    return [at[0] - ny * x + nx * NEAR * SHOWN, at[1] + nx * x + ny * NEAR * SHOWN];
-  });
-  const clear = front.every((p) => W.routes.every((route) => off(route, p) >= TRAINS * SHOWN));
-  return { clear, fit: { r, s, town }, site: { r, s, at, on: b, t: [-ny, nx], n: [nx, ny], town } };
+  /* as long as it stays from close to, it is straight where the line still bends: its front is eased out by as much more as that takes */
+  let bend = 0;
+  for (let k = -8; k <= 8; k++) {
+    const [x, y] = W.where(r, s + ((half / SHOWN) * BIG * k) / 8);
+    bend = Math.max(bend, (x - b[0]) * nx + (y - b[1]) * ny);
+  }
+  const more = Math.max(0, bend + 0.01 - (out * CLOSE) / SHOWN);
+  const site = { r, s, at, on: b, t: [-ny, nx], n: [nx, ny], ease: [nx * more, ny * more], town };
+  return { clear: free(W, site, half), fit: { r, s, town }, site };
+}
+
+/* whether no line's trains run into a platform at `site`, front or back, at any width its line is drawn: from close to it stays
+   long while the lines draw in, so a neighbouring line that passes clear of it with its town in view may not then */
+function free(W, site, half) {
+  return [SHOWN, 0.2, BIG, 0.09, CLOSE].every((slim) =>
+    Array.from({ length: 33 }, (_, k) => (half / SHOWN) * (k / 16 - 1)).every((x) =>
+      [NEAR, FAR].every((d) => {
+        const p = drawn(site, x, d, slim);
+        return W.routes.every((route) => off(route, p) >= TRAINS * slim);
+      }),
+    ),
+  );
 }
 
 /* how far `[x, y]` is from the middle of a line */
@@ -118,13 +162,27 @@ export function off(route, [x, y]) {
   return least;
 }
 
-/* the two ends of the middle of its deck as it is drawn, with the line `slim` of its full width */
-export function ends({ shape, at, on, t, n }, slim) {
-  return [-0.5, 0.5].map((end) => [0, 1].map((k) => on[k] + slim * ((at[k] - on[k]) / SHOWN + t[k] * end * shape.long + n[k] * DECK)));
+/* from the point of its line a platform narrows about, to the middle of its front, with the line at its full width */
+const front = ({ at, on, n }) => [0, 1].map((k) => (at[k] - on[k]) / SHOWN + n[k] * NEAR);
+/* how far its front is eased out, 0 to 1 (`ease`), and how large it is drawn, with the line `slim` of its full width. The shader
+   (rails.js) does the same */
+export const eased = (slim) => Math.max(0, Math.min(1, (BIG - slim) / (BIG - CLOSE)));
+/* where the point `x` along it and `d` out from the line, in its shape's own measures, is drawn on the land */
+export function drawn(site, x, d, slim) {
+  const [big, ease, f] = [Math.max(slim, BIG), eased(slim), front(site)];
+  return [0, 1].map((k) => site.on[k] + f[k] * slim + site.ease[k] * ease + (site.t[k] * x + site.n[k] * (d - NEAR)) * big);
+}
+
+/* the two ends of the middle of its deck as it is drawn */
+export function ends(site, slim) {
+  return [-0.5, 0.5].map((end) => drawn(site, end * site.shape.long, DECK, slim));
 }
 
 /* one platform's faces as a mesh's geometry. `up`: how high the line is there (rails.js): it goes up and down with it */
-export function geometry({ shape, at, on, t, n }, up) {
+export function geometry(site, up) {
+  const { shape, at, on, t, n, ease } = site;
+  const about = [...front(site), ...ease];
+  const fronts = [];
   /* the shader draws it SHOWN of this about `on`, with a town in view: its middle is then at `at` */
   const [mx, my] = [on[0] + (at[0] - on[0]) / SHOWN, on[1] + (at[1] - on[1]) / SHOWN];
   const position = [],
@@ -140,6 +198,7 @@ export function geometry({ shape, at, on, t, n }, up) {
       uv.push(u, v);
       colour.push(tone, tone, tone);
       mid.push(on[0], on[1], up);
+      fronts.push(...about);
     }
     index.push(first, first + 2, first + 1, first, first + 3, first + 2);
   }
@@ -148,6 +207,7 @@ export function geometry({ shape, at, on, t, n }, up) {
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(colour, 3));
   g.setAttribute('mid', new T.Float32BufferAttribute(mid, 3));
+  g.setAttribute('front', new T.Float32BufferAttribute(fronts, 4));
   /* lit as the ground is, whichever way a face is turned: its own tone shades it */
   g.setAttribute(
     'normal',

@@ -118,9 +118,8 @@ test("the card says how many trees have a tag to look up, by the app's own rule 
 });
 
 test("the way from Buckhurst Hill's station to the wood is a real one to its edge, and the card says how long it takes", () => {
-  const { line, metres, stops: [[lon, lat, name]] } = storyWalks().at(-1);
+  const { line, metres, name } = storyWalks().at(-1);
   assert.equal(name, "Knighton Wood");
-  assert.deepEqual(line.at(-1), [lon, lat]);
   const long = line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot((x - line[i][0]) * 69000, (y - line[i][1]) * 111195), 0);
   assert.ok(Math.abs(long - metres) < metres * 0.03, `${metres} m, and its line is ${long}`);
   assert.ok(Math.hypot((line[0][0] - 0.0468) * 69000, (line[0][1] - 51.6259) * 111195) < 40, "from the station");
@@ -153,12 +152,14 @@ test("a page that is built in a later year agrees with itself about how old the 
 
 // The register as the generator reads it, and the trees that the page introduces from it.
 const register = () => json("data/trees/index.json").chunks.flatMap((chunk) => json(chunk.url).trees);
-const introduced = () => [...stop("trees").matchAll(/<li data-tag="(\d+)" data-at="([\d.]+),([\d.]+)" data-kind="(\w+)" data-age="(\w+)"><strong>([^<]+)<\/strong> <span class="its-tag">([^<]+)<\/span><p>([^<]+)<\/p>/g)].map(([, tag, lon, lat, kind, band, name, label, tells]) => ({ tag, at: [Number(lon), Number(lat)], kind, band, name, label, tells }));
+const introduced = () => [...stop("trees").matchAll(/<li data-tag="(\d+)" data-at="([\d.]+),([\d.]+)" data-along="[\d.]+" data-kind="(\w+)" data-age="(\w+)"(?: data-told)?><strong>([^<]+)<\/strong> <span class="its-tag">([^<]+)<\/span><p>([^<]+)<\/p>/g)].map(([, tag, lon, lat, kind, band, name, label, tells]) => ({ tag, at: [Number(lon), Number(lat)], kind, band, name, label, tells }));
 
-test("the three veteran trees that the page introduces are living, tagged trees of the register, each with its own species, place, girth, age and age group", () => {
+test("the eight veteran trees that the page introduces are those of the app's own walk round them, in its order, and are living, tagged trees of the register, each with its own species, place, girth, age and age group", () => {
   const trees = register();
   const age = story.ageEstimator(json("assets/home/story/towns.json").agesIn);
-  assert.deepEqual(introduced().map(({ tag, kind, name }) => [tag, kind, name]), [["4694", "hornbeam", "Hornbeam"], ["20863", "oak", "English oak"], ["4951", "beech", "Common beech"]]);
+  assert.deepEqual(introduced().map(({ tag, kind, name }) => [tag, kind, name]), [["4694", "hornbeam", "Hornbeam"], ["2686", "hornbeam", "Hornbeam"], ["20870", "beech", "Common beech"], ["4959", "beech", "Common beech"], ["4951", "beech", "Common beech"], ["20863", "oak", "English oak"], ["6664", "oak", "English oak"], ["2981", "beech", "Common beech"]]);
+  const walk = json("data/walks.json").walks.find(({ id }) => id === "veteran-tree-walk");
+  assert.deepEqual(introduced().map(({ tag }) => tag), walk.stops.filter(({ tree }) => tree).map(({ name }) => name.split("tag ")[1]));
   for (const { tag, at, band, name, label, tells } of introduced()) {
     const [tree, ...more] = trees.filter((one) => one.tagNumber === tag);
     assert.equal(more.length, 0, tag);
@@ -167,7 +168,7 @@ test("the three veteran trees that the page introduces are living, tagged trees 
     assert.equal(label, `Tag ${tag}`);
     const { longitude, latitude } = tree.location.wgs84;
     assert.ok(Math.abs(at[0] - longitude) < 1e-6 && Math.abs(at[1] - latitude) < 1e-6, `${tag} stands where the register has it`);
-    assert.ok(tells.endsWith(`: ${tree.girthMetres.toFixed(2)}\u00a0m round, about ${age(tree)}\u00a0years old.`), tells);
+    assert.ok(`: ${tells}`.endsWith(`: ${tree.girthMetres.toFixed(2)}\u00a0m round, about ${age(tree)}\u00a0years old.`), tells);
     assert.equal(band, age(tree) >= 200 ? "over200" : "from150");
   }
 });
@@ -175,43 +176,63 @@ test("the three veteran trees that the page introduces are living, tagged trees 
 test("what the page says of the girth of each of them is true of the living trees of its kind that have a tag", () => {
   const living = register().filter((one) => one.status === "Alive" && Number(one.tagNumber) > 0 && one.girthMetres > 0);
   const widest = (genus) => living.filter((one) => one.latinName?.startsWith(genus)).sort((a, b) => b.girthMetres - a.girthMetres).map((one) => one.tagNumber);
-  const [hornbeam, oak, beech] = introduced().map(({ tells }) => tells.split(":")[0]);
-  assert.deepEqual([beech, widest("Fagus")[2]], ["The third widest tagged beech on our record", "4951"]);
-  assert.deepEqual([oak, widest("Quercus")[0]], ["The widest tagged oak on our record", "20863"]);
-  assert.equal(hornbeam, "One of the widest tagged hornbeams on our record");
-  assert.ok(widest("Carpinus").indexOf("4694") < 20);
+  const said = Object.fromEntries(introduced().map(({ tag, tells }) => [tag, tells.split(":")[0]]));
+  for (const [i, nth] of [[2, "third"], [4, "fifth"], [6, "seventh"]]) assert.equal(said[widest("Fagus")[i]], `The ${nth} widest tagged beech on our record`);
+  assert.equal(said[widest("Quercus")[0]], "The widest tagged oak on our record");
+  for (const tag of ["4694", "2686"]) {
+    assert.equal(said[tag], "One of the widest tagged hornbeams on our record");
+    assert.ok(widest("Carpinus").indexOf(tag) < 20);
+  }
+  for (const tag of ["6664", "2981"]) assert.match(said[tag], /^\d\.\d\d\sm round, about/, "nothing more is said of these");
 });
 
 test("a veteran tree that has died, has gone from the register or is no longer what the page says of it stops the build, by its tag", () => {
   const tree = (tagNumber, latinName, girthMetres, more = {}) => ({ tagNumber, latinName, commonName: "A Tree", girthMetres, status: "Alive", location: { wgs84: { longitude: 0.04, latitude: 51.66 } }, ...more });
-  const all = [tree("1", "Fagus sylvatica", 9), tree("2", "Fagus sylvatica", 8), tree("4951", "Fagus sylvatica", 7), tree("20863", "Quercus robur", 5), tree("4694", "Carpinus betulus", 4)];
+  const beeches = [["1", 14], ["2", 13], ["4951", 12], ["3", 11], ["4959", 10], ["5", 9], ["20870", 8], ["2981", 7]].map(([tag, girth]) => tree(tag, "Fagus sylvatica", girth));
+  const all = [...beeches, tree("20863", "Quercus robur", 5), tree("6664", "Quercus robur", 4.5), tree("2686", "Carpinus betulus", 3.9), tree("4694", "Carpinus betulus", 4)];
   const kindOf = ({ latinName }) => ({ F: "beech", Q: "oak", C: "hornbeam" })[latinName[0]];
   const meet = (list) => story.meet(list, kindOf, () => 170);
   const but = (tag, more) => all.map((one) => (one.tagNumber === tag ? { ...one, ...more } : one));
-  assert.deepEqual(meet(all).map(({ tag, band }) => [tag, band]), [["4694", "from150"], ["20863", "from150"], ["4951", "from150"]]);
-  assert.throws(() => meet(all.slice(0, 4)), /tag 4694/);
+  assert.deepEqual(meet(all).map(({ tag, band }) => [tag, band]), ["4694", "2686", "20870", "4959", "4951", "20863", "6664", "2981"].map((tag) => [tag, "from150"]));
+  assert.throws(() => meet(all.slice(0, -1)), /tag 4694/);
   assert.throws(() => meet(but("20863", { status: "Dead" })), /tag 20863/);
-  assert.throws(() => meet(but("4951", { girthMetres: 0 })), /tag 4951/);
-  assert.throws(() => meet([...all, tree("3", "Quercus robur", 5.5)]), /Tag 20863 is not "The widest tagged oak/);
-  assert.throws(() => meet(but("1", { status: "Dead" })), /Tag 4951 is not "The third widest/);
+  assert.throws(() => meet(but("2981", { girthMetres: 0 })), /tag 2981/);
+  assert.throws(() => meet([...all, tree("9", "Quercus robur", 5.5)]), /Tag 20863 is not "The widest tagged oak/);
+  assert.throws(() => meet(but("1", { status: "Dead" })), /Tag 20870 is not "The seventh widest/);
   /* neither a dead tree nor one with no tag on it counts */
-  assert.equal(meet([...all, tree("4", "Quercus robur", 9, { status: "Dead" }), tree("0", "Quercus robur", 9)]).length, 3);
+  assert.equal(meet([...all, tree("4", "Quercus robur", 9, { status: "Dead" }), tree("0", "Quercus robur", 9)]).length, 8);
 });
 
-// in the order in which the page has them. The last is the one that is told in full by itself
+test("the walk round the veteran trees is on the page as the app has it, with its badge, its length, a coin for each tree and a colour of its own", async () => {
+  const walk = json("data/walks.json").walks.find(({ id }) => id === "veteran-tree-walk");
+  const { AGED, COLOURS } = await import("../places-map/src/story/walk-lines.js");
+  const card = stop("trees");
+  assert.match(card, new RegExp(`class="tree-walk" style="--walk:${AGED}"`));
+  assert.ok(!COLOURS.includes(AGED));
+  assert.match(card, new RegExp(`<i class="walk-badge" style="--col:${story.BADGE_CELLS[walk.id]}">`));
+  assert.match(card, new RegExp(`<h3>${walk.title}</h3><p><span class="long">${walk.km.toFixed(1)} km round, 8 trees</span>[^\\n]*\\+8<`));
+  const { line } = json("assets/home/story/veteran-walk.json");
+  assert.deepEqual(line[0], line.at(-1), "it comes back to where it set out");
+  const along = [...card.matchAll(/data-along="([\d.]+)"/g)].map(([, share]) => Number(share));
+  assert.ok(along.every((share, i) => share > (along[i - 1] ?? 0) && share < 1), `${along}`);
+  /* the card tells of three, for longer than it takes to go by the others */
+  assert.equal([...card.matchAll(/ data-told>/g)].length, 3);
+});
+
+// in the order in which the page has them
 const FEATURED = ["save-the-forest", "turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 // the last of them is no walk, but the way from Buckhurst Hill's station to the wood
-const storyWalks = () => json("assets/home/story/walks.json");
+let built;
+const storyWalks = () => (built ||= story.buildWalks(ROOT));
 const onlyWalks = () => storyWalks().filter(({ dashes }) => !dashes);
 // the panels on a card, by the walk that each is of
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
 const told = () => panels(stop("walks"));
 
-test("the walks card has its four walks and no other, with the pub trail for the last, which is the one to be told in full, and #chingford is the walk from there", () => {
+test("the walks card has its four walks and no other, with the pub trail for the last, and #chingford is the walk from there", () => {
   assert.deepEqual(storyWalks().map((w) => w.id), ["save-the-forest", "turpins-trail", "loughton-pub-trail", "royal-hunting-forest", "knighton-wood"]);
   assert.deepEqual([...told().keys()], FEATURED);
-  assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* data-told/.test(panel)).map(([id]) => id), ["loughton-pub-trail"]);
   assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* id="chingford"/.test(panel)).map(([id]) => id), ["royal-hunting-forest"]);
   for (const [id, panel] of told()) assert.equal(storyWalks()[Number(/data-n="(\d+)"/.exec(panel)[1])].id, id, "its place among the walks of the forest");
   assert.equal(text(stop("walks")).match(/(\d+) walks to explore/)[1], String(sourceWalks().length), "and it counts them all");
@@ -238,14 +259,8 @@ test("each walk has on its panel the colour that the forest draws it in", async 
   for (const [id, panel] of told()) assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], COLOURS[storyWalks().findIndex((w) => w.id === id)], id);
 });
 
-test("a walk's trees are among its stops on the page in the order in which the line comes to them", () => {
-  const after = Object.fromEntries([...told()].map(([id, panel]) => [id, [...panel.matchAll(/<li data-after="(\d+)">[^<]*tag (\d+)/g)].map((m) => [Number(m[1]), Number(m[2])])]));
-  assert.deepEqual(after, {
-    "turpins-trail": [[3, 7861]],
-    "royal-hunting-forest": [[1, 18712]],
-    "loughton-pub-trail": [[2, 747], [4, 18197], [4, 414], [5, 18013]],
-    "save-the-forest": [[2, 7163], [2, 18197]],
-  });
+test("the forest is handed the lines that it draws, with the name of the wood at the end of the way there, and nothing else of the walks", () => {
+  assert.deepEqual(json("assets/home/story/walks.json"), JSON.parse(JSON.stringify(storyWalks().map(({ id, name, dashes, line }) => (dashes ? { id, dashes, to: name, line } : { id, line })))));
 });
 
 test("where each walk sets out is named", () => {
@@ -253,7 +268,7 @@ test("where each walk sets out is named", () => {
   for (const walk of onlyWalks()) assert.equal(walk.from, source.get(walk.id), walk.id);
 });
 
-test("each walk has the walking way to its start from its station, along real paths and as long as the page says, or the train to the station that it sets out from", () => {
+test("each walk has the walking way to its start from its station, no straight line and as long as the page says, or the train to the station that it sets out from", () => {
   const app = new Function(`${["normalize.js", "inspector.js"].map((file, i) => {
     const js = read(`js/${file}`);
     const start = js.indexOf(["function formatDistance(", "function walkTimeStr("][i]);
@@ -261,7 +276,7 @@ test("each walk has the walking way to its start from its station, along real pa
   }).join("\n")}\nreturn (m) => [walkTimeStr(m).replace("~", ""), formatDistance(m)];`)();
   const long = (line) => line.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - line[i][0]) * 69000, (lat - line[i][1]) * 111195), 0);
   const said = Object.fromEntries([...page().matchAll(/data-way="([\w-]+)"[\s\S]*?<\/ol>/g)].map(([html, id]) => [id, /<p class="walk-from[^"]*">(.*?)<\/p>/.exec(html)?.[1]]));
-  for (const { id, from, at, way, train } of onlyWalks()) {
+  for (const { id, from, line: [at], way, train } of onlyWalks()) {
     if (/ station$/.test(from)) {
       assert.equal(way, undefined, `${id} sets out from ${from}`);
       /* the reader is at Loughton's already, and comes to another by train */
@@ -277,10 +292,7 @@ test("each walk has the walking way to its start from its station, along real pa
     }
     assert.equal(train, undefined, `${id} is walked to`);
     assert.equal(way?.from, "Loughton station", id);
-    assert.ok(long([way.line.at(-1), at]) < 30, `${id}: the way ends where the walk sets out`);
-    assert.ok(long([way.line[0], [0.0555, 51.6413]]) < 30, `${id}: and begins at the station`);
-    assert.ok(Math.abs(long(way.line) - way.metres) < way.metres * 0.02, `${id}: ${way.metres} m, and its line is ${long(way.line)}`);
-    assert.ok(way.metres > long([way.line[0], at]), `${id}: no straight line`);
+    assert.ok(way.metres > long([[0.0555, 51.6413], at]), `${id}: no straight line`);
     const [takes, far] = app(way.metres);
     assert.equal(text(said[id]).trim().replace(" ,", ","), `${takes} walk from Loughton station, ${far}`);
   }
@@ -341,7 +353,7 @@ test("each walk's line stays within 3 m of its real route, but beside a pond, wh
 
 test("the featured walks name their stops in walking order, where the data puts them", () => {
   const source = new Map(json("data/walks.json").walks.map((w) => [w.id, w]));
-  const walks = json("assets/home/story/walks.json");
+  const walks = storyWalks();
   for (const id of FEATURED) {
     const expected = source.get(id).stops.map((s) => [Number(s.lon.toFixed(5)), Number(s.lat.toFixed(5)), s.name]);
     assert.deepEqual(walks.find((w) => w.id === id).stops.map((s) => s.slice(0, 3)), expected, id);
@@ -349,7 +361,7 @@ test("the featured walks name their stops in walking order, where the data puts 
 });
 
 test("every stop with a fact in the walks' data has one short line about it, written from that fact as it stands", () => {
-  const walks = new Map(json("assets/home/story/walks.json").map((w) => [w.id, w]));
+  const walks = new Map(storyWalks().map((w) => [w.id, w]));
   const facts = new Set();
   for (const { id, stops = [] } of sourceWalks()) {
     if (!walks.has(id)) continue;
@@ -366,8 +378,8 @@ test("every stop with a fact in the walks' data has one short line about it, wri
   assert.equal(story.lineOf(`${"An Iron Age hillfort. ".repeat(5)}`), undefined, "a long fact with no line of its own has none");
 });
 
-test("the pubs of the pub walks are marked for the map, and nothing else is", () => {
-  const pubs = Object.fromEntries(json("assets/home/story/walks.json").map((w) => [w.id, (w.stops || []).filter((s) => s[3]?.pub).map((s) => s[2])]).filter(([, names]) => names.length));
+test("the pubs of the pub walks are marked, and nothing else is", () => {
+  const pubs = Object.fromEntries(storyWalks().map((w) => [w.id, (w.stops || []).filter((s) => s[3]?.pub).map((s) => s[2])]).filter(([, names]) => names.length));
   assert.deepEqual(pubs["loughton-pub-trail"], ["The Victoria Tavern", "Gardeners Arms", "The Foresters Arms", "Robin Hood", "The Hollybush"]);
   assert.deepEqual(Object.keys(pubs).sort(), ["loughton-pub-trail"]);
   const stations = Object.values(pubs).flat().filter((name) => /station$/.test(name));
@@ -377,7 +389,7 @@ test("the pubs of the pub walks are marked for the map, and nothing else is", ()
 test("each walk has the trees by it that the app pays a coin for, and no other, in walking order, and the page says how many there are", () => {
   const { checkpointEarnsCoin } = require("../js/walks.js");
   const { checkpoints } = json("data/walk-checkpoints.json");
-  const walks = json("assets/home/story/walks.json");
+  const walks = storyWalks();
   for (const walk of walks) {
     const paid = checkpoints.filter((cp) => cp.walk === walk.id && checkpointEarnsCoin(cp)).sort((a, b) => a.order - b.order);
     assert.deepEqual((walk.trees || []).map(([lon, lat, , tag]) => [lon, lat, tag]), paid.map((cp) => [Number(cp.lon.toFixed(5)), Number(cp.lat.toFixed(5)), cp.feature.recordNumber]), walk.id);
@@ -392,7 +404,7 @@ test("a walk's simplified route keeps its ends and its corners", () => {
 });
 
 test("the story's files stay small", () => {
-  for (const [file, limit] of [["grid.json", 60000], ["walks.json", 16000], ["towns.json", 8000]]) {
+  for (const [file, limit] of [["grid.json", 60000], ["walks.json", 8000], ["towns.json", 8000]]) {
     assert.ok(fs.statSync(path.join(ROOT, "assets/home/story", file)).size < limit, file);
   }
 });
