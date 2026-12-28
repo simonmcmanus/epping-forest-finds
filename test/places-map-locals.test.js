@@ -307,3 +307,23 @@ test("every pub drawn as a 3D shape has its front to its road", async () => {
   });
   assert.deepEqual(away, []);
 });
+
+/* Pubs whose street and real outline agree: the way the door faces, in degrees from south towards east. The nearest road alone
+   is out at a bend or a junction, by less than the 30 degrees above allows but enough to be seen from close to */
+const DOORS = {
+  "pub-victoria-tavern": -38, // square to Smarts Lane as it passes, not into the junction with High Beech Road
+  "pub-queen-victoria": -26, // Coppice Row
+  "pub-kings-head": -6, // Kings Head Hill
+  "pub-gunmakers-arms": 16, // Chester Road
+};
+
+test("the door of each pub measured against its real outline faces its street", async () => {
+  const [{ headings }, { parse }] = await Promise.all(["heading.js", "buildings.js"].map(engine));
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  const road = headings(Object.keys(DOORS), (slug) => fs.readFileSync(path.join(__dirname, "..", `data/places-map/towns/${slug}.bin`)));
+  const away = Object.entries(DOORS).flatMap(([id, door]) => {
+    const off = (((road[id] - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
+    return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
+  });
+  assert.deepEqual(away, []);
+});
