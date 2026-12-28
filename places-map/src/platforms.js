@@ -127,7 +127,9 @@ function beside(W, { r, s, town }, half, near = false) {
   /* out by as much as the line bends towards its side, so that it is nowhere on the rails. It narrows about `on`, a point of the
      line itself, so that from near it is still beside them */
   let out = 0.01;
-  for (let k = -8; k <= 8; k++) {
+  /* on the inner side of a bend the line reaches the platform's ends from further along than its own length */
+  const reach = near ? 10 : 8;
+  for (let k = -reach; k <= reach; k++) {
     const [x, y] = W.where(r, s + (half * k) / 8);
     out = Math.max(out, (x - b[0]) * nx + (y - b[1]) * ny);
   }
