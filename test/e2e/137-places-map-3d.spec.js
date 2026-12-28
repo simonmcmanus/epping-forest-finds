@@ -1262,6 +1262,8 @@ test.describe("The 3D Places map, real engine", () => {
       page.on("request", (request) => { const picture = /\/data\/places-map\/(?:local\/)?([a-z0-9-]+)\.webp/.exec(request.url()); if (picture) pictures.add(picture[1]); });
       await openReal(page, path);
       const drawn = () => page.evaluate(() => placesMap3d.map.state.frames);
+      // The forest at rest makes a few towns ready, and is drawn as each is made: that comes to an end, and then nothing more is drawn.
+      if (path === "/places/") await expect.poll(() => page.evaluate(() => placesMap3d.map.state.streets.length), { timeout: 30000 }).toBe(page.viewportSize().width > 900 ? 4 : 3);
       let before = -1;
       await expect.poll(async () => { const was = before; before = await drawn(); return before === was; }, { intervals: [1000] }).toBe(true);
       await waitForFrames(page, 60);
