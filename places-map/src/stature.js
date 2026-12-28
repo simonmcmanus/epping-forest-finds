@@ -26,8 +26,8 @@ export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
   const even = rest * Math.pow(Math.min(1, (TRUE_WIDE[kind] || 0.25) / wide / rest), smooth(0, 1, Math.log(ppu / town) / Math.log(NEAR)));
   return Math.min(usual, Math.max(even, LEAST / (wide * ppu)));
 }
-/* How tall a main pub or church is, and how wide one of the usual shape: the King's Oak's, and most churches' */
-export const MAIN = { pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 } };
+/* How tall a main pub, church or station is, and how wide one of the usual shape: the King's Oak's, most churches' and Loughton Station's */
+export const MAIN = { pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 }, station: { high: 4.4, wide: 4.4 * 1.36 } };
 /* the pubs and churches that only a raised town has are this much of that, or the town is cluttered (locals.js) */
 export const EXTRA = 0.7;
 /* with its town in view a building is drawn this much larger than its size (map.js) */

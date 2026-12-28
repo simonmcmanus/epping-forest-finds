@@ -210,12 +210,13 @@ export function drive(fleet, dt) {
 /* Where a bus at [x, y] is drawn by a station's building, which is painted far larger than life and pushed off its line
    (beside.js): never between the building and the rails, or over them, but behind it, on the far side from them. `q` and
    `foot` are the middle of the building's foot and which way that lies, `half` half its drawn width, `off` straight away
-   from its line and `rails` where that line is, as far that way from `q` (less than nothing). `reach` is how far the bus
-   itself reaches, [away from the line, along it]. It draws out as it comes to the building, so nothing jumps */
-export function behind([x, y], { q, foot, half, off, rails }, [deep, long]) {
+   from its line and `rails` where that line is, as far that way from `q` (less than nothing). `reach`, of one with a 3D
+   shape, is how far that goes from `q` that way, where a flat one goes as far as its foot is turned. The bus
+   itself reaches [away from the line, along it]. It draws out as it comes to the building, so nothing jumps */
+export function behind([x, y], { q, foot, half, off, rails, reach }, [deep, long]) {
   const [dx, dy] = [x - q[0], y - q[1]];
   const across = dx * off[0] + dy * off[1];
-  const push = Math.abs(foot[0] * off[0] + foot[1] * off[1]) * half + deep - across;
+  const push = (reach ?? Math.abs(foot[0] * off[0] + foot[1] * off[1]) * half) + deep - across;
   if (push <= 0) return [x, y];
   const beside = Math.abs(dy * off[0] - dx * off[1]) - Math.abs(foot[1] * off[0] - foot[0] * off[1]) * half - long;
   /* a road well over on the other side of the line stays where it is */
