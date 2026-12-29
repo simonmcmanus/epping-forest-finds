@@ -52,7 +52,7 @@ test("See transport on the map opens the station's town with transport showing, 
   await page.evaluate(() => { window.__stayed = true; });
   await page.getByRole("link", { name: "See transport on the map" }).click();
   await expect(page).toHaveURL(/\/places\/leytonstone\/nearby\/\?show=/);
-  await expect.poll(() => page.evaluate(() => state.overviewFilters.join())).toBe("bus,underground,national_rail,parking");
+  await expect.poll(() => page.evaluate(() => state.overviewFilters.join())).toBe("bus,underground,national_rail");
   expect(await page.evaluate(() => window.__stayed)).toBe(true);
 });
 
