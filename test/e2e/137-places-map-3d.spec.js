@@ -2098,17 +2098,17 @@ test.describe("The 3D Places map in the reader's hands", () => {
     const seen = await look(page);
     const near = (await spotsOf(page))["lopping-hall"];
     await page.mouse.click(near.at[0], (near.at[1] + near.top[1]) / 2);
-    const out = await film(page, gone, 200);
+    // Its page opens with the camera coming down to look at it close to, with no fall into the 2D map.
+    const down = await film(page, atPlace("loughton"), 200);
     expect(page.url()).toContain(link);
-    // The building shrinks to its pin as its town falls into the 2D map.
-    const size = out.filter((frame) => frame.stage === "falling").map((frame) => frame.marks["lopping-hall"] || 0);
-    expect(size.length).toBeGreaterThan(5);
-    expect(size.at(-1), size.join()).toBeLessThan(seen.marks["lopping-hall"] * 0.5);
-    expect(size.filter((now) => now > 0 && now < seen.marks["lopping-hall"]).length).toBeGreaterThan(3);
+    expect(down.map((frame) => frame.stage)).not.toContain("falling");
+    expect(down.at(-1).covering).toBe(true);
+    expect(down.at(-1).dist).toBeLessThan(seen.dist * 0.6);
     await expect(pill(page)).toBeHidden();
     await back(page);
     const frames = await film(page, onForest, 200);
-    expectNoCut(frames.filter((frame) => frame.slug === null), { camera: 0.3 });
+    // The way out is as long as from close to to the whole forest.
+    expectNoCut(frames.filter((frame) => frame.slug === null), { camera: 0.35 });
     expect(frames.at(-1).dist).toBeCloseTo(seen.dist, 0);
     expect(apart((await spotsOf(page))["lopping-hall"].at, near.at)).toBeLessThan(3);
     await expect(pill(page)).toHaveText("Whole forest");

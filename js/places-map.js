@@ -534,7 +534,10 @@ function placesMapSync({ rising = false } = {}) {
       return;
     }
     // From another town that one rises first; from the flat map it fades in, all in the one move down.
-    if (!placesMapTown(s.mode) || placesMapSlug(s.mode) !== slug) s.map.enter({ slug, ...(placesMapRaised(s.mode) ? {} : { animate: false }) });
+    // One opened straight from the forest: Back from it is to the forest as the reader was seeing it.
+    const keep = s.mode === "forest";
+    if (keep) s.aside = window.location.href;
+    if (!placesMapTown(s.mode) || placesMapSlug(s.mode) !== slug) s.map.enter({ slug, ...(keep ? { keep } : {}), ...(placesMapRaised(s.mode) ? {} : { animate: false }) });
     placesMapShow(screen);
     const cow = placesMapCow();
     placesMapMove(s.map.visit({ lon: item.longitude, lat: item.latitude, ...(cow ? { cow, links: [] } : { links: state.selected.item ? placesMapLinks(item) : [] }) }));

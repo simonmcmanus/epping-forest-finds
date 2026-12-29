@@ -4175,7 +4175,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */
-    enter({ slug, x, y, animate = true }) {
+    enter({ slug, x, y, animate = true, keep = false }) {
       const t = townBy(slug);
       const showing = shown || fade;
       if (up === t && shown && !after && (!dive.on || dive.back)) {
@@ -4190,6 +4190,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       reset();
       /* a town that is come to is seen whole, wherever the reader had gone in it before */
       grip.clear();
+      /* for one of its places, tapped on the forest: Back goes to the forest as it was seen */
+      if (keep) resume = strayed && !up && !visit ? { ...view } : null;
       if (strayed) host.onAway?.((strayed = false) || null);
       close1.load(t).catch(ignore);
       glass(false);
@@ -4289,7 +4291,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         dive.home();
       } else if (up || visit) {
         stage(null);
-        frame();
+        /* to where the forest was seen from, where a place was opened from it */
+        homeward();
         fly(BACK);
       }
       return landing();
