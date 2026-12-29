@@ -501,6 +501,11 @@ test("Loughton's main church remains more prominent than its small pubs at town 
     assert.ok(height(pub) < height(church), id + " should not be taller than St John the Baptist");
     assert.ok(width(pub) < width(church), id + " should not be wider than St John the Baptist");
   }
+  const plume = byId.get("pub-plume-of-feathers");
+  for (const z of [1, 1.5, 2, 3, 6, 12]) {
+    const high = (m) => frontage.tallAt(m, z) * (m.outline.shape?.high ?? 1);
+    assert.ok(high(church) >= 1.5 * high(plume), `St John's should remain visibly taller than the Plume at ${z}× town zoom`);
+  }
   const club = byId.get("pub-the-loughton-club");
   const holly = byId.get("pub-hollybush-loughton");
   const robin = byId.get("restaurant-robin-hood");
