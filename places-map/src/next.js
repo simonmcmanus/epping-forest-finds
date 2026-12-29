@@ -83,8 +83,6 @@ function onShape(ring, l, t, r, b) {
   return inside;
 }
 
-const ARROWHEAD = '<svg class="places-next-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M7 12h9.5M12.5 7.5 17 12l-4.5 4.5"/></svg>';
-
 const within = (a, x, y) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h;
 
 /* `into(ring, i, x, y, z)` puts a point of the land on the screen in ring[i], ring[i + 1]; `height(town)` is how high it stands; `tops`, how
@@ -114,10 +112,13 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       el.className = 'places-next-town';
       el.setAttribute('aria-label', `Go to ${t.name}`);
       el.dataset.town = t.slug;
-      el.innerHTML = ARROWHEAD;
+      const arrow = document.createElement('span');
+      arrow.className = 'places-next-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      el.append(arrow);
       el.addEventListener('click', () => go(t));
       root.append(el);
-      return { n, t, el, arrow: el.firstChild, there: false, looked: false, side: 0, art: '', w: 0, h: 0, x: 0, y: 0, e: [0, 0], u: [0, 0], rank: 0, box: [0, 0, 0, 0] };
+      return { n, t, el, arrow, there: false, looked: false, side: 0, art: '', w: 0, h: 0, x: 0, y: 0, e: [0, 0], u: [0, 0], rank: 0, box: [0, 0, 0, 0] };
     });
   }
   /* its name, with the station's sign on the side that the land is and the chevron on the other */

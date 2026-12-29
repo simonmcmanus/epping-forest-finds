@@ -399,7 +399,7 @@
 
   /** The label of a next town, off a raised one (css/map-ui.css .places-next-town). The map paints the face; here the town label stands in. */
   function nextTown() {
-    const arrow = '<svg class="places-next-arrow" style="right:0" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12h9.5M12.5 7.5 17 12l-4.5 4.5"/></svg>';
+    const arrow = '<span class="places-next-arrow" style="right:0" aria-hidden="true"></span>';
     demo("next-town", {
       title: "A state of the label",
       html: `<div style="position:relative;height:var(--tap-target)"><button type="button" class="places-next-town is-there" aria-label="Go to Loughton" style="width:180px;height:var(--tap-target)"><span class="ds-town-label"><span class="ds-town-label-name">Loughton</span></span>${arrow}</button></div>`,

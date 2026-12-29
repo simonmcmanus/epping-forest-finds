@@ -1356,9 +1356,16 @@ html[data-arrival="wait"] { opacity: 0; }
   .places-next-town:hover .places-next-face { transform: scale(1.1); }
   .places-next-town:hover .places-next-face.is-hot { opacity: 1; }
 }
-.places-next-arrow { position: absolute; z-index: 1; top: calc(50% - 12px); width: 24px; height: 24px; fill: none; }
-.places-next-arrow circle { fill: var(--surface); stroke: var(--border-accent); stroke-width: 1.2; }
-.places-next-arrow path { stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.places-next-arrow {
+  position: absolute; z-index: 1; top: calc(50% - 12px); box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--border-accent); color: var(--ink);
+}
+/* the arrow itself: its shaft, and its head turned on the end of it. All of it turns to point the way */
+.places-next-arrow::before { content: ""; position: absolute; top: 10px; left: 5px; width: 11px; height: 2px; background: currentColor; }
+.places-next-arrow::after {
+  content: ""; position: absolute; top: 7px; left: 9px; box-sizing: border-box; width: 8px; height: 8px;
+  border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg);
+}
 @media (prefers-reduced-motion: reduce) {
   .places-next-town, .places-next-town.is-there, .places-next-face { transition: none; }
 }
