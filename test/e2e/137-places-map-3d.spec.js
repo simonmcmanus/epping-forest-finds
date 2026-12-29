@@ -1394,9 +1394,9 @@ test.describe("The 3D Places map, real engine", () => {
       const left = placesMapPins([{ items: [place] }]).length;
       placesMap3d.marks = before;
       return left !== 0;
-    }).map(({ link }) => link));
-    // St Mary's in Woodford has no page of its own, nor has the fountain by Lopping Hall: each opens its town.
-    expect(unmatched.sort()).toEqual(["/places/loughton/", "/places/woodford/"]);
+    }).map(({ id, link }) => `${id} ${link}`));
+    // St Mary's in Woodford has no page of its own, nor has the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
+    expect(unmatched.sort()).toEqual(["church-woodford /places/woodford/", "fountain-loughton /places/loughton/", "historic-loughton-cricket-pavilion /places/loughton/"]);
     // Close up, where the church would have a pin to itself.
     await page.evaluate(() => {
       const { longitude, latitude } = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
@@ -3869,7 +3869,7 @@ const PINS = `(() => {
     // The pixel that a point is in: rounded up, one in the last half pixel of the screen would be read beside it, where there is nothing.
     // For a finger: with the pill that leads back not beside it.
     const free = seen && [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].every(([x, y]) => document.elementFromPoint(face[0] + x, face[1] + y)?.matches(".places-map-3d-scene"));
-    return { count: items.length, at, place: placesMap3d.map.place(of.longitude, of.latitude), seen, free, face, link: placePagePath(of),
+    return { count: items.length, at, place: placesMap3d.map.place(of.longitude, of.latitude), seen, free, face, link: placePagePath(of), address: placePagePath(of) || placesMapLinks(of)[2],
       painted: seen ? paper.getImageData(Math.floor(face[0] * dpr), Math.floor(face[1] * dpr), 1, 1).data[3] : null };
   });
 })()`;
@@ -4016,13 +4016,15 @@ test.describe("The 3D Places map with a category's pins", () => {
     const watched = pinWatch(page);
     await watched.look("before");
     expectOnTheirPlaces(await pinsOf(page), "before");
-    const { x, y } = onTheMap(page);
+    // About the largest group, so that pins stay in view as it comes near: most of the pubs stand as buildings, with no pin.
+    const [x, y] = (await pinsOf(page)).filter((pin) => pin.seen).sort((one, other) => other.count - one.count)[0].face;
     const touch = await page.context().newCDPSession(page);
     const send = (type, points) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
     const start = await look(page);
     await send("touchStart", [[x - 30, y], [x + 30, y]]);
     for (let i = 1; i <= 8; i += 1) {
-      await send("touchMove", [[x - 30 - i * 5, y - i * 4], [x + 30 + i * 5, y + i * 4]]);
+      // Not much further apart than twice: the town has gone in on its pubs already, and pins are only for those with no building.
+      await send("touchMove", [[x - 30 - i * 2.5, y - i * 2], [x + 30 + i * 2.5, y + i * 2]]);
       await page.clock.fastForward(17);
       await watched.look(`step ${i}`);
     }
@@ -4073,7 +4075,9 @@ test.describe("The 3D Places map with a category's pins", () => {
     const one = near.find(alone);
     await press(one.face);
     await film(page, atPlace("loughton"), 200);
-    expect(new URL(page.url()).pathname).toBe(one.link);
+    // Its own page, or for a place with none the address that opens it on Nearby.
+    const opened = new URL(page.url());
+    expect(decodeURIComponent(one.address.startsWith("/nearby#") ? opened.pathname + opened.hash : opened.pathname)).toBe(decodeURIComponent(one.address));
     await back(page);
     await rest(page, pinned("loughton", "/places/loughton/cafes/"));
     // The very pins it was left with. From this near the furthest of the town's are off the screen, and are not drawn.
@@ -8031,13 +8035,18 @@ test.describe("A 3D map that does not come is no failure of the app", () => {
   });
 });
 
-// Bengal Spice and Forest tandoori stand at one spot: no zoom parts them (spec-data-rendering.md, "A town's pins").
+// Bengal Spice and Forest tandoori stand at one spot: no zoom parts them, so a tap opens them where they are (spec-data-rendering.md, "A town's pins").
 test.describe("A group of pins that cannot be parted, and a cow with You on", () => {
   test.use({ deviceScaleFactor: 1 });
 
   const TWO = [/Bengal Spice/, /Forest tandoori/];
   const rows = (page) => page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)");
   const backToLoughton = (page) => page.getByRole("button", { name: "Back to Loughton" });
+  // Two that no zoom parts open at once where the whole town is seen from; a group that can be parted is gone in on first.
+  async function expectCamera(dist, whole, held) {
+    if (held > TWO.length) expect(dist, "the camera stays where the taps brought it").toBeLessThan(whole * 0.8);
+    else expect(dist, "the camera has not moved").toBeCloseTo(whole, 0);
+  }
   async function expectTheTwo(page) {
     await expect(rows(page)).toHaveText(TWO);
     await expect(backToLoughton(page), "one way back").toHaveCount(1);
@@ -8050,7 +8059,8 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     const all = await rows(page).count();
     expect(all).toBeGreaterThan(30);
     const whole = await look(page);
-    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), ["Bengal Spice", "Forest tandoori"]);
+    // What the pin that is tapped holds at first: the two alone, or a larger group that can be parted.
+    const held = await page.evaluate(() => placesMap3d.painted.find(({ items }) => items.some((item) => item.name === "Bengal Spice")).items.length);
     for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
       const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
       const [x, y] = (await pinsOf(page))[index].face;
@@ -8060,8 +8070,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     }
     await expectTheTwo(page);
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
-    // Nearer only where that does something for them: two that no zoom can part may be listed from where the whole town is seen.
-    expect((await look(page)).dist, "the camera had come nearer").toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
+    await expectCamera((await look(page)).dist, whole.dist, held);
 
     await backToLoughton(page).click();
     await expect(page).toHaveURL(/\/places\/loughton\/restaurants\/$/);
@@ -8077,7 +8086,8 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     const errors = await openMoving(page, "/places/loughton/restaurants/");
     await settle(page);
     const whole = await look(page);
-    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), ["Bengal Spice", "Forest tandoori"]);
+    // What the pin that is tapped holds at first: the two alone, or a larger group that can be parted.
+    const held = await page.evaluate(() => placesMap3d.painted.find(({ items }) => items.some((item) => item.name === "Bengal Spice")).items.length);
     for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
       const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
       const [x, y] = (await pinsOf(page))[index].face;
@@ -8087,7 +8097,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     }
     await expectTheTwo(page);
     const near = await look(page);
-    expect(near.dist).toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
+    await expectCamera(near.dist, whole.dist, held);
     // A group opened from inside that one: one step back keeps the camera where it is.
     await page.evaluate(() => focusNearbyOnClusterGroup({ items: [state.clusterExpanded.items[0]], itemType: "landmark" }));
     await rest(page, (at) => !at.moving);
@@ -8732,14 +8742,18 @@ test.describe("The 3D Places map under a pointer that lies still", () => {
           // Then, with the town up, a hand that goes between the two points. Where the building is wider than the shift,
           // both are on it or both off it; where it is narrower, each keeps its own answer.
           const looks = [[], []];
-          for (let i = 1; i <= 4; i += 1) {
-            await page.mouse.move(x + (i % 2) * shift, y);
+          // The first two go unread: the pointer still holds what it was on before the town rose under it.
+          for (let i = -1; i <= 4; i += 1) {
+            await page.mouse.move(x + Math.abs(i % 2) * shift, y);
             await page.clock.runFor(200);
-            looks[i % 2].push(await over());
+            if (i > 0) looks[i % 2].push(await over());
           }
-          const small = isMobile && high < shift;
+          // Each keeps its own where the building is narrower than the shift, or another stands in front of it at one of them,
+          // as Loughton's station does before Lopping Hall on a phone: what is seen on top is what is pointed at.
+          const small = isMobile && (high < shift || looks.flat().some((seen) => ![null, id].includes(JSON.parse(seen).mark)));
           for (const seen of small ? looks : [looks.flat()]) if (new Set(seen).size > 1) wrong.push(`${id} ${across} ${up}: ${[...new Set(seen)].join(" and ")}`);
-          if (!small && across === 0 && up === 0.5 && JSON.parse(looks[0][0]).mark !== id) wrong.push(`${id} pointed at in its middle: ${looks[0][0]}`);
+          // In its very middle it is what is pointed at.
+          if (shift === 1 && across === 0 && up === 0.5 && JSON.parse(looks[0][0]).mark !== id) wrong.push(`${id} pointed at in its middle: ${looks[0][0]}`);
         }
       }
       expect(wrong).toEqual([]);
@@ -9408,7 +9422,6 @@ test.describe("A group of pins opened from inside another on a town", () => {
     const errors = await openMoving(page, "/places/loughton/restaurants/");
     await settle(page);
     const whole = await look(page);
-    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), await outerNames(page));
     // As a tap on the group does: the camera comes as near to them as it goes, and only then are they listed.
     for (let i = 0; i < 6 && (await page.evaluate((names) => placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude])), INNER)); i += 1) {
       await rest(page, (at) => !at.moving);
@@ -9418,7 +9431,7 @@ test.describe("A group of pins opened from inside another on a town", () => {
     await rest(page, (at) => !at.moving);
     await settle(page);
     const outer = await look(page);
-    expect(outer.dist, "the camera had come nearer").toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
+    expect(outer.dist, "the camera had come nearer").toBeLessThan(whole.dist * 0.8);
     await group(page, INNER);
     await rest(page, (at) => !at.moving);
     await settle(page);
@@ -11226,7 +11239,8 @@ test.describe("The 3D Places map, owner's sizes that come late", () => {
       const [fx, fy] = placesMap3d.map.you().foot;
       return [stage.left + fx, stage.top + fy, getComputedStyle(document.documentElement).getPropertyValue("--you-blue-rgb").match(/\d+/g).map(Number)];
     });
-    const png = (await page.screenshot({ clip: { x: Math.round(x) - 5, y: Math.round(y) - 2, width: 4, height: 4 } })).toString("base64");
+    // Three pixels square: the dot lies flat on the ground, and seen as a phone sees its town it is no deeper than that there.
+    const png = (await page.screenshot({ clip: { x: Math.round(x) - 5, y: Math.round(y) - 2, width: 3, height: 3 } })).toString("base64");
     const near = await page.evaluate(async ([data, want]) => {
       const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
       const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
