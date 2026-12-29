@@ -6,6 +6,7 @@
 "use strict";
 
 const test = require("node:test");
+const holdClockMidHour = require("./helpers/hold-clock");
 const assert = require("node:assert/strict");
 const auth = require("../netlify/functions/lib/auth-session.js");
 const features = require("../netlify/functions/features.js");
@@ -715,7 +716,8 @@ test("an account is paused after ten unrecognised links in an hour, and let back
   });
 });
 
-test("an address is paused after thirty unrecognised links, without affecting testers elsewhere", async () => {
+test("an address is paused after thirty unrecognised links, without affecting testers elsewhere", async (t) => {
+  holdClockMidHour(t);
   await withStore(memoryStore(), async () => {
     const first = await create("first");
     const second = await create("second");
@@ -744,7 +746,8 @@ test("opening real links, however often, never pauses anyone", async () => {
   });
 });
 
-test("unrecognised links sent all at once are held to the same limit", async () => {
+test("unrecognised links sent all at once are held to the same limit", async (t) => {
+  holdClockMidHour(t);
   await withStore(staleStore(), async () => {
     const results = await Promise.all(Array.from({ length: 25 }, (_, i) => tryFrom("auth0|a", unknown(i), "203.0.113.9")));
     assert.equal(results.filter((r) => r.statusCode === 404).length, 10);
