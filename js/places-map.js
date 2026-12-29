@@ -37,7 +37,7 @@ const PLACES_MAP_SETTLED_MS = 80;
 const PLACES_MAP_SHEET_RESTS = 0.5;
 const PLACES_MAP_SHEET_UP = 0.125;
 // The forest is about this much as wide as it is tall.
-const PLACES_MAP_FOREST_SHAPE = 0.65;
+const PLACES_MAP_FOREST_SHAPE = 0.55;
 // What the 2D map shows better than a few pins can: walks and trails are lines on the ground. (Water is pins there too.)
 const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
