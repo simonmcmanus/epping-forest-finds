@@ -8717,14 +8717,18 @@ test.describe("The 3D Places map under a pointer that lies still", () => {
           // Then, with the town up, a hand that goes between the two points. Where the building is wider than the shift,
           // both are on it or both off it; where it is narrower, each keeps its own answer.
           const looks = [[], []];
-          for (let i = 1; i <= 4; i += 1) {
-            await page.mouse.move(x + (i % 2) * shift, y);
+          // The first two go unread: the pointer still holds what it was on before the town rose under it.
+          for (let i = -1; i <= 4; i += 1) {
+            await page.mouse.move(x + Math.abs(i % 2) * shift, y);
             await page.clock.runFor(200);
-            looks[i % 2].push(await over());
+            if (i > 0) looks[i % 2].push(await over());
           }
-          const small = isMobile && high < shift;
+          // Each keeps its own where the building is narrower than the shift, or another stands in front of it at one of them,
+          // as Loughton's station does before Lopping Hall on a phone: what is seen on top is what is pointed at.
+          const small = isMobile && (high < shift || looks.flat().some((seen) => ![null, id].includes(JSON.parse(seen).mark)));
           for (const seen of small ? looks : [looks.flat()]) if (new Set(seen).size > 1) wrong.push(`${id} ${across} ${up}: ${[...new Set(seen)].join(" and ")}`);
-          if (!small && across === 0 && up === 0.5 && JSON.parse(looks[0][0]).mark !== id) wrong.push(`${id} pointed at in its middle: ${looks[0][0]}`);
+          // In its very middle it is what is pointed at.
+          if (shift === 1 && across === 0 && up === 0.5 && JSON.parse(looks[0][0]).mark !== id) wrong.push(`${id} pointed at in its middle: ${looks[0][0]}`);
         }
       }
       expect(wrong).toEqual([]);
