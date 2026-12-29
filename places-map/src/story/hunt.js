@@ -7,6 +7,8 @@ import { clamp, lonLat, smooth, xy } from '../util.js';
 export const COWS = 'cows';
 /* and so has the walk from Woodford's station to the landmarks there (sights.json) */
 export const SIGHTS = 'sights';
+/* and the walk round the veteran trees (veteran-walk.json) */
+export const AMONG = 'veterans';
 /* The app's own route: its line by day and at night (drawSelectedRoute, js/renderer.js) */
 export const ROUTE = ['#9e2d0c', '#f28c6c'];
 /* a way that ends no nearer to a herd than this, in map units, is not the way to it */

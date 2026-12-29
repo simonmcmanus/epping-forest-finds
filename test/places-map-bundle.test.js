@@ -26,7 +26,7 @@ test("only the homepage's copy of the map can tell the story, so the app carries
     return [...context.api.STORY];
   };
   assert.deepEqual(story(OUTPUT, "PlacesMap3d"), []);
-  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "sights", "herds", "far", "tag", "coin", "met", "cheer", "point", "streets", "station"]);
+  assert.deepEqual(story(HOME_OUTPUT, "HomeForest3d"), ["look", "light", "walks", "stroll", "ways", "veterans", "sights", "herds", "far", "tag", "met", "cheer", "point", "streets", "station"]);
 });
 
 test("every picture the 3D Places map loads is served, and none is left over", () => {
@@ -85,11 +85,15 @@ test("every pub and church of a town is a place of the app's, one building to an
   const pages = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/business-slugs.json"), "utf8")).entries.map(({ slug }) => `/find/${slug}/`));
   /* a station's is a place of the app's map, and has no page of its own */
   const places = fs.readFileSync(path.join(ROOT, "data/boot-places.json"), "utf8");
-  const opens = ({ k, link, fountain }) => fountain || pages.has(link) || (k === "station" && places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1])));
+  /* a library, hall or clubhouse has no page of its own: it opens its place on the app's map, or with no record there, its town */
+  const record = (link) => places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1]));
+  const townPage = (link) => /^\/places\/[a-z-]+\/$/.test(link);
+  const opens = ({ id, k, link, fountain }) => fountain || pages.has(link) || (k === "station" && record(link)) || (/^(historic|library)-/.test(id) && (record(link) || townPage(link)));
   assert.deepEqual(LOCALS.filter((local) => !opens(local)).map(({ id }) => id), []);
   const all = [...MARKS, ...LOCALS];
   assert.equal(new Set(all.map(({ id }) => id)).size, all.length);
-  assert.equal(new Set(all.map(({ link }) => link)).size, all.length);
+  const own = all.filter(({ link }) => !townPage(link));
+  assert.equal(new Set(own.map(({ link }) => link)).size, own.length);
   for (const second of LOCALS.filter((place) => place.twin)) assert.ok(!second.t && LOCALS.some((place) => place.id === second.twin && place.t), second.id);
   const { towns } = await layout();
   assert.equal(towns.length, 12);
@@ -141,9 +145,9 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
   for (const [far, town] of [[3.2, 7.8], [5.3, 21.5]]) {
     for (const times of [1, 2, 4, 8, 20, 40]) {
       const tall = (mark) => mark.H * stature.sized(mark, town * times, far, town);
-      /* a station is a low building beside its line: no larger than Loughton Station's full size */
+      /* a town's station is as tall as a town's pub, or somewhat lower where it is very wide, never a toy beside them */
       for (const extra of W.locals.filter((mark) => mark.k === "station"))
-        assert.ok(extra.H < stature.MAIN.station.high, `${extra.id}: ${extra.H}`);
+        assert.ok(extra.H > 0.75 * stature.MAIN.station.high && extra.H <= stature.MAIN.pub.high * stature.EXTRA + 0.01, `${extra.id}: ${extra.H}`);
       for (const extra of W.locals.filter((mark) => mark.k !== "station")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
@@ -405,7 +409,11 @@ test("every building with a 3D shape is a painted pub or church of a town, stand
     assert.ok(corners.every(([, y, , u, v]) => y <= 1.001 && u >= 0 && u <= 1 && v >= 0 && v <= 1), `${id}: every corner is on its sheet`);
     // Walls to the front and back and to both ends: it is a building, not a board.
     /* a pub is wide across its front, a church long from it */
-    assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > 0.3, `${id}: ${shape.wide} by ${shape.deep}`);
+    /* a station is pressed flat front to back, to stand clear of its line (scripts/lib/station-shape.js) */
+    const least = id.startsWith("station-") ? 0.15 : 0.3;
+    /* the obelisk is no building: a square shaft, far taller than it is wide */
+    if (id === "obelisk") assert.ok(shape.wide === shape.deep && shape.wide > 0.2, `${id}: ${shape.wide} by ${shape.deep}`);
+    else assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > least, `${id}: ${shape.wide} by ${shape.deep}`);
   }
 });
 
@@ -543,7 +551,8 @@ test("every building stands for its place, but for those whose real place is pas
   const [{ buildWorld }, { adjust, parse }] = [await engine("world.js"), await engine("buildings.js")];
   const W = buildWorld();
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
-  assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off).map((m) => m.id).sort(),
+  /* a station stands by its line, so one far from it does not stand for its mapped place: the app's pin marks that */
+  assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off && m.k !== "station").map((m) => m.id).sort(),
     ["church-chingford", "fountain-fry", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"]);
 });
 

@@ -374,11 +374,21 @@ export async function create(given) {
       map.land();
       touched();
     },
+    /* which places of a town are chosen, { slug, land, count }, or null (map.js, `choose`) */
+    choose(choice) {
+      map.choose(choice);
+      touched();
+    },
     /* come nearer to these [lon, lat] of the raised town; false when it is as near as it goes */
-    nearer(places) {
-      const goes = map.nearer(places);
+    nearer(places, count, need) {
+      const goes = map.nearer(places, count, need);
       if (goes) touched();
       return goes;
+    },
+    /* the app's own places on the forest (its Community screen), [[lon, lat], ...], which the camera frames; null for none of that */
+    own(places) {
+      map.own(places);
+      run();
     },
     /* its buildings with these links hop */
     hop(links) {

@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, openTownFromPlaces, waitForUiToSettle, settleCamera } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, openTownFromPlaces, waitForUiToSettle, settleCamera, openPlacesList } = require("./helpers");
 
 test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -90,6 +90,7 @@ async function expectSlid(page, rec, key) {
 test.describe("screen transitions are seen to move", () => {
   test("opening a town from the forest Places page slides the whole screen once", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     await arm(page);
     await page.locator("[data-forest-town='loughton']").first().click();
     const rec = await collect(page);
@@ -185,6 +186,7 @@ test.describe("screen transitions are seen to move", () => {
   test("under reduced motion nothing slides or fades and the destination is shown at once", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/");
+    await openPlacesList(page);
     await arm(page);
     await page.locator("[data-forest-town='loughton']").first().click();
     const rec = await collect(page);
@@ -371,6 +373,7 @@ test.describe("town About tab entrance", () => {
   });
   async function openLoughtonFromPlaces(page) {
     await open(page, "/places/");
+    await openPlacesList(page);
     await page.locator('#inspectorBody [data-forest-town="loughton"]').first().click();
     await expect(page.locator("#inspectorBody .town-royal")).toBeAttached();
   }

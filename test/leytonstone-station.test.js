@@ -2,7 +2,7 @@
 // The homepage's stop at Leytonstone station: which buses it has, what its board says of TfL's answers, when it asks, and that no bus is ever made up.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { engine } = require("../scripts/build-places-map.js");
+const { engine, layout } = require("../scripts/build-places-map.js");
 const DATA = require("../places-map/data/station-buses.json");
 // What TfL answered on 28 December 2026, a little after seven, for each stop: only the fields that are read, and with numbers in place of the vehicles' own.
 const REAL = require("./fixtures/leytonstone-arrivals.json");
@@ -52,6 +52,33 @@ test("a bus that has called at its stop and is on no list any more drives on, on
   assert.deepEqual(onward(now, before, 30), [now[0], { id: "a", line: "145", stop: SETS_OFF, seconds: -10, way: 0 }]);
 });
 
+test("a bus that is due at a stop further on, and at the station no more, is past the station, however long TfL gives it from there", async () => {
+  const { past, busTargets, along, SPEED } = await map();
+  const way = DATA.routes["257"][0].stops;
+  const [here, there] = ["490000137W", "490009141S"].map((id) => way.find(([stop]) => stop === id)[1] / 10);
+  const at = (bus) => along(busTargets([past({ id: "a", line: "257", way: 0, ...bus })])[0]);
+  assert.ok(Math.abs(at({ stop: "490009141S", seconds: 900 }) - here) < 1e-6);
+  assert.ok(Math.abs(at({ stop: "490009141S", seconds: 20 }) - (there - 20 * SPEED)) < 1e-6, "one nearer to it is where its time says");
+  assert.ok(Math.abs(at({ stop: "490000137W", seconds: 100 }) - (here - 100 * SPEED)) < 1e-6, "and so is one that has yet to come to the station");
+});
+
+test("beside the train that waits a bus is clear of it and seen whole, on its own side, and those of one street stay in their order", async () => {
+  const { berth } = await map();
+  const train = { at: [0, 0], line: [1, 0], half: 1.9, tall: 0.45, bed: 0.35, eye: [0, 1], slant: 0.9 };
+  const [side, long] = [0.2, 0.6];
+  const to = (x, y) => berth([x, y], train, side, long);
+  const near = [0.05, 0.4, 0.9, 1.6, 2.5, 4, 6];
+  for (const way of [1, -1]) {
+    const far = near.map((y) => to(0.5, y * way)[1] * way);
+    assert.ok(far[0] > 1.6 * 0.35 + 2 * side + 0.4, `clear of the tracks and of what hides behind: ${far[0]}`);
+    far.slice(1).forEach((y, i) => assert.ok(y - far[i] > (near[i + 1] - near[i]) * 0.5, "one behind the other"));
+    assert.equal(far.at(-1), 6, "further off nothing is moved");
+  }
+  assert.deepEqual(to(3, 0.2), [3, 0.2], "past its ends neither");
+  for (let x = 0, was = to(0, 0.3); x < 4; x += 0.05) { const next = to(x, 0.3); assert.ok(Math.hypot(next[0] - was[0], next[1] - was[1]) < 0.25, "and it does not jump"); was = next; }
+  assert.deepEqual(berth([1, 0.1], null, side, long), [1, 0.1]);
+});
+
 test("a bus that has not set out yet is nowhere on the road, and none is drawn in another", async () => {
   const { under, queued, busTargets, along, where } = await map();
   assert.equal(under({ line: "145", stop: SETS_OFF, seconds: 900, way: 0 }), false);
@@ -60,7 +87,7 @@ test("a bus that has not set out yet is nowhere on the road, and none is drawn i
   assert.equal(list.length, 3);
   assert.equal(list[0].seconds, 10, "the first is where TfL has it");
   const spots = busTargets(list).map((t) => where(t.route, along(t)));
-  for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.9);
+  for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 1.4);
 });
 
 test("a bus on a street beside the railway keeps clear of the tracks on its own side, and one that crosses them is not moved", async () => {
@@ -73,6 +100,57 @@ test("a bus on a street beside the railway keeps clear of the tracks on its own 
   }
   assert.deepEqual(drive([5, 0.2], [0, 1], 0.4, half), [5, 0.2]);
   assert.deepEqual(drive([5, 2], [1, 0], 0.4, half), [5, 2]);
+});
+
+// The buses' drawing, run here: `sizes()` is how long each bus is as it is drawn now, `whole` how long one is that is all there.
+async function drawnBuses(t) {
+  const [{ busfleet }, { towns }] = await Promise.all([engine("busfleet.js", { home: true }), layout()]);
+  const context = new Proxy({}, { get: () => () => {}, set: () => true });
+  globalThis.document = { createElement: () => ({ getContext: () => context }), dispatchEvent() {} };
+  t.after(() => delete globalThis.document);
+  const fleet = busfleet({ scene: { add() {} }, W: { towns: towns.map((town, i) => ({ ...town, i })) }, groups: towns.map(() => ({ add() {} })), aniso: 1, night: { value: 0 }, heightOf: () => 0 });
+  let sees = true;
+  const frame = (dt, halted) => { fleet.drive(dt, halted); fleet.place(1, () => 1, 1, 1, 10, [], () => sees); };
+  const sizes = () => fleet.running.map((b) => +(b.long * 2).toFixed(3));
+  const at = () => fleet.running.map((b) => [b.x, b.z]);
+  return { fleet, frame, sizes, at, look: (v) => { sees = v; }, list: [40, 90].map((seconds, i) => ({ id: `${i}`, line: "257", stop: "490000137W", seconds, way: 0 })), whole: [1.9, 1.9] };
+}
+
+test("while the movement is stopped the buses are there at once and whole, stand still, and go on from there with no jump in size", async (t) => {
+  const { fleet, frame, sizes, at, look, list, whole } = await drawnBuses(t);
+  look(false);
+  fleet.steer(list);
+  frame(0, true);
+  assert.deepEqual(sizes(), [0, 0], "not while the camera is still on its way");
+  look(true);
+  frame(0, true);
+  assert.deepEqual(sizes(), whole, "in the first frame, as no other may follow");
+  const stand = at();
+  for (let i = 0; i < 5; i++) frame(0, true);
+  assert.deepEqual([sizes(), at()], [whole, stand]);
+  for (let i = 0; i < 30; i++) { frame(0.05, false); assert.deepEqual(sizes(), whole); }
+  assert.ok(Math.hypot(at()[0][0] - stand[0][0], at()[0][1] - stand[0][1]) > 0.05, "they drive on");
+});
+
+test("buses that are stopped as they come up are whole at once, and those that are too old go at once while it is stopped", async (t) => {
+  const { fleet, frame, sizes, list, whole } = await drawnBuses(t);
+  fleet.steer(list);
+  frame(0.05, false);
+  frame(0.05, false);
+  assert.ok(sizes()[1] < 1, "one has hardly begun");
+  frame(0, true);
+  assert.deepEqual(sizes(), whole);
+  fleet.steer([]);
+  frame(0, true);
+  assert.deepEqual(sizes(), []);
+  // One that was fading as it was stopped goes too.
+  fleet.steer(list);
+  frame(0, true);
+  fleet.steer(list.slice(1));
+  frame(0.2, false);
+  assert.equal(sizes().length, 2);
+  frame(0, true);
+  assert.deepEqual(sizes(), whole.slice(1));
 });
 
 async function setup({ connection = { saveData: false }, onLine = true, calm = false, answer = (id) => REAL[id], ...how } = {}) {

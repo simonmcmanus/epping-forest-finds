@@ -1275,8 +1275,7 @@ test.describe("from far away", () => {
     await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
     await page.waitForFunction(() => loadedWalks() && hasRealLocation());
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator(".walk-travel")).toContainText("Too far to walk");
-    await page.locator("#locationInviteBanner").evaluate((el) => { el.hidden = true; });
+    await expect(page.locator(".walk-travel")).toHaveAccessibleName("Too far away to walk");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-stop-too-far.png", { fullPage: false });

@@ -54,9 +54,17 @@ export const under = ({ line, stop, seconds, way }) => {
   return !!at && at[1] / 10 >= seconds * SPEED;
 };
 
+/* A bus is due at the first of the stops asked about that it has still to come to, so it is past the one before that on its way, however long TfL gives it from there */
+const DUE = Object.fromEntries(STATION.order.map((line) => [line, WAYS[line].map((way) => way.stops.filter(([stop]) => ASKED.includes(stop)))]));
+export const past = (bus) => {
+  const stops = [DUE[bus.line]?.[bus.way], ...(DUE[bus.line] || [])].find((way) => way?.some(([id]) => id === bus.stop)) || [];
+  const i = stops.findIndex(([id]) => id === bus.stop);
+  return i > 0 ? { ...bus, seconds: Math.min(bus.seconds, (stops[i][1] - stops[i - 1][1]) / 10 / SPEED) } : bus;
+};
+
 /* No bus is drawn in another. TfL's times do not say where in a queue each of them is, so of two that come out closer than `ROOM`, in map units, now or in one of the next
    seconds of `SOON`, the one that is due later waits a little further back, and it is left out where there is no room for that. Two that pass one another have a side of the road each */
-const ROOM = 1;
+const ROOM = 1.6;
 const SOON = [0, 8, 16, 24, 32];
 const BACK = 5;
 export function queued(list) {
@@ -101,6 +109,26 @@ export const kerbs = (lines) => (at, on, slim, half) => {
   }
   return [x, y];
 };
+
+/* No bus is in the train that waits, on its platforms, hidden right behind it or in front of it: beside it the buses keep so far from the line, each on its own side, that all of both
+   is seen. The train stands with its middle `at`, along `line`, reaching `half` each way and `tall`, on a railway `bed` wide, and is looked at from the side of `eye`, where what is one
+   high covers `slant` of the ground behind it. `there`: how much of that there is. The bus reaches `side` to its side and `long` to its ends. The ground next to the train is drawn together
+   for that, up to `SPREAD` times as far, so those that come up a street stay one behind the other, and past the ends of the train that fades out: nothing jumps */
+const PAST = 0.7;
+const SPREAD = 2.4;
+const HIGH = 0.95;
+export function berth([x, y], train, side, long) {
+  if (!train) return [x, y];
+  const { at, line, half, tall, bed, eye, slant, there = 1 } = train;
+  const [dx, dy] = [x - at[0], y - at[1]];
+  const square = [-line[1], line[0]];
+  const off = dx * square[0] + dy * square[1];
+  const way = off < 0 ? -1 : 1;
+  const front = way * (square[0] * eye[0] + square[1] * eye[1]);
+  const need = BED * bed + 2.4 * side + slant * (front < 0 ? -front * tall : front * HIGH * long);
+  const by = way * need * Math.max(0, 1 - Math.abs(off) / (SPREAD * need)) * there * (1 - smooth(0, PAST, Math.abs(dx * line[0] + dy * line[1]) - half));
+  return [x + square[0] * by, y + square[1] * by];
+}
 
 /* `onBoard({ rows, at })` with each answer, `at` being now by the reader's clock, and `onBoard(null)` when there is nothing true to show. `drive(list)` puts the
    buses on the map. `good(connection)`: may this one be asked over? The rest is for tests */
@@ -147,7 +175,7 @@ export function station({ onBoard = () => {}, good = () => true, drive, ...world
       return;
     }
     const at = now();
-    list = onward(buses.estimate(arrivals, at).filter(under), list || [], (at - heard) / 1000);
+    list = onward(buses.estimate(arrivals, at).map(past).filter(under), list || [], (at - heard) / 1000);
     heard = at;
     drive(queued(list));
     const rows = board(arrivals, at);

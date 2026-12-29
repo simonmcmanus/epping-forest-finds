@@ -9,13 +9,15 @@
 export const AHEAD = 1.2;
 
 export const FOUNTAINS = [
-  /* on the High Road's pavement, between Lopping Hall and the road. Its look is not recorded, so it is a plain Victorian stone pillar (MODELS.pillar) */
-  { id: 'fountain-loughton', t: 'loughton', n: 'Drinking fountain, Lopping Hall', x: 0.05333, y: 51.64547, model: 'pillar', high: 2, link: '/places/loughton/' },
+  /* on the paved corner by Lopping Hall, south of where Station Road leaves the High Road: the point is read off an aerial view, to 5 to 10 m */
+  { id: 'fountain-loughton', t: 'loughton', n: 'Drinking fountain, Lopping Hall', x: 0.053679, y: 51.645856, model: 'shelter', high: 2, link: '/places/loughton/' },
   { id: 'fountain-snaresbrook', t: 'wanstead', n: 'Drinking fountain, Hollybush Hill', x: 0.020361, y: 51.581784, model: 'canopy', high: 1.9, link: '/nearby#place=id:way/1069430785' },
   { id: 'fountain-wanstead', t: 'wanstead', n: 'Jubilee drinking fountain, The Green', x: 0.027936, y: 51.575382, model: 'threeSided', high: 1.9, link: '/nearby#place=id:node/4313670399' },
   { id: 'fountain-chingford', t: 'chingford', n: 'Drinking fountain, Rangers Road', x: 0.018797, y: 51.634664, model: 'granite', high: 2, link: '/places/chingford/' },
-  { id: 'fountain-leytonstone', t: 'leytonstone', n: 'Drinking fountain, Davies Lane', x: 0.014304, y: 51.563775, model: 'small', high: 1.6, link: '/nearby#place=id:node/608688087' },
+  { id: 'fountain-leytonstone', t: 'leytonstone', n: 'Drinking fountain, Davies Lane', x: 0.014304, y: 51.563775, model: 'urn', high: 1.6, link: '/nearby#place=id:node/608688087' },
   { id: 'fountain-fry', t: 'wanstead', n: 'Joseph Fry Memorial Drinking Fountain', x: 0.025579, y: 51.554287, model: 'obelisk', high: 1.9, link: '/nearby#place=id:node/10018641866' },
+  /* its position is estimated from a photograph and an aerial view, to within 10 m or so, and it has no record in the app */
+  { id: 'fountain-epping', t: 'epping', n: 'Golden Jubilee drinking fountain', x: 0.111274, y: 51.699123, model: 'lampPost', high: 1.4, link: '/places/epping/' },
 ].map((m) => ({ ...m, k: 'fountain', fountain: true, pic: `fountain/${m.id}` }));
 
 const COLOURS = {
@@ -31,6 +33,15 @@ const COLOURS = {
   lead: '#4c4f52',
   water: '#5fa6bd',
   shade: '#8d8270',
+  blackOak: '#453a31',
+  tile: '#8c5844',
+  tileDark: '#684234',
+  render: '#ece5d3',
+  pink: '#cf9480',
+  pinkDark: '#b97f6d',
+  speckled: '#a7877e',
+  speckledDark: '#8f706a',
+  buff: '#c5b596',
 };
 const INK = '#4a3b2d';
 /* how thick the line round each solid is, as a share of the whole height */
@@ -99,23 +110,68 @@ const archedGable = ({ wall, roof, half, spring, eave, apex, z }) => [
   ...[-1, 1].map((side) => plate(roof, [[side * (half + 0.18), eave - 0.08], [0, apex], [0, apex - 0.22], [side * (half + 0.18), eave - 0.3]], z - 0.3, z + 0.12)),
 ];
 
+/* a square bar `w` thick from the point `a` to the point `b`, which is not straight above it */
+const bar = (colour, a, b, w) => {
+  const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+  const long = Math.hypot(dx, dz) || 1;
+  const [sx, sz] = [(-dz / long) * (w / 2), (dx / long) * (w / 2)];
+  const end = ([x, y, z]) => [[x + sx, y, z + sz], [x - sx, y, z - sz], [x - sx, y + w, z - sz], [x + sx, y + w, z + sz]];
+  const [p, q] = [end(a), end(b)];
+  return { colour, faces: [p, q, ...[0, 1, 2, 3].map((i) => [p[i], p[(i + 1) % 4], q[(i + 1) % 4], q[i]])] };
+};
+/* a pyramid roof of side `2 * out`, its eaves at `eave` and lifted by `brow` in the middle of each side, running up to a small
+   flat head of side `2 * head` at `apex` */
+function browed(colour, { out, eave, brow, apex, head, span }) {
+  const lift = (x) => eave + (Math.abs(x) < span ? brow * Math.cos((x / span) * (Math.PI / 2)) ** 2 : 0);
+  const steps = 12;
+  const faces = [];
+  for (let side = 0; side < 4; side++) {
+    const [c, s] = [Math.round(Math.cos((side * Math.PI) / 2)), Math.round(Math.sin((side * Math.PI) / 2))];
+    const at = (x, y, z) => [x * c + z * s, y, z * c - x * s];
+    for (let i = 0; i < steps; i++) {
+      const [x0, x1] = [i, i + 1].map((k) => (k / steps) * 2 * out - out);
+      const [low0, low1] = [at(x0, lift(x0), out), at(x1, lift(x1), out)];
+      const [top0, top1] = [at((x0 / out) * head, apex, head), at((x1 / out) * head, apex, head)];
+      faces.push([low0, low1, top1], [low0, top1, top0], [[0, eave + 0.05, 0], low1, low0]);
+    }
+  }
+  faces.push([[-head, apex, head], [head, apex, head], [head, apex, -head], [-head, apex, -head]]);
+  return { colour, faces };
+}
+
 /* ---------- the fountains ---------- */
 export const MODELS = {
-  /* Loughton: a plain stone pillar with a bowl on its front. Its measures are all here */
-  pillar() {
-    const p = { step: 1.3, foot: 0.9, shaft: 0.68, shaftTop: 0.6, high: 1.9, cornice: 0.86, cap: 0.55, bowl: 0.34 };
-    const top = 0.55 + p.high;
+  /* Loughton, 1935: an open square shelter of dark timber on four corner posts, under a pyramid of clay tiles with an eyebrow
+     curve over each side, white panels between studs below it, and an eight-sided stone fountain inside */
+  shelter() {
+    const post = 1.25;
+    const roof = { out: 1.88, eave: 2.85, brow: 0.38, apex: 4.07, head: 0.14, span: 1.3 };
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const face = [
+      box(COLOURS.blackOak, -post - 0.16, post + 0.16, 2.66, 2.88, post - 0.1, post + 0.1),
+      plate(COLOURS.render, [[-1.15, 2.86], [1.15, 2.86], [0.85, 3.08], [0, 3.18], [-0.85, 3.08]], post - 0.04, post + 0.04),
+      ...[-0.72, -0.36, 0, 0.36, 0.72].map((x) => box(COLOURS.blackOak, x - 0.05, x + 0.05, 2.86, 3.14, post - 0.02, post + 0.07)),
+      /* the curved braces under the beam */
+      ...[-1, 1].map((side) => plate(COLOURS.blackOak, [[1.1, 1.95], [1.0, 2.35], [0.8, 2.56], [0.5, 2.66], [1.1, 2.68]].map(([x, y]) => [side * x, y]), post - 0.07, post + 0.07)),
+    ];
     return [
-      block(COLOURS.grey, 0, 0.18, p.step),
-      block(COLOURS.stone, 0.18, 0.55, p.foot),
-      block(COLOURS.stone, 0.55, top, p.shaft, p.shaftTop),
-      /* the niche over the bowl */
-      plate(COLOURS.shade, [[-0.18, 1.3], [0.18, 1.3], [0.18, 1.75], [0, 1.95], [-0.18, 1.75]], p.shaft / 2 - 0.08, p.shaft / 2 + 0.01),
-      ...bowl(COLOURS.stone, 1.12, p.shaft / 2 + 0.16, p.bowl),
-      block(COLOURS.portland, top, top + 0.16, p.cornice),
-      block(COLOURS.stone, top + 0.16, top + 0.16 + p.cap, p.cornice * 0.86, 0.14),
-      trunk(COLOURS.portland, top + 0.16 + p.cap, top + 0.3 + p.cap, 0.08, 0.17, 8),
-      trunk(COLOURS.portland, top + 0.3 + p.cap, top + 0.48 + p.cap, 0.17, 0.02, 8),
+      ...corners.flatMap(([x, z]) => [
+        block(COLOURS.blackOak, 0, 2.7, 0.32, 0.32, [x * post, z * post]),
+        block(COLOURS.grey, 0, 0.24, 0.48, 0.4, [x * post, z * post]),
+      ]),
+      ...[0, 0.25, 0.5, 0.75].flatMap((t) => turn(t, face)),
+      browed(COLOURS.tile, roof),
+      ...corners.map(([x, z]) => bar(COLOURS.tileDark, [x * roof.out, roof.eave, z * roof.out], [x * roof.head, roof.apex, z * roof.head], 0.12)),
+      trunk(COLOURS.lead, 4.05, 4.17, 0.22, 0.09, 8),
+      trunk(COLOURS.grey, 4.17, 4.27, 0.06, 0.12, 8),
+      trunk(COLOURS.grey, 4.27, 4.39, 0.12, 0.04, 8),
+      /* the fountain: a stepped foot, the eight-sided stem and its head */
+      trunk(COLOURS.stone, 0, 0.3, 0.64, 0.6, 8, 1 / 16),
+      box(COLOURS.stone, -0.16, 0.16, 0, 0.42, 0.3, 0.62),
+      trunk(COLOURS.stone, 0.3, 0.44, 0.36, 0.34, 8, 1 / 16),
+      trunk(COLOURS.portland, 0.44, 1.4, 0.29, 0.27, 8, 1 / 16),
+      trunk(COLOURS.stone, 1.4, 1.54, 0.33, 0.33, 8, 1 / 16),
+      trunk(COLOURS.lead, 1.54, 1.61, 0.19, 0.16, 8, 1 / 16),
     ];
   },
   /* Snaresbrook, 1872: an open canopy on four timber posts with hipped gables, a Portland stone base on a splayed granite
@@ -162,41 +218,71 @@ export const MODELS = {
       box(COLOURS.water, -1.05, 1.05, 0.62, 0.65, out + 0.68, out + 1.02),
     ];
   },
-  /* Chingford, 1899: polished red granite, a gift of Sir Edwin Durning-Lawrence */
+  /* Chingford, 1899: polished pink granite, a gift of Sir Edwin Durning-Lawrence: an obelisk on a square pedestal over a round
+     bowl, on two eight-sided steps */
   granite() {
+    const round = (colour, y0, y1, r0, r1 = r0) => trunk(colour, y0, y1, r0, r1, 10, 0);
     return [
-      block(COLOURS.grey, 0, 0.2, 1.7),
-      block(COLOURS.redDark, 0.2, 0.5, 1.2),
-      block(COLOURS.red, 0.5, 1.9, 0.8, 0.72),
-      block(COLOURS.redDark, 1.9, 2.08, 1.08),
-      ...[0, 0.5].flatMap((t) => turn(t, bowl(COLOURS.red, 1.25, 0.55, 0.35))),
-      block(COLOURS.red, 2.08, 2.55, 0.62),
-      ...[0, 0.25].flatMap((t) => turn(t, plate(COLOURS.red, [[-0.42, 2.5], [0.42, 2.5], [0, 2.95]], -0.33, 0.33))),
-      trunk(COLOURS.redDark, 2.85, 3.05, 0.06, 0.2, 8),
-      trunk(COLOURS.redDark, 3.05, 3.25, 0.2, 0.03, 8),
+      trunk(COLOURS.pinkDark, 0, 0.11, 0.9, 0.9, 8, 1 / 16),
+      trunk(COLOURS.pink, 0.11, 0.23, 0.72, 0.72, 8, 1 / 16),
+      round(COLOURS.pinkDark, 0.23, 0.38, 0.38),
+      round(COLOURS.pink, 0.38, 0.66, 0.31),
+      round(COLOURS.pink, 0.66, 0.84, 0.31, 0.53),
+      round(COLOURS.pinkDark, 0.84, 0.94, 0.55),
+      block(COLOURS.pink, 0.94, 1.45, 0.44),
+      block(COLOURS.pinkDark, 1.45, 1.57, 0.54),
+      block(COLOURS.pink, 1.57, 2.52, 0.32, 0.2),
+      block(COLOURS.pink, 2.52, 2.66, 0.2, 0),
     ];
   },
-  /* Leytonstone: a small red granite fountain of the Metropolitan Drinking Fountain Association */
-  small() {
+  /* Leytonstone: red granite, a round bowl on a stout stem, with an urn over it */
+  urn() {
+    const round = (colour, y0, y1, r0, r1 = r0) => trunk(colour, y0, y1, r0, r1, 10, 0);
     return [
-      box(COLOURS.grey, -0.7, 0.7, 0, 0.18, -0.45, 0.6),
-      box(COLOURS.redDark, -0.55, 0.55, 0.18, 0.4, -0.3, 0.3),
-      box(COLOURS.red, -0.45, 0.45, 0.4, 1.55, -0.22, 0.2),
-      plate(COLOURS.red, [[-0.55, 1.5], [0.55, 1.5], [0.55, 1.68], [0, 2.1], [-0.55, 1.68]], -0.25, 0.23),
-      plate(COLOURS.shade, [[-0.2, 1.1], [0.2, 1.1], [0.2, 1.35], [0, 1.52], [-0.2, 1.35]], 0.19, 0.22),
-      ...bowl(COLOURS.redDark, 0.95, 0.36, 0.34),
+      round(COLOURS.speckledDark, 0, 0.38, 0.65),
+      round(COLOURS.speckled, 0.38, 0.54, 0.6, 0.46),
+      round(COLOURS.speckled, 0.54, 1.22, 0.42),
+      round(COLOURS.speckled, 1.22, 1.46, 0.42, 0.66),
+      round(COLOURS.speckledDark, 1.46, 1.76, 0.69),
+      round(COLOURS.speckled, 1.76, 1.86, 0.2),
+      round(COLOURS.speckled, 1.86, 2.04, 0.12),
+      round(COLOURS.speckled, 2.04, 2.3, 0.14, 0.32),
+      round(COLOURS.speckled, 2.3, 2.52, 0.32),
+      round(COLOURS.speckledDark, 2.52, 2.6, 0.35),
+      ...[-1, 1].map((side) => box(COLOURS.speckled, side * 0.36 - 0.06, side * 0.36 + 0.06, 2.3, 2.44, -0.07, 0.07)),
     ];
   },
-  /* the Joseph Fry memorial: a stone obelisk with a bowl at its foot */
+  /* Epping: a granite pillar carrying an iron lamp post with two lanterns, a bowl on one side and a horse trough on the other */
+  lampPost() {
+    return [
+      block(COLOURS.grey, 0, 0.22, 1.5),
+      block(COLOURS.redDark, 0.22, 1.15, 1.05),
+      block(COLOURS.red, 1.15, 2, 0.9, 0.7),
+      block(COLOURS.stone, 2, 3.1, 0.62, 0.42),
+      ...bowl(COLOURS.stone, 1.1, 0.7, 0.3),
+      ...turn(1 / 4, box(COLOURS.grey, -0.45, 0.45, 0.22, 0.75, 0.55, 1.6), box(COLOURS.water, -0.33, 0.33, 0.75, 0.78, 0.68, 1.47)),
+      block(COLOURS.lead, 3.1, 5.6, 0.11),
+      block(COLOURS.lead, 5.3, 5.38, 1, 1),
+      ...[-0.46, 0.46].flatMap((x) => [
+        trunk(COLOURS.portland, 4.68, 5.05, 0.17, 0.2, 6, 0, [x, 0]),
+        trunk(COLOURS.lead, 5.05, 5.25, 0.36, 0.08, 8, 0, [x, 0]),
+      ]),
+      trunk(COLOURS.lead, 5.6, 6, 0.09, 0.02, 6),
+    ];
+  },
+  /* the Joseph Fry memorial: a stone obelisk on a square shaft, over a round bowl and inscribed drum, on an eight-sided slab */
   obelisk() {
+    const round = (colour, y0, y1, r0, r1 = r0) => trunk(colour, y0, y1, r0, r1, 10, 0);
     return [
-      block(COLOURS.grey, 0, 0.22, 1.8),
-      block(COLOURS.stone, 0.22, 0.45, 1.35),
-      block(COLOURS.stone, 0.45, 1.45, 1),
-      block(COLOURS.portland, 1.45, 1.65, 1.2),
-      block(COLOURS.stone, 1.65, 3.9, 0.62, 0.36),
-      block(COLOURS.stone, 3.9, 4.35, 0.36, 0),
-      ...bowl(COLOURS.stone, 1.05, 0.68, 0.34),
+      trunk(COLOURS.buff, 0, 0.16, 0.95, 0.92, 8, 1 / 16),
+      round(COLOURS.buff, 0.16, 0.3, 0.45, 0.4),
+      round(COLOURS.stone, 0.3, 0.9, 0.36),
+      round(COLOURS.buff, 0.9, 1.08, 0.36, 0.54),
+      round(COLOURS.stone, 1.08, 1.22, 0.56),
+      block(COLOURS.buff, 1.22, 1.68, 0.42),
+      block(COLOURS.stone, 1.68, 1.8, 0.56),
+      block(COLOURS.buff, 1.8, 2.48, 0.34, 0.22),
+      block(COLOURS.buff, 2.48, 2.62, 0.22, 0),
     ];
   },
 };

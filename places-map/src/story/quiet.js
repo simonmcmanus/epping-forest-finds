@@ -22,6 +22,7 @@ export const story = () => ({
   train: (big) => big,
   bus: (big) => big,
   kerb: null,
+  calls: (sees) => sees,
   star: (m, goal) => goal,
   guard: () => {},
   step: () => false,

@@ -59,9 +59,11 @@ test.describe("one resting sheet height", () => {
       await waitForUiToSettle(page);
       await page.evaluate(() => { if (!state.townChoosing) openTownPicker(); });
       await page.waitForFunction(() => state.townChoosing === true);
-      expect(await settledSheetHeight(page), "choosing a town").toBe(nearby);
+      // Explore is the exception: its panel is folded to the title and tabs, with or without the card.
+      const folded = await settledSheetHeight(page);
+      expect(folded, "choosing a town").toBeLessThan(nearby / 2);
       await cardUp(page, false);
-      expect(await settledSheetHeight(page), "choosing a town under the card").toBe(nearby);
+      expect(await settledSheetHeight(page), "choosing a town under the card").toBe(folded);
       await cardUp(page, true);
       await waitForUiToSettle(page);
       const frame = await page.evaluate(() => {

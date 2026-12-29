@@ -218,10 +218,10 @@ function wireTownPickerEvents() {
 
 // A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /places/<slug>/ (one history
 // entry above the Places page it was chosen on, so Back returns to Places). "" is the whole forest: no town.
-function chooseTown(slug, { automatic = false } = {}) {
+function chooseTown(slug) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
-  // Counted when the visitor opens a different town, not for the automatic far-from-the-forest open or a repeat choice.
-  if (next && !automatic && next !== state.townSlug && typeof trackGaScreenView === "function") trackGaScreenView("Town");
+  // Counted when the visitor opens a different town, not for a repeat choice.
+  if (next && next !== state.townSlug && typeof trackGaScreenView === "function") trackGaScreenView("Town");
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
   dismissTownPicker({ refit: false, render: false, keepUrl: true, toTown: Boolean(next) });

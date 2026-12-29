@@ -2,10 +2,10 @@
    of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, trainsUnder } from './bridges.js';
+import { CROSSINGS, bridgeMaterial, bridgeShape, overBridge, posted, trainsUnder } from './bridges.js';
 import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { lineOf, thin } from './ends.js';
-import { ends as platformEnds, geometry, sheet, sites } from './platforms.js';
+import { BIG, TALL, eased, ends as platformEnds, geometry, sheet, sites } from './platforms.js';
 import { fine, smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
@@ -279,6 +279,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     return t;
   };
   const slim = { value: 1 };
+  const ease = { value: 0 };
   /* how much of it is drawn as on a map, from far off (stature.js) */
   const mapped = { value: 0 };
   /* `along`: which way its picture is repeated along the line. `tall`: a platform's shape, all as much lower as it is narrower, and
@@ -289,9 +290,11 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     const m = new T.MeshLambertMaterial({ side: T.DoubleSide, forceSinglePass: true, ...o });
     const narrowed = (s) => {
       Object.assign(s.uniforms, { slim, mapped });
+      /* a platform's shape keeps its size from close to, and only its front draws in (platforms.js `drawn`) */
+      if (tall) Object.assign(s.uniforms, { ease });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim,mapped;')
-        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${tall ? 'transformed.y=position.y*slim+.092;' : o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim*(mid.z<0.?1.-smoothstep(0.,.8,mapped):1.);`)
+        .replace('#include <common>', '#include <common>\nattribute vec3 mid;uniform float slim,mapped;' + (tall ? '\nattribute vec4 front;uniform float ease;' : ''))
+        .replace('#include <begin_vertex>', `vec3 transformed=position;transformed.xz=mix(mid.xy,position.xz,slim);${tall ? `transformed.xz=mid.xy+front.xy*slim+front.zw*ease+(position.xz-mid.xy-front.xy)*max(slim,${BIG});transformed.y=position.y*max(slim,${TALL})+.092;` : o.vertexColors ? 'if(position.y>0.&&position.y<.4)transformed.y*=slim;' : ''}transformed.y+=mid.z*slim*(mid.z<0.?1.-smoothstep(0.,.8,mapped):1.);`)
         /* more sleepers, and arches, as they get smaller, twice as many at a time so that they do not creep along the line */
         .replace('#include <uv_vertex>', `#include <uv_vertex>${along ? `\nvMapUv.${along}*=exp2(floor(.5-log2(slim)));` : ''}`);
     };
@@ -542,6 +545,13 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         decks.push({ town, top, walls, place: deck.place, built: [] });
       }
     },
+    /* the level crossing's [x, y, town] while its arms are drawn, or null */
+    arms() {
+      if (!drawn || flat) return null;
+      const c = CROSSINGS.find((c) => c.how === 'level' && !c.none);
+      const deck = c && decks.find((d) => d.town === W.townOf([c.x, c.y]));
+      return deck && groups[deck.town.i].visible && posted(c, seen[0], seen[2]) >= 0.05 ? [c.x, c.y, deck.town] : null;
+    },
     /* how high a bus at [x, y] stands on a bridge, or null under one */
     bus: (x, y) => overBridge(CROSSINGS, x, y, ...seen),
     /* a town's bridges over and under the line, as [name, how, x, y, how high its deck is over the track] */
@@ -562,6 +572,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
        the sizes have changed by what is seen; once it rests, exactly. True while another is still to be made */
     narrow(v, afar, big = v, ppu = 1, sees = () => true) {
       slim.value = v;
+      ease.value = eased(v);
       mapped.value = afar;
       seen = [v, big, afar];
       W.carve.value = v * (1 - smooth(0, 0.8, afar));

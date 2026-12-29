@@ -718,8 +718,6 @@ globalThis.__forestFindsTest = {
   bestVisibleCanvasRect,
   walkingRadiusCirclePoints,
   drawWalkRoute,
-  openNearestTownWhenFar,
-  showFarFromForestNotice,
   setLoadedWalks,
   walkScreenRuns,
   isUsableWalk,
@@ -3098,6 +3096,31 @@ test("Community marks are read once, not on every frame or hit test, while nothi
       assert.equal(counts.communityMapMarks, 1, "sixty frames and hit tests read the marks once");
       assert.equal(communityDrawnKeys().length, 300);
     });
+  });
+});
+
+test("the Community screen marks each place and tree visited, once per target, and none with visit history off", async () => {
+  const VISIT_KEYS = ["ff-visit-log-v1", "ff-visit-log-enabled-v1"];
+  const log = { "tree:1": communityStoredMark("a", "VERIFIED", 0) };
+  await withLiveCommunityScreen({ [COMMUNITY_LOG_KEY_FOR_TEST]: log }, () => {
+    const landmarks = app.state.landmarks;
+    try {
+      const place = { id: "seen", name: "Seen", latitude: COMMUNITY_TEST_LAT, longitude: 2e-3 };
+      app.state.landmarks = [place];
+      app.state.trees = [1, 2].map((recordNumber) => ({ recordNumber, id: recordNumber, latitude: COMMUNITY_TEST_LAT, longitude: recordNumber * 1e-3 }));
+      const visit = { count: 1, firstAt: 1, lastAt: 1 };
+      app.localStorage.setItem(VISIT_KEYS[0], JSON.stringify({ "id:seen": visit, "tree:r1": visit, "tree:r2": visit, "id:gone": visit }));
+      const marks = () => app.communityMapMarks().map((mark) => `${mark.kind} ${mark.key}`).sort().join();
+      // Tree 1 has the walker's own check, so it has that one pin; a place no longer in the data has none.
+      assert.equal(marks(), "verified tree:1,visited visit:place:id:seen,visited visit:tree:2");
+      assert.equal(app.communityMapMarks({ ownOnly: true }).length, 3, "they are framed with the walker's checks");
+      assert.equal(app.communityMarkLocation(app.communityMapMarks().find((mark) => mark.key === "visit:place:id:seen")).item, place);
+      app.localStorage.setItem(VISIT_KEYS[1], "0");
+      assert.equal(marks(), "verified tree:1");
+    } finally {
+      VISIT_KEYS.forEach((key) => app.localStorage.removeItem(key));
+      app.state.landmarks = landmarks;
+    }
   });
 });
 
@@ -10904,7 +10927,7 @@ test("opening the Places map sends one GA screen_view, without coordinates", () 
   }
 });
 
-test("choosing a town sends one Town screen_view, not for a repeat choice or the automatic open", () => {
+test("choosing a town sends one Town screen_view, not for a repeat choice", () => {
   const calls = [];
   const originalGtag = app.windowStub.gtag;
   app.windowStub.gtag = (...args) => calls.push(args);
@@ -10913,10 +10936,7 @@ test("choosing a town sends one Town screen_view, not for a repeat choice or the
   try {
     withTownCategory(app, () => {
       app.state.townSlug = null;
-      try { app.chooseTown("loughton", { automatic: true }); } catch (_) { /* the stub DOM may stop a later step */ }
-      assert.deepEqual(names(), [], "the automatic open sends nothing");
-      app.state.townSlug = null;
-      try { app.chooseTown("loughton"); } catch (_) { /* as above */ }
+      try { app.chooseTown("loughton"); } catch (_) { /* the stub DOM may stop a later step */ }
       assert.deepEqual(names(), ["Town"], "a visitor's choice sends one view");
       app.state.townSlug = "loughton";
       try { app.chooseTown("loughton"); } catch (_) { /* as above */ }
@@ -20014,39 +20034,6 @@ test("in the nearby view, tapping a location pin beyond the nearest area selects
   app.stopViewportAnimation();
 });
 
-test("far from the forest, a location far away opens rather than moving the browse point", () => {
-  resetData(app);
-  useSmallForest(app);
-  withRealFix(app, 51.508, -0.1281);
-  const tree = {
-    id: "far-away-tree",
-    commonName: "Far Away Oak",
-    recordNumber: 2,
-    location: { britishNationalGrid: {} },
-    ...makePoint(app, 51.65, 0.07),
-  };
-  app.state.trees.push(tree);
-  // The /nearby/trees/ category landing lists every tree, whatever its distance: the pin is drawn although it is past the ring.
-  app.location.pathname = "/nearby/trees/";
-  app.location.search = "";
-  app.refreshAddress();
-  app.state.overviewFilters = ["trees"];
-  app.state.overviewFiltersEphemeral = true;
-  app.state.map3dEnabled = false;
-  app.selectOverview();
-  app.state.viewport = { scale: 100000, tx: 0, ty: 0 };
-  app.state.viewport.tx = 500 - tree.point.x * 100000;
-  app.state.viewport.ty = 400 - tree.point.y * 100000;
-
-  const treeTap = pinTapPoint(app, tree.point);
-  assert.equal(app.findHit(treeTap, app.screenToWorld(treeTap.x, treeTap.y)).type, "tree", "the location is drawn and tappable");
-  tapMap(app, treeTap);
-
-  assert.equal(app.state.selected?.type, "tree", "a visitor who cannot walk to the ring can still open any place they tap");
-  assert.equal(app.state.nearbyAnchor, null, "and the browse point does not move");
-  app.stopViewportAnimation();
-});
-
 test("tapping a location from a browsed Nearby anchor keeps the outgoing map during handoff", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
@@ -27859,18 +27846,6 @@ test("far from the forest no route line is drawn to a selected place, even with 
   }
 });
 
-test("the Nearby list hides its direction arrows while far from the forest", () => {
-  resetData(app);
-  useSmallForest(app);
-  app.state.trees = [{ id: 1, commonName: "Oak", ...makePoint(app, 51.6676, 0.0375) }];
-  withRealFix(app, 51.6675, 0.0375);
-  assertShowsText(app.overviewNearestHtml(), "↑", "near the forest the arrow is shown");
-  withRealFix(app, 51.508, -0.1281);
-  const html = app.overviewNearestHtml();
-  assertHasElement(html, ".nearest-arrow[hidden]", "the list is still shown, with its arrow hidden");
-  assertLacksText(html, "↑", "but no arrow is visible");
-});
-
 test("direction arrows use projected screen direction while 3D tilt is active", () => {
   resetData(app);
   useSmallForest(app);
@@ -30290,43 +30265,60 @@ function farVisitorOnNearby(app, { towns = true, pathname = "/nearby" } = {}) {
   app.setLoadedTowns(towns ? { towns: TOWN_FIXTURE_TOWNS() } : null);
   app.windowStub.location.pathname = pathname;
   app.state.townSlug = null;
-  app.state.farNoticeShown = false;
-  app.state.farTownPending = false;
   if (app.els.consentBanner) app.els.consentBanner.hidden = true;
-  withRealFix(app, 51.508, -0.1281);
-  app.state.farNoticeShown = false;
-  app.state.farNoticeOpen = false;
+  withRealFix(app, 51.5074, -0.1278);
 }
 
-test("far from the forest the visitor is taken to the nearest town's screen, with the notice still raised", () => {
-  const app = loadAppForTests();
+// A pub beside High Beach and one in the far south of the forest: what a visitor far away used to be shown, and ranked by.
+function farVisitorWithPubs(app, fix = [51.5074, -0.1278]) {
   farVisitorOnNearby(app);
-  assert.equal(app.isFarFromForest(), true, "fixture: the visitor is far from the forest");
-  app.showFarFromForestNotice();
-  assert.equal(app.state.farNoticeOpen, true, "the notice is raised");
-  assert.equal(app.state.townSlug, "loughton", "the town whose centre is nearest the visitor is open");
-  assert.equal(app.windowStub.location.pathname === "/nearby", false, "the address is the town's");
+  app.state.landmarks = [["Zebra Inn", app.DEFAULT_LOCATION.latitude, app.DEFAULT_LOCATION.longitude], ["Acorn Inn", 51.63, 0.02]]
+    .map(([name, latitude, longitude]) => ({ id: name, name, amenity: "pub", tags: { amenity: "pub" }, ...makePoint(app, latitude, longitude) }));
+  app.state.dataLoaded = true;
+  if (fix[0] !== 51.5074) withRealFix(app, ...fix);
+}
+
+test("far from the forest, Nearby says the visitor is too far, lists nothing and leaves them where they are", () => {
+  const app = loadAppForTests();
+  farVisitorWithPubs(app);
+  const html = app.overviewNearestHtml();
+  assert.match(html, /You're a bit far from the forest/);
+  assert.match(html, /href="\/places\/"[^>]*>Explore the forest</);
+  assert.doesNotMatch(html, /Zebra Inn|High Beach|Something missing/);
+  assert.equal(app.overviewItemsForActiveFilter().length, 0, "no pins round High Beach");
+  assert.equal(app.state.townSlug, null, "not moved to a town");
 });
 
-test("far from the forest with the towns still loading, the nearest town opens when they arrive", () => {
+test("far from the forest, no walking time or distance is shown, only a crossed-out walker", () => {
   const app = loadAppForTests();
-  farVisitorOnNearby(app, { towns: false });
-  app.showFarFromForestNotice();
-  assert.equal(app.state.townSlug, null, "no town yet");
-  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
-  app.openNearestTownWhenFar();
-  assert.equal(app.state.townSlug, "loughton");
+  farVisitorWithPubs(app);
+  const chip = app.walkInfoExpandableHtml(19000);
+  assert.match(chip, /aria-label="Too far away to walk"/);
+  assert.match(chip, /walking-far\.png/);
+  assert.doesNotMatch(chip.replace(/<[^>]+>/g, ""), /\d|km/);
+  assert.equal(app.communityQuietSub(19000, "place"), "Confirm it when you visit");
+  assert.doesNotMatch(app.communityQuietSub(19000, "tree"), /km|away \d/);
 });
 
-test("far from the forest a visitor already on a town or another screen is left where they are", () => {
+test("far from the forest, search ranks by name, not by nearness to High Beach", () => {
   const app = loadAppForTests();
-  farVisitorOnNearby(app, { pathname: "/places/epping/" });
-  app.state.townSlug = "epping";
-  app.showFarFromForestNotice();
-  assert.equal(app.state.townSlug, "epping", "their own town stays");
-  farVisitorOnNearby(app, { pathname: "/nearby/pubs/" });
-  app.showFarFromForestNotice();
-  assert.equal(app.state.townSlug, null, "a category landing stays");
+  farVisitorWithPubs(app);
+  app.state.townSlug = null;
+  app.windowStub.location.pathname = "/nearby";
+  assert.equal(app.searchMapFeatures("inn").map((match) => match.item.name).join(", "), "Acorn Inn, Zebra Inn");
+});
+
+test("coming near again brings Nearby's list and walking times back, with no reload", () => {
+  const app = loadAppForTests();
+  farVisitorWithPubs(app);
+  assert.doesNotMatch(app.overviewNearestHtml(), /Zebra Inn/);
+  app.state.userLocation = { ...makePoint(app, app.DEFAULT_LOCATION.latitude, app.DEFAULT_LOCATION.longitude), isDefault: false };
+  app.updateFarFromForest(app.DEFAULT_LOCATION.latitude, app.DEFAULT_LOCATION.longitude);
+  const html = app.overviewNearestHtml();
+  assert.match(html, /Zebra Inn/);
+  assert.match(html, /nearest-walk-values/);
+  assert.doesNotMatch(html, /bit far from the forest|walking-far/);
+  assert.match(app.walkInfoExpandableHtml(300), /300m · 4 min/);
 });
 
 test("the 2D map on the Leytonstone town page frames the whole town, its centre and every corner of its bounds", () => {
@@ -32353,9 +32345,6 @@ function visitorWithRealForest(app, [latitude, longitude], { towns = true } = {}
   if (towns) app.setLoadedTowns(readData("towns.json"));
   app.windowStub.location.pathname = "/nearby";
   app.state.townSlug = null;
-  app.state.farNoticeShown = false;
-  app.state.farNoticeOpen = false;
-  app.state.farTownPending = false;
   if (app.els.consentBanner) app.els.consentBanner.hidden = true;
   withRealFix(app, latitude, longitude);
 }
@@ -32365,8 +32354,7 @@ test("a visitor beside the cattle in Loughton is not told they are too far away,
   visitorWithRealForest(app, LOUGHTON_MEADOWS);
   assert.ok(app.distanceToForestMetres(...LOUGHTON_MEADOWS) > app.FAR_FROM_FOREST_METRES, "beyond the walk from the forest land");
   assert.equal(app.isFarFromForest(), false);
-  assert.equal(app.state.farNoticeShown, false, "no notice");
-  assert.equal(app.state.townSlug, null, "not moved to another screen");
+  assert.doesNotMatch(app.overviewNearestHtml(), /bit far from the forest/);
   assert.equal(app.nearbyOrigin(), app.state.userLocation);
   assert.equal(app.canGuideToPlaces(), true);
 });
@@ -32375,27 +32363,18 @@ test("outside every forest town and beyond the walk from the forest is still too
   const app = loadAppForTests();
   visitorWithRealForest(app, OUTSIDE_EVERY_TOWN);
   assert.equal(app.isFarFromForest(), true);
-  assert.equal(app.state.farNoticeShown, true);
+  assert.match(app.overviewNearestHtml(), /bit far from the forest/);
 });
 
-test("the too-far notice waits for the towns, so it is never shown to someone who turns out to be in one", () => {
-  const app = loadAppForTests();
-  visitorWithRealForest(app, LOUGHTON_MEADOWS, { towns: false });
-  assert.equal(app.state.farNoticeShown, false, "not said while it could be wrong");
-  app.setLoadedTowns(readData("towns.json"));
-  app.settleFarFromForestForTowns();
-  assert.equal(app.isFarFromForest(), false);
-  assert.equal(app.state.farNoticeShown, false);
-});
-
-test("the too-far notice is still shown when the towns arrive or fail and the visitor is in none", () => {
-  for (const doc of [readData("towns.json"), null]) {
-    const app = loadAppForTests();
-    visitorWithRealForest(app, OUTSIDE_EVERY_TOWN, { towns: false });
-    assert.equal(app.state.farNoticeShown, false);
-    app.setLoadedTowns(doc);
-    app.settleFarFromForestForTowns();
-    assert.equal(app.state.farNoticeShown, true);
+test("the too-far verdict is taken again when the towns arrive or fail", () => {
+  for (const [fix, far] of [[LOUGHTON_MEADOWS, false], [OUTSIDE_EVERY_TOWN, true]]) {
+    for (const doc of [readData("towns.json"), null]) {
+      const app = loadAppForTests();
+      visitorWithRealForest(app, fix, { towns: false });
+      app.setLoadedTowns(doc);
+      app.settleFarFromForestForTowns();
+      assert.equal(app.isFarFromForest(), doc ? far : true);
+    }
   }
 });
 

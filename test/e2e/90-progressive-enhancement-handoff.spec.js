@@ -4,7 +4,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const businessIndex = require("../../data/business-slugs.json");
-const { gotoAndWaitForMap, skipOnboarding, mockCowApi, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { gotoAndWaitForMap, skipOnboarding, mockCowApi, waitForUiToSettle, settleMapIconsAndDraw, openPlacesList } = require("./helpers");
 
 const EXAMPLE = businessIndex.entries.find((e) => e.key === "pubs" && e.slug);
 const FIND_PATH = `/find/${EXAMPLE.slug}/`;
@@ -117,7 +117,7 @@ test.describe("progressive enhancement handoff", () => {
     await expect(page.locator("#inspectorBody .towns-index a")).toHaveCount(before.length);
     await expect(page.locator("#inspectorBody [class*=skeleton], #inspectorBody .nearest-list.overview-list")).toHaveCount(0);
     release();
-    await expect(page.locator("#inspectorBody [data-forest-panel]")).toBeVisible();
+    await expect(page.locator("#inspectorBody [data-forest-panel]")).toBeAttached();
     const states = await page.evaluate(() => window.__panelStates);
     expect(states.filter((state) => !state.kept && (state.skeleton || state.nearby)), "no skeleton or Nearby list over the towns list").toEqual([]);
   });

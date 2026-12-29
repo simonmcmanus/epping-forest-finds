@@ -21,6 +21,8 @@ export const PAST = 3;
 /* a stretch of line shorter than this is too short to stand by itself: a dip over a border that short stays with the town round it
    (shapes.js), and at the edge of the land it can be a scrap (ends.js) */
 export const SHORT = 4.4;
+/* the two branches of the Central line are one line from Leytonstone to London, for this last part of each: there a train of the other one is on the same tracks */
+export const SHARED = 26;
 /* The ground painting's edges: west, north, east, south, a little past the land. The far-off trees are planted in rows from its
    corner, 2.05 and 1.64 apart (planting.js), so it grows by whole rows, two at a time down, and those that stood stay */
 export const PAD = [-64.45, -89.12, 68, 94],

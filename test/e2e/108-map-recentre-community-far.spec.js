@@ -18,11 +18,6 @@ async function openCommunityFar(page) {
   await page.click("#reportToggle");
   await expect.poll(() => page.evaluate(() => state.selected?.type === "community")).toBe(true);
   await waitForUiToSettle(page);
-  // The "too far away" notice sits over the map's top corner: the reader has read it.
-  const notice = page.getByRole("button", { name: "OK", exact: true });
-  await expect(notice).toBeVisible();
-  await notice.click();
-  await expect(notice).toBeHidden();
   await waitForCameraAtRest(page);
 }
 
@@ -75,7 +70,7 @@ test.describe("Community far from the forest", () => {
   test("a map dragged away offers Back to High Beach, and the button takes it home", async ({ page }) => {
     await expect(page.locator(PILL)).toBeHidden();
     const home = await page.evaluate(() => ({ tx: state.viewport.tx, ty: state.viewport.ty }));
-    expect(await highBeachOnScreen(page), "far away, the forest is off the map to begin with").toBe(false);
+    expect(await highBeachOnScreen(page), "far away, Community opens over the forest").toBe(true);
     await dragMap(page);
     await expect(page.locator(PILL)).toBeVisible();
     await expect(page.locator(PILL)).toHaveAccessibleName("Back to High Beach");

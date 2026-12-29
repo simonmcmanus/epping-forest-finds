@@ -2,7 +2,7 @@
    (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
    Each town has its own stretches of that line, which rise and sink with its land. */
 import * as T from 'three';
-import { FADE, ROUTES, ahead, arise, behind, busAt, busTargets, crossing, drive, picking, risen, shownAs, steer } from './buses.js';
+import { FADE, ROUTES, ahead, arise, behind, busAt, busTargets, crossing, drive, picking, risen, shownAs, stand, steer } from './buses.js';
 import { BED, RED, SLOPE } from './constants.js';
 import { fading } from './ends.js';
 import { clamp, cnv, lerp, texture } from './util.js';
@@ -169,6 +169,8 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   }
 
   let moved = false;
+  /* the homepage's reader has stopped the movement */
+  let halted = false;
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
      (`behind`, buses.js). `sees(x, y, z)`: is that in view (`sighted`, opening.js)? `bridge(x, y)`: how high a bus stands
@@ -199,7 +201,10 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       const z = town ? grown * stands(town) : 0;
       const seen = z ? sees(p[0], heightOf(town), p[1]) : false;
       if (seen === false) bus.age = null;
-      else if (seen && bus.age === null) come.push(bus);
+      else if (seen && bus.age === null) {
+        if (halted) bus.age = Infinity;
+        else come.push(bus);
+      }
       if (!z || n === MOST) continue;
       /* one in view that is not where it was drawn last */
       if (seen && (bus.fading !== undefined || !(Math.abs(bus.d - bus.drawn) < 1e-4))) moved = true;
@@ -214,7 +219,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
       const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
       for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
-      if (kerb) road = kerb(road, [dx, dy], wide, (WIDE * large) / 2);
+      if (kerb) road = kerb(road, [dx, dy], wide, (WIDE * large) / 2, (L * large) / 2);
       const high = bridge(road[0], road[1]);
       spot.set(road[0], heightOf(town) + BED * (high ? 1.1 : 0.5) + (high || 0), road[1]);
       spin.setFromAxisAngle(up, Math.atan2(dx, dy));
@@ -251,8 +256,11 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       if (!fleet.has(picked)) picked = null;
       tell();
     },
-    drive(dt) {
-      drive(fleet, dt);
+    /* `stopped`: they stand still, whole (`stand`, buses.js) */
+    drive(dt, stopped = false) {
+      halted = stopped;
+      if (halted) stand(fleet);
+      else drive(fleet, dt);
       if (!fleet.has(picked)) picked = null;
       tell();
     },

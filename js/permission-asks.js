@@ -189,12 +189,11 @@ function hideNoticeCard(banner) {
 let locationInviteTeardown = null;
 
 // A real fix that arrives on its own (the live watch after a failed first request) answers the retry
-// invite, so it must not stay up asking for what the visitor already has. The far-from-forest notice
-// is about the fix itself and is left to its own rules.
+// invite, so it must not stay up asking for what the visitor already has.
 function dismissLocationInviteForRealFix() {
   const banner = els.locationInviteBanner;
   // Another ask sharing this card (tree alerts) is not answered by a fix.
-  if (!banner || banner.hidden || state.farNoticeOpen || banner.dataset.ask) return;
+  if (!banner || banner.hidden || banner.dataset.ask) return;
   if (locationInviteTeardown) locationInviteTeardown();
   // Closed at once (no fade): the 3D card is raised straight after and is held back while this shows.
   hideNoticeCard(banner);
@@ -226,7 +225,7 @@ function whenCardSlotFree(then, { invite = false, over3dOffer = false } = {}) {
 function showLocationInviteBanner(message, options = {}) {
   // onAccept, acceptLabel and messageHtml let another of the app's own asks use this card (`ask` names it);
   // without them it is the location invite.
-  const { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null, ask = "", acceptLabel = "Enable location", messageHtml = "", onAccept: acceptAsk = null } = options;
+  const { canRequest = true, title = "Get a more custom experience", recordsChoice = true, ask = "", acceptLabel = "Enable location", messageHtml = "", onAccept: acceptAsk = null } = options;
   const banner = els.locationInviteBanner;
   if (!banner) return;
   // The invite to try again waits for the card ahead of it, unless that has been answered for it meanwhile.
@@ -274,7 +273,6 @@ function showLocationInviteBanner(message, options = {}) {
     cleanup();
     if (recordsChoice) rememberLocationChoice("declined");
     hideNoticeCard(banner);
-    if (onClose) onClose();
     if (canRequest && !acceptAsk) showHighBeachNotice();
   }
 

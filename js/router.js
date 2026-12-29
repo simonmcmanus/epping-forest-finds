@@ -805,7 +805,7 @@ function handleOpenPath(raw) {
   const target = openPathTarget(raw);
   if (cancelOpenWait) cancelOpenWait();
   const go = () => {
-    goToOpenTarget(target);
+    openToWalkTo(target);
     if (target.start) startWalkWhenOpen(walkIdFromPath(target.pathname));
     else if (target.nearest) openNearestWhenListed(target);
   };
@@ -817,6 +817,18 @@ function handleOpenPath(raw) {
     return true;
   }, go);
 }
+
+// A place opened from outside the app (Siri's "Head to a place", Spotlight, the lock screen) is somewhere to be taken to:
+// the flat map with the route, never the 3D look at it (js/places-map.js).
+function openToWalkTo(target) {
+  if (typeof placesMap3d !== "object") { goToOpenTarget(target); return; }
+  placesMap3d.settingOff = true;
+  try {
+    goToOpenTarget(target);
+    if (placesMapOpensPlace()) writeHistoryEntry("replaceState", { ...history.state, ffWalk: true });
+  } finally { placesMap3d.settingOff = false; }
+}
+function placesMapOpensPlace() { return Boolean(state.selected) && PLACES_MAP_VISITS.has(state.selected.type); }
 
 function goToOpenTarget(target) {
   // Nearby from a town is the Nearby button: it leaves the town.
