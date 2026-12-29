@@ -394,9 +394,11 @@ const DOORS = {
 test("the door of each pub measured against its real outline faces its street", async () => {
   const [{ headings }, { parse }] = await Promise.all(["heading.js", "buildings.js"].map(engine));
   const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  /* a shape that knows its own heading does not take the nearest road's */
+  const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const road = headings(Object.keys(DOORS), (slug) => fs.readFileSync(path.join(__dirname, "..", `data/places-map/towns/${slug}.bin`)));
   const away = Object.entries(DOORS).flatMap(([id, door]) => {
-    const off = (((road[id] - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
+    const off = ((((shapes[id].heading ?? road[id]) - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
     return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
   });
   assert.deepEqual(away, []);
@@ -408,8 +410,8 @@ test("Bancroft’s School stands at Woodford Green as a 3D building on its histo
   assert.ok(school, "it is on the map");
   assert.equal(school.town.slug ?? school.t, "woodford");
   assert.ok(JSON.parse(read("places-map/data/shapes.json"))[school.id] && !school.flat && !own.get(school.id)?.flat, "it is a 3D shape");
-  /* a point inside the outline of the historic building (OSM way 59605753) */
-  const [x, y] = xy(0.0267, 51.6197);
+  /* the middle of the historic quadrangle (OSM way 59605753) */
+  const [x, y] = xy(0.0262451, 51.6196712);
   assert.ok(Math.hypot(school.p[0] - x, school.p[1] - y) / METRE <= 15, "within 15 m of its real spot");
 });
 
