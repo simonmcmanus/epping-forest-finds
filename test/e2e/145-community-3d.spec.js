@@ -40,7 +40,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     async leave() { fake.calls.push("leave"); show(true); return true; },
     async hide() { fake.calls.push("hide"); show(false); return true; },
     home() { fake.calls.push("home"); return true; },
-    place, cow: () => null, nearer: () => false, hop() {}, you: () => null,
+    place, cow: () => null, nearer: () => false, hop() {}, choose() {}, you: () => null,
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
     live() {}, buses() {}, hit: () => null, point() {}, named() {}, mapDrawn() {}, fresh() {}, resize() {},
@@ -199,6 +199,23 @@ test.describe("Community on the 3D map", () => {
     await spread.getByRole("button", { name: own.a.name }).click();
     await expect(page.locator("#inspectorTitle")).toHaveText(own.a.name);
     await expect(spread).toHaveCount(0);
+  });
+
+  test("a mark with nothing to open stays a pin when its group is spread @desktop", async ({ page }) => {
+    const own = await open(page, "/community", { history: ["visits"], flat: true });
+    // One visited place, and an added tree with no tag at its very spot.
+    await page.evaluate(({ key, lat, lon }) => {
+      localStorage.setItem("ff-visit-log-v1", JSON.stringify({ [key]: { count: 1, firstAt: 1, lastAt: 1 } }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ [`new:${lat},${lon}`]: { id: "n1", status: "NEW_TREE", ts: Date.now(), lat, lon, name: "New tree" } }));
+      communityMarksInvalidate();
+      communityMarksChanged();
+    }, own.a);
+    const painted = () => page.evaluate(() => mapMarkersToPaint(worldToScreen, false).map((marker) => marker.items.map((mark) => mark.kind).sort().join()));
+    await expect.poll(painted).toEqual(["added,visited"]);
+    // As a tap on the group does where no zoom can part it.
+    await page.evaluate(() => pinSpreadOwn(mapMarkersToPaint(worldToScreen, false)[0]));
+    await expect(page.getByRole("group", { name: "1 place at this spot" }).getByRole("button", { name: own.a.name })).toBeVisible();
+    expect(await painted()).toEqual(["added"]);
   });
 
   test("Settings opened from Community keeps the forest behind it, without the pins @desktop", async ({ page }) => {

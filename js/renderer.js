@@ -1197,6 +1197,8 @@ function drawRaisedTownPins() {
     // A reader among the pins is seen in front of them.
     placesMapBehindYou(ctx);
   } else {
+    // Down at one place, the pins that its group was spread into have gone with the rest.
+    if (_pinSpread && placesMap3d.mode.startsWith("place:")) pinSpreadHide();
     placesMapAsOpen(() => {
       if (placesMapGuides()) {
         drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true });
@@ -4590,7 +4592,7 @@ function pinSpreadSync(markers, toScreen) {
   const marker = own ? markers.find((one) => one.items.length === own.items.length && one.items.every((item) => own.items.includes(item)))
     : group && markers.length === 1 ? markers[0] : null;
   if (!marker || marker.items.length !== group.items.length || group.items.length > PIN_SPREAD_MAX
-      || !open || !(own || pinSpreadHeld(group))) {
+      || !open || !(own || pinSpreadHeld(group)) || !pinSpreadMembers(marker).length) {
     // A frame with no pins at all (held back during a move) says nothing about the group.
     if (!group || !open || markers.length) pinSpreadHide();
     return markers;
@@ -4604,6 +4606,9 @@ function pinSpreadSync(markers, toScreen) {
   }
   if (_pinSpread.folded) return markers;
   const rest = own ? markers.filter((one) => one !== marker) : [];
+  // A Community mark with nothing to open has no pin in the spread: it stays on the spot as a pin of the map.
+  const closed = (marker.itemsByType[COMMUNITY_MARKER_TYPE] || []).filter((mark) => !communityMarkLocation(mark));
+  if (closed.length) rest.push({ ...marker, items: closed, itemsByType: { [COMMUNITY_MARKER_TYPE]: closed } });
   const dpr = pixelRatio();
   // Both offsets are read before either is written, so the page is laid out once.
   const { offsetLeft, offsetTop } = els.overlayCanvas;
@@ -4616,13 +4621,16 @@ function pinSpreadSync(markers, toScreen) {
   }
   return rest;
 }
-function pinSpreadElement(marker) {
-  // A Community mark stands for the place or tree it opens.
-  const members = MARKER_LOOKUP_TYPES.flatMap((type) => (marker.itemsByType[type] || []).map((item) => ({ type, item })))
+// What a spread group's pins open. A Community mark stands for the place or tree it opens.
+function pinSpreadMembers(marker) {
+  return MARKER_LOOKUP_TYPES.flatMap((type) => (marker.itemsByType[type] || []).map((item) => ({ type, item })))
     .map((member) => (member.type === COMMUNITY_MARKER_TYPE ? communityMarkLocation(member.item) : member)).filter(Boolean);
+}
+function pinSpreadElement(marker) {
+  const members = pinSpreadMembers(marker);
   const root = uiEl("div", "pin-spread");
   root.setAttribute("role", "group");
-  root.setAttribute("aria-label", `${members.length} places at this spot`);
+  root.setAttribute("aria-label", `${members.length} ${members.length === 1 ? "place" : "places"} at this spot`);
   // Two go left and right; more go round from the top.
   const from = members.length === 2 ? 180 : -90;
   const radius = members.length > 4 ? 76 : 52;

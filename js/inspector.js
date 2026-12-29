@@ -3524,8 +3524,11 @@ function walkFarNoteHtml() {
 // Shown in place of the walking figure once the routing graph is ready and no walkable route reaches
 // the place (it sits off the mapped paths, or the only way in crosses buildings). No distance or time
 // is given: a straight-line figure would describe a walk nobody can take.
+// Under the 3D look at the place it is a button: the chip is the only way on to the flat map there (startWalking, js/nav.js).
 function walkNoRouteHtml() {
-  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">No walking route</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+  const inside = `<span class="walk-chip-values">No walking route</span> ${appIconHtml("walking-large", "app-icon walk-icon")}`;
+  if (typeof placesMapLooking !== "function" || !placesMapLooking()) return `<span class="walk-chip walk-chip--ready walk-chip--no-route">${inside}</span>`;
+  return `<button class="walk-chip walk-chip--ready walk-chip-btn walk-chip-go walk-chip--no-route" type="button" data-action="start-walking" aria-label="No walking route. Show on the flat map">${inside}</button>`;
 }
 
 function detailTypeLabel(distance) {

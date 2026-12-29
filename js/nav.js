@@ -109,9 +109,10 @@ function tooFarToWalk() {
 }
 
 // Nearby is what lies within a walk of the reader, so for one far from the forest it has nothing to show: no list, no pins, no
-// framing of High Beach. A spot they chose on the map, a town, the Places map and the walks pages are about places, and stay.
+// framing of High Beach. A spot they chose on the map, a town, the Places map, the walks pages and the /nearby/<category>/
+// landings (public pages, reached from search engines) are about places, and stay.
 function nearbyTooFar() {
-  return isFarFromForest() && !state.nearbyAnchor && !state.clusterExpanded && !state.townChoosing && !walksPageShowing() && !townCategoryContext();
+  return isFarFromForest() && !state.nearbyAnchor && !state.clusterExpanded && !state.townChoosing && !walksPageShowing() && !townCategoryContext() && !isNearbyCategoryLandingPath();
 }
 
 // How far past the map's edge a fix must be before a visitor who was on the map counts as having left it, so a
@@ -1549,9 +1550,12 @@ function walkFromMyLocation() {
     hideNoticeCard(banner);
   }
   rememberLocationChoice("granted");
-  // From a place that is looked at in 3D this is setting off for it, too.
-  if (state.selected && typeof placesMapSetOff === "function") placesMapSetOff();
-  locateUser({ initial: false, preserveSelection: true });
+  // From a place that is looked at in 3D this is setting off for it, too, once there is somewhere to set off from: not
+  // on a refusal, not from too far to walk, and not if the reader has gone elsewhere meanwhile.
+  const item = state.selected?.item;
+  locateUser({ initial: false, preserveSelection: true, onFix: () => {
+    if (item && state.selected?.item === item && !tooFarToWalk() && typeof placesMapSetOff === "function") placesMapSetOff();
+  } });
 }
 
 // The walking chip: to the place that is open. From the 3D look at it (js/places-map.js) the flat map takes over; on the flat
@@ -1564,6 +1568,7 @@ function startWalking() {
   holdSelectionMapUntilCameraSettles();
   frameSelection();
   if (typeof placesMapSchedule === "function") placesMapSchedule();
+  updateSelectedDetailFields(); // a "No walking route" chip is no longer a button once on the flat map
   requestDraw();
 }
 

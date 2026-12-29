@@ -1609,7 +1609,7 @@ const LOCATION_REQUEST_ABANDON_MS = 20000;
 // Gives up the location request in flight, if any (see locateUser).
 let abandonPendingLocationRequest = null;
 
-function locateUser({ initial, preserveSelection = false }) {
+function locateUser({ initial, preserveSelection = false, onFix = null }) {
   if (!Native.geolocation) {
     setStatus("This browser does not support location access.");
     return;
@@ -1676,6 +1676,7 @@ function locateUser({ initial, preserveSelection = false }) {
       }
 
       const recentred = updateFarFromForest(latitude, longitude, previousPoint);
+      onFix?.();
 
       if (isOverviewScreenActive()) selectOverview();
       else if (shouldPreserveSelection) updateSelectedDetailFields();
@@ -11844,7 +11845,7 @@ function updateCompassOverlay({ snap = false } = {}) {
     if (eased) arrow.style.transition = "none";
     else if (!settlingIn) arrow.style.transition = "";
     arrow.style.transform = transformOf(state.compassArrowAngle);
-    arrow.setAttribute("aria-label", `Direction to ${title}, ${detailTypeLabel(distanceFromUser(target))}`);
+    arrow.setAttribute("aria-label", tooFarToWalk() ? `Direction to ${title}` : `Direction to ${title}, ${detailTypeLabel(distanceFromUser(target))}`);
   }
 }
 

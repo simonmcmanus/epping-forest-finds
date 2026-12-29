@@ -554,6 +554,30 @@ test.describe("Location and GPS — happy path", () => {
       expect(await page.evaluate(() => overviewItemsForActiveFilter().length)).toBe(0);
     });
 
+    test("a category landing page keeps listing its places, with no distances", async ({ page }) => {
+      await page.goto("/nearby/pubs/");
+      await expect(page.locator("#inspectorBody .walk-far-note")).toBeVisible();
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await expect(tooFar(page)).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearest-walk")).toHaveCount(0);
+    });
+
+    test("a place's direction arrow gives no distance or time from too far", async ({ page, context }) => {
+      // A reader inside the map's edge, so still pointed the way, but too far from the forest to walk.
+      await context.setGeolocation(FOREST_LOCATION);
+      await page.waitForFunction(() => hasRealLocation() && !isFarFromForest() && canGuideToPlaces());
+      await page.evaluate(() => {
+        const place = state.landmarks.find((one) => one.findSlug);
+        navigateInApp(placePagePath(place));
+      });
+      const label = await page.evaluate(() => {
+        state.farFromForest = true;
+        updateCompassOverlay();
+        return canGuideToPlaces() && els.compassArrow.getAttribute("aria-label");
+      });
+      expect(label).toMatch(/^Direction to [^,]+$/);
+    });
+
     test("Explore the forest opens the places map", async ({ page }) => {
       await tooFar(page).getByRole("link", { name: "Explore the forest" }).click();
       await expect(page).toHaveURL(/\/places\/$/);

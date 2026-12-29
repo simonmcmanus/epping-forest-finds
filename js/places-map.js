@@ -281,7 +281,7 @@ const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree",
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
 // Whether the camera is down at such a page's place now.
-function placesMapLooks() { return placesMap3d.mode.startsWith("place:") && !placesMapNavigationOn() && !window.__placesMap3dNavigate; }
+function placesMapLooks() { return placesMap3d.mode.startsWith("place:") && !placesMapWalking() && !placesMapNavigationOn() && !window.__placesMap3dNavigate; }
 // Set off: for good on this screen's entry in the history, so Back is to the look at the place again.
 function placesMapWalking() { return placesMap3d.settingOff || Boolean(typeof history === "object" && history.state?.ffWalk); }
 function placesMapNavigatingTo(picked) { return typeof nav3dFor === "function" && nav3dFor(picked); }
@@ -819,7 +819,7 @@ function placesMapPinTown(standing) {
     s.held = false;
   }
   if (on !== s.pinned || choice !== s.choice) {
-    if (!at) s.map.choose(on ? placesMapChosenFrom() : null);
+    if (!at) s.map.choose(on && town ? placesMapChosenFrom() : null);
     const still = prefersReducedMotion();
     // A chip that is turned on or off: the groups that stay stand, and the others go and come softly (changeCrowd, js/renderer.js). Not
     // each of its places as a pin of its own, as on the 2D map: here they were in groups, and there can be thousands of them.
