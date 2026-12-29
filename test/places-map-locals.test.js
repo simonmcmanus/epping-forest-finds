@@ -338,8 +338,10 @@ test("the door of each pub measured against its real outline faces its street", 
   const [{ headings }, { parse }] = await Promise.all(["heading.js", "buildings.js"].map(engine));
   const own = parse(JSON.parse(read("data/places-map/buildings.json")));
   const road = headings(Object.keys(DOORS), (slug) => fs.readFileSync(path.join(__dirname, "..", `data/places-map/towns/${slug}.bin`)));
+  const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const away = Object.entries(DOORS).flatMap(([id, door]) => {
-    const off = (((road[id] - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
+    const heading = shapes[id]?.heading ?? road[id]; // the bundle uses an explicit model heading before the road heading
+    const off = (((heading - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
     return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
   });
   assert.deepEqual(away, []);
@@ -351,9 +353,40 @@ test("Bancroft’s School stands at Woodford Green as a 3D building on its histo
   assert.ok(school, "it is on the map");
   assert.equal(school.town.slug ?? school.t, "woodford");
   assert.ok(JSON.parse(read("places-map/data/shapes.json"))[school.id] && !school.flat && !own.get(school.id)?.flat, "it is a 3D shape");
-  /* a point inside the outline of the historic building (OSM way 59605753) */
-  const [x, y] = xy(0.0267, 51.6197);
+  /* the approximate centroid of the historic quadrangle (OSM way 59605753), rather than the old front-range point */
+  const [x, y] = xy(0.0262451, 51.6196712);
   assert.ok(Math.hypot(school.p[0] - x, school.p[1] - y) / METRE <= 15, "within 15 m of its real spot");
+});
+
+test("Bancroft’s School is prominent at town scale and reaches its measured width only at street-level zoom", async () => {
+  const { all, stature } = await raised();
+  const m = all.find((o) => o.id === "historic-bancrofts-school");
+  const { shape } = m.outline;
+  assert.equal(m.realWidthMetres, 99);
+  const old = { ...m, scale: 1, sizes: stature.SIZES, realWidthMetres: null };
+  const width = (mark, ppu, town) => {
+    const usual = stature.landmark(ppu, town * 0.4, town, mark.life, mark.small) * stature.fullSize(mark, ppu, town);
+    const size = stature.measuredSize(mark, usual, ppu);
+    // Geometry's width after the raised town's ordinary pop, in map metres.
+    return size * mark.H * mark.scale * stature.TOWN_POP * shape.wide * (shape.size ?? stature.SHAPE_SIZE) / METRE;
+  };
+  for (const town of [8.5, 20]) {
+    assert.ok(width(m, town, town) >= width(old, town, town) * 2, "twice the old size with the town in view");
+    assert.ok(width(m, 60, town) >= 99 * 2.25 - 0.01, "still reads as a large landmark in the neighbourhood");
+    let prev = width(m, 60, town);
+    for (const ppu of [70, 80, 100, 120, 140, 160, 180, 200, 250, 400]) {
+      const next = width(m, ppu, town);
+      assert.ok(next <= prev + 0.01 && next >= 99 - 0.01, `smoothly shrinks, not below life size: ${ppu}: ${next}`);
+      prev = next;
+    }
+    assert.ok(width(m, 140, town) > 99, "still enlarged until close");
+    assert.ok(Math.abs(width(m, 200, town) - 99) < 0.01, "reaches its true size");
+    assert.ok(Math.abs(width(m, 400, town) - 99) < 0.01, "does not keep shrinking from even closer");
+  }
+  assert.equal(stature.measuredSize(old, 0.12, 250), 0.12, "unmeasured landmarks keep their existing sizing");
+  assert.equal(stature.measuredSize({ ...m, flat: true }, 0.12, 250), 0.12, "flat paintings keep their existing sizing");
+  const { parse } = await engine("buildings.js");
+  for (const bad of [undefined, 0, -1, "99", Infinity]) assert.equal(parse({ buildings: [{ id: m.id, realWidthMetres: bad }] }).get(m.id).realWidthMetres, null);
 });
 
 /* A church stands as it does in life. Where its measured heading was out by more than 30 degrees: the way the door faces, in degrees from south

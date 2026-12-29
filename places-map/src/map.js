@@ -1988,6 +1988,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function spotted() {
     const { p, m, yaw } = visit;
     const [a, mid] = [area(), middle()];
+    const raisedFactor = (v) => {
+      const ppu = ppuOf(v), town = a.w / TOWN_WIDE;
+      const full = stature.fullSize(m, ppu, town);
+      if (!m.realWidthMetres || m.flat) return full;
+      const usual = stature.landmark(ppu, far, town, m.life, m.small);
+      return stature.measuredSize(m, usual * full, ppu) / usual;
+    };
     /* a tree, looked at: nearer than a hand can otherwise come */
     const tree = visit.look && !m && visit.cow === null;
     const at = (ppu, free = tree) => {
@@ -2006,7 +2013,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
        by less than the camera comes nearer, so how near is found in a few steps */
     if (m && visit.look) {
       for (let i = 0, nearer = 1, from = ppuOf(found.v); i < 6; i++) {
-        const drawn = found.tall * stature.fullSize(m, ppuOf(found.v), area().w / TOWN_WIDE);
+        const drawn = found.tall * raisedFactor(found.v);
         const next = clamp(nearer * Math.min((a.h * LOOKED) / drawn, (a.w * LOOKED_WIDE) / ((drawn * m.W) / m.H)), 1, LOOKED_MOST[phone() ? 0 : 1]);
         if (Math.abs(next - nearer) < 0.02) break;
         nearer = next;
@@ -2015,7 +2022,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const { v, tall } = found;
     /* in a raised town it is drawn full size */
-    const high = m && up ? tall * stature.fullSize(m, ppuOf(v), area().w / TOWN_WIDE) : tall;
+    const high = m && up ? tall * raisedFactor(v) : tall;
     if (tree || (m && visit.look)) nearest0 = Math.min(nearest0, v.dist);
     /* its foot goes half of its height below the middle */
     const q = floor(a.x + a.w / 2, a.y + a.h / 2 + high / 2, v, [0, 0], mid, high0());
@@ -3016,7 +3023,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one whose turn to grow has not come is waited for, or the map comes to rest with it small */
       if (raised && up && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
-      const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
+      const large = usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests)));
+      const normal = lerp(small, tale.on ? large : stature.measuredSize(m, large, ppu), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
          where its place is past the edge of its town's land: it is not moved on to it */
