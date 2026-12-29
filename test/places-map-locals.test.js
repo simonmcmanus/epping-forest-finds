@@ -389,6 +389,42 @@ test("Bancroft’s School is prominent at town scale and reaches its measured wi
   for (const bad of [undefined, 0, -1, "99", Infinity]) assert.equal(parse({ buildings: [{ id: m.id, realWidthMetres: bad }] }).get(m.id).realWidthMetres, null);
 });
 
+test("Bancroft’s School's frontage stays at High Road’s drawn kerb at every size", async () => {
+  const { W, all, frontage, stature, ways, own, distLine, xy } = await raised();
+  const school = all.find((m) => m.id === "historic-bancrofts-school");
+  const shape = school.outline.shape;
+  const anchor = school.roadAnchor;
+  assert.ok(anchor, "the school has an opt-in road anchor");
+  assert.equal(anchor.kind, 1, "High Road is a mapped primary carriageway");
+  assert.ok(ways[school.id].some(([kind, ax, ay, bx, by]) => kind === anchor.kind &&
+    distLine(...anchor.at, [[ax, ay], [bx, by]], true) < 2 * METRE), "anchor lies on the actual mapped road");
+  const heading = (shape.heading - school.spin) * Math.PI / 180;
+  const n = [Math.sin(heading), Math.cos(heading)];
+  const marked = xy(0.0262451, 51.6196712);
+  assert.ok(Math.hypot(school.p[0] - marked[0], school.p[1] - marked[1]) < METRE, "real place stays at the historic quadrangle");
+  for (const town of [8.5, 20]) {
+    for (const ppu of [town, 35, 60, 100, 140, 200, 350]) {
+      const usual = stature.landmark(ppu, town * 0.4, town) * stature.fullSize(school, ppu, town);
+      const measured = stature.measuredSize(school, usual, ppu);
+      const scale = school.H * school.scale * shape.size * measured * stature.TOWN_POP;
+      for (const spring of [0.25, 0.9, 1, 1.3]) {
+        const drawn = scale * spring;
+        const centre = frontage.roadPosition(school, drawn, ppu);
+        const front = centre.map((v, i) => v + n[i] * shape.deep * drawn / 2);
+        const expected = anchor.at.map((v, i) => v - n[i] * stature.kerb(ppu, anchor.kind));
+        assert.ok(Math.hypot(...front.map((v, i) => v - expected[i])) < 1e-8, `front stays at the kerb: ${ppu}, ${spring}`);
+      }
+    }
+  }
+  assert.ok(frontage.fits(W, school, school.p).land && frontage.fits(W, school, school.p).rails, "the oversized model's anchored town footprint stays clear of rails and on the land");
+  assert.equal(frontage.roadPosition({ ...school, roadAnchor: null }, 1, 60), null, "other buildings keep their normal placement");
+  assert.equal(frontage.roadPosition({ ...school, flat: true }, 1, 60), null, "does not anchor flat paintings");
+  const { parse } = await engine("buildings.js");
+  for (const bad of [null, {lon: "0.02", lat: 51.6, kind: 1}, {lon: 0.02, lat: 91, kind: 1}, {lon: 0.02, lat: 51.6, kind: 6}]) {
+    assert.equal(parse({ buildings: [{ id: school.id, roadAnchor: bad }] }).get(school.id).roadAnchor, null);
+  }
+});
+
 /* A church stands as it does in life. Where its measured heading was out by more than 30 degrees: the way the door faces, in degrees from south
    towards east, by the church's real outline and the street it is reached from */
 const CHURCH_DOORS = {

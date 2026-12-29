@@ -1,11 +1,27 @@
 /* How much of the land a building takes as it is drawn on its raised town. Where each stands is worked out ahead, by
    scripts/settle-places-map.js, and kept in places-map/data/spots.json. */
 import { lines } from './beside.js';
-import { SHAPE_SIZE, TOWN_POP, fullSize, landmark, measuredSize } from './stature.js';
+import { SHAPE_SIZE, TOWN_POP, fullSize, landmark, measuredSize, kerb } from './stature.js';
 import { CAR, YAW } from './constants.js';
 import { distLine, inPoly } from './util.js';
 /* how large its shape is with its town in view, for one of its own height */
 export const townSize = (m, scale) => m.H * measuredSize(m, landmark(1, 0.4, 1, 1, m.small) * fullSize(m, 1, 1), 1, scale) * scale * TOWN_POP * SHAPE_SIZE;
+/* The model centre is behind its street-facing edge, which follows the drawn width of the road.
+   scale is the actual map-unit scale of the shape (not its painting), including its horizontal spring.
+   This mirrors shaped.js's centered box, so the frontage stays at the kerb even while the model bounces. */
+export function roadPosition(m, scale, ppu) {
+  const shape = !m.flat && m.outline?.shape;
+  if (!m.roadAnchor || !shape) return null;
+  const { at, kind } = m.roadAnchor;
+  const turn = (((shape.heading ?? 0) - (m.spin || 0)) * Math.PI) / 180;
+  const depth = shape.deep * Math.max(0, scale) / 2;
+  const back = kerb(ppu, kind) + depth;
+  return [at[0] - Math.sin(turn) * back, at[1] - Math.cos(turn) * back];
+}
+/* The overview footprint used by the plot, visibility and placement calculations uses the same street anchor.
+   8.5 is the road paint at the town view on a phone, the widest streets are drawn. */
+const anchoredTown = (m, at, size) => roadPosition(m, size, 8.5) || at;
+
 
 /* how far before a building, towards whoever looks, a house and a tree are low enough to hide nothing of it worth seeing, in
    map units; and how deep a flat painting's foot is */
@@ -25,6 +41,7 @@ export function reach(m, at) {
   /* (its shape and its painting's size, as buildings.js `adjust` notes them: this is read while the shapes are still being made) */
   const shape = !m.flat && m.outline?.shape;
   const size = townSize(m, m.scale ?? 1) * (shape ? (shape.size ?? SHAPE_SIZE) / SHAPE_SIZE : 1 / SHAPE_SIZE);
+  at = anchoredTown(m, at, size);
   const picture = m.outline?.picture || [1, 1];
   const turn = shape ? (((shape.heading ?? 0) - (m.spin || 0)) * Math.PI) / 180 : 0;
   const [nx, ny] = shape ? m.front?.n || [Math.sin(turn), Math.cos(turn)] : [si, co];
@@ -67,6 +84,7 @@ const painted = (m, scale) => (townSize(m, scale) / SHAPE_SIZE) * ((m.outline.pi
 export function footprint(m, at) {
   const shape = !m.flat && m.outline.shape;
   const size = (townSize(m, m.scale ?? 1) * (shape?.size ?? SHAPE_SIZE)) / SHAPE_SIZE;
+  at = anchoredTown(m, at, size);
   const turn = shape ? (((shape.heading ?? 0) - (m.spin || 0)) * Math.PI) / 180 : YAW;
   const [nx, ny] = shape ? m.front?.n || [Math.sin(turn), Math.cos(turn)] : [Math.sin(YAW), Math.cos(YAW)];
   const wide = shape ? shape.wide * size : painted(m, m.scale ?? 1);
@@ -76,8 +94,14 @@ export function footprint(m, at) {
     .map(([a, b]) => [at[0] + a * ny + b * nx, at[1] - a * nx + b * ny]);
 }
 /* Is the foot of `m`, put on `at`, clear of the rails and their trains, and all on its town's land? A station's own stands along its line */
-export function fits(W, m, at, near = m.along ? [] : lines(W, at)) {
+export function fits(W, m, at, near) {
   const pts = footprint(m, at);
+  if (m.roadAnchor) {
+    const shape = !m.flat && m.outline?.shape;
+    const size = (townSize(m, m.scale ?? 1) * (shape?.size ?? SHAPE_SIZE)) / SHAPE_SIZE;
+    at = anchoredTown(m, at, size);
+  }
+  near ??= m.along ? [] : lines(W, at);
   /* what is further from `at` than any of its foot need not be asked about for each place of the foot */
   const reach = Math.max(...pts.map((p) => Math.hypot(p[0] - at[0], p[1] - at[1])));
   const inland = inPoly(...at, m.town.poly) && distLine(...at, m.town.poly, true) >= reach + ASHORE_FOOT;
@@ -105,6 +129,7 @@ export function pictured(m, at) {
   const onto = ([x, y]) => [x * co - y * si, (x * si + y * co) * SLANT];
   const shape = !m.flat && m.outline.shape;
   const size = (townSize(m, m.scale ?? 1) * (shape?.size ?? SHAPE_SIZE)) / SHAPE_SIZE;
+  at = anchoredTown(m, at, size);
   const [X, Y] = onto(at);
   let ground, high;
   if (shape) {

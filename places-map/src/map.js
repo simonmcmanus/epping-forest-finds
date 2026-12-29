@@ -41,6 +41,7 @@ import { METRE } from './plan.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
+import { roadPosition } from './frontage.js';
 import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
 import SHAPES from 'places-map:shapes';
@@ -3112,6 +3113,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         const off = tale.on ? wider(m.rails.near, m.p, m.hold, tale.rails(slimOf(ppu))) : [0, 0];
         for (let k = 0; k < 2; k++) m.q[k] += (m.hold.by[k] * (tall - m.hold.at) + off[k]) * (1 - e);
       }
+      const give = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
+      /* A street-anchored shape grows away from the road, just as a station grows away from its track.
+         Use the same horizontal squash as shaped.pose so its front edge stays at the kerb through a spring.
+         Keep the real pin unchanged; only its drawn centre and resting hit area move. */
+      if (m.roadAnchor && m.solid && (up === m.town || m.full) && !tale.on && !dive.on && art.ready(shapeSheet(m))) {
+        const unit = m.H * m.size * (m.solid.shape.size ?? stature.SHAPE_SIZE);
+        const anchored = roadPosition(m, unit * Math.max(m.pop, 0) * (1 - give), ppu);
+        const atRest = roadPosition(m, unit * TOWN_POP, ppu);
+        const planted = up === m.town ? 1 : m.full;
+        if (anchored && atRest) for (let k = 0; k < 2; k++) {
+          m.q[k] = lerp(m.q[k], anchored[k], planted);
+          m.rest[k] = lerp(m.rest[k], atRest[k], planted);
+        }
+      }
       m.turn = turn * (1 - e);
       m.foot = foot;
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
@@ -3132,7 +3147,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       u.pop.value = Math.max(0, m.pop) * m.size;
       u.heading.value.set(Math.cos(m.turn), Math.sin(m.turn));
       if (turn) m.town.lies?.[m.order].set(...foot);
-      u.give.value = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
+      u.give.value = give;
       u.lean.value = lean();
       u.away.value = e;
       /* their bouncing is drawn, but nothing that waits for the map to come to rest waits for them */
