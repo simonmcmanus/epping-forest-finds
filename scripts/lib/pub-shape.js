@@ -20,7 +20,7 @@ function faces(m, views, atlas) {
     return [(at[0] + (within(px, box[0], box[2]) - box[0]) * scale) / atlas[0], (at[1] + (within(py, box[1], box[3]) - box[1]) * scale) / atlas[1]];
   };
   const out = [];
-  const add = (view, tone, corners) => out.push([tone, ...corners.flatMap(([x, y, z, p]) => [x / unit, y / unit, z / unit, ...uv(view, p)].map(round))]);
+  const add = (view, tone, corners) => out.push([tone, ...corners.flatMap(([x, y, z, p]) => [(x * (m.long ?? 1)) / unit, y / unit, z / unit, ...uv(view, p)].map(round))]);
   /* A roof, from its corners: top left, top right, bottom right, bottom left. One that is `tiled` is cut into pieces near the size of its
      patch of tiles, each painted with the whole of it, every other one mirrored so that no seam shows. Else the patch is stretched over it */
   const roof = (view, tone, corners, patch, tiled) => {

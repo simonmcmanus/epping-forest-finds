@@ -15890,6 +15890,54 @@
    },
    "bytes": 40960
   },
+  "historic-bancrofts-school": {
+   "long": 0.6,
+   "front": {
+    "wall": [15, 497],
+    "eave": 437,
+    "base": 479,
+    "ridge": 413,
+    "roof": [20, 492],
+    "ridgeRoof": [20, 492],
+    "crest": { "x": [237, 276], "top": 390 }
+   },
+   "back": {
+    "wall": [15, 497],
+    "eave": 435,
+    "base": 479,
+    "ridge": 407,
+    "roof": [20, 492],
+    "ridgeRoof": [20, 492],
+    "crest": { "x": [237, 276], "top": 390 },
+    "gables": [
+     { "left": [225, 426], "apex": [256, 397], "right": [287, 426], "tall": true }
+    ]
+   },
+   "side": {
+    "wall": [243, 305],
+    "base": 479,
+    "eaves": [435, 435],
+    "apex": [272, 405]
+   },
+   "blocks": [
+    {
+     "x": [237, 276],
+     "eave": 396,
+     "top": 395,
+     "z": [-0.88, 0.88],
+     "inset": 1,
+     "patch": [240, 397, 272, 403],
+     "side": { "x": [274, 290], "eave": 395, "base": 404 }
+    }
+   ],
+   "chimneys": [
+    { "x": [219, 237], "top": 373, "foot": 479, "z": 1.12 },
+    { "x": [275, 293], "top": 373, "foot": 479, "z": 1.12 },
+    { "x": [219, 237], "top": 373, "foot": 479, "z": -1.12 },
+    { "x": [275, 293], "top": 373, "foot": 479, "z": -1.12 }
+   ],
+   "bytes": 40960
+  },
   "historic-woodford-green-cricket-pavilion": {
    "flat": true,
    "front": {

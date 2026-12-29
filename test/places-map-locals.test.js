@@ -331,6 +331,7 @@ const DOORS = {
   "pub-queen-victoria": -26, // Coppice Row
   "pub-kings-head": -6, // Kings Head Hill
   "pub-gunmakers-arms": 16, // Chester Road
+  "historic-bancrofts-school": 71, // High Road, Woodford Green, square to the historic building's long east front
 };
 
 test("the door of each pub measured against its real outline faces its street", async () => {
@@ -342,6 +343,17 @@ test("the door of each pub measured against its real outline faces its street", 
     return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
   });
   assert.deepEqual(away, []);
+});
+
+test("Bancroft’s School stands at Woodford Green as a 3D building on its historic building, not on its bus stops", async () => {
+  const { all, own, xy } = await raised();
+  const school = all.find((m) => m.id === "historic-bancrofts-school");
+  assert.ok(school, "it is on the map");
+  assert.equal(school.town.slug ?? school.t, "woodford");
+  assert.ok(JSON.parse(read("places-map/data/shapes.json"))[school.id] && !school.flat && !own.get(school.id)?.flat, "it is a 3D shape");
+  /* a point inside the outline of the historic building (OSM way 59605753) */
+  const [x, y] = xy(0.0267, 51.6197);
+  assert.ok(Math.hypot(school.p[0] - x, school.p[1] - y) / METRE <= 15, "within 15 m of its real spot");
 });
 
 /* A church stands as it does in life. Where its measured heading was out by more than 30 degrees: the way the door faces, in degrees from south
