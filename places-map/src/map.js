@@ -2812,6 +2812,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     t.furnished = !unmade(t).length;
     relisted();
   }
+  /* a building's or a platform's picture that nothing here shows any more: the homepage's story may keep it for a stop that it comes back to */
+  const give = (id) => tale.gives(id) || art.drop(id);
+  const using = (id) => every.some((m) => (m.local ? m.mesh && (m.pic === id || shapeSheet(m) === id) : m.solid && shapeSheet(m) === id)) || !!kit?.rails.uses(id);
   function unfurnish(t) {
     t.furnished = t.fetching = false;
     for (const m of t.marks.filter((o) => o.local)) {
@@ -2823,8 +2826,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       t.uniforms.splice(t.uniforms.indexOf(m.mesh.material.uniforms), 1);
       t.stood?.value.fill(0);
       t.feet?.[m.order].set(0, 0, 0, 0);
-      art.drop(m.pic);
-      if (shapeSheet(m)) art.drop(shapeSheet(m));
+      give(m.pic);
+      if (shapeSheet(m)) give(shapeSheet(m));
       large = large.filter((id) => id !== m.pic);
       m.mesh = m.bushes = m.solid = null;
       m.since = 0;
@@ -2849,7 +2852,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         art.soon([sheet]).then(changed, changed);
       } else if (!raised && m.solid && (tale.on || !standsOverForest(m)) && heightOf(m.town) < 0.02) {
         unshape(m);
-        art.drop(sheet);
+        give(sheet);
       }
     }
   }
@@ -2857,7 +2860,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     tale.near();
     dressing();
     /* and their stations' platforms (rails.js), which are part of the railway and not places */
-    kit?.rails.raise((p) => (tale.on ? tale.holds(platform(p.id)) : !dive.on && p.town === up), (town) => heightOf(town) < 0.02);
+    kit?.rails.raise((p) => (tale.on ? tale.holds(platform(p.id)) : !dive.on && p.town === up), (town) => heightOf(town) < 0.02, give);
     /* the homepage's story has some of them near its stops, once their pictures are here (story/near.js) */
     for (let come; tale.on && !growth && !up && (come = W.locals.find((m) => !m.mesh && m.town?.rooted && tale.holds(faceOf(m)))); ) {
       furnish(come.town, [come]);
@@ -3971,7 +3974,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) api.home({ whole: true });
     };
   const tale = story({
-    W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim, london: londons, art,
+    W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim, london: londons, art, using,
     everything: () => edges(),
     /* What the app's own map begins with, for the way into it (a town raised, as it is there) */
     whole: (slug) => whole(slug && townBy(slug)),

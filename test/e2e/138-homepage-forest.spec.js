@@ -327,6 +327,27 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(async () => { const { shapes, flat } = await there(); return [...shapes, ...flat].filter((id) => /baptist|methodist|hair-of-the-dog/.test(id)); }, { timeout: 60_000 }).toEqual([]);
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
+  test("a reader who goes on from Leytonstone and comes back has its station there again, and nothing of it is fetched twice", async ({ page }) => {
+    test.setTimeout(240_000);
+    const asked = [];
+    page.on("request", (request) => { const [, name] = request.url().match(/home\/shapes\/(.+)\.webp/) || []; if (name) asked.push(name); });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const insets = { left: 540, right: 10, top: 16, bottom: 66 };
+    await forest(page, { size: [1280, 720], insets });
+    const STOPS = { leytonstone: { box: [0.0055, 51.566, 0.0105, 51.5708], yaw: 0.5, pitch: 0.85, share: [0.27, 0.3], train: ["main", "Leytonstone"] }, loughton: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] } };
+    const fly = (from, to) => page.evaluate(([from, to, insets]) => { const w = /** @type {any} */ (window); const start = performance.now(); (function on() { const t = Math.min(1, (performance.now() - start) / 3000); w.api.look({ mix: t < 1 ? [[from, 0, insets], [to, 0, insets], t] : [[to, 0, insets], [to, 0, insets], 0], names: 0 }); if (t < 1) requestAnimationFrame(on); })(); }, /** @type {const} */ ([from, to, insets]));
+    const there = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); return [...api.spots().filter((m) => m.shape && m.pop > 0.5).map((m) => m.id), ...api.state.platforms.map((p) => `platform ${p.id}`)]; });
+    const own = ["station-leytonstone", "church-leytonstone", "platform station-leytonstone"];
+    await fly({}, STOPS.leytonstone);
+    await expect.poll(there, { timeout: 90_000 }).toEqual(expect.arrayContaining(own));
+    await fly(STOPS.leytonstone, STOPS.loughton);
+    await expect.poll(async () => { const all = await there(); return all.includes("lopping-hall") && !own.some((id) => all.includes(id)); }, { timeout: 90_000 }).toBe(true);
+    await waitForFrames(page, 30);
+    await fly(STOPS.loughton, STOPS.leytonstone);
+    await expect.poll(there, { timeout: 90_000 }).toEqual(expect.arrayContaining(own));
+    expect(asked.filter((name) => /leytonstone$/.test(name)).sort()).toEqual([...new Set(asked.filter((name) => /leytonstone$/.test(name)))].sort());
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
   test("the train comes out from behind London at the south end of the land, London then goes, and it is not there before, after, at another stop or for a tap where it would stand", async ({ page }) => {
     test.setTimeout(180_000);
     await forest(page, { quick: true, london: false });

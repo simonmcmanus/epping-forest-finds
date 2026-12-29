@@ -1295,6 +1295,43 @@ test("the nearest herd is the one that is gone to, however many there are of ano
   assert.equal(wayTo([{ ...there, metres: undefined }], north).metres, null, "and has no distance where that is not known");
 });
 
+test("each cow is as far as her own collar is, however few of them are drawn, and the way goes to the one that is drawn nearest to the nearest", async () => {
+  const { xy, lonLat } = await engine("util.js");
+  const { METRE } = await engine("plan.js");
+  const line = COW_WAYS[0].line.map((p) => xy(...p));
+  // as far along the way as to where it comes nearest to that place, looked for step by step, and then straight there
+  const metres = ([x, y]) => {
+    let [best, gone, long] = [Infinity, 0, 0];
+    line.slice(1).forEach((b, i) => {
+      const a = line[i];
+      const piece = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let k = 0; k <= 200; k++) {
+        const d = Math.hypot(a[0] + ((b[0] - a[0]) * k) / 200 - x, a[1] + ((b[1] - a[1]) * k) / 200 - y);
+        if (d < best) [best, long] = [d, gone + (piece * k) / 200 + d];
+      }
+      gone += piece;
+    });
+    return long / METRE;
+  };
+  // Twenty of them, the furthest first, over the whole of the pasture and not in the order of how far they are.
+  const [x, y] = xy(...PASTURES.loughton);
+  const seen = Array.from({ length: 20 }, (_, i) => [x + Math.cos(i * 2.4) * (2 - i * 0.09), y + Math.sin(i * 2.4) * (2 - i * 0.09)]).map((p, i) => ({ lon: lonLat(...p)[0], lat: lonLat(...p)[1], serial: 100 + i }));
+  const { herd, way } = await hunting(SCREENS[2], seen);
+  assert.ok(herd.spots.length < seen.length, `${herd.spots.length} are drawn`);
+  const real = new Map(seen.map((c) => [c.serial, metres(xy(c.lon, c.lat))]));
+  assert.ok(Math.max(...real.values()) - Math.min(...real.values()) > 100, "they are not all as far");
+  assert.deepEqual(way.cows.map(({ serial }) => serial), [...real].sort((a, b) => a[1] - b[1]).map(([serial]) => serial), "all of them, the nearest first");
+  for (const { serial, metres, at } of way.cows) {
+    assert.ok(Math.abs(metres - real.get(serial)) < 3, `cow ${serial}: ${metres} for ${real.get(serial)}`);
+    const { lon, lat } = seen.find((c) => c.serial === serial);
+    assert.ok(Math.hypot(at[0] - lon, at[1] - lat) < 1e-6, `cow ${serial} is where her collar is`);
+  }
+  assert.equal(way.metres, way.cows[0].metres);
+  const [first, end] = [xy(...way.cows[0].at), xy(...way.line.at(-1))];
+  const off = (p) => Math.hypot(p[0] - first[0], p[1] - first[1]);
+  assert.ok(Math.abs(off(end) - Math.min(...herd.spots.map(({ at }) => off(at)))) < 1e-6);
+});
+
 test("once other herds have come the camera goes to the first of those", async () => {
   const { world: land, view, herd } = await hunting(SCREENS[2], collars("loughton", 3));
   assert.equal(view.herd(), herd);
@@ -2187,6 +2224,50 @@ test("what the page says comes next is fetched while the reader is still at the 
   assert.ok(it.asked.includes("platforms/station-woodford") && it.asked.includes("shaped/station-woodford"), `${it.asked}`);
   assert.ok(it.asked.indexOf("platforms/station-leytonstone") < it.asked.indexOf("platforms/station-woodford"), "after what is wanted here");
   assert.ok(!it.asked.includes("platforms/station-loughton"));
+});
+
+test("what stands at a stop goes by what is clear of its own card", async () => {
+  const W = await forest();
+  const [w, h, insets] = [390, 844, { left: 0, right: 0, top: 60, bottom: 460 }];
+  const it = await standsAt(W, [w, h, insets]);
+  const ids = (p) => [...p.large.map(({ id }) => id), ...p.others.map((m) => m.id)];
+  const other = await standsAt(W, [w, h, insets]);
+  const low = { ...insets, bottom: 200 };
+  const alone = ids(other.near.plan(STAYS.Loughton, low));
+  assert.notDeepEqual(ids(it.near.plan(STAYS.Loughton, insets)), alone, "a lower card has room for others");
+  assert.deepEqual(ids(it.near.plan(STAYS.Loughton, low)), alone, "though it was looked at beside a taller one first");
+});
+
+test("a picture that the map is done with is kept for a stop that the reader comes back to, and is given back once: by the story, and never while the map shows it", async () => {
+  const W = await forest();
+  const screen = [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }];
+  const shown = new Set();
+  const it = await standsAt(W, screen, { using: (id) => shown.has(id) });
+  const goes = async (look) => { it.over(look); it.look({}, look, 0.5); await it.settle(); };
+  const own = "shaped/station-leytonstone";
+  await goes(STAYS.Leytonstone);
+  assert.ok(it.near.has(own));
+  shown.add(own);
+  await goes(STAYS.Loughton);
+  assert.ok(!it.near.has(own), "it does not stand at the next");
+  shown.delete(own);
+  assert.equal(it.near.gives(own), true, "the map has taken it down, and its picture is kept");
+  const before = it.asked.length;
+  await goes(STAYS.Leytonstone);
+  assert.ok(it.near.has(own));
+  assert.deepEqual(it.asked.slice(before).filter((id) => id === own), [], "and nothing is fetched again");
+  shown.add(own);
+  // gone from for so many stops that it is not kept: the map still shows it, and then does not
+  for (const look of [STAYS.Loughton, {}, { yaw: 1 }, { yaw: 2 }, { yaw: 3 }, { yaw: 4 }, { yaw: 5 }]) await goes(look);
+  assert.ok(!it.dropped.includes(own), "not from under the map");
+  assert.equal(it.near.gives(own), false, "the map is to drop it");
+  await goes(STAYS.Leytonstone);
+  assert.ok(it.asked.slice(before).includes(own), "it is fetched again then");
+  // and with the plain map in place of the story none of them is left
+  it.near.leave();
+  shown.clear();
+  it.near.step();
+  assert.ok(it.dropped.includes(own));
 });
 
 test("a new 3D shape, a new pub and a new platform are there with nothing done for the homepage", async () => {
