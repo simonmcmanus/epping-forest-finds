@@ -64,6 +64,13 @@ export function parse(file) {
   return by;
 }
 
+/* Which way a building with a 3D shape faces, in radians (shaped.js `swing`, and map.js `frontOf`): its front is the side the shape's heading
+   points to. Opening it turns the camera here, so the reader sees its front, not its side or back. Null for one with no shape. */
+export function facing(m) {
+  const shape = m && SHAPES[m.id];
+  return shape ? ((shape.heading - (m.spin || 0)) * Math.PI) / 180 : null;
+}
+
 /* Where a pub with a 3D shape stands: the middle of it on its real place, or just off the road there (spots.json), at every
    size, and `front.n` which way it faces. It is left until its town is gone to */
 export function seat(W, m) {

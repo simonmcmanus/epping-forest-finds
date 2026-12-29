@@ -8,7 +8,7 @@ import SIZES from 'places-map:pictures';
 import { DEPTH, GW, GH, PAD, YAW, CAR, BED } from './constants.js';
 import { OPENING, S } from './settings.js';
 import { buildWorld } from './world.js';
-import { adjust, seat } from './buildings.js';
+import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
@@ -4517,7 +4517,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       grip.clear();
       /* with no way there to show, it is turned as the town is seen, however the reader had turned it */
       const way = host.guide?.();
-      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), real: xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: way ? view.yaw : YAW, look: !way, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), real: xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: way ? view.yaw : facing(m) ?? YAW, look: !way, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
       /* one whose way there is not as the last one's was: out of the town or into it */
       if (way && !!way.wide === !!up) {
         widen(way.wide);
