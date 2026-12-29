@@ -4292,8 +4292,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       } else if (up || visit) {
         stage(null);
         /* to where the forest was seen from, where a place was opened from it */
+        const kept = !!resume;
         homeward();
         fly(BACK);
+        if (flight) flight.kept = kept;
       }
       return landing();
     },
@@ -4552,9 +4554,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       kit.label.forget();
       if (!shown || dive.clear) return;
       const { dist, x } = to;
-      const held = strayed && !flight ? { ...to } : null;
+      /* where the reader has the camera, or where it is on its way back to, stays */
+      const held = flight ? flight.kept : strayed;
+      const was = held && { ...to };
       frame();
-      if (held) Object.assign(to, held, { dist: clamp(held.dist, nearest0, room) });
+      if (held) Object.assign(to, was, { dist: clamp(was.dist, nearest0, room) });
       if (opening && (screen || growth.still)) Object.assign(opening, { from: above(), to: { ...to } });
       if (dive.on || opening) return;
       if (!screen) {

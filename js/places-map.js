@@ -544,8 +544,6 @@ function placesMapSync({ rising = false } = {}) {
     if (stands) placesMapStillUnder();
     return;
   }
-  // From a place on to a town: what of the forest was in view before is not come back to.
-  s.aside = "";
   // A town by itself takes the place of its still picture, unseen, once that has come to rest.
   if (stands && s.mode === "hidden") {
     const left = s.still.up - performance.now();
@@ -1360,9 +1358,10 @@ function placesMapLeave() {
   placesMapMove(moved);
 }
 
-// Back from what was opened on the forest itself is to the forest as it was seen then.
+// Back from what was opened on the forest itself is to the forest as it was seen then. From a town that the reader went on to
+// from there it is to all of it.
 function placesMapAgain() {
-  const again = Boolean(placesMap3d.aside);
+  const again = Boolean(placesMap3d.aside) && !placesMap3d.mode.startsWith("town:");
   placesMap3d.aside = "";
   return { again };
 }
