@@ -1713,6 +1713,8 @@ function shakeInspectorSheet() {
 // and the list as a re-tap leaves it.
 function exploreForest() {
   if (!townsPageMapShowing() || !isOverviewScreenActive()) {
+    // All of it, not the part of it that Back from a place would return to.
+    placesMap3d.aside = "";
     navigateInApp("/places/");
     return;
   }
