@@ -41,6 +41,7 @@ import { METRE } from './plan.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
+import { held as heldOff, middle as drawnMiddle } from './frontage.js';
 import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
 import SHAPES from 'places-map:shapes';
@@ -1780,7 +1781,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return t.marks.filter((m) => !m.local).flatMap((m) => {
       const by = big * (m.small ?? 1);
       /* as they are without the owner's adjustments (buildings.js), or its still picture would no longer lie under the town */
-      const [px, py] = m.unmoved || m.p;
+      const [px, py] = m.k === 'station' ? m.unmoved || m.p : drawnMiddle(m, m.unmoved || m.p);
       return [-0.4, 0.4].map((k) => [px + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, py + z * m.H * by]);
     });
   };
@@ -1789,7 +1790,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const keptInSight = (t, yaw) => [
     ...buildings(t, yaw),
     ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !inPoly(...m.p, t.poly))).flatMap((m) => {
-      const at = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
+      const spot = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
+      const at = m.k === 'station' ? spot : drawnMiddle(m, spot);
       const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
       /* its foot as well as its roof: the foot is what goes behind the panel */
       const shape = SHAPES[m.id];
@@ -3096,13 +3098,22 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.rest = [lerp(rest[0], m.p[0], over), lerp(rest[1], m.p[1], over)];
       m.q[0] = lerp(q[0], m.p[0], over);
       m.q[1] = lerp(q[1], m.p[1], over);
-      /* a station's shape grows and shrinks about its side by the line, which stays where it is (scripts/settle-places-map.js):
-         its spot is its middle at the size `hold.at` */
-      if (m.hold && m.solid) {
-        const tall = Math.max(m.pop, 0) * m.size * m.H * (m.solid.shape.size ?? stature.SHAPE_SIZE);
+      /* its spot, which its plots go by (plots.js), before it is moved about the point that it grows from */
+      const rested = [...m.rest];
+      /* It grows and shrinks about a point of its foot by its road, or a station by its line, which stays where it is (frontage.js
+         `held`, scripts/settle-places-map.js). A main building does so only as far as its town is raised, and in the homepage's
+         story only a station does, as its stops are composed about the spots */
+      const station = m.k === 'station';
+      if (m.hold && (station ? m.solid : !tale.on && !m.fountain)) {
+        const high = m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE);
         /* a homepage's waiting train and its tracks are drawn larger than the app's are from there */
         const off = tale.on ? wider(m.rails.near, m.p, m.hold, tale.rails(slimOf(ppu))) : [0, 0];
-        for (let k = 0; k < 2; k++) m.q[k] += (m.hold.by[k] * (tall - m.hold.at) + off[k]) * (1 - e);
+        const [now, atRest] = [Math.max(m.pop, 0), TOWN_POP].map((pop) => heldOff(m.hold, pop * m.size * high, ppu));
+        const part = (1 - e) * (station || m.local ? 1 : m.full);
+        for (let k = 0; k < 2; k++) {
+          m.q[k] += (now[k] + off[k]) * part;
+          if (!station) m.rest[k] += atRest[k] * part;
+        }
       }
       m.turn = turn * (1 - e);
       m.foot = foot;
@@ -3146,7 +3157,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* the houses and trees that it covers, as large as it is drawn, make way */
       if (m.local) {
         /* at one end of its way, and over the rails if it is going: where it is drawn is its spot */
-        const at = (home === 0 || home === 1) && (!m.over || m.over === 1) ? m.rest : null;
+        const at = (home === 0 || home === 1) && (!m.over || m.over === 1) ? rested : null;
         close1.stands(m, home, at, m.pop > 0.003 && !dive.clear ? m.size * m.pop : 0);
       }
       const under = shaped ? shadow(m) : null;

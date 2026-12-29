@@ -1,11 +1,41 @@
 /* How much of the land a building takes as it is drawn on its raised town. Where each stands is worked out ahead, by
    scripts/settle-places-map.js, and kept in places-map/data/spots.json. */
 import { lines } from './beside.js';
-import { SHAPE_SIZE, TOWN_POP, fullSize, landmark } from './stature.js';
+import { SHAPE_SIZE, TOWN_POP, fullSize, kerb, landmark } from './stature.js';
 import { CAR, YAW } from './constants.js';
 import { distLine, inPoly } from './util.js';
 /* how large its shape is with its town in view, for one of its own height */
 export const townSize = (m, scale) => m.H * landmark(1, 0.4, 1, 1, m.small) * fullSize(m, 1, 1) * scale * TOWN_POP * SHAPE_SIZE;
+
+/* pixels to a map unit on a phone with a town in view; and how many times nearer than that a building stands on its spot */
+export const TOWN_PPU = 8.5;
+export const CLOSE_AT = 12;
+/* how tall its shape is, or its painting's as much of one, with its town in view: what its foot goes by, and what map.js draws it as */
+const townTall = (m) => (townSize(m, m.scale ?? 1) * ((!m.flat && m.outline.shape?.size) || SHAPE_SIZE)) / SHAPE_SIZE;
+/* and `z` times nearer than that, as a share of it */
+export const grown = (m, z) => (landmark(z, 0.4, 1, m.life, m.small) / landmark(1, 0.4, 1, 1, m.small)) * (fullSize(m, z, 1) / fullSize(m, 1, 1));
+export const tallAt = (m, z) => townTall(m) * grown(m, z);
+
+/* A building is not drawn about its middle but about a point of its foot by its road (`hold`, scripts/settle-places-map.js), which
+   so stays where it is as it grows with the zoom: `by`, how far the middle goes from it for each unit of its height, and `at`, the
+   height at which its middle is on its spot. Its road is painted wider the further off it is seen from, so it also steps back from
+   each of `push` ([x, y, kind of road]) by as much as that road's kerb grows. How far its middle is from its spot, drawn `tall` with
+   `ppu` pixels to a map unit */
+export function held(hold, tall, ppu) {
+  const off = hold.by.map((v) => v * (tall - hold.at));
+  for (const [x, y, kind] of hold.push || []) {
+    const wider = kerb(ppu, kind) - kerb(TOWN_PPU * CLOSE_AT, kind);
+    off[0] += x * wider;
+    off[1] += y * wider;
+  }
+  return off;
+}
+/* where the middle of `m` is drawn, `z` times nearer than the town view, with its spot at `at` */
+export function middle(m, at, z = 1) {
+  if (!m.hold) return at;
+  const off = held(m.hold, tallAt(m, z), TOWN_PPU * z);
+  return [at[0] + off[0], at[1] + off[1]];
+}
 
 /* how far before a building, towards whoever looks, a house and a tree are low enough to hide nothing of it worth seeing, in
    map units; and how deep a flat painting's foot is */
@@ -17,9 +47,10 @@ export const COVER = { house: { far: 0.12, half: 0.05 }, large: { far: 0.2, half
 const STRIP = 0.2;
 /* of a shape's footprint, how much is filled: its walls stand in from the box round it */
 const FILLED = 0.7;
-/* What would hide `m` or stand in it with its town raised, standing at `at`: (x, y, before) is how large it has to be drawn, as a
+/* What would hide `m` or stand in it with its town raised, its spot at `at`: (x, y, before) is how large it has to be drawn, as a
    share of its size at rest, for a thing to be under its foot, or within `before` in front of it (that strip is as much smaller
-   as it is), or, with its `cover` (COVER), straight in front of it and near enough to be seen over it. More than 1: it never is */
+   as it is), or, with its `cover` (COVER), straight in front of it and near enough to be seen over it. More than 1: it never is.
+   One that grows about a point of its foot (`hold`) is measured from there */
 export function reach(m, at) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   /* (its shape and its painting's size, as buildings.js `adjust` notes them: this is read while the shapes are still being made) */
@@ -34,13 +65,26 @@ export function reach(m, at) {
   const [across, down] = [(Math.abs(nx * si + ny * co) * wide + Math.abs(nx * co - ny * si) * deep) / 2, (Math.abs(nx * co - ny * si) * wide + Math.abs(nx * si + ny * co) * deep) / 2];
   /* the whole of its width, a shape's walls and all */
   const face = shape ? across / FILLED : across;
+  /* the point that it grows about, and from there to its middle at its size at rest */
+  const hold = m.k !== 'station' && m.hold;
+  const c = hold ? hold.by.map((v) => v * townTall(m)) : [0, 0];
+  const off = hold ? held(hold, townTall(m), TOWN_PPU) : c;
+  const from = [at[0] + off[0] - c[0], at[1] + off[1] - c[1]];
+  const [cSide, cFront] = [c[0] * ny - c[1] * nx, c[0] * nx + c[1] * ny];
+  const [cRight, cNearer] = [c[0] * co - c[1] * si, c[0] * si + c[1] * co];
+  /* the least share of its size at which `v` is as far as something that reaches from `middle - half` to `middle + half` of it */
+  const to = (v, middle, half) => {
+    const edge = v > 0 ? middle + half : middle - half;
+    return v === 0 ? 0 : v * edge > 0 ? v / edge : Infinity;
+  };
   return (x, y, before = 0, cover) => {
-    const [dx, dy] = [x - at[0], y - at[1]];
-    const under = Math.max(Math.abs(dx * ny - dy * nx) / (wide / 2), Math.abs(dx * nx + dy * ny) / (deep / 2));
+    const [dx, dy] = [x - from[0], y - from[1]];
+    const under = Math.max(to(dx * ny - dy * nx, cSide, wide / 2), to(dx * nx + dy * ny, cFront, deep / 2));
     const [right, nearer] = [dx * co - dy * si, dx * si + dy * co];
-    if (nearer < 0) return under;
-    const inStrip = Math.max(Math.abs(right) / across, nearer / (down + before));
-    const covering = cover ? Math.max(0, (Math.abs(right) - cover.half) / face, (nearer - cover.half - cover.far) / down) : Infinity;
+    if (nearer < Math.min(0, cNearer)) return under;
+    const inStrip = Math.max(to(right, cRight, across), nearer > 0 ? to(nearer, cNearer, down + before) : 0);
+    const past = (v, by) => Math.sign(v) * Math.max(0, Math.abs(v) - by);
+    const covering = cover ? Math.max(to(past(right, cover.half), cRight, face), nearer > cover.half + cover.far ? to(nearer - cover.half - cover.far, cNearer, down) : 0) : Infinity;
     return Math.min(under, inStrip, covering);
   };
 }

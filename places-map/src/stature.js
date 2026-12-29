@@ -62,7 +62,7 @@ export const cow = (ppu, far, town) => share(ppu, far, town, 0.76, 1.02, 0.05);
    is no wider than a main road, and it widens a little until one town is in view */
 export const line = (ppu, far, town, rails) => share(ppu, far, town, 0.45, 1.1, 0.058, rails);
 /* its trains are larger for it there, to be seen */
-export const train = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, 0.62);
+export const train = (ppu, far, town) => share(ppu, far, town, 0.45, 1.1, 0.058, 0.43);
 /* and it is drawn as a map would: all of it with the forest in view, and nothing with one town */
 export const mapped = (ppu, far, town) => 1 - smooth(0, 1, Math.log(Math.max(1, ppu / far)) / Math.log(Math.max(1.5, town / far)));
 /* how far the rest of a town's houses and trees have come up between the first */
@@ -80,8 +80,8 @@ export const PICTURE = 6.5;
    seen from the camera's resting tilt. `crowns`: how tall the woods' live trees are that stand on it (woods.js), and `rails`: how much of
    its width the railway has there */
 export const PAINTED = [
-  { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6, crowns: 2.4, rails: 0.3 },
-  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5, crowns: 2, rails: 0.245 },
+  { name: 'phone', scale: 14, pitch: S.tilt + 0.08, homes: 0.5, trees: 0.5, roads: 6, crowns: 2.4, rails: 0.21 },
+  { name: 'wide', scale: 20, pitch: S.tilt, homes: 0.38, trees: 0.34, roads: 8.5, crowns: 2, rails: 0.17 },
 ];
 /* The live trees of the woods are larger than life with all of the forest in view. As it is come nearer to they grow a little on the screen
    and draw in on the land, until the town's own trees are there, which are then as large */
@@ -106,7 +106,7 @@ export const rowGap = (ppu) => clamp(9 / ppu, 0.158, 0.318);
 
 /* How wide each kind of way is drawn: what it is, or enough to be seen. In the order of WAYS (scripts/build-places-towns.js) */
 export const WIDE = [0.27, 0.135, 0.115, 0.1, 0.075, 0.04, 0.018, 0.022];
-export const SEEN = [6, 5.6, 4.8, 3.8, 1.5, 0.5, 0.4, 0.7];
+export const SEEN = [4.2, 3.9, 3.35, 2.65, 1.05, 0.5, 0.4, 0.7];
 export const wide = (kind, ppu) => Math.max(WIDE[kind], SEEN[kind] / Math.max(PICTURE, ppu));
 /* half of what a house has to keep clear of: the street it stands on, by its kind */
 export const kerb = (ppu, kind = 4) => wide(kind, ppu) / 2 + 0.012;
