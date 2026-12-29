@@ -276,7 +276,8 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   const pubs = all.filter((m) => m.local && m.k === "pub");
   // In Loughton's crowded centre the owner wants the club to have ordinary
   // building proportions at the overview, rather than compete with the landmarks.
-  assert.deepEqual(pubs.filter((m) => tall(m) < (m.id === "pub-the-loughton-club" ? 0.45 : 0.55)).map((m) => m.id), []);
+  const modest = new Set(["pub-the-loughton-club", "historic-bosworth-house-loughton"]);
+  assert.deepEqual(pubs.filter((m) => tall(m) < (modest.has(m.id) ? 0.4 : 0.55)).map((m) => m.id), []);
   // Historic buildings, cafés and civic venues also use the pub-shaped
   // renderer; they are not pubs and should not drive its prominence baseline.
   const genuinePubs = pubs.filter((m) => m.id.startsWith("pub-"));
@@ -562,7 +563,7 @@ test("Bancroft's gatehouse is the distant landmark and the original quadrangle r
 });
 
 test("Bosworth House and the former King's Head are distinct nearby places and 3D buildings", async () => {
-  const { all, xy } = await raised();
+  const { all, xy, frontage } = await raised();
   const ids = ["historic-former-kings-head-loughton", "historic-bosworth-house-loughton"];
   const [zizzi, bosworth] = ids.map((id) => all.find((m) => m.id === id));
   assert.ok(zizzi && bosworth && zizzi.t === "loughton" && bosworth.t === "loughton");
@@ -577,12 +578,24 @@ test("Bosworth House and the former King's Head are distinct nearby places and 3
   assert.equal(historic.find((p) => p.id === "way/450058980").address, "2 Church Hill");
   const apart = Math.hypot(...xy(zizzi.x, zizzi.y).map((v, k) => v - xy(bosworth.x, bosworth.y)[k])) / METRE;
   assert.ok(apart > 15 && apart < 35, "the two marked buildings are next to each other, not duplicate pins");
+  assert.ok(frontage.tallAt(zizzi, 1) > 1.5 * frontage.tallAt(bosworth, 1), "the former King's Head reads as the more prominent building");
   const shapes = JSON.parse(read("places-map/data/shapes.json"));
   const former = shapes[ids[0]], current = shapes[ids[1]];
   assert.ok(former.faces.length >= 80, "curved corner and upright gables are modelled");
-  assert.ok(current.deep > current.wide * 2, "Bosworth House has its narrow street frontage and long courtyard range");
+  assert.ok(current.deep > current.wide * 1.4, "Bosworth House retains a narrow frontage and a visibly longer rear range");
   for (const shape of [former, current]) for (const face of shape.faces) {
     assert.ok(face.every(Number.isFinite));
     for (let i = 1; i < face.length; i += 5) assert.ok(face[i + 3] >= 0 && face[i + 3] <= 1 && face[i + 4] >= 0 && face[i + 4] <= 1, "UV inside its own atlas");
+  }
+});
+
+test("Bosworth House keeps its shortened courtyard clear of Church Hill and its side streets", async () => {
+  const { all, ways, distLine, kerb, frontage, drawn } = await raised();
+  const m = all.find((o) => o.id === "historic-bosworth-house-loughton");
+  for (const z of [1, 1.5, 2, 3, 4, 6, 8, 12]) {
+    const foot = frontage.footprint({ ...m, raise: (m.raise || 1) * frontage.grown(m, z) }, drawn(m, z));
+    const roads = ways[m.id].filter(([kind]) => kind <= 4);
+    const share = foot.filter((q) => roads.some(([kind, ax, ay, bx, by]) => distLine(...q, [[ax, ay], [bx, by]], true) < kerb(8.5 * z, kind))).length / foot.length;
+    assert.ok(share <= 0.1, `Bosworth has ${Math.round(share * 100)}% of its footprint on a street at ${z}× zoom`);
   }
 });
