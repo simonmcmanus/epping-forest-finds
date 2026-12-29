@@ -186,7 +186,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         if (Math.hypot(c.x - a[0] - u * k, c.y - a[1] - v * k) < 0.2) gates.set(r, { at: r.cum[i - 1] + Math.hypot(u, v) * k, road: halfRoad(c.kind, 20) * c.slant + 0.05 });
       }
   /* Is a train on the level crossing, or will one be within `soon` seconds? A made-up one is asked where it is going to be,
-     stops and all. A real one goes by its feed, at up to twice the speed, so it counts as soon as it could be there */
+     stops and all. A real one, and the one that is led, only goes to where it is told it is (the feed gives a place, no speed) and
+     stands there, so it counts only while it is on its way onto the road and will be there in time, at the speed it goes (`follow`) */
   function due(soon) {
     /* from a train's middle to the end of its end carriage */
     const length = (((CARS - 1) / 2) * CAR.S + (CAR.L * CAR.K) / 2) * big;
@@ -198,8 +199,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       if (Math.abs(off) <= reach) return true;
       if (!soon) return false;
       if (typeof f.live === 'number' || lead.has(f)) {
-        const short = off * (Math.sign((f.live ?? f.d) - f.d) || f.dir) - reach;
-        return short > 0 && short <= 2 * S.trainSpeed * Math.max(slim, 0.12) * soon;
+        const go = (lead.has(f) ? lead.to() : f.live) - f.d;
+        const short = off * Math.sign(go) - reach;
+        return short > 0 && short <= Math.min(Math.abs(go), 2 * S.trainSpeed * Math.max(slim, 0.12) * soon);
       }
       if (only && !f.span) return false;
       const then = { ...f };

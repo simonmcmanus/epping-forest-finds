@@ -150,6 +150,8 @@ export function leader(fleet) {
       if (atOnce) for (const o of fleet) o.here = (o.away = on && o !== led?.f) ? 0 : 1;
     },
     has: (f) => f === led?.f,
+    /* how far along its line the led one is going */
+    to: () => led.d,
     /* `halted`: the others stand still, so one that is in the picture cannot leave it and fades there */
     drive(dt, halted = false) {
       const fades = halted || this.far;
