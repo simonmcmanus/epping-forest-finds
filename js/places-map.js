@@ -1430,7 +1430,8 @@ function placesMapBusy() {
 // asked after every paint, so between changes it measures the page a few times a second at most, and not while a finger
 // is still pulling the panel or moving the map: that lays the page out anew in the middle of a drag, and the panel lies still
 // then. One whose size does change has it measured all the same (`measuredAt` 0).
-function placesMapMeasure() {
+// `screen`: what the map is measured for. A still picture is placed while the app is still booting, before it has a screen.
+function placesMapMeasure(screen = placesMapScreen()) {
   const s = placesMap3d;
   if (s.size && (state.inspectorDragging || (s.measuredAt && (s.fingers.size || performance.now() - s.measuredAt < 250)))) return false;
   s.measuredAt = performance.now();
@@ -1457,7 +1458,7 @@ function placesMapMeasure() {
   // Beside a folded panel the forest goes to the middle of the screen, as far from the other edge as from the panel's side,
   // where that still leaves it the room for its shape.
   const folded = !isBottomSheetLayout() && els.inspector.matches?.(".places-sheet.minimized, html.places-folded-boot *");
-  if (folded && placesMapScreen() === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
+  if (folded && screen === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
   // up it moves nothing at all: the land is there as it was when the sheet comes down.
@@ -2381,10 +2382,10 @@ function placesMapStillShare({ w, h }, phone, mouse) {
   if (mouse) return [0.98, 0.97, 0];
   return [Math.min(0.87, Math.max(0.4, (phone ? 2.61 : 2.35) - 666 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
 }
-function placesMapStillArea() {
+function placesMapStillArea(screen) {
   const s = placesMap3d;
   s.size = "";
-  placesMapMeasure();
+  placesMapMeasure(screen);
   const stage = placesMapStage().getBoundingClientRect();
   const { insets } = s;
   return { stage, area: { x: insets.left + 8, y: insets.top + 8, w: Math.max(80, stage.width - insets.left - insets.right - 16), h: Math.max(80, stage.height - insets.top - insets.bottom - 16) } };
@@ -2395,7 +2396,8 @@ function placesMapStillTownBox(slug) {
   return { of: "town", ...placesTownStillBox(slug, stage, area) };
 }
 function placesMapStillBox(of) {
-  const { stage, area } = placesMapStillArea();
+  // The forest, and the flat land before it opens, are both placed for the forest.
+  const { stage, area } = placesMapStillArea("forest");
   const phone = stage.width < 800;
   const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const share = placesMapStillShare(area, phone, mouse);
