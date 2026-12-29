@@ -87,9 +87,8 @@ body > .site-head a { display: inline-flex; align-items: center; min-height: 44p
 .js .story-still img:not(.here) { animation-play-state: paused; }
 @keyframes story-grown { from { transform: scale(.94, .68); animation-timing-function: var(--ease-out); } 52% { transform: scale(1.012, 1.035); } 78% { transform: scale(.998, .992); } }
 @keyframes story-shown { from { opacity: 0; } }
-/* the pictures for a narrower screen, which <picture> chooses by the same shapes. The tall one has the forest standing a little
-   broader than the 3D here, so it is half way between as broad and as high */
-@media (max-aspect-ratio: 1/1) { .story-still { --takes: .439; --mid: -50.8% -49.1%; --edge: 12%; --foot: 71%; } }
+/* the pictures for a narrower screen, which <picture> chooses by the same shapes. These numbers go by where the forest lies in each (LIES, story.js) */
+@media (max-aspect-ratio: 1/1) { .story-still { --takes: .639; --mid: -50% -44%; --edge: 8%; --foot: 75%; } }
 @media (max-aspect-ratio: 3/5) { .story-still { --takes: .579; --mid: -51.9% -46%; --foot: 75%; } }
 /* in a narrow room the 3D leaves the towns' names more of it, and has the land a little to the right */
 @container (max-width: 559px) { .story-still img { left: calc(50% + 2cqw); } }
