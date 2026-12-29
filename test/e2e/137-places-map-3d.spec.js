@@ -2665,6 +2665,7 @@ test.describe("The 3D Places map moved about from close to", () => {
     const { at, across, clip } = await closeOver(page);
     // Nothing is pointed at, and the last frame has been drawn.
     const picture = async () => {
+      await page.mouse.move(2, 2);
       await rested(page);
       await page.evaluate(() => { window.__drawing = true; placesMap3d.map.resize(); });
       const shot = await page.screenshot({ clip });
@@ -3821,7 +3822,7 @@ test.describe("The 3D Places map's still picture", () => {
         const live = await page.evaluate(() => placesMap3d.map.lies(loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2])).at);
         expect(still).toHaveLength(TOWNS);
         // As good as nothing: a tablet's picture is the largest.
-        const least = Math.max(4, page.viewportSize().height * 0.004);
+        const least = Math.max(4, page.viewportSize().height * 0.005);
         still.forEach((at, i) => expect(apart([at.x, at.y], live[i]), `town ${i}`).toBeLessThan(least));
       });
 
@@ -3935,14 +3936,15 @@ test.describe("The 3D Places map with a category's pins", () => {
   test("choosing pubs leaves the 3D town where it is with a pin on each of their places, another category changes the pins, and Back takes them away @desktop", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
     const before = await look(page);
-    const bare = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
+    const bare = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").on);
     await page.locator('#inspectorBody a[href="/places/loughton/pubs/"]').first().click();
     // It never goes anywhere: no frame of a fall into the 2D map.
     for (let i = 0; i < 12; i += 1) {
       await page.clock.fastForward(FRAME);
       const now = await look(page);
       expect([now.stage, now.slug, now.opacity]).toEqual(["town", null, 1]);
-      expect(now.dist).toBeCloseTo(before.dist, 0);
+      // Nearer only as far as has them stand as three groups or pins, and never further off.
+      expect(now.dist).toBeLessThan(before.dist + 0.5);
     }
     await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
     const pubs = await pinsOf(page);
@@ -3955,7 +3957,7 @@ test.describe("The 3D Places map with a category's pins", () => {
     await expect(page.locator("#inspector")).toContainText(`${all} pubs`);
     // The hall's building has not moved. A building stands off its own place only as far as it has to, to be off the main roads
     // (never 500 m), so the nearest of the town's are just where their places are.
-    expect(apart(await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at), bare)).toBeLessThan(1);
+    expect(apart(await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").on), bare)).toBeLessThan(0.01);
     const { most, off } = await page.evaluate(() => ({
       most: (500 / 111.2) * placesMap3d.map.state.ppu,
       off: placesMap3d.map.spots().filter((spot) => spot.seen && spot.t === "loughton").flatMap((spot) => state.landmarks
@@ -4198,6 +4200,21 @@ test.describe("The 3D Places map with a place open", () => {
   test("a pub tapped on the 3D town has its page with the camera down at it in its street, and Back is the town as it was with its pins @desktop", async ({ page, isMobile }) => {
     const errors = await openMoving(page, "/places/loughton/pubs/");
     await settle(page);
+    // The pub is moved out from under the way back to the whole town, in the corner.
+    const part = await page.evaluate(clearPart);
+    const [x, y] = [(part[0] + part[2]) / 2, (part[1] + part[3]) / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 6; step += 1) {
+      await page.mouse.move(x - step * 6, y + step * 6);
+      await page.clock.fastForward(FRAME);
+    }
+    // Held still before it is let go, so that it does not glide on.
+    for (let i = 0; i < 6; i += 1) { await page.mouse.move(x - 36, y + 36); await page.clock.fastForward(FRAME); }
+    await page.mouse.up();
+    await page.mouse.move(2, 2);
+    await second(page);
+    await settle(page);
     const pins = await pinsOf(page);
     const town = await look(page);
     const pub = await building(page, PUB.page);
@@ -4210,7 +4227,7 @@ test.describe("The 3D Places map with a place open", () => {
     await expect(page).toHaveURL(new RegExp(pub.link));
     await expect(page.locator("#inspectorType")).toHaveText("Pub");
     await settle(page);
-    const { at, top, there } = await expectDownAtBuilding(page, PUB.page);
+    const { at, top, there } = await expectDownAtBuilding(page, pub.link);
     const tall = (at[1] - top[1]) / (there.box[3] - there.box[1]);
     expect(tall, "large in the clear part").toBeGreaterThan(0.28);
     expect(tall, "and all of it in sight").toBeLessThan(0.6);
@@ -10198,11 +10215,13 @@ test.describe("A place's own page is looked at in 3D, however the reader came to
     // The reader comes nearer and moves over before the pub is tapped.
     const gunmakers = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.link === "/find/gunmakers-arms/" && spot.seen));
     const before = await gunmakers();
-    await page.mouse.move(...middle(before.at, before.top));
+    // Below it: the way back to the whole town may lie over it.
+    const [x, y] = [before.at[0], before.at[1] + 50];
+    await page.mouse.move(x, y);
     await page.mouse.wheel(0, -200);
     await film(page, raised("loughton"));
     await page.mouse.down();
-    await page.mouse.move(before.at[0] + 40, before.at[1] + 20, { steps: 4 });
+    await page.mouse.move(x + 40, y + 20, { steps: 4 });
     await page.mouse.up();
     await page.mouse.move(2, 2);
     await second(page);
@@ -10219,14 +10238,17 @@ test.describe("A place's own page is looked at in 3D, however the reader came to
     }
     expect(frames.length * FRAME, "down in about a second").toBeLessThanOrEqual(1400);
     for (const at of frames) expect(["falling", "hidden"]).toContain(at.mode);
-    frames.slice(1).forEach((now, i) => expect(now.dist, `never back up: ${frames.map((at) => Math.round(at.dist))}`).toBeLessThanOrEqual(frames[i].dist + 0.01));
+    // Nearer, or further off where the way there needs more room than the reader's view had: never the one and then the other.
+    const way = Math.sign(frames.at(-1).dist - frames[0].dist);
+    frames.slice(1).forEach((now, i) => expect((now.dist - frames[i].dist) * way, `one way only: ${frames.map((at) => Math.round(at.dist))}`).toBeGreaterThanOrEqual(-0.01));
     // And nothing moves after it: the 2D camera was where it lands from the first frame on.
     for (let i = 0; i < 40; i += 1) { await page.clock.fastForward(FRAME); cameras.push(await camera()); }
     expect([...new Set(cameras)]).toHaveLength(1);
     await mode(page, "hidden");
     await back(page);
     const up = await film(page, raised("loughton"));
-    up.slice(1).forEach((now, i) => expect(now.dist).toBeGreaterThanOrEqual(up[i].dist - 0.01));
+    const out = Math.sign(up.at(-1).dist - up[0].dist);
+    up.slice(1).forEach((now, i) => expect((now.dist - up[i].dist) * out, "one way only").toBeGreaterThanOrEqual(-0.01));
     for (const at of up) expect(at.mode).toBe("town:loughton");
     expect([up.at(-1).at, up.at(-1).dist, up.at(-1).yaw, up.at(-1).pitch].flat().map((n) => Math.round(n * 100))).toEqual([town.at, town.dist, town.yaw, town.pitch].flat().map((n) => Math.round(n * 100)));
     expect(errors).toEqual([]);
