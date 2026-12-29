@@ -40,7 +40,7 @@ const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
     async leave() { fake.calls.push("leave"); show(true); return true; },
     async hide() { fake.calls.push("hide"); show(false); return true; },
     home() { fake.calls.push("home"); return true; },
-    place, cow: () => null, nearer: () => false, hop() {}, you: () => null,
+    place, cow: () => null, nearer: () => false, hop() {}, choose() {}, you: () => null,
     lens: { key: "here", scale: 8, lean: 0.7, nearer: 10, at: [0, 0], moving: false },
     springs: (slugs) => slugs.map(() => ({ at: [180, 160], up: true })),
     live() {}, buses() {}, hit: () => null, point() {}, named() {}, mapDrawn() {}, fresh() {}, resize() {},
