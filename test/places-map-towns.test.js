@@ -985,6 +985,26 @@ test("the barriers fall for a real train from either side, and stay down while a
   }
 });
 
+test("the barriers stay up for a real train that stands short of the crossing, or moves to a place short of it, and fall for one on its way over", async () => {
+  const { kit, W, make } = await crossingAt();
+  const r = W.routes.find((q) => q.n === "chingford");
+  const gate = 26.38;
+  for (const dir of [1, -1]) {
+    const { fleet } = await make(0.25);
+    /* a real train at `from`, then said by its feed to be at `to` */
+    const due = (from, to = from) => {
+      fleet.steer([{ id: "a", line: r.n, d: from, dir }]);
+      for (let i = 0; i < 100; i++) fleet.drive(0.1);
+      fleet.steer([{ id: "a", line: r.n, d: to, dir }]);
+      return fleet.due(kit.HOLD);
+    };
+    assert.equal(due(gate - 20 * dir), false, `due for one standing 20 short of it, ${dir}`);
+    assert.equal(due(gate - 20 * dir, gate - 12 * dir), false, `due for one that will stop short of it, ${dir}`);
+    assert.equal(due(gate - 24 * dir, gate + 8 * dir), true, `not due for one on its way over, ${dir}`);
+    assert.equal(due(gate + 12 * dir, gate + 20 * dir), false, `due for one going away, ${dir}`);
+  }
+});
+
 test("with reduced motion the barriers do not swing: they are down while a train is there, and up otherwise", async () => {
   const { kit, make } = await crossingAt();
   kit.barriers(false, false, 0);
