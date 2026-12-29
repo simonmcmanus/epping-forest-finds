@@ -413,6 +413,22 @@ const PLACE_PAINTINGS = {
   "/find/winchester-road-methodist-church/": ["church-winchester-road-methodist-church"],
   "/find/roman-catholic-chapel/": ["church-roman-catholic-chapel"],
   "/find/gilwell-mosque/": ["church-gilwell-mosque"],
+  "/find/robin-hood/": ["restaurant-robin-hood"],
+  "/find/miller-and-carter-cm16/": ["restaurant-miller-and-carter-cm16"],
+  "/find/bakers-arms/": ["restaurant-bakers-arms"],
+  "/find/haywards/": ["restaurant-haywards"],
+  "/find/primo-piatto/": ["restaurant-primo-piatto"],
+  "/find/tandoor-at-the-chambers/": ["restaurant-tandoor-at-the-chambers"],
+  "/find/original-tea-hut/": ["cafe-original-tea-hut"],
+  "/find/wanstead-tea-hut/": ["cafe-wanstead-tea-hut"],
+  "/nearby#place=id:manual/aldersbrook-library": ["historic-aldersbrook-library"],
+  "/nearby#place=id:manual/buckhurst-hill-library": ["historic-buckhurst-hill-library"],
+  "/nearby#place=id:manual/hale-end-library": ["library-hale-end"],
+  "/nearby#place=id:manual/libraryplus-leytonstone": ["library-leytonstone"],
+  "/nearby#place=id:manual/wanstead-library": ["historic-wanstead-library"],
+  "/nearby#place=id:manual/epping-forest-district-council-offices": ["historic-epping-forest-district-council-offices"],
+  "/nearby#place=id:way/556704883": ["historic-copped-hall-temple"],
+  "/nearby#place=id:way/815832344": ["historic-the-warren"],
 };
 // </place-paintings>
 

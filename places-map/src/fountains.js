@@ -16,6 +16,8 @@ export const FOUNTAINS = [
   { id: 'fountain-chingford', t: 'chingford', n: 'Drinking fountain, Rangers Road', x: 0.018797, y: 51.634664, model: 'granite', high: 2, link: '/places/chingford/' },
   { id: 'fountain-leytonstone', t: 'leytonstone', n: 'Drinking fountain, Davies Lane', x: 0.014304, y: 51.563775, model: 'small', high: 1.6, link: '/nearby#place=id:node/608688087' },
   { id: 'fountain-fry', t: 'wanstead', n: 'Joseph Fry Memorial Drinking Fountain', x: 0.025579, y: 51.554287, model: 'obelisk', high: 1.9, link: '/nearby#place=id:node/10018641866' },
+  /* its position is estimated from a photograph and an aerial view, to within 10 m or so, and it has no record in the app */
+  { id: 'fountain-epping', t: 'epping', n: 'Golden Jubilee drinking fountain', x: 0.111274, y: 51.699123, model: 'lampPost', high: 1.4, link: '/places/epping/' },
 ].map((m) => ({ ...m, k: 'fountain', fountain: true, pic: `fountain/${m.id}` }));
 
 const COLOURS = {
@@ -185,6 +187,24 @@ export const MODELS = {
       plate(COLOURS.red, [[-0.55, 1.5], [0.55, 1.5], [0.55, 1.68], [0, 2.1], [-0.55, 1.68]], -0.25, 0.23),
       plate(COLOURS.shade, [[-0.2, 1.1], [0.2, 1.1], [0.2, 1.35], [0, 1.52], [-0.2, 1.35]], 0.19, 0.22),
       ...bowl(COLOURS.redDark, 0.95, 0.36, 0.34),
+    ];
+  },
+  /* Epping: a granite pillar carrying an iron lamp post with two lanterns, a bowl on one side and a horse trough on the other */
+  lampPost() {
+    return [
+      block(COLOURS.grey, 0, 0.22, 1.5),
+      block(COLOURS.redDark, 0.22, 1.15, 1.05),
+      block(COLOURS.red, 1.15, 2, 0.9, 0.7),
+      block(COLOURS.stone, 2, 3.1, 0.62, 0.42),
+      ...bowl(COLOURS.stone, 1.1, 0.7, 0.3),
+      ...turn(1 / 4, box(COLOURS.grey, -0.45, 0.45, 0.22, 0.75, 0.55, 1.6), box(COLOURS.water, -0.33, 0.33, 0.75, 0.78, 0.68, 1.47)),
+      block(COLOURS.lead, 3.1, 5.6, 0.11),
+      block(COLOURS.lead, 5.3, 5.38, 1, 1),
+      ...[-0.46, 0.46].flatMap((x) => [
+        trunk(COLOURS.portland, 4.68, 5.05, 0.17, 0.2, 6, 0, [x, 0]),
+        trunk(COLOURS.lead, 5.05, 5.25, 0.36, 0.08, 8, 0, [x, 0]),
+      ]),
+      trunk(COLOURS.lead, 5.6, 6, 0.09, 0.02, 6),
     ];
   },
   /* the Joseph Fry memorial: a stone obelisk with a bowl at its foot */
