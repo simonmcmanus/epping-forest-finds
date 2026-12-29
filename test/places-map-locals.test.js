@@ -619,3 +619,47 @@ test("the Hunting Lodge dominates its two neighbours and Robin Hood grows in iso
   assert.equal(robin.sizes.zoomedOut, 3.2);
   assert.equal(robin.sizes.closeUp, 4);
 });
+
+// From close to a building is small on the land. It grows about a point of its foot, so the houses behind that point that it
+// covered with its town in view must stand again.
+test("from close to a painted building takes no house from further back than its foot goes as it is drawn then", async () => {
+  const { all, frontage, drawn } = await raised();
+  const { YAW } = await engine("constants.js");
+  const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
+  const share = 0.15;
+  const taken = [];
+  for (const m of all.filter((o) => o.local && o.hold && !o.fountain && !o.roadAnchor)) {
+    const tall = frontage.tallAt(m, 1);
+    const from = drawn(m).map((v, k) => v - m.hold.by[k] * tall);
+    /* its foot as drawn at that share, seen across and towards whoever looks */
+    const foot = frontage.footprint(m, drawn(m)).map(([x, y]) => [(x - from[0]) * share, (y - from[1]) * share])
+      .map(([x, y]) => [x * co - y * si, x * si + y * co]);
+    const right = foot.reduce((sum, [a]) => sum + a / foot.length, 0);
+    const back = Math.min(0, ...foot.map(([, b]) => b)) - 0.04;
+    const at = [from[0] + right * co + back * si, from[1] - right * si + back * co];
+    if (frontage.reach(m, m.p)(...at, frontage.BEFORE.house, frontage.COVER.house) <= share) taken.push(m.id);
+  }
+  assert.deepEqual(taken, []);
+});
+
+// Opening a place turns the camera to its front: a house that stood before it from the town's side is then beside it.
+test("the houses beside a building whose place is open stand", async () => {
+  const { W, frontage } = await raised();
+  const { plotsOf, cleared } = await engine("plots.js");
+  const { YAW } = await engine("constants.js");
+  const m = W.locals.find((o) => o.id === "church-epping-forest-community-church");
+  const plots = plotsOf(W.locals.filter((o) => o.town === m.town && o.plot != null));
+  const tall = frontage.tallAt(m, 1);
+  const from = frontage.middle(m, m.p).map((v, k) => v - m.hold.by[k] * tall);
+  /* straight before the point that it grows about, as the town is seen */
+  const at = [from[0] + Math.sin(YAW) * 0.15, from[1] + Math.cos(YAW) * 0.15];
+  /* drawn small, as it is from close to, at its spot from near */
+  const stood = new Array(62).fill(0);
+  stood[2 * m.plot + 1] = 0.12;
+  const gone = () => cleared(plots.at(...at), stood) > 0.5;
+  assert.ok(gone(), "with nothing open it is before the front");
+  plots.opened(m);
+  assert.ok(!gone(), "open, it is beside");
+  plots.opened(null);
+  assert.ok(gone());
+});

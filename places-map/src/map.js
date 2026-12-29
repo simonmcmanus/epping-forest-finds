@@ -2025,6 +2025,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     let done = openBy.value.w;
     if (!same && (!done || want === u.m || calm())) {
       u.m = want;
+      close1.opened(want);
       if (want) {
         u.yaw = visit.view.yaw;
         u.run = REACHES / Math.tan(visit.view.pitch);
