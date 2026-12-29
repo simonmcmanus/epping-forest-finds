@@ -117,7 +117,7 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 /* on a phone held sideways the tallest card needs that room for itself */
 @media (max-height: 430px) { .story-3d .story-stops > * { padding-block: var(--space-4); } }
 /* one screen for each of its stops, where passing the middle goes from the first to the second */
-.story-3d .story-stops > [data-each] { min-height: 600vh; }
+.story-3d .story-stops > [data-each] { min-height: 500vh; }
 .story-3d .story-stops > .is-tall { min-height: 0; }
 .story-3d .story-stops > * > :is(.stop-card, .turns-card) { --left-over: calc(var(--story-screen) - var(--card-high, 0px) - var(--consent-space, 0px) - var(--space-4)); --room: min(24vh, var(--left-over)); position: sticky; top: var(--room); margin-top: 0; transition: top var(--motion-slow) var(--ease-out), bottom var(--motion-slow) var(--ease-out), opacity var(--motion-slow); }
 .story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; transition: opacity var(--motion-slow); }
@@ -492,7 +492,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* on a low phone, either way up, this card is closer together, so that the map has the room for a tree and its tag */
 @media screen and (max-width: 639px) and (max-height: 699px), screen and (max-height: 430px) {
   .tree-walk { --badge: 44px; --mark: 20px; margin-top: var(--space-2); }
-  .story-3d .turns-card [data-stop="trees"] .stop-card { padding-block: var(--space-2) var(--space-3); }
+  .story-3d [data-stop="trees"] .stop-card { padding-block: var(--space-2) var(--space-3); }
   .story-3d [data-stop="trees"] .two { flex-wrap: nowrap; justify-content: space-between; margin-top: var(--space-2); font-size: .92rem; }
   .story-3d [data-stop="trees"] .two .go { min-height: var(--press); padding-block: 0; font-size: inherit; }
   .story-3d [data-stop="trees"] .two .more { margin: 0; white-space: nowrap; }
@@ -704,8 +704,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 :is(.walk-ask, .walk-now, .walk-turns) { display: none; }
 [data-stop="walks"] .walk-named { margin-top: 0; }
 
-/* With the forest up and moving, four walks go by on the card (`rail`, story.js), and what else there is of them is for a screen reader. Where nothing moves the four are there one below the
-   other, each on a line, with its stops for a screen reader. On paper all four are whole. The walk that is walked with the reader has its line, which fills
+/* With the forest up and moving, five walks go by on the card (`rail`, story.js), and what else there is of them is for a screen reader. Where nothing moves they are there one below the
+   other, each on a line, with its stops for a screen reader. On paper all of them are whole. The walk that is walked with the reader has its line, which fills
    as the one on the map goes on, and in the box the tree that it has come to */
 @media screen {
   [data-stop="walks"] .walk-list { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
@@ -722,7 +722,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d:not(.story-js) .story:not(.is-plain) [data-stop="walks"] .walk-way:first-child { padding-top: var(--rail-head); opacity: 1; }
   .story-3d.story-js .story:not(.is-plain) .walk-now { display: flex; flex-direction: column; gap: var(--space-2); grid-area: 3 / 1; margin-top: var(--space-3); transition: opacity var(--motion-base); }
   .story-3d.story-js .story:not(.is-plain) .is-whole .walk-now { opacity: 0; }
-  /* a quiet mark for each of the four, of which that of the one in the middle is longer */
+  /* a quiet mark for each of them, of which that of the one in the middle is longer */
   .story-3d .story:not(.is-plain) .walk-turns { position: absolute; top: calc(var(--card-pad) + var(--space-3)); right: var(--card-pad); display: flex; gap: var(--space-1); }
   .story-3d .story:not(.is-plain) .walk-turns i { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--line-strong); transition: width var(--motion-slow) var(--ease-out), background-color var(--motion-slow); }
   .story-3d .story:not(.is-plain) .walk-turns .here { width: var(--space-5); background: var(--tree); }
@@ -736,6 +736,10 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 /* A card of the rail is in the walk's own colour, with its badge large on it. Those beside the one in the middle stand back a little */
 .rail-walk { position: relative; display: grid; flex: none; grid-template-rows: auto 1fr auto; justify-items: center; box-sizing: border-box; width: var(--rail-wide); height: 100%; margin: 0; border-radius: var(--radius-card); padding: var(--space-3) var(--space-4) var(--space-3); overflow: hidden; background: radial-gradient(90% 60% at 50% 22%, color-mix(in srgb, var(--join-ink) 30%, transparent), transparent), var(--walk); color: var(--join-ink); line-height: 1.3; text-align: center; cursor: pointer; opacity: .62; transform: scale(.92); transition: opacity calc(2 * var(--motion-slow)), transform calc(2 * var(--motion-slow)) var(--ease-out); }
 .rail-walk.here { opacity: 1; transform: none; cursor: inherit; }
+/* The veteran tree walk is picked: its card is pressed and settles, and the others go back */
+.is-picked .rail-walk { opacity: .3; transform: scale(.84); }
+.is-picked .rail-walk.here { opacity: 1; transform: none; animation: rail-picked var(--motion-entrance) var(--ease-in-out); }
+@keyframes rail-picked { 40% { transform: scale(.94); } 78% { transform: scale(1.02); } }
 .walk-rail:focus-visible { outline: none; }
 .walk-rail:focus-visible .here { outline: 3px solid var(--join-ink); outline-offset: -6px; }
 .rail-walk .walk-badge { --rail-badge: 88px; width: var(--rail-badge); height: var(--rail-badge); filter: var(--story-drop); transform: scale(.86); transition: transform var(--motion-entrance) var(--ease-spring); }

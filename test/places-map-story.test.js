@@ -1121,7 +1121,7 @@ test("the ride goes from station to station, and from the tagged tree the reader
   });
   /* where the page has each station on the train's way */
   const halts = /data-halts="([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"))[1].split(" ").map(Number);
-  assert.deepEqual(halts, [0, halts[1], halts[2], halts[2], halts[2], 1], "at Leytonstone, at Woodford, at Buckhurst Hill for that and for its trees, and at Loughton");
+  assert.deepEqual(halts, [0, halts[1], halts[2], halts[2], 1], "at Leytonstone, at Woodford, at Buckhurst Hill for that and for its tree, and at Loughton");
   for (const [name, at, halt] of [["Woodford", woodford, halts[1]], ["Buckhurst Hill", hill, halts[2]]]) {
     const share = (at - leytonstone) / (loughton - leytonstone);
     assert.ok(Math.abs(share - halt) < 0.02, `${name} is ${share} of the way from Leytonstone to Loughton`);
@@ -1134,18 +1134,6 @@ test("the ride goes from station to station, and from the tagged tree the reader
     const { to: slow } = await viewOf({ ...look, aboard: false }, k, screen);
     assert.ok(Math.abs(slow.dist - 46) > 1, "and else the station is seen first");
   }
-});
-
-test("while the veteran trees are met the train goes from Buckhurst Hill to Loughton, and stands there when the camera comes back to it", async () => {
-  const [W, { xy }] = await Promise.all([forest(), engine("util.js")]);
-  const { view } = await viewOf(LOOKS.trees, 0, FRONTS[0]);
-  const train = (far) => view.aim({}, Array(2).fill([{ ...LOOKS.trees, train: ["main", "Buckhurst Hill", "Loughton", far] }, far, FRONTS[0][2]]).concat(0)).riding;
-  const waits = (look) => view.aim({}, [[look, 0, FRONTS[0][2]], [look, 0, FRONTS[0][2]], 0]).riding;
-  assert.equal(train(0).d, waits(LOOKS.halt).d);
-  assert.equal(train(1).d, waits(LOOKS.town).d);
-  const way = Math.sign(train(1).d - train(0).d);
-  const all = [0.2, 0.4, 0.6, 0.8].map(train);
-  all.forEach(({ d, way: goes }, i) => assert.ok(goes === way && (d - (all[i - 1] || train(0)).d) * way > 0, "on and on, with its head to Loughton"));
 });
 
 test("the tagged oak stands in a wood, with no house near it, and the camera looks into that", async () => {

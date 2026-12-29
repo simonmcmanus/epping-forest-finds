@@ -230,9 +230,12 @@ const onlyWalks = () => storyWalks().filter(({ dashes }) => !dashes);
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
 const told = () => panels(stop("walks"));
 
-test("the walks card has its four walks and no other, with the pub trail for the last, and #chingford is the walk from there", () => {
+test("the walks card has its five walks and no other, with the veteran tree walk for the last, says how many, and #chingford is the walk from there", () => {
   assert.deepEqual(storyWalks().map((w) => w.id), ["save-the-forest", "turpins-trail", "loughton-pub-trail", "royal-hunting-forest", "knighton-wood"]);
-  assert.deepEqual([...told().keys()], FEATURED);
+  const ways = [...stop("walks").matchAll(/data-way="([^"]+)"/g)].map(([, id]) => id);
+  assert.deepEqual(ways, [...FEATURED, "veteran-tree-walk"]);
+  assert.deepEqual([...told().keys()], FEATURED, "and all but the last with their stops, as that is told of at the next");
+  assert.match(text(stop("walks")).replace(/\s+/g, " "), new RegExp(`Here are ${["no", "one", "two", "three", "four", "five", "six"][ways.length]} of them`));
   assert.deepEqual([...told()].filter(([, panel]) => /^[^>]* id="chingford"/.test(panel)).map(([id]) => id), ["royal-hunting-forest"]);
   for (const [id, panel] of told()) assert.equal(storyWalks()[Number(/data-n="(\d+)"/.exec(panel)[1])].id, id, "its place among the walks of the forest");
   assert.equal(text(stop("walks")).match(/(\d+) walks to explore/)[1], String(sourceWalks().length), "and it counts them all");
@@ -257,6 +260,19 @@ test("each walk has its question, its badge, its name, length and number of stop
 test("each walk has on its panel the colour that the forest draws it in", async () => {
   const { COLOURS } = await engine("story/walk-lines.js");
   for (const [id, panel] of told()) assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], COLOURS[storyWalks().findIndex((w) => w.id === id)], id);
+});
+
+test("the veteran tree walk has its question, badge, name, length, trees and coins on the walks card, as at its own stop, in the brown of its line, and the way there from Loughton as the app has it", async () => {
+  const { AGED } = await engine("story/walk-lines.js");
+  const [, panel] = /(<div class="walk-way" data-way="veteran-tree-walk"[\s\S]*?\n {12}<\/div>)/.exec(stop("walks"));
+  assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], AGED);
+  assert.equal(text(panel).replace(/\s+/g, " ").trim(), "Love an old tree? Let's go and meet the veterans. Veteran tree walk 3.0 km round, 8 trees +8 8 coins to win Beta 38 min walk from Loughton station , 3.2km");
+  const named = (html) => /<i class="walk-badge"[^>]*>|<span class="long">[^<]*<\/span>/g[Symbol.match](html);
+  assert.deepEqual(named(panel), named(stop("trees")));
+  const { metres, from } = story.buildRound(ROOT).way;
+  assert.deepEqual([from, Math.round(metres / 100)], ["Loughton station", 32]);
+  const [{ line }, long] = [json("assets/home/story/veteran-walk.json"), ([a, b], [c, d]) => Math.hypot((a - c) * 69000, (b - d) * 111195)];
+  assert.ok(metres > long([0.0555, 51.6413], line[0]), "no straight line");
 });
 
 test("the forest is handed the lines that it draws, with the name of the wood at the end of the way there, and nothing else of the walks", () => {

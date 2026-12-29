@@ -58,13 +58,14 @@ const ASKS = {
   "royal-hunting-forest": ["Feeling royal?", "Let's see the lodge built for Henry VIII."],
 };
 const STORY_WALKS = Object.keys(ASKS);
-// As they go by on the walks card: the pub trail is the last of them.
+// As they go by on the walks card: the pub trail is the last of them, and after it comes the one that is picked (ROUND).
 const LAST = "loughton-pub-trail";
 const FEATURED = [...STORY_WALKS.filter((id) => id !== LAST), LAST];
 // A walk that had a stop of its own is still found by the name of that in an old link.
 const NAMES = { "royal-hunting-forest": "chingford" };
-/* The walk that the reader is taken round to meet them, one of the app's own */
+/* The walk that is picked from them, one of the app's own: the reader is taken round it to meet the veteran trees. What its card asks, and what is said to that */
 const ROUND = "veteran-tree-walk";
+const ROUND_ASKS = ["Love an old tree?", "Let's go and meet the veterans."];
 /*
  * The veteran trees that the page introduces after the tagged one, by their tags: all of those on that walk, in its order. All else of them is the register's.
  * `claim`: what is said of its girth among the living trees of its kind that have a tag and a girth, and `first` and `last` the places among them, the
@@ -90,7 +91,7 @@ const LOUGHTON = { name: "Loughton station", at: [0.0555, 51.6413] };
 const COWS_FROM = LOUGHTON;
 const COW_ROUTES = [{ to: [0.0757, 51.6398] }, { to: [0.0641, 51.6931], own: [0.0755, 51.69] }];
 /* The station that each walk is walked to from, by the walk's id. One with none here sets out from a station itself (test/home-story.test.js) */
-const WALK_WAYS = { "turpins-trail": LOUGHTON, "save-the-forest": LOUGHTON };
+const WALK_WAYS = { "turpins-trail": LOUGHTON, "save-the-forest": LOUGHTON, [ROUND]: LOUGHTON };
 /* and the reader comes to that by train: `of` is what the page calls its line */
 const WALK_TRAINS = {
   "royal-hunting-forest": { station: "Chingford", of: "London Overground" },
@@ -412,10 +413,11 @@ function buildRound(root) {
   const tags = trees.map(({ name }) => /tag (\d+)$/.exec(name)?.[1]).join();
   const pieces = walk ? walkRoutePieces(walk) : [];
   if (!walk?.loop || pieces.length !== 1 || tags !== MEET.map(({ tag }) => tag).join()) throw new Error(`The homepage goes round the walk "${ROUND}" by the trees ${MEET.map(({ tag }) => tag)}, and the walks data has ${tags || "none of that"}`);
-  const line = lineMaker(root, loadNetwork(root))(pieces[0]).map((point) => point.map((n) => Number(n.toFixed(5))));
+  const network = loadNetwork(root);
+  const line = lineMaker(root, network)(pieces[0]).map((point) => point.map((n) => Number(n.toFixed(5))));
   const k = Math.cos((51.65 * Math.PI) / 180);
   const long = line.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - line[i][0]) * k, lat - line[i][1]), 0);
-  return { name: walk.title, km: walk.km, line, along: placesAlong({ line, stops: trees.map(({ lon, lat }) => [lon, lat]) }).map((d) => Number((d / long).toFixed(4))) };
+  return { name: walk.title, km: walk.km, line, way: wayToWalk(ROUND, walk.start, network), along: placesAlong({ line, stops: trees.map(({ lon, lat }) => [lon, lat]) }).map((d) => Number((d / long).toFixed(4))) };
 }
 
 /** The app's own walking route from Woodford's station to each of the landmarks on its card in turn. */
@@ -443,6 +445,7 @@ const sightWords = ({ legs }) => Object.fromEntries(legs.map(({ to, metres }, i)
 /* ---------- the figures in the page ---------- */
 const escapeHtml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+const NUMBERS = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 function figures(root, data, towns, walks) {
   const inventory = buildInventory(root);
   const sub = Object.fromEntries(inventory.groups.flatMap((g) => g.subfilters.map((s) => [s.key, s.count])));
@@ -454,6 +457,7 @@ function figures(root, data, towns, walks) {
     ...Object.fromEntries(Object.entries(group).map(([k, v]) => [`group-${k}`, v])),
     towns: townList.length,
     walks: allWalks(root).length,
+    "walks-here": NUMBERS[FEATURED.length + 1],
     "tagged-trees": data.withTag,
     "wood-minutes": Number.parseInt(onFoot(walks.find(({ id }) => id === WOOD.id).metres).takes, 10),
     ...Object.fromEntries(Object.entries(data.counts).map(([k, v]) => [`tree-${k}`, v])),
@@ -465,7 +469,7 @@ function figures(root, data, towns, walks) {
     out[`${slug}-trees`] = notableTrees({ veteran: townList.find((town) => town.slug === slug).treeCount, ordinary: t.ordinary, protected: t.protected }).count;
     out[`${slug}-history`] = t.groups.history || 0;
   }
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, formatCount(v)]));
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, typeof v === "string" ? v : formatCount(v)]));
 }
 
 // Who was on the throne when a tree probably took root: the reigns the tagged tree's plaque can show.
@@ -604,8 +608,20 @@ function wayOf(walks, w) {
 }
 const inCard = (lines, by = "          ") => lines.map((line) => `\n${by}${line}`).join("");
 
+const lengthRound = ({ km }, veterans) => `<p><span class="long">${lengthOf({ km })} round, ${veterans.length} trees</span>${pays({ trees: veterans })} <span class="beta">Beta</span></p>`;
+/** The one that is picked, whose trees are all told of at the next stop. The forest has its line by itself (veteran-walk.json). */
+const roundWay = (veterans, round) => [
+  `  <div class="walk-way" data-way="${ROUND}" style="--walk:${roundColour()}">`,
+  `    <p class="walk-ask"><strong>${escapeHtml(ROUND_ASKS[0])}</strong> <span>${escapeHtml(ROUND_ASKS[1])}</span></p>`,
+  `    <div class="walk-named">${badge({ id: ROUND })}<div><h3 id="way-${ROUND}">${escapeHtml(round.name)}</h3>${lengthRound(round, veterans)}</div></div>`,
+  '    <div class="walk-list">',
+  ...wayThere(round),
+  "    </div>",
+  "  </div>",
+];
+
 /** The walks card, with a panel for each of the walks that go by there. */
-const walkCard = (walks) => inCard(['<div class="walk-ways">', ...FEATURED.flatMap((id) => wayOf(walks, walks.find((w) => w.id === id))), "</div>"]);
+const walkCard = (walks, veterans, round) => inCard(['<div class="walk-ways">', ...FEATURED.flatMap((id) => wayOf(walks, walks.find((w) => w.id === id))), ...roundWay(veterans, round), "</div>"]);
 
 /**
  * The walk round the veteran trees, with its badge, name and length and what it earns, and its trees one under another. story.js tells of those that have `data-told` as
@@ -613,7 +629,7 @@ const walkCard = (walks) => inCard(['<div class="walk-ways">', ...FEATURED.flatM
  */
 const meetList = (veterans, { name: walk, km, along }) => inCard([
   `<div class="tree-walk" style="--walk:${roundColour()}">`,
-  `  <div class="walk-named">${badge({ id: ROUND })}<div><h3>${escapeHtml(walk)}</h3><p><span class="long">${lengthOf({ km })} round, ${veterans.length} trees</span>${pays({ trees: veterans })} <span class="beta">Beta</span></p></div></div>`,
+  `  <div class="walk-named">${badge({ id: ROUND })}<div><h3>${escapeHtml(walk)}</h3>${lengthRound({ km }, veterans)}</div></div>`,
   '  <ul class="veterans">',
   ...veterans.map(({ tag, kind, told, band, at, name, tells }, i) => `    <li data-tag="${tag}" data-at="${at}" data-along="${along[i]}" data-kind="${kind}" data-age="${band}"${told ? " data-told" : ""}><strong>${escapeHtml(name)}</strong> <span class="its-tag">Tag ${tag}</span><p>${escapeHtml(tells)}</p></li>`),
   "  </ul>",
@@ -627,7 +643,7 @@ function updatePage(html, { text, bars, walks, trees, veterans, round }) {
     return `${open}${escapeHtml(text[key])}${close}`;
   });
   out = out.replace(/(data-bar="([\w-]+)" style="--h:)\d+%/g, (whole, open, key) => `${open}${bars[key]}%`);
-  out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks)}${end}`);
+  out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks, veterans, round)}${end}`);
   out = out.replace(/(<!-- story:veterans:start -->)[\s\S]*?(\n[ \t]*<!-- story:veterans:end -->)/, (whole, start, end) => `${start}${meetList(veterans, round)}${end}`);
   return out.replace(/(data-town-line="loughton">)[^<]*(<)/, `$1${escapeHtml(trees.loughtonLine)}$2`);
 }
