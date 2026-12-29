@@ -2,7 +2,7 @@
    scripts/build-places-towns.js). It is fetched when the town is gone into, and comes up out of the ground in place of the
    few houses and large trees that stand for it from far off. streets.js paints its ground. */
 import * as T from 'three';
-import { cutouts, GONE_DECL, high, inView } from './cutouts.js';
+import { cutouts, GONE_DECL, high, inFront, inView, OPEN_DECL } from './cutouts.js';
 import { BAYS, HOUSES, PAINTED, SHEET, SHOPS, SIDES, STRIP, WINDOW, laid } from './fronts.js';
 import { GONE } from './pace.js';
 import { PLOTS, cleared, plotsOf } from './plots.js';
@@ -129,7 +129,7 @@ function homesMaterial(uniforms) {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 spot,how,look;${GONE_DECL}uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
+        attribute vec4 spot,how,look;${GONE_DECL}${OPEN_DECL}uniform float gap,bed,close;uniform vec3 row;uniform vec4 edge;
         varying vec3 tint;varying vec3 face;varying float roofed;varying vec3 front,kindly;
         ${STRIP}
         ${list('wallOf', WALLS)}${list('roofOf', ROOFS)}${list('plainOf', PLAIN)}${list('overOf', OVER)}${list('largeOf', LARGE)}
@@ -148,6 +148,8 @@ function homesMaterial(uniforms) {
         roofed=position.y>1.0005&&position.y<2.5&&normal.y>.5?1.:position.y>2.5?.5:0.;
         /* the head of a wall is under the eaves, or a line of it would show along the roof */
         if(roofed<.1&&position.y>.5&&position.y<1.5)up-=ridge*.1;
+        /* and one between the camera and the open building sinks */
+        there*=1.-inFront(spot.xy,(tallness+ridge)*modelMatrix[1][1],(L+D)*.5);
         float over=roofed>.75?1.09:1.;
         float cs=cos(how.x),sn=sin(how.x);turned=mat2(cs,sn,-sn,cs);
         vec2 on=turned*vec2(position.x*L*mix(1.,1.03,step(1.05,over)),position.z*D*over)*there;
@@ -528,6 +530,8 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
   /* the plots of its pubs and churches, and which of them stand */
   const plots = (t) => (t.plots ||= plotsOf(locals.filter((m) => m.town === t && m.plot != null)));
   const stood = (t) => (t.stood ||= { value: new Array(2 * PLOTS).fill(0) });
+  /* the open building that what stands before it sinks for (cutouts.js `inFront`): one for the whole map, set by map.js */
+  const open = { openAt: { value: new T.Vector4() }, openBy: { value: new T.Vector4() } };
   const asked = new Map();
   /* when a town's file last could not be had */
   const failed = new Map();
@@ -598,7 +602,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
-    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t) });
+    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t), open });
     const near = w.near ?? w.n;
     const trees = cut(items.slice(0, near));
     trees.renderOrder = 2;
@@ -645,7 +649,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     homes.forEach((mark, i) => set(gone, i, 1, mark));
     for (const [p, from, n] of t.fine.large.geometry.userData.parts) set(t.fine.large.geometry.attributes.gone, from, n, large.get(p) || 0);
   }
-  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, stood: stood(t), dusk, ...fronts });
+  const sharing = (t) => (t.shared ||= { gap: { value: 0.3 }, bed: { value: 0 }, row: { value: new T.Vector3() }, edge: { value: new T.Vector4() }, stood: stood(t), dusk, ...fronts, ...open });
   function add(t, parts) {
     const sphere = new T.Sphere(new T.Vector3(t.c[0], 1, t.c[1]), t.reach + 4);
     for (const o of parts) {
@@ -692,8 +696,15 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     }
     return lo;
   }
+  /* how much of the i-th house of a town has sunk from before the open building */
+  const sunkHome = (t, i) => {
+    const { homes: h } = t.plan;
+    const tall = (h.levels[i] || STOREYS[h.kind[i]]) * STOREY;
+    return inFront(open, h.x[i], h.y[i], (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * t.fine.homes.scale.y, (h.long[i] + h.short[i]) / 2);
+  };
   return {
     load,
+    open,
     /* A pub or church is `home` of the way from where it stands with the town in view to where it is from near (0 to 1), at `at` if it
        is at either, and drawn `size` times its own (0 where it is not): how large it is at its spot, against its size at rest, and so
        what makes way for it. On its way between two that are side by side it is at both */
@@ -731,7 +742,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       for (let i = 0; i < h.n; i++) {
         if (!near(h.x[i], h.y[i])) continue;
         const tall = (h.levels[i] || STOREYS[h.kind[i]]) * STOREY;
-        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y * left(gone.getX(i)) : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
+        out.push({ x: h.x[i], z: h.y[i], stiff: true, lift, h: () => (seen('homes') && h.gap[i] >= t.shared.gap.value ? (tall + Math.min(h.short[i] * 0.42, tall * 0.9)) * fine.homes.scale.y * left(gone.getX(i)) * (1 - sunkHome(t, i)) : 0), w: () => Math.max(h.long[i], t.shared.row.value.x) * 1.25 });
       }
       for (let i = 0; i < w.n; i++) {
         if (near(w.x[i], w.y[i])) out.push({ x: w.x[i], z: w.y[i], lift, h: () => (seen('trees') ? high(fine.trees, i) : 0), w: () => high(fine.trees, i) * 0.75 });
@@ -819,7 +830,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const out = this.woods(t).map((q) => [q.x, q.y]);
       const { gone } = fine.homes.geometry.attributes;
       const stands = (mark = 0) => cleared(mark, t.stood.value) < 0.5;
-      if (fine.homes.visible) for (let i = 0; i < h.n; i++) if (h.gap[i] >= t.shared.gap.value && stands(gone.getX(i))) out.push([h.x[i], h.y[i]]);
+      if (fine.homes.visible) for (let i = 0; i < h.n; i++) if (h.gap[i] >= t.shared.gap.value && stands(gone.getX(i)) && sunkHome(t, i) < 0.5) out.push([h.x[i], h.y[i]]);
       if (fine.large.visible) for (const o of shapes) if (stands(plots(t).made(plan).large.get(o.p))) for (const q of o.p) out.push(q);
       return out;
     },
@@ -830,7 +841,13 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const count = (part) => part.geometry.attributes.gone.array.reduce((n, is) => n + (is > 0), 0);
       /* `now`: the houses that have made way just now */
       const now = fine.homes.geometry.attributes.gone.array.reduce((n, is) => n + (cleared(is, t.stood.value) > 0.5), 0);
-      return { homes: count(fine.homes), large: plots(t).made(plan).large.size, trees: [fine.trees, ...fine.trees.children].reduce((n, part) => n + count(part), 0), now };
+      /* `before`: the houses and trees that have sunk from before the open building */
+      let before = plan.homes.gap.reduce((n, gap, i) => n + (gap >= t.shared.gap.value && sunkHome(t, i) > 0.5), 0);
+      for (const part of [fine.trees, ...fine.trees.children]) {
+        const { at, more } = part.geometry.attributes;
+        for (let i = 0; i < at.count; i++) before += inFront(open, at.getX(i), at.getZ(i), at.getW(i) * fine.trees.material.uniforms.bulk.value, more.getX(i) * fine.trees.material.uniforms.bulk.value) > 0.5;
+      }
+      return { homes: count(fine.homes), large: plots(t).made(plan).large.size, trees: [fine.trees, ...fine.trees.children].reduce((n, part) => n + count(part), 0), now, before };
     },
     /* the trees of its woods that are on the screen now, how tall each is drawn, and whether it is one of those that are there from far off */
     woods(t) {
