@@ -1080,6 +1080,18 @@
           "manual/krz-evolutions"
         ]
       }
+    },
+    "manual/walthamstow-cricket-lawntennis-club": {
+      "properties": {},
+      "coordinates": [
+        0.000194553,
+        51.585351518
+      ],
+      "coordinatesReason": "Mapped centre of the photographed main clubhouse building; the FSA point is within the separate rectangular sports block at the same address.",
+      "coordinatesSource": "OpenStreetMap way 214667988 polygon centroid, matched to the official club front photographs",
+      "source": "https://www.openstreetmap.org/way/214667988",
+      "verifiedOn": "2026-12-29",
+      "reason": "Keep the existing visitor-facing club record, with its pin on the actual clubhouse."
     }
   },
   "mergedDuplicates": {

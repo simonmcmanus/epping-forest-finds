@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1575314
+  "js/places-map-3d.js": 1575524
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 35677,
+  "data/places-map/buildings.json": 35694,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -226,7 +226,7 @@
   "data/places-map/close/local/pub-united-services-chingford-club.webp": 12790,
   "data/places-map/close/local/pub-victoria-tavern.webp": 23848,
   "data/places-map/close/local/pub-walnut-tree.webp": 24200,
-  "data/places-map/close/local/pub-walthamstow-cricket-and-lawntennis-club.webp": 13758,
+  "data/places-map/close/local/pub-walthamstow-cricket-and-lawntennis-club.webp": 14802,
   "data/places-map/close/local/pub-wanstead-house-community-assoc.webp": 22372,
   "data/places-map/close/local/pub-warren-wood.webp": 20168,
   "data/places-map/close/local/pub-woodbine-inn.webp": 19674,
@@ -455,7 +455,7 @@
   "data/places-map/local/pub-united-services-chingford-club.webp": 4200,
   "data/places-map/local/pub-victoria-tavern.webp": 6564,
   "data/places-map/local/pub-walnut-tree.webp": 6818,
-  "data/places-map/local/pub-walthamstow-cricket-and-lawntennis-club.webp": 4422,
+  "data/places-map/local/pub-walthamstow-cricket-and-lawntennis-club.webp": 4492,
   "data/places-map/local/pub-wanstead-house-community-assoc.webp": 6394,
   "data/places-map/local/pub-warren-wood.webp": 6220,
   "data/places-map/local/pub-woodbine-inn.webp": 5918,
@@ -711,6 +711,7 @@
   "data/places-map/shaped/pub-united-services-chingford-club.webp": 18588,
   "data/places-map/shaped/pub-victoria-tavern.webp": 111548,
   "data/places-map/shaped/pub-walnut-tree.webp": 96954,
+  "data/places-map/shaped/pub-walthamstow-cricket-and-lawntennis-club.webp": 23276,
   "data/places-map/shaped/pub-wanstead-house-community-assoc.webp": 81692,
   "data/places-map/shaped/pub-warren-wood.webp": 113286,
   "data/places-map/shaped/pub-woodbine-inn.webp": 77116,
@@ -757,7 +758,7 @@
   "data/places-map/shapes/loughton.json": 136877,
   "data/places-map/shapes/theydon-bois.json": 54645,
   "data/places-map/shapes/waltham-abbey.json": 24591,
-  "data/places-map/shapes/walthamstow.json": 374936,
+  "data/places-map/shapes/walthamstow.json": 382935,
   "data/places-map/shapes/wanstead.json": 135318,
   "data/places-map/shapes/woodford.json": 130237,
   "data/places-map/snaresbrook-crown-court.webp": 11368,
@@ -1112,6 +1113,7 @@
    "data/places-map/shaped/historic-walthamstow-war-memorial.webp",
    "data/places-map/shaped/pub-castle-e17.webp",
    "data/places-map/shaped/pub-raglan.webp",
+   "data/places-map/shaped/pub-walthamstow-cricket-and-lawntennis-club.webp",
    "data/places-map/shaped/station-walthamstow-central.webp",
    "data/places-map/shaped/station-walthamstow-queens-road.webp",
    "data/places-map/shaped/station-wood-street.webp",

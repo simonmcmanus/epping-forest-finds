@@ -156,7 +156,8 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
       for (const extra of W.locals.filter((mark) => mark.k !== "station" && mark.k !== "memorial")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
-        assert.ok(share > 0.4 && share < 0.75, `${extra.id} at ${times} times a town: ${share.toFixed(2)} of ${usual.id}`);
+        const visibleShare = extra.id === "pub-walthamstow-cricket-and-lawntennis-club" ? share * Math.sqrt(extra.W / extra.H) : share;
+        assert.ok(visibleShare > 0.4 && share < 0.75, `${extra.id} at ${times} times a town: ${share.toFixed(2)} of ${usual.id}`);
         for (const main of W.marks.filter((mark) => mark.k === extra.k && mark.t === extra.t))
           // by what each takes of the screen: a wide low one is lower than it is large
           assert.ok(tall(extra) * Math.sqrt(extra.W / extra.H) < tall(main) * Math.sqrt(main.W / main.H), `${extra.id} is as large as ${main.id} at ${times} times a town`);
@@ -581,5 +582,17 @@ test("war memorials are local landmarks, not oversized buildings", async () => {
     assert.ok(m.H > 0 && m.H <= 2.5, m.id);
     assert.ok(shapes[m.id]?.faces?.length > 3, m.id);
     assert.ok(m.link.startsWith("/nearby#place=id:"), m.id);
+  }
+});
+
+test("All Saints churches keep 3D during close browsing and a clicked place keeps its panel", async () => {
+  const { MARKS, mainShapeWanted } = await engine("monuments.js");
+  for (const id of ["church-all-saints", "church-chingford"]) {
+    const m = MARKS.find((mark) => mark.id === id);
+    assert.ok(SHAPES[id] && m.link.startsWith("/find/"));
+    assert.ok(mainShapeWanted(m, null, true, null, false), id);
+    assert.ok(mainShapeWanted(m, null, false, m, false), id);
+    assert.ok(!mainShapeWanted(m, null, true, m, true), "Nearby still dives");
+    assert.ok(!mainShapeWanted(m, null, false, null, false), "far-off overview remains a painting");
   }
 });

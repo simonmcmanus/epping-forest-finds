@@ -197,7 +197,7 @@
     { "id": "pub-united-services-chingford-club", "name": "United Services (Chingford) Club", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-victoria-tavern", "name": "The Victoria Tavern", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 29, "bounce": 1, "sizes": { "zoomedOut": 0.72 } },
     { "id": "pub-walnut-tree", "name": "The Walnut Tree", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "pub-walthamstow-cricket-and-lawntennis-club", "name": "Walthamstow Cricket&LawnTennis Club", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "pub-walthamstow-cricket-and-lawntennis-club", "name": "Walthamstow Cricket&LawnTennis Club", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.55 },
     { "id": "pub-wanstead-house-community-assoc", "name": "Wanstead House Community Assoc", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-warren-wood", "name": "The Warren Wood", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
     { "id": "pub-woodbine-inn", "name": "The Woodbine Inn", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },

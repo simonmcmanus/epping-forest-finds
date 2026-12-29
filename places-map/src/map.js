@@ -12,7 +12,7 @@ import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
-import { standsOverForest } from './monuments.js';
+import { mainShapeWanted, standsOverForest } from './monuments.js';
 import { sheet as platform } from './platforms.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
 import { AHEAD } from './fountains.js';
@@ -2919,7 +2919,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = tale.on ? tale.holds(sheet) : (standsOverForest(m) || up === m.town) && !dive.on;
+      const raised = tale.on ? tale.holds(sheet) : mainShapeWanted(m, up, close(), visit?.m, dive.on);
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);

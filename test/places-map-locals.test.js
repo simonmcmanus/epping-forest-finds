@@ -279,7 +279,10 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   // In Loughton's crowded centre the owner wants the club to have ordinary
   // building proportions at the overview, rather than compete with the landmarks.
   const modest = new Set(["pub-the-loughton-club", "historic-bosworth-house-loughton"]);
-  assert.deepEqual(pubs.filter((m) => tall(m) < (modest.has(m.id) ? 0.4 : 0.55)).map((m) => m.id), []);
+  // The cricket clubhouse is very low and wide; its footprint, not a pub-like height, makes it recognisable.
+  const clubhouse = pubs.find((m) => m.id === "pub-walthamstow-cricket-and-lawntennis-club");
+  assert.ok(tall(clubhouse) * Math.sqrt(clubhouse.outline.shape.wide) >= 0.55, clubhouse.id);
+  assert.deepEqual(pubs.filter((m) => m !== clubhouse && tall(m) < (modest.has(m.id) ? 0.4 : 0.55)).map((m) => m.id), []);
   // Historic buildings, cafés and civic venues also use the pub-shaped
   // renderer; they are not pubs and should not drive its prominence baseline.
   const genuinePubs = pubs.filter((m) => m.id.startsWith("pub-"));

@@ -39674,8 +39674,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0004721,
-          51.5854167
+          0.000194553,
+          51.585351518
         ]
       },
       "properties": {
@@ -39698,7 +39698,7 @@
         "phone": null,
         "address": "Clubhouse Walthamstow Cricket Club 48A Greenway Avenue, Walthamstow, London, E17 3QN",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 265.2,
+        "distanceToForestBoundaryMetres": 282.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },

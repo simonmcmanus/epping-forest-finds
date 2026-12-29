@@ -17,6 +17,7 @@ export const LANDMARKS = [
   },
   {
     id: 'church-all-saints',
+    shapeClose: true,
     t: 'woodford',
     n: 'All Saints’, Woodford Wells',
     x: 0.02635,
@@ -71,6 +72,7 @@ export const LANDMARKS = [
   },
   {
     id: 'church-chingford',
+    shapeClose: true,
     t: 'chingford',
     n: 'All Saints Old Church',
     x: -0.017,
@@ -379,6 +381,8 @@ export const MARKS = LANDMARKS.filter((m) => PAINTED[m.id]);
 /* One with a 3D shape (shaped.js) that stands as it over the whole forest too, and not only on its raised town: the engine has its
    faces, so that it is never waited for (scripts/build-places-map.js) */
 export const standsOverForest = (m) => !m.local && (m.k === 'station' || m.id === 'historic-bancrofts-school');
+/* Near a landmark or while its panel is open, keep the actual model even outside a raised town. The true Nearby dive still melts to the flat map. */
+export const mainShapeWanted = (m, town, close, selected, diving) => !diving && (standsOverForest(m) || town === m.town || selected === m || (close && m.shapeClose));
 /* The other painted pubs and churches (data/locals.json). They are never part of the whole forest: one with a town (`t`) is put on that town's
    land while it stands raised by itself, and its picture is fetched only then. One without, on no town or a second record of the building
    beside it (`twin`), has its painting only as its icon in the app. `pic`: where its pictures are, in data/places-map/ and in close/ */
