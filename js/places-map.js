@@ -1457,7 +1457,7 @@ function placesMapMeasure() {
   // Beside a folded panel the forest goes to the middle of the screen, as far from the other edge as from the panel's side,
   // where that still leaves it the room for its shape.
   const folded = !isBottomSheetLayout() && els.inspector.matches?.(".places-sheet.minimized, html.places-folded-boot *");
-  if (folded && s.mode === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
+  if (folded && placesMapScreen() === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
   // up it moves nothing at all: the land is there as it was when the sheet comes down.

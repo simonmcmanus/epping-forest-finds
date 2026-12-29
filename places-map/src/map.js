@@ -42,6 +42,7 @@ import { story } from 'places-map:story';
 import * as stature from './stature.js';
 import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
+import SHAPES from 'places-map:shapes';
 import { atMost, clamp, cnv, distLine, ease, inHull, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 import { inView as drawnWithin } from './cutouts.js';
 
@@ -1782,10 +1783,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const keptInSight = (t, yaw) => [
     ...buildings(t, yaw),
     ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !inPoly(...m.p, t.poly))).flatMap((m) => {
-      const at = m.unmoved || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
+      const at = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
       const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
       /* its foot as well as its roof: the foot is what goes behind the panel */
-      return [-0.4, 0.4].flatMap((k) => [0, high].map((up) => [at[0] + k * m.shape * high * Math.cos(yaw), S.lift + up, at[1] - k * m.shape * high * Math.sin(yaw)]));
+      const shape = SHAPES[m.id];
+      const front = shape ? (Math.max(shape.wide, shape.deep) * high) / 2 : 0;
+      return [-0.4, 0.4].flatMap((k) => [[0, front], [high, 0]].map(([up, near]) => [at[0] + k * m.shape * high * Math.cos(yaw) + near * Math.sin(yaw), S.lift + up, at[1] - k * m.shape * high * Math.sin(yaw) + near * Math.cos(yaw)]));
     }),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings */

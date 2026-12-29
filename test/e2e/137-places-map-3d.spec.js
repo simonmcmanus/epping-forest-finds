@@ -5824,7 +5824,8 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
     for (const slug of await page.evaluate(() => placesMap3d.map.slugs)) {
       await chooseReal(page, slug);
       const above = await page.evaluate(() => Math.min(...placesMap3d.map.state.land.flat().map((at) => at[1])) - placesMap3d.insets.top);
-      expect(above, slug).toBeGreaterThan(52);
+      // A phone's town stands from the top of the map, with only the room for the pins over it.
+      expect(above, slug).toBeGreaterThan(page.viewportSize().width < 600 ? 28 : 52);
     }
   });
 });
@@ -8024,6 +8025,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     const all = await rows(page).count();
     expect(all).toBeGreaterThan(30);
     const whole = await look(page);
+    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), ["Bengal Spice", "Forest tandoori"]);
     for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
       const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
       const [x, y] = (await pinsOf(page))[index].face;
@@ -8033,7 +8035,8 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     }
     await expectTheTwo(page);
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
-    expect((await look(page)).dist, "the camera had come nearer").toBeLessThan(whole.dist * 0.8);
+    // Nearer only where that does something for them: two that no zoom can part may be listed from where the whole town is seen.
+    expect((await look(page)).dist, "the camera had come nearer").toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
 
     await backToLoughton(page).click();
     await expect(page).toHaveURL(/\/places\/loughton\/restaurants\/$/);
@@ -8049,6 +8052,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     const errors = await openMoving(page, "/places/loughton/restaurants/");
     await settle(page);
     const whole = await look(page);
+    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), ["Bengal Spice", "Forest tandoori"]);
     for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
       const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
       const [x, y] = (await pinsOf(page))[index].face;
@@ -8058,7 +8062,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     }
     await expectTheTwo(page);
     const near = await look(page);
-    expect(near.dist).toBeLessThan(whole.dist * 0.8);
+    expect(near.dist).toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
     // A group opened from inside that one: one step back keeps the camera where it is.
     await page.evaluate(() => focusNearbyOnClusterGroup({ items: [state.clusterExpanded.items[0]], itemType: "landmark" }));
     await rest(page, (at) => !at.moving);
@@ -9378,6 +9382,7 @@ test.describe("A group of pins opened from inside another on a town", () => {
     const errors = await openMoving(page, "/places/loughton/restaurants/");
     await settle(page);
     const whole = await look(page);
+    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), await outerNames(page));
     // As a tap on the group does: the camera comes as near to them as it goes, and only then are they listed.
     for (let i = 0; i < 6 && (await page.evaluate((names) => placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude])), INNER)); i += 1) {
       await rest(page, (at) => !at.moving);
@@ -9387,7 +9392,7 @@ test.describe("A group of pins opened from inside another on a town", () => {
     await rest(page, (at) => !at.moving);
     await settle(page);
     const outer = await look(page);
-    expect(outer.dist, "the camera had come nearer").toBeLessThan(whole.dist * 0.8);
+    expect(outer.dist, "the camera had come nearer").toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
     await group(page, INNER);
     await rest(page, (at) => !at.moving);
     await settle(page);
