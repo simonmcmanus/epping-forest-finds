@@ -53,7 +53,7 @@
     { "id": "snaresbrook-crown-court", "name": "Snaresbrook Crown Court", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": { "zoomedOut": 1.7, "closeUp": 2.3 } },
     { "id": "theydon-hall", "name": "Theydon Hall", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
     { "id": "wanstead-grotto", "name": "Wanstead Grotto", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "station-loughton", "name": "Loughton Station", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "station-loughton", "name": "Loughton Station", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": { "zoomedOut": 0.5, "closeUp": 1.15 } },
     { "id": "church-midnight-chapel", "name": "Midnight Chapel", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-barnabas-st-james", "name": "Church of St Barnabas and St James the Greater", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "church-st-thomas-woodford", "name": "St Thomas of Canterbury Church", "scale": 1, "eastMetres": 0, "northMetres": 0 },
