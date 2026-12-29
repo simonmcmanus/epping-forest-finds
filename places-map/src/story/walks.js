@@ -1,6 +1,7 @@
 /* One walk at a time, as a line that lies on the land along its own streets and paths: whole at once, as the page goes by one after the other, or drawn along with the camera or from its start
    to its end. A way that goes to a place with a name has a pin there, and the name springs out of that. The trees that stand in its way make room for it (story.js) */
 import * as T from 'three';
+import { LINES } from '../cutouts.js';
 import { COLOURS, broken, laid, paced, passing, signed } from './walk-lines.js';
 import { ROUTE } from './hunt.js';
 import { LOOK } from './signs.js';
@@ -376,8 +377,8 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
   /* The lines have nothing to draw yet, but the graphics card makes their shader for that now, while nothing moves */
   function rule() {
     if (lines.length || dead) return;
-    lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: 19 + i, frustumCulled: false }));
-    past = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(gone, under)), { renderOrder: 17 + i, frustumCulled: false, visible: false, name: 'past' }));
+    lines = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(u, under)), { renderOrder: LINES + 2 + i, frustumCulled: false }));
+    past = [true, false].map((under, i) => Object.assign(new T.Mesh(nothing, inking(gone, under)), { renderOrder: LINES + i, frustumCulled: false, visible: false, name: 'past' }));
     scene.add(...lines, ...past);
   }
 

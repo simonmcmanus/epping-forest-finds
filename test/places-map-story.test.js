@@ -263,6 +263,49 @@ for (const screen of SCREENS) test(`at ${screen[0]}x${screen[1]}, clear to ${scr
   assert.ok(strolls.objects().filter((o) => o.isMesh && o.visible).every((o) => o.material.uniforms.dashed.value === 1), "in dashes");
 });
 
+/* The order in which the graphics card is given these: what is solid before what can be seen through, as three.js sorts them, and what comes later is painted over what was there, where nothing
+   stands in front of it */
+const inTurn = (meshes) => {
+  const seen = (m) => ([m.material].flat().some((of) => of.transparent) ? 1 : 0);
+  return [...meshes].sort((a, b) => seen(a) - seen(b) || a.renderOrder - b.renderOrder);
+};
+const hides = (m) => [m.material].flat().every((of) => of.depthTest && of.depthWrite);
+
+test("a line on the land goes under the cows, the veteran trees and the train that the page tells of, and shines through what else stands in its way", async (t) => {
+  const land = await forest();
+  const { pasture } = await engine("scenery.js");
+  const train = Object.assign(new T.Mesh(new T.BufferGeometry(), [new T.MeshBasicMaterial({ transparent: true })]), { name: "train" });
+  const shadow = Object.assign(new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ transparent: true, depthWrite: false })), { renderOrder: 2 });
+  const { tale, scene, seen } = await telling(t, land, SCREENS[0], true, { veterans: VETERANS });
+  const [herd] = await herdsAt(collars("loughton", 12));
+  const group = new T.Group();
+  scene.add(group);
+  pasture(herd, { art: { texture: () => new T.Texture() }, group, night: { value: 0 } });
+  tale.ready({ fleet: Object.assign([], { meshes: [train, shadow] }) });
+  tale.walks(handed());
+  tale.veterans(ROUND);
+  tale.stroll("veterans", { bare: true });
+  const look = [LOOKS.trees, 0, SCREENS[0][2]];
+  const to = {};
+  tale.look({ mix: [look, look, 0], names: 0 });
+  tale.aim(to);
+  seen.aim(to);
+  tale.step(0.016, 1, to.dist, true);
+  const all = [];
+  scene.traverse((o) => { if (o.isMesh) all.push(o); });
+  const lines = all.filter((o) => o.material.uniforms?.dashed);
+  assert.ok(lines.length >= 4 && lines.some((o) => !o.material.depthTest), "some of it is seen through what stands in front of it");
+  const trees = all.filter((o) => o.geometry.attributes.at && o !== herd.mesh);
+  assert.ok(trees.length >= VETERANS.length);
+  const order = inTurn([...all, train, shadow]);
+  const last = Math.max(...lines.map((o) => order.indexOf(o)));
+  for (const [what, mesh] of [["the cows", herd.mesh], ["the train", train], ...trees.map((o) => ["a veteran tree", o])]) {
+    assert.ok(order.indexOf(mesh) > last, `the line is painted over ${what}`);
+    assert.ok(hides(mesh), `${what} still go behind what stands in front of them`);
+  }
+  for (const [what, mesh] of [["the cows' shadows", herd.shade], ["the train's shadow", shadow]]) assert.ok(order.indexOf(mesh) < Math.min(...lines.map((o) => order.indexOf(o))), `${what} lie on the ground, under the line`);
+});
+
 test("the way to the wood that is stopped stays where it is and goes on from there, and one that is come to with the movement stopped, or by a reader who wants none, is all there at once", async (t) => {
   const { strolls, stroll, after, drawn, go } = await strolling(t, SCREENS[0], false, structuredClone(PAGE_WALKS));
   const { long } = strolls.route(WOOD);

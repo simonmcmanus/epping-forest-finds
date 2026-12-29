@@ -581,6 +581,48 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("a line that goes through a herd goes under its cows, and not over them", async ({ page }) => {
+    test.setTimeout(150_000);
+    await forest(page, { drawn: true, is: { calm: true } });
+    /* some ways there and back, close beside one another, through the middle of the nearest field, in a colour that nothing on the land has */
+    const line = [-6, -4, -2, 0, 2, 4, 6].flatMap((n, i) => [0.0729, 0.0789].map((lon, k) => [i % 2 ? [0.0789, 0.0729][k] : lon, 51.6399 + n * 0.00012]));
+    await page.evaluate((line) => /** @type {any} */ (window).api.veterans({ line, colour: "magenta" }), line);
+    /* the picture of the herd, from near, as [r, g, b] in turn */
+    const draw = async (name) => {
+      await go(page, { ...HERD, dist: 12 });
+      await atRest(page);
+      const png = (await page.screenshot({ scale: "css" })).toString("base64");
+      await page.evaluate(async ([name, png]) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const g = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        g.drawImage(img, 0, 0);
+        const w = /** @type {any} */ (window);
+        (w.pictures ||= {})[name] = g.getImageData(0, 0, img.width, img.height).data;
+      }, [name, png]);
+    };
+    await draw("without");
+    await page.evaluate(() => /** @type {any} */ (window).api.stroll("veterans", { bare: true }));
+    await draw("with");
+    const { brown, over, lined } = await page.evaluate(() => {
+      const { without, with: lines } = /** @type {any} */ (window).pictures;
+      let [brown, over, lined] = [0, 0, 0];
+      for (let i = 0; i < without.length; i += 4) {
+        const [r, g, b] = without.slice(i, i + 3);
+        const pink = Math.min(lines[i], lines[i + 2]) - lines[i + 1] > 60;
+        /* the red of a longhorn's coat, which no turf has */
+        const coat = r > 110 && r - g > 50 && r - b > 60;
+        brown += coat;
+        over += coat && pink;
+        lined += !coat && pink;
+      }
+      return { brown, over, lined };
+    });
+    expect(brown, "the cows are there").toBeGreaterThan(300);
+    expect(lined, "and so are the lines").toBeGreaterThan(300);
+    expect(over / brown, "and none of the cows has one over it").toBeLessThan(0.01);
+    expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
+  });
+
   test("the walk at Woodford is drawn from the station to the statue and then on to the church, all of it in the clear part of the screen, and nothing of it is left after", async ({ page }) => {
     test.setTimeout(180_000);
     const insets = { left: 0, right: 0, top: 60, bottom: 320 };
