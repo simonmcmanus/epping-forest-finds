@@ -1,0 +1,15 @@
+# Epping Roof Garden (Club Supreme), Cottis Lane
+Existing mark manual/epping-roof-garden, findSlug epping-roof-garden, 51.699294, 0.111093, inside Epping. The landmark is an upper/rear annex to connected mixed-use building block (OSM way/490697897), not an ornate or standalone historic mansion; no relocation or other venue changes requested. Preserve app marker and link, don't assert exact current access/entrance.
+
+Existing flat art is visibly fantastical: ornate sandstone arches, multiple flowering terraces, Italianate proportions. The retrieved corrected 512×512 transparent source artwork from branch codex/church-landmark-tree-map-icons is a conservative reconstruction using 2019 council licensing image, current aerial and historical premises details. It is not a measured/full current exterior. See that branch's docs/research/landmark-art-handoff-2026-12-28/sources/priority-pubs2-sources.md section Epping Roof Garden.
+
+- https://eppingforest.moderngov.co.uk/documents/s93265/Play%20House%20Essex%20Roof%20Garden%20-%20Additional%20Submission%20-%20Amended%20002_Redacted.pdf#page=135 — 2019 Cottis Lane external reference, plain red brick upper wall, white painted lower shutter entrance, slate-roofed dark low side wing.
+- https://eppingforest.moderngov.co.uk/mgAi.aspx?ID=80522 — 2021 council licensing minutes describe rear cocktail bar, terrace and garden.
+- https://www.tagvenue.com/venues/london/38170/club-supreme-cocktail-bar and https://www.tagvenue.com/rooms/london/70081/club-supreme-cocktail-bar/cocktail-bar — venue terrace imagery shows modern white fascia, glass entrance, black slatted balcony, florals, metal stairs; no ornate masonry. No full current exterior photograph available here.
+- https://ratings.food.gov.uk/business/1889523/epping-roof-garden-essex — confirms same food establishment in Cottis Lane. 2025 council minutes https://www.eppingtowncouncil.gov.uk/_UserFiles/Files/_Other/3989-Attachments_A-M.pdf#page=11 confirm 195 Cottis Lane premises.
+- OSM attribution: https://www.openstreetmap.org/copyright; lane geometry from existing repo town bin roads, nearest service segment NW-SE north-east of mark. Heading +133° approximates it perpendicular facing northeast; default +53° would face High Street rather than Cottis Lane. Geometry/venue-only footprint remains approximate.
+- Existing artwork branch source elevations front side back retained, not newly generated. No photographs embedded. Side/rear and exact terrace geometry inferred; current signage unverified, so no invented current fascia/logo.
+
+Approach: conservative flat/parapet upper hall, sloping lower annex and only black terrace guard rail. No fictional decorative sandstone facade. measurement.json uses station-type assembly supported by existing shape builder, shape.json generated with existing helper.
+- pub-epping-roof-garden.webp: packed atlas, 82,376 bytes.
+- close.webp, local.webp, icon.webp: replacements for old fantastical art, derived from verified 2019-based front drawing, fit within former raster sizes, alpha preserved.

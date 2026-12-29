@@ -935,7 +935,7 @@
         "id": "node/6611045030",
         "osmType": "node",
         "osmId": 6611045030,
-        "name": null,
+        "name": "Loughton War Memorial",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -953,10 +953,13 @@
         "distanceToForestBoundaryMetres": 458.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "Unnamed; could not identify.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1920,
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://memorials.iwm.org.uk/memorial/22469",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "Portland stone wheel cross on a stepped hexagonal base, on King\u2019s Green. It was unveiled on 24 June 1920 and commemorates people who died in service in both world wars.",
+        "memorial": "war_memorial"
       }
     },
     {
@@ -1516,7 +1519,7 @@
         "id": "node/8295173963",
         "osmType": "node",
         "osmId": 8295173963,
-        "name": "Buckhurst Hill War Memorial",
+        "name": "St Stephen\u2019s War Memorial",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -1535,10 +1538,12 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": 1918,
-          "basis": "The list entry says the memorial was unveiled on 9 June 1918.",
-          "source": "https://britishlistedbuildings.co.uk/101436445-buckhurst-hill-war-memorial-buckhurst-hill",
-          "verifiedOn": "2026-12-24"
-        }
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "A stone Gothic memorial tablet with a bronze panel, cross and flanking planters, outside St Stephen\u2019s.",
+        "memorial": "war_memorial"
       }
     },
     {
@@ -3104,7 +3109,7 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002181",
-        "description": "The scheduled remains of Waltham Abbey’s gatehouse and Stoney Bridge, part of the abbey precinct in Waltham Abbey.",
+        "description": "The scheduled remains of Waltham Abbey\u2019s gatehouse and Stoney Bridge, part of the abbey precinct in Waltham Abbey.",
         "phone": null,
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
@@ -3508,7 +3513,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1183475",
         "description": "Portland stone mausoleum of about 1797 in St Mary's churchyard, topped with a carved sarcophagus and bearing an epitaph for Martha Pelly, wife of Bank of England director William Raikes.",
         "phone": null,
-        "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
+        "address": "St Mary\u2019s Church, 207 High Road, South Woodford, London E18 2PA",
         "distanceToForestBoundaryMetres": 450.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
@@ -3547,7 +3552,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357983",
         "description": "Tall Corinthian column monument of about 1742 in St Mary's churchyard, designed by Sir Robert Taylor to commemorate his early patron Edward Godfrey.",
         "phone": null,
-        "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
+        "address": "St Mary\u2019s Church, 207 High Road, South Woodford, London E18 2PA",
         "distanceToForestBoundaryMetres": 458.3,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
@@ -3665,7 +3670,7 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251159",
-        "description": "A listed engine house and mechanics’ shop at the Royal Gunpowder Mills, built in the mid-19th century to power the site’s steam-driven mills.",
+        "description": "A listed engine house and mechanics\u2019 shop at the Royal Gunpowder Mills, built in the mid-19th century to power the site\u2019s steam-driven mills.",
         "phone": null,
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
@@ -4447,7 +4452,7 @@
         "id": "node/8554107033",
         "osmType": "node",
         "osmId": 8554107033,
-        "name": null,
+        "name": "Chingford Garden of Remembrance",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -4467,9 +4472,10 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
           "year": null,
-          "reason": "Unnamed war memorial; no source identifies or dates it.",
-          "verifiedOn": "2026-12-26"
-        }
+          "reason": "Identified by War Memorials Online and the mapped OSM memorial; exact dedication year not established.",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "The small brick monument in the Garden of Remembrance commemorates both world wars."
       }
     },
     {
@@ -4486,7 +4492,7 @@
         "id": "node/9590887537",
         "osmType": "node",
         "osmId": 9590887537,
-        "name": null,
+        "name": "Emmanuel Church War Memorial",
         "category": "memorial",
         "categoryLabel": "Memorial",
         "amenity": null,
@@ -4505,10 +4511,12 @@
         "distanceToForestBoundaryMetres": 1445.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "era": {
-          "year": null,
-          "reason": "Unnamed war memorial; no source identifies or dates it.",
-          "verifiedOn": "2026-12-26"
-        }
+          "year": 1922,
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1458406",
+          "verifiedOn": "2026-12-29"
+        },
+        "description": "The stone and granite churchyard war memorial at Emmanuel Church was unveiled in 1922."
       }
     },
     {
@@ -4797,7 +4805,7 @@
         "id": "way/450058980",
         "osmType": "way",
         "osmId": 450058980,
-        "name": "Former King’s Head (former Zizzi)",
+        "name": "Former King\u2019s Head (former Zizzi)",
         "category": "historic",
         "categoryLabel": "Historic Site",
         "amenity": null,
@@ -4814,7 +4822,7 @@
         "address": "2 Church Hill",
         "distanceToForestBoundaryMetres": 452.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "description": "Locally listed Edwardian former King’s Head public house, designed by Horace White around 1908; later The Fox and Zizzi."
+        "description": "Locally listed Edwardian former King\u2019s Head public house, designed by Horace White around 1908; later The Fox and Zizzi."
       }
     },
     {
@@ -4853,6 +4861,123 @@
           "year": null,
           "reason": "The local heritage list dates the building to the turn of the century, not an exact year.",
           "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/04/loughton-parish-locally-listed-buildings.pdf#page=2",
+          "verifiedOn": "2026-12-29"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/buckhurst-hill-st-johns-war-memorial-lychgate",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0335705,
+          51.6282925
+        ]
+      },
+      "properties": {
+        "id": "manual/buckhurst-hill-st-johns-war-memorial-lychgate",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "St John\u2019s War Memorial Lychgate",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.warmemorialsonline.org.uk/memorial/135334/",
+        "phone": null,
+        "address": null,
+        "description": "An open oak and stone lychgate with a tiled roof and memorial plaques, beside the churchyard entrance on Church Road.",
+        "distanceToForestBoundaryMetres": 16.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1921,
+          "basis": "Verified memorial date in linked register/list entry.",
+          "source": "https://www.warmemorialsonline.org.uk/memorial/135334/",
+          "verifiedOn": "2026-12-29"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-war-memorial",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.00927,
+          51.687054
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-war-memorial",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey War Memorial",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "memorial": "war_memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.warmemorialsonline.org.uk/memorial/255517/",
+        "phone": null,
+        "address": null,
+        "description": "Memorial tablets from the former War Memorial Hospital are preserved in a small park beside Cobbins Brook. Location indicates the garden; the precise wall position is unverified.",
+        "distanceToForestBoundaryMetres": 533.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1393043075",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.10642,
+          51.69624
+        ]
+      },
+      "properties": {
+        "id": "way/1393043075",
+        "osmType": "way",
+        "osmId": 1393043075,
+        "name": "Epping Water Tower",
+        "category": "history",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "memorial": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1124153",
+        "phone": null,
+        "address": "35 High Street, Epping",
+        "description": "The Grade II listed Victorian Gothic water tower, built in 1872 beside The Tower School. This is a landmark, not a visitor attraction.",
+        "distanceToForestBoundaryMetres": 183.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1872,
+          "basis": "Date on the Historic England list entry",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124153",
           "verifiedOn": "2026-12-29"
         }
       }

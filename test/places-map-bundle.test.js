@@ -153,7 +153,7 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
       /* a town's station is as tall as a town's pub, or somewhat lower where it is very wide, never a toy beside them */
       for (const extra of W.locals.filter((mark) => mark.k === "station"))
         assert.ok(extra.H > 0.75 * stature.MAIN.station.high && extra.H <= stature.MAIN.pub.high * stature.EXTRA + 0.01, `${extra.id}: ${extra.H}`);
-      for (const extra of W.locals.filter((mark) => mark.k !== "station")) {
+      for (const extra of W.locals.filter((mark) => mark.k !== "station" && mark.k !== "memorial")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
         assert.ok(share > 0.4 && share < 0.75, `${extra.id} at ${times} times a town: ${share.toFixed(2)} of ${usual.id}`);
@@ -418,6 +418,7 @@ test("every building with a 3D shape is a painted pub or church of a town, stand
     const least = id.startsWith("station-") ? 0.15 : 0.3;
     /* the obelisk is no building: a square shaft, far taller than it is wide */
     if (id === "obelisk") assert.ok(shape.wide === shape.deep && shape.wide > 0.2, `${id}: ${shape.wide} by ${shape.deep}`);
+    else if (LOCALS.some((m) => m.id === id && m.k === "memorial") || id === "historic-epping-water-tower") assert.ok(Math.min(shape.wide, shape.deep) > 0.2, `${id}: narrow but solid model`);
     else assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > least, `${id}: ${shape.wide} by ${shape.deep}`);
   }
 });
@@ -568,4 +569,17 @@ test("a station that has come up stays until the view is some way further off th
   let shown = false;
   for (const ppu of [90, 99, 100, 99, 101, 99, 95, 93, 92, 95, 99, 100]) seen.push((shown = stationNear(shown, ppu, from)));
   assert.deepEqual(seen, [false, false, true, true, true, true, true, true, false, false, false, true]);
+});
+
+test("war memorials are local landmarks, not oversized buildings", async () => {
+  const { buildWorld } = await engine("world.js");
+  const W = buildWorld();
+  const shapes = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"));
+  const memorials = W.locals.filter((m) => m.k === "memorial");
+  assert.equal(memorials.length, 15);
+  for (const m of memorials) {
+    assert.ok(m.H > 0 && m.H <= 2.5, m.id);
+    assert.ok(shapes[m.id]?.faces?.length > 3, m.id);
+    assert.ok(m.link.startsWith("/nearby#place=id:"), m.id);
+  }
 });

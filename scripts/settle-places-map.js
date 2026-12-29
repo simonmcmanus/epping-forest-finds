@@ -227,7 +227,8 @@ async function main() {
   if (bad.length) throw new Error(`data/places-map/buildings.json\n${bad.join("\n")}`);
   const own = parse(file);
   adjust(W, own);
-  const all = [...W.marks, ...W.locals].filter((m) => m.town).sort((a, b) => a.id.localeCompare(b.id));
+  const townFilter = process.env.TOWNS?.split(",");
+  const all = [...W.marks, ...W.locals].filter((m) => m.town && (!townFilter || townFilter.includes(m.t))).sort((a, b) => a.id.localeCompare(b.id));
   const ways = roads(all.map((m) => m.id), town, 3);
   const kerb = (kind) => stature.kerb(TOWN_PPU, kind);
   /* from close to, where the roads are near their real width. A drinking fountain stands on the pavement: it steps off the road as
@@ -269,7 +270,7 @@ async function main() {
   const shared = (a, b) => (Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))) / ((a[2] - a[0]) * (a[3] - a[1]));
   /* One that is placed by its line is not shown with the whole town in view, so the others are not sized for it, nor it for them. A fountain is
      left out too, on both sides: it is drawn before what is close to it (fountains.js), so it is never hidden, and no building is made smaller to show it */
-  const alone = (one) => one.station || one.m.fountain;
+  const alone = (one) => one.station || one.m.fountain || one.m.k === "memorial";
   const others = (one) => (alone(one) ? [] : placed.filter((other) => other !== one && other.m.town === one.m.town && !alone(other)));
   /* a church's shape is so much larger than a pub that it can stand over one altogether */
   const covers = (front, back) => front.shape && front.m.k === "church" && screens({ ...front.m, raise: front.k, outline: { shape: front.shape }, front: { n: front.n } }, front.at)(...back.at);
@@ -544,7 +545,7 @@ async function main() {
   /* stations whose spot is kept as it was, because the side of the line they settle on is not theirs (Walthamstow Queen's Road's
      building lands across the track beside its new platform, so it stays where it was set) */
   const KEPT = { "station-walthamstow-queens-road": [-36.047, 58.33, 1, 5.45, 0.489, -0.015, 0.725] };
-  const spots = {};
+  const spots = process.env.TOWNS ? JSON.parse(read(OUT)) : {};
   for (const one of placed) {
     const { m, move, real, at, k } = one;
     const about = one.station ? [one.station.from, ...one.station.hold] : one.hold ? [0, ...one.hold.by, one.hold.at * k, ...one.hold.push.flat()] : [];
@@ -553,7 +554,7 @@ async function main() {
     console.log(`${m.t}\t${m.id}\t${Math.round(Math.hypot(at[0] - real[0], at[1] - real[1]) * 111.2)} m\t${k}`);
   }
   if (process.env.ONLY) return;
-  fs.writeFileSync(path.join(ROOT, OUT), `{\n${Object.entries(spots).map(([id, spot]) => `  ${JSON.stringify(id)}: ${JSON.stringify(spot)}`).join(",\n")}\n}\n`);
+  fs.writeFileSync(path.join(ROOT, OUT), `{\n${Object.entries(spots).sort(([a],[b]) => a.localeCompare(b)).map(([id, spot]) => `  ${JSON.stringify(id)}: ${JSON.stringify(spot)}`).join(",\n")}\n}\n`);
 }
 
 module.exports = { badSettled };

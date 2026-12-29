@@ -539,14 +539,18 @@
     "node/6611045030": {
       "properties": {
         "era": {
-          "year": null,
-          "reason": "Unnamed; could not identify.",
-          "verifiedOn": "2026-12-13"
-        }
+          "year": 1920,
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://memorials.iwm.org.uk/memorial/22469",
+          "verifiedOn": "2026-12-29"
+        },
+        "name": "Loughton War Memorial",
+        "description": "Portland stone wheel cross on a stepped hexagonal base, on King’s Green. It was unveiled on 24 June 1920 and commemorates people who died in service in both world wars.",
+        "memorial": "war_memorial"
       },
-      "source": "https://www.openstreetmap.org/",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records that no reliable era year is known for this historic feature."
+      "source": "https://memorials.iwm.org.uk/memorial/22469",
+      "verifiedOn": "2026-12-29",
+      "reason": "Identifies the freestanding war memorial by its registered site and verified appearance."
     },
     "node/7847693607": {
       "properties": {
@@ -671,14 +675,17 @@
       "properties": {
         "era": {
           "year": 1918,
-          "basis": "The list entry says the memorial was unveiled on 9 June 1918.",
-          "source": "https://britishlistedbuildings.co.uk/101436445-buckhurst-hill-war-memorial-buckhurst-hill",
-          "verifiedOn": "2026-12-24"
-        }
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
+          "verifiedOn": "2026-12-29"
+        },
+        "name": "St Stephen’s War Memorial",
+        "description": "A stone Gothic memorial tablet with a bronze panel, cross and flanking planters, outside St Stephen’s.",
+        "memorial": "war_memorial"
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
-      "verifiedOn": "2026-12-13",
-      "reason": "Records the sourced era (year or ancient) for this historic feature."
+      "verifiedOn": "2026-12-29",
+      "reason": "Identifies the freestanding war memorial by its registered site and verified appearance."
     },
     "node/8595311855": {
       "properties": {
@@ -1018,6 +1025,51 @@
       "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/04/loughton-parish-locally-listed-buildings.pdf#page=2",
       "verifiedOn": "2026-12-29",
       "reason": "Locally listed former King’s Head. Property acquisition describes it as former Zizzi: https://rmpprop.co.uk/acquisitions/church-hill-zizzi-loughton-ig10-1la/ . Keep one historic place, not a trading restaurant."
+    },
+    "node/9590887537": {
+      "properties": {
+        "name": "Emmanuel Church War Memorial",
+        "description": "The stone and granite churchyard war memorial at Emmanuel Church was unveiled in 1922.",
+        "memorial": "war_memorial",
+        "era": {
+          "year": 1922,
+          "basis": "Verified memorial unveiling year in the linked source.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1458406",
+          "verifiedOn": "2026-12-29"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1458406",
+      "reason": "Identifies the freestanding war memorial by its registered site and verified appearance.",
+      "verifiedOn": "2026-12-29"
+    },
+    "node/8554107033": {
+      "properties": {
+        "name": "Chingford Garden of Remembrance",
+        "description": "The small brick monument in the Garden of Remembrance commemorates both world wars.",
+        "era": {
+          "year": null,
+          "reason": "Identified by War Memorials Online and the mapped OSM memorial; exact dedication year not established.",
+          "verifiedOn": "2026-12-29"
+        }
+      },
+      "source": "https://www.openstreetmap.org/node/8554107033",
+      "verifiedOn": "2026-12-29",
+      "reason": "Existing OSM memorial object on the site identified by War Memorials Online."
+    },
+    "way/1393043075": {
+      "properties": {
+        "name": "Epping Water Tower",
+        "description": "The Grade II listed Victorian Gothic water tower, built in 1872 beside The Tower School. This is a landmark, not a visitor attraction.",
+        "era": {
+          "year": 1872,
+          "basis": "Date on the Historic England list entry",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124153",
+          "verifiedOn": "2026-12-29"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124153",
+      "verifiedOn": "2026-12-29",
+      "reason": "Listed water tower matched to independently mapped building footprint."
     }
   },
   "mergedDuplicates": {

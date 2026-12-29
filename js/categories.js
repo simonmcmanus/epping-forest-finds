@@ -431,6 +431,22 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:way/815832344": ["historic-the-warren"],
   "/nearby#place=id:way/450058980": ["historic-former-kings-head-loughton"],
   "/nearby#place=id:manual/bosworth-house-loughton": ["historic-bosworth-house-loughton"],
+  "/nearby#place=id:node/6611045030": ["historic-loughton-war-memorial"],
+  "/nearby#place=id:node/2504935568": ["historic-epping-war-memorial"],
+  "/nearby#place=id:node/11776359499": ["historic-theydon-bois-war-memorial"],
+  "/nearby#place=id:node/8295173963": ["historic-buckhurst-hill-st-stephens-war-memorial"],
+  "/nearby#place=id:manual/buckhurst-hill-st-johns-war-memorial-lychgate": ["historic-buckhurst-hill-st-johns-war-memorial"],
+  "/nearby#place=id:node/454971117": ["historic-chingford-war-memorial"],
+  "/nearby#place=id:node/1517560222": ["historic-walthamstow-war-memorial"],
+  "/nearby#place=id:node/2141412491": ["historic-walthamstow-queens-road-war-memorial"],
+  "/nearby#place=id:node/8554107033": ["historic-chingford-gardens-of-remembrance"],
+  "/nearby#place=id:node/5534357262": ["historic-woodford-war-memorial"],
+  "/nearby#place=id:node/5398965157": ["historic-woodford-anti-air-war-memorial"],
+  "/nearby#place=id:node/8102380503": ["historic-wanstead-war-memorial"],
+  "/nearby#place=id:node/279150459": ["historic-leytonstone-war-memorial"],
+  "/nearby#place=id:node/3397702892": ["historic-essex-regiment-war-memorial"],
+  "/nearby#place=id:node/9590887537": ["historic-emmanuel-leyton-war-memorial"],
+  "/nearby#place=id:way/1393043075": ["historic-epping-water-tower"],
 };
 // </place-paintings>
 

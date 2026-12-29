@@ -1,0 +1,12 @@
+# St Mary’s, South Woodford — church-woodford
+Existing app mark: church-woodford (Woodford), 51.598, 0.0198. Church of England heritage CHR 608165 and Historic England NHLE 1081032, 207 High Road, South Woodford E18. No distinct church record in current boot-places; preserve existing mark and town page link. Two nearby churchyard monuments are separate records. Do not confuse with St Mary the Virgin in Loughton, Wanstead, Theydon Bois or All Saints’ Woodford Wells.
+
+Source review (2026-12-29):
+- Historic England, https://historicengland.org.uk/listing/the-list/list-entry/1081032 — early 18th-century brick west tower; 1969 fire and modern east front.
+- Church of England CHR, https://facultyonline.churchofengland.org/church-heritage-record-woodford-st-mary-608165 — identification and north-side archive photograph (red brick, pointed lancets, brick buttresses, copper-coloured shallow roof, turret caps).
+- John Salmon, 30 May 2012, https://www.geograph.org.uk/photo/2975293 — south side shows shallow roof, clock and paired louvres on square brick tower, capped corner turrets, lancets, buttresses, projecting gabled porches and a narrow green-roofed turret at east end.
+- Wikimedia Commons https://commons.wikimedia.org/wiki/File:St_Mary%27s_church,_Woodford.jpg — road-facing rebuilt east entrance: central red brick gable, pointed stone tracery window above dark doors, flanking flat roof rectangular-windowed bays.
+- Redbridge South Woodford Conservation Area, https://www.redbridge.gov.uk/media/10592/south-woodford-enhancement-scheme.pdf — red brick Queen Anne west tower, fabric varies from west to east.
+- Reviewed branches' handoff map-venue-audit and final-historic-audit: no St Mary’s South Woodford three-view asset found. Existing flat icon is kept untouched; newly made transparent 512×512 orthographic illustrations are independent illustrative reconstructions from architecture above, no source photographs embedded.
+
+Mesh: approximate, hand-mapped front east (heading +90°, axis not field-surveyed), west capped square tower, long shallow lead/copper-coloured roof, modern east facade and narrow south-side turret. West lower wall/window layout and rear/north details are illustrative, not measured or photographic. No claim of exact proportions or current access. measurement.json is the pub-shapes.json entry; shape.json is the shapes.json value. church-woodford.webp is the packed texture. Existing app marker/nearby links unchanged.

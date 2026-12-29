@@ -105,6 +105,8 @@ test("a church that is far wider than it is high is drawn smaller for it, so tha
 /* Each of these still has more than a tenth of its foot on a main road with its town in view, at any size it can be made out at */
 const IN_ROAD = {
   "historic-bancrofts-school": "the owner has it stand large from further off, with its front at High Road: it reaches over a road behind it",
+  "historic-leytonstone-war-memorial": "Harrow Green memorial stands on a small green amid roads; keep its location at close zoom rather than move it off the green",
+  "historic-epping-war-memorial": "the mapped memorial is beside the High Street; the wide drawn overview road reaches its small footprint",
   "lopping-hall": "stands at the size that the owner fixed (`settled`, data/places-map/buildings.json)",
   "pub-fishers-green-sailing-club": "its marked place is on the road itself, and 15 m is not enough to take it off",
   "pub-railway-bell": "three main roads run within 15 m of its marked place, with the railway on its other side",
@@ -339,8 +341,8 @@ test("in a raised town every painted building shows past all the nearer ones tog
   // The club is deliberately ordinary-sized in the crowded Loughton overview.
   // Check it again as the camera approaches, where its detailed model is visible.
   const clubId = "pub-the-loughton-club";
-  const hidden = all.filter((m) => !m.fountain && !byItsLine(m) && m.id !== clubId)
-    .map((m) => [m.id, frontage.shows(seen.get(m.id), all.filter((o) => o !== m && !o.fountain && !byItsLine(o) && o.town === m.town).map((o) => seen.get(o.id)))])
+  const hidden = all.filter((m) => !m.fountain && m.k !== "memorial" && !byItsLine(m) && m.id !== clubId)
+    .map((m) => [m.id, frontage.shows(seen.get(m.id), all.filter((o) => o !== m && !o.fountain && o.k !== "memorial" && !byItsLine(o) && o.town === m.town).map((o) => seen.get(o.id)))])
     .filter(([, share]) => share < frontage.SHOWS).map(([id, share]) => `${id} ${share.toFixed(2)}`);
   assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
   const club = all.find((m) => m.id === clubId);
@@ -408,7 +410,7 @@ const DOORS = {
   "pub-kings-head": -6, // Kings Head Hill
   "pub-gunmakers-arms": 16, // Chester Road
   "historic-bancrofts-school": 71, // High Road, Woodford Green, square to the historic building's long east front
-  "historic-former-kings-head-loughton": -8, // the long King’s Green-facing corner frontage
+  "historic-former-kings-head-loughton": -35, // the long King’s Green-facing corner frontage
   "historic-bosworth-house-loughton": 45, // 4 Church Hill’s south-east shopfront
 };
 

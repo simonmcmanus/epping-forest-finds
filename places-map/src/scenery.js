@@ -378,7 +378,7 @@ export function building(m, { art, sizes, group, night, wind, inWater }) {
   m.mesh.visible = false;
   m.speed = 0;
   group.add(m.mesh);
-  if (!m.fountain) bushed(m, { art, night, wind, inWater });
+  if (!m.fountain && m.k !== "memorial") bushed(m, { art, night, wind, inWater });
 }
 /* What shares a building's size, bounce, ripple and light with it: its bushes grow and go as it does. The wind is the trees' */
 const WITH = ['dim', 'grow', 'away', 'keep', 'kick', 'amp', 'from', 'rip', 'lean', 'pop', 'give', 'heading'];

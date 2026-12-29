@@ -96,7 +96,7 @@ test("a shaped pub is as sharp from close to as its pictures allow, up to 512px 
     "belgian-brewer-epping", "bell-leytonstone", "bull-wanstead", "castle-e17", "chop-shop-tavern", "county-arms", "cuckfield", "dovecote", "duke-of-wellington", "duke-wanstead",
     "forest-gate-inn", "george-dragon-wanstead",
     "greene-man", "kings-head", "larkshall", "leytonstone-ex-servicemens-club", "leytonstone-tavern", "nightingale", "north-star", "old-crown", "queen-elizabeth", "railway-bar-grill", "red-lion", "rusty-bike", "the-queen-s-head", "the-rookwood-village", "royal-oak-e4", "the-stag-and-lantern", "toby-carvery-e11", "united-services-chingford-club", "walnut-tree", "wanstead-house-community-assoc", "holly-tree", "oneills", "prince-of-wales-leyton",
-    "auctioneer", "break-lounge", "european", "fishers-green-sailing-club", "king-william-iv", "linkside-lawn-tennis-club", "raglan", "the-800-club"].map((name) => `pub-${name}.webp`);
+    "auctioneer", "break-lounge", "european", "fishers-green-sailing-club", "king-william-iv", "linkside-lawn-tennis-club", "raglan", "the-800-club", "epping-roof-garden"].map((name) => `pub-${name}.webp`);
   const large = tall.filter(([name]) => !small.includes(name));
   assert.ok(large.filter(([, height]) => height === 512).length > large.length / 2, "most were painted finer than 512 tall, and are kept at it");
 });
