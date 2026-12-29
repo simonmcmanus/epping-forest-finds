@@ -11213,7 +11213,8 @@ test.describe("The 3D Places map, owner's sizes that come late", () => {
       const [fx, fy] = placesMap3d.map.you().foot;
       return [stage.left + fx, stage.top + fy, getComputedStyle(document.documentElement).getPropertyValue("--you-blue-rgb").match(/\d+/g).map(Number)];
     });
-    const png = (await page.screenshot({ clip: { x: Math.round(x) - 5, y: Math.round(y) - 2, width: 4, height: 4 } })).toString("base64");
+    // Three pixels square: the dot lies flat on the ground, and seen as a phone sees its town it is no deeper than that there.
+    const png = (await page.screenshot({ clip: { x: Math.round(x) - 5, y: Math.round(y) - 2, width: 3, height: 3 } })).toString("base64");
     const near = await page.evaluate(async ([data, want]) => {
       const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
       const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
