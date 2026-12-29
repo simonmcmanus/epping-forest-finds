@@ -473,20 +473,23 @@ test.describe("with motion", () => {
     }, interrupt);
     const aborted = { before: true, after: false };
 
-    await page.clock.fastForward(40_000);
-    await expect(visiting(page)).toHaveCount(1);
-    expect(await stillOutAfter({ fn: "setInspectorMinimized", args: [true] })).toEqual(aborted);
-    // No visit while there is no robin to see.
-    await page.clock.fastForward(40_000);
-    await expect(visiting(page)).toHaveCount(0);
+    // Only a phone's sheet can be minimised.
+    if (!sideLayout(page)) {
+      await page.clock.fastForward(40_000);
+      await expect(visiting(page)).toHaveCount(1);
+      expect(await stillOutAfter({ fn: "setInspectorMinimized", args: [true] })).toEqual(aborted);
+      // No visit while there is no robin to see.
+      await page.clock.fastForward(40_000);
+      await expect(visiting(page)).toHaveCount(0);
 
-    // The panel shows the robin before the app has started its swoop back, so the start is waited for first.
-    await recordMoves(page);
-    await page.evaluate(() => setInspectorMinimized(false));
-    await moveStarted(page, "^christmas-robin-(return|cross)$");
-    await expectPerched(page);
-    await expectAtRest(page);
-    await waitForUiToSettle(page);
+      // The panel shows the robin before the app has started its swoop back, so the start is waited for first.
+      await recordMoves(page);
+      await page.evaluate(() => setInspectorMinimized(false));
+      await moveStarted(page, "^christmas-robin-(return|cross)$");
+      await expectPerched(page);
+      await expectAtRest(page);
+      await waitForUiToSettle(page);
+    }
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(1);
     expect(await stillOutAfter({ fn: "openFilterSetup", args: [] })).toEqual(aborted);
@@ -874,16 +877,16 @@ test("the robin stays with the panel, and is hidden when it is minimised or anot
   await open(page);
   await expectPerched(page);
 
+  // Only a phone's sheet can be minimised.
   if ((page.viewportSize()?.width ?? 0) <= 760) {
     await page.locator("#inspectorDragHandle").focus();
     await page.keyboard.press("ArrowUp");
     await expectPerched(page);
+    await page.evaluate(() => setInspectorMinimized(true));
+    await expect(robin(page)).toBeHidden();
+    await page.evaluate(() => setInspectorMinimized(false));
+    await expect(robin(page)).toBeVisible();
   }
-
-  await page.evaluate(() => setInspectorMinimized(true));
-  await expect(robin(page)).toBeHidden();
-  await page.evaluate(() => setInspectorMinimized(false));
-  await expect(robin(page)).toBeVisible();
 
   await page.click("#settingsToggle");
   await expect(robin(page)).toBeHidden();

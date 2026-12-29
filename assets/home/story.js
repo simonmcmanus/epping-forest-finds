@@ -200,7 +200,7 @@
   function signpost() {
     const h = back.clientHeight;
     const { left, right, top, bottom } = clear(step);
-    exhibits.classList.remove("is-short", "is-brief");
+    exhibits.classList.remove("is-bare", "is-short", "is-brief");
     laid = "";
     Object.assign(exhibits.style, { left: `${left}px`, right: `${right}px`, bottom: `${Math.max(bottom, h - top - (h - top - bottom) * FOOT - plate.offsetHeight)}px` });
   }
@@ -217,9 +217,9 @@
       laid = key;
       Object.assign(exhibits.style, { left: `${c.left}px`, right: `${c.right}px`, bottom: `${bottom}px` });
       const words = captions.get(id);
-      /* with little room it goes without how far the walk there is, and with next to none it has the name only */
-      exhibits.classList.remove("is-short", "is-brief");
-      for (const less of ["is-short", "is-brief"]) if (h - top - bottom - words.offsetHeight < 84) exhibits.classList.add(less);
+      /* with little room it goes without its stamp, which the card has, then without how far the walk there is, and with next to none it has the name only */
+      exhibits.classList.remove("is-bare", "is-short", "is-brief");
+      for (const less of ["is-bare", "is-short", "is-brief"]) if (h - top - bottom - words.offsetHeight < 84) exhibits.classList.add(less);
       under = words.offsetHeight + 4;
     }
     return { ...c, top, bottom: bottom + under };
@@ -934,40 +934,90 @@
   const treeNow = piece("div", "walk-now", treeLine, piece("div", "walk-box", ...treeStops));
   treeNow.setAttribute("aria-hidden", "true");
   $(".walk-named", treeWalk).after(treeNow);
-  /* ---------- the visit stamp: each place that the story goes to is stamped as the camera or the train comes there, once, by its name on the card and on the map. What the app counts as a visit is a
-     place or a veteran tree, and no cow ---------- */
+  /* ---------- the visit stamp, as the app has it: each place that the story goes to is stamped as the camera or the train comes there, on the card and on the map, with how often that has been.
+     What the app counts as a visit is a place or a veteran tree, and no cow. The count is of this page only: the app's own log is neither read nor written ---------- */
+  /* app element: visit stamp (scripts/build-home-story.js writes it from the app's source) */
+function visitFirstWhen(time, now = Date.now()) {
+  if (!Number.isFinite(time) || time <= 0) return "";
+  try {
+    const then = new Date(time);
+    if (then.toDateString() === new Date(now).toDateString()) {
+      return `today at ${then.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
+    }
+    return then.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  } catch {
+    return "";
+  }
+}
+function visitStampText(count, firstAt, now = Date.now()) {
+  if (!Number.isInteger(count) || count < 1) return null;
+  const when = visitFirstWhen(firstAt, now);
+  const headline = !when ? (count === 1 ? "First visit" : "")
+    : when.startsWith("today") ? `First visit ${when}` : `First visited ${when}`;
+  const spoken = count === 1
+    ? (when ? `Visited once. ${headline}.` : "Visited once.")
+    : `Visited ${count} times${when ? `, first visited ${when}` : ""}.`;
+  return { count, headline, spoken };
+}
+function visitWelcomeText(count) {
+  if (!Number.isInteger(count) || count < 1) return "";
+  return count === 1 ? "Welcome. That is your first visit." : `Welcome back. That is visit ${count}.`;
+}
+function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtml = "" } = {}) {
+  const text = visitStampText(count, firstAt);
+  if (!text) return "";
+  const digits = Math.min(String(text.count).length, 7); // 7 stands for "7 or more": the smallest size, so nothing clips
+  const odo = from !== null && from !== text.count
+    ? `${from > 0 ? `<span class="visit-stamp-old">${from}</span>` : ""}<span class="visit-stamp-new">${text.count}</span>`
+    : `<span class="visit-stamp-new">${text.count}</span>`;
+  const welcome = arrival ? visitWelcomeText(text.count) : "";
+  return `<div class="visit-stamp-wrap${arrival ? " is-arriving" : ""}">`
+    + `<span class="visit-stamp" aria-hidden="true"><span class="visit-stamp-ripple"></span><span class="visit-stamp-ring"><small>Visits</small><span class="visit-stamp-odo" data-digits="${digits}">${odo}</span></span></span>`
+    + `<span class="visit-stamp-copy"><span class="sr-only">${text.spoken}</span>`
+    + `<span aria-hidden="true">${text.headline ? `<strong class="visit-stamp-title">${text.headline}</strong>` : ""}</span>`
+    + extraHtml
+    + `<span class="visit-stamp-welcome" aria-hidden="true">${welcome}</span></span></div>`;
+}
+  /* app element: end */
   const stamps = new Map();
-  function stamped(key, says, ...names) {
-    const marks = names.map((name) => {
-      const mark = piece("em", "visited");
+  function stamped(key, says, ...places) {
+    const marks = places.map((place) => {
+      const mark = piece("div", "visit-stamp-slot");
       mark.setAttribute("aria-hidden", "true");
-      name.append(mark);
+      place.append(mark);
       return mark;
     });
-    /* said once, in the place's own words on the page, and there only once it is true */
+    /* said in the place's own words on the page, and there only once it is true */
     const words = piece("span", "visually-hidden");
     says.append(words);
-    stamps.set(key, { marks, words, on: false });
+    stamps.set(key, { marks, words, count: 0, stay: 0 });
   }
-  for (const name of ["leytonstone", "woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $("h2", stopOf(name)));
+  for (const name of ["leytonstone", "woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
   stamped("tag", $("p.visually-hidden", stopOf("tag")), $(".ask", stopOf("tag")));
   const SEEN_THERE = $$("[data-sight]").map((item) => item.dataset.sight);
-  for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), $("strong", item), $("strong", captions.get(item.dataset.sight)));
-  veterans.forEach((item, i) => stamped(`tree ${i}`, $("p", item), $("p", item), ...(AT_REST.includes(i) ? [$("strong", treeStops[AT_REST.indexOf(i)])] : [])));
-  function stamp(key) {
+  for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), item, captions.get(item.dataset.sight));
+  veterans.forEach((item, i) => stamped(`tree ${i}`, $("p", item), item, ...(AT_REST.includes(i) ? [treeStops[AT_REST.indexOf(i)]] : [])));
+  /* The stop that the reader has stayed at last, and how many they have stayed at so far. A place is counted once in each stay: a stop that plays again is the same one, and so is one that is
+     left and come back to before they have stayed anywhere else. Its first stamp is there at once, and then only a page that stands (`still`, from `stand()`) is a stay, and not a stop that is scrolled past */
+  let [stayed, stays, still] = [null, 0, false];
+  function stamp(key, stay) {
     const one = stamps.get(key);
-    if (!one || one.on) return;
-    one.on = true;
-    one.words.textContent = " Visited.";
-    for (const mark of one.marks) mark.classList.add("on", ...(calm.matches || stopped ? [] : ["fresh"]));
+    if (!one || one.stay === stay || (one.count && !still)) return;
+    one.stay = stay;
+    one.count += 1;
+    one.words.textContent = ` ${visitStampText(one.count).spoken}`;
+    for (const mark of one.marks) mark.innerHTML = visitStampHtml(one.count, null, calm.matches || stopped ? {} : { from: one.count - 1, arrival: true });
   }
   function arrivals() {
-    if (!live || step < 0 || flown < NEARLY) return;
+    if (!live || step < 0 || flown < NEARLY || (beats[step] === journey && riding())) return;
+    const at = beats[step].stops[beats[step].on] || beats[step].el;
+    const stay = at === stayed ? stays : stays + 1;
+    if (still) [stayed, stays] = [at, stay];
     const s = now();
-    if (s === STOPS.trees) for (let i = cameTo(); i >= 0; i--) stamp(`tree ${i}`);
-    else if (s === STOPS.tag) { if (visit() > 0) stamp("tag"); }
-    else if (beats[step] !== journey || !riding()) stamp((beats[step].stops[beats[step].on] || beats[step].el).dataset.stop);
-    if (s === STOPS.woodford && !riding()) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id); });
+    if (s === STOPS.trees) for (let i = cameTo(); i >= 0; i--) stamp(`tree ${i}`, stay);
+    else if (s !== STOPS.tag) stamp(at.dataset.stop, stay);
+    else if (visit() > 0) stamp("tag", stay);
+    if (s === STOPS.woodford) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id, stay); });
   }
   /* How far round the walk its line is, from 0 to 1. All of it is there with no movement wanted, and for a reader who has stopped that before it set out */
   const wholly = () => calm.matches || (stopped && done <= STOPS.trees.sets);
@@ -1733,9 +1783,10 @@
      stood for a moment */
   let standing = 0;
   function stand() {
-    placed = false;
+    placed = still = false;
     clearTimeout(standing);
     standing = setTimeout(() => {
+      still = true;
       if (step < 0) return;
       const { top, height } = beats[step].card.getBoundingClientRect();
       const end = innerHeight - asked;
@@ -1743,6 +1794,7 @@
       if (foot) read = beats[step];
       placed = height + 16 > end ? read === beats[step] : top >= -1 && foot;
       note();
+      arrivals();
       wake();
     }, 400);
   }
@@ -2172,10 +2224,8 @@
   function lands(href) {
     const slug = townOf(href);
     if (slug === null) return [{ towns: [/^\/places\/([a-z-]+)\//.exec(href)?.[1] || "loughton"], yaw: 0, pitch: 1.15, share: [1.5, 1.5] }, 0, insets];
-    /* the app has no scroll bar beside its map, and has all of the forest in the middle of the screen beside its folded panel where that leaves it the room for its shape
-       (`PLACES_MAP_FOREST_SHAPE` there) */
-    const middle = !slug && innerWidth - 2 * 404 >= back.clientHeight * 0.55;
-    const panel = innerWidth >= 768 ? { right: 404 - (innerWidth - back.clientWidth), ...(middle && { left: 404 }) } : { bottom: slug ? back.clientHeight / 2 + 96 : 217 };
+    /* the app has no scroll bar beside its map */
+    const panel = innerWidth >= 768 ? { right: 404 - (innerWidth - back.clientWidth) } : { bottom: slug ? back.clientHeight / 2 + 96 : 217 };
     return [{ app: slug }, 0, { left: 0, top: 0, right: 0, bottom: 0, ...panel }];
   }
   /* The camera goes gently at first, from wherever it was, and then faster and faster after its goal, so that it is there as the page changes */

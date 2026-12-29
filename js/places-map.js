@@ -37,8 +37,6 @@ const PLACES_MAP_SETTLED_MS = 80;
 // leaves less than this share of the page in sight.
 const PLACES_MAP_SHEET_RESTS = 0.5;
 const PLACES_MAP_SHEET_UP = 0.125;
-// The forest is about this much as wide as it is tall.
-const PLACES_MAP_FOREST_SHAPE = 0.55;
 // What the 2D map shows better than a few pins can: walks and trails are lines on the ground. (Water is pins there too.)
 const PLACES_MAP_FLAT = new Set(["walks", "waymarked_trails"]);
 // The pins of a category drop on to the raised town this far, for this long each, the furthest from the middle this much later.
@@ -1460,10 +1458,6 @@ function placesMapMeasure(screen = placesMapScreen()) {
     if (offsetTop + offsetHeight / 2 < stage.height / 2) insets.top = Math.max(insets.top, offsetTop + offsetHeight - stage.top);
     else insets.bottom = Math.max(insets.bottom, stage.bottom - offsetTop);
   }
-  // Beside a folded panel the forest goes to the middle of the screen, as far from the other edge as from the panel's side,
-  // where that still leaves it the room for its shape.
-  const folded = !isBottomSheetLayout() && els.inspector.matches?.(".places-sheet.minimized, html.places-folded-boot *");
-  if (folded && screen === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
   // up it moves nothing at all: the land is there as it was when the sheet comes down.
@@ -2139,9 +2133,9 @@ function wirePlacesMap3d() {
 }
 
 // --- The sheet -------------------------------------------------------------------------------------------------------
-// /places/ (Explore) opens with the panel folded to its title and the section tabs, on every screen and with the 3D or the flat
-// map. The reader can open it, and it stays open while they are there (and under Settings or Search over it). Coming back to
-// /places/ from another screen folds it again.
+// On a phone /places/ (Explore) opens with the sheet folded to its title and the section tabs, with the 3D or the flat map.
+// The reader can open it, and it stays open while they are there (and under Settings or Search over it). Coming back to
+// /places/ from another screen folds it again. A panel beside the map never folds (setInspectorMinimized, js/nav.js).
 // True while Places has its own sheet: the app's usual "a new screen opens the sheet" does not apply.
 function placesMapHoldsSheet() { return Boolean(placesMap3d.before); }
 function placesMapSheetNow() { return { minimized: els.inspector.classList.contains("minimized"), height: state.inspectorHeightPercent }; }

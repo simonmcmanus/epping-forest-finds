@@ -4854,15 +4854,8 @@ function setupInspectorDragResize() {
   }, { capture: true });
 
   dragHandle.addEventListener("keydown", (event) => {
-    // Beside the map the panel has no height to set: the handle is there only to open a folded one (/places/).
-    if (!isBottomSheetLayout()) {
-      if (!minimized() || (event.key !== "Enter" && event.key !== " ")) return;
-      event.preventDefault();
-      setInspectorMinimized(false);
-      // The handle goes with the fold: the keyboard goes on to the list.
-      els.inspectorBody.querySelector(".related-cards :is(a, button)")?.focus();
-      return;
-    }
+    // Beside the map the panel has no height to set, and no handle.
+    if (!isBottomSheetLayout()) return;
     const current = state.inspectorHeightPercent || 50;
     const next = event.key === "ArrowUp" ? current + 5
       : event.key === "ArrowDown" ? current - 5
@@ -4883,6 +4876,8 @@ function setupInspectorDragResize() {
   });
 
   window.addEventListener("resize", () => {
+    // Widened from a phone's layout: a sheet that was folded is a full panel beside the map.
+    if (!isBottomSheetLayout() && els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
@@ -4913,7 +4908,9 @@ function springInspectorBack(options = {}) {
   setInspectorMinimized(false, options);
 }
 
-function setInspectorMinimized(minimized, options = {}) {
+// The one place that folds the panel, and only a phone's sheet folds: a panel beside the map is always full, whoever asks.
+function setInspectorMinimized(wanted, options = {}) {
+  const minimized = wanted && isBottomSheetLayout();
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
