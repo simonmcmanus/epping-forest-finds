@@ -42,6 +42,7 @@ import { story } from 'places-map:story';
 import * as stature from './stature.js';
 import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
+import SHAPES from 'places-map:shapes';
 import { atMost, clamp, cnv, distLine, ease, inHull, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 import { inView as drawnWithin } from './cutouts.js';
 
@@ -1777,6 +1778,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       return [-0.4, 0.4].map((k) => [px + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, py + z * m.H * by]);
     });
   };
+  /* all that is painted on a raised town, to be kept in sight on a phone: its buildings, and the pubs, churches and the like that come up once
+     it stands, known before they do (locals.js), but for one whose place is past the edge of the land, which is not shown */
+  const keptInSight = (t, yaw) => [
+    ...buildings(t, yaw),
+    ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !inPoly(...m.p, t.poly))).flatMap((m) => {
+      const at = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
+      const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
+      /* its foot as well as its roof: the foot is what goes behind the panel */
+      const shape = SHAPES[m.id];
+      const front = shape ? (Math.max(shape.wide, shape.deep) * high) / 2 : 0;
+      return [-0.4, 0.4].flatMap((k) => [[0, front], [high, 0]].map(([up, near]) => [at[0] + k * m.shape * high * Math.cos(yaw) + near * Math.sin(yaw), S.lift + up, at[1] - k * m.shape * high * Math.sin(yaw) + near * Math.cos(yaw)]));
+    }),
+  ];
   /* one town where it stands raised, down to the foot of its land, with its buildings */
   const outline = (t, yaw) => {
     const pins = Math.min(size().w < PHONE_TOWN.under ? PHONE_TOWN.pins : PINS[0], area().h * PINS[1]);
@@ -1792,7 +1806,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* the view a raised town rests at */
   const townView = (t) =>
     size().w < PHONE_TOWN.under
-      ? fit(outline(t, YAW), YAW, TOWN_TILT, PHONE_TOWN.fills, buildings(t, YAW))
+      ? fit(outline(t, YAW), YAW, TOWN_TILT, PHONE_TOWN.fills, keptInSight(t, YAW))
       : fit(outline(t, YAW), YAW, TOWN_TILT, TOWN_FILLS);
   /* a view of the raised town as the app's pins are grouped by it (`lensOf`), whatever the camera does */
   function lensAt(v) {
@@ -1883,6 +1897,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      js/places-map.js) */
   const share = () => {
     const { w, h } = area();
+    /* on a laptop the folded panel leaves a narrow middle between its two sides (js/places-map.js): the forest takes more of that, as the
+       names and London have the sides as well */
+    if (!phone()) return [clamp(560 / w, 0.62, 0.98), 0.94];
     if (w >= 560) return [0.62, 0.94];
     if (!always()) return [0.98, 0.97];
     return [clamp((phone() ? 2.61 : 2.35) - 666 / w, 0.4, 0.87), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
@@ -1891,9 +1908,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      the end of the Central line (names.js) */
   function forestView() {
     const { w, h } = area();
-    const under = w >= 560 ? 16 + clamp(h * 0.13, 83, 125) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
+    const wide = w >= 560 || !phone();
+    const under = wide ? 16 + clamp(h * 0.13, 83, 125) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
     const end = under && toLondon(W)?.[0];
-    return fit([...edges(), ...(end ? [[end[0], 0, end[1], 0, under]] : [])], YAW, S.tilt + (phone() ? 0.08 : 0), share());
+    const [across, down, aside] = share();
+    /* on a tall phone that room is added to the forest's share of the height, not taken out of it, or London would make the forest smaller */
+    return fit([...edges(), ...(end ? [[end[0], 0, end[1], 0, under]] : [])], YAW, S.tilt + (phone() ? 0.08 : 0), [across, wide || h <= 464 ? down : Math.min(0.94, down + under / h), aside]);
   }
   /* the view that town `t` rests in once it stands raised, or without one all of the forest */
   const whole = (t) => (t ? townView(t) : forestView());
@@ -4570,7 +4590,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     lies: (places) => ({
       rests: rests.dist,
       /* the painted buildings of the raised town: left, top, right, bottom */
-      painted: up && buildings(up, YAW).length ? [buildings(up, YAW).map((p) => pr(...p))].map((at) => [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2]))))[0] : null,
+      painted: up && keptInSight(up, YAW).length ? [keptInSight(up, YAW).map((p) => pr(...p))].map((at) => [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2]))))[0] : null,
       town: up && [outline(up, YAW).map((p) => [...pr(...p.slice(0, 3)), p[3]])].map((at) => [...[Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...at.map((q) => q[i % 2]))), Math.min(...at.filter((q) => q[2]).map((q) => q[1]))])[0],
       boxes: [true, false].map((still) => {
         const at = (growth ? lying() : edges(still)).map((p) => pr(...p));

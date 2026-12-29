@@ -1457,7 +1457,7 @@ function placesMapMeasure() {
   // Beside a folded panel the forest goes to the middle of the screen, as far from the other edge as from the panel's side,
   // where that still leaves it the room for its shape.
   const folded = !isBottomSheetLayout() && els.inspector.matches?.(".places-sheet.minimized, html.places-folded-boot *");
-  if (folded && s.mode === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
+  if (folded && placesMapScreen() === "forest" && stage.width - 2 * insets.right >= (stage.height - insets.top - insets.bottom) * PLACES_MAP_FOREST_SHAPE) insets.left = Math.max(insets.left, insets.right);
   let foot = insets.bottom;
   // A phone's sheet that is pulled up past where it rests slides over the land, which stays as it is with the sheet at rest. Pulled right
   // up it moves nothing at all: the land is there as it was when the sheet comes down.
@@ -2376,6 +2376,7 @@ function placesMapStill(screen) {
 // The share of the clear part of the map that the forest takes across and down, and how far to the right of its middle that is,
 // as the engine frames it (`share`, places-map/src/map.js).
 function placesMapStillShare({ w, h }, phone, mouse) {
+  if (!phone) return [Math.min(0.98, Math.max(0.62, 560 / w)), 0.94, 0];
   if (w >= 560) return [0.62, 0.94, 0];
   if (mouse) return [0.98, 0.97, 0];
   return [Math.min(0.87, Math.max(0.4, (phone ? 2.61 : 2.35) - 666 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
@@ -2403,9 +2404,11 @@ function placesMapStillBox(of) {
     const [x0, y0, x1, y1] = boxes[mouse ? 1 : 0].map((v, i) => v * size[i % 2]);
     // Where it is wide, or a phone's clear part is short, the live forest rests higher: London has its room under the end of the
     // Central line, `end` on the picture (`forestView`, places-map/src/map.js).
-    const under = !end ? 0 : area.w >= 560 ? 16 + Math.min(125, Math.max(83, area.h * 0.13)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
+    const wide = area.w >= 560 || !phone;
+    const under = !end ? 0 : wide ? 16 + Math.min(125, Math.max(83, area.h * 0.13)) : !mouse && area.w >= 330 && area.h >= 420 && area.h < 640 ? 20 : 0;
+    const down = wide || area.h <= 464 ? share[1] : Math.min(0.94, share[1] + under / area.h);
     const foot = under ? end[1] * size[1] : y1;
-    const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * share[1]) / (y1 - y0), (area.h * share[1] - under) / (foot - y0));
+    const k = Math.min((area.w * share[0]) / (x1 - x0), (area.h * down) / (y1 - y0), (area.h * down - under) / (foot - y0));
     return { k, down: (y0 * k + Math.max(y1 * k, foot * k + under)) / 2, x0, y0, x1, y1 };
   };
   const fit = (kind) => {
