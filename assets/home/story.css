@@ -1164,7 +1164,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media print {
   :root { --panel: transparent; --join-bg: none; --join-ink: var(--ink); --join-soft: var(--ink); --join-fine: var(--muted); --join-gold: var(--tree-deep); }
   body, .story { background: none; }
-  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-now, .walk-turns, .walk-rail, .hunt, .turn-tabs, .pilot, .play, .where, .whose, .is-driven .typed, .ask i, .story-purse, #cookieConsentBanner { display: none !important; }
+  .story-back, .cue, .stand, .rest-stand, .join-art, .next-stop, .walk-now, .walk-turns, .walk-rail, .hunt, .turn-tabs, .pilot, .play, .where, .whose, .is-driven .typed, .ask i, .story-purse, .visited, #cookieConsentBanner { display: none !important; }
   /* the whole number, as the whole record is there */
   .is-driven .printed { display: inline; color: var(--ink); }
   .home-rest::before { content: none; }
