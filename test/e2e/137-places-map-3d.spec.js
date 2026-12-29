@@ -7487,6 +7487,8 @@ test.describe("When something does not come or comes late", () => {
     arrive();
     await page.waitForFunction(() => window.PlacesMap3d);
     await page.evaluate(() => chooseTown("epping"));
+    // The engine that came late makes its first town here, with no graphics hardware.
+    await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 30000 });
     await expectTownPage(page, "epping");
   });
 
