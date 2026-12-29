@@ -825,6 +825,19 @@ test.describe("the homepage story", () => {
     }
   });
 
+  for (const width of [320, 360, 390]) {
+    test(`the two ways on from Woodford stay in its card on a low phone ${width} wide, with both its landmarks there once the movement is stopped`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await withMotion(page);
+      await scrollToStop(page, "leytonstone");
+      await page.getByRole("button", { name: "Pause" }).click();
+      await scrollToStop(page, "woodford");
+      await expect(page.locator(".story.is-told")).toHaveCount(1);
+      const over = await stop(page, "woodford").locator(".two").evaluate((el) => Math.max(...[...el.children].map((way) => way.getBoundingClientRect().right)) - el.getBoundingClientRect().right);
+      expect(over).toBeLessThanOrEqual(0.5);
+    });
+  }
+
   test("with a town chosen the button on the filters stop goes into that town, whatever kind of place is pressed, and the camera goes there first", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await emptyApp(page);
@@ -5420,7 +5433,7 @@ test.describe("the homepage story", () => {
     }
     expect(pressed, "it took more than the one press").toBeGreaterThan(0);
     await page.keyboard.press("Space");
-    await expect.poll(() => stageOn(page)).toBe("walks");
+    await expect.poll(() => stageOn(page)).toBe("news");
   });
 
   test("Scroll to explore is a link of a finger's height to the first stage, and space goes on from there", async ({ page }) => {

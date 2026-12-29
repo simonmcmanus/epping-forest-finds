@@ -2172,8 +2172,8 @@
   function lands(href) {
     const slug = townOf(href);
     if (slug === null) return [{ towns: [/^\/places\/([a-z-]+)\//.exec(href)?.[1] || "loughton"], yaw: 0, pitch: 1.15, share: [1.5, 1.5] }, 0, insets];
-    /* the app has no scroll bar beside its map */
-    const panel = innerWidth >= 768 ? { right: 404 - (innerWidth - back.clientWidth) } : { bottom: slug ? back.clientHeight / 2 + 96 : 217 };
+    /* the app has no scroll bar beside its map, and has all of the forest in the middle of the screen beside its folded panel */
+    const panel = innerWidth >= 768 ? { right: 404 - (innerWidth - back.clientWidth), ...(!slug && { left: 404 }) } : { bottom: slug ? back.clientHeight / 2 + 96 : 217 };
     return [{ app: slug }, 0, { left: 0, top: 0, right: 0, bottom: 0, ...panel }];
   }
   /* The camera goes gently at first, from wherever it was, and then faster and faster after its goal, so that it is there as the page changes */
