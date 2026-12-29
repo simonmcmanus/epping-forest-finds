@@ -240,7 +240,7 @@ the story, and the map does the rest by itself.
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
 | Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from | `/nearby/underground/` |
 | Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Bus positions are worked out from arrival times. Powered by TfL Open Data” | `/nearby/transport/` |
-| Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its painting, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
+| Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its picture, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
 | Buckhurst Hill | The wood near the station by its whole name, Knighton Wood and Lord's Bushes as the City of London has it, that it is a piece of Epping Forest and how long the walk there takes. The minutes are the app's own routing from the station to the edge of the wood (`WOOD` in `scripts/build-home-story.js`) | `/places/buckhurst-hill/` |
 | Tag 1056 | “15,000 trees have a tag”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`), then “They stand all over the forest. Look one up, check it's still there and earn a coin.” and one line that this one is in Knighton Wood. A look-up of it: species, girth, estimated age, and a coin for checking it (Beta). The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
 | Loughton | The town's six figures, as Woodford's | `/places/` and `/places/loughton/` |
@@ -554,7 +554,11 @@ A screen reader has the board as a list, and no change in it is announced. The t
 
 The names and facts are in the card's own markup as a list, so that they are
 there without JavaScript, without the 3D and with reduced motion, as two rows
-with the landmarks' paintings from `/data/places-map/`. Where the map shows them
+with a picture of each: of a building that has a 3D shape a picture of that shape, from its front and with nothing round it
+(`assets/home/story/sight-<id>.webp`, owner, 28 Dec 2026), so that the card and the map show the same church, and of any other its
+painting from `/data/places-map/` (Churchill's statue). The first kind is drawn by `npm run picture:places-map -- sight` with the
+map's own code (`places-map/src/portrait.js`). It has a stamp as the still pictures have, so `test/places-map-stills.test.js` fails
+once the shape is another. Where the map shows them
 itself the list is for screen readers only and the card keeps its height, but a
 reader who has stopped the movement before the map shows either has both rows on
 the card, and so has one who comes to it before the forest is there, on a screen
@@ -782,7 +786,10 @@ has on a raised town, by rule from the engine's own lists and never by a list of
 platform, pub or fountain is there once the bundle is built, with nothing done for the homepage.
 
 - Loughton station, which stands over the whole forest in the app, is its 3D shape at every stop, and with all of the forest in view
-  the only one. Any other main building is its shape at a stop where it is at least 26px tall (46px on a wide screen) from
+  the only one. A landmark that a card tells of (`told`, from the card's own `data-sight` rows) is its shape at every stop that has it in view, whatever
+  its size there (owner, 28 Dec 2026). Its small picture is asked for before all others, before the forest has covered the still picture,
+  and on a slow connection too. Until it is there the landmark does not come up, or stays as small as it was, as a painting that then
+  changes is worse than a moment's wait. After 4 seconds, or if the picture fails, its painting is made large and stays for that stop. Any other main building is its shape at a stop where it is at least 26px tall (46px on a wide screen) from
   where the camera comes to rest or goes by, and its painting from far off. A landmark that is told of is framed by all of its
   shape's own ground and height.
 - A platform stands as its shape where it is at least 15px long (30px). A station has one on both sides of its line, as in the app.
@@ -807,7 +814,7 @@ platform, pub or fountain is there once the bundle is built, with nothing done f
   What comes next is the page's own order: the next card, or on the journey the next station (`next` of `api.look`), never a list here.
   A painting turns into its shape only while the camera flies, or where it is off the screen or tiny. One that comes
   too late, or not at all, stays as it is for that stop. A pub or church may still come up in the first 2.5 seconds. With no movement wanted
-  they are there as soon as their pictures are. Nothing of this is asked for with data saving or on a slow connection.
+  they are there as soon as their pictures are. But for a landmark that a card tells of, nothing of this is asked for with data saving or on a slow connection.
 
 **Made-up trains** (owner, 28 Dec 2026). Every train on the homepage's railway is a made-up one, at every
 stop: a real one could run into the one that the story follows. The page asks TfL for no train to put

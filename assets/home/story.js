@@ -2814,6 +2814,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       /* what the sign over a herd says, which is what its row says */
       herdSign: (metres) => ({ icon: "/assets/home/cow.png", text: metres === null ? "" : onFoot(metres) }),
       veterans: VETERANS,
+      /* those that Woodford's card tells of are there in 3D as soon as the stop is, as its pictures have them */
+      told: SEEN_THERE,
       onTown: (slug) => leave(`/places/${slug}/`),
       onOpen: () => {},
       onError: fail,
