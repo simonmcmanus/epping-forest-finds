@@ -1197,6 +1197,8 @@ function drawRaisedTownPins() {
     // A reader among the pins is seen in front of them.
     placesMapBehindYou(ctx);
   } else {
+    // Down at one place, the pins that its group was spread into have gone with the rest.
+    if (_pinSpread && placesMap3d.mode.startsWith("place:")) pinSpreadHide();
     placesMapAsOpen(() => {
       if (placesMapGuides()) {
         drawSelectedRoute(ctx, placesMapToScreen, placesMapRoute, { inView: true });

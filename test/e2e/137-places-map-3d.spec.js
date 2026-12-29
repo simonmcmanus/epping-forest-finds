@@ -10270,7 +10270,12 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
   // Two town trees of Woodford put at one spot, as the two that stuck the owner are.
   const together = (page) => page.evaluate(() => {
     const town = loadedTownBySlug("woodford");
-    const here = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude));
+    const here = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).filter((tree) => {
+      // One that stands clear of the panel, and of the top of the map.
+      const at = placesMap3d.map.place(tree.longitude, tree.latitude);
+      const box = placesMapStage().getBoundingClientRect();
+      return at && at[1] > 80 && at[0] > 60 && document.elementFromPoint(box.left + at[0], box.top + at[1] + 10)?.closest("#placesMapStage");
+    });
     const trees = [here[0], here.find((tree) => townTreeName(tree) !== townTreeName(here[0]))];
     Object.assign(trees[1], { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
     state.townTrees = [...trees];
@@ -10512,7 +10517,12 @@ test.describe("Spread pins and the groups of a raised town", () => {
     await openMoving(page, "/places/woodford/nearby/?show=trees");
     await page.evaluate(() => {
       const town = loadedTownBySlug("woodford");
-      const trees = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).slice(0, 2);
+      const trees = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).filter((tree) => {
+      // One that stands clear of the panel, and of the top of the map.
+      const at = placesMap3d.map.place(tree.longitude, tree.latitude);
+      const box = placesMapStage().getBoundingClientRect();
+      return at && at[1] > 80 && at[0] > 60 && document.elementFromPoint(box.left + at[0], box.top + at[1] + 10)?.closest("#placesMapStage");
+    }).slice(0, 2);
       Object.assign(trees[1], { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
       state.townTrees = [...trees];
       resetMarkerGroupMemory();
