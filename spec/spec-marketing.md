@@ -727,8 +727,10 @@ clock so that a stalled forest never holds the reader. Modified or middle
 clicks, links with a `target`, reduced motion and the page without 3D navigate
 at once. On the way to `/places/` or `/places/<town>/` the camera ends, as the
 page changes, on the view that the app's own 3D map begins with, in what the
-app's panel leaves clear (`lands()`): 404px on the right from 768px wide, and
-below that 172px at the foot, or half the height and 96px for a town. The land
+app's panel leaves clear (`lands()`): 404px on the right from 768px wide, and as
+much on the left for the whole forest where what is left between them is at least
+0.55 times as wide as the screen is high (`PLACES_MAP_FOREST_SHAPE`, `js/places-map.js`);
+below 768px 217px at the foot, or half the height and 96px for a town. The land
 is then in the same place on both pages. The engine works that view out for both
 of them (`whole`, `places-map/src/map.js`; the look `{ app: slug }`, which sees a town
 from as much lower down as the app has it raised), but the
