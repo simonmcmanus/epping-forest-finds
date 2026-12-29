@@ -6845,8 +6845,18 @@ test.describe("A town's page from its first paint", () => {
     const [box, panel] = [await picture.boundingBox(), await page.locator("#inspector").boundingBox()];
     const clear = phone(page) ? { width: page.viewportSize().width, height: panel.y } : { width: panel.x, height: page.viewportSize().height };
     expect(Math.abs(box.x + box.width / 2 - clear.width / 2)).toBeLessThan(clear.width * 0.06);
-    // On a phone it comes closer, and lower for the pins above it.
-    expect(Math.abs(box.y + box.height / 2 - clear.height / 2)).toBeLessThan(clear.height * (phone(page) ? 0.16 : 0.1));
+    if (phone(page)) {
+      // A phone's town stands larger: from the top of the map, the foot of its land behind the panel, its painted buildings in the clear part.
+      const at = await page.evaluate(() => {
+        const { slug, kind, y, w, land } = placesTownStill;
+        const [wide, , , , , , , , , , , , foot] = PLACES_TOWN_STILLS[slug][kind];
+        return { top: y + land[1], foot: y + land[3], buildings: y + (foot * w) / wide };
+      });
+      expect(at.top).toBeGreaterThan(0);
+      expect(at.top).toBeLessThan(clear.height * 0.2);
+      expect(at.foot).toBeGreaterThan(panel.y);
+      expect(at.buildings).toBeLessThanOrEqual(panel.y);
+    } else expect(Math.abs(box.y + box.height / 2 - clear.height / 2)).toBeLessThan(clear.height * 0.1);
     expect(Math.max(box.width / clear.width, box.height / clear.height)).toBeGreaterThan(0.85);
     release();
     await booted(page);
@@ -6921,8 +6931,9 @@ test.describe("A town's page from its first paint", () => {
     await waitForUiToSettle(page);
     const at = await card.boundingBox();
     const bar = await page.locator(".inspector-actions").boundingBox();
+    // On a phone it lies over the panel, and takes nothing of the part of the map that shows the town.
     if (phone(page)) {
-      expect(at.y).toBeGreaterThanOrEqual(y + height);
+      expect(at.y).toBeGreaterThanOrEqual((await page.locator("#inspector").boundingBox()).y);
       expect(at.y + at.height).toBeLessThanOrEqual(bar.y);
     } else expect(at.y + at.height).toBeLessThan(y + height / 2);
     expect(x + width).toBeGreaterThan(0);
