@@ -2188,7 +2188,8 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect((await look(page)).dist).toBeCloseTo(left.dist, 0);
   });
 
-  test("on a place's own page its building stands in the middle of the clear part of the screen, tall as it is drawn there @desktop", async ({ page }) => {
+  test("on a place's own page its building stands in the middle of the clear part of the screen, tall as it is drawn there @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "on a phone the panel is under the map: the test of the clear part above it covers that");
     await openMoving(page, "/places/loughton/");
     await film(page, raised("loughton"), 200);
     const { link } = (await spotsOf(page))["church-loughton"];
