@@ -899,21 +899,25 @@ function showCowDetails(cow, distance) {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = cowName(cow);
   els.inspectorType.textContent = "Grazing cow";
+  const serial = String(cow.serialNo ?? "").trim();
   const rows = [
-    ["ID", cow.serialNo],
+    ["Collar serial number", serial ? `Collar serial number: ${serial}` : "Collar serial number not provided"],
     ["Type", cow.type],
     ["Direction", directionTextFor(cow)],
-    ["Position updated", formatTimeAgo(state.cowLastUpdatedAt), "cow-updated"],
+    ["Position last checked", cowPositionLastChecked(), "cow-updated"],
     ["Source", "Nofence open data"],
   ];
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, cowName(cow));
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
   const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
+  const nameNoteHtml = detailNoteHtml(serial
+    ? "We've assigned this name based on the collar serial number. It is not a confirmed name for the animal."
+    : "We've assigned this temporary name based on the reported position because no collar serial number was provided.");
   const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: cowName(cow), subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
-  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${nameNoteHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
 
   if (state.cowDetailTimerId != null) clearInterval(state.cowDetailTimerId);
   state.cowDetailTimerId = setInterval(() => {

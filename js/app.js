@@ -12707,11 +12707,17 @@ function eventStatusLabel(event, nowMs = Date.now()) {
   return Number.isFinite(starts) && starts > nowMs ? "Upcoming" : null;
 }
 
+// This is when the app last checked the feed, not a timestamp supplied by the collar.
+function cowPositionLastChecked() {
+  const age = formatTimeAgo(state.cowLastUpdatedAt);
+  return age ? `Position last checked ${age}` : "Position last checked: not recorded";
+}
+
 function updateCowTimeAgoField() {
   if (!state.selected || state.selected.type !== "cow") return;
   const el = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="cow-updated"]');
   if (!el) return;
-  el.textContent = formatTimeAgo(state.cowLastUpdatedAt) || "Not recorded";
+  el.textContent = cowPositionLastChecked();
 }
 
 function displayValue(value) {

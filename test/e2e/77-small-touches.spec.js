@@ -40,8 +40,27 @@ test.describe("Cow card", () => {
     const lineBox = await line.boundingBox();
     const factsBox = await card.locator("dl").first().boundingBox();
     expect(lineBox && factsBox && lineBox.y < factsBox.y).toBeTruthy();
-    await expect(card).toContainText("E2E-001");
+    await expect(card).toContainText("Collar serial number: E2E-001");
+    await expect(card).toContainText("We've assigned this name based on the collar serial number.");
     await expect(card).toContainText("Nofence open data");
+    const checked = card.locator('[data-live-field="cow-updated"]');
+    await expect(checked).toHaveText("Position last checked just now");
+    const clock = checked.locator('..').locator('img[src="data/icons/detail/hours-v1.png"]');
+    await expect(clock).toBeVisible();
+    await expect(clock).toHaveAttribute("aria-hidden", "true");
+    await expect.poll(() => clock.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await page.evaluate(() => {
+      state.cowLastUpdatedAt = Date.now() - 4 * 60 * 1000;
+      updateCowTimeAgoField();
+    });
+    await expect(checked).toHaveText("Position last checked 4 mins ago");
+    await expect(clock).toBeVisible();
+    await page.evaluate(() => {
+      state.cowLastUpdatedAt = null;
+      updateCowTimeAgoField();
+    });
+    await expect(checked).toHaveText("Position last checked: not recorded");
+    await expect(clock).toBeVisible();
   });
 
   test("snapshot: cow card with the warm line", async ({ page }) => {
@@ -61,6 +80,9 @@ test.describe("Cow card", () => {
     const key = await page.evaluate(() => cowKey(state.cows[0]));
     await page.evaluate((hash) => { location.hash = hash; }, `cow=${encodeURIComponent(key)}`);
     await expect(page.locator("#inspectorTitle")).toHaveText("Clara");
+    const card = page.locator("#inspectorBody .place-detail--cow");
+    await expect(card).toContainText("Collar serial number not provided");
+    await expect(card).toContainText("We've assigned this temporary name based on the reported position");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("cow-panel-no-serial.png", { fullPage: true });

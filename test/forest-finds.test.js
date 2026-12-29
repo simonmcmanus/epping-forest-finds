@@ -10217,7 +10217,28 @@ test("cow details show the assigned name while retaining the collar ID", () => {
   app.showCowDetails(cow, null);
   assert.equal(app.els.inspectorTitle.textContent, "Hilda");
   assertShowsText(app.els.inspectorBody.innerHTML, "Hilda");
-  assertShowsText(app.els.inspectorBody.innerHTML, "E2E-001");
+  assertShowsText(app.els.inspectorBody.innerHTML, "Collar serial number: E2E-001");
+  assertShowsText(app.els.inspectorBody.innerHTML, "We've assigned this name based on the collar serial number.");
+  assertShowsText(app.els.inspectorBody.innerHTML, "Position last checked");
+  assertHasElement(app.els.inspectorBody.innerHTML, 'img.detail-field-icon[src="data/icons/detail/hours-v1.png"]', "position clock icon");
+  if (app.state.cowDetailTimerId != null) {
+    clearInterval(app.state.cowDetailTimerId);
+    app.state.cowDetailTimerId = null;
+  }
+});
+
+test("cow details explain the temporary name when no collar serial is supplied", () => {
+  resetData(app);
+  const cow = { type: "cattle", ...makePoint(app, 51.65, 0.05) };
+  app.state.cows = [cow];
+  app.state.selected = { type: "cow", item: cow };
+  app.state.cowLastUpdatedAt = null;
+  app.showCowDetails(cow, null);
+  const html = app.els.inspectorBody.innerHTML;
+  assertShowsText(html, "Collar serial number not provided");
+  assertShowsText(html, "We've assigned this temporary name based on the reported position");
+  assertShowsText(html, "Position last checked: not recorded");
+  assertHasElement(html, 'img.detail-field-icon[src="data/icons/detail/hours-v1.png"]', "position clock icon");
   if (app.state.cowDetailTimerId != null) {
     clearInterval(app.state.cowDetailTimerId);
     app.state.cowDetailTimerId = null;
