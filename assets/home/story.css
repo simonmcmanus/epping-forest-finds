@@ -728,7 +728,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .story-3d .story:not(.is-plain) :not([data-stop="leytonstone"]) > .stop-card > .lead:has(> .visit-stamp-slot)::before,
   .story-3d .story:not(.is-plain) [data-stop="leytonstone"] .lead:has(> .visit-stamp-slot) > :not(.visit-stamp-slot)::before { float: right; width: calc(var(--stamp) - var(--space-5)); height: 1.2em; content: ""; }
   /* and with larger letters the end of the title leaves it room too, together with its last word */
-  .story-3d .story:not(.is-plain) h2:has(+ .lead > .visit-stamp-slot)::after { padding-right: var(--larger); content: "\2060" / ""; }
+  .story-3d .story:not(.is-plain) h2:has(+ .lead > .visit-stamp-slot)::after { padding-right: var(--larger); content: "\2060"; content: "\2060" / ""; }
   /* which is a little smaller where it would else go on to another line */
   @media (max-width: 389px), (max-height: 559px) { .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot) { font-size: .85rem; } }
   /* the tagged tree's is beside the field that its number is in */
@@ -758,7 +758,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   @media (max-width: 359px) {
     .sights .visit-stamp-slot { bottom: var(--space-3); }
     .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) :is(strong, p > span:first-of-type)::before { content: none; }
-    .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) p > span:first-of-type { display: block; max-width: calc(100% - var(--stamp) + var(--space-3)); }
+    .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) p > span:first-of-type { display: block; max-width: calc(100% - max(0px, var(--stamp) - var(--space-3) - var(--larger))); }
   }
   /* where there is little room the stamp goes from it before any words do: the card has it too */
   .is-bare .exhibit > .visit-stamp-slot { display: none; }
