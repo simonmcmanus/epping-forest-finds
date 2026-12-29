@@ -2,7 +2,8 @@
    (map.js). The picked bus is larger, with a ring round it, and the way it has still to go is drawn bold along its streets.
    Each town has its own stretches of that line, which rise and sink with its land. */
 import * as T from 'three';
-import { FADE, ROUTES, ahead, arise, behind, busAt, busTargets, crossing, drive, picking, risen, shownAs, stand, steer } from './buses.js';
+import { FADE, ROUTES, ahead, arise, behind, busAt, busTargets, crossing, drive, fouled, kerbs, picking, railway, risen, shownAs, stand, steer, waiting, where } from './buses.js';
+import { onDeck } from './bridges.js';
 import { BED, RED, SLOPE } from './constants.js';
 import { fading } from './ends.js';
 import { clamp, cnv, lerp, texture } from './util.js';
@@ -16,6 +17,11 @@ const MOST = 400;
 const DAY = 0.42;
 /* how much larger the picked bus is */
 const PICKED = 1.4;
+/* the line and a bus with a town in view (stature.js `line`, `train`), where the places that none waits at are worked out */
+const SHOWN = 0.45;
+const SIZES = [SHOWN, 0.12, 0.058].flatMap((slim) => [[slim, slim], [slim, slim * PICKED]]);
+/* how much of one comes back in a second, off the railway */
+const RETURNS = 1.5;
 const FLAT = new T.Matrix4().set(1, SLOPE[0], 0, 0, 0, 0, 0, 0, 0, SLOPE[1], 1, 0, 0, 0, 0, 1);
 
 /* a side, an end or the roof: red, with its windows */
@@ -117,7 +123,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     groups[town.i].add(mesh);
     return mesh;
   };
-  const stretches = (ways, slug) => ways.filter((piece) => piece.town === slug).map((piece) => piece.points);
+  const inTown = (ways, slug) => ways.filter((piece) => piece.town === slug).map((piece) => piece.points);
   const ways = W.towns.map((t) => {
     const g = new T.BufferGeometry();
     return [laid(t, g, under, 0.045), laid(t, g, bold, 0.055)];
@@ -139,12 +145,42 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     drawn = key;
     const rest = bus ? ahead(bus.route, bus.d) : [];
     ways.forEach((pair, i) => {
-      const g = strip(stretches(rest, W.towns[i].slug));
+      const g = strip(inTown(rest, W.towns[i].slug));
       pair[0].geometry.dispose();
       for (const mesh of pair) mesh.geometry = g;
       pair[0].userData.laid = g.attributes.position.count > 0;
     });
   }
+
+  /* the drawn railway, which no bus is on but where a road crosses it: each keeps to its own side of it, and fades where its way crosses with no road drawn */
+  const lines = W.routes.map((r) => r.up);
+  const beside = kerbs(lines);
+  const clear = railway(lines);
+  /* where a bus at `road` drives, lying along [dx, dy] and reaching `side` to its side: its `kerb`, but on a road that is drawn over the line it is left on that road.
+     `on`: how far it is on one */
+  const kept = (road, dx, dy, wide, side, long, kerb, on) => {
+    const off = (kerb || beside)(road, [dx, dy], wide, side, long);
+    return on < 1 ? [road[0] + (off[0] - road[0]) * (1 - on), road[1] + (off[1] - road[1]) * (1 - on)] : road;
+  };
+  /* on the left of the road, as buses here drive */
+  const left = ([x, y, dx, dy], out) => [x + dy * out, y - dx * out];
+  const stretches = new WeakMap();
+  /* how much of a bus `large` there is at `d` along its way, with a town in view */
+  function shownAt(route, d, slim, large) {
+    const p = where(route, d);
+    if (!p) return 1;
+    const [long, side] = [(L * large) / 2, (WIDE * large) / 2];
+    const at = left(p, 0.5 * WIDE * slim * slim);
+    const on = onDeck(at[0], at[1], slim, 0);
+    const [x, y] = kept(at, p[2], p[3], slim, side, long, null, on);
+    return Math.max(onDeck(x, y, slim, 0), clear(x, y, p[2], p[3], long, side, slim));
+  }
+  /* with a town in view and from close to, for the bus as it is and as it is picked, which is larger */
+  function fouls(route) {
+    if (!stretches.has(route)) stretches.set(route, fouled(route, (d) => Math.min(...SIZES.map(([slim, large]) => shownAt(route, d, slim, large)))));
+    return stretches.get(route);
+  }
+  const goal = (bus) => waiting(bus, fouls(bus.route), calm());
 
   const fleet = new Map();
   const towns = new Map(W.towns.map((t) => [t.slug, t]));
@@ -169,13 +205,16 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   }
 
   let moved = false;
+  /* how long they have been driven, in seconds */
+  let clock = 0;
   /* the homepage's reader has stopped the movement */
   let halted = false;
   /* `grown`: how much of a bus is there, `stands(town)` how much of a town is, `big` how large it is, `wide` how wide a
      line is drawn (both stature.js), `ppu` how many pixels a map unit takes, `stations` the station buildings as they stand
      (`behind`, buses.js). `sees(x, y, z)`: is that in view (`sighted`, opening.js)? `bridge(x, y)`: how high a bus stands
-     on a bridge there, or null under one (bridges.js). `kerb`: where a bus drives beside a railway (story/station.js), or null for where its road is */
-  function place(grown, stands, big, wide, ppu, stations, sees = () => true, bridge = () => 0, kerb = null) {
+     on a bridge there, or null under one (bridges.js). `kerb`: where a bus drives beside a railway (story/station.js), or null for where its road is beside the
+     line. `deck(x, y)`: how far one there is on a road that is drawn over the line (`onDeck`, bridges.js) */
+  function place(grown, stands, big, wide, ppu, stations, sees = () => true, bridge = () => 0, kerb = null, deck = () => 0) {
     half.value = clamp(1.2 / ppu, 0.03, 0.16);
     for (const m of [under, bold]) m.userData.widen();
     const whole = (i) => grown > 0.99 && stands(W.towns[i]) > 0.99;
@@ -210,16 +249,23 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       if (seen && (bus.fading !== undefined || !(Math.abs(bus.d - bus.drawn) < 1e-4))) moved = true;
       bus.drawn = bus.d;
       const [x, y, dx, dy] = p;
-      /* on the left of the road, as buses here drive */
       const out = 0.5 * WIDE * big * wide;
       const large = z * big * (key === picked ? PICKED : 1);
       /* one that is fading shrinks away where it is going */
       const shrunk = large * (still ? 1 : risen(bus)) * (bus.fading === undefined ? 1 : bus.fading / FADE);
-      let road = [x + dy * out, y - dx * out];
+      let road = left(p, out);
       /* how far it reaches from its middle, one way and the one square to it: it lies along [dx, dy] */
       const reach = ([u, v]) => ((Math.abs(dx * u + dy * v) * L + Math.abs(dy * u - dx * v) * WIDE) * large) / 2;
       for (const station of stations) road = behind(road, station, [reach(station.off), reach([-station.off[1], station.off[0]])]);
-      if (kerb) road = kerb(road, [dx, dy], wide, (WIDE * large) / 2, (L * large) / 2);
+      const [side, long] = [(WIDE * large) / 2, (L * large) / 2];
+      const on = deck(road[0], road[1]);
+      road = kept(road, dx, dy, wide, side, long, kerb, on);
+      /* none of it on the rails: it is there again as it comes off them, or onto a road's deck */
+      const off = Math.max(deck(road[0], road[1]), clear(road[0], road[1], dx, dy, long, side, wide));
+      /* It is gone at once, but comes back only so fast, as its box turns at a corner of its way */
+      bus.shows = halted || still ? off : Math.min(off, (bus.shows ?? 1) + RETURNS * (clock - (bus.showed ?? clock)));
+      bus.showed = clock;
+      if (bus.shows < off) moved = true;
       const high = bridge(road[0], road[1]);
       spot.set(road[0], heightOf(town) + BED * (high ? 1.1 : 0.5) + (high || 0), road[1]);
       spin.setFromAxisAngle(up, Math.atan2(dx, dy));
@@ -229,12 +275,12 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
         ring.position.copy(spot);
         ring.scale.setScalar(shrunk);
       }
-      there.setX(n, found.there);
+      there.setX(n, found.there * bus.shows);
       cars.setMatrixAt(n, at);
       at.setPosition(0, 0, 0);
       lay.multiplyMatrices(FLAT, at).setPosition(spot.x, spot.y - 0.02, spot.z);
       shade.setMatrixAt(n, lay);
-      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, dx, dz: dy, long: (L * shrunk) / 2, wide: (WIDE * shrunk) / 2, high: H * shrunk, middle: (H * shrunk) / 2 });
+      shown.push({ key, x: spot.x, y: spot.y, z: spot.z, dx, dz: dy, long: (L * shrunk) / 2, wide: (WIDE * shrunk) / 2, high: H * shrunk, middle: (H * shrunk) / 2, there: found.there * bus.shows, clear: bus.shows });
       n++;
     }
     arise(come);
@@ -251,16 +297,17 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     /* a picked bus that TfL drops is picked until it has faded. With reduced motion nothing drives the buses (map.js), and
        a dropped one goes at once */
     steer(list) {
-      steer(fleet, busTargets(list));
+      steer(fleet, busTargets(list), goal);
       if (calm()) for (const [key, bus] of fleet) if (bus.fading) fleet.delete(key);
       if (!fleet.has(picked)) picked = null;
       tell();
     },
     /* `stopped`: they stand still, whole (`stand`, buses.js) */
     drive(dt, stopped = false) {
+      clock += dt;
       halted = stopped;
       if (halted) stand(fleet);
-      else drive(fleet, dt);
+      else drive(fleet, dt, goal);
       if (!fleet.has(picked)) picked = null;
       tell();
     },
@@ -268,7 +315,7 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
     /* how far along its way the bus `key` is, or undefined where there is no such bus */
     reached: (key) => fleet.get(key)?.d,
     /* the bus a point of the screen is on (`busAt`, buses.js), or null; `screen(x, y, z)` is where a point of the scene is */
-    at: (x, y, reach, slack, screen) => busAt(shown.map((b) => shownAs(b, screen)), x, y, reach, slack),
+    at: (x, y, reach, slack, screen) => busAt(shown.filter((b) => b.there > 0.2).map((b) => shownAs(b, screen)), x, y, reach, slack),
     /* a tap on the bus `key`, or on none (null) */
     pick(key) {
       marked = null;
