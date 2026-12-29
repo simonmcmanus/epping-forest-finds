@@ -309,8 +309,20 @@ the story is more than a quarter of a screen away the forest is not drawn (`unse
 **It takes over unseen, and wakes.** The first 3D frame has the land exactly
 where the still has it (`asStill()` in `story.js`) and fades in over it in 0.3
 seconds. Then the forest wakes up, once, in about a second and a half
-(`places-map/src/story/wave.js`): from the south to the north each town hops a
-little, its trees ripple and its name comes out, and the trains set off. On a wide
+(`places-map/src/story/wave.js`): each town hops a little, its trees ripple and its
+name comes out, and the trains set off. **“You” sets that off** (owner, 29 Dec 2026:
+“could the you dot hitting the epping forest map be the trigger for the animate which
+shakes the places as the map first loads”): as the bubble hits the map the shake runs out from there over all of it, the
+nearest town and landmark first, and is at the farthest 0.85 seconds later. All of it only hops or sways where it stands.
+
+| The reader at the opening | What sets it off |
+| --- | --- |
+| Has allowed their location before, and it may still come (`until`) | “You” landing, about 1.1 seconds after the forest is up. It is waited for no longer than 1.2 seconds, unless it is on its way down by then |
+| No location, not asked yet, a refusal, too far off, or no “You” within that time | Nothing: from the south to the north, as soon as the forest is up or that is known |
+| A “You” that lands on a forest that is awake, as after **Show me** | A smaller wave of its own (0.45 of the first) from there, with all names staying up |
+| Has scrolled on, or is at another stop | “You” sets off nothing there (`stirs`), nor does the one at Loughton station for the cows |
+
+There is never more than one wave from “You”. On a wide
 screen the camera turns meanwhile to where the opening rests. There is none of it
 with reduced motion, or for a reader who has scrolled on: the camera takes them
 from the still's view to their stop. What can be seen of a card then stays as it
@@ -898,9 +910,8 @@ the cue nor Play, and where a low screen has not the room for all of them it is 
 put up again only once the screen has another size, as when a phone is turned, or on the next visit. It is
 only in the opening, and never with no 3D (so not with data saving) or no location in the browser.
 “You” falls onto the map (owner, 27 Dec 2026; `places-map/src/story/drop.js`, which the app's own map has
-none of), by itself, with no scroll or press. It waits until the forest has woken up, its place is in the part of the screen that is clear and the camera is at
-rest, at whichever stop that is, but no longer than 1.2 seconds for a camera that only creeps or a place up to 40 pixels outside of what is clear. It lands
-within 1.5 seconds of the forest's waking up when the position is known by then, and plays once per opening of the page. A soft shadow gathers on the ground for
+none of), by itself, with no scroll or press, and wakes the forest as it lands (above). Where the forest has not waited for it, it waits until that has woken up. Its place has to be in the part of the screen that is clear and the camera at
+rest, at whichever stop that is, but no longer than 1.2 seconds for a camera that only creeps or a place up to 40 pixels outside of what is clear. It plays once per opening of the page. A soft shadow gathers on the ground for
 0.3 seconds, the bubble falls onto it from above the top of the screen in 0.6, larger than it is and speeding up, and the
 landing is over 1.2 seconds later: the bubble is squashed and springs back with its point on the spot, the dot
 comes out, three blue rings run out over the land, some leaves fly up, and the trees and buildings near it are

@@ -4131,8 +4131,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     tilt: () => S.tilt + (phone() ? 0.08 : 0),
     point: (slug) => live() && point(townBy(slug)),
     /* a town and all that stands on it, from its middle */
-    hop: (t, amount, jump, kick) => {
+    /* `from`: where the ripple through its trees sets out, if not from its middle */
+    hop: (t, amount, jump, kick, from) => {
       shove(t, undefined, 0, amount, jump, false);
+      if (from && !calm()) stirred(t, from, amount);
       for (const m of t.marks) nudge(m, kick);
     },
     covers: () => shown === 1 && fade === 1,
@@ -4321,8 +4323,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       return !!kit?.you.stale || (calm() && turnedAway());
     },
     /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins.
-       On the homepage it takes the place of a picture of the standing forest, and wakes up there (`wakes`, story/story.js) */
-    open({ animate = false, still = false, wakes = false } = {}) {
+       On the homepage it takes the place of a picture of the standing forest, and wakes up there (`wakes`, and `until`, story/story.js) */
+    open({ animate = false, still = false, wakes = false, until = null } = {}) {
       reset();
       dive.stop();
       stage(null, true);
@@ -4343,7 +4345,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       Object.assign(view, to);
       if (!tale.on) return Promise.resolve(true);
       for (const m of W.marks) Object.assign(m, { pop: 1, speed: 0 });
-      return tale.wake(wakes);
+      return tale.wake(wakes, until);
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */

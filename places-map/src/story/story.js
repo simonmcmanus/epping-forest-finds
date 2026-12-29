@@ -20,7 +20,7 @@ import { PUSHED, drop } from './drop.js';
 import { OVER as MET, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
 import { HIGH, walks } from './walks.js';
-import { NAME, wave } from './wave.js';
+import { HOLD, LATER, NAME, wave } from './wave.js';
 
 const BASE = '/assets/home/story/';
 const SHAPES = '/assets/home/shapes/';
@@ -457,11 +457,28 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const loose = () => !looking || !!host.free?.();
 
   /* ---------- the forest comes up over a still picture of itself, exactly as it is there and as still. Once it covers that, `done` is
-     told, and a soft wave wakes it (wave.js). `t` is how long that has been on, in seconds ---------- */
+     told, and a soft wave wakes it (wave.js). `t` is how long that has been on, in seconds. `until`: whether "You" may still come down on it, which is to set that wave off:
+     it is waited for (`held`, for how long), but not for long. One that lands on a forest that is awake sets off a small wave of its own (`later`) ---------- */
   let waking = null;
-  const calls = wave(W);
+  let later = null;
+  /* the forest is up, and waits for it */
+  const waitsForYou = () => !!waking?.until && waking.held > 0;
   /* "You" falls onto the map the first time that it is seen there */
-  const falls = drop({ W, cam, size, host, calm, night, waking: () => !!waking });
+  const falls = drop({ W, cam, size, host, calm, night, waking: () => !!waking && !waitsForYou(), soon: () => waitsForYou(), lands });
+  function lands(at) {
+    if (waking?.until) Object.assign(waking, { calls: wave(W, at), until: null });
+    else if (!waking && host.stirs?.()) later = { t: 0, calls: wave(W, at) };
+  }
+  /* the part of a wave that comes in the next `dt` seconds. True while there is more */
+  function runs(one, dt, strong = 1) {
+    const { towns, marks, trees, hop: jump, kick, length } = one.calls;
+    const was = one.t;
+    one.t += dt;
+    const comes = ({ at }) => at >= was && at < one.t;
+    for (const { t, from } of towns.filter(comes)) hop(t, trees * strong, jump[phone() ? 0 : 1] * strong, marks ? 0 : kick, from);
+    for (const { m } of marks?.filter(comes) || []) m.speed += kick * strong * m.bounce;
+    return one.t <= length;
+  }
   function awake(dt) {
     if (!waking || !covers()) return;
     if (waking.done) {
@@ -472,10 +489,12 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       others.plant();
     }
     if (!waking.on || calm()) return void (waking = null);
-    const was = waking.t;
-    waking.t += dt;
-    for (const { t, at } of calls.towns) if (at >= was && at < waking.t) hop(t, calls.trees, calls.hop[phone() ? 0 : 1], calls.kick);
-    if (waking.t > calls.length) waking = null;
+    if (waking.until) {
+      waking.held += dt;
+      if (waking.until() && !host.stopped?.() && (falls.falling || waking.held < HOLD)) return;
+      waking.until = null;
+    }
+    if (!runs(waking, dt)) waking = null;
   }
 
   /* ---------- the tagged oak, and its tag, which beats while the tree is being read ---------- */
@@ -697,11 +716,11 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     get on() {
       return !!looking;
     },
-    /* resolves when the forest covers the picture that it came up over. `on`: it wakes up then */
-    wake(on) {
+    /* resolves when the forest covers the picture that it came up over. `on`: it wakes up then, or as "You" lands on it, for as long as `until` says that it may */
+    wake(on, until = null) {
       waking?.done?.(false);
       return new Promise((done) => {
-        waking = { t: 0, on: on && !calm(), done };
+        waking = { t: 0, on: on && !calm(), done, until, held: 0, calls: wave(W) };
       });
     },
     get waking() {
@@ -709,7 +728,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     /* nothing moves yet, and no name is up */
     get asleep() {
-      return !!waking?.on && !waking.t;
+      return !!waking?.on && !waking.t && !waking.held;
     },
     /* the signs of the herds, and where each is on the screen. The cows are not there while they are searched for, and come up as the answer */
     get signs() {
@@ -719,7 +738,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       return !!search && !search.known;
     },
     /* how far a town's name has come out: all of it, but while the forest wakes up only once its town has hopped, with a little spring */
-    called: (t) => (waking?.on ? NAME.at(waking.t - calls.towns.find((c) => c.t === t).at - calls.name) : 1),
+    called: (t) => (waking?.on ? NAME.at(waking.t - waking.calls.towns.find((c) => c.t === t).at - waking.calls.name) : 1),
     /* how much of the towns' names is wanted */
     get names() {
       return looking && !dive.on ? (looking.names ?? 1) : 1;
@@ -939,6 +958,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     step(dt, there, dist, halted = false) {
       if (!halted) now += dt;
       awake(dt);
+      if (later && !runs(later, dt, LATER)) later = null;
       visits();
       if (comes[0] >= 0 && view.oakTall() !== aimedAt) {
         reframe();
@@ -950,7 +970,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const flagged = [flagging(dt, there), marking(dt, there)].some(Boolean);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       trees(halted || calm());
-      return tagged || told || flagged || walked || !!waking;
+      return tagged || told || flagged || walked || !!waking || !!later;
     },
     /* what only this draws goes back to the graphics card, and is sent again when it is next drawn */
     release() {

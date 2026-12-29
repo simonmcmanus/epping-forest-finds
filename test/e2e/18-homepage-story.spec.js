@@ -31,7 +31,7 @@ window.HomeForest3d = { create: async (host) => {
   const log = (window.__forest = { host, far: 0, station: [], looks: 0, lit: [], names: [], pointed: null, walked: 0, sights: null, icons: {}, ways: null, herds: [], strolled: [], bare: [], streets: [], resized: 0, destroyed: false, look: null });
   return {
     prepare: async () => true,
-    open: async (how) => { Object.assign(log, { how, first: log.look }); host.stage.append(document.createElement("canvas")); return true; },
+    open: async (how) => { Object.assign(log, { how, waits: !!how.until?.(), first: log.look }); host.stage.append(document.createElement("canvas")); return true; },
     look: (look) => {
       log.look = look;
       log.looks++;
@@ -6231,6 +6231,48 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "train");
     const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href, window.dataLayer || []]));
     for (const text of [kept, ...sent]) expect(text).not.toMatch(/51\.649|0\.0733/);
+  });
+
+  /* does the forest wait with its waking up for "You" to land on it, as it comes up and now, and may one that lands now have it shake? */
+  const waited = (page) => page.evaluate(() => { const { how, waits, host } = window.__forest; return { wakes: how.wakes, waits, still: !!how.until?.(), stirs: !!host.stirs?.() }; });
+  test("the forest waits for You to land only where that has been allowed before, and You has it shake only while the reader is at the opening", async ({ page, context }) => {
+    await context.setGeolocation(LOUGHTON);
+    await context.grantPermissions(["geolocation"]);
+    await visit(page, { said: "granted" });
+    await expect.poll(() => shownAt(page)).not.toBe(null);
+    expect(await waited(page)).toEqual({ wakes: true, waits: true, still: true, stirs: true });
+    await scrollPage(page, 60);
+    expect(await waited(page), "the reader is on the way on").toMatchObject({ still: false, stirs: false });
+    await scrollToBeat(page, "train");
+    await page.waitForTimeout(500);
+    expect(await waited(page), "and at another stop").toMatchObject({ still: false, stirs: false });
+  });
+  for (const [who, how, wakes] of [["has said no", { said: "declined" }, true], ["has not been asked", {}, true], ["is far from the forest", { said: "granted", far: 19000 }, true], ["wants no movement", { said: "granted", motion: "reduce" }, false]]) {
+    test(`the forest waits for no You for a reader who ${who}`, async ({ page, context }) => {
+      await context.setGeolocation(LOUGHTON);
+      if (how.said === "granted") await context.grantPermissions(["geolocation"]);
+      await visit(page, how);
+      const now = await waited(page);
+      expect(now.wakes).toBe(wakes);
+      if (wakes) await expect.poll(async () => (await waited(page)).still).toBe(false);
+      if (how.said !== "granted") expect(now.waits).toBe(false);
+    });
+  }
+  test("a You that is refused by the browser is waited for no longer", async ({ page }) => {
+    await page.addInitScript(() => { navigator.geolocation.getCurrentPosition = (_, no) => { window.refuse = () => no({ code: 1 }); }; navigator.permissions.query = async () => ({ state: "granted" }); });
+    await visit(page, { said: "granted" });
+    expect(await waited(page)).toMatchObject({ waits: true, still: true });
+    await page.evaluate(() => window.refuse());
+    expect(await waited(page)).toMatchObject({ still: false, stirs: true });
+  });
+  test("a You that comes of Show me may have the forest shake, which has been awake since it came up", async ({ page, context }) => {
+    await context.setGeolocation(LOUGHTON);
+    await visit(page);
+    expect(await waited(page)).toMatchObject({ wakes: true, waits: false });
+    await context.grantPermissions(["geolocation"]);
+    await question(page).getByRole("button", { name: "Show me" }).click();
+    await expect.poll(() => shownAt(page)).not.toBe(null);
+    expect((await waited(page)).stirs).toBe(true);
   });
 
   test("Not now is an answer for good, here and in the app, and nothing is asked of the browser", async ({ page }) => {

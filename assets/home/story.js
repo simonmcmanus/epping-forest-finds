@@ -2608,6 +2608,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   /* The place, as soon as it is known, and it has been asked for: with leave given already that is while the forest is still on its way */
   let found = null;
   let sought = false;
+  /* it has been asked for and may still come: neither refused nor failed so far */
+  let maybe = false;
+  /* The reader is at the opening and is not on the way on. Only then does "You" have the forest shake as it lands, and only then does the forest wait for that before it wakes up */
+  const atStart = () => !step && !bound && performance.now() - scrolled > 300;
+  const mayLand = () => maybe && atStart() && !(found && api.far(found));
   const failed = () => story.matches(".is-plain");
   /* once the forest stands */
   function showPlace() {
@@ -2622,13 +2627,14 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   /* One place is enough. A slow or a failed answer, and one that is too rough, is asked for again, and of none of them is anything said. A refusal is the end of it */
   function locate(nth = 0, rough = false) {
     if (failed()) return;
-    sought = true;
+    sought = maybe = true;
     navigator.geolocation.getCurrentPosition(({ coords: { longitude: lon, latitude: lat, accuracy } }) => {
       if (failed()) return;
       if (accuracy > ROUGH) return void (rough || locate(nth, true));
       found = { lon, lat };
       showPlace();
     }, ({ code }) => {
+      maybe = false;
       if (code === 1) answered("declined");
       else if (nth + 1 < SLOW_MS.length) setTimeout(() => locate(nth + 1, rough), AGAIN_MS);
     }, { timeout: SLOW_MS[nth], maximumAge: rough ? 0 : KNOWN_MS });
@@ -2797,6 +2803,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       rest: () => clear(0),
       /* no part of the story is on the screen, so nothing need be drawn */
       unseen: () => !inView,
+      stirs: atStart,
       stopped: () => stopped,
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
          close to the train, and has come to rest by the time there is something to read. It is closer still on its way over to the tagged tree, which is a move of its own */
@@ -2823,8 +2830,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (api !== forest) return;
     made = true;
     steer();
-    /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first */
-    const opened = forest.open({ wakes: !step && !calm.matches });
+    /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first. Where "You" may still come that sets the wave off as it lands */
+    const opened = forest.open({ wakes: !step && !calm.matches, until: mayLand });
     live = true;
     treeCard.classList.add("is-met");
     kept = story.matches(".is-told") && onScreen($(".sights"));
