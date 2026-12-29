@@ -5,7 +5,8 @@
 // A classic script loaded before js/app.js (see app.html). At load time it remembers its own tag and its state, and on
 // /places/ itself asks for what the 3D map begins on; the app's hooks call in once boot() has begun. The screen is read from the app's state after each draw,
 // so every way of arriving or leaving settles the same way:
-//   forest          /places/ (state.townChoosing), also behind Settings, Feedback and an empty Search opened over it
+//   forest          /places/ (state.townChoosing), also behind Settings, Feedback and an empty Search opened over it. And the
+//                   Community screen, with the reader's own pins on it and the camera framing them ("mine")
 //   town:<slug>     a town's About page: that town raised by itself, in 3D. With a category chosen, or on its Nearby tab, the
 //                   same town with the app's own pins on it ("pinned")
 //   place:<slug>:<key>  the page of a place, a tree or a cow on a town's land, however it was opened: the camera goes down to it
@@ -77,6 +78,8 @@ const placesMap3d = {
   before: null, sheet: null, covered: false,
   // When the graphics context was last lost in front of the reader, and when the page last came back into view.
   lostAt: -Infinity, backAt: -Infinity,
+  // The camera has been told to frame the Community screen's pins: `mine`, and `own` for which of them and on which map.
+  mine: false, own: "", ownMap: null,
   // The turn of the camera that the panel's arrows were last drawn for, and the timer for when it rests.
   turned: NaN, turning: 0, turns: false,
   // What was open before Places: the town, and whether it was a view of the map at all.
@@ -159,10 +162,49 @@ function placesMapShows() { return map3dPreferenceOn() && !placesMap3d.failed &&
 function placesMapExplores() { return placesMapShows() && !placesMapNoEngine(); }
 function placesMapExploreLink() { els.nearbyToggle?.setAttribute("href", placesMapExplores() ? "/places/" : NEARBY_PATH); }
 
+// Whether the Community screen is open: it is the forest, with the reader's own pins.
+function placesMapMine() { return typeof communityScreenOpen === "function" && communityScreenOpen(); }
+// Where those pins are, [[lon, lat], ...]: the reader's checks and visits, not other people's reports, and none off the 3D land.
+const placesMapOwnOf = new WeakMap();
+function placesMapOwnPlaces() {
+  if (!placesMapMine() || !state.dataLoaded || !loadedTowns()) return [];
+  const lookup = communityIconLookup();
+  if (!placesMapOwnOf.has(lookup)) {
+    placesMapOwnOf.set(lookup, Array.from(lookup.community || [])
+      .filter((mark) => mark.kind !== "moved" && townForPoint(loadedTowns(), mark.longitude, mark.latitude))
+      .map((mark) => [mark.longitude, mark.latitude]));
+  }
+  return placesMapOwnOf.get(lookup);
+}
+// The camera comes no nearer than shows this much of the land round one pin, or a few that are close together.
+const PLACES_MAP_OWN_METRES = 600;
+function placesMapOwnSpan(places, metres = PLACES_MAP_OWN_METRES) {
+  if (!places.length) return places;
+  const [lons, lats] = [0, 1].map((k) => places.map((place) => place[k]));
+  const [lon, lat] = [lons, lats].map((all) => (Math.min(...all) + Math.max(...all)) / 2);
+  const north = metres / 2 / 111320;
+  const east = north / Math.cos((lat * Math.PI) / 180);
+  if (Math.max(...lons) - Math.min(...lons) >= 2 * east || Math.max(...lats) - Math.min(...lats) >= 2 * north) return places;
+  return [...places, [lon - east, lat], [lon + east, lat], [lon, lat - north], [lon, lat + north]];
+}
+// Tells the 3D forest what its camera is to frame: the Community screen's pins, or (null) all of it. Behind Settings and the like
+// it stays as it was.
+function placesMapOwn() {
+  const s = placesMap3d;
+  if (!s.map || placesMapBehind()) return;
+  const places = placesMapMine() ? placesMapOwnSpan(placesMapOwnPlaces()) : null;
+  const own = JSON.stringify(places);
+  s.mine = Boolean(places);
+  if (s.ownMap === s.map && s.own === own) return;
+  Object.assign(s, { own, ownMap: s.map });
+  s.map.own?.(places);
+}
+
 function placesMapScreen() {
   if (!state.dataLoaded || !loadedTowns()) return "none";
   if (walkScreen()) return placesMapPlace() || "none";
-  if (state.townChoosing && placesMapBehind()) return "forest";
+  if (placesMapMine()) return placesMapShows() ? "forest" : "none";
+  if ((state.townChoosing || (placesMap3d.mine && placesMap3d.mode === "forest" && !state.filterScreenOpen)) && placesMapBehind()) return "forest";
   if (placesMapUnder()) return placesMap3d.mode;
   if (placesMapStillUnderPanel()) return `town:${placesMap3d.still.slug}`;
   if (!isOverviewScreenActive()) return placesMapPlace() || "none";
@@ -437,6 +479,7 @@ function placesMapSync({ rising = false } = {}) {
     return;
   }
   if (s.mode === screen) {
+    if (screen === "forest") placesMapOwn();
     s.map.fresh();
     // The first real fix: a map at rest (reduced motion) draws nothing until it is asked, so "You" would not come.
     const fixed = Boolean(hasRealLocation());
@@ -449,7 +492,7 @@ function placesMapSync({ rising = false } = {}) {
   }
   // The first time, the towns of the forest spring up out of the flat land. That can begin before the last of it is there,
   // which is made while it goes on.
-  const opens = screen === "forest" && s.mode === "hidden" && placesMapOpens();
+  const opens = screen === "forest" && s.mode === "hidden" && !placesMapMine() && placesMapOpens();
   // A place in the town that is up already needs nothing made; from anywhere else its town is made first, while the screen
   // stays as it is.
   const at = screen.startsWith("place:");
@@ -464,6 +507,7 @@ function placesMapSync({ rising = false } = {}) {
     if (s.mode !== "hidden") { placesMapLeave(); return; }
     // It comes in over the 2D map, so it waits for that map's own camera move to land.
     if (state.viewportAnimationFrame != null) return;
+    placesMapOwn();
     placesMapShow("forest");
     const sink = opens ? placesMapWakeOver() : null;
     placesMapAwake();
@@ -753,8 +797,10 @@ function placesMapLanded({ there = false } = {}) {
 function placesMapPinTown(standing) {
   const s = placesMap3d;
   const town = s.mode.startsWith("town:");
-  const on = town && placesMapChosen();
-  s.marks = on ? new Set(s.map.monuments(placesMapSlug(s.mode)).map((mark) => mark.link)) : null;
+  // On the Community screen the forest has the reader's own pins.
+  const mine = s.mode === "forest" && placesMapMine();
+  const on = mine || (town && placesMapChosen());
+  s.marks = on && !mine ? new Set(s.map.monuments(placesMapSlug(s.mode)).map((mark) => mark.link)) : null;
   const choice = on ? placesMapChoice() : "";
   // The place that is open has its pin there, in the app's look for the one that is selected. Not one with a building of its own
   // that stands at it: a building that is stood too far off (`off`) leaves the pin at the real place.
@@ -792,7 +838,7 @@ function placesMapPinTown(standing) {
     s.choice = choice;
     requestDraw();
     // A building that is one of the places chosen has no pin of its own, and says so with a hop.
-    const chosen = new Set(on ? Array.from(activeIconLookup().landmark || []).flatMap(placesMapLinks).filter((link) => s.marks.has(link)) : []);
+    const chosen = new Set(s.marks ? Array.from(activeIconLookup().landmark || []).flatMap(placesMapLinks).filter((link) => s.marks.has(link)) : []);
     if (chosen.size) s.map.hop([...chosen]);
   }
   placesMapStage().toggleAttribute("data-pins", placesMapPinsOver());
@@ -1169,6 +1215,8 @@ function placesMapPin(x, y) {
       appHaptic("select");
       return;
     }
+    // On the Community screen's forest no zoom parts it further: its pins are spread round the spot.
+    if (group && placesMapMine()) { pinSpreadOwn(group); return; }
     const { left, top } = placesMapStage().getBoundingClientRect();
     handleMapClick({ clientX: left + x, clientY: top + y });
   };
@@ -1299,6 +1347,7 @@ function placesMapLeave() {
   }
   s.size = "";
   placesMapMeasure();
+  placesMapOwn();
   const moved = s.map.leave(placesMapAgain());
   placesMapShow("forest", { measured: true });
   s.leaving = true;
@@ -1345,7 +1394,7 @@ function placesMapSnap() {
   // A place that is looked at: the 3D map makes the move.
   if (screen.startsWith("place:") && !placesMapNavigationOn()) return true;
   if (s.mode === "forest") {
-    return state.townChoosing || (Boolean(state.townSlug) && isOverviewScreenActive())
+    return state.townChoosing || placesMapMine() || (Boolean(state.townSlug) && isOverviewScreenActive())
       || (Boolean(s.tap && s.tap.slug) && placesMapDetail() && placesMapFlat());
   }
   return (screen.startsWith("place:") && placesMapTown(s.mode)) || placesMapUnder() || (placesMapTown(s.mode) && placesMapDetail() && placesMapFlat());
@@ -1465,6 +1514,7 @@ function placesMapHomePill() {
   // back (js/nav-3d.js).
   if (mode.startsWith("place:")) return placesMapNavigationOn() ? null : { name: placesMapGuided() && recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
+  if (!town && placesMapOwnPlaces().length) return { name: "Back to my places", go: () => map.home() };
   // To the whole town, also from where the camera had gone in on what is chosen there.
   return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home(town ? { whole: true } : undefined) };
 }
@@ -1646,7 +1696,8 @@ function placesMapHost() {
     // Many collars have no serial number: such a cow is known by where it stands, as in her own address (cowKey, js/app.js).
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cowKey(cow).replace("cow:", "") })),
     pastures: () => state.cowPastures,
-    onTown: (slug, at) => placesMapOpenTown(slug, at),
+    // The Community screen stays: a town is not opened from under its pins.
+    onTown: (slug, at) => { if (!placesMapMine()) placesMapOpenTown(slug, at); },
     onMonuments: placesMapMonuments,
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
@@ -1685,8 +1736,8 @@ function placesMapOpenTown(slug, at) {
 // Something on a raised town, or on the forest seen from close to, was tapped: a building or a real cow opens its page, the
 // trees the town's trees.
 function placesMapOpen({ kind, link, serial, slug, at }) {
-  // A tap on the 3D town while walking to a stop does not leave the walk.
-  if (walkScreen()) return;
+  // A tap on the 3D town while walking to a stop does not leave the walk, nor one beside a pin the Community screen.
+  if (walkScreen() || placesMapMine()) return;
   if (kind === "ground") {
     // While navigating in 3D a tap between the houses does nothing, so one stray tap cannot end it. Otherwise it moves Nearby there.
     if (placesMapNavigationOn()) return;
@@ -2005,7 +2056,7 @@ function placesMapPoint(slug) {
 function wirePlacesMap3d() {
   placesMapPanel();
   // Zooming out of the town, by wheel or by two fingers, folds a spread group together again (pinSpreadSync, js/renderer.js).
-  const onMap = (event) => placesMapTown(placesMap3d.mode) && !event.target.closest?.("#inspector");
+  const onMap = (event) => placesMapRaised(placesMap3d.mode) && !event.target.closest?.("#inspector");
   document.addEventListener("wheel", (event) => { if (event.deltaY > 0 && onMap(event)) pinSpreadFold(); }, { capture: true, passive: true });
   document.addEventListener("touchstart", (event) => { if (event.touches.length > 1 && onMap(event)) pinSpreadFold(); }, { capture: true, passive: true });
   // A finger or the mouse has gone down on what leads to a town's page, or the keyboard has come to it.
@@ -2298,6 +2349,8 @@ function placesMapStillDue(screen) {
   // And for a place that is looked at, the picture of its town until that is made.
   const is = screen === "forest" || (early && onTownsPage()) ? "forest" : screen.startsWith("town:") || (screen.startsWith("place:") && !placesMapNavigationOn()) ? placesMapSlug(screen) : address;
   if (!is || (is !== "forest" && !PLACES_MAP_STILLS.town[is])) return null;
+  // A picture of the whole forest is not what the Community screen is going to frame: the flat map, with its pins, waits.
+  if (is === "forest" && placesMapOwnPlaces().length) return null;
   return !placesMap3d.failed && !placesMapNoEngine() && placesMap3d.lost !== (is === "forest" ? is : `town:${is}`) && map3dPreferenceOn() && placesMapSupported() ? is : null;
 }
 // The towns are going to spring up when the 3D forest comes: the first time, and not over a picture in which they stand already.
@@ -2504,6 +2557,7 @@ function placesMapStillUp({ at = false, town = null } = {}) {
   const was = placesMapStanding() ? s.still : null;
   if (was && was.slug === town) return;
   if (s.failed || placesMapNoEngine() || !map3dPreferenceOn() || !placesMapSupported()) return;
+  if (!town && placesMapOwnPlaces().length) return;
   if (was) placesMapAwake();
   else if (s.still) placesMapStillGone();
   const el = document.createElement("div");
@@ -2599,7 +2653,7 @@ function placesMapStillTap(event) {
 // The town that is there on the still picture of the forest, or null.
 function placesMapStillTownAt(event) {
   const { still } = placesMap3d;
-  if (!placesMapStanding() || still.slug || !state.dataLoaded || !loadedTowns()) return null;
+  if (!placesMapStanding() || still.slug || !state.dataLoaded || !loadedTowns() || placesMapMine()) return null;
   const box = placesMapStage().getBoundingClientRect();
   const from = (slug) => { const at = placesMapStillTown(still, slug); return Math.hypot(at.x + box.left - event.clientX, at.y + box.top - event.clientY); };
   const [nearest] = Object.keys(PLACES_MAP_STILLS[still.of][still.kind].towns).filter((slug) => loadedTownBySlug(slug)).sort((a, b) => from(a) - from(b));

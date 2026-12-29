@@ -44,6 +44,7 @@ const mobileTestMatch = [
   "**/0[12345]-*.spec.js",
   "**/142-map-like-google.spec.js",
   "**/143-3d-navigation.spec.js",
+  "**/145-community-3d.spec.js",
   "**/144-3d-offline.spec.js",
   "**/130-open-from-siri.spec.js",
   "**/93-design-system.spec.js",

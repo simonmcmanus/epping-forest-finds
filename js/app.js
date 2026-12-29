@@ -5634,7 +5634,8 @@ function mapHomePill() {
   // A map still turned by hand is off home too, however it got to this screen.
   if (town && (state.townCameraMovedFor === town.town.slug || state.userHeading != null)) return { name: `Back to ${town.town.name}`, go: backToTown };
   if (walkMapExplored() || (state.userHeading != null && walkScreen() && !walkScreen().navTarget)) return { name: "Back to the walk", go: walkBackToRoute };
-  if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan) {
+  // Not under the 3D map, which has its own way back.
+  if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan && !(typeof placesMapCovering === "function" && placesMapCovering())) {
     return communityScreenOpen()
       ? { name: "Back to High Beach", go: recentreCommunityHome }
       : { name: "Back to the place", go: recentreSelectedPlaceHome };
@@ -8122,6 +8123,12 @@ function recordVisitsForFix(coords) {
     const box = scanBoundingBox(coords.latitude, coords.longitude, VISIT_PLACE_LEAVE_METRES);
     const ponds = state.waterFeatures.filter((water) => water.waterRings && waterInScanBox(box, water));
     recorded.push(...visitTracker.onFix(coords, ponds, { key: waterHashKey, kind: "place", distance: waterDistanceMetres }));
+  }
+  // The Community screen shows what has been visited: its pins, its legend and its camera.
+  if (recorded.length && communityScreenOpen()) {
+    communityMarksInvalidate();
+    communityMarksChanged();
+    communityRenderContributions();
   }
   // Every recorded visit is felt once, whatever is on screen; an open place's stamp times the tick to its landing.
   if (recorded.length && !refreshVisitLogLine()) appHaptic("select");
