@@ -277,7 +277,10 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   // In Loughton's crowded centre the owner wants the club to have ordinary
   // building proportions at the overview, rather than compete with the landmarks.
   assert.deepEqual(pubs.filter((m) => tall(m) < (m.id === "pub-the-loughton-club" ? 0.45 : 0.55)).map((m) => m.id), []);
-  const usual = pubs.map(tall).sort((a, b) => a - b)[pubs.length >> 1];
+  // Historic buildings, cafés and civic venues also use the pub-shaped
+  // renderer; they are not pubs and should not drive its prominence baseline.
+  const genuinePubs = pubs.filter((m) => m.id.startsWith("pub-"));
+  const usual = genuinePubs.map(tall).sort((a, b) => a - b)[genuinePubs.length >> 1];
   assert.ok(usual >= 1, `the middle pub is ${usual.toFixed(2)} tall`);
   assert.deepEqual(all.filter((m) => !m.local && m.k === "church" && tall(m) < 0.8 * usual).map((m) => m.id), []);
 });
