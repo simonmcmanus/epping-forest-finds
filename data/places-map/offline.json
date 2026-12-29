@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1507718
+  "js/places-map-3d.js": 1507799
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 31147,
+  "data/places-map/buildings.json": 31145,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -703,7 +703,7 @@
   "data/places-map/shapes/waltham-abbey.json": 24591,
   "data/places-map/shapes/walthamstow.json": 62886,
   "data/places-map/shapes/wanstead.json": 105191,
-  "data/places-map/shapes/woodford.json": 74799,
+  "data/places-map/shapes/woodford.json": 121642,
   "data/places-map/snaresbrook-crown-court.webp": 11368,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 51500,
