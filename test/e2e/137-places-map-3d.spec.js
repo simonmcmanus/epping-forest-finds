@@ -5701,7 +5701,8 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
       expect(Math.max(...during), `${was}: ${during}`).toBeLessThan((was + during.at(-1)) * 1.1);
       // With few enough chosen the camera goes where three or more groups or pins of them stand in sight; of very many the town stays whole.
       const few = await page.evaluate(() => townScopePlaces(townCategoryScope()).length <= PLACES_MAP_FEW);
-      if (few) await settle(page);
+      // Its camera comes to rest, and then the pins with it.
+      if (few) { await film(page, (frame) => !frame.moving); await settle(page); }
       const now = await look(page);
       expect([now.mode, now.covering]).toEqual(["town:loughton", true]);
       const pins = await pinsOf(page);
