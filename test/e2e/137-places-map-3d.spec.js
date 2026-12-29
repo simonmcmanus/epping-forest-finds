@@ -641,7 +641,13 @@ test.describe("The 3D Places map, real engine", () => {
         expect(box[3], `${slug}, ${what}, bottom`).toBeLessThanOrEqual(room[3] + over * high);
       };
       if (marks) inside(marks, 0, "buildings");
-      inside(land, isMobile ? 0.12 : 0, "land");
+      // On a phone the town stands from the top of the map and the foot of its land goes behind the panel, down to the foot of the screen at most.
+      if (isMobile) {
+        expect(land[0], `${slug}, land, left`).toBeGreaterThanOrEqual(room[0] - 0.12 * wide);
+        expect(land[1], `${slug}, land, top`).toBeGreaterThanOrEqual(room[1] - 0.12 * high);
+        expect(land[2], `${slug}, land, right`).toBeLessThanOrEqual(room[2] + 0.12 * wide);
+        expect(land[3], `${slug}, land, bottom`).toBeLessThanOrEqual(page.viewportSize().height);
+      } else inside(land, 0, "land");
       const filled = Math.max((land[2] - land[0]) / wide, (land[3] - land[1]) / high);
       // And it fills what there is, one way or the other (the cliff at its foot is not measured).
       expect(filled, slug).toBeGreaterThan(isMobile ? 0.72 : 0.6);
@@ -3364,7 +3370,12 @@ test.describe("The 3D Places map, moving", () => {
   for (const [what, path] of [["the forest", "/places/"], ["a raised town", "/places/loughton/"]]) {
     test(`a panel that opens or closes takes ${what} with it, with no jump`, async ({ page }) => {
       await openMoving(page, path);
-      const place = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
+      // A raised town on a phone stands from the top of the map whatever the panel does, so it is the foot of its land that shows it moving.
+      const place = () => page.evaluate((town) => {
+        if (!town) return placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at;
+        const land = placesMap3d.map.state.land.flat();
+        return [Math.max(...land.map((at) => at[0])), Math.max(...land.map((at) => at[1]))];
+      }, path !== "/places/");
       const small = await page.evaluate(() => els.inspector.classList.contains("minimized"));
       for (const minimized of [!small, small]) {
         const steps = [await place()];
