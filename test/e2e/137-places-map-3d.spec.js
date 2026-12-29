@@ -8752,10 +8752,11 @@ test.describe("The question about location on /places/", () => {
     await waitForUiToSettle(page);
     const at = await card(page).boundingBox();
     if (phone(page)) {
-      // At the bottom, over the panel and above the bar.
-      const bar = await page.locator(".inspector-actions").boundingBox();
-      expect(at.y + at.height).toBeLessThanOrEqual(bar.y);
-      expect(at.y).toBeGreaterThan(page.viewportSize().height / 2);
+      // Just above the folded panel, as low as it can stand, so that most of the forest is left to see.
+      const panel = await page.locator("#inspector").boundingBox();
+      expect(at.y + at.height).toBeLessThanOrEqual(panel.y);
+      expect(panel.y - (at.y + at.height)).toBeLessThanOrEqual(12);
+      expect(at.height).toBeLessThan(page.viewportSize().height * 0.3);
     } else expect(at.x + at.width).toBeLessThanOrEqual((await page.locator("#inspector").boundingBox()).x);
     expect(await asked(page)).toBe(0);
   });
