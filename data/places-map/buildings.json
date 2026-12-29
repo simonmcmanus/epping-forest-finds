@@ -235,6 +235,7 @@
     { "id": "historic-epping-forest-district-council-offices", "name": "Epping Forest District Council offices", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "historic-wanstead-former-town-hall", "name": "Former Wanstead Town Hall", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "historic-loughton-cricket-pavilion", "name": "Loughton Cricket Club pavilion", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    { "id": "historic-bancrofts-school", "name": "Bancroft’s School", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": 5 },
     { "id": "historic-woodford-green-cricket-pavilion", "name": "Woodford Green Cricket Club pavilion", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "historic-wanstead-golf-club", "name": "Wanstead Golf Club clubhouse", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "historic-copped-hall-temple", "name": "Copped Hall Temple", "scale": 1, "eastMetres": 0, "northMetres": 0 },
