@@ -275,6 +275,8 @@
   let towns = null;
   let walks = null;
   let cows = [];
+  /* what the app calls each of them: by the number of her collar, where that has one */
+  const called = new Map();
   /* the beat that has been reached, the view the camera left for it, how far it has come from there, and how far the clock is
      through the stop that is on */
   let step = -1;
@@ -544,15 +546,17 @@
   const ledger = $(".site-head .head-link", document);
   let stacked = false;
   let asked = 0;
-  /* how much of the journey's card the stop that is on has no need of, which is not seen (story.css) */
-  let spared = 0;
-  function trim(eases = false) {
-    const { card, stops, tabs, on } = journey;
-    if (!tabs.length) return;
+  /* How much of a card that stops share the one that is on has no need of, which is not seen (story.css). The map has that room */
+  function trim(beat, eases = false) {
+    const { card, stops, on } = beat;
+    const tabs = $(".turn-tabs", card);
+    if (!tabs || !stops[on]) return;
     card.classList.toggle("eases", eases);
-    spared = Math.max(0, card.offsetHeight - $(".turn-tabs", card).offsetHeight - stops[on].offsetHeight);
-    card.style.setProperty("--spare", `${spared}px`);
+    beat.spared = Math.max(0, card.offsetHeight - tabs.offsetHeight - stops[on].offsetHeight);
+    card.style.setProperty("--spare", `${beat.spared}px`);
   }
+  /* where the foot of its card is on the screen, as it is seen: on a phone what is spared is at the head, but for a card taller than the screen */
+  const footOf = ({ el, card, spared = 0 }) => card.getBoundingClientRect().bottom - (stacked && !el.matches(".is-tall") ? 0 : spared);
   function settle() {
     const styles = getComputedStyle(html);
     stacked = styles.getPropertyValue("--story-layout").trim() === "stacked";
@@ -578,7 +582,7 @@
     if (other && Math.abs(top() - was) > 1) scrollBy({ top: top() - was, behavior: "instant" });
     /* held in view the journey's card has a screen for each of its stops, and past it only the one: the reader stays at theirs */
     if (whole !== tall() && beats[step] === journey && !bound) scrollBy({ top: (whole ? 1 : -1) * journey.on * innerHeight, behavior: "instant" });
-    trim();
+    beats.forEach((beat) => trim(beat));
     /* the cue has a place of its own under the words, and on a phone some of the forest is to be seen between them */
     story.classList.toggle("no-cue", foot.offsetTop - asked - wordsEnd() < (stacked ? 132 : 8));
     /* The opening's pause button is on that row too, where all of it has 16px at each side: 8px on from Play, and 44px wide. With a mouse a wide screen has it
@@ -623,7 +627,7 @@
     }
     if (i === beats.length - 1) return { left: 0, right: 0, top: 8 + pilots, bottom: Math.max(h * 0.35, asked) };
     const top = pilots + (now(beats[i]).light ? 34 : now(beats[i]) === STOPS.cows ? 46 : 8);
-    return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight - (beats[i] === journey ? spared : 0) + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
+    return { left: 0, right: 0, top, bottom: Math.min(card.offsetHeight - (beats[i].spared || 0) + 16 + asked, close(seen(i)) ? h * 0.72 : h - top - least(h)) };
   }
   /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
      wherever the whole forest is seen. With nothing to point with all twelve are up, so they are only in the opening, and only
@@ -925,6 +929,41 @@
   const treeNow = piece("div", "walk-now", treeLine, piece("div", "walk-box", ...treeStops));
   treeNow.setAttribute("aria-hidden", "true");
   $(".walk-named", treeWalk).after(treeNow);
+  /* ---------- the visit stamp: each place that the story goes to is stamped as the camera or the train comes there, once, by its name on the card and on the map. What the app counts as a visit is a
+     place or a veteran tree, and no cow ---------- */
+  const stamps = new Map();
+  function stamped(key, says, ...names) {
+    const marks = names.map((name) => {
+      const mark = piece("em", "visited");
+      mark.setAttribute("aria-hidden", "true");
+      name.append(mark);
+      return mark;
+    });
+    /* said once, in the place's own words on the page, and there only once it is true */
+    const words = piece("span", "visually-hidden");
+    says.append(words);
+    stamps.set(key, { marks, words, on: false });
+  }
+  for (const name of ["leytonstone", "woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $("h2", stopOf(name)));
+  stamped("tag", $("p.visually-hidden", stopOf("tag")), $(".ask", stopOf("tag")));
+  const SEEN_THERE = $$("[data-sight]").map((item) => item.dataset.sight);
+  for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), $("strong", item), $("strong", captions.get(item.dataset.sight)));
+  veterans.forEach((item, i) => stamped(`tree ${i}`, $("p", item), $("p", item), ...(AT_REST.includes(i) ? [$("strong", treeStops[AT_REST.indexOf(i)])] : [])));
+  function stamp(key) {
+    const one = stamps.get(key);
+    if (!one || one.on) return;
+    one.on = true;
+    one.words.textContent = " Visited.";
+    for (const mark of one.marks) mark.classList.add("on", ...(calm.matches || stopped ? [] : ["fresh"]));
+  }
+  function arrivals() {
+    if (!live || step < 0 || flown < NEARLY) return;
+    const s = now();
+    if (s === STOPS.trees) for (let i = cameTo(); i >= 0; i--) stamp(`tree ${i}`);
+    else if (s === STOPS.tag) { if (visit() > 0) stamp("tag"); }
+    else if (beats[step] !== journey || !riding()) stamp((beats[step].stops[beats[step].on] || beats[step].el).dataset.stop);
+    if (s === STOPS.woodford && !riding()) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id); });
+  }
   /* How far round the walk its line is, from 0 to 1. All of it is there with no movement wanted, and for a reader who has stopped that before it set out */
   const wholly = () => calm.matches || (stopped && done <= STOPS.trees.sets);
   function rounds() {
@@ -1071,43 +1110,53 @@
   function finds() {
     const herds = api?.herds?.() || [];
     if (result && result.cows === cows && result.herds.length === herds.length && herds.every((herd, i) => herd === result.herds[i])) return result;
-    /* with no answer of the collars it is their pasture that is found. One without a way is as far as the map says only on the map */
-    const rows = (herds.length ? herds : [{}]).slice(0, 2).map(({ metres, seen, ...herd }) => {
+    /* A row for each cow, as the app has them and by its name for her, the nearest first. With no answer of the collars it is their pasture that is found. One without a way is as far
+       as the map says only on the map */
+    const each = herds.flatMap(({ cows: own, ...herd }) => (own?.length ? own.map((cow) => ({ ...herd, ...cow })) : [herd]));
+    const near = ({ metres }) => (Number.isFinite(metres) ? metres : Infinity);
+    const all = each.length ? each.sort((a, b) => (near(a) === near(b) ? 0 : near(a) - near(b))) : cows.length ? cows : [{}];
+    const rows = all.slice(0, ROWS.length).map(({ metres, seen, ...cow }) => {
       const far = Number.isFinite(metres);
-      return { ...herd, far, name: far && !seen ? "The longhorns’ pasture" : "English longhorns", says: far ? onFoot(metres) : cows.length ? "Last reported near here" : "Grazing in the forest" };
+      return { ...cow, far, name: far && !seen ? "The longhorns’ pasture" : called.get(cow.serial) || (cow.serial || cows.length ? "Cow" : "English longhorns"), says: far ? onFoot(metres) : cows.length ? "Last reported near here" : "Grazing in the forest" };
     });
+    const many = cows.length || rows.length;
     const [one, next] = herds.filter(({ metres }) => Number.isFinite(metres)).map((herd) => [herd, ...onFoot(herd.metres).split(" · ")]);
     herdSaid.textContent = (one ? ` ${one[0].seen ? "The nearest are" : "Their nearest pasture is"} ${one[1]} from ${one[0].from}, ${one[2]} on foot.` : "")
       + (next ? ` ${next[0].seen ? "Others are" : "Another is"} ${next[1]} from there, ${next[2]} on foot.` : "");
-    return (result = { herds, cows, rows });
+    return (result = { herds, cows, rows, tally: many === 1 ? "1 match" : `${many} matches` });
   }
   /* a row as the app has it: the distance and the time on foot with the walker beside them, and an arrow the way that it lies on the map */
-  function row(el, { from, start, at, name, far, says }) {
+  function row(el, { start, at, name, far, says }) {
     $("strong", el).textContent = name;
     el.classList.toggle("has-way", far);
     if (!far) return void ($(".far", el).textContent = says);
     const walker = Object.assign(new Image(50, 60), { src: `${BASE}walker.webp`, alt: "" });
-    $(".far", el).replaceChildren(put("span", says, walker), ` from ${from}`);
+    $(".far", el).replaceChildren(put("span", says, walker));
     el.style.setProperty("--turn", `${Math.round((Math.atan2((at[0] - start[0]) * 0.62, at[1] - start[1]) + STOPS.cows.look.yaw) * (180 / Math.PI))}deg`);
   }
-  const [first, second] = $$(".find", cowCard);
+  const ROWS = $$(".find", cowCard);
   let hunted = {};
+  let shown = ROWS.length;
   function hunt(u) {
     const typed = Math.min(HUNT.word.length, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
     const [known, picked, there] = [u >= HUNT.known, u >= HUNT.picked, u >= HUNT.found];
     const found = finds();
-    if (hunted.typed === typed && hunted.known === known && hunted.picked === picked && hunted.there === there && (!known || hunted.found === found)) return;
+    if (hunted.typed === typed && hunted.known === known && hunted.picked === picked && hunted.there === there && hunted.found === found) return;
     hunted = { typed, known, picked, there, found };
     const word = HUNT.word.slice(0, typed);
-    const [nearest, other] = found.rows;
+    const [nearest] = found.rows;
+    /* the rows have their words from before they are to be seen, and there are as many as there are cows, so that the card stays as high */
+    found.rows.forEach((cow, i) => row(ROWS[i], cow));
+    const [many, whence] = $(".tally", cowCard).children;
+    many.textContent = found.tally;
+    whence.textContent = nearest.far ? `from ${nearest.from}` : "";
+    if (found.rows.length !== shown) {
+      shown = found.rows.length;
+      ROWS.forEach((el, i) => el.classList.toggle("none", i >= shown));
+      settle();
+    }
     $(".typed", cowCard).textContent = word || "Search the forest";
     $(".ask", cowCard).classList.toggle("some", !!word);
-    if (known) {
-      row(first, nearest);
-      second.classList.toggle("none", !other);
-      if (other) row(second, other);
-      $(".tally", cowCard).textContent = other ? "2 matches" : "1 match";
-    }
     cowCard.classList.add("is-driven");
     for (const [name, on] of [["asked", !!word], ["known", known], ["picked", picked && nearest.far], ["found", there]]) cowCard.classList.toggle(name, on);
   }
@@ -1499,7 +1548,7 @@
     if (live && beat === journey && now(journey) === STOPS.tag) empty();
     for (const tab of beat.tabs) tab.setAttribute("aria-pressed", String(tab === beat.tabs[n]));
     beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
-    if (beat === journey) trim(beat === beats[step] && !!from);
+    trim(beat, beat === beats[step] && !!from);
     if (beat === beats[step] && !bound?.auto) carry(beat.stops[n], beat.el);
     if (beat === beats[step]) slide(was, beat.stops[n], Math.sign(n - last));
     signal();
@@ -1531,10 +1580,12 @@
     toured = !rested;
     leaf = "kind";
     sub = due();
-    const stays = JSON.stringify(from.mix) === JSON.stringify(view(step, 0).mix);
+    const [was, is] = [from.mix, view(step, 0).mix];
+    const alike = (all) => JSON.stringify(was.slice(0, all)) === JSON.stringify(is.slice(0, all));
+    const stays = alike(3);
     flown = !grown || calm.matches || stays ? 1 : 0;
-    /* the town pointed at is let go only as the camera leaves: from nature to food it stays, and so does the name */
-    if (!stays) {
+    /* the town pointed at is let go only as the camera leaves: from nature to food it stays, but for the room that a lower card gives it, and so does the name */
+    if (!alike(2)) {
       over = null;
       api?.point(null);
     }
@@ -1636,6 +1687,7 @@
     }
     if (only) return;
     caption();
+    arrivals();
     introduce(moved);
     prove();
     steer();
@@ -1647,7 +1699,7 @@
     if (s.alone && !handled) return s.alone;
     /* its walks are what there is to read */
     if (s.short) return s.ms;
-    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .herd + p, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
+    if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
   /* what the map does in its own time has been done, or has been waited for long enough */
@@ -1676,9 +1728,9 @@
     clearTimeout(standing);
     standing = setTimeout(() => {
       if (step < 0) return;
-      const { top, bottom, height } = beats[step].card.getBoundingClientRect();
+      const { top, height } = beats[step].card.getBoundingClientRect();
       const end = innerHeight - asked;
-      const foot = bottom <= end + 1;
+      const foot = footOf(beats[step]) <= end + 1;
       if (foot) read = beats[step];
       placed = height + 16 > end ? read === beats[step] : top >= -1 && foot;
       note();
@@ -2302,8 +2354,8 @@
     reach();
     const i = stageOn();
     const past = scrollY - placeOf(stages[i]);
-    const { top, bottom, height } = stages[i].beat.card.getBoundingClientRect();
-    const [foot, more] = [innerHeight - asked, by > 0 ? bottom - innerHeight + asked : -top];
+    const { top, height } = stages[i].beat.card.getBoundingClientRect();
+    const [foot, more] = [innerHeight - asked, by > 0 ? footOf(stages[i].beat) - innerHeight + asked : -top];
     /* the sign-up is read on, and back up to its head, as in any page */
     if (i === last && (by > 0 ? past > -2 : past > 1)) return by > 0 || (height + 16 > foot && more > 1) ? null : { to: last };
     if (!i) return by > 0 ? { to: 1 } : null;
@@ -2660,7 +2712,10 @@
     const { collars = [] } = await response.json();
     cows = collars.flatMap((c, i) => {
       const [lon, lat] = (c?.position?.coordinates || []).map(Number);
-      return Number.isFinite(lon) && Number.isFinite(lat) ? [{ lon, lat, serial: c.serialNo || i + 1 }] : [];
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) return [];
+      const serial = c.serialNo || i + 1;
+      called.set(serial, c.serialNo ? `Cow ${c.serialNo}` : "Cow");
+      return [{ lon, lat, serial }];
     });
     api?.resize();
   }

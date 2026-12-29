@@ -545,9 +545,7 @@ test.describe("the marketing homepage", () => {
 
   test("explains periodic network requests and stale offline cow positions in copy and search data", async ({ page }) => {
     await page.goto("/");
-    const cattle = page.locator('.stop[data-stop="cows"]');
-    await expect(cattle).toContainText("Positions refresh while online");
-    await expect(cattle).toContainText("last saved positions");
+    await expect(page.locator('.stop[data-stop="cows"]'), "the card is for the search alone").not.toContainText("ositions");
     await expect(page.locator(".rest-offline")).toContainText("offline positions may be out of date");
     const faqs = await page.locator('script[type="application/ld+json"]').textContent();
     const questions = JSON.parse(faqs)["@graph"].find(item => item["@type"] === "FAQPage").mainEntity;

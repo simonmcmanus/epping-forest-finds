@@ -1513,8 +1513,8 @@ test.describe("the homepage story", () => {
   });
 
   test("with reduced motion, and without the 3D forest, the card itself has both landmarks with their pictures and facts", async ({ page }) => {
-    const seen = async (how) => {
-      await expect(facts(page), how).toHaveText(Object.values(FACTS));
+    const seen = async (how, been = "") => {
+      await expect(facts(page), how).toHaveText(Object.values(FACTS).map((fact) => fact + been));
       for (const row of await facts(page).all()) {
         const { width, height } = await row.boundingBox();
         expect(width > 200 && height >= 50, how).toBe(true);
@@ -1525,7 +1525,7 @@ test.describe("the homepage story", () => {
     await seen("without 3D");
     await withForest(page);
     await scrollToBeat(page, "woodford");
-    await seen("with reduced motion");
+    await seen("with reduced motion", " Visited.");
     await expect(caption(page)).toHaveCount(0);
     await scrollToTown(page, true);
     await expect.poll(() => lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
@@ -1742,9 +1742,11 @@ test.describe("the homepage story", () => {
       await page.emulateMedia({ reducedMotion });
       await withForest(page);
       await scrollToStop(page, "nature");
+      /* on a phone the card is lower from there, away from under a mouse */
+      await page.mouse.move(1, 1);
       const pointed = () => page.evaluate(() => window.__forest.pointed);
       await page.evaluate(() => { window.__forest.pointed = "loughton"; });
-      await tab(page, "food").click();
+      await tab(page, "food").press("Enter");
       await expect(stop(page, "food")).toHaveClass(/\bhere\b/);
       expect(await pointed()).toBe("loughton");
       await scrollToStop(page, "train");
@@ -2201,7 +2203,7 @@ test.describe("the homepage story", () => {
       for (const [i, [, tag]] of ROUND.entries()) {
         const item = list.getByRole("listitem").nth(i);
         await item.scrollIntoViewIfNeeded();
-        await expect(item).toContainText(new RegExp(`Tag ${tag}.*m round, about \\d+\\syears old\\.$`));
+        await expect(item).toContainText(new RegExp(`Tag ${tag}.*m round, about \\d+\\syears old\\.${i && still === "with the movement stopped" ? "" : " Visited\\."}$`));
         await expect(item).toBeInViewport({ ratio: 0.5 });
       }
       await list.focus();
@@ -2991,7 +2993,7 @@ test.describe("the homepage story", () => {
   test("on a card taller than the screen another tab holds the journey until its own foot has been seen", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 256 });
     await journeyAt(page, "nature");
-    const past = async () => (await box(card(page, "nature"))).bottom - 256;
+    const past = async (name = "nature") => (await box(card(page, name))).bottom - 256;
     const down = async (by) => {
       await scrollPage(page, await page.evaluate((by) => scrollY + by, by));
       await page.clock.runFor(600);
@@ -3004,7 +3006,7 @@ test.describe("the homepage story", () => {
     await page.mouse.move(1, 1);
     await page.clock.runFor(40000);
     expect(await stageOn(page)).toBe("food");
-    await down(await past() + 4);
+    await down(await past("food") + 4);
     await goesOnFrom(page, "food");
   });
 
@@ -3115,16 +3117,22 @@ test.describe("the homepage story", () => {
     });
   }
 
-  /* the herds that the forest has, as it gives them: how far each is, the nearest first, and whether a collar has been reported there. `null`: one that has no way */
+  /* the herds that the forest has, as it gives them: how far each is, or each of its cows, the nearest first, and whether a collar has been reported there. `null`: one that has no way */
   const PLACES = [[0.0757, 51.6398], [0.0641, 51.6931]];
   const herdsAre = (page, far, seen = far.map(() => true)) => page.evaluate(([far, seen, places]) => {
-    window.__forest.herds = far.map((metres, i) => ({ from: metres && "Loughton station", start: metres && [0.0555, 51.6413], at: metres && places[i], metres, seen: seen[i] }));
+    let serial = 0;
+    window.__forest.herds = far.map((each, i) => {
+      const [metres] = [each].flat();
+      const cows = metres && seen[i] ? [each].flat().map((metres) => ({ serial: ++serial, metres, at: places[i] })) : [];
+      return { from: metres && "Loughton station", start: metres && [0.0555, 51.6413], at: metres && places[i], metres, seen: seen[i], cows };
+    });
   }, [far, seen, PLACES]);
   const cowCard = (page) => stop(page, "cows").locator(".stop-card");
   const shownIn = (page, words) => seenOf(cowCard(page).locator(words));
-  /* the one that is gone to, and the other herd */
+  /* the one that is gone to, the next, and all that there are */
   const found = (page) => cowCard(page).locator(".find:not(.other)");
-  const other = (page) => cowCard(page).locator(".find.other");
+  const other = (page) => cowCard(page).locator(".find.other").first();
+  const rows = (page) => cowCard(page).locator(".find").evaluateAll((all) => all.filter((el) => el.offsetHeight).map((el) => [...el.querySelectorAll("strong, .far")].map((o) => o.textContent.trim()).join(": ")));
   test("the cows are searched for from over all of the forest, each herd comes up with how far it is, the nearest is picked and found, and anew for who comes back", async ({ page }) => {
     const hunt = () => page.evaluate(() => window.__forest.look.mix[0][0].hunt);
     await withMotion(page);
@@ -3147,7 +3155,8 @@ test.describe("the homepage story", () => {
       await expect(typed).toHaveText("cow");
       await page.clock.runFor(1500);
       expect(await hunt(), "the herds are on the map before one is picked").toMatchObject({ known: true });
-      await expect(far).toHaveText("1.9km · 23 min from Loughton station");
+      await expect(far).toHaveText("1.9km · 23 min");
+      await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
       await expect(cowCard(page).locator("p.visually-hidden"), "a screen reader has it too").toHaveText("Search for them in the app and it plots a walking route to where they were last reported. The nearest are 1.9km from Loughton station, 23 min on foot. Others are 7.1km from there, 1h 25min on foot.");
       await expect(page.locator("#storyStatus"), "and nothing is announced").not.toContainText("1.9km");
       await expect.poll(() => shownIn(page, ".find:not(.other) .far")).toBe(1);
@@ -3169,7 +3178,7 @@ test.describe("the homepage story", () => {
       await scrollToBeat(page, "tag");
       await herdsAre(page, [metres]);
       await scrollToBeat(page, "cows");
-      await expect(found(page).locator(".far")).toHaveText(`${app(metres)} from Loughton station`);
+      await expect(found(page).locator(".far")).toHaveText(app(metres));
       expect(await page.evaluate((metres) => window.__forest.host.herdSign(metres).text, metres), "and its sign on the map says the same").toBe(app(metres));
     }
   });
@@ -3192,7 +3201,8 @@ test.describe("the homepage story", () => {
     await herdsAre(page, [1912, 7080], [false, false]);
     await scrollToBeat(page, "cows");
     await expect(found(page).locator("strong")).toHaveText("The longhorns’ pasture");
-    await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min from Loughton station");
+    await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min");
+    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
     await expect(cowCard(page).locator("p.visually-hidden")).toContainText("Their nearest pasture is 1.9km from Loughton station, 23 min on foot. Another is 7.1km from there, 1h 25min on foot.");
   });
 
@@ -3222,9 +3232,10 @@ test.describe("the homepage story", () => {
     test(`the cows' card stays as high at ${width}x${height} while they are searched for, with room for all of its words`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withMotion(page);
-      await herdsAre(page, [1912, 7080]);
+      await herdsAre(page, [[1912, 1990, 2140], [7080, 7200]]);
       const high = [];
       const measure = async () => high.push(await cowCard(page).evaluate((card) => card.offsetHeight));
+      await scrollToBeat(page, "nature");
       await measure();
       await scrollToBeat(page, "cows");
       await pause(page);
@@ -3235,12 +3246,18 @@ test.describe("the homepage story", () => {
       expect(new Set(high).size, String(high)).toBe(1);
       const over = await cowCard(page).locator(".hunt").evaluate((el) => [...el.querySelectorAll("*")].filter((o) => o.scrollWidth > o.clientWidth + 1 && getComputedStyle(o).display !== "inline").map((o) => o.className));
       expect(over).toEqual([]);
-      if (width < 900 || height < 850) await expect.poll(() => shownIn(page, ".longhorns")).toBe(0);
-      else expect(await shownIn(page, ".longhorns")).toBe(1);
+      /* a cow is at the head of it all the while, above the title, and no edge of the card cuts into her: the photograph where the card is wide and the screen has the height, and else one that stands on the card */
+      const wide = width >= 900 && height >= 700;
+      const [photo, stands] = [cowCard(page).locator(".longhorns"), cowCard(page).locator(".longhorn")];
+      await expect(wide ? stands : photo).toBeHidden();
+      const [cow, title] = [await box(wide ? photo : stands), await box(cowCard(page).locator("h2"))];
+      expect(cow.bottom).toBeLessThanOrEqual(title.top);
+      expect(cow.top, "in view").toBeGreaterThanOrEqual(0);
+      if (!wide) expect(await stands.evaluate((el) => { for (let e = el.parentElement; e; e = e.parentElement) if (!/visible/.test(getComputedStyle(e).overflowY) && e !== document.body && e !== document.documentElement && e.getBoundingClientRect().top > el.getBoundingClientRect().top + 1) return e.className; return ""; }), "nothing cuts her off").toBe("");
     });
   }
 
-  test("the cows' card is a search as the app has it: a field with its clear mark, how many it finds, and a row for each herd, all as far as they are from one place, with an arrow the way it lies", async ({ page }) => {
+  test("the cows' card is a search as the app has it: a field with its clear mark, how many it finds, and a row for each cow, all as far as they are from one place, with an arrow the way it lies", async ({ page }) => {
     const LIVE_BOTH = (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [{ position: { coordinates: [0.0757, 51.6398] } }, { position: { coordinates: [0.0641, 51.6931] } }] }) });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.clock.install();
@@ -3251,15 +3268,14 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "cows");
     await pause(page);
     await page.clock.runFor(1300);
-    await expect.poll(() => shownIn(page, ".longhorns"), "the photograph is there until something is found").toBe(1);
     await expect.poll(() => shownIn(page, ".wipe")).toBe(0);
     expect(await shownIn(page, ".tally")).toBe(0);
     await page.clock.runFor(3200);
-    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches");
+    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
     await expect.poll(() => shownIn(page, ".tally")).toBe(1);
     await expect.poll(() => shownIn(page, ".wipe")).toBe(1);
-    await expect(found(page)).toHaveText(/^English longhorns\s*1\.9km · 23 min\s*from Loughton station$/);
-    await expect(other(page)).toHaveText(/^English longhorns\s*7\.1km · 1h 25min\s*from Loughton station$/);
+    await expect(found(page)).toHaveText(/^Cow\s*1\.9km · 23 min$/);
+    await expect(other(page)).toHaveText(/^Cow\s*7\.1km · 1h 25min$/);
     const turns = await cowCard(page).locator(".find").evaluateAll((all) => all.map((el) => parseFloat(el.style.getPropertyValue("--turn"))));
     expect(turns[0], "to the east").toBeGreaterThan(60);
     expect(turns[0]).toBeLessThan(110);
@@ -3269,6 +3285,41 @@ test.describe("the homepage story", () => {
     expect(await edge(found(page))).toBe(await edge(other(page)));
     await page.clock.runFor(3500);
     await expect.poll(async () => (await edge(found(page))) !== (await edge(other(page)))).toBe(true);
+  });
+
+  test("the cows' card is its picture, its title, the search, what that finds and the way to the app, in that order, and nothing else", async ({ page }) => {
+    await withForest(page);
+    await herdsAre(page, [1912]);
+    await scrollToBeat(page, "cows");
+    const seen = await cowCard(page).evaluate((el) => [".longhorns", ".longhorn", "h2", ".ask", ".tally", ".find", "a"].map((name) => [name, el.querySelector(name).getBoundingClientRect()]).filter(([, at]) => at.height).sort((a, b) => a[1].top - b[1].top).map(([name]) => name));
+    expect(seen.slice(1)).toEqual(["h2", ".ask", ".tally", ".find", "a"]);
+    expect(seen[0]).toMatch(/longhorn/);
+    const words = await cowCard(page).evaluate((el) => el.innerText.replace(/\s+/g, " "));
+    expect(words).not.toMatch(/Positions|saved|collars/);
+  });
+  test("each cow has a row of her own by the app's name for her, the nearest first, up to four or three on a low screen, and there are never more rows than cows", async ({ page }) => {
+    const HERD = (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [7, null, 12, 31, 44].map((serialNo, i) => ({ serialNo, position: { coordinates: [0.0757 + i / 1e4, 51.6398] } })) }) });
+    await withForest(page, STAND_IN, HERD);
+    await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(5);
+    const { width } = page.viewportSize();
+    await page.setViewportSize({ width, height: 844 });
+    /* by the numbers of their collars, and one of them has none */
+    await page.evaluate(() => {
+      const way = { from: "Loughton station", start: [0.0555, 51.6413], at: [0.0757, 51.6398], seen: true };
+      const cow = (serial, metres) => ({ serial, metres, at: way.at });
+      window.__forest.herds = [{ ...way, metres: 1912, cows: [cow(12, 1912), cow(7, 2140)] }, { ...way, metres: 1990, cows: [cow(2, 1990), cow(44, 7080), cow(31, 7200)] }];
+    });
+    await scrollToBeat(page, "cows");
+    const all = ["Cow 12: 1.9km · 23 min", "Cow: 2km · 24 min", "Cow 7: 2.1km · 26 min", "Cow 44: 7.1km · 1h 25min"];
+    await expect.poll(() => rows(page)).toEqual(all);
+    await expect(cowCard(page).locator(".tally")).toHaveText("5 matches from Loughton station");
+    await page.setViewportSize({ width, height: 664 });
+    await expect.poll(() => rows(page)).toEqual(all.slice(0, 3));
+    await page.setViewportSize({ width, height: 844 });
+    await scrollToBeat(page, "tag");
+    await herdsAre(page, [[1912, 1990]]);
+    await scrollToBeat(page, "cows");
+    await expect.poll(async () => (await rows(page)).length).toBe(2);
   });
 
   test("without the forest the cows' card has its photograph and its words, and no search", async ({ page }) => {
@@ -3397,8 +3448,8 @@ test.describe("the homepage story", () => {
       return [card, ...card.querySelectorAll(".stop h2")].map(left).map((x, _, [first]) => x - first);
     });
     const rests = await at();
-    /* how far the picture on the card's edge comes down over the tabs */
-    const over = () => page.evaluate(() => document.querySelector('.stop[data-stop="nature"] .stand').getBoundingClientRect().bottom - document.querySelector(".stop-turns.here .turns-card").getBoundingClientRect().top);
+    /* how far the picture on the card's edge comes down over the tabs, whose head is lower where the words are fewer */
+    const over = () => page.evaluate(() => document.querySelector('.stop[data-stop="nature"] .stand').getBoundingClientRect().bottom - document.querySelector(".stop-turns.here .turn-tabs").getBoundingClientRect().top);
     const { left, top } = await box(card(page, "nature"));
     await page.evaluate(() => { for (const el of document.querySelectorAll(".turns-card .stop, .turns-card .stop-card > *")) el.animate = (animate => function (...how) { const a = animate.apply(this, how); a.pause(); (window.__slides ||= []).push(a); return a; })(el.animate); });
     const half = () => page.evaluate(() => window.__slides.splice(0).map((a) => { a.currentTime = 140; return a.effect.getTiming().duration; }).filter((ms, i, all) => all.indexOf(ms) === i));
@@ -3544,8 +3595,9 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "nature");
     await page.clock.runFor(15500);
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
+    const { top: lower } = await box(card(page, "food"));
     for (let i = 0; i < 6; i++) {
-      await page.mouse.move(left + 70 + i * 4, top + 66);
+      await page.mouse.move(left + 70 + i * 4, lower + 66);
       await page.clock.runFor(3000);
     }
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
@@ -3985,7 +4037,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "filters").locator(".lead")).toHaveText(/^3\d,\d{3} places and features$/);
     /* a sheet of A4 is as narrow as a phone on its side, and still has the words that a phone has no room for */
     await page.setViewportSize({ width: 718, height: 1016 });
-    for (const words of [".hero-sub", ".longhorns figcaption"]) {
+    for (const words of [".hero-sub", ".longhorns"]) {
       const { width, height } = (await page.locator(words).boundingBox()) || {};
       expect(width > 200 && height > 12, words).toBe(true);
     }
@@ -4804,10 +4856,180 @@ test.describe("the homepage story", () => {
     return top >= 0 && bottom <= innerHeight && !!hit && (hit === button || button.contains(hit));
   });
 
+  /* what is seen of the card that stops share, without the room that the one that is on has no need of, and what its own words end with */
+  const seenCard = (page, name) => stop(page, name).evaluate((el) => {
+    const all = el.closest(".turns-card");
+    const at = all.getBoundingClientRect();
+    /* all of its height can be pressed, and what is cut away cannot */
+    const mid = at.left + at.width / 2;
+    const on = (y) => all.contains(document.elementFromPoint(mid, y));
+    let [top, bottom] = [Math.ceil(at.top) + 2, Math.floor(at.bottom) - 2];
+    while (top < bottom && !on(top)) top++;
+    while (bottom > top && !on(bottom)) bottom--;
+    const parts = [...el.querySelectorAll("*")].filter((o) => o.getClientRects().length && getComputedStyle(o).visibility !== "hidden" && getComputedStyle(o).position !== "absolute").map((o) => o.getBoundingClientRect());
+    return { top, bottom, high: bottom - top, title: el.querySelector("h2").getBoundingClientRect().top, foot: Math.max(...parts.map((o) => o.bottom)) };
+  });
+  for (const [width, height] of [[390, 844], [844, 390], [1404, 749]]) {
+    test(`the finds' card is as high as the words of the stop that is on at ${width}x${height}, and the map has the room that it leaves`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      const all = {};
+      for (const name of ["nature", "food", "history"]) {
+        await scrollToStop(page, name);
+        await page.mouse.move(1, 1);
+        await expect.poll(async () => { const { bottom, foot } = await seenCard(page, name); return bottom - foot; }, { message: `no empty room under ${name}` }).toBeLessThan(40);
+        all[name] = { ...await seenCard(page, name), room: await forestRoom(page) };
+        expect(all[name].top, "its title is in it").toBeLessThan(all[name].title);
+      }
+      expect(all.nature.high - all.food.high, "the figures of nature take more than the words of food do").toBeGreaterThan(width === 844 ? 10 : 60);
+      expect(Math.abs(all.food.high - all.history.high)).toBeLessThan(60);
+      if (width >= 800) return;
+      expect(Math.abs(all.food.bottom - all.nature.bottom), "its foot stays where it is on a phone").toBeLessThanOrEqual(2);
+      expect(all.food.room.bottom - all.nature.room.bottom).toBeGreaterThan(60);
+      expect(all.food.room.bottom, "and the map keeps clear of it").toBeLessThanOrEqual(all.food.top);
+    });
+  }
+
+  /* the visit stamps: whether the one on the card is seen, on what it lies, and how often a screen reader is told */
+  const stampOf = (page, name) => stop(page, name).locator(".visited").first();
+  const pressed = (mark) => mark.evaluate((el) => getComputedStyle(el).visibility !== "hidden" && Number(getComputedStyle(el).opacity) > 0.5);
+  const toldOf = (page, name) => stop(page, name).evaluate((el) => (el.textContent.match(/Visited\./g) || []).length);
+  /* the words of a card that the stamp lies over */
+  const coversWords = (mark) => mark.evaluate((el) => {
+    const at = el.getBoundingClientRect();
+    const of = el.closest(".stop-card, .exhibit, .turns-card");
+    const words = document.createTreeWalker(of, NodeFilter.SHOW_TEXT);
+    const under = [];
+    for (let node; (node = words.nextNode());) {
+      if (!node.textContent.trim() || el.contains(node) || node.parentElement.closest(".visually-hidden") || getComputedStyle(node.parentElement).visibility === "hidden") continue;
+      let seen = 1;
+      for (let e = node.parentElement; e; e = e.parentElement) seen *= Number(getComputedStyle(e).opacity);
+      if (!seen) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if ([...range.getClientRects()].some((o) => o.left < at.right - 1 && o.right > at.left + 1 && o.top < at.bottom - 7 && o.bottom > at.top + 7)) under.push(node.textContent.trim());
+    }
+    return under;
+  });
+  test("each town has the visit stamp on its card from when the train comes there, and not before, and it stays", async ({ page }) => {
+    await withMotion(page);
+    await scrollToBeat(page, "leytonstone");
+    await page.mouse.move(1, 1);
+    await pause(page);
+    await page.clock.runFor(2500);
+    await expect.poll(() => pressed(stampOf(page, "leytonstone"))).toBe(true);
+    await expect.poll(() => toldOf(page, "leytonstone")).toBe(1);
+    await scrollToBeat(page, "woodford");
+    await page.clock.runFor(600);
+    expect(await trainAt(page), "still on its way").not.toBe("Woodford");
+    expect(await pressed(stampOf(page, "woodford"))).toBe(false);
+    expect(await toldOf(page, "woodford")).toBe(0);
+    const before = (await seenCard(page, "woodford")).high;
+    await trainComes(page, "Woodford");
+    await page.clock.runFor(700);
+    await expect.poll(() => pressed(stampOf(page, "woodford"))).toBe(true);
+    expect(Math.abs((await seenCard(page, "woodford")).high - before), "the card is no higher for it").toBeLessThanOrEqual(1);
+    /* the statue, and then the church, as the camera comes to each, on the picture's caption and in the list */
+    const marks = { churchill: page.locator('[data-sight="churchill"] .visited'), "church-all-saints": page.locator('[data-sight="church-all-saints"] .visited') };
+    for (const mark of Object.values(marks)) expect(await pressed(mark)).toBe(false);
+    await page.clock.runFor(4500);
+    await expect.poll(() => pressed(marks.churchill)).toBe(true);
+    await expect.poll(() => pressed(caption(page).locator(".visited"))).toBe(true);
+    expect(await coversWords(caption(page).locator(".visited"))).toEqual([]);
+    expect(await pressed(marks["church-all-saints"]), "not there yet").toBe(false);
+    await page.clock.runFor(8500);
+    await expect.poll(() => pressed(marks["church-all-saints"])).toBe(true);
+    expect(await toldOf(page, "woodford"), "the town, the statue and the church").toBe(3);
+    await scrollToBeat(page, "leytonstone", 1500);
+    await scrollToBeat(page, "woodford", 300);
+    expect(await toldOf(page, "woodford"), "said once, and it stays").toBe(3);
+    expect(await pressed(marks.churchill)).toBe(true);
+  });
+  test("the tagged tree has its stamp once its number is being typed in, and each veteran tree as the walk comes to it", async ({ page }) => {
+    await withMotion(page);
+    await scrollToBeat(page, "tag");
+    await pause(page);
+    expect(await pressed(stampOf(page, "tag"))).toBe(false);
+    await windUntil(page, async () => await stop(page, "tag").locator(".said").textContent() === "Verified. 1 coin for you");
+    await expect.poll(() => pressed(stampOf(page, "tag"))).toBe(true);
+    expect(await toldOf(page, "tag")).toBe(1);
+    await scrollToBeat(page, "trees", 200);
+    let last = 0;
+    for (let i = 0; i < 200 && last < 8 && await stageOn(page) === "trees"; i++) {
+      await page.clock.runFor(200);
+      const { been } = await onRound(page);
+      const told = await toldOf(page, "trees");
+      expect(told, "as many as it has come to").toBe(been);
+      expect(told).toBeGreaterThanOrEqual(last);
+      last = told;
+    }
+    expect(last).toBe(8);
+  });
+  for (const width of [320, 360, 390]) {
+    test(`a tree's box is no higher for its stamp at ${width} wide, and the stamp is over neither its name nor its number`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await withMotion(page);
+      await scrollToBeat(page, "trees");
+      await pause(page);
+      await windUntil(page, async () => (await onRound(page)).on === 0);
+      const at = stop(page, "trees").locator(".tree-stop.here .visited");
+      await expect.poll(() => pressed(at)).toBe(true);
+      await expect.poll(() => coversWords(at)).toEqual([]);
+      const high = () => card(page, "trees").evaluate((el) => el.offsetHeight);
+      const stamped = await high();
+      await page.addStyleTag({ content: ".visited { display: none !important; }" });
+      expect(stamped).toBe(await high());
+    });
+  }
+  test("the cows' card has no stamp: the app counts places and trees as visits, and no cow", async ({ page }) => {
+    await withForest(page);
+    await scrollToBeat(page, "cows");
+    await expect(stop(page, "cows").locator(".visited")).toHaveCount(0);
+  });
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [1404, 749]]) {
+    test(`with reduced motion the stamps are there at once at ${width}x${height}, over no words, none is cut off, and a title stays on its lines`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      const met = [];
+      for (const name of ["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]) {
+        await scrollToStop(page, name);
+        const marks = stop(page, name).locator(".visited");
+        for (const mark of await marks.all()) {
+          await expect.poll(() => pressed(mark), { message: name }).toBe(true);
+          /* the list of the trees is for a screen reader, while the box beside the map has their names */
+          if (!await seenOf(mark) || !await mark.evaluate((el) => {
+            const at = el.getBoundingClientRect();
+            const list = el.closest(".veterans")?.getBoundingClientRect();
+            return at.height > 0 && (!list || (at.top >= list.top && at.bottom <= list.bottom));
+          })) continue;
+          met.push(name);
+          expect(await mark.evaluate((el) => el.getAnimations().length), name).toBe(0);
+          expect(await coversWords(mark), name).toEqual([]);
+          const [at, room] = [await box(mark), await box(card(page, name))];
+          expect(at.left, name).toBeGreaterThanOrEqual(room.left);
+          expect(at.right, name).toBeLessThanOrEqual(room.right);
+        }
+        /* its title is on as many lines, and the card as high, as with no stamp */
+        const title = stop(page, name).locator("h2");
+        const with_ = [await title.evaluate((el) => el.offsetHeight), await card(page, name).evaluate((el) => el.offsetHeight)];
+        const without = await stop(page, name).evaluate((el) => {
+          const all = [...el.querySelectorAll(".visited")];
+          all.forEach((o) => { o.style.display = "none"; });
+          const high = [el.querySelector("h2").offsetHeight, el.querySelector(".stop-card, .hero-intro, .ending").offsetHeight];
+          all.forEach((o) => { o.style.display = ""; });
+          return high;
+        });
+        expect(with_, name).toEqual(without);
+      }
+      expect([...new Set(met)], "every place has one that is seen").toEqual(["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]);
+    });
+  }
+
   for (const [width, height] of [[390, 844], [390, 664], [1280, 720]]) {
     test(`with the cookie banner showing at ${width}x${height}, every stop's button can be pressed, and the cards settle down once it is answered`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await firstVisit(page);
+      await herdsAre(page, [[1912, 1990, 2140], [7080, 7200]]);
       const asked = await box(banner(page));
       expect((await box(page.locator(".cue"))).bottom, "Scroll to explore").toBeLessThanOrEqual(asked.top);
       for (const name of STOPS.slice(1)) {
@@ -5149,12 +5371,12 @@ test.describe("the homepage story", () => {
   });
 
   test("a card taller than the screen is read down to its button before the next stage", async ({ page }) => {
-    await page.setViewportSize({ width: 640, height: 360 });
+    await page.setViewportSize({ width: 640, height: 300 });
     await withForest(page);
-    await scrollToBeat(page, "cows");
+    await scrollToBeat(page, "filters");
     let pressed = 0;
-    while (!(await reach(page, "cows"))) {
-      expect(await stageOn(page)).toBe("cows");
+    while (!(await reach(page, "filters"))) {
+      expect(await stageOn(page)).toBe("filters");
       expect(pressed++).toBeLessThan(6);
       await page.keyboard.press("Space");
       await pageRests(page);
@@ -5235,14 +5457,14 @@ test.describe("the homepage story", () => {
     /* the card over it has its lists of stops from when it is come to */
     await scrollToBeat(page, "walks");
     await expect(stop(page, "walks")).toHaveClass(/\bseen\b/);
-    const herd = card(page, "cows");
+    const tall = card(page, "filters");
     const seen = { heading: false, button: false };
-    const top = await herd.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const top = await tall.evaluate((el) => el.getBoundingClientRect().top + scrollY);
     for (let y = top - 340; y < top + 460; y += 40) {
       await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
-      const [at, heading] = [await box(herd), await box(herd.locator("h2"))];
+      const [at, heading] = [await box(tall), await box(tall.locator("h2"))];
       seen.heading ||= heading.top >= 0 && heading.bottom <= 360;
-      seen.button ||= await reach(page, "cows");
+      seen.button ||= await reach(page, "filters");
       expect(Math.abs(at.top - (top - y)), "it moves with the page").toBeLessThan(2);
     }
     expect(seen).toEqual({ heading: true, button: true });
@@ -5445,14 +5667,21 @@ test.describe("the homepage story", () => {
     test(`snapshot: homepage story, the cows found and the way to them, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await withForest(page);
-      await herdsAre(page, [1912, 7080]);
+      await herdsAre(page, [[1912, 1990, 2140], [7080, 7200]]);
       await scrollToBeat(page, "cows");
       await page.mouse.move(1, 1);
-      await expect(found(page).locator(".far")).toHaveText(/Loughton station/);
+      await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min");
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-found-${colorScheme}.png`, { caret: "hide" });
     });
   }
+  test("snapshot: homepage story, the history card with no more height than its words", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "history");
+    await page.mouse.move(1, 1);
+    await picturesIn(page.locator(".stop-turns.here"));
+    await expect(page).toHaveScreenshot("homepage-story-history-card.png", { caret: "hide" });
+  });
   // The search on its way: the word is being typed in, the herds are found, and then the way to the nearest is there and the camera comes in with it.
   for (const [what, name, ms, typed, known] of [["while its search is typed in", "typing", 2500, /^co?$/, false], ["with the herds found and none picked", "herds", 5200, "cow", true], ["on the way to the herd", "way", 7000, "cow", true]]) {
     test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
@@ -5471,8 +5700,8 @@ test.describe("the homepage story", () => {
   // What it finds without a distance to a reported herd: no answer from the collars and no way to their pasture, that pasture, and a herd that is off the map.
   for (const [what, file, cows, way, name, far] of [
     ["with no answer from the collars", "unanswered", undefined, null, "English longhorns", "Grazing in the forest"],
-    ["with the pasture found in place of the herd", "pasture", undefined, [[1912, 7080], [false, false]], "The longhorns’ pasture", "1.9km · 23 min from Loughton station"],
-    ["with a herd that has no way", "off-map", LIVE, [[null]], "English longhorns", "Last reported near here"],
+    ["with the pasture found in place of the herd", "pasture", undefined, [[1912, 7080], [false, false]], "The longhorns’ pasture", "1.9km · 23 min"],
+    ["with a herd that has no way", "off-map", LIVE, [[null]], "Cow 12", "Last reported near here"],
   ]) {
     test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
       await withForest(page, STAND_IN, cows);
