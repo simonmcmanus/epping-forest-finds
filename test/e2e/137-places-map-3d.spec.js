@@ -1128,6 +1128,18 @@ test.describe("The 3D Places map, real engine", () => {
     expect(asked).toEqual([]);
   });
 
+  test("on a place's own page its building keeps the size it has among the others, and the camera comes nearer, so that it does not spread over the road", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    await goTo(page, "/find/the-plume-of-feathers/");
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    const spot = () => page.evaluate(() => ({ ...placesMap3d.map.spots().find((one) => one.id === "pub-plume-of-feathers"), moving: placesMap3d.map.state.moving }));
+    await expect.poll(async () => { const now = await spot(); return !now.moving && now.pop > 1; }).toBe(true);
+    const { pop, at, top } = await spot();
+    // 1.12 is its size in any raised town, and a quarter more while a mouse is on it: never more than that for being the place that is open.
+    expect(pop, "no larger on the land than the others").toBeLessThan(1.12 * 1.25 + 0.01);
+    expect(at[1] - top[1], "and near enough to be looked at").toBeGreaterThan(80);
+  });
+
   // The historic drinking fountains have no painting: each is modelled by the engine (places-map/src/fountains.js).
   const spotOf = (page, id) => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
   const stoodUp = (page, id) => expect.poll(async () => { const spot = await spotOf(page, id); return Boolean(spot && spot.seen && spot.shape && spot.pop > 0.95); }).toBe(true);
