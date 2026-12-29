@@ -2008,9 +2008,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (nearer > 1) found = at(ppuOf(found.v) * nearer, true);
     }
     const { v, tall } = found;
+    /* in a raised town it is drawn full size */
+    const high = m && up ? tall * stature.fullSize(m, ppuOf(v), area().w / TOWN_WIDE) : tall;
     if (tree || (m && visit.look)) nearest0 = Math.min(nearest0, v.dist);
     /* its foot goes half of its height below the middle */
-    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + tall / 2, v, [0, 0], mid, high0());
+    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + high / 2, v, [0, 0], mid, high0());
     v.x += p[0] - q[0];
     v.z += p[1] - q[1];
     return v;
@@ -2157,9 +2159,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* the view a place was opened from, seen from close to: Back goes there */
   let resume = null;
+  /* the way back up that was set off last ends in that view */
+  let resumed = false;
   const homeward = () => {
     frame();
-    if (resume && !up) Object.assign(to, resume);
+    resumed = !!resume && !up;
+    if (resumed) Object.assign(to, resume);
     resume = null;
     return { ...to };
   };
@@ -4582,7 +4587,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!shown || dive.clear) return;
       const { dist, x } = to;
       /* where the reader has the camera, or where it is on its way back to, stays */
-      const held = flight ? flight.kept : strayed;
+      const held = flight ? flight.kept : dive.back ? resumed : strayed;
       const was = held && { ...to };
       frame();
       if (held) Object.assign(to, was, { dist: clamp(was.dist, nearest0, room) });
@@ -4591,9 +4596,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!screen) {
         /* a move that was on its way to the old framing sets off again for this one from where it has got to */
         if (flight && Math.abs(to.dist - dist) + Math.abs(to.x - x) > 0.5) {
-          const { low, high, secs, t } = flight;
+          const { low, high, kept, secs, t } = flight;
           fly(Math.max(INTO / 2, secs - t));
-          if (flight) Object.assign(flight, { low, high: high && [lerp(...high, ease(t / secs)), high[1]] });
+          if (flight) Object.assign(flight, { low, kept, high: high && [lerp(...high, ease(t / secs)), high[1]] });
         }
         return;
       }

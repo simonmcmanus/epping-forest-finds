@@ -287,6 +287,15 @@ test("a building the owner gives a settled size stands at it, and so Lopping Hal
   assert.ok(own.get("lopping-hall").sizes.closeUp * spots["lopping-hall"][2] > 0.5);
 });
 
+test("a settled size that is not a share of the full size is refused, with the building and the value named", () => {
+  const { badSettled } = require("../scripts/settle-places-map.js");
+  const lines = (...values) => ({ buildings: values.map((settled, i) => ({ id: `b${i}`, settled })) });
+  assert.deepEqual(badSettled(lines(0.35, 1, undefined)), []);
+  const bad = ["0.5", 0, -1, 1.2, 35, null];
+  assert.deepEqual(badSettled(lines(...bad)), bad.map((value, i) => `b${i}: settled must be a number above 0 and no more than 1, not ${JSON.stringify(value)}`));
+  assert.deepEqual(badSettled(JSON.parse(read("data/places-map/buildings.json"))), []);
+});
+
 /* A pub whose own street is not the road nearest its place: the way to that street, in degrees from south towards east */
 const FRONTS_ANOTHER = {
   "pub-county-arms": -30, // Hale End Road, not Handsworth Avenue beside it
