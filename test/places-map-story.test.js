@@ -517,7 +517,7 @@ const LOOKS = {
   statue: { mark: "churchill", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   church: { mark: "church-all-saints", yaw: -0.35, pitch: 0.6, scale: 70, train: ["main", "Woodford"] },
   town: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
-  trees: { veterans: [0.1246, 0.4797, 0.6181], round: 0, on: 0, lift: 0, yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.54, 0.46], whole: { yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] } },
+  trees: { veterans: true, lit: 0, yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] },
   halt: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
   tag: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Buckhurst Hill"] },
   cows: { herd: true, yaw: -0.25, pitch: 0.5, dist: 30 },
@@ -527,18 +527,19 @@ const LOOKS = {
 
 // The view of one of those looks on a screen, `k` of the way through it. `arrived`: how much of the town's own streets and trees there is.
 // The veteran trees as the page hands them over, from its own list of them, and the walk round them as the forest has it.
-const VETERANS = [...fs.readFileSync(path.join(ROOT, "index.html"), "utf8").matchAll(/<li data-tag="(\d+)" data-at="([^"]+)" data-along="([^"]+)" data-kind="(\w+)"/g)].map(([, tag, at, along, kind]) => ({ tag, at: at.split(",").map(Number), along: Number(along), kind }));
+const VETERANS = [...fs.readFileSync(path.join(ROOT, "index.html"), "utf8").matchAll(/<li data-tag="(\d+)" data-at="([^"]+)" data-kind="(\w+)"/g)].map(([, tag, at, kind]) => ({ tag, at: at.split(",").map(Number), kind }));
 const ROUND = { ...JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/veteran-walk.json"), "utf8")), colour: "#6a4220" };
-async function rounding() {
-  const [W, { laid }, { circuit, placesOf }] = await Promise.all([forest(), engine("story/walk-lines.js"), engine("story/veterans.js")]);
-  const way = circuit(laid(W, ROUND).runs.flat(), placesOf(VETERANS), VETERANS.map(({ along }) => along));
-  return () => ({ id: "veterans", way });
+/* the line of the walk round them, as the forest has it once the page has handed it over */
+async function roundLine() {
+  const [W, { laid }, { AMONG }] = await Promise.all([forest(), engine("story/walk-lines.js"), engine("story/hunt.js")]);
+  const line = laid(W, ROUND);
+  return (id) => (id === AMONG ? line : null);
 }
 async function viewOf(look, k, screen, arrived = 1, walk = () => null, calm = () => false) {
   const [W, { stops }] = await Promise.all([forest(), engine("story/stops.js")]);
   const [w, h, insets] = screen;
   const seen = lens(screen);
-  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => arrived, walk, calm, veterans: VETERANS, circuit: await rounding() });
+  const view = stops({ W, size: () => ({ w, h }), phone: () => w < 800, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: () => arrived, walk, calm, veterans: VETERANS });
   const to = {};
   view.aim(to, [[look, k, insets], [look, k, insets], 0]);
   seen.aim(to);
@@ -736,89 +737,55 @@ test("the last look on the way into a town has its middle and its edges on the s
 });
 
 const FRONTS = [[390, 664, { left: 0, right: 0, top: 60, bottom: 442 }], [390, 844, { left: 0, right: 0, top: 60, bottom: 515 }], [844, 390, { left: 350, right: 10, top: 16, bottom: 66 }], [1404, 749, { left: 476, right: 10, top: 16, bottom: 66 }], [1710, 980, { left: 629, right: 10, top: 16, bottom: 66 }]];
-/* the page's clock for it, in seconds: from when to when it stands, and where on the round (STOPS.trees, story.js) */
-const HALTS = [[0, 0.3, 0], [2.9, 6.1, 0.1246], [9.7, 12.7, 0.4797], [14.9, 18, 0.6181], [20.1, 21.5, 1]];
-const roundAt = (s) => {
-  const n = HALTS.findLastIndex(([from]) => s >= from);
-  const [[, leaves, a], [comes, , b] = HALTS[n]] = [HALTS[n], HALTS[n + 1]];
-  const u = Math.min(1, Math.max(0, (s - leaves) / (comes - leaves || 1)));
-  return n === HALTS.length - 1 ? 1 : a + (b - a) * u * u * (3 - 2 * u);
-};
 const standing = (land, towns) => ({ ...land, towns, townOf: (p) => towns.find(({ slug }) => slug === land.townOf(p)?.slug) });
-test("the camera goes along with the line of the veteran tree walk, low over the woods, stands at three of its trees for three seconds, and never starts or stops with a jerk or shows the sky or the land's end", async () => {
-  const [W, { xy }] = await Promise.all([forest(), engine("util.js")]);
-  const land = ([x, y]) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => W.townOf([x + a, y + b]));
+test("at the veteran trees all of the walk with every one of them is in the clear part of the screen, and the camera stays there from the first to the last of them", async () => {
+  const [W, { xy }, walk] = await Promise.all([forest(), engine("util.js"), roundLine()]);
+  const way = walk("veterans").runs.flat();
   assert.equal(VETERANS.length, 8);
-  for (const screen of FRONTS) {
-    const [w, h] = screen;
-    const steps = [];
-    const n = 18 * 20;
-    const { view, cam, aim, clear } = await viewOf(LOOKS.trees, 0, screen);
-    let head = -1;
-    for (let i = 0; i <= n; i++) {
-      const to = {};
-      const look = [{ ...LOOKS.trees, round: roundAt(i / 20) }, 0, screen[2]];
-      const { trail } = view.aim(to, [look, look, 0]);
-      assert.ok(trail.id === "veterans" && trail.head >= head, "the line only goes on");
-      head = trail.head;
-      steps.push(to);
-      assert.ok(to.dist < steps[0].dist * 2.61 && to.pitch < 0.4, `${w}x${h}: it is seen from ${to.dist} at ${to.pitch}, and from ${steps[0].dist} at rest`);
-      if (i % 20) continue;
-      aim(to);
-      for (let x = 0; x <= w; x += w / 12)
-        for (let y = 0; y <= (w < 640 ? clear[3] : h); y += h / 12) {
-          const way = new T.Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(cam).sub(cam.position);
-          assert.ok(way.y < 0, `${w}x${h}, ${i}: the sky is in view`);
-          const at = cam.position.clone().addScaledVector(way, -cam.position.y / way.y);
-          assert.ok(land([at.x, at.z]), `${w}x${h}, ${i}: the land ends in view`);
-        }
-    }
-    /* how far it goes in a twentieth of a second, as seen from where it is, and how much that changes in one */
-    const paces = steps.slice(1).map((to, i) => Math.hypot(to.x - steps[i].x, to.z - steps[i].z) / to.dist);
-    assert.ok(Math.max(...paces) < 0.05, `${w}x${h}: ${Math.max(...paces)}`);
-    const jerk = Math.max(...paces.slice(1).map((v, i) => Math.abs(v - paces[i])));
-    /* most of it where the way goes out to a tree and back again */
-    assert.ok(jerk < 0.0095, `${w}x${h}: a jerk, ${jerk}`);
-    for (const [from, to] of HALTS.slice(1, 4)) {
-      const rest = paces.slice(Math.ceil(from * 20), Math.floor(to * 20));
-      assert.ok(rest.length >= 58 && Math.max(...rest) < 0.0005, `${w}x${h}: it stands there`);
-    }
-  }
-});
-
-test("after the last of the trees that are told of the camera goes up until all of the walk is in the clear part of the screen, with its line all round", async () => {
-  const [{ laid }, W] = await Promise.all([engine("story/walk-lines.js"), forest()]);
-  const way = laid(W, ROUND).runs.flat();
   assert.ok(Math.hypot(way[0][0] - way.at(-1)[0], way[0][1] - way.at(-1)[1]) < 0.05, "it is a round");
   for (const screen of FRONTS) {
-    const { view, pr, clear } = await viewOf({ ...LOOKS.trees, round: 1, on: -1, lift: 1 }, 0, screen);
-    for (const [x, y] of way) {
-      const [a, b] = pr(x, 0, y);
-      assert.ok(a >= clear[0] && a <= clear[2] && b >= clear[1] && b <= clear[3], `${screen[0]}x${screen[1]}: ${a}, ${b}`);
+    const [w, h, insets] = screen;
+    /* as it is seen before the town there has its own trees, and once the page has the walk's line */
+    for (const [come, line] of [[1, walk], [0, walk], [1, () => null]]) {
+      const { view, to, cam, pr, clear } = await viewOf(LOOKS.trees, 0, screen, come, line);
+      const inside = ([x, y], what) => assert.ok(x >= clear[0] && x <= clear[2] && y >= clear[1] && y <= clear[3], `${w}x${h}, ${what}: ${x}, ${y} is not in ${clear}`);
+      if (line === walk) for (const [x, y] of way) inside(pr(x, 0, y), "the walk");
+      /* a little more than a tree is tall on a phone, and than that on a wider screen */
+      const pixel = to.dist * 2 * Math.tan((cam.fov * Math.PI) / 360) / h;
+      for (const { at, tag } of VETERANS) {
+        const [x, y] = xy(...at);
+        inside(pr(x, 0, y), tag);
+        inside(pr(x, (w < 800 ? 60 : 80) * pixel, y), `the top of ${tag}`);
+      }
+      const seen = (look, k) => { const to = {}; view.aim(to, [[look, k, insets], [look, k, insets], 0]); return to; };
+      for (const lit of [-1, 0, 2, 5]) for (const k of [0, 0.5, 1]) assert.deepEqual(seen({ ...LOOKS.trees, lit }, k), to, "the camera does not go from tree to tree");
+      /* and so no picture is asked for that only a nearer view would need */
+      for (const rest of view.rests({ ...LOOKS.trees, lit: 2 }, insets)) assert.ok(Math.abs(rest.dist - to.dist) < 1e-9);
     }
-    const ups = [0, 0.25, 0.5, 0.75, 1].map((lift) => {
-      const look = [{ ...LOOKS.trees, round: 0.6181 + 0.3819 * lift, on: -1, lift }, 0, screen[2]];
-      const to = {};
-      const { trail } = view.aim(to, [look, look, 0]);
-      return [to.dist, trail.head];
-    });
-    assert.ok(ups.every(([dist, head], i) => !i || (dist > ups[i - 1][0] && head > ups[i - 1][1])), "up and on all the time");
-    assert.ok(Math.abs(ups.at(-1)[1] - way.at(-1)[2]) < 1e-6);
   }
 });
 
-test("at each veteran tree all of that tree is in the middle of the clear part of the screen and takes about half of its height, with its tag on its trunk, a little taller than those round it", async (t) => {
+test("from the walks' own view the camera comes in to the veteran trees in one move, and does not draw back first", async () => {
+  const walk = await roundLine();
+  const walks = { box: [0.009, 51.6275, 0.062, 51.673], yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] };
+  for (const screen of FRONTS) {
+    const { view } = await viewOf(walks, 0, screen, 1, walk);
+    const dists = Array.from({ length: 41 }, (_, i) => { const to = {}; view.aim(to, [[walks, 1, screen[2]], [LOOKS.trees, 0, screen[2]], i / 40]); return to.dist; });
+    assert.ok(dists.every((dist, i) => !i || dist < dists[i - 1] + 1e-6), `${screen[0]}x${screen[1]}: ${dists.map((d) => d.toFixed(1))}`);
+  }
+});
+
+test("every veteran tree stands out of the wood from above, several times as tall as the trees round it, and the one that is told of is larger still and has its tag up", async (t) => {
   const [{ TREE }, { xy }] = await Promise.all(["stature.js", "util.js"].map(engine));
   const land = await forest();
   for (const screen of FRONTS) {
     const [w, h, insets] = screen;
-    const size = TREE;
     /* its town's own trees are there, and are this large */
-    const towns = land.towns.map((town) => ({ ...town, arrive: 1, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: size }, giant: { value: new T.Vector2() } } } } } }));
+    const towns = land.towns.map((town) => ({ ...town, arrive: 1, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: TREE }, giant: { value: new T.Vector2() } } } } } }));
     const { tale, scene, seen } = await telling(t, standing(land, towns), screen, false, { veterans: VETERANS });
     tale.veterans(ROUND);
-    const step = (round, on, seconds = 2) => {
-      const look = [{ ...LOOKS.trees, veterans: VETERANS.map(({ along }) => along), round, on }, 0, insets];
+    const step = (lit, seconds = 2) => {
+      const look = [{ ...LOOKS.trees, lit }, 0, insets];
       const to = {};
       tale.look({ mix: [look, look, 0], names: 0 });
       tale.aim(to);
@@ -830,72 +797,38 @@ test("at each veteran tree all of that tree is in the middle of the clear part o
         scene.traverse((o) => { if (o.isSprite && o.visible && /^tag \d/.test(o.name)) all.push(o); });
         tags.push(all.map((o) => [o.name, o.material.opacity]));
       }
-      return { tags };
+      return tags;
     };
-    for (const [i, { tag }] of VETERANS.entries()) {
-      const { tags } = step(VETERANS[i].along, i);
+    const high = (i) => { const { foot, top } = tale.met(i); return foot[1] - top[1]; };
+    for (const lit of [0, 2, 5]) {
+      const { tag } = VETERANS[lit];
+      const tags = step(lit);
       assert.deepEqual(tags.at(-1), [[`tag ${tag}`, 1]], "only the one that is told of has its tag up");
       const rise = tags.map((all) => all.find(([name]) => name === `tag ${tag}`)?.[1] || 0);
       assert.ok(rise.slice(1).every((v, n) => v - rise[n] < 0.35), `it does not pop up: ${rise.slice(0, 6)}`);
-      const { on, foot, top, tag: { at: hangs, wide } } = tale.met();
-      assert.equal(on, i);
-      const what = `${w}x${h}, ${tag}: from ${top.map(Math.round)} to ${foot.map(Math.round)}`;
-      assert.ok(top[1] >= seen.clear[1] && foot[1] <= seen.clear[3] && Math.abs(foot[0] - (seen.clear[0] + seen.clear[2]) / 2) < 12, what);
-      const share = (foot[1] - top[1]) / (h - insets.top - insets.bottom);
-      assert.ok(share > 0.38 && share < 0.56, `${what}: ${share} of the clear height`);
-      const up = (foot[1] - hangs[1]) / (foot[1] - top[1]);
-      assert.ok(up > 0.08 && up < 0.3 && Math.abs(hangs[0] - foot[0]) < 4 && wide < (foot[1] - top[1]) * 0.66, `${what}: its tag is ${up} of the way up, ${wide} wide`);
-      /* beside one of those that stands in the same place */
-      const [x, y] = xy(...VETERANS[i].at);
-      const tall = (foot[1] - top[1]) / (seen.pr(x, 0, y)[1] - seen.pr(x, TREE, y)[1]);
-      assert.ok(tall > 1.1 && tall < 1.4 && foot[1] - top[1] > 60, `${what}, ${tall} of those round it`);
+      for (const [i, { at }] of VETERANS.entries()) {
+        const { foot, top, lit: told } = tale.met(i);
+        const what = `${w}x${h}, ${VETERANS[i].tag}: from ${top.map(Math.round)} to ${foot.map(Math.round)}`;
+        assert.equal(told, i === lit, what);
+        assert.ok(foot[0] > seen.clear[0] && foot[0] < seen.clear[2] && top[1] > insets.top - 10 && foot[1] < seen.clear[3], what);
+        /* beside one of those that stands in the same place */
+        const [x, y] = xy(...at);
+        const tall = high(i) / (seen.pr(x, 0, y)[1] - seen.pr(x, TREE, y)[1]);
+        assert.ok(tall > 2, `${what}, ${tall} of those round it`);
+        assert.ok(high(i) > (w < 800 ? 45 : 60), `${what}: ${high(i)} pixels`);
+        if (i !== lit) assert.ok(high(lit) > high(i) * 1.1, `${what}: the one that is told of is the largest`);
+      }
     }
-    /* back at the first, as for a reader who scrolls up again */
-    assert.deepEqual(step(VETERANS[0].along, 0).tags.at(-1).map(([name]) => name), [`tag ${VETERANS[0].tag}`]);
+    /* none is told of any more */
+    assert.deepEqual(step(-1).at(-1), []);
   }
-});
-
-test("until the town's own trees have come, when all trees are larger, the veteran trees are seen from as much further off, whole as well", async () => {
-  const { treeSize, PAINTED } = await engine("stature.js");
-  const W = await forest();
-  const { xy } = await engine("util.js");
-  assert.equal(new Set(VETERANS.map(({ at }) => W.townOf(xy(...at)).slug)).size, 1, "all of them come with one town");
-  for (const screen of FRONTS) for (const [i, { at }] of VETERANS.entries()) {
-    const { pr, clear } = await viewOf({ ...LOOKS.trees, veterans: VETERANS.map(({ along }) => along), round: VETERANS[i].along }, 0, screen, 0);
-    const [x, y] = xy(...at);
-    const tall = 1.3 * treeSize(PAINTED[screen[0] < 800 ? 0 : 1].trees);
-    const [foot, top] = [pr(x, 0, y), pr(x, tall, y)];
-    assert.ok(top[1] > clear[1] && foot[1] < clear[3] && foot[1] - top[1] > 55, `${screen[0]}x${screen[1]}, ${i}: from ${top.map(Math.round)} to ${foot.map(Math.round)}`);
-  }
-});
-
-test("the camera goes by the size that the veteran trees' own town has its trees at, whether the tagged tree's town has come or not, and the ground of the next of them is asked for as it leaves the one before", async () => {
-  const [W, { stops }, { xy }] = await Promise.all([forest(), engine("story/stops.js"), engine("util.js")]);
-  const screen = FRONTS[0];
-  const [w, h, insets] = screen;
-  const seen = lens(screen);
-  const theirs = W.townOf(xy(...VETERANS[0].at));
-  const circuit = await rounding();
-  const viewWith = (come) => stops({ W, size: () => ({ w, h }), phone: () => true, tilt: () => 0.9, cam: seen.cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => [], arrived: (town) => (come(town) ? 1 : 0), veterans: VETERANS, circuit });
-  const off = (come) => viewWith(come).view(LOOKS.trees, 0, insets).dist;
-  assert.equal(off((town) => town === theirs), off(() => true));
-  assert.ok(off((town) => town !== theirs) > off(() => true) * 1.5);
-  const view = viewWith(() => false);
-  const places = VETERANS.map(({ at }) => xy(...at));
-  const next = (round) => {
-    const { x, z, dist } = view.last({ ...LOOKS.trees, round }, insets);
-    if (dist > 2 * off(() => false)) return "all";
-    const far = places.map(([a, b]) => Math.hypot(a - x, b - z));
-    return far.indexOf(Math.min(...far));
-  };
-  assert.deepEqual([0, 0.1, 0.2, 0.4797, 0.5, 0.6181, 0.7, 1].map(next), [0, 0, 2, 2, 5, 5, "all", "all"]);
 });
 
 test("a reader who wants no movement has the first frame of a veteran tree with its tag as it stays, and nothing about it moves", async (t) => {
   const land = await forest();
   const towns = land.towns.map((town) => ({ ...town, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: 0.3 }, giant: { value: new T.Vector2() } } } } } }));
   const { tale, scene, seen } = await telling(t, standing(land, towns), FRONTS[0], true, { veterans: VETERANS });
-  const look = [{ ...LOOKS.trees, round: 0.1246 }, 0, FRONTS[0][2]];
+  const look = [LOOKS.trees, 0, FRONTS[0][2]];
   const to = {};
   tale.look({ mix: [look, look, 0], names: 0 });
   tale.aim(to);
@@ -959,18 +892,15 @@ test("the town that the tagged tree is beside is in the picture behind its wood,
   }
 });
 
-test("a veteran tree stands in a small glade of its own: the trees round it make way for it, and all of those between it and the camera", async () => {
+test("a veteran tree stands in a glade of its own, with open ground round it on every side, and the wood stands beyond that", async () => {
   const [{ room }, { xy }] = await Promise.all(["story/story.js", "util.js"].map(engine));
-  const met = { places: VETERANS.map(({ at }) => xy(...at)), yaw: -0.46 };
+  const met = { places: VETERANS.map(({ at }) => xy(...at)), yaw: LOOKS.trees.yaw };
   for (const [x, y] of met.places) {
     const at = (ahead, side) => room(x + Math.sin(met.yaw) * ahead + Math.cos(met.yaw) * side, y + Math.cos(met.yaw) * ahead - Math.sin(met.yaw) * side, true, -0.3, met);
     assert.equal(at(0, 0), 0, "no other tree stands in its place");
-    assert.equal(at(0.3, 0), 0.5, "in front of it");
+    assert.deepEqual([at(0.3, 0), at(0.8, 0.2), at(-0.3, 0), at(0, 0.5), at(0, -0.5)], [0.5, 0.5, 0.5, 0.5, 0.5], "close round it, and in front of it");
     /* some of the others stand near one another */
-    if (y === met.places[0][1]) {
-      assert.deepEqual([at(-0.2, 0), at(0, 0.3), at(0, -0.3), at(0.8, 0.2), at(1.4, 0)], [0.5, 0.5, 0.5, 0.5, 0.5], "close round it, and in front of it");
-      assert.deepEqual([at(-0.4, 0), at(0, 0.5), at(0, -0.5), at(1.7, 0)], [1, 1, 1, 1], "behind it, beside it and further off");
-    }
+    if (y === met.places[0][1]) assert.deepEqual([at(-1.5, 0), at(0, 1.5), at(0, -1.5), at(3, 0)], [1, 1, 1, 1], "behind it, beside it and further off");
   }
 });
 
@@ -1034,7 +964,7 @@ test("as the page first comes near to the veteran trees only the trees of the to
     return towns.map((town) => town.trees.geometry.attributes.room.version);
   };
   const before = go({ share: [0.9, 0.9] });
-  const after = go({ ...LOOKS.trees, on: 0 });
+  const after = go(LOOKS.trees);
   const turned = towns.filter((_, i) => after[i] !== before[i]).map(({ slug }) => slug);
   const homes = new Set((await Promise.all(VETERANS.map(async ({ at }) => land.townOf((await engine("util.js")).xy(...at)).slug))));
   for (const slug of homes) assert.ok(turned.includes(slug), `${slug} has one of them`);
@@ -1043,10 +973,9 @@ test("as the page first comes near to the veteran trees only the trees of the to
 
 test("a veteran tree that is as tall and as light as before is not sent to the graphics card again", async (t) => {
   const land = await forest();
-  const grow = { value: 1 };
-  const towns = land.towns.map((town) => ({ ...town, arrive: 1, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow, bulk: { value: 1 }, giant: { value: new T.Vector2() } } } } } }));
+  const towns = land.towns.map((town) => ({ ...town, arrive: 1, fine: { trees: { ...wood([]), visible: true, material: { vertexShader: "", uniforms: { grow: { value: 1 }, bulk: { value: 1 }, giant: { value: new T.Vector2() } } } } } }));
   const { tale, scene, seen } = await telling(t, standing(land, towns), FRONTS[0], false, { veterans: VETERANS });
-  const look = [{ ...LOOKS.trees, on: 0 }, 0, FRONTS[0][2]];
+  const look = [LOOKS.trees, 0, FRONTS[0][2]];
   const to = {};
   tale.look({ mix: [look, look, 0], names: 0 });
   tale.aim(to);
@@ -1057,13 +986,15 @@ test("a veteran tree that is as tall and as light as before is not sent to the g
     assert.ok(all.length >= VETERANS.length);
     return all.map(({ at, more }) => [at.version, more.version]).flat();
   };
-  for (let i = 0; i < 3; i++) tale.step(0.05, 1, to.dist);
+  /* the one that is told of has come to its size */
+  for (let i = 0; i < 60; i++) tale.step(0.05, 1, to.dist);
   const once = sent();
   for (let i = 0; i < 10; i++) tale.step(0.05, 1, to.dist);
   assert.deepEqual(sent(), once);
-  grow.value = 0.9;
+  /* they are as tall on the screen from wherever they are seen */
+  seen.aim({ ...to, dist: to.dist * 1.3 });
   tale.step(0.05, 1, to.dist);
-  assert.ok(sent().every((n, i) => n > once[i]), "but a larger or a smaller one is");
+  assert.ok(sent().every((n, i) => n > once[i]), "but as the camera draws back they are");
 });
 
 test("the glade in front of the tagged oak opens to the side that it is seen from, and only while the reader is there", async () => {
