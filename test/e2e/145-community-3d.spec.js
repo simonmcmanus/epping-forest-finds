@@ -384,6 +384,138 @@ test.describe("Community on the 3D map", () => {
     await expect(page).toHaveScreenshot("community-3d-town.png", { fullPage: false, maxDiffPixelRatio: 0.02 });
   });
 
+  // Community with Loughton raised among one pin of the reader's, at the station.
+  const raised = async (page) => {
+    await open(page, "/community", { engine: "real", history: [] });
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
+    await checked(page, false);
+    await expect.poll(() => town(page), { timeout: 90000 }).toBe("town:loughton");
+    await resting(page);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("loughton").length), { timeout: 60000 }).toBeGreaterThan(0);
+  };
+  // How the town is seen: from how far, and where the reader's check at the station is on the screen.
+  const look = async (page) => ({ dist: await page.evaluate(() => placesMap3d.map.state.dist), at: await where(page, STATION) });
+  // Buildings of the raised town that are painted, clear of the panel and of every pin: where each is tapped, and its page.
+  const buildings = (page) => page.evaluate(() => {
+    const box = placesMapStage().getBoundingClientRect();
+    const pins = placesMapPinBoxes();
+    const built = new Set(placesMap3d.map.monuments("loughton").map((mark) => mark.link));
+    return placesMap3d.map.spots().filter(({ t, link }) => t === "loughton" && link !== "/places/loughton/" && built.has(link))
+      .map(({ link, at, top }) => ({ link, x: box.left + (at[0] + top[0]) / 2, y: box.top + (at[1] + top[1]) / 2, sx: (at[0] + top[0]) / 2, sy: (at[1] + top[1]) / 2, foot: at }))
+      .filter(({ x, y, sx, sy }) => document.elementFromPoint(x, y)?.closest("#placesMapStage") && !pins.some((pin) => sx > pin.x - 10 && sx < pin.x + pin.w + 10 && sy > pin.y - 10 && sy < pin.y + pin.h + 10))
+      // The ones in the middle of what shows first: each is there whole.
+      .sort((a, b) => Math.hypot(a.sx - box.width / 2, a.sy - box.height / 3) - Math.hypot(b.sx - box.width / 2, b.sy - box.height / 3));
+  });
+  const backOnCommunity = async (page, before) => {
+    await page.goBack();
+    await expect(page).toHaveURL(/\/community$/);
+    await expect.poll(() => town(page), { timeout: 60000 }).toBe("town:loughton");
+    await resting(page);
+    await expect.poll(async () => Math.abs(Math.log((await look(page)).dist / before.dist)), { timeout: 30000 }).toBeLessThan(0.03);
+    const after = await look(page);
+    expect(Math.hypot(after.at[0] - before.at[0], after.at[1] - before.at[1])).toBeLessThan(12);
+    expect((await pins(page)).length).toBe(1);
+  };
+
+  test("a tap on a building of the raised town opens its place as on Explore, and Back returns to the raised town @desktop", async ({ page, isMobile }) => {
+    test.slow();
+    await raised(page);
+    const before = await look(page);
+    const [building] = await buildings(page);
+    if (!isMobile) {
+      await page.mouse.move(building.x, building.y);
+      await expect.poll(() => page.locator("#placesMapStage canvas").first().evaluate((canvas) => canvas.style.cursor)).toBe("pointer");
+      await page.mouse.click(building.x, building.y);
+    } else await page.touchscreen.tap(building.x, building.y);
+    await expect.poll(() => { const { pathname, hash } = new URL(page.url()); return pathname + hash; }).toBe(building.link);
+    await expect(stage(page)).toHaveAttribute("data-mode", "place", { timeout: 60000 });
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Community");
+    await backOnCommunity(page, before);
+  });
+
+  test("a tap on a tree of the raised town opens the town's trees as on Explore, and Back returns to the raised town @desktop", async ({ page }) => {
+    test.slow();
+    await raised(page);
+    const before = await look(page);
+    // The first spot that the engine says is a tree.
+    const tree = await page.evaluate(() => {
+      const stageEl = placesMapStage();
+      const box = stageEl.getBoundingClientRect();
+      const canvas = stageEl.querySelector("canvas");
+      const marks = placesMap3d.map.spots();
+      const pins = placesMapPinBoxes();
+      for (let y = 40; y < box.height; y += 9) {
+        for (let x = 12; x < box.width - 12; x += 9) {
+          if (document.elementFromPoint(box.left + x, box.top + y) !== canvas) continue;
+          if (marks.some(({ at, top }) => Math.abs(at[0] - x) < 50 && y > top[1] - 30 && y < at[1] + 30)) continue;
+          if (pins.some((pin) => x > pin.x - 12 && x < pin.x + pin.w + 12 && y > pin.y - 12 && y < pin.y + pin.h + 12)) continue;
+          canvas.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: box.left + x, clientY: box.top + y, bubbles: true }));
+          if (canvas.style.cursor === "pointer") return { x: box.left + x, y: box.top + y };
+        }
+      }
+      return null;
+    });
+    expect(tree).not.toBeNull();
+    await page.mouse.click(tree.x, tree.y);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/places/loughton/nearby/");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await backOnCommunity(page, before);
+  });
+
+  test("a pin of the reader's keeps the tap from a building beneath it @desktop", async ({ page }) => {
+    test.slow();
+    await raised(page);
+    const [building] = await buildings(page);
+    // A new tree added where that building stands.
+    await page.evaluate(({ link }) => {
+      const place = state.landmarks.find((one) => placesMapLinks(one).includes(link));
+      const log = JSON.parse(localStorage.getItem("ff-community-local-v1"));
+      log["new:abc123"] = { id: "n1", status: "NEW_TREE", ts: Date.now(), lat: place.latitude, lon: place.longitude, name: "New tree" };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+      communityMarksInvalidate();
+      communityMarksChanged();
+    }, building);
+    await expect.poll(async () => (await pins(page)).includes("added")).toBe(true);
+    await resting(page);
+    // On the pin's own box, over the building.
+    const at = await page.evaluate(() => {
+      const i = placesMap3d.painted.findIndex((marker) => marker.items.some((mark) => mark.kind === "added"));
+      const pin = placesMapPinBoxes()[i];
+      const box = placesMapStage().getBoundingClientRect();
+      return { x: box.left + pin.x + pin.w / 2, y: box.top + pin.y + pin.h * 0.6 };
+    });
+    await page.mouse.click(at.x, at.y);
+    await expect(page).toHaveURL(/#addedtree=|abc123/);
+  });
+
+  test("two fingers spreading apart on the forest raise the town they spread over", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "fingers are a phone's");
+    test.slow();
+    await open(page, "/community", { engine: "real" });
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
+    await resting(page);
+    await checked(page);
+    await expect.poll(async () => (await pins(page)).length).toBe(4);
+    await resting(page);
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+    for (let turn = 0; turn < 8 && (await town(page)) !== "town:loughton"; turn++) {
+      const [x, y] = await where(page, STATION);
+      const apart = (half) => [{ x: x - half, y, id: 0 }, { x: x + half, y, id: 1 }];
+      await send("touchStart", apart(20));
+      for (let i = 1; i <= 8; i++) {
+        await send("touchMove", apart(20 + i * 10));
+        await page.clock.fastForward(17);
+      }
+      await send("touchEnd", []);
+      await page.waitForTimeout(1500);
+    }
+    await expect.poll(() => town(page), { timeout: 60000 }).toBe("town:loughton");
+    await resting(page);
+    expect((await pins(page)).length).toBe(4);
+    await expect(page).toHaveURL(/\/community$/);
+  });
+
   for (const theme of ["light", "dark"]) {
     test(`snapshot: Community on the 3D forest with the reader's pins, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);

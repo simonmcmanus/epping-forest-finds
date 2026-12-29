@@ -1936,6 +1936,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      page (`host.onNear`), and drawn well back from again the forest is. `keptUp`: the view that town was raised in */
   let sole = null;
   let keptUp = null;
+  /* and the view of it that was left for one of its own pages */
+  let leftAt = null;
   let nearAsked = '';
   /* the reader's own zoom was the last to move it: the town meant is then the one it went about */
   let anchored = false;
@@ -4584,7 +4586,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* the app's own places on the forest, [lon, lat] each, or null for none of that: the camera rests where it sees them all, and goes there
        now if the reader has not moved it */
-    own(places, town = null) {
+    own(places, town = null, back = false) {
       const had = owns;
       sole = places ? town : null;
       nearAsked = '';
@@ -4596,10 +4598,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       else keptUp = null;
       /* left while a town was raised among them: that is seen whole, as it is on its own page */
       if (kit && had && !owns && up && !visit) {
+        leftAt = { t: up, view: { ...to }, keptUp };
         frame();
         fly(HOME, true);
         changed();
       }
+      /* back from something of that town's own that was tapped there: as it was left */
+      if (kit && back && owns && !visit && leftAt?.t === up) {
+        chosen = null;
+        keptUp = leftAt.keptUp;
+        Object.assign(to, leftAt.view);
+        fly(HOME, true);
+        changed();
+      }
+      if (owns) leftAt = null;
       if (!kit || up || visit) return;
       frame();
       if (held) Object.assign(to, held, { dist: clamp(held.dist, nearest0, room) });

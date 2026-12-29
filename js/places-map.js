@@ -195,10 +195,13 @@ function placesMapOwn() {
   const own = JSON.stringify(places);
   s.mine = Boolean(places);
   if (s.ownMap === s.map && s.own === own) return;
+  // Back from the town's trees that were tapped there: the town is seen as it was left.
+  const back = Boolean(places) && s.ownTrees;
+  if (places) s.ownTrees = false;
   Object.assign(s, { own, ownMap: s.map });
   // The town that all of them are in, if one is: the engine raises that one among them.
   const towns = new Set((pins || []).map(([lon, lat]) => townForPoint(loadedTowns(), lon, lat)?.slug));
-  s.map.own?.(places, towns.size === 1 ? [...towns][0] : null);
+  s.map.own?.(places, towns.size === 1 ? [...towns][0] : null, back);
 }
 
 function placesMapScreen() {
@@ -447,7 +450,8 @@ function placesMapSync({ rising = false } = {}) {
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
   // A town raised on Community is kept behind what is opened over it and through a place's page, and dropped on any other screen.
-  if (!placesMapMine() && !placesMapBehind() && !screen.startsWith("place:")) s.ownTown = null;
+  if (!placesMapMine() && screen !== `town:${s.ownTown}`) s.ownTrees = false;
+  if (!placesMapMine() && !placesMapBehind() && !screen.startsWith("place:") && !s.ownTrees) s.ownTown = null;
   // The reader leaves the screen that was lost: it is tried again the next time it is opened.
   if (s.lost && s.screen === s.lost && screen !== s.lost) placesMapTryAgain();
   if (screen !== s.screen && typeof offline3dSignal === "function") offline3dSignal();
@@ -1768,8 +1772,9 @@ function placesMapOpenTown(slug, at) {
 // Something on a raised town, or on the forest seen from close to, was tapped: a building or a real cow opens its page, the
 // trees the town's trees.
 function placesMapOpen({ kind, link, serial, slug, at }) {
-  // A tap on the 3D town while walking to a stop does not leave the walk, nor one beside a pin the Community screen.
-  if (walkScreen() || placesMapMine()) return;
+  // A tap on the 3D town while walking to a stop does not leave the walk, and one on the Community screen's forest is for its
+  // pins alone. A town raised there takes taps as it does on Explore.
+  if (walkScreen() || (placesMapMine() && !placesMap3d.mode.startsWith("town:"))) return;
   if (kind === "ground") {
     // While navigating in 3D a tap between the houses does nothing, so one stray tap cannot end it. Otherwise it moves Nearby there.
     if (placesMapNavigationOn()) return;
@@ -1780,6 +1785,8 @@ function placesMapOpen({ kind, link, serial, slug, at }) {
   }
   appHaptic("select");
   placesMap3d.tap = { link, slug };
+  // The town's trees, opened from Community, keep the town that was raised there.
+  if (kind === "trees" && placesMapMine()) placesMap3d.ownTrees = true;
   if (kind === "trees") openTownChip(townTabPathFor(slug, "nearby"), "trees");
   else navigateInApp(kind === "cow" ? `/nearby#cow=${encodeURIComponent(serial)}` : link);
 }

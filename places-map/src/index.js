@@ -386,8 +386,8 @@ export async function create(given) {
       return goes;
     },
     /* the app's own places on the forest (its Community screen), [[lon, lat], ...], which the camera frames; null for none of that */
-    own(places, town) {
-      map.own(places, town);
+    own(places, town, back) {
+      map.own(places, town, back);
       run();
     },
     /* its buildings with these links hop */
