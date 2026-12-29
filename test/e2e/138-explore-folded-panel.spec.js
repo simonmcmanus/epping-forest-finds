@@ -1,7 +1,8 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, gotoAndWaitForMap } = require("./helpers");
 
-// /places/ (Explore): the map has the room, with the panel folded to its title and the section tabs.
+// /places/ (Explore) on a phone: the map has the room, with the sheet folded to its title and the section tabs. A panel beside
+// the map never folds (146-desktop-panel-full.spec.js).
 const panel = (page) => page.locator("#inspector");
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 const list = (page) => page.locator("[data-forest-panel]");
@@ -16,12 +17,15 @@ async function folded(page) {
   await expect.poll(() => height(page)).toBeLessThan(160);
 }
 
-test.beforeEach(async ({ page }) => { await skipOnboarding(page); });
+test.beforeEach(async ({ page, isMobile }) => {
+  test.skip(!isMobile, "only a phone's sheet folds");
+  await skipOnboarding(page);
+});
 
-test("Explore opens folded with the tabs in reach, opens by hand, and folds again on coming back @desktop", async ({ page }) => {
+test("Explore opens folded with the tabs in reach, opens by hand, and folds again on coming back", async ({ page }) => {
   await gotoAndWaitForMap(page, "/places/");
   await folded(page);
-  // On a phone the question about location rests over the panel until it is answered.
+  // The question about location rests over the panel until it is answered.
   await page.locator("#consentBannerDecline").click();
   await page.locator("#inspectorDragHandle").click();
   await expect(list(page)).toBeVisible();
@@ -36,7 +40,7 @@ test("Explore opens folded with the tabs in reach, opens by hand, and folds agai
   await expect.poll(() => height(page)).toBeGreaterThan(300);
 });
 
-test("the folded panel of Explore is opened by the keyboard @desktop", async ({ page }) => {
+test("the folded panel of Explore is opened by the keyboard", async ({ page }) => {
   await gotoAndWaitForMap(page, "/places/");
   await folded(page);
   await page.locator("#inspectorDragHandle").focus();
@@ -44,7 +48,7 @@ test("the folded panel of Explore is opened by the keyboard @desktop", async ({ 
   await expect(list(page)).toBeVisible();
 });
 
-test("a direct load of /places/ is folded from the first paint @desktop", async ({ page }) => {
+test("a direct load of /places/ is folded from the first paint", async ({ page }) => {
   await page.addInitScript(() => {
     window.__tallest = 0;
     const look = () => {
@@ -59,7 +63,7 @@ test("a direct load of /places/ is folded from the first paint @desktop", async 
   expect(await page.evaluate(() => window.__tallest)).toBeLessThan(160);
 });
 
-test("snapshot: Explore with its panel folded @desktop", async ({ page }) => {
+test("snapshot: Explore with its panel folded", async ({ page }) => {
   await gotoAndWaitForMap(page, "/places/");
   await folded(page);
   await expect(page).toHaveScreenshot("explore-folded.png");

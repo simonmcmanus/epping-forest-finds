@@ -618,6 +618,23 @@ test.describe("The 3D Places map, real engine", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
   test.use({ deviceScaleFactor: 1 });
 
+  test("beside the map the panel is full and the whole forest stands in the middle of the part it leaves clear @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "on a phone the panel is under the map");
+    await openReal(page, "/places/");
+    const { land, room, tall } = await page.evaluate(`(() => {
+      const all = placesMap3d.map.state.land.flat();
+      const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+      return { land: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], room: (${clearPart})(), tall: els.inspector.getBoundingClientRect().height / window.innerHeight };
+    })()`);
+    expect(tall).toBeGreaterThan(0.75);
+    expect(land[0]).toBeGreaterThanOrEqual(room[0]);
+    expect(land[1]).toBeGreaterThanOrEqual(room[1]);
+    expect(land[2]).toBeLessThanOrEqual(room[2]);
+    expect(land[3]).toBeLessThanOrEqual(room[3]);
+    expect(Math.abs((land[0] + land[2]) - (room[0] + room[2])) / 2).toBeLessThan((room[2] - room[0]) * 0.1);
+    expect((land[3] - land[1]) / (room[3] - room[1])).toBeGreaterThan(0.5);
+  });
+
   // On a phone a town comes closer: the rim of its land may go a little off, never its painted buildings or its middle.
   test("a town stands clear of the panel, all twelve of them: all of it on a wide screen, and on a phone closer, with its buildings and its middle in @desktop", async ({ page, isMobile }) => {
     await openReal(page, "/places/");
@@ -6294,9 +6311,7 @@ test.describe("The edge of a raised town from close to", () => {
 });
 
 // On a laptop the list of towns stands beside the map: pointing at a town in it is pointing at the town.
-// The panel comes folded: the list of towns is there once it has been pulled up.
 async function openList(page) {
-  await page.locator("#inspectorDragHandle").click();
   await expect(page.locator(".forest-about [data-forest-town]").first()).toBeVisible();
   await settle(page);
 }
