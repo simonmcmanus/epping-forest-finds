@@ -1357,6 +1357,56 @@ test.describe("The 3D Places map, real engine", () => {
     expect(back(near)).toBeLessThan(back(far) - 0.05);
   });
 
+  // Every frame of where Bancroft's School is drawn on the land, from the forest until its town stands and it has grown.
+  test("Bancroft's School comes to its road without a jump as its town rises", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openReal(page, "/places/");
+    const steps = await page.evaluate(() => new Promise((done) => {
+      const seen = [];
+      let quiet = 0;
+      const look = () => {
+        const school = placesMap3d.map.spots().find((spot) => spot.id === "historic-bancrofts-school");
+        const last = seen.at(-1);
+        if (school && school.pop > 0.05) {
+          seen.push(school.on);
+          quiet = last && Math.hypot(school.on[0] - last[0], school.on[1] - last[1]) < 1e-4 ? quiet + 1 : 0;
+        }
+        if (quiet > 30) return done(seen.slice(1).map((on, i) => Math.hypot(on[0] - seen[i][0], on[1] - seen[i][1])));
+        requestAnimationFrame(look);
+      };
+      chooseTown("woodford");
+      requestAnimationFrame(look);
+    }));
+    const moved = steps.reduce((sum, step) => sum + step, 0);
+    // No one frame takes it a large part of the way (a metre is 0.009).
+    expect(Math.max(...steps)).toBeLessThan(Math.max(0.05, moved * 0.4));
+  });
+
+  // Where the engine draws them: the point of its foot that each grows about, and the school's front, which keeps to its road.
+  test("a town's churches and pubs grow about the same point of the land, and Bancroft's School's front stays by its road", async ({ page }) => {
+    await openReal(page, "/places/woodford/");
+    const ids = ["pub-the-castle-woodford", "pub-railway-bell", "historic-bancrofts-school"];
+    const drawn = () => page.evaluate((wanted) => wanted.map((id) => placesMap3d.map.spots().find((spot) => spot.id === id)), ids);
+    await expect.poll(async () => (await drawn()).every((spot) => spot && spot.pop > 0.95)).toBe(true);
+    const far = await drawn();
+    for (let i = 0; i < 5; i++) {
+      const { at } = (await drawn())[2];
+      await page.mouse.move(at[0], at[1] - 5);
+      await page.mouse.wheel(0, -200);
+      await waitForFrames(page, 20);
+    }
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    const near = await drawn();
+    for (const i of [0, 1]) for (const k of [0, 1]) expect(near[i].anchor[k], ids[i]).toBeCloseTo(far[i].anchor[k], 1);
+    // The school's front goes only towards its road or back from it, as the road is painted narrower, never along it.
+    const [was, is] = [far[2], near[2]];
+    const out = [was.front[0] - was.on[0], was.front[1] - was.on[1]].map((v) => v / Math.hypot(was.front[0] - was.on[0], was.front[1] - was.on[1]));
+    const step = [is.front[0] - was.front[0], is.front[1] - was.front[1]];
+    const towards = step[0] * out[0] + step[1] * out[1];
+    expect(Math.hypot(step[0] - out[0] * towards, step[1] - out[1] * towards), "along the road").toBeLessThan(0.03);
+    expect(Math.abs(towards), "to and from the road").toBeLessThan(0.4);
+  });
+
   test("a raised town's pubs are as large as data/places-map/buildings.json says at rest and from close to, and larger again when pointed at @desktop", async ({ page }) => {
     const id = "pub-the-bull-cm16";
     const bull = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);

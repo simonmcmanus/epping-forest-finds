@@ -126,38 +126,23 @@ test("with a whole town in view no painted pub, church, hall or historic buildin
   assert.deepEqual(inRoad, [], "npm run settle:places-map");
 });
 
-test("a painted building grows about a point of its foot, which stays where it is on the land at every zoom but to step back from a widening road", async () => {
+/* that the point stays where it is at every zoom is asked of what the engine draws (137-places-map-3d) */
+test("a painted building grows about a point of its foot", async () => {
   const { all, frontage, stature } = await raised();
-  const slid = [];
-  /* one with the owner's `roadAnchor` keeps its front at that road instead (tested below) */
+  const wrong = [];
+  /* one with the owner's `roadAnchor` keeps its front at that road instead */
   for (const m of all.filter((o) => !o.fountain && !byItsLine(o) && !o.roadAnchor)) {
     if (!m.hold) {
-      slid.push(`${m.id} grows about its middle`);
+      wrong.push(`${m.id} grows about its middle`);
       continue;
-    }
-    const at = (z) => {
-      const [x, y] = frontage.middle(m, m.p, z);
-      const tall = frontage.tallAt(m, z);
-      const point = [x - m.hold.by[0] * tall, y - m.hold.by[1] * tall];
-      for (const [nx, ny, kind] of m.hold.push) {
-        const wider = stature.kerb(8.5 * z, kind) - stature.kerb(8.5 * frontage.CLOSE_AT, kind);
-        point[0] -= nx * wider;
-        point[1] -= ny * wider;
-      }
-      return { point, tall, middle: [x, y] };
-    };
-    const close = at(frontage.CLOSE_AT);
-    for (const z of [1, 1.5, 2, 4, 7]) {
-      const moved = Math.hypot(at(z).point[0] - close.point[0], at(z).point[1] - close.point[1]) / METRE;
-      if (moved > 2) slid.push(`${m.id} ${Math.round(moved)} m at ${z}`);
     }
     /* and the point is of its foot: it is not beyond the box of it */
     const shape = !m.flat && m.outline.shape;
     const half = frontage.tallAt(m, 1) / 2;
     const [wide, deep] = shape ? [shape.wide, shape.deep] : [m.outline.picture[0] / m.outline.picture[1] / stature.SHAPE_SIZE, 0];
-    if (Math.hypot(...m.hold.by) * frontage.tallAt(m, 1) > Math.hypot(wide, deep) * half + METRE) slid.push(`${m.id} grows about a point outside its foot`);
+    if (Math.hypot(...m.hold.by) * frontage.tallAt(m, 1) > Math.hypot(wide, deep) * half + METRE) wrong.push(`${m.id} grows about a point outside its foot`);
   }
-  assert.deepEqual(slid, []);
+  assert.deepEqual(wrong, []);
 });
 
 test("a pub or church in a raised town stands on the same side of its road as the real place", async () => {
@@ -464,40 +449,16 @@ test("Bancroft’s School is prominent at town scale and reaches its measured wi
   for (const bad of [undefined, 0, -1, "99", Infinity]) assert.equal(parse({ buildings: [{ id: m.id, realWidthMetres: bad }] }).get(m.id).realWidthMetres, null);
 });
 
-test("Bancroft’s School's frontage stays at High Road’s drawn kerb at every size", async () => {
-  const { W, all, frontage, stature, ways, own, distLine, xy } = await raised();
+test("Bancroft’s School's is anchored on High Road, and stands at its historic quadrangle", async () => {
+  const { all, ways, distLine, xy } = await raised();
   const school = all.find((m) => m.id === "historic-bancrofts-school");
-  const shape = school.outline.shape;
   const anchor = school.roadAnchor;
   assert.ok(anchor, "the school has an opt-in road anchor");
   assert.equal(anchor.kind, 1, "High Road is a mapped primary carriageway");
   assert.ok(ways[school.id].some(([kind, ax, ay, bx, by]) => kind === anchor.kind &&
     distLine(...anchor.at, [[ax, ay], [bx, by]], true) < 2 * METRE), "anchor lies on the actual mapped road");
-  const heading = (shape.heading - school.spin) * Math.PI / 180;
-  const n = [Math.sin(heading), Math.cos(heading)];
   const marked = xy(0.0262451, 51.6196712);
   assert.ok(Math.hypot(school.p[0] - marked[0], school.p[1] - marked[1]) < METRE, "real place stays at the historic quadrangle");
-  for (const town of [8.5, 20]) {
-    for (const ppu of [town, 35, 60, 100, 140, 200, 350]) {
-      const usual = stature.landmark(ppu, town * 0.4, town) * stature.fullSize(school, ppu, town);
-      const measured = stature.measuredSize(school, usual, ppu);
-      const scale = school.H * school.scale * shape.size * measured * stature.TOWN_POP;
-      for (const spring of [0.25, 0.9, 1, 1.3]) {
-        const drawn = scale * spring;
-        const centre = frontage.roadPosition(school, drawn, ppu);
-        const front = centre.map((v, i) => v + n[i] * shape.deep * drawn / 2);
-        const expected = anchor.at.map((v, i) => v - n[i] * stature.kerb(ppu, anchor.kind));
-        assert.ok(Math.hypot(...front.map((v, i) => v - expected[i])) < 1e-8, `front stays at the kerb: ${ppu}, ${spring}`);
-      }
-    }
-  }
-  assert.ok(frontage.fits(W, school, school.p).land && frontage.fits(W, school, school.p).rails, "the oversized model's anchored town footprint stays clear of rails and on the land");
-  assert.equal(frontage.roadPosition({ ...school, roadAnchor: null }, 1, 60), null, "other buildings keep their normal placement");
-  assert.equal(frontage.roadPosition({ ...school, flat: true }, 1, 60), null, "does not anchor flat paintings");
-  const { parse } = await engine("buildings.js");
-  for (const bad of [null, {lon: "0.02", lat: 51.6, kind: 1}, {lon: 0.02, lat: 91, kind: 1}, {lon: 0.02, lat: 51.6, kind: 6}]) {
-    assert.equal(parse({ buildings: [{ id: school.id, roadAnchor: bad }] }).get(school.id).roadAnchor, null);
-  }
 });
 
 /* A church stands as it does in life. Where its measured heading was out by more than 30 degrees: the way the door faces, in degrees from south

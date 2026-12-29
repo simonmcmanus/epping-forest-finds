@@ -615,8 +615,15 @@ function placesMapPrepare(screen, part = screen) {
     if (placesMap3d.map !== map) return;
     // The reader has gone on to another screen, which may be whole without it. It is asked for again when it is wanted.
     if (placesMapScreen() !== screen) return;
-    // Something did not arrive. The 2D map is already there; nothing to tell the reader.
-    placesMap3d.lost = screen;
+    // A town that did not arrive under Community's forest leaves that as it is: it is asked for again when the reader next
+    // comes near it, or once the phone is back online.
+    if (placesMapMine() && screen.startsWith("town:") && placesMap3d.mode === "forest") {
+      placesMap3d.ownMissed = placesMap3d.ownTown;
+      placesMap3d.ownTown = null;
+    } else {
+      // Something did not arrive. The 2D map is already there; nothing to tell the reader.
+      placesMap3d.lost = screen;
+    }
     placesMapSchedule();
   });
 }
@@ -1538,7 +1545,7 @@ function placesMapHomePill() {
   // With a place open it leads back to that, in the words the 2D map has for it. While navigating the pointer button is the way
   // back (js/nav-3d.js).
   if (mode.startsWith("place:")) return placesMapNavigationOn() ? null : { name: placesMapGuided() && recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
-  if (placesMapMine()) return away !== "forest" || placesMapOwnPlaces().length ? { name: "Back to my places", go: () => map.home() } : { name: "Whole forest", go: () => map.home() };
+  if (placesMapMine()) return placesMapOwnPlaces().length ? { name: "Back to my places", go: () => map.home() } : { name: "Whole forest", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
   // To the whole town, also from where the camera had gone in on what is chosen there.
   return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home(town ? { whole: true } : undefined) };
@@ -1759,6 +1766,7 @@ function placesMapNear(slug, { back = false } = {}) {
   const s = placesMap3d;
   if (!placesMapMine() || !(s.mode === "forest" || s.mode.startsWith("town:"))) return;
   s.ownTown = slug;
+  s.ownMissed = null;
   s.ownStay = !back;
   placesMapSchedule();
 }
@@ -2164,6 +2172,8 @@ function wirePlacesMap3d() {
     const s = placesMap3d;
     if (s.loading) return;
     placesMapTryAgain();
+    if (s.ownMissed && placesMapMine()) s.ownTown = s.ownMissed;
+    s.ownMissed = null;
     // The script is asked for again, and the screen that is up waits for it as the first one did.
     if (s.noScript) { s.noScript = false; s.script = null; }
     placesMapSchedule();

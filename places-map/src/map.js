@@ -1939,6 +1939,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* and the view of it that was left for one of its own pages */
   let leftAt = null;
   let nearAsked = '';
+  /* the town that the app was asked for and that is not up yet: drawn well back from it, the app is told not to raise it */
+  let townAsked = null;
   /* the reader's own zoom was the last to move it: the town meant is then the one it went about */
   let anchored = false;
   /* this much nearer than, or further off than, a town is framed from; and how far back a reader can draw from a town so raised */
@@ -1954,8 +1956,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (!up) {
       /* as it is first seen, only the town that has all of them */
       const t = strayed ? W.townOf(anchored ? floor(grip.at[0], grip.at[1], view, [0, 0], middle(), 0) : [view.x, view.z]) : soleTown();
-      if (t && (!strayed || view.dist <= framedAt(t) * OWN_IN)) host.onNear(t.slug);
-    } else if (under0(view).far > Math.max(framedAt(up), keptUp?.t === up ? keptUp.far : 0) * OWN_OUT) host.onNear(null);
+      if (t && (!strayed || view.dist <= framedAt(t) * OWN_IN)) host.onNear((townAsked = t).slug);
+      else if (townAsked && view.dist > framedAt(townAsked) * OWN_OUT) host.onNear((townAsked = null));
+      return;
+    }
+    townAsked = null;
+    if (under0(view).far > Math.max(framedAt(up), keptUp?.t === up ? keptUp.far : 0) * OWN_OUT) host.onNear(null);
   }
   /* how much of the clear part of the screen they take, and the pixels a pin stands above and below its place */
   const OWN_FILLS = [0.78, 0.86];
@@ -3173,11 +3179,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* A street-anchored shape grows away from the road, just as a station grows away from its track.
          Use the same horizontal squash as shaped.pose so its front edge stays at the kerb through a spring.
          Keep the real pin unchanged; only its drawn centre and resting hit area move. */
-      if (m.roadAnchor && m.solid && (up === m.town || m.full) && !tale.on && !dive.on && art.ready(shapeSheet(m))) {
+      /* `roadward`, 0 to 1: its shape, which may come after the town has risen, goes over to the road and does not jump there */
+      const shaped1 = m.roadAnchor && m.solid && art.ready(shapeSheet(m)) ? 1 : 0;
+      if (m.roadAnchor) {
+        m.roadward = calm() || m.roadward === undefined || Math.abs(shaped1 - m.roadward) < 0.005 ? shaped1 : lerp(m.roadward, shaped1, 1 - Math.exp(-6 * dt));
+        if (m.roadward !== shaped1) stir = Math.max(stir, 1);
+      }
+      if (m.roadward && m.solid && (up === m.town || m.full) && !tale.on && !dive.on) {
         const unit = m.H * m.size * (m.solid.shape.size ?? stature.SHAPE_SIZE);
         const anchored = roadPosition(m, unit * Math.max(m.pop, 0) * (1 - give), ppu);
         const atRest = roadPosition(m, unit * TOWN_POP, ppu);
-        const planted = up === m.town ? 1 : m.full;
+        /* it goes over to its road as the town rises, as far as it has grown */
+        const planted = m.full * m.roadward;
         if (anchored && atRest) for (let k = 0; k < 2; k++) {
           m.q[k] = lerp(m.q[k], anchored[k], planted);
           m.rest[k] = lerp(m.rest[k], atRest[k], planted);
@@ -4595,7 +4608,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       owns = !!places;
       mine = places || [];
       if (owns) hover = listed = named = press = one = caught = null;
-      else keptUp = null;
+      else keptUp = townAsked = null;
       /* left while a town was raised among them: that is seen whole, as it is on its own page */
       if (kit && had && !owns && up && !visit) {
         leftAt = { t: up, view: { ...to }, keptUp };

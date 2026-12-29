@@ -307,13 +307,88 @@ test.describe("Community on the 3D map", () => {
 
   // Comes to rest on the real engine: the camera still, and the pins painted.
   const town = (page) => page.evaluate(() => (placesMap3d.mode.startsWith("town:") ? placesMap3d.mode : placesMapStage().dataset.mode));
+  // The wheel has been heard and the camera has come to rest after it.
+  const still = async (page) => {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.waitForFunction(() => !placesMap3d.map.state.moving && !placesMap3d.map.lens.moving, undefined, { timeout: 60000 });
+  };
   const wheelAt = async (page, at, delta, until) => {
     await page.mouse.move(at[0], at[1]);
     for (let i = 0; i < 40 && !(await until()); i++) {
       await page.mouse.wheel(0, delta);
-      await page.waitForTimeout(700);
+      await still(page);
     }
   };
+  // Still, and on the screen what the app last asked for.
+  const resting0 = async (page) => {
+    await page.waitForFunction(() => placesMapScreen().split(":")[0] === placesMap3d.mode.split(":")[0], undefined, { timeout: 60000 });
+    await still(page);
+  };
+  // What the app has asked to have on the screen, which may still be on its way.
+  const asked = (page) => page.evaluate(() => placesMapScreen());
+  // The forest with a pin of the reader's in Loughton and others elsewhere, where Loughton is not made yet and its making is
+  // what `making` returns: the engine's own answers, but for that one town.
+  const overLoughton = async (page, making) => {
+    await open(page, "/community", { engine: "real" });
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
+    await resting(page);
+    await checked(page);
+    await expect.poll(async () => (await pins(page)).length).toBe(4);
+    await resting(page);
+    await page.evaluate((body) => {
+      const { map } = placesMap3d;
+      const [has, prepare] = [map.has, map.prepare];
+      const not = window.__notMade = { asked: 0, made: false };
+      map.has = (part) => (part === "town:loughton" && !not.made ? false : has(part));
+      map.prepare = (part) => (part === "town:loughton" && !not.made ? (not.asked++, new Function("not", body)(not)) : prepare(part));
+    }, making);
+  };
+
+  test("drawing back before a town is ready leaves the forest as it is, when it is ready too", async ({ page }) => {
+    test.slow();
+    await overLoughton(page, "return new Promise((resolve) => { not.arrive = () => { not.made = true; resolve(true); }; });");
+    await wheelAt(page, await where(page, STATION), -200, async () => (await asked(page)) === "town:loughton");
+    expect(await asked(page)).toBe("town:loughton");
+    await wheelAt(page, await where(page, STATION), 200, async () => (await asked(page)) === "forest");
+    expect(await asked(page)).toBe("forest");
+    await page.evaluate(() => window.__notMade.arrive());
+    await still(page);
+    expect(await town(page)).toBe("forest");
+    expect(await page.evaluate(() => placesMap3d.map.state.up)).toBeNull();
+  });
+
+  test("a town whose files do not come leaves the forest in 3D, and is raised once the phone is back online", async ({ page }) => {
+    test.slow();
+    await overLoughton(page, "return not.back ? (not.made = true, Promise.resolve(true)) : Promise.reject(new TypeError('Failed to fetch'));");
+    await wheelAt(page, await where(page, STATION), -200, async () => (await page.evaluate(() => window.__notMade.asked)) > 0);
+    await expect.poll(() => asked(page), { timeout: 30000 }).toBe("forest");
+    await still(page);
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest");
+    await expect(stage(page)).toHaveAttribute("data-pins", "");
+    await page.evaluate(() => { window.__notMade.back = true; window.dispatchEvent(new Event("online")); });
+    await expect.poll(() => town(page), { timeout: 90000 }).toBe("town:loughton");
+  });
+
+  test("a reader with no marks of their own who has zoomed into a town is offered the whole forest", async ({ page }) => {
+    test.slow();
+    await open(page, "/community", { engine: "real", history: [] });
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
+    await page.waitForFunction(() => placesMap3d.map && !placesMap3d.map.state.moving && !placesMap3d.still, undefined, { timeout: 90000 });
+    await wheelAt(page, await where(page, STATION), -200, async () => (await asked(page)) === "town:loughton");
+    await expect.poll(() => town(page), { timeout: 60000 }).toBe("town:loughton");
+    await resting0(page);
+    // Into a building's page and back: the town is still not where it was first seen from.
+    const [building] = await buildings(page);
+    await page.mouse.click(building.x, building.y);
+    await expect(stage(page)).toHaveAttribute("data-mode", "place", { timeout: 60000 });
+    await page.goBack();
+    await expect.poll(() => town(page), { timeout: 60000 }).toBe("town:loughton");
+    await resting0(page);
+    await expect(page.getByRole("button", { name: "Whole forest" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to my places" })).toBeHidden();
+  });
+
+
   // A check of the reader's at Loughton station, well inside its town.
   const STATION = { lat: 51.6417, lon: 0.0555 };
   const checked = (page, others = true) => page.evaluate(({ at, others }) => {
@@ -398,7 +473,7 @@ test.describe("Community on the 3D map", () => {
   // Buildings of the raised town that are painted, clear of the panel and of every pin: where each is tapped, and its page.
   const buildings = (page) => page.evaluate(() => {
     const box = placesMapStage().getBoundingClientRect();
-    const pins = placesMapPinBoxes();
+    const pins = placesMapPinned() ? placesMapPinBoxes() : [];
     const built = new Set(placesMap3d.map.monuments("loughton").map((mark) => mark.link));
     return placesMap3d.map.spots().filter(({ t, link }) => t === "loughton" && link !== "/places/loughton/" && built.has(link))
       .map(({ link, at, top }) => ({ link, x: box.left + (at[0] + top[0]) / 2, y: box.top + (at[1] + top[1]) / 2, sx: (at[0] + top[0]) / 2, sy: (at[1] + top[1]) / 2, foot: at }))
