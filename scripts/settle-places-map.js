@@ -6,7 +6,7 @@
 // Each stands on its real place (with the owner's move). The one thing that moves it is a carriageway under its middle: it then
 // steps off the paint, on the same side of the road as the place is, only as far as that takes and never more than 15 m. Where
 // that is not far enough it stays on its place and lies over the road. Nothing else moves it: for the rails, the edge of its
-// town's land and the buildings round it, it is drawn smaller where it stands.
+// town's land and the buildings round it, it is drawn smaller where it stands. A line's `settled` fixes that share instead.
 //
 // A station is placed by its line instead: its side just beyond the platform, on its real side of the line, as the line is
 // drawn from close to, at its full size whatever is near: it is never made smaller. The line is drawn wider the further off it
@@ -266,11 +266,14 @@ async function main() {
     if (one.m.fountain) continue;
     const { m, at, k, n } = one;
     if (m.k === "station") continue;
+    const fixed = own.get(m.id)?.settled;
+    if (fixed) one.k = fixed;
     const carriageways = ways[m.id].filter(([kind]) => kind <= ROAD).map((road) => [road, kerbFor(m)(road[0])]);
     const onRoad = (p) => carriageways.some(([road, half]) => off(p, road) < half);
     const near = lines(W, at);
     let [found, least, over] = [k, Infinity, 0];
-    for (const size of FIT.filter((size) => size === 1 || large(m, k * size))) {
+    if (fixed) [found, over] = [fixed, footprint({ ...m, raise: fixed, front: n && { n } }, at).filter(onRoad).length / footprint({ ...m, raise: fixed, front: n && { n } }, at).length];
+    for (const size of fixed ? [] : FIT.filter((size) => size === 1 || large(m, k * size))) {
       const as = { ...m, raise: rounded(k * size), front: n && { n } };
       const points = footprint(as, at);
       const share = points.filter(onRoad).length / points.length;
@@ -284,7 +287,7 @@ async function main() {
     }
     one.k = found;
     /* a pub that no size clears of the rails, or whose place is off its town's land, is drawn small */
-    if (m.local && m.k === "pub" && (!inPoly(...at, m.town.poly) || !fits(W, { ...m, raise: one.k, front: n && { n } }, at).rails))
+    if (!fixed && m.local && m.k === "pub" && (!inPoly(...at, m.town.poly) || !fits(W, { ...m, raise: one.k, front: n && { n } }, at).rails))
       one.k = Math.min(one.k, Math.max(SQUEEZED, Math.ceil((LEAST_PUB / tall(m, 1)) * 1000) / 1000));
     if (over > 0.2) crowded.push(`${m.id}:${Math.round(over * 100)}%`);
   }
@@ -292,7 +295,7 @@ async function main() {
      the one that hides most of it first, never so small that they cannot be made out */
   const as = (one, k = one.k) => pictured({ ...one.m, raise: k, front: one.n && { n: one.n }, outline: { ...one.m.outline, shape: one.shape || undefined } }, one.at);
   const floor = (one) => {
-    if (one.m.k === "station") return one.was;
+    if (one.m.k === "station" || own.get(one.m.id)?.settled) return one.was;
     const least = one.m.local ? (one.m.k === "pub" ? LEAST_PUB : 0) : one.m.k === "church" ? Math.max(LEAST_CHURCH, 0.8 * usual) : 0;
     return Math.min(one.was, Math.max(one.was * KEEP, Math.ceil((least / tall(one.m, 1)) * 1000) / 1000));
   };

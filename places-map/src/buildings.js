@@ -48,6 +48,7 @@ export function parse(file) {
     bounce: clamp(number(b.bounce, 1), 0, 3),
     flat: b.shape === false,
     sizes: sized(b.sizes, all),
+    settled: Math.max(0, number(b.settled, 0)),
   }]));
   /* and for one with no line of its own */
   by.sizes = all;

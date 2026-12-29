@@ -274,10 +274,17 @@ test("in a raised town every painted building shows past all the nearer ones tog
   assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
 });
 
-test("the Hollybush is drawn smaller than the rest from close to, and Lopping Hall a little, where the road is painted over their junction", async () => {
+test("the Hollybush is drawn smaller than the rest from close to, where the road is painted over its junction", async () => {
   const { all, stature } = await raised();
-  const { closeUp } = stature.SIZES;
-  for (const [id, part] of [["lopping-hall", 0.9], ["pub-hollybush-loughton", 0.75]]) assert.ok(all.find((m) => m.id === id).sizes.closeUp < part * closeUp, id);
+  assert.ok(all.find((m) => m.id === "pub-hollybush-loughton").sizes.closeUp < 0.75 * stature.SIZES.closeUp);
+});
+
+test("a building the owner gives a settled size stands at it, and so Lopping Hall is large from close to", async () => {
+  const { own } = await raised();
+  const spots = JSON.parse(read("places-map/data/spots.json"));
+  const fixed = [...own].filter(([, line]) => line.settled);
+  assert.deepEqual(fixed.map(([id]) => [id, spots[id][2]]), fixed.map(([id, line]) => [id, line.settled]), "npm run settle:places-map");
+  assert.ok(own.get("lopping-hall").sizes.closeUp * spots["lopping-hall"][2] > 0.5);
 });
 
 /* A pub whose own street is not the road nearest its place: the way to that street, in degrees from south towards east */
