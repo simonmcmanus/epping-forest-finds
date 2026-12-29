@@ -315,7 +315,9 @@ const DOORS = {
   "pub-queen-victoria": -26, // Coppice Row
   "pub-kings-head": -6, // Kings Head Hill
   "pub-gunmakers-arms": 16, // Chester Road
-  "historic-bancrofts-school": 71, // High Road, Woodford Green, square to the historic building's long east front
+  /* Not its street, by decision: High Road is to its east (71), where the long front would be seen edge on. It is turned to the
+     way the map is looked at (-17, `YAW`), so that its painted front, the range with the gate tower, is seen face on */
+  "historic-bancrofts-school": -17,
 };
 
 test("the door of each pub measured against its real outline faces its street", async () => {
