@@ -1407,8 +1407,8 @@ test.describe("The 3D Places map, real engine", () => {
       placesMap3d.marks = before;
       return left !== 0;
     }).map(({ id, link }) => `${id} ${link}`));
-    // St Mary's in Woodford has no page of its own, nor has the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
-    expect(unmatched.sort()).toEqual(["church-woodford /places/woodford/", "fountain-loughton /places/loughton/", "historic-loughton-cricket-pavilion /places/loughton/"]);
+    // St Mary's in Woodford has no page of its own, nor has Bancroft's School, the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
+    expect(unmatched.sort()).toEqual(["church-woodford /places/woodford/", "fountain-loughton /places/loughton/", "historic-bancrofts-school /places/woodford/", "historic-loughton-cricket-pavilion /places/loughton/"]);
     // Close up, where the church would have a pin to itself.
     await page.evaluate(() => {
       const { longitude, latitude } = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
