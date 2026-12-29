@@ -94,8 +94,8 @@ It says “one”, because some of the trees on the register have no tag number.
 
 ### 3.4 Longhorn and coverage wording
 
-**Longhorns card** (the longhorns stop, §5)
-> Positions refresh while online from their GPS collars. Offline, you see the last saved positions, which may be out of date.
+**Longhorns card** (the longhorns stop, §5): no wording on how fresh the positions are. The owner took it out on
+28 Dec 2026. The offline section and the FAQ say that offline positions may be out of date.
 
 **Coverage line** (for reuse; the homepage does not show it)
 
@@ -117,7 +117,7 @@ Each of these contradicts something the project has already published:
 | --- | --- |
 | "No ads", "ad-free", "never any advertising" | `terms.html` §4 explicitly reserves the right to show sponsored or advertising content in future. |
 | "Never get lost", "always know where you are", any safety promise | `terms.html` §11 disclaims accuracy and completeness. Do not imply navigational safety. |
-| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Repeat this caveat in the longhorns card, offline section and FAQ, including its JSON-LD. |
+| "Real-time" cattle or no network requests after download | Cattle move. Positions refresh periodically over the network; offline positions are the last saved ones and may be out of date. Say so in the offline section and the FAQ, including its JSON-LD. The longhorns card says nothing of it (owner, 28 Dec 2026), and calls its distances “last reported” to a screen reader. |
 | "Anonymous" applied to mailing-list sign-ups | The mailing list is identifiable personal data. Only the *tracking* data is anonymous (see §9.4). |
 | Any hand-written feature count | Counts drift. They are generated — see §4. |
 
@@ -246,7 +246,7 @@ the story, and the map does the rest by itself.
 | Veteran trees | The app's own walk by eight veteran trees: its badge, “Veteran tree walk”, its length and that it is a round, how many trees, a coin for each, and Beta. Under it a line with a mark for each tree, and a box with the one that the camera stands at: its species, its tag, what is said of its girth, how far round it is and about how old. Under that the check of a tree with a coin for it. Then “Join the beta to walk it”, and beside a wide forest “See the trees on the map”. Without the forest, with no movement wanted, or once the movement is stopped, all eight are in a list with their facts | `#signup`, `/nearby/trees/` |
 | Loughton | The town's six figures, as Woodford's | `/places/` and `/places/loughton/` |
 | Walks (Beta) | “Go for a walk” and how many walks there are to explore, of which four are here. A rail of cards, one for each: Save the forest, Turpin's trail, A royal hunting forest and the Loughton pub trail, with its question, its badge, name, length, number of stops and what it earns. None of them is walked here (owner, 28 Dec 2026). Without the forest: the four, one under another, each on one line with its badge, name, length, stops and coins | `#signup` (join the beta) |
-| Longhorns | “Want to find the cows?”, the collared-longhorn photograph (§7), with the 3D a search for them (below), and the §3.4 wording. A visually hidden sentence says what the search does | `/nearby/cows/` |
+| Longhorns | “Want to find the cows?”, the collared-longhorn photograph (§7), and with the 3D a search for them (below). Nothing else (owner, 28 Dec 2026). A visually hidden sentence says what the search does | `/nearby/cows/` |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
 
@@ -470,13 +470,15 @@ reader comes to it with the movement stopped, all of it is there at once.
 
 **Finding the cows.** The stop begins over all of the forest, as at nature, with “You” at
 Loughton station and no cows to be seen. The card is a search that looks as the app's own does, in
-the page's own CSS: a field with its magnifier and clear mark, how many it finds, and a tile for
-each with its picture, name, distance and time on foot, in the app's own words (`formatDistance` and
-`walkTimeStr`), and an arrow the way that it lies on the map. “cow” is typed in: the app
-finds each cow by that word, and not by “cows”. What it finds are the herds that the 3D land has: the
-collars in each pasture. They spring up on the map one herd after another, each under a sign with a
-cow and the same distance and time as its tile. All are measured from the one station, so that they
-can be compared, and the nearest is first.
+the page's own CSS: a field with its magnifier and clear mark, how many it finds and from which station
+they are measured, and a row for each cow with her picture, name, distance and time on foot, in the app's own words
+(`formatDistance` and `walkTimeStr`), and an arrow the way that she lies on the map. “cow” is typed in: the app
+finds each cow by that word, and not by “cows”. The rows are the cows of `/api/cows`, the nearest first and by the
+app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a screen
+under 700 pixels high. There are never more rows than cows, and none is made up. The number of matches is
+how many the feed has. On the map the collars of each pasture spring up one herd after another, each under a sign with a
+cow and the distance and time of its nearest. All are measured from the one station, so that they
+can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
 
 The nearest is then picked: its tile is marked, its sign turns to the colours of the other time of
 day, and the way to it is drawn in the dashes and colours of the app's own route. The camera comes in
@@ -497,9 +499,10 @@ distance, only “Last reported near here”, and a sign with the cow alone. Wit
 collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is “The
 longhorns’ pasture” that is found.
 
-The photograph is in the place of the results until they come, and on a wide screen at
-least 850px high it stays under them. The card has the room for both tiles from the start and stays
-as high; one herd alone leaves the second one's room free. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+From the top the card is a picture, its title, the search, what that finds and the button, and nothing else.
+From 900 pixels wide and 700 high the photograph (§7) is a low banner at the card's head, lower still under 800 high. On a phone and
+on a low screen a painted longhorn (`stand-cows.webp`, one of the map's own) stands whole on the card's edge in its place, as the pictures of the
+other stops do, and takes no height. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
 finds is once in the card's visually hidden sentence too, as soon as it is known: “The nearest are 1.9km from Loughton
 station, 23 min on foot. Others are 7.1km from there, 1h 25min on foot.”, or “Their nearest pasture is …” where no collar has said that they are there. It is not announced.
 
@@ -568,11 +571,21 @@ has the name only. The facts:
   Victoria County History of Essex, volume 6. Churchill was born on 30 November 1874:
   Hansard.
 
-**A town's figures** stand in cells that are as tall as what is in them. On the
-journey's card each stop is only as high as its own words: the card has the room of
-the tallest from the start, and what a lower one leaves of it is not seen (`trim()`,
-`--spare`), from the foot of a card beside the forest and from the head of one under it.
-It goes over from one height to the other as the train sets off, never while a stop plays.
+**A town's figures** stand in cells that are as tall as what is in them. On a card
+that stops share, the finds' and the journey's, each stop is only as high as its own words (owner,
+28 Dec 2026): the card has the room of the tallest from the start, and what a lower one leaves of it is not seen (`trim()`,
+`--spare`), from the foot of a card beside the forest and from the head of one under it, whose foot stays where it is.
+The map has that room too, asked for once, with the stop. The card goes over from one height to the other as the stops change,
+never while one plays.
+
+**Visit stamps** (owner, 28 Dec 2026). Each place that the story goes to gets the app's visit stamp, with the word
+“Visited”, as the train or the camera comes there (`stamped()`, `stamp()`, `arrivals()`): Leytonstone station, Woodford, Churchill's
+statue, All Saints' Church, Buckhurst Hill, the tagged tree, each of the eight veteran trees and Loughton. It is one piece,
+`.visited`, beside the place's name, on its caption on the map too, in the tag's search field, and on the
+picture where a row has no room by the name. It lies over no words, makes no card higher and is
+pressed once; it stays when the reader comes back. It is there at once with reduced motion or with the
+movement stopped, and is not there without the 3D or on paper. A screen reader has “Visited.” once after the place's own words.
+The cows have none: the app counts visits to places, veteran trees and ponds, and to no cow.
 
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and
@@ -1774,7 +1787,7 @@ story without a caption.
 
 Requirements:
 
-- Readable at 320px wide and in the card on a wide screen (16:9 crop).
+- Readable at 320px wide (16:9 crop, without the 3D) and as the banner of the card on a wide screen (5:2, or 3:1 under 800 pixels high), with all of the face and the collar in it.
 - Served as responsive WebP (480 to 1600px, `srcset`/`sizes`) with the JPEG
   fallback, loaded lazily: it is well below the first screen.
 - Part of the static page, not added by JavaScript.

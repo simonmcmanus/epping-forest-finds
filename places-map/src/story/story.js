@@ -89,7 +89,7 @@ export const storyApi = (tale, touched, drive) => ({
     tale.stroll(id, how);
     touched();
   },
-  /* the ways to the pastures, [{ from, line: [[lon, lat]], metres }], and the herds that there are then, the nearest first: { from, start, at, metres, seen }, with where the
+  /* the ways to the pastures, [{ from, line: [[lon, lat]], metres }], and the herds that there are then, the nearest first: { from, start, at, metres, seen, cows }, with where the
      way to it begins and ends on the map, [lon, lat], how far it is to walk and whether a collar has been reported there (hunt.js). All but the last are null for one that has no way */
   ways(list) {
     tale.ways(list);
@@ -338,7 +338,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     if (!ways) return null;
     if (!found.has(h)) {
       const way = wayTo(ways, h);
-      found.set(h, { way, told: { from: way?.from ?? null, start: way?.line[0] ?? null, at: way?.line.at(-1) ?? null, metres: way?.metres ?? null, seen: h.serials.length > 0 } });
+      found.set(h, { way, told: { from: way?.from ?? null, start: way?.line[0] ?? null, at: way?.line.at(-1) ?? null, metres: way?.metres ?? null, seen: h.serials.length > 0, cows: way?.cows ?? [] } });
     }
     return found.get(h);
   }

@@ -137,18 +137,17 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story-3d .turns-card > .stop { position: static; display: block; grid-area: 2 / 1; padding: 0; opacity: 0; pointer-events: none; }
 .story-3d .turns-card > :is(.here, html:not(.story-js) .stop:first-child) { opacity: 1; pointer-events: auto; }
 .story-3d .turns-card > .stop:not(.here, html:not(.story-js) .stop:first-child) * { pointer-events: none; }
-.story-3d .turns-card .stop-card { position: static; display: grid; grid-template-rows: auto auto 1fr; width: auto; height: 100%; margin: 0; padding-top: var(--space-4); background: none; box-shadow: none; }
+.story-3d .turns-card .stop-card { position: static; display: grid; width: auto; margin: 0; padding-top: var(--space-4); background: none; box-shadow: none; }
 .story-3d .turns-card .go { justify-self: start; }
-/* On the journey's card each stop has the height of its own words. The card keeps the room of the tallest, and what is seen of it is less by --spare, which
+/* Each stop has the height of what is on it. The card that they share keeps the room of the tallest, and what is seen of it is less by --spare, which
    the one that is on leaves (`trim`, story.js): from its foot, or on a card along the foot of the screen from its head */
-.story-3d [data-each] > .turns-card { --head: 0px; background: none; box-shadow: none; pointer-events: none; }
-.story-3d [data-each] > .turns-card::before { position: absolute; z-index: -1; inset: var(--head) 0 calc(var(--spare, 0px) - var(--head)); border-radius: inherit; background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); content: ""; pointer-events: auto; }
-.story-3d [data-each] .stop { align-self: start; }
-.story-3d [data-each] .stop-card { height: auto; }
-.story-3d [data-each] .turn-tabs { translate: 0 var(--head); pointer-events: auto; }
+.story-3d .stop-turns > .turns-card { --head: 0px; background: none; box-shadow: none; pointer-events: none; }
+.story-3d .stop-turns > .turns-card::before { position: absolute; z-index: -1; inset: var(--head) 0 calc(var(--spare, 0px) - var(--head)); border-radius: inherit; background: var(--story-card); box-shadow: 0 0 0 1px var(--story-edge), var(--story-lift); content: ""; pointer-events: auto; }
+.story-3d .stop-turns .stop { align-self: start; }
+.story-3d .stop-turns .turn-tabs { translate: 0 var(--head); pointer-events: auto; }
 /* it goes over to its new height only from one stop to the other, and has it at once for a reader who comes to the card */
-.story-3d [data-each] > .turns-card.eases::before { transition: inset var(--motion-slow) var(--ease-in-out); }
-.story-3d [data-each] > .eases .turn-tabs { transition: translate var(--motion-slow) var(--ease-in-out); }
+.story-3d .stop-turns > .turns-card.eases::before { transition: inset var(--motion-slow) var(--ease-in-out); }
+.story-3d .stop-turns > .eases .turn-tabs { transition: translate var(--motion-slow) var(--ease-in-out); }
 /* The line under the one that is on fills as its time runs (--done), and is full where nothing runs. Large letters take more lines */
 .turn-tabs { display: flex; flex-wrap: wrap; box-shadow: inset 0 -1px var(--line); }
 .turn-tabs button { position: relative; flex: 1; min-height: 44px; border: 0; padding: var(--space-2) var(--space-1); background: none; color: var(--muted); font: 700 .95rem/1.3 "Public Sans", system-ui, sans-serif; cursor: pointer; transition: background-color var(--motion-base); }
@@ -262,6 +261,9 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 /* on a card with tabs the one that goes fades where it stands, or it would sink over the word of the last tab */
 .story-3d .turns-card .stop:not(.here) .stand { transition: transform 0s var(--motion-slow), opacity var(--motion-slow); }
 .story-3d :is(.story-stops > .stop, .stop-turns.here .stop).here .stand { transform: none; opacity: 1; }
+/* and both keep to the card's edge while that goes over to its new height */
+.story-3d .stop-turns > .eases .stand { transition: transform var(--motion-entrance) var(--ease-spring), opacity var(--motion-slow), translate var(--motion-slow) var(--ease-in-out); }
+.story-3d .stop-turns > .eases .stop:not(.here) .stand { transition: transform 0s var(--motion-slow), opacity var(--motion-slow), translate var(--motion-slow) var(--ease-in-out); }
 .beta { display: inline-block; vertical-align: .22em; border-radius: var(--radius-pill); padding: 0 var(--space-2); background: var(--tree-deep); color: var(--paper); font: 700 .72rem/1.85 "Public Sans", system-ui, sans-serif; letter-spacing: .02em; white-space: nowrap; }
 .cta-btn { min-height: 48px; border-radius: var(--radius-control); text-align: center; }
 .stop-card > .go, .stop-card .two { margin-top: var(--space-5); }
@@ -603,32 +605,43 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 @media (min-width: 900px) { .cheer .leaf { width: 31px; height: 19px; } .cheer .spark { width: 17px; height: 17px; } }
 
 /* ---------- the longhorns ---------- */
-.longhorns { margin: var(--space-3) 0 0; }
+.longhorns { margin: 0 0 var(--space-4); }
 .longhorns picture { display: contents; }
 .longhorns img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius-cell); object-fit: cover; object-position: 50% 16%; }
-.longhorns figcaption { margin-top: var(--space-1); color: var(--muted); font-size: .77rem; }
+.stop .stand.longhorn { display: none; }
 /* With the forest the herd is searched for, on a panel that looks as the app's own search does: the field, how many it finds, and each on a tile with its
-   picture, its name, how far it is, how long that takes on foot and an arrow. The photograph has the results' place until they come, so that has their room from the start */
+   picture, its name, how far it is, how long that takes on foot and an arrow. The photograph is the card's head beside the forest. Under it, and on a low screen, one of the
+   painted herd stands on the card's edge in its place, whole, and takes no height from the map */
 .hunt { display: none; }
-.story-3d .story:not(.is-plain) .hunt { display: contents; }
+@media screen {
+  .story-3d .story:not(.is-plain) .hunt { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+  .story-3d .story:not(.is-plain) .longhorns { margin: calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)) var(--space-3); }
+  .story-3d .story:not(.is-plain) .longhorns img { aspect-ratio: 5 / 2; border-radius: var(--radius-card) var(--radius-card) 0 0; object-position: 50% 14%; }
+  @media (max-height: 799px) { .story-3d .story:not(.is-plain) .longhorns img { aspect-ratio: 3 / 1; object-position: 50% 9%; } }
+  @media (max-width: 899px), (max-height: 699px) {
+    .story-3d .story:not(.is-plain) .longhorns { display: none; }
+    .story-3d .story:not(.is-plain) .stand.longhorn { --stand-high: 72px; display: block; }
+  }
+}
 .hunt .ask svg { stroke-width: 2; }
 .ask:is(.some, .pressed) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tree) 22%, transparent); }
 .hunt .ask.some .typed { font-size: 1.06rem; font-weight: 500; letter-spacing: normal; }
 .hunt .typed { flex: none; }
 .ask .wipe { width: 18px; height: 18px; margin-left: auto; color: var(--muted); opacity: 0; }
 .ask.some .wipe { opacity: 1; }
-.finds { display: grid; align-content: start; gap: var(--space-2); }
-.stop-card .tally { border-bottom: 1px solid var(--line); padding-bottom: var(--space-1); font-size: .76rem; font-weight: 700; letter-spacing: .04em; line-height: 1.5; text-transform: uppercase; }
-.stop-card .hunt .find { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-cell); padding: var(--space-3); background: var(--story-field); box-shadow: 0 2px 7px var(--story-edge); line-height: 1.35; transition: opacity var(--motion-slow), transform var(--motion-entrance) var(--ease-spring), background-color var(--motion-slow), border-color var(--motion-slow), box-shadow var(--motion-slow); }
-.stop-card .hunt .find.none { visibility: hidden; }
-.find > img { grid-row: 1 / span 2; align-self: start; display: block; width: 32px; height: 32px; object-fit: contain; }
+.finds { display: grid; align-content: start; gap: var(--space-1); }
+.stop-card .tally { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); margin: 0; font-size: .78rem; font-weight: 600; line-height: 1.5; }
+.tally b { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.stop-card .hunt .find { display: grid; grid-template-columns: 30px 1fr auto 28px; align-items: center; gap: 0 var(--space-2); margin: 0; border: 1px solid var(--line); border-radius: var(--radius-cell); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); background: var(--story-field); line-height: 1.35; transition: background-color var(--motion-base), border-color var(--motion-base); }
+.stop-card .hunt .find.none { display: none; }
+.find > img { display: block; width: 30px; height: 30px; object-fit: contain; }
 .find strong { color: var(--ink); font-size: 1rem; font-weight: 800; }
-.find .far { grid-column: 2; color: var(--muted); font-size: .78rem; font-weight: 600; }
+.find .far { color: var(--muted); font-size: .84rem; font-weight: 600; }
 .far span { color: var(--tree-deep); white-space: nowrap; }
 .far img { display: inline-block; width: auto; height: 18px; margin: -4px 0 -4px var(--space-1); vertical-align: middle; }
-.way { grid-area: 1 / 3 / span 2; position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--story-cell-on); color: var(--tree-deep); }
+.way { position: relative; width: 28px; height: 28px; border-radius: 50%; background: var(--story-cell-on); color: var(--tree-deep); }
 .find:not(.has-way) .way > svg { opacity: 0; }
-.way svg { position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.way svg { position: absolute; top: 5px; left: 5px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .way > svg { transform: rotate(var(--turn, 0deg)); }
 /* the one that is gone to, and that it has been found */
 .picked .hunt .find:not(.other) { border-color: var(--tree); background: var(--story-cell-on); box-shadow: inset 0 0 0 1px var(--tree); }
@@ -636,36 +649,46 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .find b { position: absolute; inset: 0; border-radius: 50%; background: var(--tree); color: var(--paper); transform: none; transition: opacity var(--motion-base), transform var(--motion-entrance) var(--ease-spring); }
 .is-driven:not(.found) .find b { opacity: 0; transform: scale(.4); }
 @media screen {
-  .story-3d .story:not(.is-plain) .herd { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-3); }
-  .story-3d .story:not(.is-plain) .finds { grid-area: 2 / 1; }
-  .story-3d .story:not(.is-plain) .longhorns { position: relative; grid-area: 2 / 1; margin: 0; transition: opacity var(--motion-slow); }
-  .story-3d .story:not(.is-plain) .longhorns img { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; }
-  .story-3d .story:not(.is-plain) .longhorns figcaption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .story:not(.is-plain) .stop-card:not(.known) :is(.tally, .find) { opacity: 0; }
-  .story:not(.is-plain) .stop-card:not(.known) .find { transform: translateY(8px); }
+  /* the tiles have their places from the start, and are empty until the answer comes */
+  .story:not(.is-plain) .stop-card:not(.known) :is(.tally, .find > *) { opacity: 0; }
+  .story:not(.is-plain) .find > * { transition: opacity var(--motion-slow); }
   .story:not(.is-plain) .tally { transition: opacity var(--motion-slow); }
-  /* where the screen has the room for it, it stays, under the results */
-  @media (min-width: 900px) and (min-height: 850px) {
-    .story-3d .story:not(.is-plain) .longhorns { grid-area: 3 / 1; }
-    .story-3d .story:not(.is-plain) .longhorns img { position: static; height: auto; aspect-ratio: 2 / 1; }
-    .story-3d .story:not(.is-plain) .longhorns figcaption { position: static; width: auto; height: auto; clip-path: none; }
-  }
-  @media (max-width: 899px), (max-height: 849px) { .story:not(.is-plain) .known .longhorns { opacity: 0; } }
 }
-/* on a small screen it is closer together, and each is on two lines for as long as that is wide enough */
-@media (max-width: 899px), (max-height: 559px) {
-  .story-3d .story:not(.is-plain) .herd { gap: var(--space-2); margin-top: var(--space-2); }
-  .finds { gap: var(--space-1); }
-  .stop-card .hunt .find { gap: 0 var(--space-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2); }
-  .find .far { font-size: .76rem; }
-  .far img { height: 16px; }
-  .herd + p { font-size: .88rem; }
+/* on a small screen it is closer together */
+@media screen and (max-width: 899px), screen and (max-height: 559px) { .story-3d .story:not(.is-plain) .hunt { gap: var(--space-2); margin-top: var(--space-2); } }
+/* and a low one has room for three */
+@media (max-height: 699px) { .stop-card .hunt .find:nth-of-type(n + 5) { display: none; } }
+
+/* ---------- where the reader has been: the app's own visit stamp ("Visit stamp" in its design system), in the ink of what it is pressed on. A ring that is a little out of round, with a
+   mask that thins its ink, and as low as a line of words, so that it stands beside a name and makes nothing taller. It has its place from the start ---------- */
+.visited { --worn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); position: relative; display: inline-grid; place-items: center; box-sizing: border-box; flex: none; width: 74px; height: 26px; margin: -7px 0 -7px var(--space-2); vertical-align: middle; color: color-mix(in srgb, currentColor 84%, transparent); font: normal 700 12px/1 "Public Sans", system-ui, sans-serif; letter-spacing: .02em; text-transform: uppercase; opacity: 0; transform: rotate(-5deg); }
+.stop-card h2 .visited, .stop-card .ask .visited { color: var(--tree-deep); }
+.visited::after { content: "Visited"; }
+.visited::before { position: absolute; inset: 0; border: solid; border-width: 2px 2px 3px; border-radius: 50% 47% 51% 49% / 48% 52% 47% 51%; -webkit-mask: var(--worn) 50% / 48px 48px; mask: var(--worn) 50% / 48px 48px; content: ""; }
+@media (forced-colors: active) { .visited::before { -webkit-mask: none; mask: none; } }
+.visited.on { opacity: 1; }
+.visited.fresh { animation: stamp-pressed calc(var(--motion-slow) * 2) var(--motion-base) var(--ease-out) both; }
+.ask .visited { margin-left: auto; }
+/* on the smallest phone it reaches into the card's edge, so that the title keeps to its one line */
+@media (max-width: 359px) {
+  .stop-card h2 { position: relative; }
+  .stop-card h2 .visited { position: absolute; top: 50%; right: calc(-1 * var(--space-3)); width: 58px; margin: -13px 0; letter-spacing: 0; }
+  /* and a landmark's caption, which has no more room either, has it on its corner */
+  .exhibit .visited { position: absolute; top: -18px; right: var(--space-1); width: 58px; margin: 0; border-radius: var(--radius-pill); background: var(--story-cell); letter-spacing: 0; }
 }
-/* a phone on its side has no room for how many there are */
-@media (max-height: 430px) { .stop-card .hunt .find { padding-block: var(--space-1); } .stop-card .hunt .tally { display: none; } }
-/* and where a tile is narrow, where it is from may take a second line, which has its room from the start */
-@media (max-height: 559px), (min-width: 640px) and (max-width: 899px) and (min-aspect-ratio: 1/1) { .find .far { min-height: 2.7em; } }
-@media (max-width: 379px) { .find .far { min-height: 2.7em; } .find strong { font-size: .88rem; } }
+/* on a row its corner is at the foot of the picture, over no word */
+.sights .visited { position: absolute; bottom: var(--space-1); left: 1px; width: 58px; margin: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--story-cell) 82%, transparent); color: var(--tree-deep); letter-spacing: 0; }
+/* and by the name in a tree's box only where that leaves the name its line: else it is on the picture's head, whose foot has the tree's number */
+@media (max-width: 389px) {
+  .walk-box .tree-stop .visited { position: absolute; top: var(--space-1); left: var(--space-1); width: 58px; margin: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--story-cell) 82%, transparent); color: var(--tree-deep); letter-spacing: 0; }
+}
+@keyframes stamp-pressed {
+  0% { opacity: 0; transform: rotate(-12deg) scale(1.9); }
+  45% { opacity: .6; transform: rotate(-8deg) scale(1.3); }
+  65% { opacity: 1; transform: rotate(-5deg) scale(.9); }
+  82% { transform: rotate(-5deg) scale(1.04); }
+  100% { opacity: 1; transform: rotate(-5deg); }
+}
 
 /* ---------- the walks, each with its badge, its name, length and what it earns. Without the forest there is the list of its stops too, and the walk that the reader is taken round has its way
    as one line, with the tree that the map has come to in a box of the walk's colour. --walk is its colour on the map, from the page, and --walk-glow makes that lighter at night ---------- */
@@ -1051,8 +1074,6 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .reign { grid-template-columns: 60px 1fr; gap: var(--space-2); }
   .plaque { width: 60px; height: 60px; }
   .stop-card .check { margin-top: var(--space-2); padding-top: var(--space-2); }
-  /* as much of the animal as the height of the screen has room for */
-  .longhorns img { aspect-ratio: auto; height: max(96px, 26vh - 110px); }
   .ending { width: max(var(--card-wide), min(480px, 52%)); }
   .join .signup-row { flex-direction: column; }
   .join .field { flex: none; }
@@ -1061,7 +1082,6 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 /* what a small screen has no room for, and a sheet of paper has. The forest has the sentence's room, and a screen reader still reads it */
 @media screen and (max-width: 899px), screen and (max-height: 559px) {
   .hero-sub { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .longhorns figcaption { display: none; }
 }
 
 /* on a phone held sideways the filters are closer together, so that all of their card is in view */
@@ -1081,9 +1101,9 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
   .story :is(.stop, .stop-turns) { align-items: flex-end; justify-content: center; padding-inline: var(--space-2); }
   .exhibit { padding: var(--space-2) var(--space-4) var(--space-3); font-size: .95rem; line-height: 1.35; }
   .exhibit strong { font-size: 1.15rem; }
-  .story-3d [data-each]:not(.is-tall) > .turns-card { --head: var(--spare, 0px); }
-  .story-3d [data-each]:not(.is-tall) .stop { align-self: end; }
-  .story-3d [data-each] .stand { bottom: calc(100% - 5px - var(--head)); }
+  .story-3d .stop-turns:not(.is-tall) > .turns-card { --head: var(--spare, 0px); }
+  .story-3d .stop-turns:not(.is-tall) .stop { align-self: end; }
+  .story-3d .stop-turns .stand { translate: 0 var(--head); }
   /* the caption has the place right over the card */
   .story-3d .is-showing .story-stops .stop-turns.here .stand { transform: translateY(14px) scale(.82); opacity: 0; }
   .story-3d .story-stops > * { padding-block: 0; }

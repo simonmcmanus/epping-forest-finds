@@ -1294,6 +1294,13 @@ test("the nearest herd is the one that is gone to, however many there are of ano
   assert.equal(far.length, 2);
   assert.ok(far[0] < far[1], "and the others come after it");
   const { wayTo } = await engine("story/hunt.js");
+  /* and each cow of a herd is as far as the way to her is, the nearest first */
+  const { way: { cows, metres } } = await hunting(SCREENS[2], collars("loughton", 3));
+  assert.equal(cows.length, 3);
+  assert.equal(new Set(cows.map(({ serial }) => serial)).size, 3);
+  assert.deepEqual(cows.map((cow) => cow.metres), cows.map((cow) => cow.metres).sort((a, b) => a - b));
+  assert.equal(cows[0].metres, metres);
+  assert.deepEqual((await hunting(SCREENS[2], [])).way.cows, [], "no cow is made up where none was reported");
   const north = (await hunting(SCREENS[2], collars("north", 9))).herd;
   const [, there] = COW_WAYS;
   assert.equal(wayTo(COW_WAYS, north).metres, there.metres, "one that the map shows on another field is as far as its own pasture is");
