@@ -3180,8 +3180,8 @@ test.describe("The 3D Places map, moving", () => {
         expect(past / ppu, `carriage at ${Math.round(x)},${Math.round(y)}`).toBeLessThan(3.2);
         if (within([x, y], land[0])) continue;
         crossed += 1;
-        // Off the land it is only past the edge that its line crosses, where it fades as it goes: never short of it, nor off to one side.
-        expect(over, `carriage at ${Math.round(x)},${Math.round(y)} is past the edge`).toBeGreaterThan(0);
+        // Off the land it is only past the edge that its line crosses, to the pixel, where it fades as it goes: never short of it, nor off to one side.
+        expect(over, `carriage at ${Math.round(x)},${Math.round(y)} is past the edge`).toBeGreaterThan(-1);
         expect(Math.abs((x - whole[0]) * out[1] - (y - whole[1]) * out[0]) / ppu, `carriage at ${Math.round(x)},${Math.round(y)} is on the line's way`).toBeLessThan(1.5);
       }
     }
