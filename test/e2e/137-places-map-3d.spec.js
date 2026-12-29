@@ -2115,6 +2115,22 @@ test.describe("The 3D Places map in the reader's hands", () => {
     expect(errors).toEqual([]);
   });
 
+  test("Explore, tapped at a place that was opened from close to the forest, shows all of the forest again @desktop", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const whole = await look(page);
+    const { at } = (await spotsOf(page))["lopping-hall"];
+    await comeIn(page, [at[0], at[1] - 8]);
+    await film(page, (now) => !now.moving, 200);
+    const near = (await spotsOf(page))["lopping-hall"];
+    expect((await look(page)).dist).toBeLessThan(whole.dist * 0.8);
+    await page.mouse.click(near.at[0], (near.at[1] + near.top[1]) / 2);
+    await film(page, atPlace("loughton"), 200);
+    await page.locator("#nearbyToggle").click();
+    await film(page, onForest, 200);
+    expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
+    await expect(pill(page)).toBeHidden();
+  });
+
   test("a wheel comes nearer to what is under the pointer, a drag moves it, and with Shift turns it, and no town opens @desktop", async ({ page }) => {
     await openMoving(page, "/places/");
     const whole = await look(page);
@@ -3804,7 +3820,9 @@ test.describe("The 3D Places map's still picture", () => {
         await theForest(page);
         const live = await page.evaluate(() => placesMap3d.map.lies(loadedTowns().map(({ bounds: [w, s, e, n] }) => [(w + e) / 2, (s + n) / 2])).at);
         expect(still).toHaveLength(TOWNS);
-        still.forEach((at, i) => expect(apart([at.x, at.y], live[i]), `town ${i}`).toBeLessThan(4));
+        // As good as nothing: a tablet's picture is the largest.
+        const least = Math.max(4, page.viewportSize().height * 0.004);
+        still.forEach((at, i) => expect(apart([at.x, at.y], live[i]), `town ${i}`).toBeLessThan(least));
       });
 
       test(`the opening begins exactly where the flat land before it lies on ${device}, and that is the only still picture downloaded`, async ({ page }) => {

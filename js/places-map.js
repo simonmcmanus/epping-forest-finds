@@ -544,6 +544,8 @@ function placesMapSync({ rising = false } = {}) {
     if (stands) placesMapStillUnder();
     return;
   }
+  // From a place on to a town: what of the forest was in view before is not come back to.
+  s.aside = "";
   // A town by itself takes the place of its still picture, unseen, once that has come to rest.
   if (stands && s.mode === "hidden") {
     const left = s.still.up - performance.now();
@@ -2384,7 +2386,7 @@ function placesMapStillShare({ w, h }, phone, mouse) {
   if (!phone) return [Math.min(0.98, Math.max(0.62, 560 / w)), 0.94, 0];
   if (w >= 560) return [0.62, 0.94, 0];
   if (mouse) return [0.98, 0.97, 0];
-  return [Math.min(0.87, Math.max(0.4, (phone ? 2.61 : 2.35) - 666 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
+  return [Math.min(0.87, Math.max(0.4, 2.61 - 666 / w)), Math.min(0.88, Math.max(320 / h, 1 - 144 / h)), h > w * 1.5 ? 0.03 : 0.015];
 }
 function placesMapStillArea(screen) {
   const s = placesMap3d;
