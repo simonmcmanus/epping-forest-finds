@@ -332,10 +332,14 @@ async function main() {
 
   if (crowded.length) console.log(`foot still on the road: ${crowded.join(" ")}`);
 
+  /* stations whose spot is kept as it was, because the side of the line they settle on is not theirs (Walthamstow Queen's Road's
+     building lands across the track beside its new platform, so it stays where it was set) */
+  const KEPT = { "station-walthamstow-queens-road": [-36.047, 58.33, 1, 5.45, 0.489, -0.015, 0.725] };
   const spots = {};
   for (const one of placed) {
     const { m, move, real, at, k } = one;
     spots[m.id] = [at[0] - move[0], at[1] - move[1], k, ...(one.station ? [one.station.from, ...one.station.hold] : [])].map((v) => Math.round(v * 1000) / 1000);
+    if (KEPT[m.id]) spots[m.id] = KEPT[m.id];
     console.log(`${m.t}\t${m.id}\t${Math.round(Math.hypot(at[0] - real[0], at[1] - real[1]) * 111.2)} m\t${k}`);
   }
   fs.writeFileSync(path.join(ROOT, OUT), `{\n${Object.entries(spots).map(([id, spot]) => `  ${JSON.stringify(id)}: ${JSON.stringify(spot)}`).join(",\n")}\n}\n`);

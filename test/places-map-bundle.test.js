@@ -85,11 +85,15 @@ test("every pub and church of a town is a place of the app's, one building to an
   const pages = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/business-slugs.json"), "utf8")).entries.map(({ slug }) => `/find/${slug}/`));
   /* a station's is a place of the app's map, and has no page of its own */
   const places = fs.readFileSync(path.join(ROOT, "data/boot-places.json"), "utf8");
-  const opens = ({ k, link, fountain }) => fountain || pages.has(link) || (k === "station" && places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1])));
+  /* a library, hall or clubhouse has no page of its own: it opens its place on the app's map, or with no record there, its town */
+  const record = (link) => places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1]));
+  const townPage = (link) => /^\/places\/[a-z-]+\/$/.test(link);
+  const opens = ({ id, k, link, fountain }) => fountain || pages.has(link) || (k === "station" && record(link)) || (/^(historic|library)-/.test(id) && (record(link) || townPage(link)));
   assert.deepEqual(LOCALS.filter((local) => !opens(local)).map(({ id }) => id), []);
   const all = [...MARKS, ...LOCALS];
   assert.equal(new Set(all.map(({ id }) => id)).size, all.length);
-  assert.equal(new Set(all.map(({ link }) => link)).size, all.length);
+  const own = all.filter(({ link }) => !townPage(link));
+  assert.equal(new Set(own.map(({ link }) => link)).size, own.length);
   for (const second of LOCALS.filter((place) => place.twin)) assert.ok(!second.t && LOCALS.some((place) => place.id === second.twin && place.t), second.id);
   const { towns } = await layout();
   assert.equal(towns.length, 12);
@@ -407,7 +411,9 @@ test("every building with a 3D shape is a painted pub or church of a town, stand
     /* a pub is wide across its front, a church long from it */
     /* a station is pressed flat front to back, to stand clear of its line (scripts/lib/station-shape.js) */
     const least = id.startsWith("station-") ? 0.15 : 0.3;
-    assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > least, `${id}: ${shape.wide} by ${shape.deep}`);
+    /* the obelisk is no building: a square shaft, far taller than it is wide */
+    if (id === "obelisk") assert.ok(shape.wide === shape.deep && shape.wide > 0.2, `${id}: ${shape.wide} by ${shape.deep}`);
+    else assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > least, `${id}: ${shape.wide} by ${shape.deep}`);
   }
 });
 

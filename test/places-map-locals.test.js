@@ -40,10 +40,14 @@ test("in a raised town every painted pub, church and landmark stands on its mark
 /* The Rusty Bike's place is beside Chingford station, where the line ends: at the 45% a pub is drawn at there, its wide shape still
    reaches the rails, and it would clear them only at about a quarter of its size, too small to make out */
 const ON_RAILS = ["ancient-house", "church-st-anne-s", "church-cann-hall-methodist-church", "church-double-edge-church", "church-moreia-leytonstone", "church-qurani-murkuz", "church-leytonstone", "church-st-stephen-buckhurst-hill", "church-walthamstow", "church-winchester-road-methodist-church", "engine-house", "pub-chop-shop-tavern",
-  "pub-county-arms", "pub-gravity-well-taproom", "pub-holly-tree", "pub-railway-bar-grill", "pub-railway-bell", "pub-rusty-bike", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
+  "library-hale-end", "library-leytonstone", "pub-county-arms", "pub-gravity-well-taproom", "pub-holly-tree", "pub-railway-bar-grill", "pub-railway-bell", "pub-rusty-bike", "pub-the-rookwood-village", "pub-the-stag-and-lantern"];
 /* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
 /* and a station whose place is by its line at the edge of the land; Redbridge's is past it, and is not drawn (137-places-map-3d) */
-const OVER_EDGE = ["station-leyton", "station-leyton-midland-road", "station-redbridge", "station-roding-valley", "station-woodford", "church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club", "fountain-fry", "fountain-leytonstone"];
+const OVER_EDGE = ["station-leyton", "station-redbridge", "station-roding-valley", "station-woodford", "church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club", "fountain-fry", "fountain-leytonstone",
+  /* a station by its line, right at the edge of Leyton's land */
+  "station-leyton-midland-road",
+  /* a wide, low restaurant at the very edge of High Beach's land, over it at any size */
+  "restaurant-miller-and-carter-cm16"];
 
 test("in a raised town no building stands on the railway, so that the trains run clear of it", async () => {
   const { W, all, frontage } = await raised();
@@ -52,7 +56,9 @@ test("in a raised town no building stands on the railway, so that the trains run
 
 test("a pub that nothing near its real place clears of the railway is drawn small there, so that less of it is over the line", async () => {
   const { W, all, frontage } = await raised();
-  assert.deepEqual(all.filter((m) => m.local && m.k === "pub" && !frontage.fits(W, m, m.p).rails && m.raise > 0.45).map((m) => `${m.id} ${m.raise}`), [], "npm run settle:places-map draws each smaller");
+  assert.deepEqual(all.filter((m) => m.local && m.k === "pub" && !frontage.fits(W, m, m.p).rails && m.raise > 0.45
+    /* but for a long low one, that would be too low to make out at that */
+    && (frontage.townSize(m, m.scale) * 0.45) / m.raise >= 0.55).map((m) => `${m.id} ${m.raise}`), [], "npm run settle:places-map draws each smaller");
 });
 
 /* the United Free Church is half on the land at its own size: its middle is a metre or two past the edge */
@@ -83,7 +89,8 @@ test("in a raised town no painted building stands centred on a road: it is besid
     "pub-fishers-green-sailing-club", "pub-george-dragon-epping", "pub-george-dragon-wanstead", "pub-hollybush-loughton", "pub-king-william-iv", "pub-kings-head",
     "pub-lokkum-of-woodford", "pub-railway-bell", "pub-rusty-bike", "pub-slug-and-lettuce", "pub-the-bull-cm16", "pub-the-cricketers", "pub-the-george",
     "pub-the-stag-and-lantern", "pub-travellers-friend", "pub-walnut-tree", "pub-woodbine-inn",
-    "church-north-chingford-methodist-church", "church-saint-andrew", "church-winchester-road-methodist-church"];
+    "church-north-chingford-methodist-church", "church-saint-andrew", "church-winchester-road-methodist-church", "restaurant-robin-hood",
+    "historic-woodford-green-cricket-pavilion"];
   assert.deepEqual(all.filter((m) => !m.fountain && !stuck.includes(m.id) && !byItsLine(m) && within(m, 1)).map((m) => m.id), [], "npm run settle:places-map steps each off its road again");
 });
 
@@ -297,6 +304,43 @@ test("every pub drawn as a 3D shape has its front to its road", async () => {
   const away = ids.flatMap((id) => {
     const off = (((road[id] - (own.get(id)?.turn || 0) - (FRONTS_ANOTHER[id] ?? road[id])) % 360) + 540) % 360 - 180;
     return Math.abs(off) > 30 ? [`${id}: ${Math.round(off)} degrees off`] : [];
+  });
+  assert.deepEqual(away, []);
+});
+
+/* Pubs whose street and real outline agree: the way the door faces, in degrees from south towards east. The nearest road alone
+   is out at a bend or a junction, by less than the 30 degrees above allows but enough to be seen from close to */
+const DOORS = {
+  "pub-victoria-tavern": -38, // square to Smarts Lane as it passes, not into the junction with High Beech Road
+  "pub-queen-victoria": -26, // Coppice Row
+  "pub-kings-head": -6, // Kings Head Hill
+  "pub-gunmakers-arms": 16, // Chester Road
+};
+
+test("the door of each pub measured against its real outline faces its street", async () => {
+  const [{ headings }, { parse }] = await Promise.all(["heading.js", "buildings.js"].map(engine));
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  const road = headings(Object.keys(DOORS), (slug) => fs.readFileSync(path.join(__dirname, "..", `data/places-map/towns/${slug}.bin`)));
+  const away = Object.entries(DOORS).flatMap(([id, door]) => {
+    const off = (((road[id] - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
+    return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
+  });
+  assert.deepEqual(away, []);
+});
+
+/* A church stands as it does in life. Where its measured heading was out by more than 30 degrees: the way the door faces, in degrees from south
+   towards east, by the church's real outline and the street it is reached from */
+const CHURCH_DOORS = {
+  "church-high-beach": -111, // the west door, towards Church Lane
+};
+
+test("the door of each church measured against its real outline faces its street", async () => {
+  const { parse } = await engine("buildings.js");
+  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  const shapes = JSON.parse(read("places-map/data/shapes.json"));
+  const away = Object.entries(CHURCH_DOORS).flatMap(([id, door]) => {
+    const off = (((shapes[id].heading - (own.get(id)?.turn || 0) - door) % 360) + 540) % 360 - 180;
+    return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
   });
   assert.deepEqual(away, []);
 });

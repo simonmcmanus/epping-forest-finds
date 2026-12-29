@@ -32,6 +32,7 @@
  * measured by hand; its `heading` is given where its entrance is not towards the nearest road.
  * A church (ids "church-...") has an entry with "kind": "church", whose parts are those of scripts/lib/church-shape.js. It is
  * measured by hand and keeps its own `heading` and `size`. `bytes`: a smaller cap for its sheet than its kind's.
+ * `fine`: a lower tallest picture than 512px, for a sheet that is still over its cap at the lowest quality.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -179,7 +180,7 @@ async function main() {
       let x = 0;
       for (const view of VIEWS) {
         const { box } = read[view];
-        const scale = Math.min(1, FINE / (box[3] - box[1]));
+        const scale = Math.min(1, (measures.pubs[id].fine ?? FINE) / (box[3] - box[1]));
         plan[view] = { box, at: [x, 0], scale };
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }

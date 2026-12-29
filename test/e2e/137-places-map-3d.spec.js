@@ -427,7 +427,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     const { height } = els.inspector.getBoundingClientRect();
     return Math.round((height / els.inspector.offsetParent.getBoundingClientRect().height) * 100);
   });
-  const PEEK = 15;
+  const PEEK = 20;
   const HALF = 50;
   const handle = (page) => page.locator("#inspectorDragHandle");
   async function drag(page, to) {
@@ -460,11 +460,12 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     ["the device draws in software", { force: false }, null],
     ["3D view is off", {}, () => localStorage.setItem("ff-3d-off-v1", "1")],
   ]) {
-    test(`it opens at its usual height where ${why}`, async ({ page }) => {
+    test(`it is folded to its title and tabs too where ${why}`, async ({ page }) => {
       if (prepare) await page.addInitScript(prepare);
       await open(page, "/places/", options);
-      await expect(page.locator("[data-forest-panel]")).toBeVisible();
-      expect(await sheet(page)).toBeGreaterThan(HALF - 5);
+      await expect(page.locator("[data-forest-panel]")).toBeHidden();
+      await expect(page.locator(".town-tabs").getByRole("link", { name: "Nearby" })).toBeInViewport({ ratio: 1 });
+      expect(await sheet(page)).toBeLessThan(PEEK);
     });
   }
 
@@ -500,7 +501,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     await expect(list).toBeVisible();
   });
 
-  test("a town opens at the usual height, and Places comes back from it as it was left", async ({ page }) => {
+  test("a town opens at the usual height, and Places comes back from it folded", async ({ page }) => {
     await open(page, "/places/");
     await expectForest(page);
     await tapMap(page);
@@ -517,7 +518,8 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     await expect.poll(() => sheet(page)).toBe(HALF);
     await page.goBack();
     await expectForest(page);
-    await expect.poll(() => sheet(page)).toBe(pulled);
+    // Coming back folds it again, however it was left.
+    await expect.poll(() => sheet(page)).toBeLessThan(PEEK);
   });
 
   test("any other screen has its usual sheet, and Places starts again from its peek after it", async ({ page }) => {
@@ -1216,7 +1218,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(link));
   });
 
-  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-midnight-chapel", "waltham-abbey", "Waltham Abbey"], ["church-buckhurst-hill-baptist", "buckhurst-hill", "Buckhurst Hill"], ["church-st-elisabeth", "buckhurst-hill", "Buckhurst Hill"], ["church-st-james-urc", "buckhurst-hill", "Buckhurst Hill"], ["church-st-stephen-buckhurst-hill", "buckhurst-hill", "Buckhurst Hill"], ["church-immaculate-conception", "epping", "Epping"], ["church-epping-friends", "epping", "Epping"], ["church-gilwell-synagogue", "high-beach", "High Beach"], ["church-epping", "epping", "Epping"], ["church-leytonstone", "leytonstone", "Leytonstone"], ["church-wanstead", "wanstead", "Wanstead"], ["church-winchester-road-methodist-church", "chingford", "Chingford"], ["church-united-free", "chingford", "Chingford"], ["church-waltham-abbey", "waltham-abbey", "Waltham Abbey"], ["church-all-saints", "woodford", "Woodford"], ["church-chingford", "chingford", "Chingford"], ["church-st-peter-s-and-st-paul-s", "chingford", "Chingford"], ["church-epping-urc-church", "epping", "Epping"], ["church-christ-church", "wanstead", "Wanstead"], ["church-wanstead-united-reformed-church", "wanstead", "Wanstead"], ["church-wanstead-baptist-church", "wanstead", "Wanstead"], ["church-hermon-hill-methodist-church", "wanstead", "Wanstead"], ["church-st-peter-in-the-forest", "walthamstow", "Walthamstow"], ["church-st-edmund-of-canterbury", "loughton", "Loughton"], ["church-holy-trinity-with-st-augustine", "leytonstone", "Leytonstone"], ["church-leytonstone-methodist-church", "leytonstone", "Leytonstone"], ["church-st-andrew-s-church", "leytonstone", "Leytonstone"], ["church-saint-thomas-upshire", "high-beach", "High Beach"], ["church-all-saints-church-of-england-highams-park", "chingford", "Chingford"], ["church-aldersbrook-baptist-church", "wanstead", "Wanstead"], ["church-cann-hall-methodist-church", "leytonstone", "Leytonstone"], ["church-double-edge-church", "walthamstow", "Walthamstow"], ["church-gospel-generation", "leytonstone", "Leytonstone"], ["church-grove-hill-evangelical-church", "woodford", "Woodford"], ["church-international-pentecostal-city-mission", "leytonstone", "Leytonstone"], ["church-moreia-leytonstone", "leytonstone", "Leytonstone"], ["church-our-lady-and-st-george", "walthamstow", "Walthamstow"], ["church-our-lady-of-lourdes-church", "wanstead", "Wanstead"], ["church-saint-anne-line-roman-catholic-church", "woodford", "Woodford"], ["church-salway-evangelical-church", "woodford", "Woodford"], ["church-shern-hall-methodist-church", "walthamstow", "Walthamstow"], ["church-st-gabriel-s-church", "wanstead", "Wanstead"], ["church-st-margaret-with-saint-columba", "leytonstone", "Leytonstone"], ["church-the-cornerstone-st-catherine-and-st-paul", "leytonstone", "Leytonstone"], ["church-the-salvation-army", "leytonstone", "Leytonstone"], ["church-wesleyan-christian-centre", "leytonstone", "Leytonstone"], ["church-woodford-spiritualist-church", "woodford", "Woodford"], ["church-cann-hall-masjid", "leytonstone", "Leytonstone"], ["church-leytonstone-mosque", "leytonstone", "Leytonstone"], ["church-qurani-murkuz", "woodford", "Woodford"], ["church-shree-nathji-sanatan", "leytonstone", "Leytonstone"], ["church-sukkat-shalom-reform-synagogue", "wanstead", "Wanstead"], ["church-wanstead-quaker-meeting-house", "wanstead", "Wanstead"], ["church-epping-forest-community-church", "loughton", "Loughton"], ["church-forest-hall", "loughton", "Loughton"], ["church-kings-road-baptist-church-chingford", "chingford", "Chingford"], ["church-north-chingford-methodist-church", "chingford", "Chingford"], ["church-our-lady-of-grace-and-st-teresa", "chingford", "Chingford"], ["church-saint-andrew", "chingford", "Chingford"], ["church-sewardstone-evangelical-church", "chingford", "Chingford"], ["church-st-anne-s", "chingford", "Chingford"], ["church-roman-catholic-chapel", "high-beach", "High Beach"], ["church-gilwell-mosque", "high-beach", "High Beach"]]) {
+  for (const [id, town, named] of [["church-loughton-baptist", "loughton", "Loughton"], ["church-st-mary-loughton", "loughton", "Loughton"], ["church-loughton-methodist", "loughton", "Loughton"], ["church-woodford-methodist", "woodford", "Woodford"], ["church-theydon-baptist", "theydon-bois", "Theydon Bois"], ["church-trinity-loughton", "loughton", "Loughton"], ["church-midnight-chapel", "waltham-abbey", "Waltham Abbey"], ["church-buckhurst-hill-baptist", "buckhurst-hill", "Buckhurst Hill"], ["church-st-elisabeth", "buckhurst-hill", "Buckhurst Hill"], ["church-st-james-urc", "buckhurst-hill", "Buckhurst Hill"], ["church-st-stephen-buckhurst-hill", "buckhurst-hill", "Buckhurst Hill"], ["church-immaculate-conception", "epping", "Epping"], ["church-epping-friends", "epping", "Epping"], ["church-gilwell-synagogue", "high-beach", "High Beach"], ["church-epping", "epping", "Epping"], ["church-leytonstone", "leytonstone", "Leytonstone"], ["church-wanstead", "wanstead", "Wanstead"], ["church-winchester-road-methodist-church", "chingford", "Chingford"], ["church-united-free", "chingford", "Chingford"], ["church-waltham-abbey", "waltham-abbey", "Waltham Abbey"], ["church-all-saints", "woodford", "Woodford"], ["church-chingford", "chingford", "Chingford"], ["church-st-peter-s-and-st-paul-s", "chingford", "Chingford"], ["church-epping-urc-church", "epping", "Epping"], ["church-christ-church", "wanstead", "Wanstead"], ["church-wanstead-united-reformed-church", "wanstead", "Wanstead"], ["church-wanstead-baptist-church", "wanstead", "Wanstead"], ["church-hermon-hill-methodist-church", "wanstead", "Wanstead"], ["church-st-peter-in-the-forest", "walthamstow", "Walthamstow"], ["church-st-edmund-of-canterbury", "loughton", "Loughton"], ["church-holy-trinity-with-st-augustine", "leytonstone", "Leytonstone"], ["church-leytonstone-methodist-church", "leytonstone", "Leytonstone"], ["church-st-andrew-s-church", "leytonstone", "Leytonstone"], ["church-saint-thomas-upshire", "high-beach", "High Beach"], ["church-all-saints-church-of-england-highams-park", "chingford", "Chingford"], ["church-aldersbrook-baptist-church", "wanstead", "Wanstead"], ["church-cann-hall-methodist-church", "leytonstone", "Leytonstone"], ["church-double-edge-church", "walthamstow", "Walthamstow"], ["church-gospel-generation", "leytonstone", "Leytonstone"], ["church-grove-hill-evangelical-church", "woodford", "Woodford"], ["church-international-pentecostal-city-mission", "leytonstone", "Leytonstone"], ["church-moreia-leytonstone", "leytonstone", "Leytonstone"], ["church-our-lady-and-st-george", "walthamstow", "Walthamstow"], ["church-our-lady-of-lourdes-church", "wanstead", "Wanstead"], ["church-saint-anne-line-roman-catholic-church", "woodford", "Woodford"], ["church-salway-evangelical-church", "woodford", "Woodford"], ["church-shern-hall-methodist-church", "walthamstow", "Walthamstow"], ["church-st-gabriel-s-church", "wanstead", "Wanstead"], ["church-st-margaret-with-saint-columba", "leytonstone", "Leytonstone"], ["church-the-cornerstone-st-catherine-and-st-paul", "leytonstone", "Leytonstone"], ["church-the-salvation-army", "leytonstone", "Leytonstone"], ["church-wesleyan-christian-centre", "leytonstone", "Leytonstone"], ["church-woodford-spiritualist-church", "woodford", "Woodford"], ["church-cann-hall-masjid", "leytonstone", "Leytonstone"], ["church-leytonstone-mosque", "leytonstone", "Leytonstone"], ["church-qurani-murkuz", "woodford", "Woodford"], ["church-shree-nathji-sanatan", "leytonstone", "Leytonstone"], ["church-sukkat-shalom-reform-synagogue", "wanstead", "Wanstead"], ["church-wanstead-quaker-meeting-house", "wanstead", "Wanstead"], ["church-epping-forest-community-church", "loughton", "Loughton"], ["church-forest-hall", "loughton", "Loughton"], ["church-kings-road-baptist-church-chingford", "chingford", "Chingford"], ["church-north-chingford-methodist-church", "chingford", "Chingford"], ["church-our-lady-of-grace-and-st-teresa", "chingford", "Chingford"], ["church-saint-andrew", "chingford", "Chingford"], ["church-sewardstone-evangelical-church", "chingford", "Chingford"], ["church-st-anne-s", "chingford", "Chingford"], ["church-roman-catholic-chapel", "high-beach", "High Beach"], ["church-gilwell-mosque", "high-beach", "High Beach"], ["ancient-house", "walthamstow", "Walthamstow"], ["pub-raglan", "walthamstow", "Walthamstow"], ["pub-linkside-lawn-tennis-club", "wanstead", "Wanstead"], ["abbey-gateway", "waltham-abbey", "Waltham Abbey"]]) {
     test(`${id} stands as a shape of its pictures on raised ${named}, and opens its page`, async ({ page }) => {
       const church = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
       await openReal(page, `/places/${town}/`);
@@ -4460,7 +4462,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test(`snapshot: the 3D forest above the list pulled up, ${theme}`, async ({ page, isMobile }) => {
-      test.skip(!isMobile, "only a phone's sheet starts at its peek; a desktop's panel is always open, as in the snapshot of the whole forest");
+      test.skip(!isMobile, "the list pulled up is a phone's sheet");
       await openStill(page, "/places/");
       await placesList(page);
       await expect.poll(() => page.evaluate(() => placesMap3d.map.state.names.filter((name) => name.shown > 0.98).length), { timeout: 15000 }).toBeGreaterThan(4);
@@ -7494,7 +7496,7 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
   test.skip(({ isMobile }) => !isMobile, "only a phone's sheet is put down; a desktop's panel is always open");
 
   // The served page with the app's scripts held back: what a reader has in front of them on a slow signal.
-  async function served(page, { motion = true, touched = false } = {}) {
+  async function served(page, { motion = true, touched = false, opened = false } = {}) {
     let arrive;
     const held = new Promise((done) => { arrive = done; });
     await page.route(/\/js\/shared\.js/, async (route) => { await held; await route.continue(); });
@@ -7506,7 +7508,14 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
     // Every look that the test takes at the page counts as a touch to the browser, so only a test that means one is let see it.
     if (!touched) await page.addInitScript(() => Object.defineProperty(navigator, "userActivation", { value: { hasBeenActive: false } }));
     await page.goto("/places/", { waitUntil: "commit" });
-    await expect(page.locator("#inspectorBody .towns-index")).toBeVisible();
+    await expect(page.locator("#inspectorBody .towns-index")).toBeAttached();
+    // The served page is folded; a tap on it opens its list before the app has come.
+    if (opened) {
+      await page.locator("#inspectorDragHandle").click();
+      await expect(page.locator("#inspectorBody .towns-index")).toBeVisible();
+      // Once it has slid right up.
+      await expect.poll(() => page.evaluate(() => document.getElementById("inspector").getAnimations().length)).toBe(0);
+    } else await expect(page.locator("#inspectorBody .towns-index")).toBeHidden();
     // Where the sheet's top is in every frame from here on.
     await page.evaluate(() => {
       window.__tops = [];
@@ -7525,11 +7534,9 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
     const scroller = document.querySelector("#inspector .inspector-scroll");
     return { down: document.getElementById("inspector").classList.contains("minimized"), scrolled: Math.round(scroller.scrollTop), top: Math.round(document.getElementById("inspector").getBoundingClientRect().top) };
   });
-  // Heights on the way: neither where it began nor where it ended.
-  const between = (tops) => new Set(tops.filter((top) => top > tops[0] + 4 && top < tops.at(-1) - 4)).size;
 
   test("a list that the reader has scrolled stays where it was", async ({ page }) => {
-    const { take } = await served(page);
+    const { take } = await served(page, { opened: true });
     await page.evaluate(() => { document.querySelector("#inspector .inspector-scroll").scrollTop = 120; });
     const before = await list(page);
     expect(before.scrolled).toBeGreaterThan(50);
@@ -7542,26 +7549,17 @@ test.describe("The sheet of /places/ as the app takes over the page that was ser
   });
 
   test("a list that the reader has tapped stays up", async ({ page }) => {
-    const { take } = await served(page, { touched: true });
+    const { take } = await served(page, { touched: true, opened: true });
     await page.locator("#townsIndexHeading").click();
     await take();
     expect((await list(page)).down).toBe(false);
   });
 
-  test("left alone it goes down to its line in one glide", async ({ page }) => {
+  test("left alone it is folded from the first paint and never moves", async ({ page }) => {
     const { take } = await served(page);
     const tops = await take();
     expect((await list(page)).down).toBe(true);
-    expect(between(tops), tops.join()).toBeGreaterThan(2);
-    // Never back up on the way.
-    expect(tops.every((top, i) => !i || top >= tops[i - 1] - 1), tops.join()).toBe(true);
-  });
-
-  test("with reduced motion it is down at once", async ({ page }) => {
-    const { take } = await served(page, { motion: false });
-    const tops = await take();
-    expect((await list(page)).down).toBe(true);
-    expect(between(tops), tops.join()).toBe(0);
+    expect(Math.max(...tops) - Math.min(...tops), tops.join()).toBeLessThanOrEqual(1);
   });
 });
 
@@ -10272,7 +10270,12 @@ test.describe("The 3D Places map's groups that cannot be parted", () => {
   // Two town trees of Woodford put at one spot, as the two that stuck the owner are.
   const together = (page) => page.evaluate(() => {
     const town = loadedTownBySlug("woodford");
-    const here = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude));
+    const here = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).filter((tree) => {
+      // One that stands clear of the panel, and of the top of the map.
+      const at = placesMap3d.map.place(tree.longitude, tree.latitude);
+      const box = placesMapStage().getBoundingClientRect();
+      return at && at[1] > 80 && at[0] > 60 && document.elementFromPoint(box.left + at[0], box.top + at[1] + 10)?.closest("#placesMapStage");
+    });
     const trees = [here[0], here.find((tree) => townTreeName(tree) !== townTreeName(here[0]))];
     Object.assign(trees[1], { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
     state.townTrees = [...trees];
@@ -10514,7 +10517,12 @@ test.describe("Spread pins and the groups of a raised town", () => {
     await openMoving(page, "/places/woodford/nearby/?show=trees");
     await page.evaluate(() => {
       const town = loadedTownBySlug("woodford");
-      const trees = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).slice(0, 2);
+      const trees = state.townTrees.filter((tree) => pointInTown(town, tree.longitude, tree.latitude)).filter((tree) => {
+      // One that stands clear of the panel, and of the top of the map.
+      const at = placesMap3d.map.place(tree.longitude, tree.latitude);
+      const box = placesMapStage().getBoundingClientRect();
+      return at && at[1] > 80 && at[0] > 60 && document.elementFromPoint(box.left + at[0], box.top + at[1] + 10)?.closest("#placesMapStage");
+    }).slice(0, 2);
       Object.assign(trees[1], { latitude: trees[0].latitude, longitude: trees[0].longitude, point: { ...trees[0].point } });
       state.townTrees = [...trees];
       resetMarkerGroupMemory();
@@ -11361,4 +11369,109 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
       await expect(page).toHaveScreenshot("places-3d-search.png");
     });
   });
+});
+
+// Setting off from a place that is looked at in 3D: for a link from outside, and from the walking chip.
+test.describe("Setting off from the 3D look", () => {
+  const NEAR = { latitude: 51.6465, longitude: 0.0555 };
+  const looking = (page) => page.evaluate(() => placesMapLooking());
+  const picked = (page) => page.evaluate(() => state.selected?.type || null);
+  // Picked by hand in the app: looked at.
+  const byHand = async (page) => {
+    await goTo(page, await page.evaluate(() => placePagePath(placesOf("loughton")[0])));
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    expect(await looking(page)).toBe(true);
+  };
+  const located = async (page, context, path = "/nearby") => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(NEAR);
+    await open(page, path);
+    await page.waitForFunction(() => hasRealLocation() && loadedTowns() && state.trees.length);
+  };
+
+  for (const [name, path] of [["on Nearby", "/nearby?nearest=1"], ["of a category", "/nearby/pubs/?nearest=1"], ["of a search", "/nearby/search?q=pub&nearest=1"]]) {
+    test(`the nearest ${name}, asked for from outside the app, is on the flat map, and a tap by hand afterwards only looks @desktop`, async ({ page, context }) => {
+      await located(page, context);
+      await page.evaluate((link) => handleOpenPath(link), path);
+      await expect.poll(() => picked(page)).not.toBeNull();
+      expect(await looking(page)).toBe(false);
+      await expect(stage(page)).not.toHaveAttribute("data-mode", "place");
+      await byHand(page);
+    });
+  }
+
+  const TREE = { id: "gla:1", kind: "ordinary", lat: 51.63205, lon: 0.00952, towns: ["chingford"], species: { latin: "Acer campestre", common: "Field Maple" }, attributes: {} };
+  // The tree's cell waits until it is let go.
+  const heldTree = async (page) => {
+    let release;
+    const released = new Promise((done) => { release = done; });
+    await page.route(/\/data\/town-trees\//, async (route) => {
+      if (route.request().url().endsWith("index.json")) {
+        return route.fulfill({ json: { schemaVersion: 2, generatedAt: "2026-09-02", attribution: "Fixture", total: 1, counts: { chingford: 1 }, chunks: [{ key: "lat5163_lon0", count: 1, file: "chunk-lat5163_lon0.json" }] } });
+      }
+      await released;
+      return route.fulfill({ json: { trees: [TREE] } });
+    });
+    return release;
+  };
+  const LINK = "/nearby#towntree=lat5163_lon0~gla:1";
+
+  test("a town tree asked for from outside the app is on the flat map when its data arrives @desktop", async ({ page, context }) => {
+    const release = await heldTree(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(NEAR);
+    await open(page, "/nearby");
+    await page.evaluate((link) => handleOpenPath(link), LINK);
+    release();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Field Maple");
+    expect(await looking(page)).toBe(false);
+    await expect(stage(page)).not.toHaveAttribute("data-mode", "place");
+    await byHand(page);
+  });
+
+  test("a town tree link dropped by going back to Nearby leaves nothing set off @desktop", async ({ page, context }) => {
+    await heldTree(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(NEAR);
+    await open(page, "/nearby");
+    await page.evaluate((link) => handleOpenPath(link), LINK);
+    await page.locator("#nearbyToggle").click();
+    await back(page);
+    await expect(page).toHaveURL(/\/nearby$/);
+    expect(await page.evaluate(() => Boolean(history.state?.ffWalk))).toBe(false);
+    await byHand(page);
+  });
+
+  test("with no walking route the chip is a button that opens the place on the flat map @desktop", async ({ page, context }) => {
+    // The only road is far from the reader and from the place: there is no route between them.
+    await page.route("**/data/local-roads.geojson*", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [{ type: "Feature", properties: { highway: "residential" }, geometry: { type: "LineString", coordinates: [[0.045, 51.69], [0.046, 51.69]] } }] } }));
+    await page.route("**/data/local-paths.geojson*", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
+    await located(page, context);
+    await byHand(page);
+    const chip = page.getByRole("button", { name: "No walking route. Show on the flat map" });
+    await chip.click();
+    await expect(stage(page)).not.toHaveAttribute("data-mode", "place");
+    expect(await looking(page)).toBe(false);
+    // Already there, it is a figure and no longer a button.
+    await expect(page.locator("#inspectorBody .walk-chip--no-route")).toHaveText("No walking route");
+    await expect(chip).toHaveCount(0);
+  });
+
+  // The browser's answer to the chip's own request.
+  const answer = (page, coords) => page.evaluate((at) => {
+    navigator.geolocation.getCurrentPosition = (found, failed) => setTimeout(() => (at ? found({ timestamp: Date.now(), coords: { accuracy: 5, ...at } }) : failed({ code: 1 })), 0);
+    navigator.geolocation.watchPosition = () => 1;
+  }, coords);
+  for (const [name, coords, setsOff] of [["refused", null, false], ["answered from too far away", { latitude: 51.5074, longitude: -0.1278 }, false], ["answered from nearby", NEAR, true]]) {
+    test(`"Use my location" ${name} ${setsOff ? "sets off on the flat map" : "keeps the 3D look"} @desktop`, async ({ page }) => {
+      await open(page, "/nearby");
+      await byHand(page);
+      await answer(page, coords);
+      await page.getByRole("button", { name: "Use my location" }).filter({ visible: true }).first().click();
+      await page.waitForFunction(() => !locationRequestPending);
+      await waitForUiToSettle(page);
+      expect(await looking(page)).toBe(!setsOff);
+      await expect.poll(async () => (await stage(page).getAttribute("data-mode")) === "place").toBe(!setsOff);
+    });
+  }
 });

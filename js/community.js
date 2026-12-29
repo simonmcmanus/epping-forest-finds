@@ -408,7 +408,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("storage", (event) => {
     const key = event && event.key;
     // key is null when another tab cleared storage.
-    if (key != null && !String(key).startsWith(COMMUNITY_LOCAL_KEY)
+    if (key != null && !String(key).startsWith(COMMUNITY_LOCAL_KEY) && !String(key).startsWith("ff-visit-log")
       && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_SPARE_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
     communityMarksInvalidate();
     if (typeof communityMarksChanged === "function") communityMarksChanged();
@@ -4320,6 +4320,8 @@ const COMMUNITY_MARK_STYLE = {
   questioned: { color: "#d68a0c", halo: "rgba(214, 138, 12, 0.28)", label: "Reported wrong" },
   added: { color: "#2b6cb0", halo: "rgba(43, 108, 176, 0.25)", label: "Added by you" },
   moved: { color: "#b7791f", halo: "rgba(240, 184, 58, 0.34)", label: COMMUNITY_MOVED_COPY.reportedHere },
+  // A place or veteran tree in the visit history (js/visit-log.js). Its colour is a token (css/base.css), read where it is drawn.
+  visited: { token: "--tree-fill", color: "var(--tree-fill)", label: "Visited" },
 };
 let communityTreeByRecord = null;
 let communityTreeByRecordTrees = null;
@@ -4358,6 +4360,46 @@ function communitySelectedTreeMarks() {
   return [{ lat: Number(item.latitude), lon: Number(item.longitude), kind: entry.s === "questioned" ? "questioned" : "verified", key }];
 }
 
+let communityVisitTreeByKey = null;
+let communityVisitTreeSource = null;
+let communityVisitTreeCount = -1;
+function communityVisitTree(key) {
+  const trees = (typeof state !== "undefined" && state.trees) || [];
+  if (!communityVisitTreeByKey || communityVisitTreeSource !== trees || communityVisitTreeCount !== trees.length) {
+    communityVisitTreeByKey = new Map(trees.map((tree) => [treeHashKey(tree), tree]));
+    communityVisitTreeSource = trees;
+    communityVisitTreeCount = trees.length;
+  }
+  return communityVisitTreeByKey.get(key) || null;
+}
+
+// A "Visited" mark for every place, veteran tree and pond in the visit history (none while the history is off), but not for one
+// that has a mark of the reader's own already (`marked`): one pin for each. Shown only: a visit earns nothing.
+function communityVisitMarks(marked) {
+  if (typeof readVisitLog !== "function" || !visitLogEnabled()) return [];
+  const marks = [];
+  for (const key of Object.keys(readVisitLog())) {
+    let target = null;
+    let item = null;
+    if (key.startsWith("tree:")) {
+      item = communityVisitTree(key.slice("tree:".length));
+      target = item && communityTreeTarget(item);
+    } else {
+      item = typeof findPlaceByHashKey === "function" && findPlaceByHashKey(key);
+      if (item) target = `place:${placeHashKey(item)}`;
+      else {
+        item = typeof findWaterByHashKey === "function" && findWaterByHashKey(key);
+        if (item) target = `water:${key}`;
+      }
+    }
+    if (!target || marked.has(target) || (item.aliasIds || []).some((id) => marked.has(`place:id:${id}`))) continue;
+    const lat = Number(item.latitude);
+    const lon = Number(item.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) marks.push({ lat, lon, kind: "visited", status: "VISITED", key: `visit:${target}` });
+  }
+  return marks;
+}
+
 // [{ lat, lon, kind, status, key }] for every report this device has made that has a position, and, unless
 // `ownOnly`, a "Reported here" mark at the reported spot of every moved tree in the shared overlay (the official pin
 // is not one of them: it stays where the register has it).
@@ -4378,6 +4420,7 @@ function communityMapMarks({ ownOnly = false } = {}) {
     if (!(Number.isFinite(lat) && Number.isFinite(lon))) continue;
     marks.push({ lat, lon, kind: communityMarkKind(entry), status: entry.status, key });
   }
+  marks.push(...communityVisitMarks(new Set(marks.map((mark) => communityKeyTarget(mark.key)))));
   if (!ownOnly) {
     for (const moved of communityMovedReports()) marks.push({ lat: moved.lat, lon: moved.lon, kind: "moved", status: "MOVED", key: `moved:${moved.target}` });
   }
@@ -4423,8 +4466,12 @@ function communityFindAddedTree(tag) {
 // The location a single community map mark stands for, as a selection ({ type, item }) the inspector can open,
 // or null when the mark has nothing to open (a coordinate-only place, an untagged added tree, or a record no longer in the data).
 function communityMarkLocation(mark) {
-  // A "Reported here" mark opens the tree it stands for, like that tree's own mark.
-  const key = communityKeyTarget(String((mark && mark.key) || "").replace(/^moved:/, ""));
+  // A "Reported here" mark opens the tree it stands for, like that tree's own mark; a "Visited" one what was visited.
+  const key = communityKeyTarget(String((mark && mark.key) || "").replace(/^(moved|visit):/, ""));
+  if (key.startsWith("water:")) {
+    const water = findWaterByHashKey(key.slice("water:".length));
+    return water ? { type: "water", item: water } : null;
+  }
   if (key.startsWith("tree:")) {
     const tree = findTreeByHashKey(`r${key.slice(5)}`);
     return tree ? { type: "tree", item: tree } : null;
@@ -4484,7 +4531,7 @@ function communityFitPoints() {
 }
 
 function communityLegendHtml(marks) {
-  const kinds = ["verified", "questioned", "added", "moved"].filter((kind) => marks.some((m) => m.kind === kind));
+  const kinds = ["verified", "questioned", "added", "visited", "moved"].filter((kind) => marks.some((m) => m.kind === kind));
   if (!kinds.length) return "";
   return `<p class="community-legend" aria-label="Highlighted on the map">On the map: ${kinds.map((kind) => `<span class="community-legend-item"><span class="community-dot" style="background:${COMMUNITY_MARK_STYLE[kind].color}"></span>${COMMUNITY_MARK_STYLE[kind].label}</span>`).join("")}</p>`;
 }

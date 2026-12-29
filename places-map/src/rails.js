@@ -462,7 +462,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               ny = ((b[0] - a[0]) / l) * sd,
               yaw = Math.atan2(b[0] - a[0], b[1] - a[1]),
               /* a piece that a platform's shape takes the place of: on its side and within its length */
-              under = own.some((o) => nx * o.n[0] + ny * o.n[1] > 0 && Math.abs(at + k * 0.62 - o.s) < o.half + 0.31);
+              under = own.find((o) => nx * o.n[0] + ny * o.n[1] > 0 && Math.abs(at + k * 0.62 - o.s) < o.half + 0.31);
             if (W.townOf([a[0] + nx * 2.7, a[1] + ny * 2.7]) !== t) continue;
             for (const [w, h, o, col] of [
               [0.62, 0.3, 1.72, '#b9b3a6'],
@@ -473,9 +473,9 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               const g = new T.BoxGeometry(w, h, 0.68);
               g.rotateY(yaw);
               g.translate((a[0] + b[0]) / 2 + nx * o, h / 2 + (up && w !== 0.5 ? 0.02 : 0), (a[1] + b[1]) / 2 + ny * o);
-              if (under) (own.stubs ||= []).push(plain(g, col, c, up));
+              if (under) (under.stubs ||= []).push(plain(g, col, c, up));
               else put('plain', plain(g, col, c, up), r);
-              if (under) own.stubs.at(-1).setAttribute('line', new T.Float32BufferAttribute(new Float32Array(own.stubs.at(-1).attributes.position.count).fill(lineOf(W, r)), 1));
+              if (under) under.stubs.at(-1).setAttribute('line', new T.Float32BufferAttribute(new Float32Array(under.stubs.at(-1).attributes.position.count).fill(lineOf(W, r)), 1));
             }
           }
       }

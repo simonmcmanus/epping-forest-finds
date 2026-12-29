@@ -7,6 +7,7 @@
 const { test, expect } = require("@playwright/test");
 const { contrastOver } = require("./contrast-audit");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const SHEET_TITLE = "#inspectorTitle";
@@ -141,8 +142,7 @@ test.describe("town sheet and walks", () => {
       await waitForUiToSettle(page);
       const sheetBox = await page.locator("#inspector").boundingBox();
       const sheetTop = sheetBox.y;
-      expect(sheetBox.height / 844, "the sheet is about half the screen").toBeGreaterThan(0.45);
-      expect(sheetBox.height / 844).toBeLessThan(0.55);
+      expect(sheetBox.height / 844, "the sheet is folded to its title and tabs").toBeLessThan(0.2);
       const frame = await page.evaluate(() => {
         const dpr = pixelRatio();
         const open = bestVisibleCanvasRect({ assumeInspectorOpen: true });
@@ -420,6 +420,7 @@ test.describe("town sheet and walks", () => {
       await page.goForward();
       // The picker has no bar of its own (the places list beside the map is the choice), so it is the places list on the map.
       await expect(page).toHaveURL(/\/places\/$/);
+      await openPlacesList(page);
       await expect(page.locator("[data-forest-town]").first()).toBeVisible();
       await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
     });
@@ -534,6 +535,7 @@ test.describe("town sheet and walks", () => {
       expect(await page.evaluate(() => history.length), "one entry for Places and one for the town").toBe(before + 2);
       await page.goBack();
       await expect(page).toHaveURL(/\/places\/$/);
+      await openPlacesList(page);
       await expect(page.locator("[data-forest-town='epping']").first()).toBeVisible();
       await waitForUiToSettle(page);
       await page.goBack();
@@ -1182,6 +1184,7 @@ test.describe("the towns page", () => {
     await page.waitForFunction(() => loadedTowns());
     await test.step("/places/ opens the towns map with no Cancel button", async () => {
       // The places page has no bar of its own (no Cancel, nothing to pick by name): the places list is the choice, beside the map.
+      await openPlacesList(page);
       await expect(page.locator("[data-forest-town]").first()).toBeVisible();
       await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Choose a place" })).toBeHidden();
@@ -1192,6 +1195,7 @@ test.describe("the towns page", () => {
       await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
       await page.locator("#inspectorBack").click();
       await expect(page).toHaveURL(/\/places\/$/);
+      await openPlacesList(page);
       await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
     });
     await test.step("browser Back from a town opened on the Places page returns to /places/", async () => {
@@ -1199,6 +1203,7 @@ test.describe("the towns page", () => {
       await expect(page).toHaveURL(/\/places\/loughton\/$/);
       await page.goBack();
       await expect(page).toHaveURL(/\/places\/$/);
+      await openPlacesList(page);
       await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
     });
     await test.step("Escape leaves the towns map for Nearby", async () => {
@@ -1215,6 +1220,7 @@ test.describe("the towns page", () => {
     await page.getByRole("link", { name: "Explore the forest" }).click();
     // The places page has no Cancel bar (the region is hidden): the places list beside the map is what opens.
     await expect(page).toHaveURL(/\/places\/$/);
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
@@ -1225,16 +1231,19 @@ test.describe("the towns page", () => {
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
     await expect(page).toHaveURL(/\/places\/$/);
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await page.goForward();
     await expect(page).toHaveURL(/\/places\/$/);
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.reload();
     await page.waitForFunction(() => loadedTowns());
     await expect(page).toHaveURL(/\/places\/$/);
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
@@ -1247,12 +1256,14 @@ test.describe("the towns page", () => {
       await waitForUiToSettle(page);
       await page.locator("#inspector .town-tabs").getByRole("link", { name: "Places" }).click();
       await expect(page).toHaveURL(/\/places\/$/);
+      await openPlacesList(page);
       await page.locator("[data-forest-town='leytonstone']").first().click();
       await expect(page).toHaveURL(/\/places\/leytonstone\/$/);
       await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
       await waitForUiToSettle(page);
       await goBack(page);
       await expect(page).toHaveURL(/\/places\/$/);
+      await openPlacesList(page);
       await expect(page.locator("[data-forest-town='leytonstone']").first()).toBeVisible();
       await expect(page.locator("body")).toHaveClass(/town-choosing/);
       // And Back again is the Nearby the reader started on.
@@ -1270,6 +1281,7 @@ test.describe("the towns page", () => {
     await page.waitForFunction(() => loadedTowns());
     await page.locator("#inspectorBack").click();
     await expect(page).toHaveURL(/\/places\/$/);
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
   });
 

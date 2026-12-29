@@ -3,6 +3,7 @@
 // not the nearby pin. Town sheets keep their own town sign (spec/spec-icons.md "Town icons").
 const { test, expect } = require("@playwright/test");
 const { setup } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 const TITLE_IMG = "#inspectorTitleEmoji img.title-icon";
 
@@ -18,6 +19,8 @@ test.describe("forest-wide panel title icon", () => {
 
     test(`the ${label} panel's Epping Forest sign is the 84px header sign size`, async ({ page }) => {
       await setup(page, path);
+      // /places/ arrives folded, with the sign at its small size.
+      if (path === "/places/") await openPlacesList(page);
       const img = page.locator("#inspectorTitleEmoji img.title-sign").first();
       await expect(img).toBeVisible();
       await expect.poll(async () => Math.round((await img.boundingBox())?.width || 0)).toBe(84);

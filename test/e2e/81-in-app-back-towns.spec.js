@@ -4,6 +4,7 @@
  */
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 test.describe("in-app back through towns and walks", () => {
   test("the back arrow goes walk -> walks list -> town -> Places", async ({ page }) => {
@@ -30,6 +31,7 @@ test.describe("in-app back through towns and walks", () => {
     // Landed on the town directly, so Back falls back to the forest's Places page (not Nearby).
     await back.click();
     await expect(page).toHaveURL(/\/places\/$/);
+    await openPlacesList(page);
     await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
   });
 

@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, openPlacesList } = require("./helpers");
 
 // The narrowest and the widest badge art.
 const EXTREMES = ["theydon-bois", "wanstead"];
@@ -73,6 +73,7 @@ async function measureRow(page, slug) {
 test.describe("town names sit a short, equal gap from their badges", () => {
   test("in the places list, the narrowest and widest badges leave the same gap, with names aligned and no badge clipped", { tag: "@desktop" }, async ({ page }, testInfo) => {
     await openPlaces(page);
+    await openPlacesList(page);
     const seen = [];
     for (const slug of EXTREMES) {
       const atRest = await measureRow(page, slug);
