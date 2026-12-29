@@ -41,7 +41,7 @@ const LATE = 2500;
 const KEPT = 6;
 
 /* what a look is, whatever goes on in it */
-const MOVES = new Set(['round', 'on', 'lift', 'trace', 'known', 'picked', 'all', 'names']);
+const MOVES = new Set(['lit', 'trace', 'known', 'picked', 'all', 'names']);
 export const named = (o) => JSON.stringify(o, (key, v) => (MOVES.has(key) ? undefined : key === 'train' ? v.slice(0, 2) : v));
 /* the name of the picture that it stands there with */
 export const pictureOf = (m) => shapeSheet(m) || m.pic;
