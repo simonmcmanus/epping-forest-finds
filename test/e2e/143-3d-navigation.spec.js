@@ -26,7 +26,7 @@ const toggle = (page) => page.getByRole("checkbox", { name: /3D navigation/ });
 const mode = (page) => page.evaluate(() => placesMap3d.mode);
 const goTo = (page, path) => page.evaluate((href) => navigateInApp(href), path);
 
-async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false } = {}) {
+async function open(page, path, { engine = "fake", on = true, hold = false, community = true, drawn = false, arrival = null } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
@@ -40,14 +40,15 @@ async function open(page, path, { engine = "fake", on = true, hold = false, comm
   if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
   if (engine === "refused") {
     await page.addInitScript(() => { window.__fake3dRefuse = true; });
-    await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+    await page.route(ENGINE, async (route) => { await arrival; await route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }); });
   }
   if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
   // Software drawing takes nearly all of a 3D frame; only what looks at the picture draws it.
   if (engine === "real" && !drawn) await page.addInitScript(() => {
     for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
   });
-  await page.goto(path);
+  // An engine kept on its way holds up the page's load event.
+  await page.goto(path, { waitUntil: arrival ? "domcontentloaded" : "load" });
   await loaded(page);
 }
 async function loaded(page) {
@@ -56,10 +57,27 @@ async function loaded(page) {
 }
 // The route to what is open, along the paths.
 const routed = (page) => page.waitForFunction(() => { ensureRoutingGraph(); const target = selectedCompassTarget(); return Boolean(target) && state.routingGraphReady && !selectedRouteIsFallback(target); }, null, { timeout: 30_000, polling: 100 });
-const openPub = async (page, options) => {
-  await open(page, PUB.page, options);
+// A place that is opened is looked at close up in 3D. Its walking time chip sets off, on the flat map.
+const setOff = async (page) => {
+  await page.getByRole("button", { name: /^Start walking there, / }).click();
+  await isFlat(page);
+};
+// An engine that is refused is found out when it arrives, and then 3D is not offered at all. So that the reader can still ask for
+// it, it is kept on its way until the function returned here is called, with the reader already set off.
+const openPub = async (page, options = {}) => {
+  let arrive;
+  const refused = options.engine === "refused";
+  const arrival = new Promise((done) => { arrive = done; });
+  const asked = refused ? page.waitForRequest(ENGINE) : null;
+  await open(page, PUB.page, { ...options, arrival });
   await expect(page.locator("#inspectorTitle")).toHaveText(PUB.name);
+  // Set off from the close view where there is one; otherwise once the engine is asked for, or is in and still making it.
+  if (refused) await asked;
+  else if (options.hold) await page.waitForFunction(() => Boolean(window.__fake3d));
+  else if (options.engine !== "broken") await closeUp(page);
+  await setOff(page);
   await routed(page);
+  return arrive;
 };
 const face = (page, degrees) => page.evaluate((heading) => {
   state.compassHeadingTarget = heading;
@@ -74,6 +92,11 @@ async function walkTo(page, context, where) {
 // The real engine makes its town in software here: about 5.5 seconds from the tap to the 3D map on an idle machine.
 const navigating3d = (page) => expect(stage(page)).toHaveAttribute("data-mode", "place", { timeout: 30_000 });
 const isFlat = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+// The close view of a place that is only looked at: the 3D map, with no navigation and so no way back to a flat one.
+const closeUp = async (page) => {
+  await navigating3d(page);
+  await expect(flat(page)).toHaveCount(0);
+};
 const rested = (page) => page.waitForFunction(() => { const { map } = placesMap3d; return Boolean(map?.state) && map.state.fade === 1 && !map.state.moving && map.state.led; }, null, { timeout: 30_000, polling: 100 });
 // A finger or the mouse moves the 3D map.
 async function drag(page, isMobile) {
@@ -127,15 +150,17 @@ test.describe("3D navigation", () => {
     await expect(offer(page)).toHaveCount(0);
   });
 
-  test("with the switch off the pointer button is as it always was, and a place opened from a raised town is flat", async ({ page }) => {
+  test("with the switch off a place opened from a raised town is looked at close up, and walked to on the flat map with the usual pointer button", async ({ page }) => {
     await open(page, "/places/loughton/", { on: false });
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
     await goTo(page, PUB.page);
-    await isFlat(page);
+    await closeUp(page);
+    await setOff(page);
     await routed(page);
     await expect(button(page)).toHaveAttribute("aria-label", "Recentre map");
     await expect(button(page)).toHaveAttribute("aria-pressed", "true");
-    expect((await calls(page)).filter((call) => call.startsWith("visit:"))).toEqual([]);
+    // The close look is the only visit: nothing navigates in 3D.
+    expect((await calls(page)).filter((call) => call.startsWith("visit:"))).toEqual([`visit:${PUB.page}`]);
   });
 
   test("a place's page is flat with 3D offered, one tap goes into 3D and one comes back, by name and from the keyboard @desktop", async ({ page }) => {
@@ -157,7 +182,7 @@ test.describe("3D navigation", () => {
     await expect(offer(page)).toBeFocused();
   });
 
-  test("a reload is flat, and so is another place", async ({ page }) => {
+  test("a reload is flat, and another place is not navigated to", async ({ page }) => {
     await openPub(page);
     await offer(page).click();
     await navigating3d(page);
@@ -168,7 +193,8 @@ test.describe("3D navigation", () => {
     await offer(page).click();
     await navigating3d(page);
     await goTo(page, "/find/gunmakers-arms/");
-    await isFlat(page);
+    await closeUp(page);
+    await setOff(page);
     await expect(offer(page)).toBeVisible();
   });
 
@@ -208,7 +234,9 @@ test.describe("3D navigation", () => {
     await expect(button(page)).not.toHaveAttribute("aria-busy", /.*/);
     await page.evaluate(() => window.__fake3d.finish());
     await waitForFrames(page, 10);
-    await isFlat(page);
+    // The other place is only looked at: the wait did not turn into navigation to it.
+    await closeUp(page);
+    await setOff(page);
     await expect(offer(page)).toBeVisible();
   });
 
@@ -277,7 +305,7 @@ test.describe("3D navigation", () => {
     await offer(page).click();
     await navigating3d(page);
     await goTo(page, PUB.page);
-    await isFlat(page);
+    await closeUp(page);
     await goTo(page, "/walks/save-the-forest#stop-1");
     await isFlat(page);
     await expect(offer(page)).toBeVisible();
@@ -340,8 +368,9 @@ test.describe("3D navigation repairs", () => {
   });
 
   test("the notice says nothing of trying again where 3D cannot be made, and goes with the page", async ({ page }) => {
-    await openPub(page, { engine: "refused" });
+    const arrive = await openPub(page, { engine: "refused" });
     await offer(page).click();
+    arrive();
     await expect(page.locator("#nav3dNotice")).toContainText("staying flat.");
     await expect(page.locator("#nav3dNotice")).not.toContainText("try again");
     await goTo(page, "/nearby");
@@ -577,8 +606,9 @@ test.describe("3D navigation screens", () => {
     await waitForUiToSettle(page);
   };
   test("snapshot: a place, 3D cannot be made", async ({ page }) => {
-    await openPub(page, { engine: "refused" });
+    const arrive = await openPub(page, { engine: "refused" });
     await offer(page).click();
+    arrive();
     await expect(page.locator("#nav3dNotice")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("3d-nav-refused.png");
