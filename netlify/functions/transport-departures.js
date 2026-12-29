@@ -133,6 +133,7 @@ async function stationBoard(slug, arrivalsUrl) {
 
   const own = new Set(ids);
   const seen = new Set();
+  let trainEndedHere = false;
   const departures = answers
     .flatMap((a) => (a.status === "fulfilled" ? a.value : []))
     .sort((a, b) => a.timeToStation - b.timeToStation)
@@ -140,7 +141,10 @@ async function stationBoard(slug, arrivalsUrl) {
       const isBus = a.modeName === "bus";
       const destination = isBus ? a.destinationName || "" : bareStation(a.destinationName);
       // What ends here is no use to someone waiting for it.
-      if (own.has(a.destinationNaptanId) || (destination && placeKey(destination) === slug)) return [];
+      if (own.has(a.destinationNaptanId) || (destination && placeKey(destination) === slug)) {
+        if (!isBus) trainEndedHere = true;
+        return [];
+      }
       // One bus is due at two of the stops, and TfL repeats a train: the soonest says it.
       const vehicle = a.vehicleId && `${a.lineId}:${a.vehicleId}`;
       if (vehicle && seen.has(vehicle)) return [];
@@ -158,6 +162,8 @@ async function stationBoard(slug, arrivalsUrl) {
 
   return {
     departures,
+    // At the end of a line TfL predicts only the trains coming in, so there is no time to give for one going out.
+    ...(trainEndedHere && departures.every((d) => d.mode === "bus") && { startsHere: true }),
     ...(failed.length && { partial: true }),
     ...(answers.slice(0, rail.length).every((a) => a.status === "rejected") && rail.length && { trainsFailed: true }),
   };

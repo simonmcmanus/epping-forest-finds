@@ -34,3 +34,8 @@ test("the line names the next stop and lists the stations in order", () => {
   assert.equal(said, "Next stop: Snaresbrook Leytonstone Snaresbrook South Woodford Woodford");
   assert.equal(card().lineHtml("Forest Gate"), "");
 });
+
+test("at the end of a line the board does not claim there are no trains", () => {
+  const said = text(card().boardHtml("Epping", { departures: [], startsHere: true, fetchedAt: NOW }, { now: NOW }));
+  assert.match(said, /No buses due in the next few minutes\. TfL gives no times for trains that start here\./);
+});

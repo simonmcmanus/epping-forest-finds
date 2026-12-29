@@ -241,3 +241,11 @@ test("only a listed station is ever asked about", async () => {
   });
   assert.deepEqual(asked, []);
 });
+
+test("at the end of a line, where TfL only predicts trains coming in, the answer says so", () => withTfl(
+  (url) => (STOPS.epping.rail.includes(arrivalsFor(url)) ? json([tube({ destinationName: "Epping Underground Station", towards: "Epping" })]) : json([])),
+  async () => {
+    const body = JSON.parse((await transport.handler(stationQuery("epping"))).body);
+    assert.deepEqual([body.departures, body.startsHere], [[], true]);
+  },
+));
