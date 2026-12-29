@@ -5121,6 +5121,8 @@ test.describe("the homepage story", () => {
     });
   }
   test("with reduced motion a stamp's number does not go up for a stop that is only scrolled past, but once the page has stood there, and the first stamp is there at once", async ({ page }) => {
+    /* before the page has set any time of its own, which would go on by the real clock */
+    await page.clock.install();
     await withForest(page);
     await scrollToBeat(page, "leytonstone");
     await pause(page);
