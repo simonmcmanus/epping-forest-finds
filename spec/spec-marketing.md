@@ -507,7 +507,11 @@ say how long its part takes: “18 min walk from the station”, “17 min furth
 train leaves. All of it is there at once with reduced motion and for a reader who comes with the movement stopped. Where the card has its two
 rows to be seen each is a button, which has the map show the walk as far as its landmark, and pressed again lets go of that. Each landmark grows on
 the map until it fills the room over its caption, a small card with its name and
-a fact that points at its foot, and is itself again as the camera leaves. Then
+a fact that points at its foot, and is itself again as the camera leaves. It does so with the camera's way to it (owner, 29 Dec 2026; `grows.js` and `RISES` in
+`stops.js`): from a twentieth of that until just over half, so that it is at its full size when its caption and its stamp come and the camera, which is a little behind, is still coming to rest.
+On a phone, where the two are drawn larger from all of Woodford too, they grow over the last part of the train's ride there and are as large as they get before it stands.
+A page that turns back or on in the middle of the way takes each on from the size that it has, never quicker than in 0.45 seconds from its own size to the full one, and with reduced motion it is as
+large as it is to be at once. The large painting of the one that comes next is fetched from when the train sets off for Woodford (`shows` of `api.look`). Then
 the train leaves by itself, with the camera behind it, and stops at Buckhurst Hill
 station. There the way to the wood is drawn (`nearWood()`), and then the camera goes over to the tagged oak, while the
 train stays where it is. From there the camera goes back behind the train, which waits until it has come and then takes the reader on to Loughton, as from Leytonstone to Woodford. No train goes anywhere by itself after that. No other train of its line comes to stand beside it
@@ -775,8 +779,8 @@ on software drawing.
 has on a raised town, by rule from the engine's own lists and never by a list of its own: a new shape,
 platform, pub or fountain is there once the bundle is built, with nothing done for the homepage.
 
-- Loughton station, which stands over the whole forest in the app, is its 3D shape at every stop, and with all of the forest in view
-  the only one. A landmark that a card tells of (`told`, from the card's own `data-sight` rows) is its shape at every stop that has it in view, whatever
+- Loughton station and Bancroft's School, which stand over the whole forest in the app (`standsOverForest`), are their 3D shapes at every stop, and with all of the forest in view
+  the only ones. The school is the widest building there, by the owner's own scale for it, and its picture is 9 KB. A landmark that a card tells of (`told`, from the card's own `data-sight` rows) is its shape at every stop that has it in view, whatever
   its size there (owner, 28 Dec 2026). Its small picture is asked for before all others, before the forest has covered the still picture,
   and on a slow connection too. Until it is there the landmark does not come up, or stays as small as it was, as a painting that then
   changes is worse than a moment's wait. After 4 seconds, or if the picture fails, its painting is made large and stays for that stop. Any other main building is its shape at a stop where it is at least 26px tall (46px on a wide screen) from

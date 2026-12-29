@@ -1761,6 +1761,76 @@ async function journey(screen) {
 }
 const RIDE = { ride: [LOOKS.woodford, LOOKS.town], rail: "main", between: ["Woodford", "Loughton"], yaw: [-0.35, -0.2], pitch: 0.5, dist: 46 };
 
+// The page at 60 frames a second, as it flies in 1.5 seconds from one look to the next with the camera a little behind: at each, how much of its way the page has and the camera has, and what
+// share of its full size a landmark is drawn at, on the spring that all of the buildings are on. `turns`: so many ms after setting off the page goes back to where it came from.
+async function comes(screen, from, into, id, { turns = Infinity, long = 3000 } = {}) {
+  const [{ W, view, insets }, { grows }, S] = await Promise.all([journey(screen), engine("story/grows.js"), engine("settings.js").then((all) => all.default || all.S || all.SETTINGS)]);
+  const m = W.marks.find((v) => v.id === id);
+  const damp = 2 * Math.sqrt(S.markStiff) * (1 - S.markBounce / 100);
+  const [cam, by, rows] = [{}, grows(), []];
+  let [speed, flown, a, b] = [0, 0, from, into];
+  // How tall one is that is to be so many pixels tall from there.
+  const units = (px, { dist }) => (px * 2 * Math.tan((12 * Math.PI) / 180) * dist) / screen[1];
+  const end = {};
+  const there = view.aim(end, [[into, 0, insets], [into, 0, insets], 0]);
+  let whole = there.star?.tall || units(there.raised.find((v) => v.m === m).px, end);
+  const [own, last] = [whole * 0.2, whole];
+  let size = own;
+  Object.assign(cam, view.view(from, 0, insets));
+  const all = Math.abs(Math.log(cam.dist / view.view(into, 0, insets).dist)) || 1;
+  // It has stood there for a second before that.
+  for (let ms = -1000; ms < long; ms += 1000 / 60) {
+    if (ms >= turns && b === into) [a, b, flown] = [into, from, 0];
+    if (ms >= 0) flown = Math.min(1, flown + 1 / 60 / 1.5);
+    const t = flown === 1 ? 0 : flown * flown * (3 - 2 * flown);
+    const to = {};
+    const { star, raised } = view.aim(to, flown === 1 ? [[b, 0, insets], [b, 0, insets], 0] : [[a, 0, insets], [b, 0, insets], t]);
+    for (const k of ["x", "z", "dist"]) cam[k] += (to[k] - cam[k]) * (1 - Math.exp(-3.4 / 60));
+    const known = raised.find((v) => v.m === m);
+    if (known && !there.star) whole = units(known.px, cam);
+    by.step(known && { share: known.share, tall: units(known.px, cam) }, star?.m === m ? star : null, 1 / 60);
+    const goal = by.on ? by.size(own, 1) : own;
+    for (let n = 0; n < 4; n++) {
+      speed += ((goal - size) * S.markStiff - speed * damp) / 240;
+      size += speed / 240;
+    }
+    if (ms >= 0) rows.push({ ms, flown, size: size / whole, drawn: size / last, left: Math.abs(Math.log(cam.dist / view.view(into, 0, insets).dist)) / all });
+  }
+  return rows;
+}
+
+for (const screen of SCREENS) test(`at ${screen[0]}x${screen[1]} a landmark that is told of grows as the camera comes to it, and is as large as it gets by the time its words do, before the camera is there`, async () => {
+  const phone = Math.min(screen[0], screen[1]) < 500;
+  const TOWN = { ...LOOKS.woodford, trace: 0 };
+  for (const [from, into, id] of [[TOWN, LOOKS.statue, "churchill"], [TOWN, LOOKS.church, "church-all-saints"], ...(phone ? [[LOOKS.town, TOWN, "churchill"], [LOOKS.town, TOWN, "church-all-saints"]] : [])]) {
+    const rows = await comes(screen, from, into, id);
+    const said = rows.find((v) => v.flown >= 0.8);
+    assert.ok(said.size > 0.95, `${id}: ${said.size.toFixed(2)} of its size as its words come`);
+    assert.ok(said.left > 0.1, `the camera has ${said.left.toFixed(2)} of its way to go then`);
+    assert.ok(rows.every((v) => v.size < Math.max(1.15, rows[0].size + 0.01)), `it does not go far past its size, but to ${Math.max(...rows.map((v) => v.size)).toFixed(2)}`);
+    assert.ok(rows.every((v, i) => !i || Math.abs(v.drawn - rows[i - 1].drawn) < 0.1), "it never jumps");
+    if (rows[0].size < 0.25) assert.ok(rows.find((v) => v.size > 0.6).ms - rows.find((v) => v.size > 0.25).ms > 80, "it is seen to grow");
+    // The page turns round half way there.
+    const back = await comes(screen, from, into, id, { turns: 700, long: 4000 });
+    assert.ok(back.every((v, i) => !i || Math.abs(v.drawn - back[i - 1].drawn) < 0.1), "nor as the page turns round");
+    // On a phone the two of them are large from all of the town as well.
+    if (!phone || from !== TOWN) assert.ok(back.at(-1).size < 0.6, `${back.at(-1).size.toFixed(2)} of it is left`);
+  }
+});
+
+test("on a phone the statue and the church grow as the train comes to Woodford, and are as large as they get before it stands", async () => {
+  for (const screen of SCREENS.filter(([w, h]) => Math.min(w, h) < 500)) {
+    const { look } = await journey(screen);
+    const into = { ...RIDE, ride: [LOOKS.town, LOOKS.woodford], between: ["Loughton", "Woodford"] };
+    const shares = (k) => look(into, k).raised.map((v) => v.share);
+    assert.deepEqual(shares(0.4), []);
+    assert.ok(shares(0.7).length === 2 && shares(0.7).every((v) => v > 0.2 && v < 0.8));
+    assert.deepEqual(shares(0.9), [1, 1]);
+    assert.deepEqual(look(LOOKS.woodford).raised.map((v) => v.share), [1, 1]);
+    assert.deepEqual(look({ ...into, ride: [LOOKS.woodford, LOOKS.town] }, 0.9).raised, []);
+  }
+});
+
 // The page over the real land, with a fleet that notes what it is told. `at` moves the page to so far between two looks and lets the camera come after it, for as many frames as asked.
 // `calls` is what the fleet has heard, each with how far off the camera was and whether any of the railway was in view then.
 async function cast(t, screen, { late = false, calm = false, fleet: plain, host = {}, halted = () => false } = {}) {
@@ -2368,14 +2438,15 @@ for (const screen of SCREENS) test(`at ${screen[0]}x${screen[1]}, clear to ${scr
   assert.ok((box[1][1] - box[1][0]) / (h - insets.top - insets.bottom) > 0.6 || (box[0][1] - box[0][0]) / (w - insets.left - insets.right) > 0.6);
 });
 
-test("with all of the forest in view the buildings are their paintings, but for the stations, and what no stop of late had is given back", async () => {
+test("with all of the forest in view the buildings are their paintings, but for those that the app has in 3D over all of it, and what no stop of late had is given back", async () => {
   const W = await forest();
   for (const screen of [[390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }]]) {
     const it = await standsAt(W, screen);
     it.over({});
     it.look({ yaw: -0.62, pitch: 0.7, share: [0.98, 0.88] });
     await it.settle();
-    assert.deepEqual(it.asked, ["shaped/station-loughton"]);
+    // Loughton Station, and Bancroft's School, which is the widest building there by the owner's own scale for it (spec-data-rendering.md).
+    assert.deepEqual([...it.asked].sort(), ["shaped/historic-bancrofts-school", "shaped/station-loughton"]);
     it.look({}, STAYS.Loughton, 0.5);
     await it.settle();
     assert.ok(it.near.has("platforms/station-loughton"));

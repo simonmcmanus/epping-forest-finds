@@ -710,8 +710,10 @@
     if (zoomed && !was) api.point(null);
     /* `next`: on the journey what the train comes to next is on this same card, and its buildings are fetched before it is there */
     const calling = journey.on + (riding() ? 0 : 1);
+    /* `shows`: and so is the large painting of the landmark that is shown next, from when the train sets off for Woodford */
+    const shows = beats[step] === journey && journey.on === WOODFORD && !calm.matches && part === null && !(kept && stacked) && STOPS.woodford.sights.find(([from, id]) => id && done < from)?.[1];
     /* the forest draws itself anew each time it is asked, so it is asked only for something else */
-    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
+    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), ...(shows && { shows }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
     const key = JSON.stringify(look);
     if (live && key === looked) return;
     looked = key;

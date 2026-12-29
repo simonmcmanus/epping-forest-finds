@@ -93,6 +93,10 @@ const FILLS = 0.94;
 /* a ride leaves its first look over this much of the way, and comes to its second over this much */
 const LEAVES = [0, 0.32];
 const COMES = [0.56, 1];
+/* A landmark that is told of grows between these shares of the camera's way to it: the camera is a little behind that, so it is as large as it gets before the camera is there. And where the
+   followed train comes to a station with some, between these shares of the train's way */
+const RISES = [0.05, 0.55];
+const NEARS = [0.55, 0.85];
 
 /* The train from London. As its stop begins it is still behind the buildings, which stand in front of where its line comes onto the land (`LONDON`), and it rolls out from
    behind them and up the line, from the first to the second of these places along it (`ROLLS`), measured from its first station on the land: from so far back that the camera,
@@ -219,6 +223,22 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const [[l, foot], [r, head]] = [xy(o.box[0], o.box[1]), xy(o.box[2], o.box[3])];
     const marks = W.marks.filter(({ p }) => p[0] > l && p[0] < r && p[1] > head && p[1] < foot);
     return marks.map((m) => ({ m, px: most * Math.sqrt(m.H / Math.max(...marks.map((v) => v.H))), over: 'trace' in o }));
+  }
+  /* those of two looks with `t` of the way from one to the other gone, or of a ride, each with how much of its growth it has (`share`) */
+  function growing([a, b, t]) {
+    const of = ([o, k, insets], share) => {
+      const [look, by] = o.ride ? [o.ride[1], smooth(...NEARS, k)] : [o, 1];
+      return by * share > 0 ? raised(look, insets).map((v) => ({ ...v, share: by * share })) : [];
+    };
+    const all = [...of(a, t < 0.5 ? 1 : 0), ...of(b, smooth(...RISES, t))];
+    return all.filter((v) => all.every((w) => w.m !== v.m || w === v || w.share < v.share || (w.share === v.share && all.indexOf(w) > all.indexOf(v))));
+  }
+  /* and the one that is shown */
+  function shown(u, v, t) {
+    const own = t < 0.15 && u.star;
+    const share = u.star?.m === v.star?.m ? 1 : smooth(...RISES, t);
+    if (v.star && share > 0 && !(own && u.star.m !== v.star.m)) return { ...v.star, share };
+    return own ? { ...own, share: 1 } : null;
   }
   /* the station where a train waits, with those */
   function halt(o, marks, yaw, pitch, share) {
@@ -456,7 +476,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   }
 
   /* Sets `to` to the view at `mix`. Gives the train that is to be there, how much of the way in it is to the train,
-     the cows and the tag, which are drawn larger there, and the landmark that is to be shown, which waits until we are nearly there */
+     the cows and the tag, which are drawn larger there, and the landmarks that are to be shown, each with how much larger it is by now */
   function aim(to, [a, b, t]) {
     let first = null;
     let second = null;
@@ -480,7 +500,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const share = (k) => (a[0][k] ? 1 - t : 0) + (b[0][k] ? t : 0);
     const [here, there] = [t < 0.5 ? a : b, t < LEANS ? u : v];
     return {
-      raised: raised(here[0], here[2]),
+      raised: growing([a, b, t]),
       /* the way to the cows is there from when the camera sets off for that until it is well on its way to something else, and that to Woodford's landmarks until the train is to leave */
       trail: there.trail || (t < 0.6 && !b[0].ride && u.trail) || null,
       /* and so is what the search has found: { known, picked }, and how much of the way in to the nearest the camera is (`near`) */
@@ -489,7 +509,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       riding: (t && b[0].ride) || t > (b[0].london ? 0.5 : 0.25) ? second : first,
       /* the place of London, and whether it is there, from when the camera is well on its way to it until it leaves */
       london: (t < LEANS ? u.london : t > COMES_UP && v.london) || null,
-      star: (t > 0.85 ? v.star : t < 0.15 && u.star) || null,
+      star: shown(u, v, t),
       part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].lit ?? -1, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.36, 0.44, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
     };
   }

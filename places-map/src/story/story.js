@@ -10,6 +10,7 @@ import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { shapeSheet, spread } from '../shaped.js';
 import { SHAPE_SIZE, TREE } from '../stature.js';
+import { grows } from './grows.js';
 import { AMONG, COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
 import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
 import { berth, kerbs, station } from './station.js';
@@ -290,8 +291,6 @@ const WAITS = [92, 150];
 const BUS = 1.8;
 /* the camera is nearly there when it has this share of how far off it is to be still to go */
 const COMES = 0.15;
-/* a landmark that is shown takes this long to grow, in seconds, on the spring that it has anyway */
-const GROWS = 0.45;
 /* One that the line on the land comes to is drawn after that, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
@@ -741,7 +740,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       lead = fleet.lead;
       if (looking) lead?.alone(alone(looking), seen, calm());
     },
-    /* the page has moved: `o` is { mix, names, next } or null for the plain map. `next`: [look, 0, insets] of the stop that comes after this one, where `mix` has not got it. Gives the station the followed train comes to */
+    /* the page has moved: `o` is { mix, names, next, shows } or null for the plain map. `next`: [look, 0, insets] of the stop that comes after this one, where `mix` has not got it.
+       `shows`: the landmark that is shown next. Gives the station the followed train comes to */
     look(o) {
       looking = o;
       lead?.alone(!!o && alone(o), seen, calm());
@@ -786,9 +786,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const [a, b, t] = looking.mix;
       const [stop, , insets] = t < LEANS ? a : b;
       ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
-      /* seen from so near it needs its large painting */
-      const sheet = seen.star && shapeSheet(seen.star.m);
-      const fine = seen.star && !shapes.waits(seen.star.m) && (sheet && shapes.has(sheet) ? sheet : seen.star.m.id);
+      /* seen from so near it needs its large painting, which is asked for while the page is at what comes before it */
+      const shown = seen.star?.m || (looking.shows && W.marks.find((m) => m.id === looking.shows));
+      const sheet = shown && shapeSheet(shown);
+      const fine = shown && !shapes.waits(shown) && (sheet && shapes.has(sheet) ? sheet : shown.id);
       if (fine && fine !== finest) larger(fine);
       finest = fine;
       star = seen.star;
@@ -821,28 +822,27 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       return nearly ? sees : () => false;
     },
     /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
-       on the ground, and nothing stands in front of it (`shown`) */
-    star(m, goal, dt) {
+       on the ground, and nothing stands in front of it (`shown`). `ppu`: how many pixels a map unit is now */
+    star(m, goal, dt, ppu) {
       /* one whose shape is on its way neither comes up nor grows as its painting, which would then change before the reader's eyes */
-      if (!!looking && !m.grown && shapes.waits(m)) return m.pop > 0.003 ? goal : 0;
-      const on = !!looking && star?.m === m;
-      const seen = !!looking && !on && raised.find((o) => o.m === m);
-      if (on) m.tall = star.tall;
-      else if (seen) m.tall = (seen.px * 2 * Math.tan((cam.fov * Math.PI) / 360) * to.dist) / size().h;
-      m.grown = clamp((m.grown || 0) + (on || seen ? dt : -dt) / GROWS, 0, 1);
-      const shown = m.grown > 0 || (!!m.shown && Math.abs(m.pop - 1) > 0.03);
+      if (!!looking && !m.grows?.on && shapes.waits(m)) return m.pop > 0.003 ? goal : 0;
+      const on = !!looking && star?.m === m && star;
+      const seen = !!looking && raised.find((o) => o.m === m);
+      if (on || seen) m.grows ||= grows();
+      m.grows?.step(seen && { share: seen.share, tall: seen.px / ppu }, on, calm() ? Infinity : dt);
+      const shown = !!m.grows?.on || (!!m.shown && Math.abs(m.pop - 1) > 0.03);
       if (shown !== !!m.shown) m.mesh.material.depthFunc = shown ? T.AlwaysDepth : T.LessEqualDepth;
       m.shown = shown;
       /* its shape stands before all else as well, and is as tall as its painting would be */
       const front = m.solid?.mesh.material.uniforms.front;
       if (front) front.value = shown ? 1 : 0;
       const shape = m.solid?.on ? (m.solid.shape.size ?? SHAPE_SIZE) : 1;
-      const over = shown && !!(on ? star : seen)?.over;
+      const over = shown && !!(on || seen)?.over;
       if (over !== !!m.first) Object.assign(m.mesh, { renderOrder: over ? OVER : 4 }).material.transparent = over;
       /* (`over` is another matter: on which side of a railway it is, map.js) */
       if (m.solid) Object.assign(m.solid.mesh, { renderOrder: over ? OVER : 4 }).material.transparent = over;
       m.first = over;
-      return m.grown ? lerp(goal, Math.max(goal, m.tall / (m.H * m.size * shape)), smooth(0, 1, m.grown)) : goal;
+      return m.grows?.on ? m.grows.size(goal, m.H * m.size * shape) : goal;
     },
     /* on the homepage a drag or a wheel is the page's own: only a tap, and a mouse's pointing, are for the map */
     guard(listeners, tap) {

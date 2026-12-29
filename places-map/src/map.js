@@ -3126,7 +3126,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
           });
         }
       }
-      const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
+      const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt, ppu) * (dive.on ? 1 : m.lift);
       /* one of a town that has only now been built, behind another town, was never there: it does not spring down, which would
          keep the whole map moving for each town that is built */
       if (m.fresh && !goal) m.pop = 0;
