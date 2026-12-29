@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1566857
+  "js/places-map-3d.js": 1567402
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 32351,
+  "data/places-map/buildings.json": 32541,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -122,6 +122,7 @@
   "data/places-map/close/local/church-woodford-methodist.webp": 18720,
   "data/places-map/close/local/church-woodford-spiritualist-church.webp": 9828,
   "data/places-map/close/local/historic-aldersbrook-library.webp": 12078,
+  "data/places-map/close/local/historic-bosworth-house-loughton.webp": 27602,
   "data/places-map/close/local/historic-buckhurst-hill-library.webp": 16010,
   "data/places-map/close/local/historic-copped-hall-temple.webp": 23524,
   "data/places-map/close/local/historic-epping-forest-district-council-offices.webp": 11512,
@@ -335,6 +336,7 @@
   "data/places-map/local/church-woodford-methodist.webp": 5244,
   "data/places-map/local/church-woodford-spiritualist-church.webp": 3608,
   "data/places-map/local/historic-aldersbrook-library.webp": 3738,
+  "data/places-map/local/historic-bosworth-house-loughton.webp": 8970,
   "data/places-map/local/historic-buckhurst-hill-library.webp": 4702,
   "data/places-map/local/historic-copped-hall-temple.webp": 5800,
   "data/places-map/local/historic-epping-forest-district-council-offices.webp": 3490,
@@ -568,6 +570,7 @@
   "data/places-map/shaped/gunpowder-mills.webp": 18620,
   "data/places-map/shaped/historic-aldersbrook-library.webp": 27898,
   "data/places-map/shaped/historic-bancrofts-school.webp": 34424,
+  "data/places-map/shaped/historic-bosworth-house-loughton.webp": 62866,
   "data/places-map/shaped/historic-buckhurst-hill-library.webp": 39984,
   "data/places-map/shaped/historic-copped-hall-temple.webp": 58076,
   "data/places-map/shaped/historic-epping-forest-district-council-offices.webp": 29286,
@@ -701,7 +704,7 @@
   "data/places-map/shapes/high-beach.json": 75939,
   "data/places-map/shapes/leyton.json": 21594,
   "data/places-map/shapes/leytonstone.json": 125987,
-  "data/places-map/shapes/loughton.json": 98279,
+  "data/places-map/shapes/loughton.json": 104597,
   "data/places-map/shapes/theydon-bois.json": 29305,
   "data/places-map/shapes/waltham-abbey.json": 24591,
   "data/places-map/shapes/walthamstow.json": 62886,
@@ -997,6 +1000,7 @@
    "data/places-map/shaped/church-trinity-loughton.webp",
    "data/places-map/shaped/corbett-theatre.webp",
    "data/places-map/shaped/debden-house.webp",
+   "data/places-map/shaped/historic-bosworth-house-loughton.webp",
    "data/places-map/shaped/historic-former-kings-head-loughton.webp",
    "data/places-map/shaped/historic-loughton-cricket-pavilion.webp",
    "data/places-map/shaped/historic-the-warren.webp",

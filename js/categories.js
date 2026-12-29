@@ -430,6 +430,7 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:way/556704883": ["historic-copped-hall-temple"],
   "/nearby#place=id:way/815832344": ["historic-the-warren"],
   "/nearby#place=id:way/450058980": ["historic-former-kings-head-loughton"],
+  "/nearby#place=id:manual/bosworth-house-loughton": ["historic-bosworth-house-loughton"],
 };
 // </place-paintings>
 

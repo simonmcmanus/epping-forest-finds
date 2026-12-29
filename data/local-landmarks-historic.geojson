@@ -4816,6 +4816,46 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "description": "Locally listed Edwardian former King’s Head public house, designed by Horace White around 1908; later The Fox and Zizzi."
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/bosworth-house-loughton",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0586811,
+          51.6508618
+        ]
+      },
+      "properties": {
+        "id": "manual/bosworth-house-loughton",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Bosworth House (Daniel Robinson & Sons)",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://drobinson.co.uk/offices-loughton/",
+        "description": "Locally listed turn-of-the-century building, formerly Bosworth Butchers. Daniel Robinson & Sons opened their Loughton funeral home here in 2011.",
+        "phone": null,
+        "address": "4 Church Hill, Loughton, IG10 1LA",
+        "distanceToForestBoundaryMetres": 45.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The local heritage list dates the building to the turn of the century, not an exact year.",
+          "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/04/loughton-parish-locally-listed-buildings.pdf#page=2",
+          "verifiedOn": "2026-12-29"
+        }
+      }
     }
   ]
 }

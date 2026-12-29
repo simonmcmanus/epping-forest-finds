@@ -404,6 +404,8 @@ const DOORS = {
   "pub-kings-head": -6, // Kings Head Hill
   "pub-gunmakers-arms": 16, // Chester Road
   "historic-bancrofts-school": 71, // High Road, Woodford Green, square to the historic building's long east front
+  "historic-former-kings-head-loughton": -8, // the long King’s Green-facing corner frontage
+  "historic-bosworth-house-loughton": 45, // 4 Church Hill’s south-east shopfront
 };
 
 test("the door of each pub measured against its real outline faces its street", async () => {
@@ -554,4 +556,30 @@ test("Bancroft's gatehouse is the distant landmark and the original quadrangle r
   assert.ok(width(out) > width(base) * 0.2 && width(out) < width(base));
   rangePosition(base, wing, centre, 1, out);
   assert.deepEqual(out, base, "the original full mesh has not been changed");
+});
+
+test("Bosworth House and the former King's Head are distinct nearby places and 3D buildings", async () => {
+  const { all, xy } = await raised();
+  const ids = ["historic-former-kings-head-loughton", "historic-bosworth-house-loughton"];
+  const [zizzi, bosworth] = ids.map((id) => all.find((m) => m.id === id));
+  assert.ok(zizzi && bosworth && zizzi.t === "loughton" && bosworth.t === "loughton");
+  assert.ok(zizzi.outline.shape && !zizzi.flat && bosworth.outline.shape && !bosworth.flat);
+  assert.equal(zizzi.link, "/nearby#place=id:way/450058980");
+  assert.equal(bosworth.link, "/nearby#place=id:manual/bosworth-house-loughton");
+  const places = JSON.parse(read("data/boot-places.json")).places;
+  const historic = places.filter((p) => ["way/450058980", "manual/bosworth-house-loughton"].includes(p.id));
+  assert.equal(historic.length, 2);
+  assert.ok(historic.every((p) => p.category === "historic"));
+  assert.equal(historic.find((p) => p.id === "manual/bosworth-house-loughton").address, "4 Church Hill, Loughton, IG10 1LA");
+  assert.equal(historic.find((p) => p.id === "way/450058980").address, "2 Church Hill");
+  const apart = Math.hypot(...xy(zizzi.x, zizzi.y).map((v, k) => v - xy(bosworth.x, bosworth.y)[k])) / METRE;
+  assert.ok(apart > 15 && apart < 35, "the two marked buildings are next to each other, not duplicate pins");
+  const shapes = JSON.parse(read("places-map/data/shapes.json"));
+  const former = shapes[ids[0]], current = shapes[ids[1]];
+  assert.ok(former.faces.length >= 80, "curved corner and upright gables are modelled");
+  assert.ok(current.deep > current.wide * 2, "Bosworth House has its narrow street frontage and long courtyard range");
+  for (const shape of [former, current]) for (const face of shape.faces) {
+    assert.ok(face.every(Number.isFinite));
+    for (let i = 1; i < face.length; i += 5) assert.ok(face[i + 3] >= 0 && face[i + 3] <= 1 && face[i + 4] >= 0 && face[i + 4] <= 1, "UV inside its own atlas");
+  }
 });

@@ -199,5 +199,6 @@
  {"id":"historic-wanstead-golf-club","t":"wanstead","n":"Wanstead Golf Club clubhouse","x":0.03365,"y":51.57099,"k":"pub","link":"/places/wanstead/","a":1.692},
  {"id":"historic-copped-hall-temple","t":"high-beach","n":"Copped Hall Temple","x":0.06684,"y":51.69345,"k":"pub","link":"/nearby#place=id:way/556704883","a":0.755},
  {"id":"historic-the-warren","t":"loughton","n":"The Warren","x":0.036,"y":51.64211,"k":"pub","link":"/nearby#place=id:way/815832344","a":1.901},
- {"id":"historic-former-kings-head-loughton","t":"loughton","n":"Former King’s Head (former Zizzi)","x":0.0583605,"y":51.6507793,"k":"pub","link":"/nearby#place=id:way/450058980","a":1.882}
+ {"id":"historic-former-kings-head-loughton","t":"loughton","n":"Former King’s Head (former Zizzi)","x":0.0583605,"y":51.6507793,"k":"pub","link":"/nearby#place=id:way/450058980","a":1.882},
+ {"id":"historic-bosworth-house-loughton","t":"loughton","n":"Bosworth House (Daniel Robinson & Sons)","x":0.0586811,"y":51.6508618,"k":"pub","link":"/nearby#place=id:manual/bosworth-house-loughton","a":0.984}
 ]
