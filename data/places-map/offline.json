@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1518688
+  "js/places-map-3d.js": 1518687
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -762,10 +762,10 @@
   "data/places-map/still/town-wanstead-phone-light.webp": 47412,
   "data/places-map/still/town-wanstead-wide-dark.webp": 31852,
   "data/places-map/still/town-wanstead-wide-light.webp": 50730,
-  "data/places-map/still/town-woodford-phone-dark.webp": 29206,
-  "data/places-map/still/town-woodford-phone-light.webp": 50912,
-  "data/places-map/still/town-woodford-wide-dark.webp": 29384,
-  "data/places-map/still/town-woodford-wide-light.webp": 48322,
+  "data/places-map/still/town-woodford-phone-dark.webp": 29514,
+  "data/places-map/still/town-woodford-phone-light.webp": 50932,
+  "data/places-map/still/town-woodford-wide-dark.webp": 29386,
+  "data/places-map/still/town-woodford-wide-light.webp": 48292,
   "data/places-map/temple.webp": 10908,
   "data/places-map/theydon-hall.webp": 16232,
   "data/places-map/towns/buckhurst-hill.bin": 78233,

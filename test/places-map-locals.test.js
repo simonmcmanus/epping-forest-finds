@@ -53,7 +53,7 @@ const OVER_EDGE = ["station-leyton", "station-redbridge", "station-roding-valley
   "station-leyton-midland-road",
   /* a wide, low restaurant at the very edge of High Beach's land, over it at any size */
   "restaurant-miller-and-carter-cm16",
-  /* right at the edge of Woodford's land: less than a third of it hangs over, rather than in the road */
+  /* drawn small right at the edge of Woodford's land: within the margin kept at it, though not over it (below) */
   "pub-the-castle-woodford"];
 
 test("in a raised town no building stands on the railway, so that the trains run clear of it", async () => {
@@ -77,6 +77,21 @@ test("in a raised town no building floats beyond the edge of the land, its middl
 test("in a raised town every building stands on its town's land, and none hangs over the edge", async () => {
   const { W, all, frontage, drawn } = await raised();
   assert.deepEqual(all.filter((m) => !OVER_EDGE.includes(m.id) && !frontage.fits(W, m, drawn(m)).land).map((m) => m.id), [], "npm run settle:places-map draws each smaller");
+});
+
+/* beside a main road at the edge of Woodford's land: drawn small enough to be on both but for a sliver */
+test("The Castle at Woodford does not seem to float beyond its town's land, nor stand in the main road", async () => {
+  const [{ all, ways, kerb, frontage, drawn }, { inPoly }] = [await raised(), await engine("util.js")];
+  const m = all.find((one) => one.id === "pub-the-castle-woodford");
+  const foot = frontage.footprint(m, drawn(m));
+  const share = (is) => foot.filter(is).length / foot.length;
+  assert.ok(share(([x, y]) => !inPoly(x, y, m.town.poly)) <= 0.05, "npm run settle:places-map: over the edge of the land");
+  const main = ways[m.id].filter(([kind]) => kind < 4);
+  const near = (x, y, [kind, ax, ay, bx, by]) => {
+    const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+    return Math.hypot(x - ax - (bx - ax) * u, y - ay - (by - ay) * u) < kerb(8.5, kind);
+  };
+  assert.ok(share(([x, y]) => main.some((road) => near(x, y, road))) <= 0.1, "npm run settle:places-map: on a main road");
 });
 
 test("a church that is far wider than it is high is drawn smaller for it, so that it is not the largest thing in its town", async () => {

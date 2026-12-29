@@ -69,8 +69,11 @@ const [OVER_ROAD, TOO_MUCH, DEEPER] = [0.095, 2, 12];
 const SEEN_FROM = [[1, 1], [2, 0.5], [4, 0.4], [12, 0.6]];
 /* the most of its foot that may be on a main road, and what is aimed at, as the outlines are rough */
 const MOST_ON_ROAD = 0.1;
-/* a little of a foot over the edge of the land, at most this share of it, is put up with only where it would else stand in a road */
+/* a little of a foot over the edge of the land, at most this share of it, is put up with only where it would else stand in a road.
+   More than `SEEN_OVER` of it shows, as if it floated, and a pub is then tried smaller still (`SMALLEST`) */
 const [BEYOND, OVERHANG] = [0.3, 1.4];
+const [SEEN_OVER, FLOATS] = [0.05, 1.5];
+const SMALLEST = [0.3, 0.27, 0.25];
 /* how high a drinking fountain is seen at the least, in map units */
 const SEEN_FOUNTAIN = 0.5505;
 /* how far apart the middles of two churches are kept where they can be, in map units */
@@ -370,7 +373,9 @@ async function main() {
     const lineBy = lines(W, one.cleared);
     const around = others(one).map((o) => box(o, o.k, stand(o)));
     let best = null;
-    for (const size of fixed ? [1] : FIT.filter((size) => size === 1 || large(m, one.sized * size))) {
+    const sizes = fixed ? [1] : [...FIT, ...(m.local && m.k === "pub" ? SMALLEST : [])].filter((size) => size === 1 || large(m, one.sized * size));
+    for (const size of sizes) {
+      if (SMALLEST.includes(size) && !(best?.over > SEEN_OVER)) break;
       const raise = fixed || rounded(one.sized * size);
       const least = fixed ? 0 : (1 - size) * 10 * TENTH;
       if (best && least >= best.cost) break;
@@ -426,14 +431,16 @@ async function main() {
         if (under) cost += Math.max(0, APART - Math.hypot(middles[0][0] - under[0], middles[0][1] - under[1])) * 4;
         if (cost >= most()) return;
         const { land, rails } = fits(W, as, middles[0], lineBy);
+        let over = 0;
         /* where a foot cannot all be on the land, as little of it as can be hangs over the edge: it would seem to float */
         if (!land) {
           const beyond = views[0].foot.filter(([x, y]) => !inPoly(middles[0][0] + x, middles[0][1] + y, m.town.poly)).length / views[0].foot.length;
           const inside = inPoly(...middles[0], m.town.poly);
-          cost += inside && beyond <= BEYOND ? OVERHANG + beyond * 2 : OFF_LAND * (1 + beyond + (inside ? 0 : 1));
+          cost += inside && beyond <= BEYOND ? (beyond > SEEN_OVER ? FLOATS : 0) + OVERHANG + beyond * 2 : OFF_LAND * (1 + beyond + (inside ? 0 : 1));
+          over = beyond;
         }
         if (!rails) cost += ON_RAIL;
-        if (cost < most()) mine = { cost, raise, at, hold: { by: point, at: rounded(unit), push }, point, push };
+        if (cost < most()) mine = { cost, over, raise, at, hold: { by: point, at: rounded(unit), push }, point, push };
       };
       /* the point and the steps back are tried at a few spots, then the best of those at every spot, and the others again there */
       const about = (at) => { for (const point of points) for (const push of pushes) weigh(at, point, push); };
