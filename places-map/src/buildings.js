@@ -37,11 +37,20 @@ export async function adjustments(base, wait = WAIT) {
 const number = (v, or) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
 /* each of `or`'s sizes, as `v` has it where that is a number above nothing */
 const sized = (v, or) => Object.fromEntries(Object.entries(or).map(([key, usual]) => [key, number(v?.[key], 0) > 0 ? clamp(v[key], 0.2, 5) : usual]));
+/* A source point on the mapped carriageway, not the building's real pin. It can be set on a shape whose street-facing
+   edge should stay at the drawn kerb while its volume grows or shrinks. Reject malformed coordinates or road kinds. */
+const roadAnchor = (v) => {
+  const lon = number(v?.lon, NaN), lat = number(v?.lat, NaN), kind = number(v?.kind, NaN);
+  return Math.abs(lon) <= 180 && Math.abs(lat) <= 90 && Number.isInteger(kind) && kind >= 0 && kind <= 4
+    ? { at: xy(lon, lat), kind } : null;
+};
 export function parse(file) {
   const all = sized(file?.sizes, SIZES);
   const list = Array.isArray(file?.buildings) ? file.buildings : [];
   const by = new Map(list.filter((b) => typeof b?.id === 'string').map((b) => [b.id, {
     scale: number(b.scale, 1) > 0 ? clamp(number(b.scale, 1), 0.2, 5) : 1,
+    realWidthMetres: number(b.realWidthMetres, 0) > 0 ? clamp(b.realWidthMetres, 1, 2000) : null,
+    roadAnchor: roadAnchor(b.roadAnchor),
     east: clamp(number(b.eastMetres, 0), -2000, 2000),
     north: clamp(number(b.northMetres, 0), -2000, 2000),
     turn: number(b.turnDegrees, 0) % 360,
@@ -89,9 +98,12 @@ export function adjust(W, by) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
-    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, sizes = by.sizes || SIZES } = by.get(m.id) || {};
+    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, realWidthMetres = null, roadAnchor = null, sizes = by.sizes || SIZES } = by.get(m.id) || {};
     m.outline = { shape: SHAPES[m.id], picture: PAINTED[m.pic || m.id] };
     m.sizes = sizes;
+    m.realWidthMetres = realWidthMetres;
+    const marked = xy(m.x, m.y);
+    m.roadAnchor = roadAnchor && Math.hypot(roadAnchor.at[0] - marked[0], roadAnchor.at[1] - marked[1]) <= 250 * METRE ? roadAnchor : null;
     m.scale = scale;
     m.spin = turn;
     /* the owner's move, in map units */

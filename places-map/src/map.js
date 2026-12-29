@@ -41,7 +41,7 @@ import { METRE } from './plan.js';
 import { details } from './detail.js';
 import { story } from 'places-map:story';
 import * as stature from './stature.js';
-import { held as heldOff, middle as drawnMiddle } from './frontage.js';
+import { held as heldOff, middle as drawnMiddle, roadPosition } from './frontage.js';
 import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
 import SHAPES from 'places-map:shapes';
@@ -1991,6 +1991,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function spotted() {
     const { p, m, yaw } = visit;
     const [a, mid] = [area(), middle()];
+    const raisedFactor = (v) => {
+      const ppu = ppuOf(v), town = a.w / TOWN_WIDE;
+      const full = stature.fullSize(m, ppu, town);
+      if (!m.realWidthMetres || m.flat) return full;
+      const usual = stature.landmark(ppu, far, town, m.life, m.small);
+      return stature.measuredSize(m, usual * full, ppu) / usual;
+    };
     /* a tree, looked at: nearer than a hand can otherwise come */
     const tree = visit.look && !m && visit.cow === null;
     const at = (ppu, free = tree) => {
@@ -2011,7 +2018,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
        by less than the camera comes nearer, so how near is found in a few steps */
     if (m && visit.look) {
       for (let i = 0, nearer = 1, from = ppuOf(found.v); i < 6; i++) {
-        const drawn = found.tall * stature.fullSize(m, ppuOf(found.v), area().w / TOWN_WIDE);
+        const drawn = found.tall * raisedFactor(found.v);
         const next = clamp(nearer * Math.min((a.h * LOOKED) / drawn, (a.w * LOOKED_WIDE) / ((drawn * m.W) / m.H)), 1, LOOKED_MOST[phone() ? 0 : 1]);
         if (Math.abs(next - nearer) < 0.02) break;
         nearer = next;
@@ -2020,7 +2027,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const { v, tall, stood } = found;
     /* in a raised town it is drawn full size */
-    const high = m && up ? tall * stature.fullSize(m, ppuOf(v), area().w / TOWN_WIDE) : tall;
+    const high = m && up ? tall * raisedFactor(v) : tall;
     if (tree || (m && visit.look)) nearest0 = Math.min(nearest0, v.dist);
     /* its foot goes half of its height below the middle */
     const q = floor(a.x + a.w / 2, a.y + a.h / 2 + high / 2, v, [0, 0], mid, high0());
@@ -2054,9 +2061,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* where the building of the open place stands, seen with `px` pixels to a map unit: it is not about its spot that it grows */
   function standsAt(px) {
     const { m } = visit;
-    if (!m?.hold || m.k === 'station' || tale.on) return visit.p;
+    if (!(m?.hold || m?.roadAnchor) || m.k === 'station' || tale.on) return visit.p;
     const town = area().w / TOWN_WIDE;
-    const high = TOWN_POP * m.scale * m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE) * stature.landmark(px, far, town, m.life, m.small) * stature.fullSize(m, px, town);
+    const large = stature.landmark(px, far, town, m.life, m.small) * stature.fullSize(m, px, town);
+    const high = TOWN_POP * m.scale * m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE) * stature.measuredSize(m, large, px);
+    if (m.roadAnchor) return roadPosition(m, high, px) || visit.p;
     const off = heldOff(m.hold, high, px);
     return [visit.p[0] + off[0], visit.p[1] + off[1]];
   }
@@ -3031,7 +3040,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one whose turn to grow has not come is waited for, or the map comes to rest with it small */
       if (raised && up && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
-      const normal = lerp(small, usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests))), m.full);
+      const large = usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests)));
+      const normal = lerp(small, tale.on ? large : stature.measuredSize(m, large, ppu), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
          where its place is past the edge of its town's land: it is not moved on to it */
@@ -3132,6 +3142,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
           (m.anchor ||= [])[k] = m.q[k] - (m.hold.by[k] * tall + stepped[k]) * part;
         }
       }
+      const give = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
+      /* A street-anchored shape grows away from the road, just as a station grows away from its track.
+         Use the same horizontal squash as shaped.pose so its front edge stays at the kerb through a spring.
+         Keep the real pin unchanged; only its drawn centre and resting hit area move. */
+      if (m.roadAnchor && m.solid && (up === m.town || m.full) && !tale.on && !dive.on && art.ready(shapeSheet(m))) {
+        const unit = m.H * m.size * (m.solid.shape.size ?? stature.SHAPE_SIZE);
+        const anchored = roadPosition(m, unit * Math.max(m.pop, 0) * (1 - give), ppu);
+        const atRest = roadPosition(m, unit * TOWN_POP, ppu);
+        const planted = up === m.town ? 1 : m.full;
+        if (anchored && atRest) for (let k = 0; k < 2; k++) {
+          m.q[k] = lerp(m.q[k], anchored[k], planted);
+          m.rest[k] = lerp(m.rest[k], atRest[k], planted);
+        }
+      }
       m.turn = turn * (1 - e);
       m.foot = foot;
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
@@ -3152,7 +3176,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       u.pop.value = Math.max(0, m.pop) * m.size;
       u.heading.value.set(Math.cos(m.turn), Math.sin(m.turn));
       if (turn) m.town.lies?.[m.order].set(...foot);
-      u.give.value = m.bounce * clamp((m.speed * 0.045 * S.squash) / Math.max(size1, 0.02), -0.12 * S.squash, 0.16 * S.squash);
+      u.give.value = give;
       u.lean.value = lean();
       u.away.value = e;
       /* their bouncing is drawn, but nothing that waits for the map to come to rest waits for them */

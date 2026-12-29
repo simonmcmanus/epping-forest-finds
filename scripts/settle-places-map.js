@@ -245,7 +245,9 @@ async function main() {
     /* the land its shape would stand on at its full size */
     const full = shape ? (townSize({ ...m, raise: 1 }, scale) * (shape.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE : 0;
     const base = m.k === "station" || !shape ? 1 : Math.min(1, Math.sqrt(WIDE / shape.wide), Math.sqrt(LAND[m.local ? "other" : "main"] / (shape.wide * shape.deep * full * full)));
-    return { m, scale, move, marked: [x, y], real, at, shape, station, n: shape ? [Math.sin(n), Math.cos(n)] : null, base, k: base };
+    /* one with a `roadAnchor` in the owner's file keeps its front by that point of its road by itself (frontage.js `roadPosition`) */
+    const k = (m.roadAnchor && own.get(m.id)?.settled) || base;
+    return { m, scale, move, marked: [x, y], real, at, shape, station, n: shape ? [Math.sin(n), Math.cos(n)] : null, base, k };
   });
   /* what one takes of the picture, drawn `k` of its full size with its middle at `at`: up from the middle of its foot, as it is seen */
   const box = ({ m, scale, shape, n }, k, at) => {
@@ -270,7 +272,7 @@ async function main() {
   const covers = (front, back) => front.shape && front.m.k === "church" && screens({ ...front.m, raise: front.k, outline: { shape: front.shape }, front: { n: front.n } }, front.at)(...back.at);
   /* the nearer of two that would hide the other badly is drawn smaller, and a main church that another stands under */
   const hides = (one) => others(one).some((back) => hidden(box(back, back.k, back.at), box(one, one.k, one.at)) > OVER);
-  for (const k of SMALLER) for (const one of placed) if (one.m.k !== "station" && (hides(one) || others(one).some((other) => covers(one, other)))) one.k = one.base * k;
+  for (const k of SMALLER) for (const one of placed) if (one.m.k !== "station" && !one.m.roadAnchor && (hides(one) || others(one).some((other) => covers(one, other)))) one.k = one.base * k;
   const buries = (one) => one.shape && one.m.k === "church" && others(one).some((other) => covers(one, other) || (other.m.local && hidden(box(other, other.k, other.at), box(one, one.k, one.at)) > BURIED));
   for (const k of CHURCH) for (const one of placed) if (buries(one) && (!one.m.local || k >= CHURCH[0])) one.k = one.base * k;
 
@@ -289,7 +291,7 @@ async function main() {
   /* Then each is put where its foot by its road stays put and as little of it is on a road with its town in view (`hold`), and made
      to fit there: with as much of its foot off the carriageways, clear of the rails and on its town's land as a size gives, for as
      little made smaller as that takes. Twice over, so that each also goes by where the others have come to stand */
-  const holds = (one) => !one.station && !one.m.fountain;
+  const holds = (one) => !one.station && !one.m.fountain && !one.m.roadAnchor;
   /* how its middle goes from its spot with its town in view, drawn `k` of its full size */
   const stand = (one, k = one.k, z = 1) => {
     if (!one.hold) return one.at;

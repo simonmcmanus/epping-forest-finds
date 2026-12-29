@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1515491
+  "js/places-map-3d.js": 1516961
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 31145,
+  "data/places-map/buildings.json": 31753,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,

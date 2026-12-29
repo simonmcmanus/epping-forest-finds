@@ -4,6 +4,7 @@
    and with one town in view, `town`. */
 import { S } from './settings.js';
 import { clamp, lerp, smooth } from './util.js';
+import { METRE } from './plan.js';
 
 /* all of its size with the forest in view, `at` of it with a town, and less from nearer still: `by` 1 would keep it as large
    on the screen as it is, and 0 as large on the land */
@@ -53,6 +54,20 @@ export const fullSize = (m, ppu, town) => {
 export const ASHORE = 0.12;
 /* how tall the front of a pub's 3D shape stands, against its painting's height (shaped.js) */
 export const SHAPE_SIZE = 0.82;
+/* A shape with a measured real width can be a much larger landmark from a distance, but should not keep shrinking
+   below its actual footprint when the view is at street level. The 60–200 CSS pixels per map unit stretch spans
+   browsing a neighbourhood to looking closely at the building, independently of phone or desktop size.
+   At rest the raised town gives every building TOWN_POP; a pointed building may still briefly grow on its spring.
+   Keep it at least 2.25 times life-size until the close transition begins, so a large landmark does not disappear
+   amongst the houses midway through the zoom. Other buildings retain their existing sizing. */
+export function measuredSize(m, usual, ppu, scale = m.scale ?? 1) {
+  const shape = !m.flat && m.outline?.shape;
+  if (!shape || !m.realWidthMetres || !shape.wide || !m.H) return usual;
+  const real = (m.realWidthMetres * METRE) / (m.H * scale * TOWN_POP * shape.wide * (shape.size ?? SHAPE_SIZE));
+  const near = smooth(60, 200, ppu);
+  return lerp(Math.max(usual, real * lerp(2.25, 1, near)), real, near);
+}
+
 /* How large a building `m` is drawn, against its own size. One of those extras goes as a main one of its kind does, whatever
    its own shape, so it is as much smaller than that at every distance */
 export const sized = (m, ppu, far, town) => among(ppu, far, town, m.local ? MAIN[m.k].wide : m.W, m.k, m.life, m.small);
