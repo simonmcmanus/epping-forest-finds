@@ -83,7 +83,7 @@ test("live departures for a stop are shared at the edge for 30 seconds", () => w
     assert.equal(result.statusCode, 200);
     assert.equal(JSON.parse(result.body).departures[0].line, "20");
     assert.match(result.headers["Netlify-CDN-Cache-Control"], /s-maxage=30/);
-    assert.equal(result.headers["Netlify-Vary"], "query=lat|lon|type|name");
+    assert.equal(result.headers["Netlify-Vary"], "query=lat|lon|type|name|station");
   },
 ));
 
@@ -180,3 +180,72 @@ test("Departures asks TfL for stops at exactly the coordinates the visitor sent"
   assert.equal(stopLookup.searchParams.get("lon"), "-0.03");
   assert.equal(stopLookup.searchParams.get("stopTypes"), "NaptanMetroStation,NaptanRailStation");
 });
+
+// A station's board: its trains and the buses just outside, from the committed list of its stops.
+const STOPS = require("../netlify/functions/lib/station-stops.json");
+const stationQuery = (station) => ({ httpMethod: "GET", queryStringParameters: { type: "station", station } });
+const arrivalsFor = (url) => decodeURIComponent(new URL(url).pathname.split("/")[2]);
+const bus = (extra) => ({ modeName: "bus", lineId: "145", lineName: "145", destinationName: "Dagenham", timeToStation: 100, vehicleId: "B1", ...extra });
+const tube = (extra) => ({ modeName: "tube", lineId: "central", lineName: "Central", towards: "Epping", destinationName: "Epping Underground Station", timeToStation: 20, vehicleId: "T1", platformName: "Eastbound - Platform 1", ...extra });
+
+test("a station's board has its trains and the buses outside together, soonest first, without what ends there", () => {
+  const asked = [];
+  const [rail] = STOPS.leytonstone.rail;
+  return withTfl((url) => {
+    asked.push(arrivalsFor(url));
+    if (arrivalsFor(url) === rail) return json([tube(), tube({ vehicleId: "T2", destinationName: "Leytonstone Underground Station", towards: "Leytonstone", timeToStation: 10 })]);
+    return json([bus(), bus({ vehicleId: "B2", destinationName: "Leytonstone Station", timeToStation: 40 })]);
+  }, async () => {
+    const result = await transport.handler(stationQuery("leytonstone"));
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(JSON.parse(result.body).departures.map((d) => [d.mode, d.direction]), [["tube", "Epping"], ["bus", "Dagenham"]]);
+    assert.deepEqual(asked.sort(), [...STOPS.leytonstone.rail, ...STOPS.leytonstone.bus].sort());
+    assert.match(result.headers["Netlify-CDN-Cache-Control"], /s-maxage=30/);
+  });
+});
+
+test("a bus stop that does not answer loses no trains, and that answer is not cached", () => withTfl(
+  (url) => (STOPS.leytonstone.rail.includes(arrivalsFor(url)) ? json([tube()]) : new Response("busy", { status: 503 })),
+  async () => {
+    const result = await transport.handler(stationQuery("leytonstone"));
+    assert.equal(result.statusCode, 200);
+    assert.equal(JSON.parse(result.body).departures[0].direction, "Epping");
+    assert.equal(result.headers["Netlify-CDN-Cache-Control"], undefined);
+  },
+));
+
+test("trains that do not answer are said, with the buses that did", () => withTfl(
+  (url) => (STOPS.leytonstone.rail.includes(arrivalsFor(url)) ? new Response("busy", { status: 503 }) : json([bus()])),
+  async () => {
+    const body = JSON.parse((await transport.handler(stationQuery("leytonstone"))).body);
+    assert.equal(body.trainsFailed, true);
+    assert.equal(body.departures.length, 1);
+  },
+));
+
+test("a station's board that nothing answers is an uncached 502", () => withTfl(
+  () => new Response("busy", { status: 503 }),
+  async () => {
+    const result = await transport.handler(stationQuery("leytonstone"));
+    assert.equal(result.statusCode, 502);
+    assert.equal(result.headers["Netlify-CDN-Cache-Control"], undefined);
+  },
+));
+
+test("only a listed station is ever asked about", async () => {
+  const asked = [];
+  await withTfl((url) => { asked.push(url); return json([]); }, async () => {
+    for (const station of [undefined, "brixton", "constructor", "leytonstone/../x"]) {
+      assert.equal((await transport.handler(stationQuery(station))).statusCode, 400, String(station));
+    }
+  });
+  assert.deepEqual(asked, []);
+});
+
+test("at the end of a line, where TfL only predicts trains coming in, the answer says so", () => withTfl(
+  (url) => (STOPS.epping.rail.includes(arrivalsFor(url)) ? json([tube({ destinationName: "Epping Underground Station", towards: "Epping" })]) : json([])),
+  async () => {
+    const body = JSON.parse((await transport.handler(stationQuery("epping"))).body);
+    assert.deepEqual([body.departures, body.startsHere], [[], true]);
+  },
+));

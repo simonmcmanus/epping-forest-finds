@@ -12482,7 +12482,11 @@ async function fetchTransportDeparturesData(place, type) {
   if (state.transportLookupCache.has(cacheKey)) return state.transportLookupCache.get(cacheKey);
   if (state.transportLookupRequests.has(cacheKey)) return state.transportLookupRequests.get(cacheKey);
   const nameParam = lookupType === "train" && place.name ? `&name=${encodeURIComponent(place.name)}` : "";
-  const url = `/.netlify/functions/transport-departures?lat=${place.latitude}&lon=${place.longitude}&type=${lookupType}${nameParam}`;
+  // A station is asked for by its name alone: the function has its train stops and the bus stops outside.
+  const query = lookupType === "station"
+    ? `type=station&station=${encodeURIComponent(StationLines.key(place.name))}`
+    : `lat=${place.latitude}&lon=${place.longitude}&type=${lookupType}${nameParam}`;
+  const url = `/.netlify/functions/transport-departures?${query}`;
   const request = fetch(url, { signal: AbortSignal.timeout(12000) })
     .then(async (res) => ({ data: await res.json(), headers: res.headers }))
     .then(({ data, headers }) => {
@@ -12571,14 +12575,53 @@ async function loadTransportDepartures(place) {
   }
 }
 
+// "See transport on the map": the station's own town with the transport chips on, or all of it where it is in no town.
+function stationTransportHref(place) {
+  const towns = loadedTowns();
+  const town = towns ? townForPoint(towns, Number(place.longitude), Number(place.latitude)) : null;
+  if (!town) return "/nearby/transport/";
+  const chips = FILTER_GROUPS.find((group) => group.key === "transport").subfilters.map((chip) => chip.key);
+  return `${townTabPathFor(town.slug, "nearby")}?show=${chips.join(",")}`;
+}
+
+// The times of a station's card (js/station-card.js): trains and buses, and the line following the next train.
+async function loadStationBoard(place) {
+  const section = els.inspectorBody.querySelector("[data-station-board]");
+  if (!section) return;
+  let data = null;
+  if (navigator.onLine) {
+    try { data = await fetchTransportDeparturesData(place, "station"); } catch { data = null; }
+  }
+  // Bail silently if user has navigated away
+  if (!state.selected || state.selected.item !== place || !section.isConnected) return;
+  const answered = Boolean(data && !data.error && data.departures);
+  const card = section.closest(".station-card");
+  const name = placeTitle(place);
+  // With no answer yet, one is tried as soon as there is a connection, then each minute.
+  const first = answered ? data : { departures: null, fetchedAt: navigator.onLine ? Date.now() : 0 };
+  keepDeparturesLive(section, place, "station", first, (latest, now, failed) => {
+    const next = card.querySelector("[data-station-next]");
+    const line = StationCard.lineHtml(name, StationCard.rows(latest, now));
+    // Compared with what was last drawn, so that nothing is redrawn under a reader each second.
+    if (next && next.stationLine !== line) {
+      next.innerHTML = next.stationLine = line;
+      next.hidden = !line;
+    }
+    const map = card.querySelector(".station-card-map");
+    const href = stationTransportHref(place);
+    if (map && map.getAttribute("href") !== href) map.setAttribute("href", href);
+    return StationCard.boardHtml(name, latest, { now, failed, offline: !navigator.onLine });
+  }, !answered);
+}
+
 // The board counts down, and is asked for again each minute, for as long as it is on the screen and the page is in view
 // (js/transit.js). An answer that fails leaves the last one counting down.
-function keepDeparturesLive(section, place, type, first) {
+function keepDeparturesLive(section, place, type, first, render = (latest, now, lost) => departuresBoardHtml(latest, type, now, lost), lostAtFirst = false) {
   let data = first;
   let drawn = "";
-  let failed = false;
+  let failed = lostAtFirst;
   const draw = () => {
-    const html = departuresBoardHtml(data, type, Date.now(), failed);
+    const html = render(data, Date.now(), failed);
     if (html === drawn) return;
     // The keyboard stays on the same bus, or on the board once that has gone.
     const held = section.contains?.(document.activeElement) ? document.activeElement.dataset : null;

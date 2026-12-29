@@ -1285,17 +1285,17 @@ test.describe("from far away", () => {
 test("snapshot: station departures with a long line name and a Due row", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
   await page.route("**/.netlify/functions/transport-departures*", (route) => route.fulfill({ json: { departures: [
-    { line: "Hammersmith & City", direction: "Hammersmith via King's Cross St Pancras", minutesAway: 4 },
-    { line: "Central", direction: "Ealing Broadway via Newbury Park", due: true },
+    { mode: "bus", line: "SL2", lineId: "sl2", direction: "Walthamstow Central Bus Station via King George Hospital", minutesAway: 4 },
+    { mode: "tube", line: "Central", lineId: "central", direction: "Ealing Broadway via Newbury Park", due: true, minutesAway: 0 },
   ] } }));
   await setup(page, "/nearby");
   // Opened by its address, as a shared link would.
   const key = await page.evaluate(() => placeHashKey(state.landmarks.find((place) => place.name === "South Woodford" && isTrainCategory(place))));
   await page.goto(`/nearby#place=${encodeURIComponent(key)}`);
-  await expect(page.locator(".departure-line")).toHaveText(["Hammersmith & City", "Central"]);
+  await expect(page.locator(".departure-direction")).toHaveCount(2);
   await expect(page.locator(".departure-time.due")).toHaveText("Due");
   await settle(page);
-  await page.locator(".departures-section").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.locator(".station-board").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(page.locator(".departure-time.due")).toBeInViewport();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("station-departures-long-line.png", { fullPage: false });
@@ -1333,16 +1333,14 @@ test.describe("offline, with the service worker", () => {
   });
 });
 
-// A station's own screen ends with its live departures (js/app.js loadTransportDepartures): loading, the list, none due
-// and unavailable. The departures endpoint is mocked, so nothing depends on TfL or the time of day.
-test.describe("Station departures snapshots", () => {
+// A station's own screen has its card (js/station-card.js): loading, the live board, none due, unavailable and offline. The departures endpoint is mocked, so nothing depends on TfL or the time of day.
+test.describe("Station card snapshots", () => {
   const STATION = "/nearby#place=id:node/3076573914";
   const DEPARTURES = {
-    stopName: "Buckhurst Hill Underground Station",
     departures: [
-      { line: "Central", direction: "West Ruislip", minutesAway: 0, due: true },
-      { line: "Central", direction: "Epping", minutesAway: 4, due: false },
-      { line: "Central", direction: "Ealing Broadway", minutesAway: 11, due: false },
+      { mode: "tube", line: "Central", lineId: "central", direction: "West Ruislip", minutesAway: 0, due: true },
+      { mode: "bus", line: "167", lineId: "167", direction: "Loughton", minutesAway: 2, due: false },
+      { mode: "tube", line: "Central", lineId: "central", direction: "Epping", minutesAway: 4, due: false },
     ],
   };
 
@@ -1357,10 +1355,7 @@ test.describe("Station departures snapshots", () => {
 
   async function shoot(page, state, file) {
     await expect(state).toBeVisible();
-    // Scroll the panel to its very end, so the section (the last thing on the page) is clear of the panel's edge.
-    await page.locator("#inspectorBody .departures-section").evaluate((el) => {
-      for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = node.scrollHeight;
-    });
+    await page.locator("#inspectorBody .station-card").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await settle(page);
     await expect(state).toBeInViewport();
     await expect(page).toHaveScreenshot(file, { fullPage: false });
@@ -1368,20 +1363,37 @@ test.describe("Station departures snapshots", () => {
 
   const answer = (body, status = 200) => (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-  test("snapshot: station page, next departures", async ({ page }) => {
+  test("snapshot: station page, live trains and buses", async ({ page }) => {
     await openStation(page, answer(DEPARTURES));
     await expect(page.locator(".departure-item")).toHaveCount(3);
-    await shoot(page, page.locator(".departures-list"), "station-departures.png");
+    await shoot(page, page.locator(".station-board-live"), "station-departures.png");
+  });
+
+  test("snapshot: dark, station page, live trains and buses", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openStation(page, answer(DEPARTURES));
+    await expect(page.locator(".departure-item")).toHaveCount(3);
+    await shoot(page, page.locator(".station-board-live"), "dark-station-departures.png");
   });
 
   test("snapshot: station page, no departures due", async ({ page }) => {
-    await openStation(page, answer({ stopName: null, departures: [] }));
-    await shoot(page, page.locator(".departures-empty"), "station-departures-empty.png");
+    await openStation(page, answer({ departures: [] }));
+    await shoot(page, page.locator(".station-board .departures-empty"), "station-departures-empty.png");
   });
 
   test("snapshot: station page, departures unavailable", async ({ page }) => {
     await openStation(page, answer({ error: "Departures lookup failed" }, 502));
-    await shoot(page, page.locator(".departures-error"), "station-departures-unavailable.png");
+    await shoot(page, page.locator(".station-board .departures-error"), "station-departures-unavailable.png");
+  });
+
+  test("snapshot: station page, offline", async ({ page, context }) => {
+    await openStation(page, answer(DEPARTURES));
+    await expect(page.locator(".departure-item")).toHaveCount(3);
+    await context.setOffline(true);
+    // Opened again with no connection.
+    await page.evaluate(() => { state.transportLookupCache.clear(); const { item } = state.selected; showLandmarkDetails(item); });
+    await expect(page.locator(".station-board .departures-error")).toHaveText("Live times need a connection.");
+    await shoot(page, page.locator(".station-board .departures-error"), "station-departures-offline.png");
   });
 
   test("snapshot: station page, departures loading", async ({ page }) => {
@@ -1392,7 +1404,7 @@ test.describe("Station departures snapshots", () => {
         await released;
         await answer(DEPARTURES)(route);
       });
-      await shoot(page, page.locator(".departures-loading"), "station-departures-loading.png");
+      await shoot(page, page.locator(".station-board .departures-loading"), "station-departures-loading.png");
     } finally {
       release();
     }

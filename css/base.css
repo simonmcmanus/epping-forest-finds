@@ -94,6 +94,9 @@
   --current-ink: #806100;
   --current-soft: #fff8e7;
   --status-error: #b34733;
+  /* Transport's own colours, as the 3D map paints them: the Central line and London buses red, the Overground orange. */
+  --line-central: #dc241f; --line-overground: #ee7c10; --bus-red: #dc241f; --bus-red-ink: #ffffff;
+  --roundel-bar: #0019a8;
   --paper: #e7e5e1;
   --panel: #ffffff;
   --forest: #4f8b62;

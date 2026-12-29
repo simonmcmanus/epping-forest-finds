@@ -1,4 +1,9 @@
+// type=station: a station's trains and the buses of the stops just outside, from a committed list
+// (scripts/build-station-stops.js), so only a station we know is ever asked about and no id comes from the visitor.
+const STATION_STOPS = require("./lib/station-stops.json");
+
 const TFL_BASE = "https://api.tfl.gov.uk";
+const MAX_STATION_ROWS = 40;
 const UPSTREAM_TIMEOUT_MS = 4000;
 
 // Live arrivals move by the minute, but everyone tapping the same stop within half a minute can
@@ -7,7 +12,7 @@ const UPSTREAM_TIMEOUT_MS = 4000;
 const CACHED_HEADERS = {
   "Cache-Control": "public, max-age=0, must-revalidate",
   "Netlify-CDN-Cache-Control": "public, s-maxage=30, stale-while-revalidate=30",
-  "Netlify-Vary": "query=lat|lon|type|name",
+  "Netlify-Vary": "query=lat|lon|type|name|station",
 };
 
 let warnedMissingKey = false;
@@ -107,6 +112,76 @@ function arrivalDirections(rawArrivals) {
   return uniqueDirections(arrivals.map((arrival) => arrival && (arrival.towards || arrival.destinationName)));
 }
 
+const bareStation = (name) => String(name || "").replace(/ \((?:London|Central)\)/g, "").replace(/ (?:Underground|Rail) Station$/, "");
+// "Chingford Rail Station" and "Chingford Bus Station" are both Chingford.
+const placeKey = (name) => bareStation(name).replace(/ (?:Bus )?Station$/i, "").toLowerCase().replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, "-");
+
+// The answer for one station. A stop that does not answer is left out and the answer is not cached; only when nothing
+// answers is it a failure.
+async function stationBoard(slug, arrivalsUrl) {
+  const { rail, bus } = STATION_STOPS[slug];
+  const ids = [...rail, ...bus];
+  const answers = await Promise.allSettled(ids.map(async (id) => {
+    const res = await fetchWithTimeout(arrivalsUrl(id));
+    if (!res.ok) throw new Error(`TfL Arrivals HTTP ${res.status}`);
+    const body = await res.json();
+    if (!Array.isArray(body)) throw new Error("TfL Arrivals was not a list");
+    return body;
+  }));
+  const failed = answers.filter((a) => a.status === "rejected");
+  if (failed.length === answers.length) throw failed[0].reason;
+
+  const own = new Set(ids);
+  const seen = new Set();
+  let trainEndedHere = false;
+  const departures = answers
+    .flatMap((a) => (a.status === "fulfilled" ? a.value : []))
+    .sort((a, b) => a.timeToStation - b.timeToStation)
+    .flatMap((a) => {
+      const isBus = a.modeName === "bus";
+      const destination = isBus ? a.destinationName || "" : bareStation(a.destinationName);
+      // What ends here is no use to someone waiting for it.
+      if (own.has(a.destinationNaptanId) || (destination && placeKey(destination) === slug)) {
+        if (!isBus) trainEndedHere = true;
+        return [];
+      }
+      // One bus is due at two of the stops, and TfL repeats a train: the soonest says it.
+      const vehicle = a.vehicleId && `${a.lineId}:${a.vehicleId}`;
+      if (vehicle && seen.has(vehicle)) return [];
+      seen.add(vehicle);
+      const towards = a.towards && !/check front/i.test(a.towards) ? a.towards : "";
+      return [{
+        ...departureRow(a),
+        mode: a.modeName,
+        direction: (isBus ? destination || towards : towards || destination) || "Check the front of the train",
+        destination,
+        platform: a.platformName,
+      }];
+    })
+    .slice(0, MAX_STATION_ROWS);
+
+  return {
+    departures,
+    // At the end of a line TfL predicts only the trains coming in, so there is no time to give for one going out.
+    ...(trainEndedHere && departures.every((d) => d.mode === "bus") && { startsHere: true }),
+    ...(failed.length && { partial: true }),
+    ...(answers.slice(0, rail.length).every((a) => a.status === "rejected") && rail.length && { trainsFailed: true }),
+  };
+}
+
+function departureRow(a) {
+  return {
+    line: a.lineName || a.lineId || "–",
+    direction: a.towards || a.destinationName || "",
+    minutesAway: Math.max(0, Math.round(a.timeToStation / 60)),
+    due: a.timeToStation <= 30,
+    // For the countdown on the page, and to open that bus's way (js/transit.js).
+    expected: a.expectedArrival,
+    lineId: a.lineId,
+    vehicleId: a.vehicleId,
+  };
+}
+
 exports.handler = async (event) => {
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
@@ -131,19 +206,23 @@ exports.handler = async (event) => {
   }
 
   const p = event.queryStringParameters || {};
-  const { lat, lon, type, name } = p;
+  const { lat, lon, type, name, station } = p;
+  const forStation = type === "station";
+  if (forStation && !(typeof station === "string" && Object.prototype.hasOwnProperty.call(STATION_STOPS, station))) {
+    return { statusCode: 400, headers, body: JSON.stringify({ error: "Unknown station" }) };
+  }
 
-  if (!lat || !lon || !type) {
+  if (!forStation && (!lat || !lon || !type)) {
     return { statusCode: 400, headers, body: JSON.stringify({ error: "Missing lat, lon or type" }) };
   }
 
-  if (type !== "bus" && type !== "train") {
+  if (!forStation && type !== "bus" && type !== "train") {
     return { statusCode: 400, headers, body: JSON.stringify({ error: "Invalid type, must be bus or train" }) };
   }
 
   const latitude = parseCoordinate(lat, 90);
   const longitude = parseCoordinate(lon, 180);
-  if (latitude === null || longitude === null) {
+  if (!forStation && (latitude === null || longitude === null)) {
     return { statusCode: 400, headers, body: JSON.stringify({ error: "Invalid lat or lon, must be decimal coordinates" }) };
   }
 
@@ -158,6 +237,11 @@ exports.handler = async (event) => {
   const arrivalsUrl = (id) => `${TFL_BASE}/StopPoint/${q(id)}/Arrivals${appKey ? `?app_key=${q(appKey)}` : ""}`;
 
   try {
+    if (forStation) {
+      const board = await stationBoard(station, arrivalsUrl);
+      return board.partial ? { statusCode: 200, headers, body: JSON.stringify(board) } : ok(board);
+    }
+
     let rawArrivals = [];
     let stopName = null;
     let stopDirection = null;
@@ -218,16 +302,7 @@ exports.handler = async (event) => {
 
     const departures = (Array.isArray(rawArrivals) ? rawArrivals : [])
       .sort((a, b) => a.timeToStation - b.timeToStation)
-      .map((a) => ({
-        line: a.lineName || a.lineId || "–",
-        direction: a.towards || a.destinationName || "",
-        minutesAway: Math.max(0, Math.round(a.timeToStation / 60)),
-        due: a.timeToStation <= 30,
-        // For the countdown on the page, and to open that bus's way (js/transit.js).
-        expected: a.expectedArrival,
-        lineId: a.lineId,
-        vehicleId: a.vehicleId,
-      }));
+      .map(departureRow);
 
     return ok({ departures, stopName, stopDirection });
   } catch (error) {
