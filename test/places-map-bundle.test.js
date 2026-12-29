@@ -32,8 +32,13 @@ test("only the homepage's copy of the map can tell the story, so the app carries
 test("every picture the 3D Places map loads is served, and none is left over", () => {
   const context = vm.createContext({ console });
   vm.runInContext(`${fs.readFileSync(OUTPUT, "utf8")};globalThis.api = PlacesMap3d;`, context);
-  assert.deepEqual([...context.api.PICTURES].sort(), fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shapes($|[\\/])|^platforms(\/|$)|^shaped($|[\\/](?!station-loughton\.))|^(buildings|offline)\.json$/.test(file)).sort());
-  // Loughton Station's 3D shape stands over the whole forest, so its sheet is one of them.
+  const distant = new Set([...context.api.FACED].map((id) => `shaped/${id}.webp`));
+  const pictures = fs.readdirSync(path.join(ROOT, "data/places-map"), { recursive: true }).filter((file) => {
+    if (file === "shaped" || file.startsWith("shaped/")) return distant.has(file);
+    return !["close", "ground", "edge"].includes(file) && !/^(still|towns|waking)|(^|\/)local(\/|$)|^shapes($|[\\/])|^platforms(\/|$)|^(buildings|offline)\.json$/.test(file);
+  });
+  assert.deepEqual([...context.api.PICTURES].sort(), pictures.sort());
+  // The shapes with faces in the bundle stand over the whole forest, so their sheets are present.
   // The painted pubs and churches of a raised town are not among them: nothing fetches or keeps them ahead of the town that has them.
   // A town's station platforms are fetched only with that town raised: one sheet for each entry of the table, none left over.
   const platforms = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/platforms.json"), "utf8"))).map((id) => `${id}.webp`);
