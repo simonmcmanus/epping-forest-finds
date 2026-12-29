@@ -2347,6 +2347,77 @@ test("a painting turns into its shape only while the camera flies, one that come
   assert.deepEqual(poor.asked, []);
 });
 
+// `told`: the landmarks that the page's cards tell of.
+test("a landmark that a card tells of is its 3D shape from the stop's beginning on a phone: asked for before the forest covers its still picture and on a poor connection, and its painting is held back for it", async () => {
+  const W = await forest();
+  const phone = [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }];
+  const church = W.marks.find((m) => m.id === "church-all-saints");
+  const others = (it) => it.near.now.large.map((v) => v.id).filter((id) => id !== "shaped/church-all-saints");
+  const told = ["churchill", "church-all-saints"];
+  let come;
+  const it = await standsAt(W, phone, { told, covers: () => false, spare: () => false, art: { soon: ([id]) => new Promise((is) => { (come ||= []).push([id, is]); }) } });
+  it.over(STAYS.Woodford);
+  it.look(STAYS.Woodford);
+  it.near.step();
+  assert.deepEqual(come.map(([id]) => id), ["shaped/church-all-saints"], "and nothing else");
+  assert.ok(others(it).length > 0);
+  assert.ok(it.near.waits(church));
+  assert.ok(!it.near.waits(W.marks.find((m) => m.id === "churchill")), "one without a shape has its painting at once");
+  come[0][1]();
+  await new Promise(setImmediate);
+  it.near.step();
+  assert.ok(it.near.has("shaped/church-all-saints"));
+  assert.ok(!it.near.waits(church));
+
+  // It comes while the reader looks on, with the map at rest: as nothing large has stood there, it may.
+  const late = await standsAt(W, phone, { told, art: { soon: ([id]) => new Promise((is) => { (come ||= []).push([id, is]); }) } });
+  come = [];
+  late.over(STAYS.Woodford);
+  late.look(STAYS.Woodford);
+  late.near.step();
+  const own = come.find(([id]) => id === "shaped/church-all-saints");
+  come.forEach(([, is]) => is());
+  await new Promise(setImmediate);
+  late.near.step();
+  assert.ok(own && late.near.has("shaped/church-all-saints"));
+  const large = others(late).filter((id) => id.startsWith("shaped/"));
+  for (const id of large) assert.ok(!late.near.has(id), `${id}, which no card tells of, stays as it was`);
+});
+
+test("a landmark that a card tells of has its painting once its shape fails or is too long on its way, and keeps it until the camera flies again", async (t) => {
+  const W = await forest();
+  const phone = [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }];
+  const church = W.marks.find((m) => m.id === "church-all-saints");
+  const told = ["church-all-saints"];
+  const none = await standsAt(W, phone, { told, art: { soon: () => Promise.reject(new Error("no signal")) } });
+  none.over(STAYS.Woodford);
+  none.look(STAYS.Woodford);
+  await none.settle();
+  assert.ok(!none.near.waits(church) && !none.near.has("shaped/church-all-saints"));
+  none.look({ ...STAYS.Woodford, yaw: 0 });
+  none.near.step();
+  assert.ok(!none.near.waits(church), "the painting that stands is not taken away for another try");
+
+  let now = performance.now();
+  t.mock.method(performance, "now", () => now);
+  let come = null;
+  const slow = await standsAt(W, phone, { told, art: { soon: ([id]) => new Promise((is) => { if (id === "shaped/church-all-saints") come = is; }) } });
+  slow.over(STAYS.Woodford);
+  slow.look(STAYS.Woodford);
+  slow.near.step();
+  assert.ok(slow.near.waits(church));
+  now += 5000;
+  slow.near.step();
+  assert.ok(!slow.near.waits(church));
+  come();
+  await new Promise(setImmediate);
+  slow.near.step();
+  assert.ok(!slow.near.has("shaped/church-all-saints"), "it is not changed before the reader's eyes");
+  slow.look({}, STAYS.Woodford, 0.5);
+  slow.near.step();
+  assert.ok(slow.near.has("shaped/church-all-saints"), "but with the next flight");
+});
+
 for (const screen of SCREENS) test(`at ${screen[0]}x${screen[1]}, clear to ${screen[2].bottom}px from its foot, a landmark that is told of and stands as its 3D shape is whole in the clear part, as large as that lets it be`, async () => {
   const W = await forest();
   const { spread } = await engine("shaped.js");

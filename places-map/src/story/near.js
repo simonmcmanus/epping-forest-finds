@@ -2,7 +2,8 @@
    the fountains. All of it by rule, from the engine's own lists: how large a thing is on the screen where the camera comes to rest, how near the middle of what is clear, and that it
    hides nothing that the stop is about. A new shape, platform or fountain is there with nothing done for it here.
    A stop's pictures are fetched as the camera sets off for it or while the one before it is read, after what that needs itself. A thing comes, or turns from its painting into its shape,
-   only while the camera flies or where it is off the screen or tiny. One that comes too late stays as it was for that stop */
+   only while the camera flies or where it is off the screen or tiny. One that comes too late stays as it was for that stop.
+   A landmark that a card tells of (`told`) is its shape wherever it is in view, as the card's own picture is. That is asked for before all else, and its painting is held back for it (`waits`) */
 import * as T from 'three';
 import WEIGHTS from 'places-map:weights';
 import { ROUTES } from '../buses.js';
@@ -37,6 +38,8 @@ const FLIES = 0.06;
 const AT_ONCE = 5;
 /* a pub or church has no painting that it turns from: it may still come up so long after the page has moved, in ms, as for a reader who has jumped here */
 const LATE = 2500;
+/* the painting of a landmark that a card tells of is held back so long for its shape, in ms */
+const PATIENCE = 4000;
 /* the pictures of so many looks are kept, as the page goes back and forth between them */
 const KEPT = 6;
 
@@ -53,12 +56,13 @@ const area = ([l, t, r, b]) => Math.max(1, (r - l) * (b - t));
 
 /* `tall(m, ppu)`: how tall building `m` is drawn from where a map unit is so many pixels, `rests(o, insets)`: the views that a look rests at and goes through (stops.js), `ways()`: the
    lines on the ground, [[x, y]], that are drawn now, `framed()`: how many pixels a unit is with one town in view */
-export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to, tall: standing, framed, ways, covers, changed, using = () => false, spare = () => true, weights = WEIGHTS }) {
+export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to, tall: standing, framed, ways, covers, changed, told = [], using = () => false, spare = () => true, weights = WEIGHTS }) {
   let eye = null;
   let stages = null;
   const V = new T.Vector4();
   const M = new T.Matrix4();
   const by = (sizes) => sizes[phone() ? 0 : 1];
+  const tells = new Set(told);
   const unit = () => size().h / (2 * Math.tan((cam.fov * Math.PI) / 360));
   /* that view as it will be: `on(x, z)` is [x, y] there and how many pixels a map unit is at that distance, or null behind it */
   function lens(c) {
@@ -113,7 +117,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
           const at = id && box(m, on, ppu);
           if (!at) continue;
           const tall = star?.m === m ? h : Math.max(at.tall, raised.find((v) => v.m === m)?.px || 0);
-          if (overlap(at.box, field) > 0) see(m, id, tall);
+          if (overlap(at.box, field) > 0) see(m, id, tall, tells.has(m.id) ? 0 : by(LARGE));
         }
         for (const p of stages) {
           const at = on(...p.at);
@@ -149,7 +153,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
   function pick({ look, on, ppu, insets, raised }) {
     const field = middle(insets);
     const [cx, cy] = [(field[0] + field[2]) / 2, (field[1] + field[3]) / 2];
-    const told = about({ look, on });
+    const shown = about({ look, on });
     const main = W.marks.map((m) => box(m, on, ppu)).filter((v) => v && v.tall >= by(SEEN));
     for (const { m, px } of raised) {
       const at = on(...m.p);
@@ -170,7 +174,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const towns = new Set();
     let left = by(BUDGET);
     for (const { m, at, own } of list) {
-      if (!own && (covers1(at.box, told.train) || covers1(at.box, told.ways) || covers1(at.box, told.roads))) continue;
+      if (!own && (covers1(at.box, shown.train) || covers1(at.box, shown.ways) || covers1(at.box, shown.roads))) continue;
       if ([...main, ...taken.map((v) => v.at)].some((v) => overlap(at.box, v.box) > (own ? BEHIND : HIDES) * Math.min(area(at.box), area(v.box)))) continue;
       if (m.fountain) {
         taken.push({ m, at });
@@ -198,6 +202,8 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
   const asked = new Set();
   const held = new Set();
   const failed = new Set();
+  /* those told of that have their painting after all, until their shape stands */
+  const settled = new Set();
   /* what stands, by its picture */
   const stands = new Map();
   let now = null;
@@ -229,16 +235,25 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     since = performance.now();
     failed.clear();
     recent = [now, ...recent.filter((v) => v !== now)].slice(0, KEPT);
+    if (now.large.some(waited)) setTimeout(changed, PATIENCE + 50);
+  }
+  /* is this one of the large ones that a card tells of, with its shape still on its way? */
+  const waited = ({ thing, id, px }) => tells.has(thing.id) && px >= by(LARGE) && !stands.has(id) && !settled.has(id);
+  function patience() {
+    for (const v of now.large) if (waited(v) && (failed.has(v.id) || performance.now() - since > PATIENCE)) settled.add(v.id);
   }
   /* the pubs and churches of this look: its own, or at a landmark those of the ground that it is on */
   const others = () => (!now ? [] : now.about.mark ? (ground?.others || []).filter((m) => !before(m, now)) : now.others);
   const wants = (p) => (p ? [...p.large, ...p.others.map(item)] : []);
 
   function load() {
-    if (!covers() || !spare()) return;
-    const order = [...wants(now), ...wants(next), ...all];
+    const order = [...wants(now), ...wants(next)];
+    ask(order.filter(({ thing }) => tells.has(thing.id)), Infinity);
+    if (covers() && spare()) ask([...order, ...all], AT_ONCE);
+  }
+  function ask(order, most) {
     for (const { id } of order) {
-      if (asked.size >= AT_ONCE) return;
+      if (asked.size >= most) return;
       if (asked.has(id) || held.has(id) || failed.has(id)) continue;
       asked.add(id);
       const done = (list) => () => {
@@ -272,6 +287,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
   function step() {
     if (!mix) return tidy();
     seek();
+    patience();
     const flat = Math.cos(to.pitch) * to.dist;
     const off = Math.hypot(cam.position.x - to.x - Math.sin(to.yaw) * flat, cam.position.y - Math.sin(to.pitch) * to.dist, cam.position.z - to.z - Math.cos(to.yaw) * flat);
     const free = calm() || !covers() || !!flight || off > FLIES * to.dist;
@@ -280,7 +296,10 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const coming = new Map((next?.large || []).map((v) => [v.id, v.thing]));
     for (const [id, thing] of [...mine, ...coming]) {
       if (stands.has(id) || !(held.has(id) || thing.fountain)) continue;
-      if ((mine.has(id) && (free || (thing.local && performance.now() - since < LATE))) || unseen(thing, on, ppu)) stands.set(id, thing);
+      if ((mine.has(id) && (free || (thing.local && performance.now() - since < LATE) || now.large.some((v) => v.id === id && waited(v)))) || unseen(thing, on, ppu)) {
+        stands.set(id, thing);
+        settled.delete(id);
+      }
     }
     for (const [id, thing] of stands) {
       if (mine.has(id) || coming.has(id)) continue;
@@ -295,6 +314,8 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     /* does what this is the picture of stand there? */
     has: (id) => stands.has(id),
     failed: (id) => failed.has(id),
+    /* is landmark `m` told of and its shape still on its way, so that its painting is not to be made large? */
+    waits: (m) => !!now && tells.has(m.id) && now.large.some((v) => v.thing === m && waited(v)),
     /* the map is done with a picture: is it kept here for a look that may come back? */
     gives(id) {
       if (asked.has(id) || (held.has(id) && kept().has(id))) return true;

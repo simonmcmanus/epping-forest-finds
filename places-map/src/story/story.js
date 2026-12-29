@@ -388,7 +388,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const trod = { value: strolls.trod };
   /* the app's 3D shapes at the stops (near.js), and the lines on the ground that none of them may hide */
   const shapes = nearby({
-    W, art, aim, within: host.within, rests: view.rests, size, phone, calm, cam, to, tall: tallest, framed, covers, changed, using,
+    W, art, aim, within: host.within, rests: view.rests, size, phone, calm, cam, to, tall: tallest, framed, covers, changed, using, told: host.told,
     ways: () => [SIGHTS, ...dashed].flatMap((id) => strolls.route(id)?.runs || []),
     /* a reader may have come to a poor connection, or to saving data, since the page asked for the forest */
     spare: () => { const { saveData, effectiveType = '4g' } = globalThis.navigator?.connection || {}; return !saveData && effectiveType === '4g'; },
@@ -797,7 +797,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
       /* seen from so near it needs its large painting */
       const sheet = seen.star && shapeSheet(seen.star.m);
-      const fine = seen.star && (sheet && shapes.has(sheet) ? sheet : seen.star.m.id);
+      const fine = seen.star && !shapes.waits(seen.star.m) && (sheet && shapes.has(sheet) ? sheet : seen.star.m.id);
       if (fine && fine !== finest) larger(fine);
       finest = fine;
       star = seen.star;
@@ -832,6 +832,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
        on the ground, and nothing stands in front of it (`shown`) */
     star(m, goal, dt) {
+      /* one whose shape is on its way neither comes up nor grows as its painting, which would then change before the reader's eyes */
+      if (!!looking && !m.grown && shapes.waits(m)) return m.pop > 0.003 ? goal : 0;
       const on = !!looking && star?.m === m;
       const seen = !!looking && !on && raised.find((o) => o.m === m);
       if (on) m.tall = star.tall;

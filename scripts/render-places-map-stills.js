@@ -4,9 +4,10 @@
  * numbers and small seeds of them in js/places-map.js (those of the towns in js/places-town-still.js, which has one up
  * at the page's first paint), between "stills:start" and "stills:end". For each screen there are two:
  * `forest`, all of it standing, and `land`, flat and from straight above, which is the first frame of the opening. `town` is each
- * town raised by itself, as its own page has it, for a phone and for a wider screen.
+ * town raised by itself, as its own page has it, for a phone and for a wider screen. And `sight` is each building that a card of the homepage
+ * tells of, its 3D shape alone on nothing: assets/home/story/sight-*.webp (scripts/lib/home-sights.js).
  *
- *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall] [-- town] [-- town loughton phone] [-- town mouse]   (all of them, or only those)
+ *   npm run build:places-map && npm run picture:places-map [-- land] [-- tall] [-- town] [-- town loughton phone] [-- town mouse] [-- sight]   (all of them, or only those)
  *   npm run picture:places-map -- stale   (only those whose data has changed since they were drawn: scripts/lib/places-map-stamps.js)
  *
  * Run it after anything that changes how the whole forest looks or lies: places-map/, its pictures, a town's outline. It opens
@@ -17,6 +18,8 @@ const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const { chromium } = require("@playwright/test");
+const { inBrowser } = require("./build-places-map.js");
+const { SIGHTS } = require("./lib/home-sights.js");
 const { commands, current, drew, stale, stamps } = require("./lib/places-map-stamps.js");
 
 const ROOT = path.join(__dirname, "..");
@@ -28,6 +31,8 @@ const QUALITY = 0.7;
 // The most a still picture may weigh, as the image budget test has it: one over it is written at a lower quality.
 const { places3dStill: { maxFileBytes: MOST }, places3dStillTown: { maxFileBytes: TOWN_MOST } } = require("./image-budgets.json");
 const SEED = { width: 36, quality: 0.5 };
+// A row on the card draws it 64 px high (story.css), on a screen of up to three pixels to one.
+const SIGHT = { high: 192, quality: 0.86 };
 // How they are named: all of the forest standing, and the flat land that the opening begins with.
 const KINDS = ["forest", "land"];
 const only = process.argv.slice(2).filter((word) => word !== "stale");
@@ -323,6 +328,20 @@ async function leans(browser, hand, slugs) {
   return made;
 }
 
+// Each of these buildings by itself, by its shape's own front.
+async function sights(browser, ids) {
+  const page = await (await browser.newContext({ serviceWorkers: "block" })).newPage();
+  await page.goto(`http://localhost:${PORT}/data/towns.json`);
+  await page.addScriptTag({ content: await inBrowser("portrait.js", "Portrait") });
+  for (const id of ids) {
+    const { url, width, height } = await page.evaluate(([id, how]) => Portrait.portrait(id, how), [id, { ...SIGHT, base: "/data/places-map/" }]);
+    const file = path.join(ROOT, SIGHTS, `sight-${id}.webp`);
+    fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64"));
+    console.log(`sight-${id}.webp: ${width}x${height}, ${Math.round(fs.statSync(file).size / 1024)} KB`);
+  }
+  await page.context().close();
+}
+
 async function main() {
   await current();
   // as the data is now: what changes while they are drawn leaves them old
@@ -365,6 +384,11 @@ async function main() {
       for (const [slug, rows] of Object.entries(await leans(browser, hand, mine))) (made.town[slug] ||= {})[hand] = rows;
       done.push(...mine.map((slug) => `town-${slug}-${hand}`));
     }));
+    const alone = Object.keys(from).filter((name) => name.startsWith("sight-")).map((name) => name.slice(6)).filter((id) => only.every((word) => word === "sight" || word === id) && isOld(`sight-${id}`));
+    if (alone.length) {
+      await sights(browser, alone);
+      done.push(...alone.map((id) => `sight-${id}`));
+    }
     // The numbers of the others are read only now: another run may have drawn some of them meanwhile.
     const all = new Function(`${written(HEAD)}${written(APP)}; return PLACES_MAP_STILLS;`)();
     for (const of of KINDS) all[of] = { ...all[of], ...made[of] };
