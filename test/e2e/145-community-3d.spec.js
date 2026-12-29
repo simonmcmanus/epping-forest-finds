@@ -201,6 +201,23 @@ test.describe("Community on the 3D map", () => {
     await expect(spread).toHaveCount(0);
   });
 
+  test("a mark with nothing to open stays a pin when its group is spread @desktop", async ({ page }) => {
+    const own = await open(page, "/community", { history: ["visits"], flat: true });
+    // One visited place, and an added tree with no tag at its very spot.
+    await page.evaluate(({ key, lat, lon }) => {
+      localStorage.setItem("ff-visit-log-v1", JSON.stringify({ [key]: { count: 1, firstAt: 1, lastAt: 1 } }));
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({ [`new:${lat},${lon}`]: { id: "n1", status: "NEW_TREE", ts: Date.now(), lat, lon, name: "New tree" } }));
+      communityMarksInvalidate();
+      communityMarksChanged();
+    }, own.a);
+    const painted = () => page.evaluate(() => mapMarkersToPaint(worldToScreen, false).map((marker) => marker.items.map((mark) => mark.kind).sort().join()));
+    await expect.poll(painted).toEqual(["added,visited"]);
+    // As a tap on the group does where no zoom can part it.
+    await page.evaluate(() => pinSpreadOwn(mapMarkersToPaint(worldToScreen, false)[0]));
+    await expect(page.getByRole("group", { name: "1 place at this spot" }).getByRole("button", { name: own.a.name })).toBeVisible();
+    expect(await painted()).toEqual(["added"]);
+  });
+
   test("Settings opened from Community keeps the forest behind it, without the pins @desktop", async ({ page }) => {
     await open(page, "/community");
     await expect(stage(page)).toHaveAttribute("data-pins", "");
