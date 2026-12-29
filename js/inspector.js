@@ -832,7 +832,12 @@ function showLandmarkDetails(place, distance) {
     : "";
   const visitEntry = isEvent || !visitLogEnabled() ? null : readVisitLog()[placeHashKey(place)];
   const visitStamp = visitEntry ? visitStampHtml(visitEntry.count, visitEntry.firstAt) : "";
-  const visitLogHtml = isEvent ? "" : `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${visitStamp ? visitEntry.count : 0}"${visitStamp ? "" : " hidden"}>${visitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
+  const visitSlotHtml = isEvent ? "" : `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${visitStamp ? visitEntry.count : 0}"${visitStamp ? "" : " hidden"}>${visitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
+  // A station's stamp stands in its card's heading (js/station-card.js), so the page has the one stamp.
+  const isStation = !isEvent && isTrainCategory(place);
+  const visitLogHtml = isStation
+    ? StationCard.cardHtml(placeTitle(place), { stampHtml: visitSlotHtml, mapHref: stationTransportHref(place), offline: !navigator.onLine })
+    : visitSlotHtml;
   const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
   const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
@@ -866,9 +871,8 @@ function showLandmarkDetails(place, distance) {
   transitionInspectorBody(landmarkHtml, landingPlace || redrawOfShownPlace ? null : routeScreenDirection());
   _lastPlaceDrawnKey = placeKey;
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);
-  if (navigator.onLine && (isBusCategory(place) || isTrainCategory(place))) {
-    loadTransportDepartures(place);
-  }
+  if (isStation) loadStationBoard(place);
+  else if (navigator.onLine && isBusCategory(place)) loadTransportDepartures(place);
 }
 
 // The coin line under the visit stamp (js/community.js): a tree only, as verifying a place earns nothing.

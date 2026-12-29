@@ -725,6 +725,18 @@
       classes: [".transit-screen", ".transit-title", ".departures-list--stops", ".departure-go", ".departure-item.is-passed", ".departures-note", ".departures-note--lead"], source: "js/transit.js; css/inspector.css",
       note: "Takes the place of the sheet's screen while open (<code>.inspector.is-transit</code>). A row that leads somewhere is a <code>.departure-go</code> button with a chevron; times count down. A bus's panel leads with a <code>.departures-note--lead</code> saying its position on the map is an estimate.",
     });
+    const now = Date.now();
+    const arriving = (mode, lineId, label, direction, minutesAway, vehicleId) => ({ mode, lineId, line: label, direction, minutesAway, vehicleId, due: minutesAway === 0 });
+    const board = StationCard.boardHtml("Leytonstone", { fetchedAt: now, departures: [arriving("tube", "central", "Central", "Epping", 0, "a"), arriving("bus", "145", "145", "Dagenham", 2, "b"), arriving("overground", "weaver", "Weaver", "London Liverpool Street", 4, "c")] }, { now });
+    const stationCard = StationCard.cardHtml("Leytonstone", { mapHref: "#sheets-modals" })
+      .replace(/(<div class="station-board" data-station-board>)[\s\S]*?(<\/div><p class="station-card-note">)/, `$1${board}$2`);
+    demo("sheets-modals", {
+      title: "Station card",
+      html: frame(`${stationCard}<div class="station-card-next">${StationCard.lineHtml("Debden")}</div><div class="station-card-next">${StationCard.lineHtml("Wood Street")}</div>`),
+      classes: [".station-card", ".station-next", ".station-line", ".station-line--overground", ".station-line.is-end", ".station-board", ".station-board-live", ".departure-line--bus", ".departure-mode", ".station-card-map"],
+      source: "js/station-card.js; js/station-lines.js; css/inspector.css",
+      note: "A station's page. The line is an ordered list in its line's colour (<code>--line-central</code>, <code>--line-overground</code>) that runs off the card's edge, or stops with the line (<code>.is-end</code>). The board marks a bus with <code>--bus-red</code>, and says Live, with a dot, only while its answer is fresh.",
+    });
     // The age and girth sheet, drawn open in place; in the app it is a modal dialog (top layer) opened by the info button.
     demo("sheets-modals", {
       title: "Age and girth info sheet",
