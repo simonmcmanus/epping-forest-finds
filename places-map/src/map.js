@@ -1932,6 +1932,27 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let owns = false;
   let mine = [];
   let shot = null;
+  /* The town that all of those places are in, if one has them all. Come near enough to one town, it is raised among them as on its own
+     page (`host.onNear`), and drawn well back from again the forest is. `keptUp`: the view that town was raised in */
+  let sole = null;
+  let keptUp = null;
+  let nearAsked = '';
+  /* this much nearer than, or further off than, a town is framed from; and how far back a reader can draw from a town so raised */
+  const [OWN_IN, OWN_OUT, OWN_PULL] = [1.1, 1.3, 1.6];
+  const soleTown = () => townBy(sole);
+  const framedAt = (t) => {
+    const v = townView(t);
+    return v.dist - S.lift / Math.sin(v.pitch);
+  };
+  function nearTown() {
+    if (!owns || !host.onNear || tale.on || visit || flight || after || dive.on || opening || growth || shown !== 1 || grip.busy || gliding || eye === nearAsked) return;
+    nearAsked = eye;
+    if (!up) {
+      /* as it is first seen, only the town that has all of them */
+      const t = strayed ? W.townOf([view.x, view.z]) : soleTown();
+      if (t && (!strayed || view.dist <= framedAt(t) * OWN_IN)) host.onNear(t.slug);
+    } else if (under0(view).far > Math.max(framedAt(up), keptUp?.t === up ? keptUp.far : 0) * OWN_OUT) host.onNear(null);
+  }
   /* how much of the clear part of the screen they take, and the pixels a pin stands above and below its place */
   const OWN_FILLS = [0.78, 0.86];
   const OWN_PIN = [56, 16];
@@ -1961,6 +1982,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     farOff = up ? whole().dist : room;
     /* the land of a raised town is that much nearer the camera */
     nearest0 = Math.min(room * 0.8, (up ? S.lift / Math.sin(LEAN) : 0) + size().h / (2 * TAN * NEAREST[phone() ? 0 : 1]));
+    if (owns && up && !visit) room = rests.dist * OWN_PULL;
     if (visit) {
       visit.view = spotted();
       visit.near = under0(visit.view).far;
@@ -2320,7 +2342,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const v = flight?.home ? rest : to;
     const now =
       shown === 1 && !dive.on && !opening && !(flight && !flight.home) &&
-      (visit ? visit.free || (!told && wandered(v, rest)) : !up && shot ? wandered(v, shot) : v.dist < room * 0.94 || (!grip.busy && (Math.hypot(v.x - rests.x, v.z - rests.z) > room * 0.02 || Math.abs(v.yaw - rests.yaw) > 0.08 || Math.abs(v.pitch - rests.pitch) > 0.08)));
+      (visit ? visit.free || (!told && wandered(v, rest)) : owns && keptUp && keptUp.t === up ? keptUp.byReader || wandered(v, keptUp.view) : !up && shot ? wandered(v, shot) : v.dist < room * 0.94 || (!grip.busy && (Math.hypot(v.x - rests.x, v.z - rests.z) > room * 0.02 || Math.abs(v.yaw - rests.yaw) > 0.08 || Math.abs(v.pitch - rests.pitch) > 0.08)));
     if (now === strayed || (grip.busy && !now)) return;
     strayed = now;
     host.onAway?.(now ? up?.slug || 'forest' : null);
@@ -3446,6 +3468,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     scene.fog.near = view.dist + Math.max(view.dist, room) * 0.12;
     scene.fog.far = view.dist + Math.max(view.dist, room) * 0.75;
     stray();
+    nearTown();
     if ((grip.busy || gliding) && seeks(now)) {
       for (const t of nearby().slice(0, 1)) close1.load(t).catch(ignore);
     }
@@ -4007,7 +4030,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       press = null;
       if (e.pointerType !== 'mouse') hover = one = null;
       else if (did === null) cursor('grab');
-      if (did?.whole) return void api.home({ whole: true });
+      if (did?.whole) return void (owns && up && !visit ? host.onNear?.(null) : api.home({ whole: true }));
       if (!did || did.twice || e.button === 2 || !live() || !settledIn()) return;
       const tap = tapped(x, y, pressed);
       if (!tap) return;
@@ -4039,7 +4062,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (live()) takeOver();
       if (!live() || !settledIn()) return;
       const { left, top } = canvas.getBoundingClientRect();
-      if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) api.home({ whole: true });
+      if (grip.pinched(e.clientX - left, e.clientY - top, e.scale, ((e.rotation || 0) * Math.PI) / 180, is)) {
+        if (owns && up && !visit) host.onNear?.(null);
+        else api.home({ whole: true });
+      }
     };
   const tale = story({
     W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, night: cutNight, changed, dive, aim, london: londons, art, using,
@@ -4265,9 +4291,27 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */
-    enter({ slug, x, y, animate = true, keep = false }) {
+    enter({ slug, x, y, animate = true, keep = false, stay = false }) {
       const t = townBy(slug);
       const showing = shown || fade;
+      /* up among the app's own places, with what is in the middle of the view staying put: its land rises under the camera */
+      if (stay && !up && !visit && shown && !dive.on) {
+        const at = under0(view, 0);
+        const byReader = strayed;
+        reset();
+        close1.load(t).catch(ignore);
+        checkHerds();
+        stage(t);
+        frame();
+        const v = over0(at, view.yaw, view.pitch, S.lift);
+        Object.assign(to, v, { dist: clamp(v.dist, nearest0, room) });
+        keptUp = { t, view: { ...to }, far: at.far, byReader };
+        fly(INTO);
+        if (flight) Object.assign(flight, { low: true, high: [0, S.lift], kept: true });
+        shown = fade = 1;
+        hasten(t);
+        return landing();
+      }
       if (up === t && shown && !after && (!dive.on || dive.back)) {
         if (visit) return unvisit();
         return finished ? landing() : Promise.resolve(true);
@@ -4350,8 +4394,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* back to the whole forest: from a town, or up out of the app's map whatever that is showing. `again`: to the forest as
        it was seen when what is showing was opened from it */
-    leave({ again = false } = {}) {
+    leave({ again = false, stay = false } = {}) {
       if (!all || (!shown && (calm() || !api.over))) return Promise.resolve(false);
+      /* drawn back from a town raised among the app's own places: it goes down under the camera, which stays */
+      if (stay && up && !visit && shown && !dive.on) {
+        const high = high0();
+        const at = under0(view, high);
+        reset();
+        resume = null;
+        standHere();
+        checkHerds();
+        land.wanted = true;
+        stage(null);
+        frame();
+        const v = over0(at, view.yaw, view.pitch, 0);
+        Object.assign(to, v, { dist: clamp(v.dist, nearest0, room) });
+        fly(BACK);
+        if (flight) Object.assign(flight, { low: true, high: [high, 0], kept: true });
+        return landing();
+      }
       if (!again && !dive.back) resume = null;
       if (!shown) {
         const v = dive.above(host.viewport());
@@ -4393,6 +4454,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
        gone down to it is back to that, unless the town was pinched away to its `whole` */
     home({ whole = false } = {}) {
       if (!live() || flight) return Promise.resolve(false);
+      /* from a town raised among the app's own places it is back to all of them: in it, where it has them all, else on the forest */
+      if (owns && up && !visit) {
+        if (soleTown() !== up) {
+          host.onNear?.(null, { back: true });
+          return Promise.resolve(true);
+        }
+        reset();
+        grip.clear();
+        frame();
+        const all = framed0();
+        const v = over0({ x: all.x, z: all.z, far: all.dist }, all.yaw, all.pitch, S.lift);
+        Object.assign(to, v, { dist: clamp(v.dist, nearest0, room) });
+        keptUp = { t: up, view: { ...to }, far: all.dist, byReader: false };
+        fly(HOME, true);
+        if (flight) flight.low = true;
+        return landing();
+      }
       if (whole) chosen = null;
       reset();
       grip.clear();
@@ -4502,12 +4580,22 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* the app's own places on the forest, [lon, lat] each, or null for none of that: the camera rests where it sees them all, and goes there
        now if the reader has not moved it */
-    own(places) {
+    own(places, town = null) {
+      const had = owns;
+      sole = places ? town : null;
+      nearAsked = '';
       const held = owns && !!places && strayed && !flight ? { ...to } : null;
       const was = JSON.stringify(shot);
       owns = !!places;
       mine = places || [];
       if (owns) hover = listed = named = press = one = caught = null;
+      else keptUp = null;
+      /* left while a town was raised among them: that is seen whole, as it is on its own page */
+      if (kit && had && !owns && up && !visit) {
+        frame();
+        fly(HOME, true);
+        changed();
+      }
       if (!kit || up || visit) return;
       frame();
       if (held) Object.assign(to, held, { dist: clamp(held.dist, nearest0, room) });
@@ -4645,7 +4733,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!shown || dive.clear) return;
       const { dist, x } = to;
       /* where the reader has the camera, or where it is on its way back to, stays */
-      const held = flight ? flight.kept : dive.back ? resumed : strayed;
+      const held = flight ? flight.kept : dive.back ? resumed : strayed || (owns && !!up && !visit);
       const was = held && { ...to };
       frame();
       if (held) Object.assign(to, was, { dist: clamp(was.dist, nearest0, room) });

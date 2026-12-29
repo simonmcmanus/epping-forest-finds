@@ -190,18 +190,21 @@ function placesMapOwnSpan(places, metres = PLACES_MAP_OWN_METRES) {
 function placesMapOwn() {
   const s = placesMap3d;
   if (!s.map || placesMapBehind()) return;
-  const places = placesMapMine() ? placesMapOwnSpan(placesMapOwnPlaces()) : null;
+  const pins = placesMapMine() ? placesMapOwnPlaces() : null;
+  const places = pins && placesMapOwnSpan(pins);
   const own = JSON.stringify(places);
   s.mine = Boolean(places);
   if (s.ownMap === s.map && s.own === own) return;
   Object.assign(s, { own, ownMap: s.map });
-  s.map.own?.(places);
+  // The town that all of them are in, if one is: the engine raises that one among them.
+  const towns = new Set((pins || []).map(([lon, lat]) => townForPoint(loadedTowns(), lon, lat)?.slug));
+  s.map.own?.(places, towns.size === 1 ? [...towns][0] : null);
 }
 
 function placesMapScreen() {
   if (!state.dataLoaded || !loadedTowns()) return "none";
   if (walkScreen()) return placesMapPlace() || "none";
-  if (placesMapMine()) return placesMapShows() ? "forest" : "none";
+  if (placesMapMine()) return !placesMapShows() ? "none" : placesMap3d.ownTown ? `town:${placesMap3d.ownTown}` : "forest";
   if ((state.townChoosing || (placesMap3d.mine && placesMap3d.mode === "forest" && !state.filterScreenOpen)) && placesMapBehind()) return "forest";
   if (placesMapUnder()) return placesMap3d.mode;
   if (placesMapStillUnderPanel()) return `town:${placesMap3d.still.slug}`;
@@ -443,6 +446,8 @@ function placesMapSync({ rising = false } = {}) {
   placesMapExploreLink();
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
+  // A town raised on Community is kept behind what is opened over it and through a place's page, and dropped on any other screen.
+  if (!placesMapMine() && !placesMapBehind() && !screen.startsWith("place:")) s.ownTown = null;
   // The reader leaves the screen that was lost: it is tried again the next time it is opened.
   if (s.lost && s.screen === s.lost && screen !== s.lost) placesMapTryAgain();
   if (screen !== s.screen && typeof offline3dSignal === "function") offline3dSignal();
@@ -476,8 +481,10 @@ function placesMapSync({ rising = false } = {}) {
     else placesMapHide(tap);
     return;
   }
+  // Community's town comes up, and goes down again, under the camera (placesMapNear).
+  const near = placesMapMine() && (s.mode === "forest" || s.mode.startsWith("town:"));
   if (s.mode === screen) {
-    if (screen === "forest") placesMapOwn();
+    if (screen === "forest" || screen.startsWith("town:")) placesMapOwn();
     s.map.fresh();
     // The first real fix: a map at rest (reduced motion) draws nothing until it is asked, so "You" would not come.
     const fixed = Boolean(hasRealLocation());
@@ -496,13 +503,18 @@ function placesMapSync({ rising = false } = {}) {
   const at = screen.startsWith("place:");
   const make = at && !(placesMapTown(s.mode) && placesMapSlug(s.mode) === slug);
   const part = opens ? "opening" : make ? `town:${slug}` : screen;
+  // Community's forest stays as it is while its town is made: never by way of the flat map.
+  if (near && !at && !s.map.has(part)) {
+    placesMapPrepare(screen, part);
+    return;
+  }
   if ((make || !at) && !s.map.has(part)) {
     if (!at && s.mode !== "hidden" && s.mode !== "falling") { placesMapHide(); placesMapStill(screen); }
     placesMapPrepare(screen, part);
     return;
   }
   if (screen === "forest") {
-    if (s.mode !== "hidden") { placesMapLeave(); return; }
+    if (s.mode !== "hidden") { placesMapLeave({ stay: near && s.ownStay }); return; }
     // It comes in over the 2D map, so it waits for that map's own camera move to land.
     if (state.viewportAnimationFrame != null) return;
     placesMapOwn();
@@ -560,6 +572,14 @@ function placesMapSync({ rising = false } = {}) {
     placesMapStillUnder();
     return;
   }
+  if (near) {
+    placesMapOwn();
+    placesMapShow(screen);
+    placesMapMove(s.map.enter({ slug, stay: true }));
+    return;
+  }
+  // Leaving Community for a town's page: its pins go first.
+  if (s.mode === "forest" || s.mode.startsWith("town:")) placesMapOwn();
   // Or it comes up at once, out of whatever the 2D map is showing.
   const covered = placesMapRaised(s.mode);
   placesMapShow(screen);
@@ -799,7 +819,7 @@ function placesMapPinTown(standing) {
   const s = placesMap3d;
   const town = s.mode.startsWith("town:");
   // On the Community screen the forest has the reader's own pins.
-  const mine = s.mode === "forest" && placesMapMine();
+  const mine = (s.mode === "forest" || town) && placesMapMine();
   const on = mine || (town && placesMapChosen());
   s.marks = on && !mine ? new Set(s.map.monuments(placesMapSlug(s.mode)).map((mark) => mark.link)) : null;
   const choice = on ? placesMapChoice() : "";
@@ -821,7 +841,7 @@ function placesMapPinTown(standing) {
   }
   if (on !== s.pinned || choice !== s.choice) {
     // A group whose list is opened leaves the camera where the reader is: the choice is still what it was.
-    if (!at && !(on && state.clusterExpanded)) s.map.choose(on && town ? placesMapChosenFrom() : null);
+    if (!at && !(on && state.clusterExpanded)) s.map.choose(on && town && !mine ? placesMapChosenFrom() : null);
     const still = prefersReducedMotion();
     // A chip that is turned on or off: the groups that stay stand, and the others go and come softly (changeCrowd, js/renderer.js). Not
     // each of its places as a pin of its own, as on the 2D map: here they were in groups, and there can be thousands of them.
@@ -1292,6 +1312,7 @@ function placesMapRemove() {
   placesMapPinsGone();
   s.map = null;
   s.aside = "";
+  s.ownTown = null;
   // The next map is made ready afresh.
   s.ready = "";
   placesMapKeep(false);
@@ -1334,7 +1355,7 @@ function placesMapStayed() {
 }
 // From a town, or any view of the 2D map, back to the whole forest. Called by openTownPicker before the 2D camera or canvas
 // change, and the 2D canvas is not repainted until the move lands, so the engine has that picture and camera to move from.
-function placesMapLeave() {
+function placesMapLeave({ stay = false } = {}) {
   const s = placesMap3d;
   if (s.mode === "forest" || !map3dPreferenceOn()) return;
   // A still picture that the live map covers, or what is left of a town's, is not in the way of the live forest.
@@ -1350,7 +1371,7 @@ function placesMapLeave() {
   s.size = "";
   placesMapMeasure();
   placesMapOwn();
-  const moved = s.map.leave(placesMapAgain());
+  const moved = s.map.leave({ ...placesMapAgain(), stay });
   placesMapShow("forest", { measured: true });
   s.leaving = true;
   placesMapMove(moved);
@@ -1513,8 +1534,8 @@ function placesMapHomePill() {
   // With a place open it leads back to that, in the words the 2D map has for it. While navigating the pointer button is the way
   // back (js/nav-3d.js).
   if (mode.startsWith("place:")) return placesMapNavigationOn() ? null : { name: placesMapGuided() && recentreShowsRoute() ? "Back to route" : "Back to the place", go: () => map.home() };
+  if (placesMapMine()) return away !== "forest" || placesMapOwnPlaces().length ? { name: "Back to my places", go: () => map.home() } : { name: "Whole forest", go: () => map.home() };
   const town = away === "forest" ? null : loadedTownBySlug(away);
-  if (!town && placesMapOwnPlaces().length) return { name: "Back to my places", go: () => map.home() };
   // To the whole town, also from where the camera had gone in on what is chosen there.
   return { name: town ? `Back to ${town.name}` : "Whole forest", go: () => map.home(town ? { whole: true } : undefined) };
 }
@@ -1698,6 +1719,7 @@ function placesMapHost() {
     pastures: () => state.cowPastures,
     // The Community screen stays: a town is not opened from under its pins.
     onTown: (slug, at) => { if (!placesMapMine()) placesMapOpenTown(slug, at); },
+    onNear: placesMapNear,
     onMonuments: placesMapMonuments,
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
@@ -1725,6 +1747,16 @@ function placesMapAnother() {
   const steady = now - s.lostAt > PLACES_MAP_STEADY_MS;
   s.lostAt = now;
   return steady;
+}
+
+// The reader has come near enough to a town on Community's forest for it to be raised among their pins (its slug), or drawn back
+// from it (null; `back`: by the way-back pill, to all the pins).
+function placesMapNear(slug, { back = false } = {}) {
+  const s = placesMap3d;
+  if (!placesMapMine() || !(s.mode === "forest" || s.mode.startsWith("town:"))) return;
+  s.ownTown = slug;
+  s.ownStay = !back;
+  placesMapSchedule();
 }
 
 function placesMapOpenTown(slug, at) {

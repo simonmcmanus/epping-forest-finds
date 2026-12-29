@@ -305,6 +305,69 @@ test.describe("Community on the 3D map", () => {
     expect(span).toBeGreaterThan(500);
   });
 
+  // Comes to rest on the real engine: the camera still, and the pins painted.
+  const town = (page) => page.evaluate(() => (placesMap3d.mode.startsWith("town:") ? placesMap3d.mode : placesMapStage().dataset.mode));
+  const wheelAt = async (page, at, delta, until) => {
+    await page.mouse.move(at[0], at[1]);
+    for (let i = 0; i < 40 && !(await until()); i++) {
+      await page.mouse.wheel(0, delta);
+      await page.waitForTimeout(700);
+    }
+  };
+  const where = (page, at) => page.evaluate(({ lon, lat }) => {
+    const [x, y] = placesMap3d.map.place(lon, lat);
+    const { left, top } = placesMapStage().getBoundingClientRect();
+    return [left + x, top + y];
+  }, at);
+
+  test("zooming in at a pin raises its town with its buildings and only the reader's pins, and zooming out brings back the forest with all of them", async ({ page }) => {
+    test.slow();
+    const own = await open(page, "/community", { engine: "real" });
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
+    await resting(page);
+    const all = await pins(page);
+    expect(all.length).toBe(3);
+    const before = await where(page, own.tree);
+    await wheelAt(page, before, -200, async () => (await town(page)) === "town:loughton");
+    await expect.poll(() => town(page), { timeout: 60000 }).toBe("town:loughton");
+    await resting(page);
+    // The town stands as on its own page, with its painted buildings, and the address and the panel are Community's still.
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.monuments("loughton").length), { timeout: 60000 }).toBeGreaterThan(0);
+    await expect(page).toHaveURL(/\/community$/);
+    expect(await page.evaluate(() => communityScreenOpen() && placesMapMine())).toBe(true);
+    expect(await pins(page)).toEqual(all);
+    // What was under the pointer stayed about there.
+    const after = await where(page, own.tree);
+    expect(Math.hypot(after[0] - before[0], after[1] - before[1])).toBeLessThan(90);
+    await expect(page.getByRole("button", { name: "Back to my places" })).toBeVisible();
+    await wheelAt(page, after, 200, async () => (await town(page)) === "forest");
+    await expect.poll(() => town(page), { timeout: 60000 }).toBe("forest");
+    await resting(page);
+    expect(await pins(page)).toEqual(all);
+    await expect(page).toHaveURL(/\/community$/);
+  });
+
+  test("pins that are all in one town have it raised, and Explore leaves it for the whole forest", async ({ page }) => {
+    test.slow();
+    await open(page, "/community", { engine: "real", history: ["check"] });
+    await expect.poll(() => town(page), { timeout: 90000 }).toBe("town:loughton");
+    await resting(page);
+    expect((await pins(page)).length).toBe(1);
+    await expect(page.locator("#walkBackButton")).toBeHidden();
+    await page.locator("#nearbyToggle").click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest", { timeout: 60000 });
+  });
+
+  test("snapshot: Community with a town raised among the reader's pins", async ({ page }) => {
+    test.slow();
+    await open(page, "/community", { engine: "real", drawn: true, history: ["check"] });
+    await expect.poll(() => town(page), { timeout: 90000 }).toBe("town:loughton");
+    await resting(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("community-3d-town.png", { fullPage: false, maxDiffPixelRatio: 0.02 });
+  });
+
   for (const theme of ["light", "dark"]) {
     test(`snapshot: Community on the 3D forest with the reader's pins, ${theme}`, async ({ page }) => {
       await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
