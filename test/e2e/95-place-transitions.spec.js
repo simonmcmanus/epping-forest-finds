@@ -3,6 +3,7 @@
 // spec/spec.md "Screen transitions".
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { openPlacesList } = require("./helpers");
 
 const OPEN = async (page, urlPath) => {
   await skipOnboarding(page);
@@ -45,6 +46,7 @@ test.describe("with motion", () => {
   test("opening a town from the Places list slides it in, and Back slides the list in again", async ({ page }) => {
     await OPEN(page, "/nearby");
     await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" }).click();
+    await openPlacesList(page);
     await expect(page.locator(".town-row").first()).toBeVisible();
     await waitForUiToSettle(page);
     await watchSlides(page);
@@ -148,6 +150,7 @@ test.describe("with motion", () => {
   test("tapping Back right after opening a town settles on the list with nothing left sliding", async ({ page }) => {
     await OPEN(page, "/nearby");
     await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" }).click();
+    await openPlacesList(page);
     await expect(page.locator(".town-row").first()).toBeVisible();
     await waitForUiToSettle(page);
     await page.locator(".town-row").first().click();
@@ -156,6 +159,7 @@ test.describe("with motion", () => {
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody .town-about:not(.forest-about)")).toHaveCount(0);
     await expect(page).toHaveURL(/\/places\/$/);
+    await openPlacesList(page);
     await expect(page.locator("#inspectorBody .town-row").first()).toBeVisible();
   });
 });
@@ -164,6 +168,7 @@ test.describe("with reduced motion", () => {
   test("a town opens and closes with no slide", async ({ page }) => {
     await OPEN(page, "/nearby");
     await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" }).click();
+    await openPlacesList(page);
     await expect(page.locator(".town-row").first()).toBeVisible();
     await waitForUiToSettle(page);
     await watchSlides(page);
@@ -181,6 +186,7 @@ test.describe("Back from a town opened on the Places page", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
   test("slides the Places list in again and lands on /places/", async ({ page }) => {
     await OPEN(page, "/places/");
+    await openPlacesList(page);
     await page.locator("[data-forest-town='loughton']").first().click();
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await settled(page);
