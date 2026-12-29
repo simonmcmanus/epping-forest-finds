@@ -4316,6 +4316,10 @@ test.describe("The 3D Places map with a place open", () => {
     expect(page.url()).toContain(hall.link);
     const rests = down.at(-1).marks["pub-gardeners-arms"];
     expect(Math.max(...down.map((at) => at.marks["pub-gardeners-arms"])), "a hop").toBeGreaterThan(rests * 1.04);
+    // Not under the mouse, which would have it larger still.
+    await page.mouse.move(2, 2);
+    await settle(page);
+    await second(page);
     const { at, top } = (await spotsOf(page))["pub-gardeners-arms"];
     const there = await open3d(page);
     expect(there.marks).toBe(0);
