@@ -362,6 +362,8 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       dot.scale.setScalar(D / px);
       if (drop) {
         bubble.material.depthTest = !falls;
+        /* on the homepage the dot comes first and the wording with the bubble; after that it is the dot alone (drop.js) */
+        bubble.material.opacity = falls ? falls.word : drop.spent ? 0 : 1;
         if (falls) {
           bubble.scale.x *= falls.wide;
           bubble.scale.y *= falls.high;

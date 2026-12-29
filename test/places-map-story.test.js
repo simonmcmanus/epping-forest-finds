@@ -2066,7 +2066,7 @@ test("a tree that has been checked swings and stretches on its spring, is itself
 });
 
 test('"You" speeds up as it falls, is squashed as it lands with its shape springing back, and is over in time', async () => {
-  const { fall, WHOLE, SHORT } = await engine("story/drop.js");
+  const { fall, WHOLE, SHORT, WORD_END } = await engine("story/drop.js");
   for (const [how, most] of [[WHOLE, 1.8], [SHORT, 0.7]]) {
     const at = (t) => {
       const out = {};
@@ -2090,8 +2090,31 @@ test('"You" speeds up as it falls, is squashed as it lands with its shape spring
     const end = at(lands + how.settles - 1e-6);
     for (const key of ["high", "wide", "dot"]) assert.ok(Math.abs(end[key] - 1) < 0.02, `${key} is ${end[key]} at the end`);
     assert.ok(end.shade < 0.01 && end.more);
-    assert.equal(at(lands + how.settles + 1e-6).more, false);
+    assert.equal(at(lands + Math.max(how.settles, WORD_END) + 1e-6).more, false);
     assert.ok(how.falls + how.settles <= most + 1e-9);
+  }
+});
+
+test('"You" comes up as its dot first, then its wording falls with the bubble, and the wording fades away to leave the dot', async () => {
+  const { fall, WHOLE, SHORT, WORD_END } = await engine("story/drop.js");
+  for (const how of [WHOLE, SHORT]) {
+    const at = (t) => {
+      const out = {};
+      fall(t, how, out);
+      return out;
+    };
+    const steps = Array.from({ length: 400 }, (_, i) => i * 0.005);
+    const first = steps.find((t) => at(t).word > 0);
+    assert.ok(first !== undefined, "the wording does show");
+    assert.ok(at(first).dot >= 0.99, "the dot is whole before the wording shows");
+    assert.ok(at(0.05).dot > 0 && at(0.05).word === 0, "the dot starts to come up with no wording on it");
+    const lands = how.gathers + how.falls;
+    assert.equal(at(lands - 1e-3).word, 1, "the wording is there as the bubble falls");
+    assert.ok(at(lands + 0.01).word > 0.99, "and it is still there as it lands");
+    assert.ok(at(lands + WORD_END).word < 0.01, "then it has faded away");
+    const rest = Array.from({ length: 50 }, (_, i) => at(lands + WORD_END + i * 0.01));
+    assert.ok(rest.every(({ word }) => word < 0.01), "and stays away");
+    assert.ok(Math.abs(at(lands + WORD_END).dot - 1) < 0.02, "leaving the dot");
   }
 });
 

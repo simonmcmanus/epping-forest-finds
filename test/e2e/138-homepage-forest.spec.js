@@ -557,8 +557,9 @@ test.describe("the homepage's 3D forest", () => {
     const seen = await comes(page, { ms: 1500 });
     const end = seen.at(-1);
     expect(seen[0].bottom, "from above the screen").toBeLessThan(0);
-    const late = seen.filter((f) => f.ms - seen[0].ms > 760);
-    for (const f of late) expect(Math.abs(f.wide - end.wide), "over in less than 0.7 s").toBeLessThan(0.5);
+    /* the dot comes up first, then the bubble falls and springs: all of that is over within a second */
+    const late = seen.filter((f) => f.ms - seen[0].ms > 1100);
+    for (const f of late) expect(Math.abs(f.wide - end.wide), "over within a second").toBeLessThan(0.5);
     await forest(page, { quick: true });
     await page.evaluate((look) => void /** @type {any} */ (window).go(look, 0.4), SEARCH);
     await ways();

@@ -7,8 +7,11 @@ import { clamp, lerp, smooth } from '../util.js';
 /* In seconds. `gathers`: how long the shadow is there by itself. `falls`: from above the screen to the ground. `settles`: from the hit until nothing of it is left. `quick`: how many times
    faster than the reader's own the springs go, and `rings`: when each sets out after the hit */
 export const WHOLE = { gathers: 0.3, falls: 0.6, settles: 1.2, quick: 1, rings: [0, 0.13, 0.28] };
-/* at the station from where the cows are looked for: soon over, with one ring */
-export const SHORT = { gathers: 0, falls: 0.28, settles: 0.4, quick: 2, rings: [0] };
+/* at the station from where the cows are looked for: soon over, with one ring. The dot comes up in its gathering time, before the wording */
+export const SHORT = { gathers: 0.3, falls: 0.28, settles: 0.4, quick: 2, rings: [0] };
+/* the dot comes up in this long, before any wording. The wording falls with the bubble, stays for HOLD seconds after it lands, then fades in FADE seconds, leaving the dot */
+const [DOTS, HOLD, FADE] = [0.3, 0.5, 0.6];
+export const WORD_END = HOLD + FADE;
 /* a frame counts for no more than this, so that on a slow phone the fall is seen too */
 const FRAME = 0.05;
 /* the bubble at the end of its fall: so many times as tall as it is. The marker is small on the whole forest, and is to be seen to land: it is so many times as large then, or this share of
@@ -57,9 +60,11 @@ export function fall(t, how, out, large = LANDS) {
     out.high = high * size;
     out.wide = size / Math.sqrt(high);
   }
-  out.dot = hit < 0 ? 0 : 1 - Math.exp(-7 * b) * Math.cos(12 * b);
+  /* the dot is whole before the bubble falls, and gives a small pop as it lands; the wording is on the bubble only from the start of its fall, and is gone by WORD_END after it lands */
+  out.dot = hit < 0 ? smooth(0, DOTS, t) : 1 + 0.25 * Math.exp(-7 * b) * Math.sin(12 * b);
+  out.word = hit < 0 ? (t >= how.gathers ? 1 : 0) : 1 - smooth(HOLD, WORD_END, hit);
   out.shade = hit < 0 ? smooth(0, how.gathers + how.falls, t) : 1 - smooth(0, 0.5, b);
-  return hit < how.settles;
+  return hit < Math.max(how.settles, WORD_END);
 }
 
 /* The trees' part of it: each leans away from the hit and swings back, the less the further off it is. `hit`: where, how long ago and how strong; `span`: how far that is felt */
@@ -71,7 +76,7 @@ export const PUSHED = {
 export function drop({ W, cam, size, host, calm, waking, night }) {
   const hit = { value: new T.Vector4(0, 0, 99, 0) };
   const span = { value: 1 };
-  const pose = { waits: false, busy: false, up: 0, wide: 1, high: 1, dot: 1, shade: 0, hit: 0 };
+  const pose = { waits: false, busy: false, up: 0, wide: 1, high: 1, dot: 1, word: 0, shade: 0, hit: 0 };
   /* all that is on the ground is one sheet: its shadow, and the rings, each with how far out it is and how much of it there is */
   const rings = [new T.Vector2(), new T.Vector2(), new T.Vector2()];
   const sheet = new T.PlaneGeometry(2, 2);
@@ -133,6 +138,8 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
   let stood = 0;
   let waited = 0;
   let toned = '';
+  /* whether one has come down in motion: with calm (reduced motion) there is no fall, so its wording stays as it always was */
+  let ran = false;
   const was = new T.Vector2();
   const on = new T.Vector3();
   /* the buildings, each with how far from the hit it is until that has come to it */
@@ -171,6 +178,10 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
     land,
     hit,
     span,
+    /* has a "You" already come down in motion, so that from now on it is the dot alone (its wording has been shown and faded) */
+    get spent() {
+      return ran;
+    },
     /* whose place it is that "You" stands on now: 'reader', 'cows', or null for one that is simply there. `late`: it is too late to begin */
     turn(who, late) {
       if (who !== whose) {
@@ -195,6 +206,7 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
         how = whose === 'reader' ? WHOLE : SHORT;
         t = 0;
         been.add(whose);
+        ran = true;
       } else t += secs;
       const least = Math.min(size().w, size().h) / px;
       const more = fall(t, how, pose, Math.max(LANDS, (SHARE * least) / wide));
