@@ -35,7 +35,8 @@ export function herds(seen, pastures) {
     .map((h) => {
       const b = box(h.ring);
       const c = h.cows.length ? [0, 1].map((k) => h.cows.reduce((s, q) => s + q[k], 0) / h.cows.length) : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-      return { ...h, c, cows: h.cows.slice(0, MOST), n: Math.min(MOST, h.cows.length || SCENE) };
+      /* `collars`: where each of `serials` was reported, however few of them are drawn */
+      return { ...h, c, collars: h.cows, cows: h.cows.slice(0, MOST), n: Math.min(MOST, h.cows.length || SCENE) };
     });
 }
 /* what would make the herds stand somewhere else: used to tell whether the map has to be laid out again */

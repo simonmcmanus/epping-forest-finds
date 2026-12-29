@@ -295,7 +295,7 @@ const GROWS = 0.45;
 /* One that the line on the land comes to is drawn after that, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, standing, framed, tallest, london, art }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, standing, framed, tallest, london, art, using }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
@@ -388,7 +388,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const trod = { value: strolls.trod };
   /* the app's 3D shapes at the stops (near.js), and the lines on the ground that none of them may hide */
   const shapes = nearby({
-    W, art, aim, within: host.within, rests: view.rests, size, phone, calm, cam, to, tall: tallest, framed, covers, changed,
+    W, art, aim, within: host.within, rests: view.rests, size, phone, calm, cam, to, tall: tallest, framed, covers, changed, using,
     ways: () => [SIGHTS, ...dashed].flatMap((id) => strolls.route(id)?.runs || []),
     /* a reader may have come to a poor connection, or to saving data, since the page asked for the forest */
     spare: () => { const { saveData, effectiveType = '4g' } = globalThis.navigator?.connection || {}; return !saveData && effectiveType === '4g'; },
@@ -742,7 +742,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     },
     /* the picture of something that stands now, by itself or in place of its painting: what the rule has for this stop */
     holds: shapes.has,
-    near: () => void (looking && !dive.on && shapes.step()),
+    gives: shapes.gives,
+    near: () => void (!dive.on && shapes.step()),
     /* the scene is there to put things in */
     ready(kit) {
       fleet = kit.fleet;

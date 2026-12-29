@@ -53,7 +53,7 @@ const area = ([l, t, r, b]) => Math.max(1, (r - l) * (b - t));
 
 /* `tall(m, ppu)`: how tall building `m` is drawn from where a map unit is so many pixels, `rests(o, insets)`: the views that a look rests at and goes through (stops.js), `ways()`: the
    lines on the ground, [[x, y]], that are drawn now, `framed()`: how many pixels a unit is with one town in view */
-export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to, tall: standing, framed, ways, covers, changed, spare = () => true, weights = WEIGHTS }) {
+export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to, tall: standing, framed, ways, covers, changed, using = () => false, spare = () => true, weights = WEIGHTS }) {
   let eye = null;
   let stages = null;
   const V = new T.Vector4();
@@ -91,7 +91,8 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
   const plans = new Map();
   function plan(o, insets) {
     const { w, h } = size();
-    const key = `${named(o)},${w},${h},${ways().length}`;
+    const { left = 0, right = 0, top = 0, bottom = 0 } = insets || {};
+    const key = [named(o), w, h, left, right, top, bottom, ways().length].join();
     if (plans.has(key)) return plans.get(key);
     if (plans.size > 60) plans.clear();
     eye ||= cam.clone();
@@ -257,9 +258,19 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const at = box(thing, on, ppu);
     return !at || at.tall < by(TINY) || !overlap(at.box, [0, 0, size().w, size().h]);
   }
+  /* The pictures are given back here and nowhere else: what no look of late has, once the map has no use for it. The map hands over those that it is done with (`gives`) */
+  const kept = () => new Set([...stands.keys(), ...[...recent, due, ground].flatMap(wants).map((v) => v.id), ...all.map((v) => v.id)]);
+  function tidy() {
+    const still = kept();
+    for (const id of held)
+      if (!still.has(id) && !using(id)) {
+        held.delete(id);
+        art.drop(id);
+      }
+  }
   /* once a frame, before the buildings are drawn */
   function step() {
-    if (!mix) return;
+    if (!mix) return tidy();
     seek();
     const flat = Math.cos(to.pitch) * to.dist;
     const off = Math.hypot(cam.position.x - to.x - Math.sin(to.yaw) * flat, cam.position.y - Math.sin(to.pitch) * to.dist, cam.position.z - to.z - Math.cos(to.yaw) * flat);
@@ -275,13 +286,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
       if (mine.has(id) || coming.has(id)) continue;
       if ((thing.local && free) || calm() || unseen(thing, on, ppu)) stands.delete(id);
     }
-    /* what no look of late has is given back */
-    const kept = new Set([...stands.keys(), ...[...recent, due, ground].flatMap(wants).map((v) => v.id), ...all.map((v) => v.id)]);
-    for (const id of held)
-      if (!kept.has(id)) {
-        held.delete(id);
-        art.drop(id);
-      }
+    tidy();
     load();
   }
   return {
@@ -290,6 +295,12 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     /* does what this is the picture of stand there? */
     has: (id) => stands.has(id),
     failed: (id) => failed.has(id),
+    /* the map is done with a picture: is it kept here for a look that may come back? */
+    gives(id) {
+      if (asked.has(id) || (held.has(id) && kept().has(id))) return true;
+      held.delete(id);
+      return false;
+    },
     /* none of it: the plain map */
     leave() {
       mix = now = next = due = ground = null;

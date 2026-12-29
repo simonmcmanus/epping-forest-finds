@@ -476,7 +476,8 @@ they are measured, and a row for each cow with her picture, name, distance and t
 finds each cow by that word, and not by “cows”. The rows are the cows of `/api/cows`, the nearest first and by the
 app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a screen
 under 700 pixels high. There are never more rows than cows, and none is made up. The number of matches is
-how many the feed has. On the map the collars of each pasture spring up one herd after another, each under a sign with a
+how many cows that list has, before it is cut to the rows there is room for: those on the map's pastures, or all that the feed
+has where there is no way to any of them. While it is pastures that are found, it is how many of those are listed. On the map the collars of each pasture spring up one herd after another, each under a sign with a
 cow and the distance and time of its nearest. All are measured from the one station, so that they
 can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
 
@@ -491,9 +492,10 @@ aside for the edge of the screen, and is lifted clear of one below it. The tiles
 
 The ways are made by the app's own routing (`js/routing.js` over the local paths and
 roads) when the page's data is made, and are in `assets/home/story/cow-routes.json`,
-one for each pasture that the 3D land has. The last piece, from the path over the
-grass to the nearest cow, is added where the herd stands, and counts in the
-distance (`places-map/src/story/hunt.js`). A herd whose pasture is just off this land is shown on
+one for each pasture that the 3D land has. Each cow is as far as it is
+along that way and then over the grass to where her own collar was reported (`places-map/src/story/hunt.js`), and every
+one that was reported has a distance. A herd's cows are drawn where there is room for them, twelve at the most, so the line on
+the map goes to the one that is drawn nearest to the nearest collar. A herd whose pasture is just off this land is shown on
 another field, and is as far as the way to its own pasture is long (`metres`). One that there is no way to has no
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
 collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is “The
@@ -790,7 +792,9 @@ platform, pub or fountain is there once the bundle is built, with nothing done f
   any of those is added, changed or removed: `test/image-budget.test.js` fails when a copy is missing, left over, or made from an older
   picture. A landmark that fills the screen has the app's full one. All of a visit's shapes, platforms and
   other buildings come to about 470 KB on a phone and 630 KB on a wide screen (limits: 700 KB and 1.2 MB).
-- The pictures of a stop come as the page sets off for it or while the one before is read, and those of stops long gone are given back.
+- The pictures of a stop come as the page sets off for it or while the one before is read, and those of stops long gone are given back:
+  by `near.js` alone, which the map hands the ones it is done with, so that a stop come back to has its shapes at once.
+  What stands there is chosen for the room that the stop's own card leaves.
   What comes next is the page's own order: the next card, or on the journey the next station (`next` of `api.look`), never a list here.
   A painting turns into its shape only while the camera flies, or where it is off the screen or tiny. One that comes
   too late, or not at all, stays as it is for that stop. A pub or church may still come up in the first 2.5 seconds. With no movement wanted
