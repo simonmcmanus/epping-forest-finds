@@ -2295,7 +2295,8 @@ test.describe("the homepage story", () => {
     }
     await windUntil(page, async () => await scoreOf(page).textContent() === "8");
     await windUntil(page, async () => await row.locator(".said").textContent() === "All 8 verified. 8 coins for you");
-    await expect.poll(async () => { await page.clock.runFor(50); return page.locator(".story-purse > *").count(); }).toBe(0);
+    /* its last leaves are cleared away by the page's clock */
+    await windUntil(page, async () => await page.locator(".story-purse > *").count() === 0, 50);
     expect(await page.evaluate(() => window.__forest.cheered), "each answers by itself").toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     /* who comes back has them */
     await scrollToBeat(page, "filters", 1500);
@@ -3511,6 +3512,8 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.evaluate(() => document.getAnimations().forEach((a) => { if (a.id === "slide") a.finish(); }));
     expect((await at())[2]).toBe(rests[2]);
+    /* The head of the card, with its tabs, goes over to where it is with these words. A press on a tab that still moves is tried again, and scrolls the page for that */
+    await page.locator(".stop-turns.here .turn-tabs").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await tab(page, "nature").click();
     await half();
     const back = await at();
