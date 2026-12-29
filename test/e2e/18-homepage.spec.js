@@ -359,7 +359,7 @@ test.describe("the marketing homepage", () => {
       if (scheme === "dark") expect(seen.fieldEdge).toBeGreaterThanOrEqual(3);
       // a walk's name, and the panel that tells of its stop, are in its own colour: each of them, on the panel that can be seen
       const colours = await page.locator('.walk-way[style*="--walk:"]').evaluateAll((all) => [...new Set(all.map((el) => el.style.getPropertyValue("--walk")))]);
-      expect(colours).toHaveLength(4);
+      expect(colours).toHaveLength(5);
       for (const colour of colours) {
         await page.locator(".walk-way").first().evaluate((el, colour) => el.style.setProperty("--walk", colour), colour);
         expect((await readContrast(page)).low, colour).toEqual([]);

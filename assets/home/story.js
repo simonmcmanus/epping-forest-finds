@@ -68,9 +68,9 @@
   /* Where the land is in each still picture, as shares of it: left, top, right and foot, with nothing to point with and then with a mouse,
      for which the engine keeps more room over the buildings. They are the app's own (`boxes` in PLACES_MAP_STILLS): `npm run sync:counts` writes them */
   const LIES = {
-    phone: [[0.2728, 0.1836, 0.7628, 0.7364], [0.2728, 0.1509, 0.7628, 0.7364]],
-    tall: [[0.3299, 0.2761, 0.6857, 0.7019], [0.3299, 0.2466, 0.6857, 0.7019]],
-    wide: [[0.3286, 0.0943, 0.6714, 0.8147], [0.3286, 0.0401, 0.6714, 0.8147]],
+    phone: [[0.2721, 0.1827, 0.7635, 0.7373], [0.2721, 0.1499, 0.7635, 0.7373]],
+    tall: [[0.2436, 0.1302, 0.7564, 0.7502], [0.2436, 0.085, 0.7564, 0.7502]],
+    wide: [[0.3287, 0.0944, 0.6713, 0.8147], [0.3287, 0.0402, 0.6713, 0.8147]],
   };
   const STOPS = {
     start: { names: 1 },
@@ -652,7 +652,7 @@
     if (beats[i] === journey && riding()) return onRails();
     if (i === step && sight()) return { mark: sight(), ...SIGHT, trace: walked() };
     if (i === step && alights()) return STOPS.buckhurst.look;
-    if (!s.look && !stacked && !i && calm.matches) return { share: WIDE.share };
+    if (!s.look && !stacked && !i && calm.matches) return { share: [...WIDE.share.slice(0, 2), 0] };
     if (s === STOPS.woodford) return { ...s.look, trace: i === step || calm.matches ? walked() : 0 };
     if (s === STOPS.trees) return { ...s.look, ...(i === step ? { round: rounds(), on: passes(), lift: lifted() } : { round: 0, on: -1, lift: 0 }) };
     if (s === STOPS.cows) return { ...s.look, hunt: { ...s.look.hunt, out: stacked ? {} : WIDE, ...(i === step ? { known: done >= HUNT.known, picked: done >= HUNT.picked, all: !toured } : {}) } };

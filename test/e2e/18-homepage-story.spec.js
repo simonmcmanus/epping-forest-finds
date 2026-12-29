@@ -5117,7 +5117,7 @@ test.describe("the homepage story", () => {
     });
   }
 
-  for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1440, 900]]) {
+  for (const [width, height] of [[390, 844], [360, 640], [768, 1024], [1440, 900], [820, 1180]]) {
     test(`at ${width}x${height} the still picture's forest waits in the middle of the room that the 3D will have`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withForest(page);

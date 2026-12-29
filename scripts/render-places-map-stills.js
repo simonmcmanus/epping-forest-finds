@@ -103,7 +103,7 @@ async function shoot(browser, name, theme) {
   const model = await open(browser, { viewport: like, touch, theme });
   await pose(model, "forest");
   const { far } = await lies(model);
-  // How the engine shares out the clear part of the map turns at this width (`share`, places-map/src/map.js).
+  // On a phone how the engine shares out the clear part of the map turns at this width (`share`, places-map/src/map.js).
   const narrow = await model.evaluate(() => placesMapStage().clientWidth - placesMap3d.insets.left - placesMap3d.insets.right - 16 < 560);
   await model.context().close();
   const page = await open(browser, { viewport: size, touch, theme, fine });
@@ -120,10 +120,10 @@ async function settle(page, name, far, narrow) {
   const { size, centre } = SHOTS[name];
   await pose(page, "forest");
   const [w, h] = [size.width * 0.6, size.height * 0.7];
-  // Halved between: on the same side of that width as the screen it is like, the larger the part the nearer the forest is seen. A step
-  // that goes by how far off it is jumps to and fro over that turn, and never gets there.
+  // Halved between: the larger the part the nearer the forest is seen, or for a while as near. A phone (`phone`, places-map/src/map.js) has a
+  // turn in that, and the part is kept on the same side of it as on the screen it is like: a step that goes by how far off it is jumps to and fro over it.
   const turn = 560 / w;
-  let [least, most] = narrow ? [0.2, turn - 1e-3] : [turn, 3];
+  let [least, most] = size.width >= 800 ? [0.2, 3] : narrow ? [0.2, turn - 1e-3] : [turn, 3];
   let now = 0;
   for (let i = 0; i < 24 && Math.abs(now / far - 1) >= 0.0005; i += 1) {
     const by = (least + most) / 2;
