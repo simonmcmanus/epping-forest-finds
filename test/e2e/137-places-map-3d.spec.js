@@ -1140,6 +1140,20 @@ test.describe("The 3D Places map, real engine", () => {
     expect(at[1] - top[1], "and near enough to be looked at").toBeGreaterThan(80);
   });
 
+  test("on a place's own page the roads round its building are drawn as wide as for that view, not as wide as they were on the way there", async ({ page }) => {
+    // Drawn, so that the way there takes frames as it does on a phone, and the ground is painted while the camera is on it.
+    await openReal(page, "/places/loughton/", { drawn: true });
+    // With the camera flying there, as it does unless the reader asks for less motion.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await goTo(page, "/find/the-hollybush/");
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    const now = () => page.evaluate(() => placesMap3d.map.state);
+    await expect.poll(async () => { const { moving, detailed, near } = await now(); return !moving && detailed && near > 0; }, { timeout: 30000 }).toBe(true);
+    const { ppu, nearRoads } = await now();
+    // Roads are drawn wider the fewer pixels there are to a map unit, up to 40 or so, from where on they are their own width.
+    expect(nearRoads, "the painting's roads are those of this view").toBeGreaterThan(Math.min(ppu, 40) * 0.85);
+  });
+
   // The historic drinking fountains have no painting: each is modelled by the engine (places-map/src/fountains.js).
   const spotOf = (page, id) => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
   const stoodUp = (page, id) => expect.poll(async () => { const spot = await spotOf(page, id); return Boolean(spot && spot.seen && spot.shape && spot.pop > 0.95); }).toBe(true);

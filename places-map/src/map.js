@@ -1176,7 +1176,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!looking() || !seen(spent) || (o === fore && ((ahead ? grip.size > 0 : reading()) || (tale.on && (gliding || bound()))))) throw STALE;
     };
     try {
-      const ppu = next ? ppuOf(next.view) : ahead ? ppuOf(ahead) : ppuNow();
+      /* its streets are as wide as for the view it is for, as its ground and grain are: on the way to a place that is not the camera's now */
+      const ppu = ppuOf(next ? next.view : ahead || goal());
       /* no longer on a side than the card can hold */
       const fine = Math.min(scale, (R.capabilities.maxTextureSize - 2 * GUARD - 2) / Math.max(at[2] - at[0], at[3] - at[1]));
       const window = windowOf(at, fine);
@@ -4776,6 +4777,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         near: near.at ? near.scale : 0,
         /* and of the one of what is looked at in it */
         nearest: fore.at ? fore.scale : 0,
+        /* the streets in those two are as wide as with this many pixels to a map unit */
+        nearRoads: near.at ? near.ppu : 0,
+        nearestRoads: fore.at ? fore.ppu : 0,
         /* pictures that are on the graphics card */
         textures: R.info.memory.textures,
         /* and how often the one of the middle has been begun */
