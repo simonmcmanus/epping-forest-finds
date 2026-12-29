@@ -24,6 +24,8 @@ const OFFLINE_OUTPUT = path.join(PICTURES, "offline.json");
 // most of them, are in a file for each town that the map fetches when it wants them (places-map/src/shaped.js), but for those
 // that stand over the whole forest (places-map/src/monuments.js), which the bundles keep.
 const SHAPES = path.join(ROOT, "places-map/data/shapes.json");
+// The homepage's own size of the shapes' pictures (scripts/build_home_shapes.py).
+const HOME_SHAPES = path.join(ROOT, "assets/home/shapes");
 const SHAPE_FILES = path.join(PICTURES, "shapes");
 const readShapes = () => JSON.parse(fs.readFileSync(SHAPES, "utf8"));
 
@@ -89,7 +91,7 @@ const mapPlugin = {
       }), loader: "json" };
       // What the files weigh that the homepage's story chooses from (story/near.js), in bytes: the shapes' pictures, the other buildings' paintings, and each town's faces, which are sent compressed.
       if (name === "weights") return { contents: JSON.stringify(Object.fromEntries([
-        ...["shaped/", "local/"].flatMap((folder) => fs.readdirSync(path.join(PICTURES, folder)).filter((file) => file.endsWith(".webp")).sort().map((file) => [folder + path.basename(file, ".webp"), fs.statSync(path.join(PICTURES, folder, file)).size])),
+        ...[[HOME_SHAPES, "shaped/"], [PICTURES, "local/"]].flatMap(([from, folder]) => fs.readdirSync(path.join(from, folder)).filter((file) => file.endsWith(".webp")).sort().map((file) => [folder + path.basename(file, ".webp"), fs.statSync(path.join(from, folder, file)).size])),
         ...fs.readdirSync(SHAPE_FILES).sort().map((file) => [`shapes/${path.basename(file, ".json")}`, require("node:zlib").gzipSync(fs.readFileSync(path.join(SHAPE_FILES, file))).length]),
       ])), loader: "json" };
       // Each picture's size, so the map can be laid out before any of them has arrived. A landmark whose picture is not there yet

@@ -23,6 +23,7 @@ import { HIGH, walks } from './walks.js';
 import { NAME, wave } from './wave.js';
 
 const BASE = '/assets/home/story/';
+const SHAPES = '/assets/home/shapes/';
 /* the longest that a pointer from a town's name may be, against how far the towns are apart on the screen (names.js) */
 const FEW = 0.4;
 /* the tagged oak's picture, and the tag that beats on it */
@@ -46,6 +47,8 @@ export function hosted(host) {
     viewport: () => ({ scale: 1, tx: 0, ty: 0 }),
     onTown: () => {},
     onOpen: () => {},
+    /* the 3D shapes are seen from further off than in the app: half as large (scripts/build_home_shapes.py) */
+    pictured: (id) => (/^(shaped|platforms)\//.test(id) ? `${SHAPES}${id}.webp` : null),
     ...host,
     you: () => stands || host.you?.() || null,
     stand(at) {
@@ -401,6 +404,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const inGlade = [[ox, oy], ...others.places];
   for (const t of W.towns) t.shade = (x, y) => (!glade.value || inGlade.every(([a, b]) => Math.abs(x - a) > 3 || Math.abs(y - b) > 3) ? 1 : [1.7, 0, 1][room(x, y, true, facing, met) * 2]);
   let looking = null;
+  /* the picture of the landmark that is shown, large */
+  let finest = null;
   let dashed = [];
   let fleet = null;
   let lead = null;
@@ -744,7 +749,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       lead = fleet.lead;
       if (looking) lead?.alone(alone(looking), seen, calm());
     },
-    /* the page has moved: `o` is { mix, names } or null for the plain map. Gives the station the followed train comes to */
+    /* the page has moved: `o` is { mix, names, next } or null for the plain map. `next`: [look, 0, insets] of the stop that comes after this one, where `mix` has not got it. Gives the station the followed train comes to */
     look(o) {
       looking = o;
       lead?.alone(!!o && alone(o), seen, calm());
@@ -760,7 +765,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         falls.turn('reader');
         lead?.hold(null);
         shapes.leave();
-      } else shapes.turn(o.mix);
+      } else shapes.turn(o.mix, o.next);
       if (!reframe()) return null;
       return riding?.next || null;
     },
@@ -790,7 +795,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       const [stop, , insets] = t < LEANS ? a : b;
       ahead = stop.tagged || stop.veterans ? { view: view.last(stop, insets), insets } : null;
       /* seen from so near it needs its large painting */
-      if (seen.star && seen.star.m !== star?.m && !shapes.has(shapeSheet(seen.star.m))) larger(seen.star.m.id);
+      const sheet = seen.star && shapeSheet(seen.star.m);
+      const fine = seen.star && (sheet && shapes.has(sheet) ? sheet : seen.star.m.id);
+      if (fine && fine !== finest) larger(fine);
+      finest = fine;
       star = seen.star;
       ({ raised, trail, search, london: visited } = seen);
       /* "You" sets out from the station for the cows and for Woodford's landmarks */

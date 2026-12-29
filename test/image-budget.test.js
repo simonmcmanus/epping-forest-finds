@@ -124,3 +124,21 @@ test("every served image with a kept original is the file the optimiser wrote fr
     && MANIFEST[file] !== crypto.createHash("sha256").update(fs.readFileSync(path.join(ROOT, file))).digest("hex"));
   assert.deepEqual(stale, [], `changed since the optimiser ran, so its original is stale: ${RUN}`);
 });
+
+test("the homepage's half-size copy of every 3D shape's and platform's picture is there, up to date, half as tall and light", () => {
+  const again = "run python3 scripts/build_home_shapes.py";
+  const [from, root] = [path.join(ROOT, "data/places-map"), path.join(ROOT, "assets/home/shapes")];
+  const names = (dir) => ["shaped", "platforms"].flatMap((folder) => fs.readdirSync(path.join(dir, folder)).filter((name) => name.endsWith(".webp")).map((name) => `${folder}/${name}`)).sort();
+  const sources = names(from);
+  assert.ok(sources.length >= 200, `found the app's sheets (${sources.length})`);
+  assert.deepEqual(names(root), sources, `one is missing or left over: ${again}`);
+  const made = JSON.parse(fs.readFileSync(path.join(root, "from.json"), "utf8"));
+  const behind = sources.filter((name) => made[name] !== crypto.createHash("sha256").update(fs.readFileSync(path.join(from, name))).digest("hex").slice(0, 16));
+  assert.deepEqual(behind, [], `made from an older picture: ${again}`);
+  assert.deepEqual(Object.keys(made).sort(), sources, `one is missing or left over: ${again}`);
+  const wrong = sources.filter((name) => {
+    const [full, half] = [from, root].map((dir) => fs.readFileSync(path.join(dir, name)));
+    return Math.abs(webpSize(half).height - webpSize(full).height / 2) > 1 || half.length > 64e3 || half.length > full.length * 0.75;
+  });
+  assert.deepEqual(wrong, [], `not half as tall, or too heavy: ${again}`);
+});

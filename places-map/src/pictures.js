@@ -17,9 +17,11 @@ const STALL_MS = 60000;
 
 /* `base` holds them at the size they are mostly seen, and `base`close/ large, for when they are seen from close to.
    `ahead(url)`: the file of one that the app has asked for already, on its way or here, so that none is asked for twice.
+   `own(id)`: where the page has one of its own size of it, and the one in `base` is then the large one, or null.
    `also(id)`: what else one waits for, or nothing: asked for with it, and it is not ready, or has failed, as that is */
-export function pictures({ R, base, aniso, turn, ahead = () => null, also = () => undefined }) {
+export function pictures({ R, base, aniso, turn, ahead = () => null, also = () => undefined, own = () => null }) {
   const held = new Map();
+  const usualOf = (id) => own(id) || `${base}${id}.webp`;
   const away = decodesAway();
   let came = 0;
   function fetched(url) {
@@ -78,7 +80,7 @@ export function pictures({ R, base, aniso, turn, ahead = () => null, also = () =
       const more = also(id);
       /* heard below, after the picture */
       more?.catch(() => {});
-      const image = await fetched(`${base}${id}.webp`);
+      const image = await fetched(usualOf(id));
       await more?.catch((error) => {
         image.close?.();
         throw error;
@@ -120,7 +122,7 @@ export function pictures({ R, base, aniso, turn, ahead = () => null, also = () =
       if (!p.ready || p.large || id.startsWith('fountain/')) return false;
       const mine = (p.large = {});
       try {
-        await swap(id, p, `${base}close/${id}.webp`, () => p.large === mine);
+        await swap(id, p, own(id) ? `${base}${id}.webp` : `${base}close/${id}.webp`, () => p.large === mine);
       } catch (error) {
         if (p.large === mine) p.large = null;
         if (error === GONE) throw error;
@@ -133,7 +135,7 @@ export function pictures({ R, base, aniso, turn, ahead = () => null, also = () =
       const p = held.get(id);
       if (!p?.large) return;
       p.large = null;
-      swap(id, p, `${base}${id}.webp`, () => !p.large).catch(() => {});
+      swap(id, p, usualOf(id), () => !p.large).catch(() => {});
     },
     /* one that is not going to be shown for now: all of it goes, and it is asked for again when it is wanted */
     drop(id) {
