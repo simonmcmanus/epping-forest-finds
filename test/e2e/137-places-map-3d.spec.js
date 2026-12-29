@@ -5699,9 +5699,15 @@ test.describe("The 3D Places map with a town's Nearby tab", () => {
       const during = [];
       for (let i = 0; i < 16; i += 1) { await page.clock.fastForward(FRAME); during.push(await faces()); }
       expect(Math.max(...during), `${was}: ${during}`).toBeLessThan((was + during.at(-1)) * 1.1);
+      // With few enough chosen the camera goes where three or more groups or pins of them stand in sight; of very many the town stays whole.
+      const few = await page.evaluate(() => townScopePlaces(townCategoryScope()).length <= PLACES_MAP_FEW);
+      if (few) await settle(page);
       const now = await look(page);
-      expect([now.mode, now.covering, eye(now).join()]).toEqual(["town:loughton", true, eye(before).join()]);
-      expectOnTheirPlaces(await pinsOf(page));
+      expect([now.mode, now.covering]).toEqual(["town:loughton", true]);
+      const pins = await pinsOf(page);
+      expectOnTheirPlaces(pins);
+      if (few) expect(pins.filter((pin) => pin.seen).length).toBeGreaterThanOrEqual(3);
+      else expect(eye(now)).toEqual(eye(before));
       expect((await missing(page)).lost).toBe(0);
     }
     expect(places(await pinsOf(page))).toBeLessThan(places(all));
@@ -6142,7 +6148,12 @@ test.describe("The edge of a raised town from close to", () => {
     await film(page, atPlace("loughton"));
     const { at } = await middleOf(page);
     const where = () => page.evaluate(({ longitude, latitude }) => placesMap3d.map.place(longitude, latitude), place);
-    expect(apart(await where(), at)).toBeLessThan(40);
+    // Looked at close to, its painted building stands in the middle: the foot of it, where the place is, half its height below.
+    const [x, y] = await where();
+    const [, top, , bottom] = await page.evaluate(`(${clearPart})()`);
+    expect(Math.abs(x - at[0])).toBeLessThan(4);
+    expect(y - at[1]).toBeGreaterThan(-4);
+    expect(y - at[1]).toBeLessThan((bottom - top) * 0.2);
     const still = await look(page);
     await fingers(page, Array.from({ length: 12 }, () => [[at[0] - 60, at[1] - 40], [at[0] + 60, at[1] - 40]]));
     await second(page);
