@@ -11737,3 +11737,17 @@ test.describe("Setting off from the 3D look", () => {
     });
   }
 });
+
+test.describe("The 3D Places map, the front of an open building", () => {
+  test("trees and houses before an open building sink while its place is open, and come back when it closes", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    const before = () => page.evaluate(() => placesMap3d.map.taken("loughton")?.before);
+    await expect.poll(before).toBe(0);
+    await goTo(page, "/find/st-mary-the-virgin-ig10/");
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    await expect.poll(before).toBeGreaterThan(0);
+    await goTo(page, "/places/loughton/");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await expect.poll(before).toBe(0);
+  });
+});

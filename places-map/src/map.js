@@ -14,7 +14,7 @@ import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { standsOverForest } from './monuments.js';
 import { sheet as platform } from './platforms.js';
-import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape } from './shaped.js';
+import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape, spread as spreadOf } from './shaped.js';
 import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
 import { behindPanel } from './behind.js';
@@ -2010,6 +2010,42 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      `view` how it is seen, `before` where the reader was when they opened it (null for all of the town), and `due` that the landmark
      has yet to hop. While the way there comes from outside the town the whole forest stands round it, and no town is `up` (`widen`) */
   let visit = null;
+  /* What stands before the open building sinks while it is open and no directions are given, and comes back once it is not (cutouts.js
+     `inFront`, detail.js). For another building it first comes back, then sinks for that one. `seen`: how wide and deep the building is from there, for
+     a size of 1 (shaped.js `spread`) */
+  const unblocked = { m: null, yaw: 0, run: 0, solid: false, seen: null };
+  /* how long it takes to sink or to come back, in seconds, and how much of a thing's reach counts: what only touches its foot stays */
+  const SINKS = 0.45;
+  const REACHES = 0.85;
+  function unblock(dt) {
+    const { openAt, openBy } = close1.open;
+    const want = visit?.look && !told && !dive.on && visit.view && visit.m?.mesh ? visit.m : null;
+    const u = unblocked;
+    const same = want === u.m && (!want || (visit.view.yaw === u.yaw && !!want.solid === u.solid));
+    let done = openBy.value.w;
+    if (!same && (!done || want === u.m || calm())) {
+      u.m = want;
+      if (want) {
+        u.yaw = visit.view.yaw;
+        u.run = REACHES / Math.tan(visit.view.pitch);
+        u.solid = !!want.solid;
+        u.seen = want.solid && SHAPES[want.id] ? spreadOf(want, u.yaw) : null;
+      }
+      if (calm()) done = 0;
+    }
+    const goal = want && want === u.m ? 1 : 0;
+    done = calm() ? goal : clamp(done + (goal ? dt : -dt) / SINKS, 0, 1);
+    if (done !== goal) stir = Math.max(stir, 1);
+    openBy.value.w = done;
+    const b = u.m;
+    if (!b || !done) return;
+    const unit = b.H * b.size * TOWN_POP;
+    const solid = u.seen ? unit * (b.solid.shape.size ?? SHAPE_SIZE) : 0;
+    const deep = u.seen ? u.seen.near * solid : 0;
+    const [s, c] = [Math.sin(u.yaw), Math.cos(u.yaw)];
+    openAt.value.set(b.q[0] + (s * deep) / 2, b.q[1] + (c * deep) / 2, s, c);
+    openBy.value.set(u.seen ? (u.seen.across * solid) / 2 : (b.W * b.size * TOWN_POP) / 2, deep, u.run, done);
+  }
   /* the land in the middle of a view of the raised town, and how far off that is */
   const under0 = (v, high = high0()) => {
     const by = high / Math.tan(v.pitch);
@@ -3446,6 +3482,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     sizing(dt);
     settle(dt, k);
     growing(dt, k);
+    unblock(dt);
     if (!grip.busy && (flight || dive.on || !led || (!led.m.hop && led.way === led.m.way))) led = undefined;
     furnishing();
     regrow(dt);

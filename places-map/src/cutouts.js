@@ -13,6 +13,18 @@ import { OPENING } from './settings.js';
 import { lerp, smooth } from './util.js';
 /* `taken()` for a shader: how much of a thing with this mark (`gone`, plots.js, whose `cleared` it is) has made way, 0 to 1 */
 export const GONE_DECL = `attribute float gone;uniform float stood[${2 * PLOTS}];float hidden(float c){if(c<.5)return 0.;float need=floor(c/${SPOT}.)/${STEPS}.;return smoothstep(need*${SOFT},need,stood[int(mod(c,${SPOT}.)+.5)-1]);}float taken(){return max(hidden(mod(gone,${REAL}.)),hidden(floor(gone/${REAL}.)));}`;
+/* What stands between the camera and the building of the place that is open sinks while it is, or a tree or a house would hide the front that the
+   camera has turned to (map.js `unblock`). `openAt`: the middle of its front on the land, and the way out of the front to the camera. `openBy`: half its
+   width, how far the building goes back from its front, how far in front a thing hides it for each unit of the thing's height (from the camera's
+   pitch), and how much of the sinking is done, 0 to 1. `inFront` is this sum for who asks what is on the screen: `h` tall and `w` wide, standing at x, z.
+   Nothing beside the building or behind it goes, nor what stands too far off to reach it */
+export const OPEN_DECL = `uniform vec4 openAt,openBy;float inFront(vec2 p,float h,float w){if(openBy.w<=0.)return 0.;vec2 o=p-openAt.xy;float d=dot(o,openAt.zw),u=abs(o.x*openAt.w-o.y*openAt.z);return d>-openBy.y&&d<h*openBy.z&&u<openBy.x+(d>0.?w*.25:0.)?openBy.w:0.;}`;
+export function inFront(open, x, z, h, w) {
+  const { x: fx, y: fz, z: nx, w: nz } = open.openAt.value;
+  const { x: half, y: deep, z: run, w: done } = open.openBy.value;
+  const d = (x - fx) * nx + (z - fz) * nz;
+  return d > -deep && d < h * run && Math.abs((x - fx) * nz - (z - fz) * nx) < half + (d > 0 ? w * 0.25 : 0) ? done : 0;
+}
 const PANES = 16;
 const panesOf = (list) => Array.from({ length: PANES }, (_, i) => new T.Vector4(...(list[i] || [2, 2, 2, 2])));
 /* the light of the night on a painting: moonlight on the trees and cows, and on a building a little more of it, not as blue
@@ -67,6 +79,7 @@ export function cutouts(tex, items, o = {}) {
       ...(o.grazed ? { apart: { value: 1 }, close: { value: 0 }, bulk: { value: 1 }, rowed: { value: new T.Vector2(1, 1) }, giant: { value: new T.Vector2() }, grazed: o.grazed.map, grazedBox: o.grazed.box, grazedNear: o.grazed.near } : {}),
       night: o.night || { value: 0 },
       ...(o.stood ? { stood: o.stood } : {}),
+      ...(o.open || {}),
       ...(o.sprouts ? { sprouts: o.sprouts } : {}),
       ...(o.panes ? { panes: { value: panesOf(o.panes) }, heading: { value: new T.Vector2(1, 0) } } : {}),
       ...(o.about || {}),
@@ -79,9 +92,9 @@ export function cutouts(tex, items, o = {}) {
     blendDst: T.ZeroFactor,
     blendSrcAlpha: T.OneFactor,
     blendDstAlpha: T.OneFactor,
-    vertexShader: `${o.panes || o.about ? 'uniform vec2 heading;' : ''}${o.about ? 'attribute vec3 off;' : ''}${o.stood ? GONE_DECL : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec3 gap;uniform float close;uniform vec2 giant;uniform vec2 rowed;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}
+    vertexShader: `${o.panes || o.about ? 'uniform vec2 heading;' : ''}${o.about ? 'attribute vec3 off;' : ''}${o.stood ? GONE_DECL : ''}${o.open ? OPEN_DECL : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec3 gap;uniform float close;uniform vec2 giant;uniform vec2 rowed;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      ${o.panes || o.about ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';vec2 as=gap.x<0.?rowed:vec2(apart,bulk);if(gap.z>0.)as=mix(as,vec2(.03,.24*gap.z),close);float own=as.y*max(smoothstep(as.x,as.x*1.18,abs(gap.x)),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}${o.stood ? 'gr*=1.-taken();' : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2)${o.about ? '+(1.-more.x/at.w)*.45*uv.y*uv.y*sign(off.x)' : ''};
+      ${o.panes || o.about ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';vec2 as=gap.x<0.?rowed:vec2(apart,bulk);if(gap.z>0.)as=mix(as,vec2(.03,.24*gap.z),close);float own=as.y*max(smoothstep(as.x,as.x*1.18,abs(gap.x)),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}${o.stood ? 'gr*=1.-taken();' : ''}${o.open ? 'gr*=1.-inFront(at.xz,at.w*gr,more.x*gr);' : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2)${o.about ? '+(1.-more.x/at.w)*.45*uv.y*uv.y*sign(off.x)' : ''};
       vec3 a=${o.grazed ? 'vec3(at.x,mix(-.018,at.y,smoothstep(.13,.25,apart))*gr,at.z)' : 'at.xyz'}+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
       vec3 p=a+r*(${o.about ? 'off.x+' : ''}position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*(${o.about ? 'off.y+' : ''}position.y*at.w)*gr*pop*(1.+give+kb);${o.about ? 'p+=normalize(cameraPosition-p)*off.z*gr*pop;' : ''}vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D map;uniform float dim,night;${o.grazed ? 'uniform vec2 giant;' : ''}varying vec2 vUv;varying float tone,hh;
@@ -120,5 +133,6 @@ export function high(mesh, i, whole = mesh) {
   const size = u.grow.value * lerp(own, Math.max(own, gap.getY(i) * u.giant.value.x), u.giant.value.y);
   const since = u.kick.value - Math.hypot(at.getX(i) - u.from.value.x, at.getZ(i) - u.from.value.y) * u.rip.value.x;
   const kick = since > 0 ? u.amp.value * Math.exp(-since * u.rip.value.y) * Math.sin(since * u.rip.value.z) * (1 + 0.4 * u.giant.value.y) : 0;
-  return at.getW(i) * size * (1 + kick) * left;
+  const sunk = whole.material.uniforms.openBy ? inFront(whole.material.uniforms, at.getX(i), at.getZ(i), at.getW(i) * size * left, mesh.geometry.attributes.more.getX(i) * size * left) : 0;
+  return at.getW(i) * size * (1 + kick) * left * (1 - sunk);
 }
