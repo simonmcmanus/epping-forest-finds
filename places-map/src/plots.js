@@ -6,7 +6,7 @@
    where a pub is drawn off its spot (a railway pushes it, beside.js). From then on the graphics card only goes by how large the pub
    at each spot is drawn (`t.stood`, one number for each: its share of the size at rest, 0 where it is not). */
 import { BEFORE, COVER, reach } from './frontage.js';
-import { distLine, inPoly, smooth } from './util.js';
+import { distLine, inPoly, smooth, xy } from './util.js';
 
 /* how many a town can have: as many as a mark has room to tell apart (`SPOT`, two spots each) */
 export const PLOTS = 31;
@@ -38,7 +38,7 @@ export const cleared = (mark, stood) => Math.max(hidden(mark % REAL, stood), hid
 export function plotsOf(locals) {
   const drawn = new Map(locals.map((m) => [m, [m.stand, m.p]]));
   /* all of them with the town in view, and then all from near */
-  const spots = () => [0, 1].map((near) => locals.map((m) => ({ needs: reach(m, drawn.get(m)[near]), at: drawn.get(m)[near], spot: 2 * m.plot + near + 1 })));
+  const spots = () => [0, 1].map((near) => locals.map((m) => ({ needs: reach(m, drawn.get(m)[near]), at: drawn.get(m)[near], source: m.replaceFootprint ? [[m.x, m.y], ...(m.replaceAlso || [])].map(([x, y]) => xy(x, y)) : [], spot: 2 * m.plot + near + 1 })));
   /* of each of the two, the one that takes it soonest */
   const mark = (lists, needs) => lists.reduce((sum, list, near) => {
     let [spot, least] = [0, Infinity];
@@ -62,7 +62,7 @@ export function plotsOf(locals) {
         const [dx, dy, co, si] = [x - h.x[i], y - h.y[i], Math.cos(h.an[i]), Math.sin(h.an[i])];
         return Math.abs(dx * co + dy * si) < h.long[i] / 2 + DOOR && Math.abs(dy * co - dx * si) < h.short[i] / 2 + DOOR;
       };
-      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => (site(i, q.at) ? 0 : q.needs(h.x[i], h.y[i], BEFORE.house, COVER.house)));
+      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => (site(i, q.at) || q.source.some((at) => site(i, at)) ? 0 : q.needs(h.x[i], h.y[i], BEFORE.house, COVER.house)));
       const large = new Map();
       for (const o of shapes) {
         const middle = o.p.reduce(([x, y], c) => [x + c[0] / o.p.length, y + c[1] / o.p.length], [0, 0]);
@@ -73,7 +73,8 @@ export function plotsOf(locals) {
           return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
         });
         /* one that the pub stands on, or at the door of, goes however small it is drawn */
-        const is = mark(lists, (q) => (inPoly(...q.at, o.p) || distLine(...q.at, o.p, true) < DOOR ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, COVER.large)))));
+        const onSite = (at) => inPoly(...at, o.p) || distLine(...at, o.p, true) < DOOR;
+        const is = mark(lists, (q) => (onSite(q.at) || q.source.some(onSite) ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, COVER.large)))));
         if (is) large.set(o.p, is);
       }
       known.set(plan, { homes, large });

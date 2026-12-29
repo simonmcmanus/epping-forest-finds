@@ -11085,7 +11085,10 @@
         "phone": null,
         "address": "Epping New Road, Buckhurst Hill IG9 5UA",
         "distanceToForestBoundaryMetres": 464,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "aliasIds": [
+          "manual/krz-evolutions"
+        ]
       }
     },
     {
@@ -30516,40 +30519,6 @@
         "address": "722 Lea Bridge Road, Leyton, London, E10 6AW",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 91.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/krz-evolutions",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.028884,
-          51.633038
-        ]
-      },
-      "properties": {
-        "id": "manual/krz-evolutions",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Krz Evolutions",
-        "category": "pub",
-        "categoryLabel": "Pub",
-        "amenity": "pub",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "Warren Wood Public House, Epping New Road, Buckhurst Hill, Essex, IG9 5UA",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 179.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },

@@ -601,3 +601,18 @@ test("Bosworth House keeps its shortened courtyard clear of Church Hill and its 
     assert.ok(share <= 0.1, `Bosworth has ${Math.round(share * 100)}% of its footprint on a street at ${z}× zoom`);
   }
 });
+
+
+test("the Hunting Lodge dominates its two neighbours and Robin Hood grows in isolation", async () => {
+  const { all, frontage } = await raised();
+  const get = (id) => all.find((m) => m.id === id);
+  const lodge = get("hunting-lodge");
+  for (const z of [1,2,3,5,8]) {
+    for (const id of ["butlers-retreat", "pub-royal-forest"]) {
+      assert.ok(frontage.tallAt(lodge, z) > frontage.tallAt(get(id), z)*1.5, id);
+    }
+  }
+  const robin = get("restaurant-robin-hood");
+  assert.equal(robin.sizes.zoomedOut, 3.2);
+  assert.equal(robin.sizes.closeUp, 4);
+});

@@ -118,7 +118,9 @@ export function buildWorld() {
     return { ...m, ...settled(m.id), shape: m.fountain ? SHAPES[m.id].wide : PAINTED[m.pic][0] / PAINTED[m.pic][1], p, stand, q: [...stand], H, size: 1, bounce: 1, pop: 0, speed: 0, born: 0, v: { Y: stand[0] * Math.sin(YAW) + stand[1] * Math.cos(YAW) }, town: towns.find((t) => t.slug === m.t) };
   });
   /* which of its town's each is (plots.js) */
-  locals.forEach((m, i) => (m.plot = locals.slice(0, i).filter((o) => o.town === m.town).length));
+  // Small freestanding memorials do not replace houses or consume a building plot.
+  const plotted = locals.filter((m) => m.k !== "memorial");
+  plotted.forEach((m, i) => (m.plot = plotted.slice(0, i).filter((o) => o.town === m.town).length));
   return {
     towns,
     townOf,

@@ -1070,6 +1070,16 @@
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124153",
       "verifiedOn": "2026-12-29",
       "reason": "Listed water tower matched to independently mapped building footprint."
+    },
+    "way/303395707": {
+      "source": "https://ratings.food.gov.uk/business/629894",
+      "verifiedOn": "2026-12-29",
+      "reason": "Company listing at the same address is not a separate pub.",
+      "properties": {
+        "aliasIds": [
+          "manual/krz-evolutions"
+        ]
+      }
     }
   },
   "mergedDuplicates": {
@@ -1204,6 +1214,12 @@
       "source": "https://www.openstreetmap.org/node/7508322035",
       "verifiedOn": "2026-12-26",
       "reason": "Information point for The High Stone mapped beside the stone itself; one pin, kept on the memorial."
+    },
+    "manual/krz-evolutions": {
+      "mergedInto": "way/303395707",
+      "source": "https://ratings.food.gov.uk/business/629894",
+      "verifiedOn": "2026-12-29",
+      "reason": "FSA company listing explicitly gives the address of Warren Wood Public House. The imported coordinate is within 3.2 m of the postcode representative point, about 230 m from the mapped pub. No independent visitor-facing venue was found; retain the canonical Warren Wood pub."
     }
   },
   "excluded": {

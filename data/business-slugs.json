@@ -10017,22 +10017,6 @@
       "id": "manual/krystal-lounge"
     },
     {
-      "slug": "krz-evolutions",
-      "key": "pubs",
-      "groupKey": "food",
-      "name": "Krz Evolutions",
-      "address": "Warren Wood Public House, Epping New Road, Buckhurst Hill, Essex, IG9 5UA",
-      "phone": null,
-      "website": null,
-      "lat": 51.633038,
-      "lon": 0.028884,
-      "distanceToForestBoundaryMetres": 179.6,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/krz-evolutions"
-    },
-    {
       "slug": "kumba-buffet-and-restaurant",
       "key": "restaurants",
       "groupKey": "food",

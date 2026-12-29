@@ -779,6 +779,23 @@ test("the house a pub's pin is at the door of stays away however small the pub i
   assert.deepEqual([...plots.made({ homes, shapes: [] }).homes].map((mark) => cleared(mark, [0.1, 0])), [1, 0]);
 });
 
+test("the former King's Head replaces only the two generic footprints that obstruct its 3D model", async () => {
+  const { plotsOf, cleared } = await import("../places-map/src/plots.js");
+  const mark = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/locals.json"), "utf8"))
+    .find((p) => p.id === "historic-former-kings-head-loughton");
+  const sites = [[mark.x, mark.y], ...mark.replaceAlso].map(([x, y]) => xy(x, y));
+  const plan = await read(served("loughton"));
+  const close = (point, distance) => Array.from({ length: plan.homes.n }, (_, i) => i)
+    .filter((i) => Math.hypot(plan.homes.x[i] - point[0], plan.homes.y[i] - point[1]) < distance);
+  for (const site of sites) assert.equal(close(site, 0.01).length, 0, "replaced generic footprint is omitted from the town file");
+  assert.ok(close(sites[0], 0.6).length > 3, "surrounding houses remain");
+  // A previously cached town plan still hides both source buildings even with the model moved away.
+  const shifted = [sites[0][0] - 0.5, sites[0][1] - 0.5];
+  const pub = { ...paintedPub(shifted, shifted, 0), ...mark, stand: shifted, p: shifted };
+  const old = { homes: { n: 3, x: [sites[0][0], sites[1][0], sites[0][0]+3], y: [sites[0][1], sites[1][1], sites[0][1]], long: [0.25,0.15,0.15], short: [0.12,0.12,0.12], an: [0,0,0] }, shapes: [] };
+  assert.deepEqual([...plotsOf([pub]).made(old).homes].map((code) => cleared(code, [0, 0.08])), [1,1,0]);
+});
+
 test("a pub clears only the spot that it is at, and one drawn off its spot clears where it is drawn", async () => {
   const { plotsOf, cleared } = await import("../places-map/src/plots.js");
   /* each away from its real place with the town in view */

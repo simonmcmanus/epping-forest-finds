@@ -526,7 +526,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     return out;
   }));
   /* the plots of its pubs and churches, and which of them stand */
-  const plots = (t) => (t.plots ||= plotsOf(locals.filter((m) => m.town === t)));
+  const plots = (t) => (t.plots ||= plotsOf(locals.filter((m) => m.town === t && m.plot != null)));
   const stood = (t) => (t.stood ||= { value: new Array(2 * PLOTS).fill(0) });
   const asked = new Map();
   /* when a town's file last could not be had */
@@ -698,6 +698,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
        is at either, and drawn `size` times its own (0 where it is not): how large it is at its spot, against its size at rest, and so
        what makes way for it. On its way between two that are side by side it is at both */
     stands(m, home, at, size) {
+      if (m.plot == null) return;
       const t = m.town;
       if (size > 0 && at && plots(t).moved(m, home < 0.5 ? 0 : 1, at)) remark(t);
       const share = size > 0 ? (size * m.H * SHAPE_SIZE) / townSize(m, m.scale) : 0;

@@ -340,7 +340,9 @@ let shared = null;
 async function sources() {
   if (shared) return shared;
   const map = await layout();
-  const { MARKS } = await engine("monuments.js");
+  const { MARKS, LOCALS } = await engine("monuments.js");
+  // Local models explicitly replacing the source OSM buildings must not also have generic scenery.
+  map.replaced = LOCALS.filter((m) => m.replaceFootprint).flatMap((m) => [[m.x, m.y], ...(m.replaceAlso || [])].map(xy));
   map.spots = MARKS.map((m) => xy([m.x, m.y]));
   // one that is wide and low has its front clear of trees: this far to either side of its middle and before it, as it is seen (YAW)
   map.fronts = MARKS.filter((m) => m.wide).map((m) => xy([m.x, m.y]));
@@ -507,6 +509,7 @@ async function town(slug) {
 
   // its buildings: a box with a pitched roof for a house or a terrace, the real outline for one that is large and no box
   const marks = map.spots.filter((p) => inPoly(...p, poly));
+  const replaced = (map.replaced || []).filter((p) => inPoly(...p, poly));
   const shops = new Near(0.5);
   for (const p of sells) if (meets([...p, ...p])) shops.add(...p, p);
   const homes = [], shapes = [];
@@ -516,6 +519,7 @@ async function town(slug) {
     const size = Math.abs(area(b.p)) / METRE ** 2;
     if (size < 26 || (b.kind === "shed" && size < 60)) continue;
     if (marks.some((m) => Math.hypot(m[0] - c[0], m[1] - c[1]) < 0.17)) continue;
+    if (replaced.some((p) => inPoly(...p, b.p))) continue;
     const r = rectangle(b.p);
     const full = size / (r.size / METRE ** 2);
     const kind = KIND[b.kind] ?? ([...shops.by(...c, Math.hypot(r.long, r.short) / 2 + 0.01)].some((p) => inPoly(...p, b.p)) ? KIND.shop : size > 900 ? KIND.works : KIND.house);

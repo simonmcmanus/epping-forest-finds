@@ -2074,7 +2074,7 @@ test("no town has more painted pubs and churches than it can have plots cleared 
   const [{ buildWorld }, { PLOTS }] = [await engine("world.js"), await engine("plots.js")];
   const { towns, locals } = buildWorld();
   for (const town of towns) {
-    const own = locals.filter((place) => place.town === town).length;
+    const own = locals.filter((place) => place.town === town && place.plot != null).length;
     assert.ok(own <= PLOTS, `${town.slug} has ${own}, and ${PLOTS} plots`);
   }
 });

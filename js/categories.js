@@ -329,7 +329,6 @@ const PLACE_PAINTINGS = {
   "/find/the-horse-and-well/": ["pub-horse-and-well"],
   "/find/king-william-iv/": ["pub-king-william-iv"],
   "/find/the-kings-head/": ["pub-kings-head"],
-  "/find/krz-evolutions/": ["pub-krz-evolutions"],
   "/find/the-larkshall/": ["pub-larkshall"],
   "/find/leytonstone-ex-servicemens-club/": ["pub-leytonstone-ex-servicemens-club"],
   "/find/leytonstone-tavern/": ["pub-leytonstone-tavern"],

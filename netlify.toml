@@ -1055,6 +1055,12 @@
   to = "/find/uffizi-pizzeria-and-pasta-bar/"
   status = 301
 
+# KRZ Evolutions was an FSA company listing for Warren Wood Public House, not a separate venue.
+[[redirects]]
+  from = "/find/krz-evolutions/"
+  to = "/find/the-warren-wood/"
+  status = 301
+
 # was manual/warren-wood-kitchen at 51.633865,0.031590
 [[redirects]]
   from = "/find/warren-wood-kitchen/"

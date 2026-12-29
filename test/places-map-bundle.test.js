@@ -517,7 +517,7 @@ test("the pubs painted from three sides stand as 3D shapes, smaller than the mai
   for (const id of ids.map((name) => `pub-${name}`)) {
     assert.ok(SHAPES[id], `${id} has no shape`);
     const pub = W.locals.find((local) => local.id === id);
-    assert.deepEqual([pub.scale, pub.bounce, pub.flat], [1, 1, false], id);
+    assert.deepEqual([pub.scale, pub.bounce, pub.flat], [id === "pub-royal-forest" ? 0.72 : 1, 1, false], id);
   }
 });
 

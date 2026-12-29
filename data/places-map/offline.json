@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1575366
+  "js/places-map-3d.js": 1575314
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 35581,
+  "data/places-map/buildings.json": 35677,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -183,7 +183,6 @@
   "data/places-map/close/local/pub-horse-and-well.webp": 20682,
   "data/places-map/close/local/pub-king-william-iv.webp": 18108,
   "data/places-map/close/local/pub-kings-head.webp": 23140,
-  "data/places-map/close/local/pub-krz-evolutions.webp": 14944,
   "data/places-map/close/local/pub-larkshall.webp": 20522,
   "data/places-map/close/local/pub-leytonstone-ex-servicemens-club.webp": 18234,
   "data/places-map/close/local/pub-leytonstone-tavern.webp": 19234,
@@ -413,7 +412,6 @@
   "data/places-map/local/pub-horse-and-well.webp": 6162,
   "data/places-map/local/pub-king-william-iv.webp": 5908,
   "data/places-map/local/pub-kings-head.webp": 6786,
-  "data/places-map/local/pub-krz-evolutions.webp": 4702,
   "data/places-map/local/pub-larkshall.webp": 6096,
   "data/places-map/local/pub-leytonstone-ex-servicemens-club.webp": 5456,
   "data/places-map/local/pub-leytonstone-tavern.webp": 5440,
@@ -832,7 +830,7 @@
   "data/places-map/towns/high-beach.bin": 217966,
   "data/places-map/towns/leyton.bin": 130366,
   "data/places-map/towns/leytonstone.bin": 208985,
-  "data/places-map/towns/loughton.bin": 260336,
+  "data/places-map/towns/loughton.bin": 260314,
   "data/places-map/towns/theydon-bois.bin": 74889,
   "data/places-map/towns/waltham-abbey.bin": 196440,
   "data/places-map/towns/walthamstow.bin": 330263,
