@@ -11360,3 +11360,108 @@ test.describe("The 3D Places map, searching and looking at a place", () => {
     });
   });
 });
+
+// Setting off from a place that is looked at in 3D: for a link from outside, and from the walking chip.
+test.describe("Setting off from the 3D look", () => {
+  const NEAR = { latitude: 51.6465, longitude: 0.0555 };
+  const looking = (page) => page.evaluate(() => placesMapLooking());
+  const picked = (page) => page.evaluate(() => state.selected?.type || null);
+  // Picked by hand in the app: looked at.
+  const byHand = async (page) => {
+    await goTo(page, await page.evaluate(() => placePagePath(placesOf("loughton")[0])));
+    await expect(stage(page)).toHaveAttribute("data-mode", "place");
+    expect(await looking(page)).toBe(true);
+  };
+  const located = async (page, context, path = "/nearby") => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(NEAR);
+    await open(page, path);
+    await page.waitForFunction(() => hasRealLocation() && loadedTowns() && state.trees.length);
+  };
+
+  for (const [name, path] of [["on Nearby", "/nearby?nearest=1"], ["of a category", "/nearby/pubs/?nearest=1"], ["of a search", "/nearby/search?q=pub&nearest=1"]]) {
+    test(`the nearest ${name}, asked for from outside the app, is on the flat map, and a tap by hand afterwards only looks @desktop`, async ({ page, context }) => {
+      await located(page, context);
+      await page.evaluate((link) => handleOpenPath(link), path);
+      await expect.poll(() => picked(page)).not.toBeNull();
+      expect(await looking(page)).toBe(false);
+      await expect(stage(page)).not.toHaveAttribute("data-mode", "place");
+      await byHand(page);
+    });
+  }
+
+  const TREE = { id: "gla:1", kind: "ordinary", lat: 51.63205, lon: 0.00952, towns: ["chingford"], species: { latin: "Acer campestre", common: "Field Maple" }, attributes: {} };
+  // The tree's cell waits until it is let go.
+  const heldTree = async (page) => {
+    let release;
+    const released = new Promise((done) => { release = done; });
+    await page.route(/\/data\/town-trees\//, async (route) => {
+      if (route.request().url().endsWith("index.json")) {
+        return route.fulfill({ json: { schemaVersion: 2, generatedAt: "2026-09-02", attribution: "Fixture", total: 1, counts: { chingford: 1 }, chunks: [{ key: "lat5163_lon0", count: 1, file: "chunk-lat5163_lon0.json" }] } });
+      }
+      await released;
+      return route.fulfill({ json: { trees: [TREE] } });
+    });
+    return release;
+  };
+  const LINK = "/nearby#towntree=lat5163_lon0~gla:1";
+
+  test("a town tree asked for from outside the app is on the flat map when its data arrives @desktop", async ({ page, context }) => {
+    const release = await heldTree(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(NEAR);
+    await open(page, "/nearby");
+    await page.evaluate((link) => handleOpenPath(link), LINK);
+    release();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Field Maple");
+    expect(await looking(page)).toBe(false);
+    await expect(stage(page)).not.toHaveAttribute("data-mode", "place");
+    await byHand(page);
+  });
+
+  test("a town tree link dropped by going back to Nearby leaves nothing set off @desktop", async ({ page, context }) => {
+    await heldTree(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation(NEAR);
+    await open(page, "/nearby");
+    await page.evaluate((link) => handleOpenPath(link), LINK);
+    await page.locator("#nearbyToggle").click();
+    await back(page);
+    await expect(page).toHaveURL(/\/nearby$/);
+    expect(await page.evaluate(() => Boolean(history.state?.ffWalk))).toBe(false);
+    await byHand(page);
+  });
+
+  test("with no walking route the chip is a button that opens the place on the flat map @desktop", async ({ page, context }) => {
+    // The only road is far from the reader and from the place: there is no route between them.
+    await page.route("**/data/local-roads.geojson*", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [{ type: "Feature", properties: { highway: "residential" }, geometry: { type: "LineString", coordinates: [[0.045, 51.69], [0.046, 51.69]] } }] } }));
+    await page.route("**/data/local-paths.geojson*", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
+    await located(page, context);
+    await byHand(page);
+    const chip = page.getByRole("button", { name: "No walking route. Show on the flat map" });
+    await chip.click();
+    await expect(stage(page)).not.toHaveAttribute("data-mode", "place");
+    expect(await looking(page)).toBe(false);
+    // Already there, it is a figure and no longer a button.
+    await expect(page.locator("#inspectorBody .walk-chip--no-route")).toHaveText("No walking route");
+    await expect(chip).toHaveCount(0);
+  });
+
+  // The browser's answer to the chip's own request.
+  const answer = (page, coords) => page.evaluate((at) => {
+    navigator.geolocation.getCurrentPosition = (found, failed) => setTimeout(() => (at ? found({ timestamp: Date.now(), coords: { accuracy: 5, ...at } }) : failed({ code: 1 })), 0);
+    navigator.geolocation.watchPosition = () => 1;
+  }, coords);
+  for (const [name, coords, setsOff] of [["refused", null, false], ["answered from too far away", { latitude: 51.5074, longitude: -0.1278 }, false], ["answered from nearby", NEAR, true]]) {
+    test(`"Use my location" ${name} ${setsOff ? "sets off on the flat map" : "keeps the 3D look"} @desktop`, async ({ page }) => {
+      await open(page, "/nearby");
+      await byHand(page);
+      await answer(page, coords);
+      await page.getByRole("button", { name: "Use my location" }).filter({ visible: true }).first().click();
+      await page.waitForFunction(() => !locationRequestPending);
+      await waitForUiToSettle(page);
+      expect(await looking(page)).toBe(!setsOff);
+      await expect.poll(async () => (await stage(page).getAttribute("data-mode")) === "place").toBe(!setsOff);
+    });
+  }
+});

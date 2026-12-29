@@ -575,7 +575,9 @@ function refreshHistoryEntryAnchorSnapshot() {
 function replaceHashInPlace(value) {
   const { pathname, hash } = urlPartsForRouteValue(value);
   const url = `${pathname}${searchStringForPath(pathname)}${hash}`;
-  writeHistoryEntry("replaceState", history.state, url);
+  // Back to Nearby is nowhere that was set off for (a #towntree= link from outside that was dropped).
+  const { ffWalk, ...entry } = history.state || {};
+  writeHistoryEntry("replaceState", value ? history.state : entry, url);
 }
 
 // While the compatibility /nearby/filter route is open, every change to state.overviewFilters
@@ -820,12 +822,15 @@ function handleOpenPath(raw) {
 
 // A place opened from outside the app (Siri's "Head to a place", Spotlight, the lock screen) is somewhere to be taken to:
 // the flat map with the route, never the 3D look at it (js/places-map.js).
-function openToWalkTo(target) {
-  if (typeof placesMap3d !== "object") { goToOpenTarget(target); return; }
+function openToWalkTo(target) { openSettingOff(() => goToOpenTarget(target)); }
+// Runs `open`, which may select a place for a link from outside: that history entry has set off. So has the entry of a
+// #towntree= link still waiting for its cell, so the tree is on the flat map whenever it arrives, and no other screen is.
+function openSettingOff(open) {
+  if (typeof placesMap3d !== "object") { open(); return; }
   placesMap3d.settingOff = true;
   try {
-    goToOpenTarget(target);
-    if (placesMapOpensPlace()) writeHistoryEntry("replaceState", { ...history.state, ffWalk: true });
+    open();
+    if (placesMapOpensPlace() || townTreeLinkHeld()) writeHistoryEntry("replaceState", { ...history.state, ffWalk: true });
   } finally { placesMap3d.settingOff = false; }
 }
 function placesMapOpensPlace() { return Boolean(state.selected) && PLACES_MAP_VISITS.has(state.selected.type); }
@@ -910,7 +915,7 @@ async function openNearestWhenListed(target) {
     // Two looks alike: a list still being re-sorted by the fix is not tapped.
     const key = `${row.dataset.overviewType}:${row.dataset.overviewKey}`;
     if (key !== lastKey) { lastKey = key; return false; }
-    row.click();
+    openSettingOff(() => row.click());
     return true;
   });
 }
@@ -942,14 +947,14 @@ function nearestOfTargetStep(target) {
     if (waiting && !late) return false;
     if (searching) {
       const [result] = species ? searchSpeciesResults(species) : searchMapFeatures(state.searchQuery);
-      if (result) openSearchResult(result.type, result.key);
+      if (result) openSettingOff(() => openSearchResult(result.type, result.key));
       return true;
     }
     const { latitude, longitude } = nearbyOrigin();
     const [entry] = keys
       .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, 1))
       .sort((a, b) => a.metres - b.metres);
-    if (entry) focusOverviewItem(entry.type, nearestEntryKey(entry));
+    if (entry) openSettingOff(() => focusOverviewItem(entry.type, nearestEntryKey(entry)));
     return true;
   };
 }
