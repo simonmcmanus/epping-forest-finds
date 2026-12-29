@@ -1937,6 +1937,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let sole = null;
   let keptUp = null;
   let nearAsked = '';
+  /* the reader's own zoom was the last to move it: the town meant is then the one it went about */
+  let anchored = false;
   /* this much nearer than, or further off than, a town is framed from; and how far back a reader can draw from a town so raised */
   const [OWN_IN, OWN_OUT, OWN_PULL] = [1.1, 1.3, 1.6];
   const soleTown = () => townBy(sole);
@@ -1949,7 +1951,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     nearAsked = eye;
     if (!up) {
       /* as it is first seen, only the town that has all of them */
-      const t = strayed ? W.townOf([view.x, view.z]) : soleTown();
+      const t = strayed ? W.townOf(anchored ? floor(grip.at[0], grip.at[1], view, [0, 0], middle(), 0) : [view.x, view.z]) : soleTown();
       if (t && (!strayed || view.dist <= framedAt(t) * OWN_IN)) host.onNear(t.slug);
     } else if (under0(view).far > Math.max(framedAt(up), keptUp?.t === up ? keptUp.far : 0) * OWN_OUT) host.onNear(null);
   }
@@ -2352,6 +2354,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      that opens): it still ends there */
   let flight = null;
   function fly(secs, home = false) {
+    anchored = false;
     /* the shortest way round from however far it has been turned */
     const turns = Math.round((view.yaw - to.yaw) / (2 * Math.PI)) * 2 * Math.PI;
     view.yaw -= turns;
@@ -3397,6 +3400,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (!visit?.held) Object.assign(was, view);
     if (flight || dive.on || opening) grip.wait();
     else if (grip.step(real)) {
+      anchored = true;
       steep = clamp(view.pitch, HIGH, steep);
       along();
       Object.assign(to, view);
