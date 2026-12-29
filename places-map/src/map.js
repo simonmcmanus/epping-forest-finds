@@ -35,6 +35,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
+import { nextMarkers } from './next.js';
 import { grown, sides, turned, away, wider } from './beside.js';
 import * as spots from './spots.js';
 import { METRE } from './plan.js';
@@ -629,12 +630,77 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const between = seams(W, size);
     scene.add(between.mesh);
     kit = { lamp, beyond, between, blocks, rails, fleet, buses, you, label };
+    nextOn ||= nextMarkers({
+      stage: host.stage,
+      towns: W.towns,
+      stations: W.stations,
+      into(ring, i, x, y, z) {
+        const { w, h } = size();
+        V.set(x, y, z).project(cam);
+        ring[i] = ((V.x + 1) / 2) * w;
+        ring[i + 1] = ((1 - V.y) / 2) * h;
+      },
+      height: heightOf,
+      tops: TREETOP,
+      depth: DEPTH,
+      size,
+      area,
+      taken: takenNow,
+      covered: (x, y) => !!host.pin?.(x, y),
+      tag: (t, side, hot) => label.tag(t, side, hot, size().sharp),
+      wide: () => !phone(),
+      /* its file comes while there is time, on a good connection */
+      shown: (t) => void Promise.resolve(host.spare?.(`towns/${t.slug}.bin`)).then((spare) => spare && !down && close1.load(t)).catch(ignore),
+      go(t) {
+        if (!live()) return;
+        nextOn.hide();
+        hasten(t);
+        host.onNext(t.slug);
+      },
+    });
     fleet.steer(targetsFor(W, real));
     buses.steer(realBuses);
     tale.ready(kit);
     nightWas = -1;
   }
   const base = () => (kitting ||= basics());
+  /* on to the next town from the raised one (next.js), made with the names */
+  let nextOn = null;
+  let nextSeen = '';
+  /* what they keep clear of besides the land and the pins: "You", the way-back pill, the robin, the app's controls and the town's buildings */
+  function takenNow() {
+    const boxes = [];
+    for (const o of [host.pill?.(), host.robin?.()]) if (o) boxes.push([o.x, o.y, o.w, o.h]);
+    for (const o of host.controls?.() || []) boxes.push(o);
+    const you = kit.you.spot();
+    if (you) {
+      boxes.push([you.foot[0] - 22, you.foot[1] - 30, 44, 44]);
+      if (you.bubble) boxes.push(you.bubble);
+    }
+    for (const m of every) {
+      if (m.town !== up || !m.mesh?.visible) continue;
+      const foot = pr(m.q[0], heightOf(up), m.q[1]);
+      const tall = foot[1] - crown(m.q, heightOf(up), m.H * m.size)[1];
+      boxes.push([foot[0] - (tall * m.W) / m.H / 2, foot[1] - tall, (tall * m.W) / m.H, tall]);
+    }
+    return boxes;
+  }
+  /* they are there for a town that stands by itself, at rest or in the reader's hand: not on the way to or from anything */
+  function nextTowns() {
+    if (!nextOn) return;
+    /* only where the app can go on to one: not on the homepage */
+    if (!host.onNext || !up || visit || owns || shown !== 1 || dive.on || flight || staging || growth || opening || tale.on || after) {
+      nextSeen = '';
+      nextOn.hide();
+      return;
+    }
+    const { w, h } = size();
+    const night1 = host.dark();
+    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted}`;
+    if (seen === nextSeen) return;
+    nextSeen = seen;
+    nextOn.update(up, night1);
+  }
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
   /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */
   const shaders = new Map();
@@ -2488,6 +2554,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const later = (o, [x, y]) => Math.max(0, Math.hypot(o.c[0] - x, o.c[1] - y) - BESIDE) * RIPPLE[1];
   function stage(t, at) {
     const hub = t || up;
+    /* the next towns' names go at once: they were placed round the town that stood */
+    if (t !== up) nextOn?.clear();
     up = t;
     visit = null;
     stoodAt = null;
@@ -3559,6 +3627,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || tale.alone || (owns && !up) ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
+    nextTowns();
     return true;
   }
   /* the forest is, or is about to be, what is showing: its ground is painted sharp as soon as nothing is moving */
@@ -4317,6 +4386,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     /* something the app knows may have changed: the cows are looked at again */
     fresh() {
+      /* what the app has drawn may be where one of the next towns' names stands */
+      nextSeen = '';
       checkHerds();
       return !!kit?.you.stale || (calm() && turnedAway());
     },
@@ -5015,6 +5086,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     },
     destroy() {
       down = true;
+      nextOn?.clear();
+      host.stage.querySelector('.places-next')?.remove();
       clearTimeout(readying);
       clearTimeout(releasing);
       clearTimeout(due);

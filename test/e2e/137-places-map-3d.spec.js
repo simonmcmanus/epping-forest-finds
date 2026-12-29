@@ -4833,6 +4833,17 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveScreenshot(`places-3d-town${suffix}.png`);
     });
 
+    test(`snapshot: a raised town with the way on to the next town, under the mouse or the keyboard, ${theme}`, async ({ page }) => {
+      await openStill(page, "/places/loughton/");
+      const next = page.locator(".places-next-town.is-there").first();
+      await next.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(next).toBeFocused();
+      await drawnOut(page);
+      await expect(page).toHaveScreenshot(`places-3d-town-next${suffix}.png`);
+    });
+
     // Wanstead station's line is in tunnel: the station stands with no track by it.
     for (const slug of ["leytonstone", "leyton", "wanstead"]) {
       test(`snapshot: ${slug} raised by itself in 3D, ${theme}`, async ({ page }) => {
@@ -11749,5 +11760,96 @@ test.describe("The 3D Places map, the front of an open building", () => {
     await goTo(page, "/places/loughton/");
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
     await expect.poll(before).toBe(0);
+  });
+});
+
+// On from one town to the next (places-map/src/next.js): the neighbour's name stands just off the raised town's land and is a button.
+test.describe("The 3D Places map's way on to the next town", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  const markers = (page) => page.locator(".places-next-town.is-there");
+  const offered = (page) => markers(page).evaluateAll((all) => all.map((el) => el.dataset.town).sort());
+  // Each marker's box on the stage, and the raised town's land, its rim of points on the screen.
+  const laid = (page) => page.evaluate(() => {
+    const stage = placesMapStage().getBoundingClientRect();
+    const boxes = [...document.querySelectorAll(".places-next-town.is-there")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.left - stage.left, r.top - stage.top, r.right - stage.left, r.bottom - stage.top];
+    });
+    return { boxes, land: placesMap3d.map.state.land[0] };
+  });
+
+  test("off a raised town stand the names of its neighbours, on no land and no panel, and pressing one goes there in one move, with Back to where the reader was @desktop", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    await expect(markers(page).first()).toBeVisible();
+    const { boxes, land } = await laid(page);
+    const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`);
+    for (const [i, box] of boxes.entries()) {
+      expect(within([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], land)).toBe(false);
+      expect(box[0]).toBeGreaterThanOrEqual(left);
+      expect(box[1]).toBeGreaterThanOrEqual(top);
+      expect(box[2]).toBeLessThanOrEqual(right);
+      expect(box[3]).toBeLessThanOrEqual(bottom);
+      for (const other of boxes.slice(i + 1)) expect(box[0] < other[2] && other[0] < box[2] && box[1] < other[3] && other[1] < box[3]).toBe(false);
+    }
+    const first = markers(page).first();
+    const slug = await first.getAttribute("data-town");
+    const name = await townName(page, slug);
+    await expect(first).toHaveAccessibleName(`Go to ${name}`);
+    // Every mode of the stage, and the most towns ever seen at once, on the way.
+    await page.evaluate(() => {
+      window.__way = { modes: new Set(), towns: 0 };
+      const watch = () => {
+        window.__way.modes.add(placesMapStage().dataset.mode);
+        window.__way.towns = Math.max(window.__way.towns, placesMap3d.map.state.towns.filter((town) => town.there > 0).length);
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await first.click();
+    await expect(page).toHaveURL(new RegExp(`/places/${slug}/$`));
+    await settled(page, `/places/${slug}/`);
+    await expect(page.locator("#inspectorTitle")).toHaveText(name);
+    const way = await page.evaluate(() => ({ modes: [...window.__way.modes], towns: window.__way.towns }));
+    expect(way.modes).toEqual(["town"]);
+    expect(way.towns).toBeLessThanOrEqual(2);
+    // The way back is there from the town that was come to.
+    await expect.poll(() => offered(page)).toContain("loughton");
+    await page.goBack();
+    await expectTownPage(page, "loughton");
+  });
+
+  test("the keyboard comes to a neighbour's name, 44px high at least, and Enter goes there, on the same tab @desktop", async ({ page, isMobile }) => {
+    // On a phone a town with its pins leaves no room beside its land until the reader has moved about.
+    const tab = isMobile ? "" : "nearby/";
+    await openReal(page, `/places/loughton/${tab}`);
+    const first = markers(page).first();
+    await expect(first).toBeVisible();
+    const slug = await first.getAttribute("data-town");
+    expect((await first.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await first.focus();
+    await expect(first).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/places/${slug}/${tab}$`));
+    await settled(page, `/places/${slug}/`);
+  });
+
+  test("from close to none stands until the reader has moved to the edge that faces a neighbour @desktop", async ({ page, isMobile }) => {
+    await openReal(page, "/places/loughton/");
+    const box = await stage(page).boundingBox();
+    const [x, y] = [box.x + box.width * (isMobile ? 0.5 : 0.3), box.y + (isMobile ? 150 : box.height / 2)];
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, -900);
+    await settled(page, "/places/loughton/");
+    await expect.poll(() => offered(page)).not.toContain("buckhurst-hill");
+    // Dragged up the screen, south to the border with Buckhurst Hill.
+    await expect(async () => {
+      await page.mouse.move(x, y + 60);
+      await page.mouse.down();
+      await page.mouse.move(x, y - 120, { steps: 6 });
+      await page.mouse.up();
+      await settled(page, "/places/loughton/");
+      expect(await offered(page)).toContain("buckhurst-hill");
+    }).toPass({ timeout: 30000 });
   });
 });

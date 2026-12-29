@@ -1336,3 +1336,29 @@ html[data-arrival="wait"] { opacity: 0; }
   70% { transform: translate(var(--pin-x), var(--pin-y)) scale(1.1); }
 }
 @media (prefers-reduced-motion: reduce) { .pin-spread-pin { animation: none; } }
+
+/* On to the next town (places-map/src/next.js): its name as it is over the forest, painted by the map, with a chevron that points the way, just
+   off the land of the town that stands raised. It comes and goes softly, and lifts as a name does under the mouse or the keyboard. */
+.places-next { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.places-next-town {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer;
+  pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  opacity: 0; visibility: hidden; transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear var(--motion-base);
+}
+/* `inherit`: nothing of it where the map's stage is hidden */
+.places-next-town.is-there { opacity: 1; visibility: inherit; transition: opacity var(--motion-base) var(--ease-out); }
+.places-next-face { position: absolute; max-width: none; transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+.places-next-face.is-hot { opacity: 0; }
+.places-next-town:focus-visible { outline: 2px solid var(--border-accent); outline-offset: 2px; }
+.places-next-town:focus-visible .places-next-face { transform: scale(1.1); }
+.places-next-town:focus-visible .places-next-face.is-hot { opacity: 1; }
+@media (hover: hover) {
+  .places-next-town:hover .places-next-face { transform: scale(1.1); }
+  .places-next-town:hover .places-next-face.is-hot { opacity: 1; }
+}
+.places-next-arrow { position: absolute; z-index: 1; top: calc(50% - 12px); width: 24px; height: 24px; fill: none; }
+.places-next-arrow circle { fill: var(--surface); stroke: var(--border-accent); stroke-width: 1.2; }
+.places-next-arrow path { stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) {
+  .places-next-town, .places-next-town.is-there, .places-next-face { transition: none; }
+}
