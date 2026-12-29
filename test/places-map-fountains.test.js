@@ -89,3 +89,53 @@ test("each drinking fountain is a solid that stands on the ground, with its meas
     assert.ok(Math.abs(shapes[id].wide - wide) < 0.001, id);
   }
 });
+
+// Whether the front view of a mesh has anything at `x` across and `y` up, both in its own heights.
+function painted(at, x, y) {
+  for (let i = 0; i < at.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => [at[i + k], at[i + k + 1]]);
+    const side = (p, q) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+    const turns = [side(a, b), side(b, c), side(c, a)];
+    if (turns.every((v) => v > 1e-9) || turns.every((v) => v < -1e-9)) return true;
+  }
+  return false;
+}
+// How much of the front view is painted at `y` up.
+const across = (at, y) => Array.from({ length: 601 }, (_, i) => (i - 300) / 400).filter((x) => painted(at, x, y)).length / 400;
+
+test("the Loughton fountain is on the paved corner by Lopping Hall, south of where Station Road leaves the High Road", async () => {
+  const { fountains } = await raised();
+  const { xy } = await engine("util.js");
+  const m = fountains.find((f) => f.id === "fountain-loughton");
+  const [x, y] = xy(0.053679, 51.645856);
+  const off = Math.hypot(m.p[0] - x, m.p[1] - y) / METRE;
+  assert.ok(off <= 10, `${off.toFixed(0)} m from the shelter`);
+});
+
+test("the Loughton fountain is seen as an open shelter: a roof on posts, with the stone fountain standing clear between them", async () => {
+  const { mesh } = await engine("fountains.js");
+  const { at } = mesh("shelter");
+  const seen = (x, y) => painted(at, x, y);
+  const low = (x) => seen(x, 0.2);
+  assert.ok(low(0), "the fountain in the middle");
+  assert.ok(low(-0.285) && low(0.285), "a post at each side");
+  assert.ok(!low(-0.16) && !low(0.16), "daylight between the fountain and the posts");
+  assert.ok(!seen(0, 0.45), "daylight over the fountain");
+  assert.ok([-0.25, -0.15, 0, 0.15, 0.25].every((x) => seen(x, 0.75)), "one roof over it all");
+});
+
+test("each fountain has the outline of the real one: a bowl and urn at Davies Lane, a bowl under an obelisk at Chingford and on Wanstead Flats", async () => {
+  const { mesh } = await engine("fountains.js");
+  const of = (model) => {
+    const { at } = mesh(model);
+    return (y) => across(at, y);
+  };
+  const urn = of("urn");
+  assert.ok(urn(0.62) > urn(0.33) * 1.3, "the bowl stands out round its stem");
+  assert.ok(urn(0.74) < urn(0.62) / 3 && urn(0.9) > urn(0.74) * 1.6, "an urn on a narrow neck over it");
+  for (const [model, bowl] of [["granite", 0.33], ["obelisk", 0.45]]) {
+    const wide = of(model);
+    assert.ok(wide(bowl) > wide(bowl - 0.12) && wide(bowl) > wide(bowl + 0.12) * 1.5, `${model}: a round bowl`);
+    assert.ok(wide(0.85) < wide(bowl) / 2.5, `${model}: a slender obelisk over it`);
+  }
+});
