@@ -3869,7 +3869,7 @@ const PINS = `(() => {
     // The pixel that a point is in: rounded up, one in the last half pixel of the screen would be read beside it, where there is nothing.
     // For a finger: with the pill that leads back not beside it.
     const free = seen && [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].every(([x, y]) => document.elementFromPoint(face[0] + x, face[1] + y)?.matches(".places-map-3d-scene"));
-    return { count: items.length, at, place: placesMap3d.map.place(of.longitude, of.latitude), seen, free, face, link: placePagePath(of),
+    return { count: items.length, at, place: placesMap3d.map.place(of.longitude, of.latitude), seen, free, face, link: placePagePath(of), address: placePagePath(of) || placesMapLinks(of)[2],
       painted: seen ? paper.getImageData(Math.floor(face[0] * dpr), Math.floor(face[1] * dpr), 1, 1).data[3] : null };
   });
 })()`;
@@ -4016,13 +4016,15 @@ test.describe("The 3D Places map with a category's pins", () => {
     const watched = pinWatch(page);
     await watched.look("before");
     expectOnTheirPlaces(await pinsOf(page), "before");
-    const { x, y } = onTheMap(page);
+    // About the largest group, so that pins stay in view as it comes near: most of the pubs stand as buildings, with no pin.
+    const [x, y] = (await pinsOf(page)).filter((pin) => pin.seen).sort((one, other) => other.count - one.count)[0].face;
     const touch = await page.context().newCDPSession(page);
     const send = (type, points) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
     const start = await look(page);
     await send("touchStart", [[x - 30, y], [x + 30, y]]);
     for (let i = 1; i <= 8; i += 1) {
-      await send("touchMove", [[x - 30 - i * 5, y - i * 4], [x + 30 + i * 5, y + i * 4]]);
+      // Not much further apart than twice: the town has gone in on its pubs already, and pins are only for those with no building.
+      await send("touchMove", [[x - 30 - i * 2.5, y - i * 2], [x + 30 + i * 2.5, y + i * 2]]);
       await page.clock.fastForward(17);
       await watched.look(`step ${i}`);
     }
@@ -4073,7 +4075,9 @@ test.describe("The 3D Places map with a category's pins", () => {
     const one = near.find(alone);
     await press(one.face);
     await film(page, atPlace("loughton"), 200);
-    expect(new URL(page.url()).pathname).toBe(one.link);
+    // Its own page, or for a place with none the address that opens it on Nearby.
+    const opened = new URL(page.url());
+    expect(decodeURIComponent(one.address.startsWith("/nearby#") ? opened.pathname + opened.hash : opened.pathname)).toBe(decodeURIComponent(one.address));
     await back(page);
     await rest(page, pinned("loughton", "/places/loughton/cafes/"));
     // The very pins it was left with. From this near the furthest of the town's are off the screen, and are not drawn.
