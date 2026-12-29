@@ -300,7 +300,7 @@ test.describe("the homepage's 3D forest", () => {
   test("where the train waits the forest has the app's 3D shapes, platforms and pubs, with their paintings from far off, and a shape that does not come leaves its painting", async ({ page }) => {
     test.setTimeout(240_000);
     const asked = [];
-    page.on("request", (request) => { const [, name] = request.url().match(/places-map\/(shaped\/.+|platforms\/.+|local\/.+)\.webp/) || []; if (name) asked.push(name); });
+    page.on("request", (request) => { const [, name] = request.url().match(/(?:places-map|home\/shapes)\/(shaped\/.+|platforms\/.+|local\/.+)\.webp/) || []; if (name) asked.push(name); });
     await page.route("**/shaped/church-loughton.webp", (route) => route.abort());
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await forest(page, { size: [1280, 720], insets: { left: 540, right: 10, top: 16, bottom: 66 } });

@@ -700,8 +700,10 @@
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
+    /* `next`: on the journey what the train comes to next is on this same card, and its buildings are fetched before it is there */
+    const calling = journey.on + (riding() ? 0 : 1);
     /* the forest draws itself anew each time it is asked, so it is asked only for something else */
-    const look = { mix: [a.mix, b.mix, t], names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
+    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step)] }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
     const key = JSON.stringify(look);
     if (live && key === looked) return;
     looked = key;

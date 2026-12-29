@@ -2095,7 +2095,7 @@ const STAYS = {
   "Buckhurst Hill": { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] },
   Loughton: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [1.6, 1.45], train: ["main", "Loughton"] },
 };
-async function standsAt(W, screen, { calm = false, art = {}, ...host } = {}) {
+async function standsAt(W, screen, { calm = false, art = {}, walk = () => null, ...host } = {}) {
   const file = await engine("export { nearby, pictureOf } from './story/near.js'; export { stops } from './story/stops.js'; export { sheet, sites } from './platforms.js'; export { shapeSheet } from './shaped.js'; export { landmark, fullSize } from './stature.js'; export { default as SHAPES } from 'places-map:shapes';", { home: true });
   const [w, h, insets] = screen;
   const seen = lens(screen);
@@ -2105,7 +2105,7 @@ async function standsAt(W, screen, { calm = false, art = {}, ...host } = {}) {
   const framed = (w - insets.left - insets.right) / 48;
   // as large as map.js has them
   const tall = (m, ppu) => m.H * file.landmark(ppu, unit / (phone() ? 900 : 390), framed, m.life, m.small) * (m.local ? file.fullSize(m, ppu, framed) : 1);
-  const view = file.stops({ W, size: () => ({ w, h }), phone, tilt: () => 0.9, cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), arrived: () => 1, walk: () => null, calm: () => calm });
+  const view = file.stops({ W, size: () => ({ w, h }), phone, tilt: () => 0.9, cam, fit: seen.fit, insets: () => insets, within: (_, work) => work(), everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), arrived: () => 1, walk, calm: () => calm });
   const [asked, dropped, to] = [[], [], {}];
   const near = file.nearby({
     W, cam, to, tall, size: () => ({ w, h }), phone, calm: () => calm, framed: () => framed, rests: view.rests, within: (_, work) => work(), ways: () => [], covers: () => true, changed() {},
@@ -2121,7 +2121,7 @@ async function standsAt(W, screen, { calm = false, art = {}, ...host } = {}) {
 
 for (const screen of [[390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }]]) test(`at ${screen[0]}x${screen[1]} every main building with a 3D shape that is large where the train waits stands as that, every platform near is there, and none of the other buildings is over the budget or before the train`, async () => {
   const W = await forest();
-  const budget = screen[0] < 800 ? 400e3 : 700e3;
+  const budget = screen[0] < 800 ? 150e3 : 300e3;
   let others = 0;
   for (const [name, look] of Object.entries(STAYS)) {
     const it = await standsAt(W, screen);
@@ -2135,12 +2135,51 @@ for (const screen of [[390, 844, { left: 0, right: 0, top: 60, bottom: 400 }], [
     for (const m of main) assert.ok(it.near.has(it.shapeSheet(m)), `${m.id} at ${name}`);
     const station = `platforms/station-${name.toLowerCase().replace(" ", "-")}`;
     assert.ok(it.near.has(station), station);
-    const bytes = it.near.now.others.filter((m) => !m.fountain).map((m) => fs.statSync(path.join(ROOT, `data/places-map/${it.pictureOf(m)}.webp`)).size);
+    const bytes = it.near.now.others.filter((m) => !m.fountain).map((m) => fs.statSync(path.join(ROOT, `${it.shapeSheet(m) ? "assets/home/shapes" : "data/places-map"}/${it.pictureOf(m)}.webp`)).size);
     assert.ok(bytes.reduce((a, b) => a + b, 0) <= budget, `${name}: ${bytes}`);
     others += bytes.length;
     for (const m of it.near.now.others) assert.ok(it.near.has(it.pictureOf(m)), m.id);
   }
   assert.ok(others > 0, "some of the towns' other buildings are there");
+});
+
+test("the station that the train waits at stands there, at the walk that sets out from it too, and no other stop's does", async () => {
+  const W = await forest();
+  for (const screen of [[390, 844, { left: 0, right: 0, top: 60, bottom: 440 }], [1404, 749, { left: 560, right: 10, top: 16, bottom: 66 }]]) {
+    // the walk from Buckhurst Hill to the wood lies right in front of its station
+    const { p } = W.stations.find((v) => v.n === "Buckhurst Hill");
+    const route = [[0, 0], [-1, 1], [-2, 2], [-4, 5]].map(([x, y]) => [p[0] + x, p[1] + y]);
+    const it = await standsAt(W, screen, { walk: () => ({ runs: [route] }), ways: () => [route] });
+    for (const [name, look] of [["leytonstone", STAYS.Leytonstone], ["woodford", STAYS.Woodford], ["buckhurst-hill", STAYS["Buckhurst Hill"]], ["buckhurst-hill", { walk: 0, train: ["main", "Buckhurst Hill"], yaw: -0.3, pitch: 0.8, share: [0.72, 0.7] }]]) {
+      const own = it.near.plan(look, screen[2]).others.filter((m) => m.k === "station").map((m) => m.id);
+      assert.deepEqual(own, [`station-${name}`], `${screen[0]} ${JSON.stringify(look)}`);
+    }
+  }
+});
+
+test("a station keeps clear of its line however wide that is drawn, on its own side of it", async () => {
+  const { lines, wider } = await engine("beside.js");
+  const line = { n: "main", p: [[0, -10], [0, 0], [0, 10]], cum: [0, 10, 20], under: -1, stops: [10] };
+  for (const side of [-1, 1]) {
+    // 3 from the line, and 2 of that is half of itself
+    const [at, hold] = [[3 * side, 0], { by: [0.5 * side, 0], at: 4 }];
+    const all = lines({ routes: [line] }, at);
+    assert.deepEqual(wider(all, at, hold, 0.3).map(Math.abs), [0, 0], "where there is room it stays");
+    const [x, y] = wider(all, at, hold, 1);
+    assert.ok(Math.abs(x * side - 1.7) < 1e-9 && Math.abs(y) < 1e-9, `${x},${y}`);
+  }
+});
+
+test("what the page says comes next is fetched while the reader is still at the stop before", async () => {
+  const W = await forest();
+  const screen = [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }];
+  const it = await standsAt(W, screen);
+  it.over(STAYS.Leytonstone);
+  it.near.turn([[STAYS.Leytonstone, 0, screen[2]], [STAYS.Leytonstone, 0, screen[2]], 0], [STAYS.Woodford, 0, screen[2]]);
+  await it.settle();
+  assert.ok(it.asked.includes("platforms/station-woodford") && it.asked.includes("shaped/station-woodford"), `${it.asked}`);
+  assert.ok(it.asked.indexOf("platforms/station-leytonstone") < it.asked.indexOf("platforms/station-woodford"), "after what is wanted here");
+  assert.ok(!it.asked.includes("platforms/station-loughton"));
 });
 
 test("a new 3D shape, a new pub and a new platform are there with nothing done for the homepage", async () => {

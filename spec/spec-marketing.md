@@ -757,17 +757,28 @@ on software drawing.
 has on a raised town, by rule from the engine's own lists and never by a list of its own: a new shape,
 platform, pub or fountain is there once the bundle is built, with nothing done for the homepage.
 
-- Loughton station, which stands over the whole forest in the app, is its 3D shape at every stop. Any other main building is its
-  shape at a stop where it is at least 26px tall (46px on a wide screen) from where the camera comes to rest or goes by, and
-  its painting from far off. A landmark that is told of is framed by all of its shape's own ground and height.
-- A platform stands as its shape where it is at least 15px long (30px).
-- Where the train waits at a place (Leytonstone, Woodford, Buckhurst Hill, Loughton) some of the town's other pubs, churches and
-  stations stand too, as large as in the app: the largest and nearest to the middle of what is clear of the card, at least 20px tall (34px), no more
-  than 5 (8) and 400 KB (700 KB) of pictures a stop. Fountains cost nothing. None stands before the train, the real buses' streets, a way that is drawn on the
-  ground, a main building or a landmark that is told of. They have no names or signs. A station keeps to the app's rule and is left out while its line is
-  drawn over its place.
+- Loughton station, which stands over the whole forest in the app, is its 3D shape at every stop, and with all of the forest in view
+  the only one. Any other main building is its shape at a stop where it is at least 26px tall (46px on a wide screen) from
+  where the camera comes to rest or goes by, and its painting from far off. A landmark that is told of is framed by all of its
+  shape's own ground and height.
+- A platform stands as its shape where it is at least 15px long (30px). A station has one on both sides of its line, as in the app.
+- The station that the train waits at (Leytonstone, Woodford, Buckhurst Hill, Loughton) stands there itself, however far off the
+  camera is. The homepage's waiting train and its tracks are drawn larger than the app's, so the building stands as much further
+  off, on its own side of the line, and never over the train (`wider`, `places-map/src/beside.js`). It may stand up to a third
+  behind a main building.
+- Some of the town's other pubs, churches and stations stand there too, as large as in the app: the largest and nearest to the
+  middle of what is clear of the card, at least 20px tall (34px), no more than 5 (8) and 150 KB (300 KB) of pictures a stop with the
+  station. Fountains cost nothing. None stands before the train, the real buses' streets, a way that is drawn on the ground, a main
+  building or a landmark that is told of. They have no names or signs. A station where the train does not wait keeps to the app's
+  rule and is left out while its line is drawn over its place.
 - A shape's angle is its own, as in the app.
+- **Half-size pictures.** The shapes' and platforms' pictures are the homepage's own copies, half as tall and wide as the app's, in
+  `assets/home/shapes/`: `python3 scripts/build_home_shapes.py` makes them from `data/places-map/shaped` and `platforms`. Run it after
+  any of those is added, changed or removed: `test/image-budget.test.js` fails when a copy is missing, left over, or made from an older
+  picture. A landmark that fills the screen has the app's full one. All of a visit's shapes, platforms and
+  other buildings come to about 470 KB on a phone and 630 KB on a wide screen (limits: 700 KB and 1.2 MB).
 - The pictures of a stop come as the page sets off for it or while the one before is read, and those of stops long gone are given back.
+  What comes next is the page's own order: the next card, or on the journey the next station (`next` of `api.look`), never a list here.
   A painting turns into its shape only while the camera flies, or where it is off the screen or tiny. One that comes
   too late, or not at all, stays as it is for that stop. A pub or church may still come up in the first 2.5 seconds. With no movement wanted
   they are there as soon as their pictures are. Nothing of this is asked for with data saving or on a slow connection.

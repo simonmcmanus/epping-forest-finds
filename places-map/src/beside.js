@@ -143,3 +143,16 @@ export function footing(m) {
 }
 /* how far a place is from a line, less than nothing on the other side of it from the building's real place */
 export const away = (line, x, y) => nearest(line, x, y).away;
+/* How far a station that keeps its side by its line (`hold`, scripts/settle-places-map.js) has to stand further off from it where the line is drawn wider than
+   for that: straight away from the nearest one, as [x, y]. `slim`: how wide it is drawn */
+export function wider(all, [x, y], { by, at }, slim) {
+  let [least, line] = [REACH[0], null];
+  for (const l of all) {
+    const { away } = nearest(l, x, y);
+    if (away >= 0 && away < least) [least, line] = [away, l];
+  }
+  if (!line) return [0, 0];
+  const { off } = line;
+  const short = Math.max(0, PLATFORM[0] * slim - (least - Math.abs(by[0] * off[0] + by[1] * off[1]) * at));
+  return off.map((v) => v * short);
+}

@@ -35,7 +35,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
-import { grown, sides, turned, away } from './beside.js';
+import { grown, sides, turned, away, wider } from './beside.js';
 import * as spots from './spots.js';
 import { METRE } from './plan.js';
 import { details } from './detail.js';
@@ -1414,6 +1414,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     middles++;
     return lay(fore, part, fine, () => kept(part, FROM) && within(inView(-0.2, FROM), looked) && Math.min(SHARPEST, grainOf()) < grain * 1.6);
   }
+  /* how much larger or smaller a building is drawn than one in the middle of the view: over the homepage's woods the camera looks far across the land */
+  const depthOf = (m) => view.dist / Math.max(1, Math.hypot(cam.position.x - m.q[0], cam.position.y, cam.position.z - m.q[1]));
   /* the large paintings of what is in view, where it is drawn bigger than the small ones are */
   let large = [];
   async function enlarge() {
@@ -1421,7 +1423,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const { w, h } = size();
     const seen = every
       /* a fountain is modelled: it has no painting to draw large (fountains.js) */
-      .filter((m) => !m.fountain && !(tale.on && m.solid?.on) && m.mesh?.visible && m.H * m.pop * m.size * k > SIZES[m.pic][1] * 1.1)
+      .filter((m) => !m.fountain && !(tale.on && m.solid?.on) && m.mesh?.visible && m.H * m.pop * m.size * k * (tale.on ? depthOf(m) : 1) > SIZES[m.pic][1] * 1.1)
       .map((m) => ({ id: m.pic, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
       .filter(({ at, r }) => at[0] > -r && at[0] < w + r && at[1] > -r && at[1] < h + r)
       .sort((a, b) => Math.hypot(a.at[0] - w / 2, a.at[1] - h / 2) - Math.hypot(b.at[0] - w / 2, b.at[1] - h / 2))
@@ -2979,7 +2981,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) * (visit && visit.m === m ? visit.big || 1 : 1) : 1;
       /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
          where its place is past the edge of its town's land: it is not moved on to it */
-      const veiled = m.k === 'station' && m.local && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
+      const veiled = m.k === 'station' && m.local && !(tale.on && tale.holds(faceOf(m))) && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
       if (veiled !== m.veiled) {
         const turns = veiled !== !!m.veiled;
         m.veiled = veiled;
@@ -3059,7 +3061,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
          its spot is its middle at the size `hold.at` */
       if (m.hold && m.solid) {
         const tall = Math.max(m.pop, 0) * m.size * m.H * (m.solid.shape.size ?? stature.SHAPE_SIZE);
-        for (let k = 0; k < 2; k++) m.q[k] += m.hold.by[k] * (tall - m.hold.at) * (1 - e);
+        /* a homepage's waiting train and its tracks are drawn larger than the app's are from there */
+        const off = tale.on ? wider(m.rails.near, m.p, m.hold, tale.rails(slimOf(ppu))) : [0, 0];
+        for (let k = 0; k < 2; k++) m.q[k] += (m.hold.by[k] * (tall - m.hold.at) + off[k]) * (1 - e);
       }
       m.turn = turn * (1 - e);
       m.foot = foot;

@@ -11,7 +11,7 @@ import { BIG, sheet, sites } from '../platforms.js';
 import { measured, shapeSheet } from '../shaped.js';
 import { stationNear } from '../stature.js';
 import { inPoly } from '../util.js';
-import { LEANS } from './stops.js';
+import { LEANS, overAll } from './stops.js';
 
 /* how tall a main building is on the screen, in pixels, to be worth its shape, what a pub or church is to be there at all, how long a platform is, and what nobody sees the change of: each [phone, wider].
    With all of the forest in view none is so large */
@@ -20,12 +20,14 @@ const SEEN = [20, 34];
 const LONG = [15, 30];
 const TINY = [14, 20];
 /* what the pubs, churches and stations of one stop may weigh, in bytes: [phone, wider], and no more of them than this */
-const BUDGET = [400e3, 700e3];
+const BUDGET = [150e3, 300e3];
 const MOST = [5, 8];
 /* one at the edge of what is clear counts for so much less than one in its middle */
 const ASIDE = 0.7;
 /* what another building may be hidden by one of these, and a thing that the stop is about */
 const HIDES = 0.12;
+/* the station that the train waits at may stand behind so much of one */
+const BEHIND = 0.35;
 const COVERS = 0.08;
 /* a waiting train reaches so far along its line to either side of its place, and is so tall, in map units */
 const TRAIN = 2.4;
@@ -43,8 +45,8 @@ const MOVES = new Set(['round', 'on', 'lift', 'trace', 'known', 'picked', 'all',
 export const named = (o) => JSON.stringify(o, (key, v) => (MOVES.has(key) ? undefined : key === 'train' ? v.slice(0, 2) : v));
 /* the name of the picture that it stands there with */
 export const pictureOf = (m) => shapeSheet(m) || m.pic;
-/* does it look at a town or a station from near, with its train there? */
-const place = (o) => !!o.train && !!(o.box || o.towns);
+/* does it look at a town or a station from near, or at a walk that sets out there, with its train there? */
+const place = (o) => !!o.train && !!(o.box || o.towns || o.walk >= 0);
 
 export const overlap = ([l, t, r, b], [l2, t2, r2, b2]) => Math.max(0, Math.min(r, r2) - Math.max(l, l2)) * Math.max(0, Math.min(b, b2) - Math.max(t, t2));
 const area = ([l, t, r, b]) => Math.max(1, (r - l) * (b - t));
@@ -102,7 +104,8 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
       }));
       const large = new Map();
       const see = (thing, id, px, least = by(LARGE)) => px >= least && px > (large.get(id)?.px || 0) && large.set(id, { thing, id, px });
-      for (const { on, ppu, insets: own, star, raised } of views) {
+      for (const { look, on, ppu, insets: own, star, raised } of views) {
+        if (overAll(look)) continue;
         const field = open(own);
         for (const m of W.marks) {
           const id = shapeSheet(m);
@@ -152,12 +155,13 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
       if (at) main.push({ box: [at[0] - px * 0.45, at[1] - px, at[0] + px * 0.45, at[1]] });
     }
     const stop = W.stations.find((v) => v.n === look.train[1]);
+    /* the station that the train waits at stands there though its line is drawn wide: it is beside that, clear of the train (`wider`, beside.js), and the walk that is drawn sets out from it */
     const list = W.locals.flatMap((m) => {
       if (!m.town || (!m.fountain && !(pictureOf(m) in weights))) return [];
       const at = box(m, on, ppu);
-      if (!at || overlap(at.box, field) < area(at.box) * 0.7 || veiled(m, ppu)) return [];
-      if (!m.fountain && at.tall < by(SEEN)) return [];
       const own = m.k === 'station' && !!stop && Math.hypot(m.p[0] - stop.p[0], m.p[1] - stop.p[1]) < 4;
+      if (!at || overlap(at.box, field) < area(at.box) * 0.7 || (!own && veiled(m, ppu))) return [];
+      if (!m.fountain && !own && at.tall < by(SEEN)) return [];
       const aside = Math.hypot((at.box[0] + at.box[2]) / 2 - cx, (at.box[1] + at.box[3]) / 2 - cy) / Math.hypot(field[2] - cx, field[3] - cy);
       return [{ m, at, own, worth: own ? Infinity : at.tall * (1 - ASIDE * Math.min(1, aside)) }];
     }).sort((a, b) => b.worth - a.worth);
@@ -165,8 +169,8 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const towns = new Set();
     let left = by(BUDGET);
     for (const { m, at, own } of list) {
-      if (covers1(at.box, told.train) || covers1(at.box, told.ways) || (!own && covers1(at.box, told.roads))) continue;
-      if ([...main, ...taken.map((v) => v.at)].some((v) => overlap(at.box, v.box) > HIDES * Math.min(area(at.box), area(v.box)))) continue;
+      if (!own && (covers1(at.box, told.train) || covers1(at.box, told.ways) || covers1(at.box, told.roads))) continue;
+      if ([...main, ...taken.map((v) => v.at)].some((v) => overlap(at.box, v.box) > (own ? BEHIND : HIDES) * Math.min(area(at.box), area(v.box)))) continue;
       if (m.fountain) {
         taken.push({ m, at });
         continue;
@@ -206,9 +210,10 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
   let all = [];
   const item = (m) => ({ thing: m, id: pictureOf(m) });
 
-  /* the page has moved: `mix` as the story has it (stops.js) */
+  /* the page has moved: `mix` as the story has it (stops.js), and `after`, the stop that comes then */
   let mix = null;
-  const turn = (to) => (mix = to);
+  let then = null;
+  const turn = (to, after) => ([mix, then] = [to, after || null]);
   function seek() {
     const [a, b, t] = mix;
     all = W.marks.filter((m) => standsOverForest(m) && shapeSheet(m)).map((m) => ({ thing: m, id: shapeSheet(m) }));
@@ -216,7 +221,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const was = now;
     const here = t < LEANS ? a : b;
     now = plan(here[0], here[2]);
-    next = t < LEANS && b !== a ? plan(b[0], b[2]) : null;
+    next = t >= LEANS ? null : then ? plan(then[0], then[2]) : b !== a ? plan(b[0], b[2]) : null;
     due = next || due;
     if (now.others.length || place(now.about)) ground = now;
     if (now === was) return;
