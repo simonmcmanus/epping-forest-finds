@@ -6,6 +6,7 @@
 "use strict";
 
 const test = require("node:test");
+const holdClockMidHour = require("./helpers/hold-clock");
 const assert = require("node:assert");
 
 const subscribe = require("../netlify/functions/subscribe.js");
@@ -403,7 +404,8 @@ const from = (ip, form = false) => ({
 });
 const TOO_MANY = "Too many tries. Try again in an hour.";
 
-test("Sign-up refuses the twenty-first try in an hour from one network, on both the script and no-script paths", async () => {
+test("Sign-up refuses the twenty-first try in an hour from one network, on both the script and no-script paths", async (t) => {
+  holdClockMidHour(t);
   const sub = loadSubscribeWithUpstream();
   const store = limitStore();
   sub.setStore(store);
@@ -454,7 +456,8 @@ test("Sign-up still goes through when the limit's store cannot be opened, read, 
   }
 });
 
-test("Sign-up holds the hourly limit when one network sends many tries at once", async () => {
+test("Sign-up holds the hourly limit when one network sends many tries at once", async (t) => {
+  holdClockMidHour(t);
   const sub = loadSubscribeWithUpstream();
   sub.setStore(limitStore());
   await withBrevo(201, async (calls) => {
@@ -465,7 +468,8 @@ test("Sign-up holds the hourly limit when one network sends many tries at once",
   });
 });
 
-test("Sign-up refuses the over-limit tries of a burst when the store is too slow to try every slot in time", async () => {
+test("Sign-up refuses the over-limit tries of a burst when the store is too slow to try every slot in time", async (t) => {
+  holdClockMidHour(t);
   const sub = loadSubscribeWithUpstream();
   const store = limitStore();
   const create = store.putIfNew;

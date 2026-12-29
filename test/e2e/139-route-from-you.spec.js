@@ -247,6 +247,7 @@ test("a place opened by link from far away stays close in when a card comes and 
   await phone(page, { choice: "granted", path: `/find/${PUB}/`, whileBooting: true });
   await page.evaluate(() => window.__fix({ latitude: 53.48, longitude: -2.24 }));
   await page.waitForFunction(() => routerBooting === false && state.selected?.item && hasRealLocation());
+  await page.evaluate(() => showOkNotice({ title: "A notice", text: "Something to read." }));
   await expectCloseIn(page, "under the card");
-  await expectStillCloseInAndFreeToZoomOut(page, ["#locationInviteDismiss"]);
+  await expectStillCloseInAndFreeToZoomOut(page, ["#consentBannerDecline"]);
 });

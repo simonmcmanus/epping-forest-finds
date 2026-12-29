@@ -12,6 +12,7 @@ process.env.AUTH0_CLIENT_SECRET = "s";
 process.env.AUTH_SECRET = "k".repeat(40);
 
 const test = require("node:test");
+const holdClockMidHour = require("./helpers/hold-clock");
 const assert = require("node:assert/strict");
 const auth = require("../netlify/functions/lib/auth-session");
 const { accountKey, mergeAccounts } = require("../netlify/functions/lib/community-account");
@@ -336,7 +337,8 @@ test("a revoked tester's chosen name is never shown", async () => {
   assert.ok(!(await ask(store, "ann")).text.includes("Bobby"));
 });
 
-test("name changes are limited to twenty an hour, and a store failure saves nothing", async () => {
+test("name changes are limited to twenty an hour, and a store failure saves nothing", async (t) => {
+  holdClockMidHour(t);
   const store = memoryStore();
   await person(store, "ann");
   for (let i = 0; i < 20; i += 1) assert.equal((await save(store, "ann", "Robin")).status, 200, String(i));
