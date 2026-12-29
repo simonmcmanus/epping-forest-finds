@@ -1781,7 +1781,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return t.marks.filter((m) => !m.local).flatMap((m) => {
       const by = big * (m.small ?? 1);
       /* as they are without the owner's adjustments (buildings.js), or its still picture would no longer lie under the town */
-      const [px, py] = m.k === 'station' ? m.unmoved || m.p : drawnMiddle(m, m.unmoved || m.p);
+      const [px, py] = m.k === 'station' ? m.unmoved || m.p : drawnMiddle({ ...m, scale: 1 }, m.unmoved || m.p);
       return [-0.4, 0.4].map((k) => [px + (k * m.W + x * m.H) * by, S.lift + y * m.H * by, py + z * m.H * by]);
     });
   };
@@ -1791,7 +1791,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     ...buildings(t, yaw),
     ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !inPoly(...m.p, t.poly))).flatMap((m) => {
       const spot = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
-      const at = m.k === 'station' ? spot : drawnMiddle(m, spot);
+      /* as at the size it is without the owner's file, so that the view of a town is the same whatever that says of sizes */
+      const at = m.k === 'station' ? spot : drawnMiddle({ ...m, scale: 1 }, spot);
       const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
       /* its foot as well as its roof: the foot is what goes behind the panel */
       const shape = SHAPES[m.id];
@@ -1994,12 +1995,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const tree = visit.look && !m && visit.cow === null;
     const at = (ppu, free = tree) => {
       const dist = Math.max(free ? 0 : nearest0, high0() / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
-      const v = over0({ x: p[0], z: p[1], far: 0 }, yaw, leans(dist, 0));
+      /* where it is drawn from that near, which is not on its spot */
+      const stood = m ? standsAt(ppu) : p;
+      const v = over0({ x: stood[0], z: stood[1], far: 0 }, yaw, leans(dist, 0));
       v.dist = dist;
       aim(probe, v, mid);
-      const foot = pr(p[0], high0(), p[1], probe);
-      const tall = m ? foot[1] - crown(p, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
-      return { v, tall };
+      const foot = pr(stood[0], high0(), stood[1], probe);
+      const tall = m ? foot[1] - crown(stood, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
+      return { v, tall, stood };
     };
     let ppu = a.w / (tree ? LOOKING_TREE : visit.look ? LOOKING : SPOT)[phone() ? 0 : 1];
     for (let i = 0; m && i < 8 && at(ppu).tall > a.h * WHOLE; i++) ppu *= 0.85;
@@ -2015,14 +2018,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         found = at(from * nearer, true);
       }
     }
-    const { v, tall } = found;
+    const { v, tall, stood } = found;
     /* in a raised town it is drawn full size */
     const high = m && up ? tall * stature.fullSize(m, ppuOf(v), area().w / TOWN_WIDE) : tall;
     if (tree || (m && visit.look)) nearest0 = Math.min(nearest0, v.dist);
     /* its foot goes half of its height below the middle */
     const q = floor(a.x + a.w / 2, a.y + a.h / 2 + high / 2, v, [0, 0], mid, high0());
-    v.x += p[0] - q[0];
-    v.z += p[1] - q[1];
+    v.x += stood[0] - q[0];
+    v.z += stood[1] - q[1];
     return v;
   }
   /* ---------- the way there (guide.js) ---------- */
@@ -2048,6 +2051,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     landing();
   }
   /* where it turns round: the reader, or the place while they are not on this land */
+  /* where the building of the open place stands, seen with `px` pixels to a map unit: it is not about its spot that it grows */
+  function standsAt(px) {
+    const { m } = visit;
+    if (!m?.hold || m.k === 'station' || tale.on) return visit.p;
+    const town = area().w / TOWN_WIDE;
+    const high = TOWN_POP * m.scale * m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE) * stature.landmark(px, far, town, m.life, m.small) * stature.fullSize(m, px, town);
+    const off = heldOff(m.hold, high, px);
+    return [visit.p[0] + off[0], visit.p[1] + off[1]];
+  }
   const turnsRound = () => (told?.you ? xy(...told.you) : visit.p);
   /* how high the place stands over its point on the screen, from this far: its pin, or all of its painted building */
   const tallOf = (far0) => (visit.m ? (visit.m.H * visit.m.scale * stature.landmark(size().h / (2 * TAN * far0), far, area().w / TOWN_WIDE, visit.m.life, visit.m.small) * TOWN_POP * size().h) / (2 * TAN * far0) : PIN);
@@ -2106,7 +2118,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const by = wide ? DEPTH / Math.tan(pitch(visit.tall || visit.near)) : 0;
     const nearer = [Math.sin(visit.yaw) * by, Math.cos(visit.yaw) * by];
     const points = visit.way.map(([x, z, low]) => (low ? [x - at[0] + nearer[0], z - at[1] + nearer[1], 4] : [x - at[0], z - at[1], 4]));
-    points.push([visit.p[0] - at[0], visit.p[1] - at[1], tallOf(visit.tall || visit.near)]);
+    const [px, py] = standsAt(size().h / (2 * TAN * (visit.tall || visit.near)));
+    points.push([px - at[0], py - at[1], tallOf(visit.tall || visit.near)]);
     if (here) points.push(wide && !youOn ? [...nearer, YOU_TALL] : [0, 0, YOU_TALL]);
     const now = leader.step(dt, { points, at, yaw: visit.yaw, live, wide, lens, calm: calm() });
     visit.tall = now.far;
@@ -3100,19 +3113,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.q[1] = lerp(q[1], m.p[1], over);
       /* its spot, which its plots go by (plots.js), before it is moved about the point that it grows from */
       const rested = [...m.rest];
-      /* It grows and shrinks about a point of its foot by its road, or a station by its line, which stays where it is (frontage.js
-         `held`, scripts/settle-places-map.js). A main building does so only as far as its town is raised, and in the homepage's
-         story only a station does, as its stops are composed about the spots */
+      /* It grows and shrinks with the zoom about a point of its foot by its road, or a station by its line, which stays where it is
+         (frontage.js `held`, scripts/settle-places-map.js). A building goes by its size at rest, so that one that is pointed at,
+         or bounces, does so about its middle, and the pointer stays on it. A main building does so only as far as its town is
+         raised, and in the homepage's story only a station does, as its stops are composed about the spots */
       const station = m.k === 'station';
       if (m.hold && (station ? m.solid : !tale.on && !m.fountain)) {
-        const high = m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE);
+        const tall = (station ? Math.max(m.pop, 0) : TOWN_POP) * m.size * m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE);
         /* a homepage's waiting train and its tracks are drawn larger than the app's are from there */
         const off = tale.on ? wider(m.rails.near, m.p, m.hold, tale.rails(slimOf(ppu))) : [0, 0];
-        const [now, atRest] = [Math.max(m.pop, 0), TOWN_POP].map((pop) => heldOff(m.hold, pop * m.size * high, ppu));
+        const grown = heldOff(m.hold, tall, ppu);
+        const stepped = heldOff(m.hold, m.hold.at, ppu);
         const part = (1 - e) * (station || m.local ? 1 : m.full);
         for (let k = 0; k < 2; k++) {
-          m.q[k] += (now[k] + off[k]) * part;
-          if (!station) m.rest[k] += atRest[k] * part;
+          m.q[k] += (grown[k] + off[k]) * part;
+          if (!station) m.rest[k] += grown[k] * part;
+          /* the point that it grows about, as it is drawn: its middle less what it has grown and stepped back (for tests) */
+          (m.anchor ||= [])[k] = m.q[k] - (m.hold.by[k] * tall + stepped[k]) * part;
         }
       }
       m.turn = turn * (1 - e);
@@ -4710,8 +4727,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         at: pr(m.q[0], dive.clear ? 0 : heightOf(m.town), m.q[1]),
         top: crown(m.q, dive.clear ? 0 : heightOf(m.town), m.H * m.size * m.pop),
         true: m.p,
-        /* and where that is on the land */
+        /* and where that is on the land, and the point that it grows about */
         on: [...m.q],
+        anchor: [...(m.anchor || m.q)],
         clearing: m.stand,
         veiled: !!m.veiled,
         pop: m.pop,

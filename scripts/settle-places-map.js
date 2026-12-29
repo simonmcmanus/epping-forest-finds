@@ -73,6 +73,8 @@ const MOST_ON_ROAD = 0.1;
 const [BEYOND, OVERHANG] = [0.3, 1.4];
 /* how high a drinking fountain is seen at the least, in map units */
 const SEEN_FOUNTAIN = 0.5505;
+/* how far apart the middles of two churches are kept where they can be, in map units */
+const APART = 0.6;
 /* what hiding another, or being hidden, weighs, and each metre its spot is off its place, against the same on the road */
 const [HIDES, SHIFT] = [0.3, 0.5];
 /* what a foot that is not clear of the rails weighs: more than any smaller size, less than a building that stands in a road */
@@ -322,6 +324,10 @@ async function main() {
     return false;
   };
   let thorough = false;
+  /* how much heavier hiding another weighs where one is put anew to let another show */
+  let shy = 1;
+  /* and the one whose middle it is then kept away from */
+  let under = null;
   const settle = (one, given) => {
     const { m, real, n, shape } = one;
     const fixed = given ?? own.get(m.id)?.settled;
@@ -414,7 +420,8 @@ async function main() {
         if (main.some((road) => off(real, road) > METRE && crosses(real, middles[0], road))) cost += TOO_MUCH;
         if (cost >= most()) return;
         const drawn = box({ ...one, at }, raise, middles[0]);
-        cost += around.reduce((sum, other) => sum + Math.max(0, hidden(other, drawn) - 0.3, hidden(drawn, other) - 0.3), 0) * HIDES;
+        cost += around.reduce((sum, other) => sum + Math.max(0, hidden(other, drawn) - 0.3, hidden(drawn, other) - 0.3), 0) * HIDES * shy;
+        if (under) cost += Math.max(0, APART - Math.hypot(middles[0][0] - under[0], middles[0][1] - under[1])) * 4;
         if (cost >= most()) return;
         const { land, rails } = fits(W, as, middles[0], lineBy);
         /* where a foot cannot all be on the land, as little of it as can be hangs over the edge: it would seem to float */
@@ -505,6 +512,19 @@ async function main() {
     const lowest = Math.min(...placed.filter(({ m }) => m.local && m.k === "pub" && m.t === one.m.t).map(seenHigh));
     const unit = seenHigh({ ...one, k: 1 });
     one.k = Math.min(one.k, Math.max(Math.ceil((SEEN_FOUNTAIN / unit) * 1000) / 1000, rounded((lowest - 0.001) / unit)));
+  }
+  /* one with a single building drawn all but on top of it, so that a tap on it may be taken by that one: the one before it is put
+     further from it, if there is such a place off the roads for it */
+  const shown = (back) => shows(as(back), others(back).map((o) => as(o)));
+  const apart = (a, b) => Math.hypot(...[0, 1].map((k) => stand(a)[k] - stand(b)[k]));
+  for (const back of placed.filter((one) => holds(one) && !one.m.local === false && one.m.k === "church")) {
+    for (const front of others(back).filter((o) => holds(o) && !o.m.local && o.m.k === "church" && apart(o, back) < APART / 2)) {
+      const [was, before, itself] = [[front.k, front.at, front.hold], apart(front, back), shown(front)];
+      [shy, under] = [20, stand(back)];
+      settle(front, front.k);
+      [shy, under] = [1, null];
+      if (onRoad(front) > MOST_ON_ROAD || apart(front, back) <= before + 0.1 || shown(front) < Math.min(itself, AIM)) [front.k, front.at, front.hold] = was;
+    }
   }
   if (hard.size) console.log(`still mostly hidden: ${[...hard].map((one) => one.m.id).join(" ")}`);
   for (const one of placed) if (one.k < one.was) console.log(`shrunk\t${one.m.id}\t${one.was} -> ${one.k}\t${Math.round((1 - one.k / one.was) * 100)}%`);

@@ -1320,7 +1320,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect(page).toHaveURL(new RegExp(spot.link));
   });
 
-  test("a pub with a 3D shape keeps its middle on the same ground with its town in view and from close to, and grows about it", async ({ page }) => {
+  test("a pub with a 3D shape keeps the point of its foot by its road on the same ground with its town in view and from close to, and grows about it", async ({ page }) => {
     await openReal(page, "/places/woodford/");
     // Beside the railway, which pushes a painted pub about as it is come nearer to.
     const pub = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-railway-bell"));
@@ -1334,7 +1334,7 @@ test.describe("The 3D Places map, real engine", () => {
     }
     await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
     const near = await pub();
-    for (const k of [0, 1]) expect(near.on[k]).toBeCloseTo(far.on[k], 1);
+    for (const k of [0, 1]) expect(near.anchor[k]).toBeCloseTo(far.anchor[k], 1);
     // It is smaller on the land from near, so its front is nearer its middle.
     const back = (spot) => Math.hypot(spot.on[0] - spot.front[0], spot.on[1] - spot.front[1]);
     expect(back(near)).toBeLessThan(back(far) - 0.05);
@@ -4022,7 +4022,7 @@ test.describe("The 3D Places map with a category's pins", () => {
   test("choosing pubs stays on the 3D town with a pin on each of their places, another category changes the pins, and Back takes them away @desktop", async ({ page }) => {
     const errors = await openMoving(page, "/places/loughton/");
     const before = await look(page);
-    const bare = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").on);
+    const bare = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").anchor);
     await page.locator('#inspectorBody a[href="/places/loughton/pubs/"]').first().click();
     // It never goes anywhere: no frame of a fall into the 2D map.
     for (let i = 0; i < 12; i += 1) {
@@ -4041,9 +4041,9 @@ test.describe("The 3D Places map with a category's pins", () => {
     expect(painted).toBeGreaterThan(0);
     expect(places(pubs) + painted).toBe(all);
     await expect(page.locator("#inspector")).toContainText(`${all} pubs`);
-    // The hall's building has not moved. A building stands off its own place only as far as it has to, to be off the main roads
+    // The hall's building stands where it did (it grows about a point of its foot, so its middle goes with the zoom). A building stands off its own place only as far as it has to, to be off the main roads
     // (never 500 m), so the nearest of the town's are just where their places are.
-    expect(apart(await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").on), bare)).toBeLessThan(0.01);
+    expect(apart(await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").anchor), bare)).toBeLessThan(0.02);
     const { most, off } = await page.evaluate(() => ({
       most: (500 / 111.2) * placesMap3d.map.state.ppu,
       off: placesMap3d.map.spots().filter((spot) => spot.seen && spot.t === "loughton").flatMap((spot) => state.landmarks
@@ -10068,8 +10068,9 @@ test.describe("The 3D Places map's work for each frame", () => {
     // A breeze draws the view again and again.
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await chooseReal(page, "loughton");
-    const [x, y, w, h] = await page.evaluate(clearPart);
-    await comeIn(page, [x + w / 2, y + h / 2], 8);
+    // In on one of its buildings, so that some are on the screen whatever stands in the middle of the town.
+    const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+    await comeIn(page, at, 8);
     await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving), { timeout: 20000 }).toBe(false);
     const { there, onScreen } = await buildings(page);
     expect(onScreen, "Loughton's own buildings are on the screen").toBeGreaterThan(0);

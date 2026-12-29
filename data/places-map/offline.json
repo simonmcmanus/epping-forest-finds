@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1514994
+  "js/places-map-3d.js": 1515419
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -750,10 +750,10 @@
   "data/places-map/still/town-theydon-bois-phone-light.webp": 36982,
   "data/places-map/still/town-theydon-bois-wide-dark.webp": 22176,
   "data/places-map/still/town-theydon-bois-wide-light.webp": 37450,
-  "data/places-map/still/town-waltham-abbey-phone-dark.webp": 36322,
-  "data/places-map/still/town-waltham-abbey-phone-light.webp": 58430,
-  "data/places-map/still/town-waltham-abbey-wide-dark.webp": 38378,
-  "data/places-map/still/town-waltham-abbey-wide-light.webp": 59550,
+  "data/places-map/still/town-waltham-abbey-phone-dark.webp": 48976,
+  "data/places-map/still/town-waltham-abbey-phone-light.webp": 60456,
+  "data/places-map/still/town-waltham-abbey-wide-dark.webp": 38476,
+  "data/places-map/still/town-waltham-abbey-wide-light.webp": 60448,
   "data/places-map/still/town-walthamstow-phone-dark.webp": 35446,
   "data/places-map/still/town-walthamstow-phone-light.webp": 57960,
   "data/places-map/still/town-walthamstow-wide-dark.webp": 35752,
