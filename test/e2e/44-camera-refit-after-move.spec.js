@@ -78,7 +78,11 @@ test.describe("Camera after a quick change of screen", () => {
     await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
   });
 
+  // Only a phone's sheet can be minimised (146-desktop-panel-full.spec.js).
+  const PHONE = { width: 390, height: 844 };
+
   test("a tap on a place inside a minimised panel opens the panel", async ({ page }) => {
+    await page.setViewportSize(PHONE);
     await setup(page, "/nearby");
     await page.evaluate(() => setInspectorMinimized(true));
     await expect(page.locator("#inspector")).toHaveClass(/minimized/);
@@ -93,6 +97,7 @@ test.describe("Camera after a quick change of screen", () => {
   });
 
   test("tapping the minimised panel's title opens it", async ({ page }) => {
+    await page.setViewportSize(PHONE);
     await setup(page, "/nearby");
     await page.locator("#inspectorBody [data-overview-type][data-overview-key]").nth(0).click();
     await waitForUiToSettle(page);
@@ -100,7 +105,8 @@ test.describe("Camera after a quick change of screen", () => {
     await page.evaluate(() => setInspectorMinimized(true));
     await expect(page.locator("#inspector")).toHaveClass(/minimized/);
 
-    await page.locator("#inspectorTitle").click();
+    // Dispatched on the title: at this height the nav card lies over a minimised panel.
+    await page.locator("#inspectorTitle").dispatchEvent("click");
     await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
   });
 

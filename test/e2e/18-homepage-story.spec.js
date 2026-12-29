@@ -4831,8 +4831,8 @@ test.describe("the homepage story", () => {
     await page.unroute(engine);
     return clear;
   }
-  /* what the app's own map begins with (`whole`, places-map/src/map.js). The last two are on either side of where it has the forest in the middle beside its folded panel */
-  for (const [width, height] of [[390, 664], [390, 844], [1404, 749], [820, 1180], [1024, 768], [1298, 900], [1308, 900]]) {
+  /* what the app's own map begins with (`whole`, places-map/src/map.js) */
+  for (const [width, height] of [[390, 664], [390, 844], [1404, 749], [820, 1180], [1024, 768], [1308, 900]]) {
     test(`on the way into a town, or to all of them, the camera ends on the view that the app begins with, in what the app's own panel leaves clear, at ${width} by ${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.addInitScript(() => { window.__placesMap3dForce = true; });

@@ -27,7 +27,7 @@ async function useSourcePlaces(page) {
  * Set localStorage before the app boots so onboarding is skipped.
  * Must be called before page.goto().
  */
-// /places/ opens with its panel folded to the title and tabs: a spec about the list of places opens it first.
+// On a phone /places/ opens with its sheet folded to the title and tabs: a spec about the list of places opens it first.
 async function openPlacesList(page) {
   await page.locator("#inspector.places-sheet").waitFor();
   if (await page.locator("#inspector.minimized").count()) await page.locator("#inspectorDragHandle").click();
