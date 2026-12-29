@@ -819,7 +819,8 @@ function placesMapPinTown(standing) {
     s.held = false;
   }
   if (on !== s.pinned || choice !== s.choice) {
-    if (!at) s.map.choose(on && town ? placesMapChosenFrom() : null);
+    // A group whose list is opened leaves the camera where the reader is: the choice is still what it was.
+    if (!at && !(on && state.clusterExpanded)) s.map.choose(on && town ? placesMapChosenFrom() : null);
     const still = prefersReducedMotion();
     // A chip that is turned on or off: the groups that stay stand, and the others go and come softly (changeCrowd, js/renderer.js). Not
     // each of its places as a pin of its own, as on the 2D map: here they were in groups, and there can be thousands of them.

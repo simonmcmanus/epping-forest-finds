@@ -1394,9 +1394,9 @@ test.describe("The 3D Places map, real engine", () => {
       const left = placesMapPins([{ items: [place] }]).length;
       placesMap3d.marks = before;
       return left !== 0;
-    }).map(({ link }) => link));
-    // St Mary's in Woodford has no page of its own, nor has the fountain by Lopping Hall: each opens its town.
-    expect(unmatched.sort()).toEqual(["/places/loughton/", "/places/woodford/"]);
+    }).map(({ id, link }) => `${id} ${link}`));
+    // St Mary's in Woodford has no page of its own, nor has the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
+    expect(unmatched.sort()).toEqual(["church-woodford /places/woodford/", "fountain-loughton /places/loughton/", "historic-loughton-cricket-pavilion /places/loughton/"]);
     // Close up, where the church would have a pin to itself.
     await page.evaluate(() => {
       const { longitude, latitude } = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
@@ -8006,13 +8006,18 @@ test.describe("A 3D map that does not come is no failure of the app", () => {
   });
 });
 
-// Bengal Spice and Forest tandoori stand at one spot: no zoom parts them (spec-data-rendering.md, "A town's pins").
+// Bengal Spice and Forest tandoori stand at one spot: no zoom parts them, so a tap opens them where they are (spec-data-rendering.md, "A town's pins").
 test.describe("A group of pins that cannot be parted, and a cow with You on", () => {
   test.use({ deviceScaleFactor: 1 });
 
   const TWO = [/Bengal Spice/, /Forest tandoori/];
   const rows = (page) => page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)");
   const backToLoughton = (page) => page.getByRole("button", { name: "Back to Loughton" });
+  // Two that no zoom parts open at once where the whole town is seen from; a group that can be parted is gone in on first.
+  async function expectCamera(dist, whole, held) {
+    if (held > TWO.length) expect(dist, "the camera stays where the taps brought it").toBeLessThan(whole * 0.8);
+    else expect(dist, "the camera has not moved").toBeCloseTo(whole, 0);
+  }
   async function expectTheTwo(page) {
     await expect(rows(page)).toHaveText(TWO);
     await expect(backToLoughton(page), "one way back").toHaveCount(1);
@@ -8025,7 +8030,8 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     const all = await rows(page).count();
     expect(all).toBeGreaterThan(30);
     const whole = await look(page);
-    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), ["Bengal Spice", "Forest tandoori"]);
+    // What the pin that is tapped holds at first: the two alone, or a larger group that can be parted.
+    const held = await page.evaluate(() => placesMap3d.painted.find(({ items }) => items.some((item) => item.name === "Bengal Spice")).items.length);
     for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
       const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
       const [x, y] = (await pinsOf(page))[index].face;
@@ -8035,8 +8041,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     }
     await expectTheTwo(page);
     await expect(stage(page)).toHaveAttribute("data-mode", "town");
-    // Nearer only where that does something for them: two that no zoom can part may be listed from where the whole town is seen.
-    expect((await look(page)).dist, "the camera had come nearer").toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
+    await expectCamera((await look(page)).dist, whole.dist, held);
 
     await backToLoughton(page).click();
     await expect(page).toHaveURL(/\/places\/loughton\/restaurants\/$/);
@@ -8052,7 +8057,8 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     const errors = await openMoving(page, "/places/loughton/restaurants/");
     await settle(page);
     const whole = await look(page);
-    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), ["Bengal Spice", "Forest tandoori"]);
+    // What the pin that is tapped holds at first: the two alone, or a larger group that can be parted.
+    const held = await page.evaluate(() => placesMap3d.painted.find(({ items }) => items.some((item) => item.name === "Bengal Spice")).items.length);
     for (let i = 0; i < 6 && !(await page.evaluate(() => Boolean(state.clusterExpanded))); i += 1) {
       const index = await page.evaluate(() => placesMap3d.painted.findIndex(({ items }) => items.some((item) => item.name === "Bengal Spice")));
       const [x, y] = (await pinsOf(page))[index].face;
@@ -8062,7 +8068,7 @@ test.describe("A group of pins that cannot be parted, and a cow with You on", ()
     }
     await expectTheTwo(page);
     const near = await look(page);
-    expect(near.dist).toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
+    await expectCamera(near.dist, whole.dist, held);
     // A group opened from inside that one: one step back keeps the camera where it is.
     await page.evaluate(() => focusNearbyOnClusterGroup({ items: [state.clusterExpanded.items[0]], itemType: "landmark" }));
     await rest(page, (at) => !at.moving);
@@ -9382,7 +9388,6 @@ test.describe("A group of pins opened from inside another on a town", () => {
     const errors = await openMoving(page, "/places/loughton/restaurants/");
     await settle(page);
     const whole = await look(page);
-    const hadTo = await page.evaluate((names) => Boolean(placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude]))), await outerNames(page));
     // As a tap on the group does: the camera comes as near to them as it goes, and only then are they listed.
     for (let i = 0; i < 6 && (await page.evaluate((names) => placesMap3d.map.nearer(state.landmarks.filter((place) => names.includes(place.name)).map((place) => [place.longitude, place.latitude])), INNER)); i += 1) {
       await rest(page, (at) => !at.moving);
@@ -9392,7 +9397,7 @@ test.describe("A group of pins opened from inside another on a town", () => {
     await rest(page, (at) => !at.moving);
     await settle(page);
     const outer = await look(page);
-    expect(outer.dist, "the camera had come nearer").toBeLessThan(whole.dist * (hadTo ? 0.8 : 1.01));
+    expect(outer.dist, "the camera had come nearer").toBeLessThan(whole.dist * 0.8);
     await group(page, INNER);
     await rest(page, (at) => !at.moving);
     await settle(page);
