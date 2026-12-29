@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1506976
+  "js/places-map-3d.js": 1507020
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -739,10 +739,10 @@
   "data/places-map/still/town-leytonstone-phone-light.webp": 47688,
   "data/places-map/still/town-leytonstone-wide-dark.webp": 30460,
   "data/places-map/still/town-leytonstone-wide-light.webp": 50478,
-  "data/places-map/still/town-loughton-phone-dark.webp": 58546,
-  "data/places-map/still/town-loughton-phone-light.webp": 59944,
-  "data/places-map/still/town-loughton-wide-dark.webp": 43520,
-  "data/places-map/still/town-loughton-wide-light.webp": 59384,
+  "data/places-map/still/town-loughton-phone-dark.webp": 58574,
+  "data/places-map/still/town-loughton-phone-light.webp": 59996,
+  "data/places-map/still/town-loughton-wide-dark.webp": 43550,
+  "data/places-map/still/town-loughton-wide-light.webp": 59360,
   "data/places-map/still/town-theydon-bois-phone-dark.webp": 21380,
   "data/places-map/still/town-theydon-bois-phone-light.webp": 37140,
   "data/places-map/still/town-theydon-bois-wide-dark.webp": 22238,
