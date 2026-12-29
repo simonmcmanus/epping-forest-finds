@@ -582,17 +582,17 @@ never while one plays.
 story shows the app's own elements, taken from its source by the build, and never a drawing of its own in their place. The homepage still loads no CSS or script of the app: `scripts/build-home-story.js` (`APP_ELEMENTS`,
 `updateElements()`) takes an element's functions and all rules with its class from the app's files, word for word, with the app's values, light and dark, of the tokens that the homepage has none of its own for, and writes them between
 `app element: <name>` and `app element: end` in `story.js` and `story.css`. Nothing there is changed by hand. With `--check`, and in `test/home-story.test.js`, a homepage that is behind the app fails. The first of
-them is the visit stamp. Where it stands on a card is the story's own.
+them is the visit stamp. Where it stands on a card is the story's own. The build stops where the copy would not be all of the element, or more than it: a rule, class, movement or token that would not come with it, or a rule for the app's own switch of light and dark.
 
 **Visit stamps** (owner, 28 and 29 Dec 2026). Each place that the story goes to gets the app's visit stamp (`visitStampHtml()`, `.visit-stamp`, “Visit stamp” in the design system), round, with “Visits” and the number, as the train or the
 camera comes there (`stamped()`, `stamp()`, `arrivals()`): Leytonstone station, Woodford, Churchill's statue, All Saints' Church, Buckhurst Hill, the tagged tree, each of the eight veteran trees and Loughton. It lands as it does in the
 app, with its ripple and the number rolling in.
-The number is how often the story has come there while the page is open. It is 1 at first, and goes up as the reader comes back later, the old number rolling out: once they have been at another stop meanwhile. A stop that plays again, a station that is
+The number is how often the story has come there while the page is open. It is 1 at first, and goes up as the reader comes back later, the old number rolling out: once they have stayed at another stop meanwhile. The first stamp is there at once, and from the second visit on only a page that has stood for a moment counts, and not a stop that is scrolled past (`still`, from `stand()`). A stop that plays again, a station that is
 pressed again, a hidden tab and a train that is turned round before it has come anywhere are the same stay. Nothing is stored, and the app's own log of visits is neither read nor written.
 It is the app's 56px, beside a town's title and the line under that, beside the field with the tag's number, at the right of a landmark's row and of its caption on the map, and in a tree's box by its name, on the ground of the tree's picture.
 It lies over no words and makes no card higher: the first line under a title is let in for it, and its place is there from the start. It is there at once with reduced motion or with the
 movement stopped, and is not there without the 3D or on paper. A screen reader has the app's sentence after the place's own words, “Visited once.” or “Visited 2 times.”, and the stamp itself is hidden from it.
-The cows have none: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too.
+The cows have none: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too. With larger letters (`--larger`) the end of a town's title and all the lines of a landmark's row leave the stamp its room; at the usual size those are as they would be without it.
 
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and

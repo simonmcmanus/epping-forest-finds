@@ -997,13 +997,13 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   const SEEN_THERE = $$("[data-sight]").map((item) => item.dataset.sight);
   for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), item, captions.get(item.dataset.sight));
   veterans.forEach((item, i) => stamped(`tree ${i}`, $("p", item), item, ...(AT_REST.includes(i) ? [treeStops[AT_REST.indexOf(i)]] : [])));
-  /* The stop that the story has come to last, and how many it has come to so far. A place is counted once in each: a stop that plays again is the same stay, and so is one that is left and come
-     back to before the story has come anywhere else */
-  let [stayed, stays] = [null, 0];
-  function stamp(key) {
+  /* The stop that the reader has stayed at last, and how many they have stayed at so far. A place is counted once in each stay: a stop that plays again is the same one, and so is one that is
+     left and come back to before they have stayed anywhere else. Its first stamp is there at once, and then only a page that stands (`still`, from `stand()`) is a stay, and not a stop that is scrolled past */
+  let [stayed, stays, still] = [null, 0, false];
+  function stamp(key, stay) {
     const one = stamps.get(key);
-    if (!one || one.stay === stays) return;
-    one.stay = stays;
+    if (!one || one.stay === stay || (one.count && !still)) return;
+    one.stay = stay;
     one.count += 1;
     one.words.textContent = ` ${visitStampText(one.count).spoken}`;
     for (const mark of one.marks) mark.innerHTML = visitStampHtml(one.count, null, calm.matches || stopped ? {} : { from: one.count - 1, arrival: true });
@@ -1011,12 +1011,13 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   function arrivals() {
     if (!live || step < 0 || flown < NEARLY || (beats[step] === journey && riding())) return;
     const at = beats[step].stops[beats[step].on] || beats[step].el;
-    if (at !== stayed) [stayed, stays] = [at, stays + 1];
+    const stay = at === stayed ? stays : stays + 1;
+    if (still) [stayed, stays] = [at, stay];
     const s = now();
-    if (s === STOPS.trees) for (let i = cameTo(); i >= 0; i--) stamp(`tree ${i}`);
-    else if (s !== STOPS.tag) stamp(at.dataset.stop);
-    else if (visit() > 0) stamp("tag");
-    if (s === STOPS.woodford) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id); });
+    if (s === STOPS.trees) for (let i = cameTo(); i >= 0; i--) stamp(`tree ${i}`, stay);
+    else if (s !== STOPS.tag) stamp(at.dataset.stop, stay);
+    else if (visit() > 0) stamp("tag", stay);
+    if (s === STOPS.woodford) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id, stay); });
   }
   /* How far round the walk its line is, from 0 to 1. All of it is there with no movement wanted, and for a reader who has stopped that before it set out */
   const wholly = () => calm.matches || (stopped && done <= STOPS.trees.sets);
@@ -1782,9 +1783,10 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
      stood for a moment */
   let standing = 0;
   function stand() {
-    placed = false;
+    placed = still = false;
     clearTimeout(standing);
     standing = setTimeout(() => {
+      still = true;
       if (step < 0) return;
       const { top, height } = beats[step].card.getBoundingClientRect();
       const end = innerHeight - asked;
@@ -1792,6 +1794,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       if (foot) read = beats[step];
       placed = height + 16 > end ? read === beats[step] : top >= -1 && foot;
       note();
+      arrivals();
       wake();
     }, 400);
   }

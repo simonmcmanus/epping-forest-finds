@@ -719,13 +719,16 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* what the app has beside it, the place's own words have here */
 .story .visit-stamp-copy, .is-plain .visit-stamp-slot { display: none; }
 @media screen {
-  .story-3d .story:not(.is-plain) { --stamp: 56px; }
+  /* `--larger`: 0 with letters of the usual size, and all that a stamp needs as soon as the reader has them larger, for the lines are then higher and reach further than its places were made for */
+  .story-3d .story:not(.is-plain) { --stamp: 56px; --larger: clamp(0px, (1rem - 16px) * 100, var(--stamp) - var(--space-2)); }
   .story .visit-stamp-slot { --visit-stamp-size: var(--stamp); position: absolute; width: var(--stamp); height: var(--stamp); pointer-events: none; }
   /* A town's is beside its title and, by its round foot, the first line under that, which leaves it the room (`::before`) */
   .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot) { position: relative; letter-spacing: -.01em; }
   .lead > .visit-stamp-slot { right: calc(-1 * var(--space-3)); bottom: calc(100% - 1.4em + 2 * var(--hairline)); }
   .story-3d .story:not(.is-plain) :not([data-stop="leytonstone"]) > .stop-card > .lead:has(> .visit-stamp-slot)::before,
   .story-3d .story:not(.is-plain) [data-stop="leytonstone"] .lead:has(> .visit-stamp-slot) > :not(.visit-stamp-slot)::before { float: right; width: calc(var(--stamp) - var(--space-5)); height: 1.2em; content: ""; }
+  /* and with larger letters the end of the title leaves it room too, together with its last word */
+  .story-3d .story:not(.is-plain) h2:has(+ .lead > .visit-stamp-slot)::after { padding-right: var(--larger); content: "\2060" / ""; }
   /* which is a little smaller where it would else go on to another line */
   @media (max-width: 389px), (max-height: 559px) { .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot) { font-size: .85rem; } }
   /* the tagged tree's is beside the field that its number is in */
@@ -737,6 +740,9 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .sights .visit-stamp-slot { right: var(--space-1); bottom: calc(-2 * var(--hairline)); }
   .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) strong::before { float: right; width: 0; height: 2.6em; content: ""; }
   .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) p > span:first-of-type::before { float: right; clear: right; width: calc(var(--stamp) - var(--space-2)); height: calc(var(--stamp) - var(--space-5)); content: ""; }
+  /* with larger letters all of its lines leave the room, and these two are not wanted */
+  .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) p { padding-right: var(--larger); }
+  .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) p > span:first-of-type::before { max-width: calc(var(--stamp) - var(--space-2) - var(--larger)); }
   /* where the lines are closer together it comes up to the first of them */
   @media (max-height: 699px), (orientation: landscape) and (max-height: 760px) {
     .story-3d .story:not(.is-plain) .sights li:has(> .visit-stamp-slot) strong::before { height: 1.4em; }

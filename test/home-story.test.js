@@ -285,7 +285,7 @@ test("the homepage's visit stamp is the app's own, what it says and how it looks
     assert.equal(stamp.visitStampHtml(count, null, how), app.visitStampHtml(count, null, how));
     assert.deepEqual(stamp.visitStampText(count), app.visitStampText(count));
   }
-  const files = ["js/visit-log.js", "css/inspector.css", "css/base.css"];
+  const files = ["js/visit-log.js", "css/inspector.css", "css/base.css", "assets/home/home.css"];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "stamp-"));
   const taken = (change) => {
     for (const file of files) {
@@ -299,6 +299,20 @@ test("the homepage's visit stamp is the app's own, what it says and how it looks
   assert.notEqual(taken((text) => text.replace("@keyframes visit-stamp-slam {", "@keyframes visit-stamp-slam { 1% { opacity: 0; }")).styles, styles);
   assert.notEqual(taken((text, file) => (file === "css/base.css" ? text.replace("--accent: #2e3a46", "--accent: #123456") : text)).styles, styles);
   assert.throws(() => taken((text) => text.replace("function visitWelcomeText(", "function another(")), /visitWelcomeText/);
+  /* what would come here only in part, or with more than the stamp, stops the build */
+  const more = (css) => (text) => `${text}\n${css}\n`;
+  for (const [file, change, says] of [
+    ["css/inspector.css", (text) => text.replaceAll("visit-stamp", "visit-mark"), /has no rule of it/],
+    ["css/base.css", more(".visit-stamp { color: red; }"), /css\/base\.css has rules of it too/],
+    ["css/base.css", more(".stamp-foot { color: red; }"), /no rule of \.stamp-foot is copied/, (js) => js.replace('class="visit-stamp-copy"', 'class="visit-stamp-copy stamp-foot"')],
+    ["css/base.css", more(".is-late { color: red; }"), /no rule of \.is-late is copied/, (js) => js.replace('" is-arriving"', '" is-arriving is-late"')],
+    ["css/inspector.css", (text) => text.replaceAll("visit-stamp-slam", "slam"), /movement slam is not copied/],
+    ["css/inspector.css", more(".visit-stamp { color: var(--nowhere); }"), /has no --nowhere/],
+    ["css/inspector.css", more(':root[data-theme="dark"] .visit-stamp { color: red; }'), /light and dark/],
+    ["css/inspector.css", more("@media print { .visit-stamp { color: red; } .tree-detail { color: red; } }"), /\.tree-detail is in one @media/],
+  ].map(([file, css, says, js = (text) => text]) => [file, (text, at) => (at === file ? css(text) : at === "js/visit-log.js" ? js(text) : text), says])) {
+    assert.throws(() => taken(change), says, `${file}: ${says}`);
+  }
 });
 
 test("the forest is handed the lines that it draws, with the name of the wood at the end of the way there, and nothing else of the walks", () => {

@@ -883,6 +883,12 @@ test.describe("the homepage story", () => {
   };
   const facts = (page) => stop(page, "woodford").getByRole("listitem").filter({ hasText: /statue|1874/ });
   const caption = (page) => page.locator(".exhibit.here");
+  /* its words, and no others: the number on the stamp beside them is not one of them */
+  const captionSays = (page, words) => expect.poll(() => caption(page).evaluateAll((all) => all.map((el) => {
+    const of = el.cloneNode(true);
+    of.querySelector(".visit-stamp-slot")?.remove();
+    return of.textContent.replace(/\s+/g, " ").trim();
+  }))).toEqual([words]);
   /* where the train is: at a station, or how far from Leytonstone to Loughton it is and which way it goes */
   const trainAt = (page) => page.evaluate(() => {
     const [a, b, t] = window.__forest.look.mix;
@@ -913,7 +919,7 @@ test.describe("the homepage story", () => {
     for (const [id, ms] of [["churchill", 4500], ["church-all-saints", 8500]]) {
       await page.clock.runFor(ms);
       expect(await lookedAt(page)).toMatchObject({ mark: id, train: ["main", "Woodford"] });
-      await expect(caption(page)).toContainText(FACTS[id]);
+      await captionSays(page, FACTS[id]);
       await expect(caption(page)).toHaveCSS("opacity", "1");
       await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
       /* the landmark has its room above the words, and the words have theirs above or beside the card */
@@ -1449,16 +1455,16 @@ test.describe("the homepage story", () => {
   test("Pause holds the statue that is on, and a train that is on its way, and lets each go on", async ({ page }) => {
     await atWoodford(page);
     await page.clock.runFor(7000);
-    await expect(caption(page)).toContainText(FACTS.churchill);
+    await captionSays(page, FACTS.churchill);
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(30000);
-    await expect(caption(page)).toContainText(FACTS.churchill);
+    await captionSays(page, FACTS.churchill);
     expect(await lookedAt(page)).toMatchObject({ mark: "churchill" });
     await startTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(5500);
-    await expect(caption(page)).toContainText(FACTS["church-all-saints"]);
+    await captionSays(page, FACTS["church-all-saints"]);
     await page.clock.runFor(5500);
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
@@ -1486,7 +1492,7 @@ test.describe("the homepage story", () => {
     await page.setViewportSize({ width: 390, height: 664 });
     await atWoodford(page);
     await page.clock.runFor(7000);
-    await expect(caption(page)).toContainText(FACTS.churchill);
+    await captionSays(page, FACTS.churchill);
     const picture = stop(page, "woodford").locator(".stand");
     await expect(picture).toHaveCSS("opacity", "0");
     await page.evaluate(() => window.__forest.host.onError(new Error("stopped")));
@@ -1649,7 +1655,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "woodford");
     await expect.poll(rows, "the map shows them now").toBe(0);
     await page.clock.runFor(6500);
-    await expect(caption(page)).toContainText(FACTS.churchill);
+    await captionSays(page, FACTS.churchill);
   });
 
   for (const [width, height] of [[844, 390], [667, 375]]) {
@@ -1677,7 +1683,7 @@ test.describe("the homepage story", () => {
       await startTurns(page).click();
       await page.mouse.move(1, 1);
       await page.clock.runFor(5000);
-      await expect(caption(page)).toContainText(FACTS.churchill);
+      await captionSays(page, FACTS.churchill);
       expect(await rows()).toBe(0);
     });
   }
@@ -1710,7 +1716,7 @@ test.describe("the homepage story", () => {
       for (const id of Object.keys(FACTS)) {
         await page.clock.runFor(7000);
         await expect(caption(page)).toHaveCSS("opacity", "1");
-        await expect(caption(page)).toContainText(FACTS[id]);
+        await captionSays(page, FACTS[id]);
         await expect(caption(page).locator("span").first(), "what there is to say of it").toBeVisible();
         const [words, landmark] = [await box(caption(page)), await forestRoom(page)];
         expect(landmark.top >= 0 && words.left >= 0 && words.right <= width && words.bottom <= height, id).toBe(true);
@@ -2529,7 +2535,7 @@ test.describe("the homepage story", () => {
     await page.mouse.move(1, 1);
     await page.clock.runFor(5000);
     await expect.poll(seen, "the map has them again").toBe(0);
-    await expect(caption(page)).toContainText(FACTS.churchill);
+    await captionSays(page, FACTS.churchill);
   });
 
   test("Pause stops all that moves by itself, at every stop, until Play is pressed", async ({ page }) => {
@@ -4978,6 +4984,12 @@ test.describe("the homepage story", () => {
     }
     return under;
   });
+  /* The list of the trees is for a screen reader, while the box beside the map has their names, and where it is to be seen it can be scrolled */
+  const inView = async (mark) => await seenOf(mark) > 0 && mark.evaluate((el) => {
+    const at = el.querySelector(".visit-stamp-ring").getBoundingClientRect();
+    const list = el.closest(".veterans")?.getBoundingClientRect();
+    return at.height > 0 && (!list || (at.top >= list.top && at.bottom <= list.bottom));
+  });
   test("each town has the visit stamp on its card from when the train comes there, and not before, and one more when the reader comes back", async ({ page }) => {
     await withMotion(page);
     await scrollToBeat(page, "leytonstone");
@@ -5108,6 +5120,56 @@ test.describe("the homepage story", () => {
       expect(stamped).toBeLessThanOrEqual(await high());
     });
   }
+  test("with reduced motion a stamp's number does not go up for a stop that is only scrolled past, but once the page has stood there, and the first stamp is there at once", async ({ page }) => {
+    await withForest(page);
+    await scrollToBeat(page, "leytonstone");
+    await pause(page);
+    /* the clock stands but for `ms`, so that the page is where it is for as long as is said here */
+    const past = (name, ms) => scrollToBeat(page, name, ms);
+    const mark = (name) => stampOf(page, name);
+    await past("leytonstone", 1000);
+    expect(await countOn(mark("leytonstone"))).toBe(1);
+    await past("woodford", 100);
+    expect(await countOn(mark("woodford")), "the first is there at once").toBe(1);
+    for (let i = 0; i < 3; i++) for (const name of ["leytonstone", "woodford"]) await past(name, 100);
+    expect([await countOn(mark("leytonstone")), await countOn(mark("woodford"))], "to and fro").toEqual([1, 1]);
+    await page.clock.runFor(1000);
+    expect(await countOn(mark("woodford")), "it is the visit that the first stamp was for").toBe(1);
+    await past("leytonstone", 100);
+    expect(await countOn(mark("leytonstone"))).toBe(1);
+    await page.clock.runFor(1000);
+    expect(await countOn(mark("leytonstone")), "there again, and staying").toBe(2);
+    expect(await saidOf(page, "leytonstone")).toEqual(["Visited 2 times."]);
+  });
+  for (const width of [320, 390, 1280]) for (const percent of [115, 125, 150, 200]) {
+    test(`with text of ${percent}% at ${width} wide the stamps lie over no words`, async ({ page }) => {
+      await page.addInitScript((size) => addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = size; }), `${percent}%`);
+      await page.setViewportSize({ width, height: 800 });
+      await withForest(page);
+      const under = {};
+      for (const name of ["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]) {
+        await scrollToStop(page, name);
+        const marks = stop(page, name).locator(STAMP);
+        await expect.poll(() => pressed(marks.first()), { message: name }).toBe(true);
+        for (const mark of await marks.all()) {
+          const words = await pressed(mark) && await inView(mark) ? await coversWords(mark) : [];
+          if (words.length) (under[name] ||= []).push(...words);
+        }
+      }
+      expect(under).toEqual({});
+    });
+  }
+  for (const [width, height, stamps] of [[390, 844, true], [320, 604, true], [320, 590, false]]) {
+    test(`at ${width}x${height} a landmark's caption has ${stamps ? "its stamp" : "no stamp, for want of room, and still"} all of its words, and the card has the stamp`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await atWoodford(page);
+      await page.clock.runFor(7000);
+      await captionSays(page, FACTS.churchill);
+      for (const words of await caption(page).locator("> :not(.visit-stamp-slot)").all()) await expect(words).toBeVisible();
+      await expect(caption(page).locator(STAMP)).toBeVisible({ visible: stamps });
+      expect(await pressed(page.locator(`[data-sight="churchill"] ${STAMP}`))).toBe(true);
+    });
+  }
   test("the cows' card has no stamp: the app counts places and trees as visits, and no cow", async ({ page }) => {
     await withForest(page);
     await scrollToBeat(page, "cows");
@@ -5123,12 +5185,7 @@ test.describe("the homepage story", () => {
         const marks = stop(page, name).locator(STAMP);
         for (const mark of await marks.all()) {
           await expect.poll(() => pressed(mark), { message: name }).toBe(true);
-          /* the list of the trees is for a screen reader, while the box beside the map has their names */
-          if (!await seenOf(mark) || !await mark.evaluate((el) => {
-            const at = el.querySelector(".visit-stamp-ring").getBoundingClientRect();
-            const list = el.closest(".veterans")?.getBoundingClientRect();
-            return at.height > 0 && (!list || (at.top >= list.top && at.bottom <= list.bottom));
-          })) continue;
+          if (!await inView(mark)) continue;
           met.push(name);
           expect(await mark.evaluate((el) => el.getAnimations({ subtree: true }).length), name).toBe(0);
           expect(await countOn(mark), name).toBe(1);
