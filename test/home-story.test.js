@@ -4,6 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 const story = require("../scripts/build-home-story.js");
@@ -273,6 +274,31 @@ test("the veteran tree walk has its question, badge, name, length, trees and coi
   assert.deepEqual([from, Math.round(metres / 100)], ["Loughton station", 32]);
   const [{ line }, long] = [json("assets/home/story/veteran-walk.json"), ([a, b], [c, d]) => Math.hypot((a - c) * 69000, (b - d) * 111195)];
   assert.ok(metres > long([0.0555, 51.6413], line[0]), "no straight line");
+});
+
+test("the homepage's visit stamp is the app's own, what it says and how it looks, and is out of date as soon as the app's changes", () => {
+  const app = require("../js/visit-log.js");
+  const [script, styles] = [read("assets/home/story.js"), read("assets/home/story.css")];
+  const own = /\/\* app element: visit stamp[^\n]*\n([\s\S]*?)\/\* app element: end/.exec(script)[1];
+  const stamp = new Function(`${own}\nreturn { visitStampHtml, visitStampText };`)();
+  for (const [count, how] of [[1, {}], [1, { from: 0, arrival: true }], [2, { from: 1, arrival: true }], [12, {}]]) {
+    assert.equal(stamp.visitStampHtml(count, null, how), app.visitStampHtml(count, null, how));
+    assert.deepEqual(stamp.visitStampText(count), app.visitStampText(count));
+  }
+  const files = ["js/visit-log.js", "css/inspector.css", "css/base.css"];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "stamp-"));
+  const taken = (change) => {
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), change(read(file), file));
+    }
+    return story.updateElements(root, script, styles);
+  };
+  assert.deepEqual(taken((text) => text), { script, styles }, "as it is now");
+  assert.notEqual(taken((text) => text.replace("<small>Visits</small>", "<small>Been</small>")).script, script);
+  assert.notEqual(taken((text) => text.replace("@keyframes visit-stamp-slam {", "@keyframes visit-stamp-slam { 1% { opacity: 0; }")).styles, styles);
+  assert.notEqual(taken((text, file) => (file === "css/base.css" ? text.replace("--accent: #2e3a46", "--accent: #123456") : text)).styles, styles);
+  assert.throws(() => taken((text) => text.replace("function visitWelcomeText(", "function another(")), /visitWelcomeText/);
 });
 
 test("the forest is handed the lines that it draws, with the name of the wood at the end of the way there, and nothing else of the walks", () => {

@@ -913,7 +913,7 @@ test.describe("the homepage story", () => {
     for (const [id, ms] of [["churchill", 4500], ["church-all-saints", 8500]]) {
       await page.clock.runFor(ms);
       expect(await lookedAt(page)).toMatchObject({ mark: id, train: ["main", "Woodford"] });
-      await expect(caption(page)).toHaveText(FACTS[id]);
+      await expect(caption(page)).toContainText(FACTS[id]);
       await expect(caption(page)).toHaveCSS("opacity", "1");
       await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
       /* the landmark has its room above the words, and the words have theirs above or beside the card */
@@ -1449,16 +1449,16 @@ test.describe("the homepage story", () => {
   test("Pause holds the statue that is on, and a train that is on its way, and lets each go on", async ({ page }) => {
     await atWoodford(page);
     await page.clock.runFor(7000);
-    await expect(caption(page)).toHaveText(FACTS.churchill);
+    await expect(caption(page)).toContainText(FACTS.churchill);
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(30000);
-    await expect(caption(page)).toHaveText(FACTS.churchill);
+    await expect(caption(page)).toContainText(FACTS.churchill);
     expect(await lookedAt(page)).toMatchObject({ mark: "churchill" });
     await startTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(5500);
-    await expect(caption(page)).toHaveText(FACTS["church-all-saints"]);
+    await expect(caption(page)).toContainText(FACTS["church-all-saints"]);
     await page.clock.runFor(5500);
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
@@ -1486,7 +1486,7 @@ test.describe("the homepage story", () => {
     await page.setViewportSize({ width: 390, height: 664 });
     await atWoodford(page);
     await page.clock.runFor(7000);
-    await expect(caption(page)).toHaveText(FACTS.churchill);
+    await expect(caption(page)).toContainText(FACTS.churchill);
     const picture = stop(page, "woodford").locator(".stand");
     await expect(picture).toHaveCSS("opacity", "0");
     await page.evaluate(() => window.__forest.host.onError(new Error("stopped")));
@@ -1527,7 +1527,7 @@ test.describe("the homepage story", () => {
 
   test("with reduced motion, and without the 3D forest, the card itself has both landmarks with their pictures and facts", async ({ page }) => {
     const seen = async (how, been = "") => {
-      await expect(facts(page), how).toHaveText(Object.values(FACTS).map((fact) => fact + been));
+      await expect(facts(page).locator("p"), how).toHaveText(Object.values(FACTS).map((fact) => fact + been));
       for (const row of await facts(page).all()) {
         const { width, height } = await row.boundingBox();
         expect(width > 200 && height >= 50, how).toBe(true);
@@ -1538,7 +1538,7 @@ test.describe("the homepage story", () => {
     await seen("without 3D");
     await withForest(page);
     await scrollToBeat(page, "woodford");
-    await seen("with reduced motion", " Visited.");
+    await seen("with reduced motion", " Visited once.");
     await expect(caption(page)).toHaveCount(0);
     await scrollToTown(page, true);
     await expect.poll(() => lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
@@ -1649,7 +1649,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "woodford");
     await expect.poll(rows, "the map shows them now").toBe(0);
     await page.clock.runFor(6500);
-    await expect(caption(page)).toHaveText(FACTS.churchill);
+    await expect(caption(page)).toContainText(FACTS.churchill);
   });
 
   for (const [width, height] of [[844, 390], [667, 375]]) {
@@ -1677,7 +1677,7 @@ test.describe("the homepage story", () => {
       await startTurns(page).click();
       await page.mouse.move(1, 1);
       await page.clock.runFor(5000);
-      await expect(caption(page)).toHaveText(FACTS.churchill);
+      await expect(caption(page)).toContainText(FACTS.churchill);
       expect(await rows()).toBe(0);
     });
   }
@@ -1710,7 +1710,7 @@ test.describe("the homepage story", () => {
       for (const id of Object.keys(FACTS)) {
         await page.clock.runFor(7000);
         await expect(caption(page)).toHaveCSS("opacity", "1");
-        await expect(caption(page)).toHaveText(FACTS[id]);
+        await expect(caption(page)).toContainText(FACTS[id]);
         await expect(caption(page).locator("span").first(), "what there is to say of it").toBeVisible();
         const [words, landmark] = [await box(caption(page)), await forestRoom(page)];
         expect(landmark.top >= 0 && words.left >= 0 && words.right <= width && words.bottom <= height, id).toBe(true);
@@ -2159,7 +2159,7 @@ test.describe("the homepage story", () => {
     for (const { tag, name, tells, n } of TREES) {
       expect(all.filter(({ seen }) => seen === tag).length * 200, `${tag} can be read`).toBeGreaterThanOrEqual(3000);
       const box = of.locator(".tree-stop").nth(TREES.findIndex((tree) => tree.n === n));
-      await expect(box.locator("strong")).toHaveText(name);
+      await expect(box.locator("strong").first()).toHaveText(name);
       await expect(box.locator("p")).toHaveText(tells);
     }
     const stands = all.slice(1).filter(({ round }, i) => round === all[i].round && round > 0 && round < 1).length * 200;
@@ -2216,7 +2216,8 @@ test.describe("the homepage story", () => {
       for (const [i, [, tag]] of ROUND.entries()) {
         const item = list.getByRole("listitem").nth(i);
         await item.scrollIntoViewIfNeeded();
-        await expect(item).toContainText(new RegExp(`Tag ${tag}.*m round, about \\d+\\syears old\\.${i && still === "with the movement stopped" ? "" : " Visited\\."}$`));
+        await expect(item).toContainText(`Tag ${tag}`);
+        await expect(item.locator("p")).toHaveText(new RegExp(`m round, about \\d+\\syears old\\.${i && still === "with the movement stopped" ? "" : " Visited once\\."}$`));
         await expect(item).toBeInViewport({ ratio: 0.5 });
       }
       await list.focus();
@@ -2403,7 +2404,7 @@ test.describe("the homepage story", () => {
     expect(at.bottom).toBeLessThanOrEqual(664);
     /* under the journey's buttons, which are 60px down */
     expect(at.top - 60).toBeGreaterThan(140);
-    const small = await card(page, "trees").evaluate((el) => [...el.querySelectorAll("*")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11.8).map((e) => e.textContent));
+    const small = await card(page, "trees").evaluate((el) => [...el.querySelectorAll("*")].filter((e) => !e.closest(".visit-stamp") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11.8).map((e) => e.textContent)); /* the stamp is the app's, with the app's own small letters: its own test has them */
     expect(small).toEqual([]);
     /* a screen reader has all of them */
     for (const { name, tag } of TREES) await expect(card(page, "trees").getByRole("listitem").filter({ hasText: `Tag ${tag}` })).toContainText(name);
@@ -2528,7 +2529,7 @@ test.describe("the homepage story", () => {
     await page.mouse.move(1, 1);
     await page.clock.runFor(5000);
     await expect.poll(seen, "the map has them again").toBe(0);
-    await expect(caption(page)).toHaveText(FACTS.churchill);
+    await expect(caption(page)).toContainText(FACTS.churchill);
   });
 
   test("Pause stops all that moves by itself, at every stop, until Play is pressed", async ({ page }) => {
@@ -3778,7 +3779,7 @@ test.describe("the homepage story", () => {
 
   test("on paper the tagged tree's number is whole beside its record, while it is typed in and once the reader has gone on", async ({ page }) => {
     await withHalfTheNumber(page);
-    const number = stop(page, "tag").locator(".ask span:visible");
+    const number = stop(page, "tag").locator(".ask > span:visible");
     await expect(number).toHaveText("10");
     await page.emulateMedia({ media: "print" });
     await expect(number).toHaveText("1056");
@@ -4943,13 +4944,26 @@ test.describe("the homepage story", () => {
     });
   }
 
-  /* the visit stamps: whether the one on the card is seen, on what it lies, and how often a screen reader is told */
-  const stampOf = (page, name) => stop(page, name).locator(".visited").first();
-  const pressed = (mark) => mark.evaluate((el) => getComputedStyle(el).visibility !== "hidden" && Number(getComputedStyle(el).opacity) > 0.5);
-  const toldOf = (page, name) => stop(page, name).evaluate((el) => (el.textContent.match(/Visited\./g) || []).length);
-  /* the words of a card that the stamp lies over */
+  /* the visit stamps, which are the app's own: the place of the one on the card, the number on it, or null while there is none, on what it lies, and what a screen reader is told */
+  const STAMP = ".visit-stamp-slot";
+  const stampOf = (page, name) => stop(page, name).locator(STAMP).first();
+  const countOn = (mark) => mark.evaluate((el) => {
+    const [ring, now] = [".visit-stamp-ring", ".visit-stamp-new"].map((part) => el.querySelector(part));
+    return ring && getComputedStyle(ring).visibility !== "hidden" && Number(getComputedStyle(ring).opacity) > 0.5 ? Number(now.textContent) : null;
+  });
+  const pressed = async (mark) => await countOn(mark) !== null;
+  const saidOf = (page, name) => stop(page, name).evaluate((el) => {
+    const of = el.cloneNode(true);
+    of.querySelectorAll("[aria-hidden='true']").forEach((part) => part.remove());
+    return of.textContent.match(/Visited (?:once|\d+ times)\./g) || [];
+  });
+  const toldOf = async (page, name) => (await saidOf(page, name)).length;
+  /* the words of a card that the round stamp lies over: any line of theirs, from the head of its capitals to its foot, that comes into its ring */
   const coversWords = (mark) => mark.evaluate((el) => {
-    const at = el.getBoundingClientRect();
+    const ring = el.querySelector(".visit-stamp-ring");
+    const at = ring.getBoundingClientRect();
+    const [x, y, far] = [(at.left + at.right) / 2, (at.top + at.bottom) / 2, ring.offsetWidth / 2];
+    const off = (from, to, is) => Math.max(from - is, 0, is - to);
     const of = el.closest(".stop-card, .exhibit, .turns-card");
     const words = document.createTreeWalker(of, NodeFilter.SHOW_TEXT);
     const under = [];
@@ -4960,11 +4974,11 @@ test.describe("the homepage story", () => {
       if (!seen) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      if ([...range.getClientRects()].some((o) => o.left < at.right - 1 && o.right > at.left + 1 && o.top < at.bottom - 7 && o.bottom > at.top + 7)) under.push(node.textContent.trim());
+      if ([...range.getClientRects()].some((o) => Math.hypot(off(o.left, o.right, x), off(o.top + o.height * 0.2, o.bottom - o.height * 0.05, y)) < far)) under.push(node.textContent.trim());
     }
     return under;
   });
-  test("each town has the visit stamp on its card from when the train comes there, and not before, and it stays", async ({ page }) => {
+  test("each town has the visit stamp on its card from when the train comes there, and not before, and one more when the reader comes back", async ({ page }) => {
     await withMotion(page);
     await scrollToBeat(page, "leytonstone");
     await page.mouse.move(1, 1);
@@ -4983,20 +4997,80 @@ test.describe("the homepage story", () => {
     await expect.poll(() => pressed(stampOf(page, "woodford"))).toBe(true);
     expect(Math.abs((await seenCard(page, "woodford")).high - before), "the card is no higher for it").toBeLessThanOrEqual(1);
     /* the statue, and then the church, as the camera comes to each, on the picture's caption and in the list */
-    const marks = { churchill: page.locator('[data-sight="churchill"] .visited'), "church-all-saints": page.locator('[data-sight="church-all-saints"] .visited') };
+    const marks = { churchill: page.locator(`[data-sight="churchill"] ${STAMP}`), "church-all-saints": page.locator(`[data-sight="church-all-saints"] ${STAMP}`) };
     for (const mark of Object.values(marks)) expect(await pressed(mark)).toBe(false);
     await page.clock.runFor(4500);
     await expect.poll(() => pressed(marks.churchill)).toBe(true);
-    await expect.poll(() => pressed(caption(page).locator(".visited"))).toBe(true);
-    expect(await coversWords(caption(page).locator(".visited"))).toEqual([]);
+    await expect.poll(() => pressed(caption(page).locator(STAMP))).toBe(true);
+    expect(await coversWords(caption(page).locator(STAMP))).toEqual([]);
     expect(await pressed(marks["church-all-saints"]), "not there yet").toBe(false);
     await page.clock.runFor(8500);
     await expect.poll(() => pressed(marks["church-all-saints"])).toBe(true);
     expect(await toldOf(page, "woodford"), "the town, the statue and the church").toBe(3);
-    await scrollToBeat(page, "leytonstone", 1500);
+    expect([await countOn(stampOf(page, "woodford")), await countOn(marks.churchill), await countOn(marks["church-all-saints"])]).toEqual([1, 1, 1]);
+    await scrollToBeat(page, "leytonstone", 9000);
+    expect(await trainAt(page)).toBe("Leytonstone");
+    await expect.poll(() => countOn(stampOf(page, "leytonstone")), "there once more").toBe(2);
     await scrollToBeat(page, "woodford", 300);
-    expect(await toldOf(page, "woodford"), "said once, and it stays").toBe(3);
-    expect(await pressed(marks.churchill)).toBe(true);
+    expect(await countOn(stampOf(page, "woodford")), "the train is still on its way there").toBe(1);
+    await trainComes(page, "Woodford");
+    await page.clock.runFor(700);
+    await expect.poll(() => countOn(stampOf(page, "woodford"))).toBe(2);
+    expect([await countOn(marks.churchill), await countOn(marks["church-all-saints"])], "the statue and the church have not been come to again").toEqual([1, 1]);
+    expect(await saidOf(page, "woodford")).toEqual(["Visited 2 times.", "Visited once.", "Visited once."]);
+    await page.clock.runFor(4500);
+    await expect.poll(() => countOn(marks.churchill)).toBe(2);
+  });
+  test("the number on a stamp is how often the reader has come there: it goes up when they come back later, with the old number rolling out, and not while they stay, and the app's own log of visits is neither read nor written", async ({ page }) => {
+    const LOG = JSON.stringify({ "id:1": { count: 7, firstAt: 1, lastAt: 1 } });
+    await page.addInitScript((log) => {
+      localStorage.setItem("ff-visit-log-v1", log);
+      window.__asked = [];
+      for (const how of ["getItem", "setItem", "removeItem"]) {
+        const own = Storage.prototype[how];
+        Storage.prototype[how] = function (key, ...rest) { window.__asked.push(key); return own.call(this, key, ...rest); };
+      }
+    }, LOG);
+    await withMotion(page);
+    await scrollToBeat(page, "leytonstone");
+    await page.mouse.move(1, 1);
+    await pause(page);
+    await page.clock.runFor(2500);
+    const mark = stampOf(page, "leytonstone");
+    await expect.poll(() => countOn(mark)).toBe(1);
+    await expect(mark.locator(".visit-stamp-old"), "there is no number before the first").toHaveCount(0);
+    /* the same stay goes on: Pause and Play, the browser's tab, the station pressed again, and a train that is turned round before it has come anywhere */
+    await stopTurns(page).click();
+    await page.clock.runFor(500);
+    await startTurns(page).click();
+    await page.clock.runFor(500);
+    await hidden(page, true);
+    await page.clock.runFor(500);
+    await hidden(page, false);
+    await tab(page, "leytonstone").click();
+    await page.clock.runFor(500);
+    await tab(page, "woodford").click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(1500);
+    expect((await trainAt(page)).rode, "on its way").toBeGreaterThan(0);
+    await tab(page, "leytonstone").click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(4000);
+    expect(await trainAt(page)).toBe("Leytonstone");
+    expect([await countOn(mark), await saidOf(page, "leytonstone")]).toEqual([1, ["Visited once."]]);
+    await scrollToBeat(page, "train", 3000);
+    await scrollToBeat(page, "leytonstone", 3000);
+    await expect.poll(() => countOn(mark)).toBe(2);
+    await expect(mark.locator(".visit-stamp-old")).toHaveText("1");
+    expect(await mark.evaluate((el) => [".visit-stamp-ring", ".visit-stamp-ripple", ".visit-stamp-old", ".visit-stamp-new"].map((part) => el.querySelector(part).getAnimations().length)), "it lands, with its ripple, and the numbers roll").toEqual([1, 1, 1, 1]);
+    expect(await saidOf(page, "leytonstone")).toEqual(["Visited 2 times."]);
+    expect(await page.evaluate(() => window.__asked.filter((key) => /visit/.test(key)))).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem("ff-visit-log-v1"))).toBe(LOG);
+    await stopTurns(page).click();
+    await scrollToBeat(page, "train", 3000);
+    await scrollToBeat(page, "leytonstone", 3000);
+    await expect.poll(() => countOn(mark), "and with the movement stopped at once").toBe(3);
+    expect(await mark.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   });
   test("the tagged tree has its stamp once its number is being typed in, and each veteran tree as the walk comes to it", async ({ page }) => {
     await withMotion(page);
@@ -5025,38 +5099,40 @@ test.describe("the homepage story", () => {
       await scrollToBeat(page, "trees");
       await pause(page);
       await windUntil(page, async () => (await onRound(page)).on === 0);
-      const at = stop(page, "trees").locator(".tree-stop.here .visited");
+      const at = stop(page, "trees").locator(`.tree-stop.here ${STAMP}`);
       await expect.poll(() => pressed(at)).toBe(true);
       await expect.poll(() => coversWords(at)).toEqual([]);
       const high = () => card(page, "trees").evaluate((el) => el.offsetHeight);
       const stamped = await high();
-      await page.addStyleTag({ content: ".visited { display: none !important; }" });
-      expect(stamped).toBe(await high());
+      await page.evaluate((stamp) => document.querySelectorAll(stamp).forEach((el) => el.remove()), STAMP);
+      expect(stamped).toBeLessThanOrEqual(await high());
     });
   }
   test("the cows' card has no stamp: the app counts places and trees as visits, and no cow", async ({ page }) => {
     await withForest(page);
     await scrollToBeat(page, "cows");
-    await expect(stop(page, "cows").locator(".visited")).toHaveCount(0);
+    await expect(stop(page, "cows").locator(STAMP)).toHaveCount(0);
   });
-  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [1404, 749]]) {
-    test(`with reduced motion the stamps are there at once at ${width}x${height}, over no words, none is cut off, and a title stays on its lines`, async ({ page }) => {
+  for (const [width, height] of [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390], [1280, 800], [1404, 749]]) {
+    test(`with reduced motion the stamps are there at once at ${width}x${height}, over no words, none is cut off, "Visits" can be read, a title stays on its lines and no card is higher for them`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withForest(page);
       const met = [];
       for (const name of ["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]) {
         await scrollToStop(page, name);
-        const marks = stop(page, name).locator(".visited");
+        const marks = stop(page, name).locator(STAMP);
         for (const mark of await marks.all()) {
           await expect.poll(() => pressed(mark), { message: name }).toBe(true);
           /* the list of the trees is for a screen reader, while the box beside the map has their names */
           if (!await seenOf(mark) || !await mark.evaluate((el) => {
-            const at = el.getBoundingClientRect();
+            const at = el.querySelector(".visit-stamp-ring").getBoundingClientRect();
             const list = el.closest(".veterans")?.getBoundingClientRect();
             return at.height > 0 && (!list || (at.top >= list.top && at.bottom <= list.bottom));
           })) continue;
           met.push(name);
-          expect(await mark.evaluate((el) => el.getAnimations().length), name).toBe(0);
+          expect(await mark.evaluate((el) => el.getAnimations({ subtree: true }).length), name).toBe(0);
+          expect(await countOn(mark), name).toBe(1);
+          expect(await mark.locator("small").evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), name).toBeGreaterThanOrEqual(7);
           expect(await coversWords(mark), name).toEqual([]);
           const [at, room] = [await box(mark), await box(card(page, name))];
           expect(at.left, name).toBeGreaterThanOrEqual(room.left);
@@ -5065,14 +5141,15 @@ test.describe("the homepage story", () => {
         /* its title is on as many lines, and the card as high, as with no stamp */
         const title = stop(page, name).locator("h2");
         const with_ = [await title.evaluate((el) => el.offsetHeight), await card(page, name).evaluate((el) => el.offsetHeight)];
-        const without = await stop(page, name).evaluate((el) => {
-          const all = [...el.querySelectorAll(".visited")];
-          all.forEach((o) => { o.style.display = "none"; });
+        const without = await stop(page, name).evaluate((el, stamp) => {
+          const all = [...el.querySelectorAll(stamp)].map((mark) => [mark, mark.parentNode]);
+          all.forEach(([mark]) => mark.remove());
           const high = [el.querySelector("h2").offsetHeight, el.querySelector(".stop-card, .hero-intro, .ending").offsetHeight];
-          all.forEach((o) => { o.style.display = ""; });
+          all.forEach(([mark, place]) => place.append(mark));
           return high;
-        });
-        expect(with_, name).toEqual(without);
+        }, STAMP);
+        expect(with_[0], name).toBe(without[0]);
+        expect(with_[1], name).toBeLessThanOrEqual(without[1]);
       }
       expect([...new Set(met)], "every place has one that is seen").toEqual(["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]);
     });

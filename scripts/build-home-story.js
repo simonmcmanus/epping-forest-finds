@@ -695,17 +695,77 @@ function updateLies(script, app) {
   return script.replace(block, (all, head, foot) => head + lies.join("") + foot);
 }
 
+/**
+ * What the story shows of the app: the app's own elements, taken from its source, so that the homepage loads nothing of the app and is still never behind it.
+ * An element is named by its functions and by the name that all of its rules and movements have, with those of the app's tokens that the homepage has none of its own for.
+ * It stands between `app element: <name>` and `app element: end` in story.js and in story.css.
+ */
+const APP_ELEMENTS = {
+  "visit stamp": {
+    script: ["js/visit-log.js", ["visitFirstWhen", "visitStampText", "visitWelcomeText", "visitStampHtml"]],
+    styles: ["css/inspector.css", "visit-stamp"],
+    tokens: ["--accent", "--panel-heading-font", "--panel-heading-weight"],
+  },
+};
+function appFunction(source, name) {
+  const [found] = new RegExp(`^function ${name}\\([\\s\\S]*?^}$`, "m").exec(source) || [];
+  if (!found) throw new Error(`the app has no function ${name}`);
+  return found;
+}
+/* each rule of a style sheet, a whole @media or @keyframes for one, without the comments. */
+function topRules(css) {
+  const all = [];
+  let [depth, from] = [0, 0];
+  for (const { 0: part, index } of css.matchAll(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'|[{}]/g)) {
+    if (part.startsWith("/*") && !depth) from = index + part.length;
+    if (part === "{") depth += 1;
+    if (part !== "}" || (depth -= 1)) continue;
+    all.push(css.slice(from, index + 1).trim());
+    from = index + 1;
+  }
+  return all;
+}
+function appToken(rules, name) {
+  const [light, dark] = [":root", ':root[data-theme="dark"]'].map((of) => rules.filter((rule) => rule.startsWith(`${of} {`)).map((rule) => new RegExp(`${name}: ([^;]+);`).exec(rule)?.[1]).find(Boolean));
+  if (!light) throw new Error(`the app has no token ${name}`);
+  return { light: `${name}: ${light};`, dark: dark && `${name}: ${dark};` };
+}
+function between(text, name, inside) {
+  const block = new RegExp(`(/\\* app element: ${name}[^\\n]*\\n)[\\s\\S]*?( *\\/\\* app element: end)`);
+  if (!block.test(text)) throw new Error(`the story has no place for the app's ${name}`);
+  return text.replace(block, (all, head, foot) => `${head}${inside}\n${foot}`);
+}
+function updateElements(root, script, styles) {
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+  const base = topRules(read("css/base.css"));
+  for (const [name, of] of Object.entries(APP_ELEMENTS)) {
+    const [file, functions] = of.script;
+    script = between(script, name, functions.map((fn) => appFunction(read(file), fn)).join("\n"));
+    const [sheet, mark] = of.styles;
+    const tokens = of.tokens.map((token) => appToken(base, token));
+    const dark = tokens.map((token) => token.dark).filter(Boolean);
+    styles = between(styles, name, [
+      `.${mark}-slot { ${tokens.map((token) => token.light).join(" ")} }`,
+      ...(dark.length ? [`@media screen and (prefers-color-scheme: dark) { .${mark}-slot { ${dark.join(" ")} } }`] : []),
+      ...topRules(read(sheet)).filter((rule) => rule.includes(mark)),
+    ].join("\n"));
+  }
+  return { script, styles };
+}
+
 /** Writes index.html's figures and the story's files, or with check only names what differs. Returns the stale files. */
 function sync({ check = false, root = ROOT } = {}) {
   const townsFile = path.join(root, DIR, "towns.json");
   // A check holds the committed figures to the data, not to today's date.
   const year = check && fs.existsSync(townsFile) ? JSON.parse(fs.readFileSync(townsFile, "utf8")).agesIn : new Date().getFullYear();
   const { page, files } = build(root, year);
-  const script = "assets/home/story.js";
+  const [script, styles] = ["assets/home/story.js", "assets/home/story.css"];
+  const taken = updateElements(root, ...[script, styles].map((file) => fs.readFileSync(path.join(root, file), "utf8")));
   const wanted = {
     ...files,
     "index.html": updatePage(fs.readFileSync(path.join(root, "index.html"), "utf8"), page),
-    [script]: updateLies(fs.readFileSync(path.join(root, script), "utf8"), fs.readFileSync(path.join(root, "js/places-map.js"), "utf8")),
+    [script]: updateLies(taken.script, fs.readFileSync(path.join(root, "js/places-map.js"), "utf8")),
+    [styles]: taken.styles,
   };
   const stale = [];
   for (const [file, content] of Object.entries(wanted)) {
@@ -720,7 +780,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { lineOf, sync, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, placesAlong, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS, meet, MEET, ROUND, buildRound };
+module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, placesAlong, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS, meet, MEET, ROUND, buildRound };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");

@@ -578,14 +578,21 @@ that stops share, the finds' and the journey's, each stop is only as high as its
 The map has that room too, asked for once, with the stop. The card goes over from one height to the other as the stops change,
 never while one plays.
 
-**Visit stamps** (owner, 28 Dec 2026). Each place that the story goes to gets the app's visit stamp, with the word
-“Visited”, as the train or the camera comes there (`stamped()`, `stamp()`, `arrivals()`): Leytonstone station, Woodford, Churchill's
-statue, All Saints' Church, Buckhurst Hill, the tagged tree, each of the eight veteran trees and Loughton. It is one piece,
-`.visited`, beside the place's name, on its caption on the map too, in the tag's search field, and on the
-picture where a row has no room by the name. It lies over no words, makes no card higher and is
-pressed once; it stays when the reader comes back. It is there at once with reduced motion or with the
-movement stopped, and is not there without the 3D or on paper. A screen reader has “Visited.” once after the place's own words.
-The cows have none: the app counts visits to places, veteran trees and ponds, and to no cow.
+**The app's own elements** (owner, 29 Dec 2026: “we want to use all the same ui elements we have in the app the idea is that is showing people how to use it. thats the only one to change now but that should be the rule going forward”). The
+story shows the app's own elements, taken from its source by the build, and never a drawing of its own in their place. The homepage still loads no CSS or script of the app: `scripts/build-home-story.js` (`APP_ELEMENTS`,
+`updateElements()`) takes an element's functions and all rules with its class from the app's files, word for word, with the app's values, light and dark, of the tokens that the homepage has none of its own for, and writes them between
+`app element: <name>` and `app element: end` in `story.js` and `story.css`. Nothing there is changed by hand. With `--check`, and in `test/home-story.test.js`, a homepage that is behind the app fails. The first of
+them is the visit stamp. Where it stands on a card is the story's own.
+
+**Visit stamps** (owner, 28 and 29 Dec 2026). Each place that the story goes to gets the app's visit stamp (`visitStampHtml()`, `.visit-stamp`, “Visit stamp” in the design system), round, with “Visits” and the number, as the train or the
+camera comes there (`stamped()`, `stamp()`, `arrivals()`): Leytonstone station, Woodford, Churchill's statue, All Saints' Church, Buckhurst Hill, the tagged tree, each of the eight veteran trees and Loughton. It lands as it does in the
+app, with its ripple and the number rolling in.
+The number is how often the story has come there while the page is open. It is 1 at first, and goes up as the reader comes back later, the old number rolling out: once they have been at another stop meanwhile. A stop that plays again, a station that is
+pressed again, a hidden tab and a train that is turned round before it has come anywhere are the same stay. Nothing is stored, and the app's own log of visits is neither read nor written.
+It is the app's 56px, beside a town's title and the line under that, beside the field with the tag's number, at the right of a landmark's row and of its caption on the map, and in a tree's box by its name, on the ground of the tree's picture.
+It lies over no words and makes no card higher: the first line under a title is let in for it, and its place is there from the start. It is there at once with reduced motion or with the
+movement stopped, and is not there without the 3D or on paper. A screen reader has the app's sentence after the place's own words, “Visited once.” or “Visited 2 times.”, and the stamp itself is hidden from it.
+The cows have none: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too.
 
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and
