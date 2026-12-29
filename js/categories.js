@@ -429,6 +429,7 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/epping-forest-district-council-offices": ["historic-epping-forest-district-council-offices"],
   "/nearby#place=id:way/556704883": ["historic-copped-hall-temple"],
   "/nearby#place=id:way/815832344": ["historic-the-warren"],
+  "/nearby#place=id:way/450058980": ["historic-former-kings-head-loughton"],
 };
 // </place-paintings>
 

@@ -5,7 +5,7 @@ import * as T from 'three';
 import LAYOUT from 'places-map:layout';
 import { stopsOf } from './buses.js';
 import { adjustments, HOLD } from './buildings.js';
-import { MARKS } from './monuments.js';
+import { MARKS, standsOverForest } from './monuments.js';
 import SHAPES from 'places-map:shapes';
 import { start } from './map.js';
 import { hosted, storyApi } from 'places-map:story';
@@ -19,7 +19,7 @@ import { PAINTED } from './stature.js';
 /* the pictures, all in data/places-map/ */
 /* Raised, with PLACES_MAP_SPEAKS in js/places-map.js, when that script and this engine can no longer run one another */
 export const SPEAKS = 1;
-export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', 'edge/cliff.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`]), ...MARKS.filter((m) => m.k === 'station').map((m) => `shaped/${m.id}.webp`)];
+export const PICTURES = ['close/fronts.webp', 'bushes.webp', 'london.webp', 'edge/cliff.webp', ...PAINTED.map((p) => `ground/${p.name}.webp`), ...['trees', 'cows', ...MARKS.map((m) => m.id)].flatMap((id) => [`${id}.webp`, `close/${id}.webp`]), ...MARKS.filter(standsOverForest).map((m) => `shaped/${m.id}.webp`)];
 
 /* the 3D shapes whose faces are in here, and not in their town's file */
 export const FACED = Object.keys(SHAPES).filter((id) => SHAPES[id].faces);

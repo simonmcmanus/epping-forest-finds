@@ -1102,3 +1102,16 @@
   from = "/find/village-indiya-e18/"
   to = "/find/village-indiya/"
   status = 301
+
+# The other Zizzi's name is now unique (the Loughton building is a historic site).
+# was node/1964565140 at 51.5947502,0.0232662
+[[redirects]]
+  from = "/find/zizzi-e18/"
+  to = "/find/zizzi/"
+  status = 301
+
+# The former Loughton restaurant now opens the same historic building's place.
+[[redirects]]
+  from = "/find/zizzi-058980/"
+  to = "/nearby/#place=id:way/450058980"
+  status = 301

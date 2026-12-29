@@ -186,5 +186,6 @@
   "historic-wanstead-golf-club": [0.057, 0.137, 0.982, 0.123, 0.36, 0.64, 1.692],
   "historic-copped-hall-temple": [0.014, 0.003, 0.986, 0.003, 0.36, 0.64, 0.755],
   "historic-the-warren": [0.016, 0.005, 0.984, 0.005, 0.36, 0.64, 1.901],
-  "historic-bancrofts-school": [0.013, 0.011, 0.987, 0.011, 0.44, 0.56, 4.523]
+  "historic-bancrofts-school": [0.013, 0.011, 0.987, 0.011, 0.44, 0.56, 4.523],
+  "historic-former-kings-head-loughton": [0.008, 0.039, 0.995, 0.059, 0.36, 0.64, 1.882]
 }

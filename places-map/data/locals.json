@@ -198,5 +198,6 @@
  {"id":"historic-woodford-green-cricket-pavilion","t":"woodford","n":"Woodford Green Cricket Club pavilion","x":0.0204,"y":51.6073,"k":"pub","link":"/places/woodford/","a":2.194},
  {"id":"historic-wanstead-golf-club","t":"wanstead","n":"Wanstead Golf Club clubhouse","x":0.03365,"y":51.57099,"k":"pub","link":"/places/wanstead/","a":1.692},
  {"id":"historic-copped-hall-temple","t":"high-beach","n":"Copped Hall Temple","x":0.06684,"y":51.69345,"k":"pub","link":"/nearby#place=id:way/556704883","a":0.755},
- {"id":"historic-the-warren","t":"loughton","n":"The Warren","x":0.036,"y":51.64211,"k":"pub","link":"/nearby#place=id:way/815832344","a":1.901}
+ {"id":"historic-the-warren","t":"loughton","n":"The Warren","x":0.036,"y":51.64211,"k":"pub","link":"/nearby#place=id:way/815832344","a":1.901},
+ {"id":"historic-former-kings-head-loughton","t":"loughton","n":"Former King’s Head (former Zizzi)","x":0.0583605,"y":51.6507793,"k":"pub","link":"/nearby#place=id:way/450058980","a":1.882}
 ]

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2026-12-29",
   "entries": [
     {
       "slug": "042",
@@ -23664,23 +23664,7 @@
       "id": "manual/ziggy-played-guitar"
     },
     {
-      "slug": "zizzi-058980",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Zizzi",
-      "address": "2 Church Hill",
-      "phone": null,
-      "website": "https://www.zizzi.co.uk/italian/restaurants/loughton",
-      "lat": 51.6507793,
-      "lon": 0.0583605,
-      "distanceToForestBoundaryMetres": 452.1,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-26",
-      "id": "way/450058980"
-    },
-    {
-      "slug": "zizzi-e18",
+      "slug": "zizzi",
       "key": "restaurants",
       "groupKey": "food",
       "name": "Zizzi",

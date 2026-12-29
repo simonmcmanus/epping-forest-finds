@@ -272,7 +272,9 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   /* how tall its painting or shape is with its town in view, in map units of about 111 m; a house is about 0.1 */
   const tall = (m) => frontage.townSize(m, m.scale);
   const pubs = all.filter((m) => m.local && m.k === "pub");
-  assert.deepEqual(pubs.filter((m) => tall(m) < 0.55).map((m) => m.id), []);
+  // In Loughton's crowded centre the owner wants the club to have ordinary
+  // building proportions at the overview, rather than compete with the landmarks.
+  assert.deepEqual(pubs.filter((m) => tall(m) < (m.id === "pub-the-loughton-club" ? 0.45 : 0.55)).map((m) => m.id), []);
   const usual = pubs.map(tall).sort((a, b) => a - b)[pubs.length >> 1];
   assert.ok(usual >= 1, `the middle pub is ${usual.toFixed(2)} tall`);
   assert.deepEqual(all.filter((m) => !m.local && m.k === "church" && tall(m) < 0.8 * usual).map((m) => m.id), []);
@@ -328,10 +330,18 @@ test("in a raised town every painted building shows past all the nearer ones tog
     return [m.id, frontage.pictured({ ...m, front: shape && { n: [Math.sin(turn), Math.cos(turn)] } }, drawn(m))];
   }));
   // A drinking fountain is drawn before what is close to it, so it is not hidden by it (places-map/src/fountains.js).
-  const hidden = all.filter((m) => !m.fountain && !byItsLine(m))
+  // The club is deliberately ordinary-sized in the crowded Loughton overview.
+  // Check it again as the camera approaches, where its detailed model is visible.
+  const clubId = "pub-the-loughton-club";
+  const hidden = all.filter((m) => !m.fountain && !byItsLine(m) && m.id !== clubId)
     .map((m) => [m.id, frontage.shows(seen.get(m.id), all.filter((o) => o !== m && !o.fountain && !byItsLine(o) && o.town === m.town).map((o) => seen.get(o.id)))])
     .filter(([, share]) => share < frontage.SHOWS).map(([id, share]) => `${id} ${share.toFixed(2)}`);
   assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
+  const club = all.find((m) => m.id === clubId);
+  const z = 2;
+  const near = (m) => frontage.pictured({ ...m, raise: (m.raise || 1) * frontage.grown(m, z) }, drawn(m, z));
+  assert.ok(frontage.shows(near(club), all.filter((m) => m !== club && m.t === club.t && !m.fountain && !byItsLine(m)).map(near)) >= frontage.SHOWS,
+    "the club is visible and tappable when zooming in");
 });
 
 test("the Hollybush is drawn smaller than the rest from close to, where the road is painted over its junction", async () => {
@@ -476,4 +486,65 @@ test("the door of each church measured against its real outline faces its street
     return Math.abs(off) > 6 ? [`${id}: ${Math.round(off)} degrees off`] : [];
   });
   assert.deepEqual(away, []);
+});
+
+test("Loughton's main church remains more prominent than its small pubs at town zoom", async () => {
+  const { all, frontage } = await raised();
+  const byId = new Map(all.filter((m) => m.t === "loughton").map((m) => [m.id, m]));
+  const height = (m) => frontage.tallAt(m, 1) * (m.outline.shape?.high ?? 1);
+  const width = (m) => frontage.tallAt(m, 1) * (m.outline.shape?.wide ?? 1);
+  const church = byId.get("church-loughton");
+  for (const id of ["pub-plume-of-feathers", "pub-hollybush-loughton", "pub-hair-of-the-dog"]) {
+    const pub = byId.get(id);
+    assert.ok(height(pub) < height(church), id + " should not be taller than St John the Baptist");
+    assert.ok(width(pub) < width(church), id + " should not be wider than St John the Baptist");
+  }
+  const club = byId.get("pub-the-loughton-club");
+  const holly = byId.get("pub-hollybush-loughton");
+  const robin = byId.get("restaurant-robin-hood");
+  assert.ok(club.sizes.zoomedOut < 0.5 && holly.sizes.zoomedOut < 0.5, "the crowded pubs remain small in the overview");
+  assert.ok(height(robin) > height(byId.get("pub-plume-of-feathers")), "the isolated Robin Hood reads as a larger landmark");
+  const former = byId.get("historic-former-kings-head-loughton");
+  assert.equal(former.link, "/nearby#place=id:way/450058980");
+  assert.ok(former.outline.shape && !former.flat, "the former King's Head has a 3D model");
+  const places = JSON.parse(read("data/boot-places.json")).places.filter((p) => p.id === "way/450058980");
+  assert.equal(places.length, 1, "one building, not a duplicate venue");
+  assert.equal(places[0].category, "historic");
+  assert.match(places[0].name, /Former King’s Head/);
+});
+
+test("Bancroft's gatehouse is the distant landmark and the original quadrangle returns at street zoom", async () => {
+  const { gatehouseFace, landmarkDetail, rangePosition } = await engine("landmark-detail.js");
+  const id = "historic-bancrofts-school";
+  const { faces } = JSON.parse(read("places-map/data/shapes.json"))[id];
+  const gate = faces.filter(gatehouseFace);
+  assert.ok(gate.length >= 30 && gate.length < faces.length / 3, "the gatehouse is a real subset of the school's mesh");
+  const points = faces.flatMap((face) => {
+    const wing = !gatehouseFace(face);
+    return Array.from({ length: (face.length - 1) / 5 }, (_, i) => ({ xyz: face.slice(1 + 5 * i, 4 + 5 * i), wing }));
+  });
+  const base = new Float32Array(points.flatMap(({ xyz }) => xyz));
+  const wing = points.map((p) => p.wing);
+  const centre = [0, 0.01];
+  const out = new Float32Array(base.length);
+  assert.equal(landmarkDetail(id, 8.5), 0, "only the tower at town overview");
+  assert.equal(landmarkDetail(id, 200), 1, "full building at street level");
+  assert.equal(landmarkDetail("church-loughton", 8.5), 1, "other landmarks unchanged");
+  const width = (array) => {
+    const xs = [...array].filter((_, i) => i % 3 === 0);
+    return Math.max(...xs) - Math.min(...xs);
+  };
+  rangePosition(base, wing, centre, 0, out);
+  assert.ok(width(out) < width(base) * 0.2, "the distant model is substantially narrower");
+  const front = (array) => Math.max(...[...array].filter((_, i) => i % 3 === 2));
+  assert.equal(front(out), front(base), "gatehouse retains the street-facing edge");
+  for (let i = 0; i < points.length; i++) if (!wing[i]) {
+    assert.deepEqual([...out.slice(i * 3, i * 3 + 3)], [...base.slice(i * 3, i * 3 + 3)]);
+  }
+  const midway = landmarkDetail(id, 50);
+  assert.ok(midway > 0 && midway < 1);
+  rangePosition(base, wing, centre, midway, out);
+  assert.ok(width(out) > width(base) * 0.2 && width(out) < width(base));
+  rangePosition(base, wing, centre, 1, out);
+  assert.deepEqual(out, base, "the original full mesh has not been changed");
 });

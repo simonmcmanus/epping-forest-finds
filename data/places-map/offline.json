@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1519027
+  "js/places-map-3d.js": 1566798
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 31753,
+  "data/places-map/buildings.json": 32301,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -125,6 +125,7 @@
   "data/places-map/close/local/historic-buckhurst-hill-library.webp": 16010,
   "data/places-map/close/local/historic-copped-hall-temple.webp": 23524,
   "data/places-map/close/local/historic-epping-forest-district-council-offices.webp": 11512,
+  "data/places-map/close/local/historic-former-kings-head-loughton.webp": 28652,
   "data/places-map/close/local/historic-loughton-cricket-pavilion.webp": 17668,
   "data/places-map/close/local/historic-the-warren.webp": 12374,
   "data/places-map/close/local/historic-wanstead-former-town-hall.webp": 24946,
@@ -337,6 +338,7 @@
   "data/places-map/local/historic-buckhurst-hill-library.webp": 4702,
   "data/places-map/local/historic-copped-hall-temple.webp": 5800,
   "data/places-map/local/historic-epping-forest-district-council-offices.webp": 3490,
+  "data/places-map/local/historic-former-kings-head-loughton.webp": 8188,
   "data/places-map/local/historic-loughton-cricket-pavilion.webp": 4610,
   "data/places-map/local/historic-the-warren.webp": 3550,
   "data/places-map/local/historic-wanstead-former-town-hall.webp": 5880,
@@ -569,6 +571,7 @@
   "data/places-map/shaped/historic-buckhurst-hill-library.webp": 39984,
   "data/places-map/shaped/historic-copped-hall-temple.webp": 58076,
   "data/places-map/shaped/historic-epping-forest-district-council-offices.webp": 29286,
+  "data/places-map/shaped/historic-former-kings-head-loughton.webp": 82492,
   "data/places-map/shaped/historic-loughton-cricket-pavilion.webp": 39090,
   "data/places-map/shaped/historic-the-warren.webp": 39654,
   "data/places-map/shaped/historic-wanstead-former-town-hall.webp": 43242,
@@ -698,12 +701,12 @@
   "data/places-map/shapes/high-beach.json": 75939,
   "data/places-map/shapes/leyton.json": 21594,
   "data/places-map/shapes/leytonstone.json": 125987,
-  "data/places-map/shapes/loughton.json": 88817,
+  "data/places-map/shapes/loughton.json": 98279,
   "data/places-map/shapes/theydon-bois.json": 29305,
   "data/places-map/shapes/waltham-abbey.json": 24591,
   "data/places-map/shapes/walthamstow.json": 62886,
   "data/places-map/shapes/wanstead.json": 105191,
-  "data/places-map/shapes/woodford.json": 121642,
+  "data/places-map/shapes/woodford.json": 69867,
   "data/places-map/snaresbrook-crown-court.webp": 11368,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 50780,
@@ -846,6 +849,7 @@
    "data/places-map/theydon-hall.webp",
    "data/places-map/wanstead-grotto.webp",
    "data/places-map/station-loughton.webp",
+   "data/places-map/shaped/historic-bancrofts-school.webp",
    "data/places-map/shaped/station-loughton.webp"
   ],
   "phone": [
@@ -993,6 +997,7 @@
    "data/places-map/shaped/church-trinity-loughton.webp",
    "data/places-map/shaped/corbett-theatre.webp",
    "data/places-map/shaped/debden-house.webp",
+   "data/places-map/shaped/historic-former-kings-head-loughton.webp",
    "data/places-map/shaped/historic-loughton-cricket-pavilion.webp",
    "data/places-map/shaped/historic-the-warren.webp",
    "data/places-map/shaped/lopping-hall.webp",
@@ -1083,7 +1088,6 @@
    "data/places-map/shaped/church-st-thomas-woodford.webp",
    "data/places-map/shaped/church-woodford-methodist.webp",
    "data/places-map/shaped/church-woodford-spiritualist-church.webp",
-   "data/places-map/shaped/historic-bancrofts-school.webp",
    "data/places-map/shaped/historic-woodford-green-cricket-pavilion.webp",
    "data/places-map/shaped/pub-horse-and-well.webp",
    "data/places-map/shaped/pub-lokkum-of-woodford.webp",

@@ -4782,6 +4782,40 @@
           "verifiedOn": "2026-12-27"
         }
       }
+    },
+    {
+      "type": "Feature",
+      "id": "way/450058980",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0583605,
+          51.6507793
+        ]
+      },
+      "properties": {
+        "id": "way/450058980",
+        "osmType": "way",
+        "osmId": 450058980,
+        "name": "Former King’s Head (former Zizzi)",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "2 Church Hill",
+        "distanceToForestBoundaryMetres": 452.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "description": "Locally listed Edwardian former King’s Head public house, designed by Horace White around 1908; later The Fox and Zizzi."
+      }
     }
   ]
 }

@@ -1004,6 +1004,20 @@
       "source": "https://www.english-heritage.org.uk/visit/blue-plaques/clement-richard-attlee/",
       "verifiedOn": "2026-12-26",
       "reason": "English Heritage lists this physical blue plaque at 17 Monkhams Avenue; linked to the curated record."
+    },
+    "way/450058980": {
+      "properties": {
+        "name": "Former King’s Head (former Zizzi)",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "historic": "building",
+        "website": null,
+        "description": "Locally listed Edwardian former King’s Head public house, designed by Horace White around 1908; later The Fox and Zizzi."
+      },
+      "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/04/loughton-parish-locally-listed-buildings.pdf#page=2",
+      "verifiedOn": "2026-12-29",
+      "reason": "Locally listed former King’s Head. Property acquisition describes it as former Zizzi: https://rmpprop.co.uk/acquisitions/church-hill-zizzi-loughton-ig10-1la/ . Keep one historic place, not a trading restaurant."
     }
   },
   "mergedDuplicates": {

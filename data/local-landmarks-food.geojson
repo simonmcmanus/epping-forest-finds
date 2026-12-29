@@ -12490,39 +12490,6 @@
     },
     {
       "type": "Feature",
-      "id": "way/450058980",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0583605,
-          51.6507793
-        ]
-      },
-      "properties": {
-        "id": "way/450058980",
-        "osmType": "way",
-        "osmId": 450058980,
-        "name": "Zizzi",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": "https://www.zizzi.co.uk/italian/restaurants/loughton",
-        "phone": null,
-        "address": "2 Church Hill",
-        "distanceToForestBoundaryMetres": 452.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/452820395",
       "geometry": {
         "type": "Point",

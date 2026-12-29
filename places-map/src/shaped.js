@@ -12,6 +12,7 @@ import { DUSK } from './cutouts.js';
 import { AHEAD, mesh as modelled } from './fountains.js';
 import { FOOT } from './bushes.js';
 import { SHAPE_SIZE } from './stature.js';
+import { GATEHOUSE, gatehouseFace, landmarkDetail, rangePosition } from './landmark-detail.js';
 
 /* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
 export const shapeSheet = (m) => (m.fountain ? m.pic : SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
@@ -64,21 +65,25 @@ export function shapeFaces(base) {
 }
 
 /* the faces of a painted one, each corner with its place, its place on the sheet and how much light it takes */
-function sheeted(geo, faces) {
-  const at = [], uv = [], tone = [];
-  for (const [shade, ...corners] of faces) {
+function sheeted(geo, faces, gatehouse = false) {
+  const at = [], uv = [], tone = [], wing = [];
+  for (const face of faces) {
+    const [shade, ...corners] = face;
+    const range = gatehouse && !gatehouseFace(face);
     for (let i = 1; i + 1 < corners.length / 5; i++) {
       for (const k of [0, i, i + 1]) {
         const [x, y, z, u, v] = corners.slice(k * 5, k * 5 + 5);
         at.push(x, y, z);
         uv.push(u, v);
         tone.push(shade);
+        if (gatehouse) wing.push(range ? 1 : 0);
       }
     }
   }
   geo.setAttribute('position', new T.Float32BufferAttribute(at, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setAttribute('tone', new T.Float32BufferAttribute(tone, 1));
+  return wing;
 }
 /* a fountain's, each corner with its place and its colour, the light already in it (fountains.js) */
 function coloured(geo, { at, colour }) {
@@ -107,12 +112,23 @@ const MODEL = {
 
 function shapeUp(geo, m) {
   if (m.fountain) coloured(geo, modelled(m.model));
-  else sheeted(geo, SHAPES[m.id].faces || faces.get(m.id));
+  else {
+    const gatehouse = m.id === GATEHOUSE;
+    const wing = sheeted(geo, SHAPES[m.id].faces || faces.get(m.id), gatehouse);
+    if (gatehouse) geo.userData.wing = wing;
+  }
   /* the middle of the whole of it, wings and all, stands on its spot, which is what the eye takes it to be on */
   geo.computeBoundingBox();
   const { min, max } = geo.boundingBox;
   geo.translate(-(min.x + max.x) / 2, 0, -(min.z + max.z) / 2);
   geo.computeBoundingSphere();
+  if (geo.userData.wing) {
+    const base = new Float32Array(geo.attributes.position.array);
+    const gate = new T.Box3();
+    for (let i = 0; i < base.length; i += 3) if (!geo.userData.wing[i / 3]) gate.expandByPoint(new T.Vector3(base[i], base[i + 1], base[i + 2]));
+    const centre = gate.getCenter(new T.Vector3());
+    Object.assign(geo.userData, { base, centre: [centre.x, centre.z], detail: 1 });
+  }
 }
 
 export function solid(m, { art, night }) {
@@ -157,7 +173,7 @@ export function swing(m) {
 const turned = (heading, x, z) => [x * Math.cos(heading) + z * Math.sin(heading), z * Math.cos(heading) - x * Math.sin(heading)];
 
 /* Once a frame, after the painting is placed (map.js): `on` while its shape is to be seen in place of it. True while it is */
-export function pose(m, on) {
+export function pose(m, on, ppu = Infinity, anchored = 0) {
   const { mesh, shape, heading, off } = m.solid;
   if (on && !mesh.geometry.attributes.position) shapeUp(mesh.geometry, m);
   if (m.solid.on !== on) {
@@ -175,7 +191,26 @@ export function pose(m, on) {
   const u = m.mesh.material.uniforms;
   const size = Math.max(u.pop.value, 0) * m.H * (shape.size ?? SHAPE_SIZE);
   const give = u.give.value;
-  mesh.position.set(m.q[0], -0.004, m.q[1]);
+  const geo = mesh.geometry;
+  const gate = geo.userData;
+  let x = m.q[0], z = m.q[1];
+  if (gate.base) {
+    const detail = landmarkDetail(m.id, ppu);
+    if (gate.detail !== detail) {
+      rangePosition(gate.base, gate.wing, gate.centre, detail, geo.attributes.position.array);
+      geo.attributes.position.needsUpdate = true;
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      gate.detail = detail;
+    }
+    // On the raised town the full model is road-anchored: leave the gate
+    // on that frontage. In the forest overview centre the visible gate
+    // on the landmark's existing spot rather than its absent quadrangle.
+    const [dx, dz] = turned(heading, gate.centre[0], gate.centre[1]);
+    const shift = (1 - detail) * (1 - anchored) * size * (1 - give);
+    x -= dx * shift; z -= dz * shift;
+  }
+  mesh.position.set(x, -0.004, z);
   mesh.rotation.y = heading;
   mesh.scale.set(size * (1 - give), size * (1 + give), size * (1 - give));
   /* what its bushes were last put about: compared as numbers, as this is asked in every frame */
@@ -209,6 +244,13 @@ export function unshape(m) {
 export function shapeBox(m) {
   const { mesh, shape, heading } = m.solid;
   const [wide, high] = [mesh.scale.x, mesh.scale.y];
+  if (mesh.geometry.userData.base) {
+    const { min, max } = mesh.geometry.boundingBox;
+    return [min.x, max.x].flatMap((a) => [min.z, max.z].flatMap((b) => {
+      const [x, z] = turned(heading, a * wide, b * mesh.scale.z);
+      return [[mesh.position.x + x, 0, mesh.position.z + z], [mesh.position.x + x, max.y * high * 0.85, mesh.position.z + z]];
+    }));
+  }
   return [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((k) => {
     const [x, z] = turned(heading, i * shape.wide * wide, k * shape.deep * wide);
     return [[m.q[0] + x, 0, m.q[1] + z], [m.q[0] + x, shape.high * high * 0.85, m.q[1] + z]];
@@ -216,4 +258,9 @@ export function shapeBox(m) {
 }
 
 /* how long its shadow is, and along what: the front wall's way (scenery.js) */
-export const shadow = (m) => ({ wide: m.solid.shape.wide * m.solid.mesh.scale.x * 1.2, along: [Math.cos(m.solid.heading), -Math.sin(m.solid.heading)] });
+export const shadow = (m) => {
+  const { mesh, shape, heading } = m.solid;
+  const bounds = mesh.geometry.userData.base && mesh.geometry.boundingBox;
+  const wide = bounds ? bounds.max.x - bounds.min.x : shape.wide;
+  return { wide: wide * mesh.scale.x * 1.2, along: [Math.cos(heading), -Math.sin(heading)] };
+};
