@@ -131,11 +131,11 @@ const SPOT = [3.2, 5];
 /* and with no way there to show, the place itself is what is looked at, from this much nearer */
 const LOOKING = [1.35, 2.4];
 /* Its painted building keeps the size it has among the others, or it would stand over the road beside it: the camera comes nearer instead, for the
-   building to stand this share of the clear part high, though no wider than LOOKED_WIDE of it and no more than LOOKED_MOST times nearer. A tree is come
-   nearer to as well, this much land across the clear part */
+   building to stand this share of the clear part high, though no wider than LOOKED_WIDE of it and no more than LOOKED_MOST times nearer, [phone,
+   wider]. A tree is come nearer to as well, this much land across the clear part */
 const LOOKED = 0.36;
 const LOOKED_WIDE = 0.7;
-const LOOKED_MOST = 1.8;
+const LOOKED_MOST = [1.8, 3];
 const LOOKING_TREE = [0.75, 1.4];
 const VISIT = 0.85;
 const ALONG = [0.7, 0.12, 1.1];
@@ -1586,7 +1586,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     c.rotation.set(-v.pitch, v.yaw, 0);
     c.aspect = w / h;
     /* a tablet sees the flat land from very far off, where it is only just over the country round it */
-    c.near = Math.max(Math.min(1, v.dist * 0.25), v.dist * 0.1);
+    /* but from close to over a raised town, whose land is that much nearer than `dist` says, it cuts nothing of that away */
+    c.near = Math.min(Math.max(Math.min(1, v.dist * 0.25), v.dist * 0.1), Math.max(0.2, (v.dist - high0() / Math.sin(v.pitch)) * 0.4));
     c.far = Math.max(1400, v.dist * 1.6);
     c.setViewOffset(w, h, m.x * v.free, m.y * v.free, w, h);
     c.updateMatrixWorld();
@@ -2001,16 +2002,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     let ppu = a.w / (tree ? LOOKING_TREE : visit.look ? LOOKING : SPOT)[phone() ? 0 : 1];
     for (let i = 0; m && i < 8 && at(ppu).tall > a.h * WHOLE; i++) ppu *= 0.85;
     let found = at(ppu);
-    /* `W` is its width to its height, as it is painted. It is drawn larger than `tall`, which is its size from far off (stature.js `fullSize`) */
+    /* `W` is its width to its height, as it is painted. It is drawn larger than `tall`, which is its size from far off (stature.js `fullSize`), and
+       by less than the camera comes nearer, so how near is found in a few steps */
     if (m && visit.look) {
-      const drawn = found.tall * stature.fullSize(m, ppuOf(found.v), area().w / TOWN_WIDE);
-      const nearer = clamp(Math.min((a.h * LOOKED) / drawn, (a.w * LOOKED_WIDE) / ((drawn * m.W) / m.H)), 1, LOOKED_MOST);
-      if (nearer > 1) found = at(ppuOf(found.v) * nearer, true);
+      for (let i = 0, nearer = 1, from = ppuOf(found.v); i < 6; i++) {
+        const drawn = found.tall * stature.fullSize(m, ppuOf(found.v), area().w / TOWN_WIDE);
+        const next = clamp(nearer * Math.min((a.h * LOOKED) / drawn, (a.w * LOOKED_WIDE) / ((drawn * m.W) / m.H)), 1, LOOKED_MOST[phone() ? 0 : 1]);
+        if (Math.abs(next - nearer) < 0.02) break;
+        nearer = next;
+        found = at(from * nearer, true);
+      }
     }
     const { v, tall } = found;
+    /* in a raised town it is drawn full size */
+    const high = m && up ? tall * stature.fullSize(m, ppuOf(v), area().w / TOWN_WIDE) : tall;
     if (tree || (m && visit.look)) nearest0 = Math.min(nearest0, v.dist);
     /* its foot goes half of its height below the middle */
-    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + tall / 2, v, [0, 0], mid, high0());
+    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + high / 2, v, [0, 0], mid, high0());
     v.x += p[0] - q[0];
     v.z += p[1] - q[1];
     return v;
@@ -2157,9 +2165,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* the view a place was opened from, seen from close to: Back goes there */
   let resume = null;
+  /* the way back up that was set off last ends in that view */
+  let resumed = false;
   const homeward = () => {
     frame();
-    if (resume && !up) Object.assign(to, resume);
+    resumed = !!resume && !up;
+    if (resumed) Object.assign(to, resume);
     resume = null;
     return { ...to };
   };
@@ -4582,7 +4593,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!shown || dive.clear) return;
       const { dist, x } = to;
       /* where the reader has the camera, or where it is on its way back to, stays */
-      const held = flight ? flight.kept : strayed;
+      const held = flight ? flight.kept : dive.back ? resumed : strayed;
       const was = held && { ...to };
       frame();
       if (held) Object.assign(to, was, { dist: clamp(was.dist, nearest0, room) });
@@ -4591,9 +4602,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (!screen) {
         /* a move that was on its way to the old framing sets off again for this one from where it has got to */
         if (flight && Math.abs(to.dist - dist) + Math.abs(to.x - x) > 0.5) {
-          const { low, high, secs, t } = flight;
+          const { low, high, kept, secs, t } = flight;
           fly(Math.max(INTO / 2, secs - t));
-          if (flight) Object.assign(flight, { low, high: high && [lerp(...high, ease(t / secs)), high[1]] });
+          if (flight) Object.assign(flight, { low, kept, high: high && [lerp(...high, ease(t / secs)), high[1]] });
         }
         return;
       }

@@ -183,6 +183,13 @@ function cleared(real, roads, kerb) {
   return real;
 }
 
+/* the lines of the owner's file whose `settled` is not a share of a building's full size */
+function badSettled(file) {
+  return file.buildings
+    .filter(({ settled }) => settled !== undefined && !(typeof settled === "number" && settled > 0 && settled <= 1))
+    .map(({ id, settled }) => `${id}: settled must be a number above 0 and no more than 1, not ${JSON.stringify(settled)}`);
+}
+
 async function main() {
   const [{ buildWorld }, { YAW, CAR }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, SHOWS }, { sites, BIG, NEAR }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js", "platforms.js"].map(engine));
@@ -194,7 +201,10 @@ async function main() {
   const platforms = Object.fromEntries(sites(W, {}).filter((site) => !site.near).map((site) => [site.id, site]));
   const webp = require("./lib/webp-size.js");
   for (const m of [...W.marks, ...W.locals]) Object.assign(m, m.fountain ? { width: shapes[m.id].wide, height: 1 } : webp(read(`data/places-map/${m.pic}.webp`)));
-  const own = parse(JSON.parse(read("data/places-map/buildings.json")));
+  const file = JSON.parse(read("data/places-map/buildings.json"));
+  const bad = badSettled(file);
+  if (bad.length) throw new Error(`data/places-map/buildings.json\n${bad.join("\n")}`);
+  const own = parse(file);
   adjust(W, own);
   const all = [...W.marks, ...W.locals].filter((m) => m.town).sort((a, b) => a.id.localeCompare(b.id));
   const ways = roads(all.map((m) => m.id), town, 3);
@@ -347,5 +357,7 @@ async function main() {
   }
   fs.writeFileSync(path.join(ROOT, OUT), `{\n${Object.entries(spots).map(([id, spot]) => `  ${JSON.stringify(id)}: ${JSON.stringify(spot)}`).join(",\n")}\n}\n`);
 }
+
+module.exports = { badSettled };
 
 if (require.main === module) main();

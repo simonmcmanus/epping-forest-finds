@@ -18,6 +18,7 @@
  *   front, back, and the side of a flat or hipped one: crest: { top, x: [left, right] } for what stands above the eaves (a parapet with words,
  *     a shaped gable, turrets), drawn upright from the row `top`, across the wall or only across `x`; the clear parts are not drawn
  *   chimneys: [{ x: [left, right], top }] on the front picture
+ *   long: how much of its length from end to end a long, low range is drawn at, so that it can be drawn tall enough to make out
  *   flat: true for a flat roof (eave is then the top of the wall)
  *   size: in place of a pub's usual height on the map (0.82), for a single-storey hall
  *   tiled: true on front or back repeats its roofPatch over the roof at its own size, where no patch is large enough to stretch

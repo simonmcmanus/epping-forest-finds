@@ -1421,8 +1421,8 @@ test.describe("The 3D Places map, real engine", () => {
       placesMap3d.marks = before;
       return left !== 0;
     }).map(({ id, link }) => `${id} ${link}`));
-    // St Mary's in Woodford has no page of its own, nor has the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
-    expect(unmatched.sort()).toEqual(["church-woodford /places/woodford/", "fountain-loughton /places/loughton/", "historic-loughton-cricket-pavilion /places/loughton/"]);
+    // St Mary's in Woodford has no page of its own, nor has Bancroft's School, the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
+    expect(unmatched.sort()).toEqual(["church-woodford /places/woodford/", "fountain-loughton /places/loughton/", "historic-bancrofts-school /places/woodford/", "historic-loughton-cricket-pavilion /places/loughton/"]);
     // Close up, where the church would have a pin to itself.
     await page.evaluate(() => {
       const { longitude, latitude } = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
@@ -2167,6 +2167,38 @@ test.describe("The 3D Places map in the reader's hands", () => {
     await goTo(page, "/places/");
     await film(page, onForest, 200);
     expect((await look(page)).dist).toBeCloseTo(whole.dist, 0);
+  });
+
+  test("a panel that changes size on the way back up out of the 2D map leaves the reader's view of the forest as it was @desktop", async ({ page }) => {
+    await openMoving(page, "/places/");
+    const { at } = (await spotsOf(page))["lopping-hall"];
+    await comeIn(page, [at[0], at[1] - 8]);
+    await film(page, (now) => !now.moving, 200);
+    const left = await look(page);
+    // As a tap on the forest that opens a screen of the 2D map.
+    await page.evaluate(() => { placesMap3d.tap = { slug: "loughton" }; });
+    await goTo(page, "/places/loughton/walks");
+    await film(page, gone, 200);
+    await goTo(page, "/places/");
+    for (let i = 0; i < 4; i += 1) await page.clock.fastForward(FRAME);
+    expect(await page.evaluate(() => placesMap3d.map.state.back)).toBe(true);
+    await page.evaluate(() => placesMap3d.map.resize());
+    await film(page, onForest, 200);
+    await second(page);
+    expect((await look(page)).dist).toBeCloseTo(left.dist, 0);
+  });
+
+  test("on a place's own page its building stands in the middle of the clear part of the screen, tall as it is drawn there @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "on a phone the panel is under the map: the test of the clear part above it covers that");
+    await openMoving(page, "/places/loughton/");
+    await film(page, raised("loughton"), 200);
+    const { link } = (await spotsOf(page))["church-loughton"];
+    await goTo(page, link);
+    await film(page, atPlace("loughton"), 200);
+    await second(page);
+    const church = (await spotsOf(page))["church-loughton"];
+    // The panel is beside the map here, so all of its height is clear.
+    expect(Math.abs((church.at[1] + church.top[1]) / 2 - page.viewportSize().height / 2)).toBeLessThan(12);
   });
 
   test("Explore, tapped at a place that was opened from close to the forest, shows all of the forest again @desktop", async ({ page }) => {
