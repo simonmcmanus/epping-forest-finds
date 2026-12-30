@@ -21,7 +21,7 @@ async function prepare(page, { on = true } = {}) {
   await mockCowApi(page);
   await page.addInitScript((switchedOn) => {
     window.__placesMap3dForce = true;
-    if (switchedOn && localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", "1");
+    if (switchedOn !== null && localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", switchedOn ? "1" : "0");
     // Software drawing takes nearly all of a 3D frame, and nothing here looks at the picture.
     for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
   }, on);
@@ -68,6 +68,16 @@ test("saving starts by itself once the app is at rest, with 3D navigation on", a
   await page.goto("/nearby");
   await loaded(page);
   await expect.poll(() => asked(page), { timeout: 20_000 }).toEqual(["/data/places-map/first.webp", "/data/places-map/second.webp"]);
+});
+
+test("navigation on by default does not by itself save the whole map", async ({ page }) => {
+  await standIn(page, { on: null });
+  await page.clock.install();
+  await openSettings(page);
+  await page.clock.runFor(20_000);
+  await expect.poll(() => asked(page)).toEqual(["/data/places-map/first.webp"]);
+  await expect(toggle(page)).toBeChecked();
+  await expect(button(page)).toHaveText("Save now");
 });
 
 test("with 3D view on and 3D navigation off, only the base set is saved, and the rest once navigation is switched on", async ({ page }) => {

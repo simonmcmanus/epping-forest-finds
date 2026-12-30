@@ -133,6 +133,8 @@ async function placesList(page) {
 }
 // The 3D map is only used on a good connection (helpers.js, steadyConnection).
 test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
+// These are of the 3D map with 3D navigation switched off; it is on by default (143-3d-navigation.spec.js).
+test.beforeEach(({ page }) => page.addInitScript(() => { if (localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", "0"); }));
 
 test.describe("The 3D Places map", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
