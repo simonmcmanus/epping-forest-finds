@@ -97,8 +97,8 @@ const AT_PLACE = 25;
 /* and from the spot's own distance, up to this: the settle script steps one further only to get it off the railway */
 const RAIL_STEP = 61;
 /* and only for one whose place is this near a line, in map units */
-const BY_RAIL = 1.5;
-const byRail = (W, [x, y]) => lines(W, [x, y]).some((line) => line.pieces.some((p) => Math.hypot(x - p.x, y - p.y) < BY_RAIL));
+const BY_RAIL = 2;
+const byRail = (W, [x, y]) => lines(W, [x, y]).some((line) => line.pieces.some((p) => { const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v)); return Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on) < BY_RAIL; }));
 
 /* a building's real place with the owner's move, for one `adjust` has been over */
 export const realPlace = (m) => (m.unmoved ? [m.unmoved[0] + m.nudge[0], m.unmoved[1] + m.nudge[1]] : m.p);

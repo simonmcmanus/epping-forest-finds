@@ -59,8 +59,8 @@ test("a drinking fountain is drawn lower than every pub of its town, with the to
     "historic-wanstead-library",
     // and The Warren, a long house drawn at half size to fit
     "historic-the-warren",
-    // and the Loughton Club, which the owner now draws at ordinary size (`sizes`, data/places-map/buildings.json)
-    "pub-the-loughton-club"];
+    // and the Loughton Club and Bosworth House, which the owner now draws at ordinary size (data/places-map/buildings.json)
+    "pub-the-loughton-club", "historic-bosworth-house-loughton"];
   // How tall each is drawn with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js): a flat
   // painting as tall as its size, a 3D shape by its own measures, as shaped.js `pose` draws it.
   const drawn = (m) => {

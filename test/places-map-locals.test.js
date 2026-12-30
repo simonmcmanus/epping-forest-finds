@@ -27,14 +27,14 @@ async function raised() {
 }
 
 /* The line is drawn far wider than life, so one whose place is this near it (in map units) may step further, to get off the rails */
-const BY_RAIL = 1.5;
+const BY_RAIL = 2;
 
 // A building's foot is on the spot its pin marks (with the owner's move): the map takes it no further than it takes to clear a road,
 // or the railway.
 test("in a raised town every painted pub, church and landmark stands within 15 m of its marked place, or 60 m by the railway", async () => {
   const { W, all, own, xy, frontage } = await raised();
   const { lines } = await engine("beside.js");
-  const byRail = ([x, y]) => lines(W, [x, y]).some((line) => line.pieces.some((p) => Math.hypot(x - p.x, y - p.y) < BY_RAIL));
+  const byRail = ([x, y]) => lines(W, [x, y]).some((line) => line.pieces.some((p) => { const on = Math.max(0, Math.min(p.long, (x - p.x) * p.u + (y - p.y) * p.v)); return Math.hypot(x - p.x - p.u * on, y - p.y - p.v * on) < BY_RAIL; }));
   const far = all.map((m) => {
     const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id) || {};
