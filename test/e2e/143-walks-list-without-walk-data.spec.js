@@ -288,7 +288,7 @@ test.describe("the walks list when the walk data is not there", () => {
     data.answer("fail");
     const retry = page.getByRole("button", { name: "Retry" });
     await expect(retry).toBeInViewport();
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+    await expect(page.getByText("That walk couldn't be loaded.")).toBeInViewport();
     await expect(finding(page)).toHaveCount(0);
     await waitForUiToSettle(page);
     expect(Math.abs(await cardTop(page, trail.id) - top)).toBeLessThanOrEqual(2);
@@ -370,7 +370,7 @@ test.describe("the walks list when the walk data is not there", () => {
       await expect(finding(page)).toBeInViewport();
       if (verdict) {
         data.answer(verdict);
-        await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+        await expect(page.getByText("That walk couldn't be loaded.")).toBeInViewport();
       }
       await settleMapIconsAndDraw(page);
       await waitForUiToSettle(page);
@@ -432,10 +432,10 @@ test.describe("the walks list when the walk data is not there", () => {
     const { data, trail } = await scrolledToTrailWithoutItsData(page);
     await card(page, trail.id).click();
     data.answer("fail");
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+    await expect(page.getByText("That walk couldn't be loaded.")).toBeInViewport();
     await waitForUiToSettle(page);
     await page.locator("#inspector .inspector-scroll").evaluate((node) => { node.scrollTop = 0; });
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+    await expect(page.getByText("That walk couldn't be loaded.")).toBeInViewport();
     // Nothing lies over the first thing in the list: the notice sits above it, in the flow.
     const boxes = await page.evaluate(() => {
       const status = document.querySelector("#inspectorBody .town-notice");
@@ -459,7 +459,7 @@ test.describe("the walks list when the walk data is not there", () => {
     await expect(card(page, WALK.id)).toBeVisible();
     await waitForUiToSettle(page);
     await expect(finding(page)).toHaveCount(0);
-    await expect(page.getByText("Walks couldn't be loaded.")).toHaveCount(0);
+    await expect(page.getByText("That walk couldn't be loaded.")).toHaveCount(0);
   });
 
   test("the Nearby tab on the walks page titles the tab Nearby", async ({ page }) => {
@@ -486,6 +486,97 @@ test.describe("the walks list when the walk data is not there", () => {
     data.answer("fail");
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
     expect(await focused()).toBe(id);
+  });
+
+  const focusedText = (page) => page.evaluate(() => document.activeElement === document.body ? "(page body)" : document.activeElement.textContent.trim());
+  const focusedWalk = (page) => page.evaluate(() => document.activeElement?.matches(".walk-card") ? document.activeElement.dataset.walkId : document.activeElement?.tagName);
+  const retryButton = (page) => page.getByRole("button", { name: "Retry" });
+
+  for (const outcome of ["fail", "succeed"]) {
+    test(`Retry pressed from the keyboard keeps focus on the walks page when the read ${outcome}s`, async ({ page }) => {
+      const data = await walksFailed(page);
+      await retryButton(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(finding(page)).toBeVisible();
+      await expect.poll(() => focusedText(page)).toBe("Finding walks\u2026");
+      data.answer(outcome === "fail" ? "fail" : "continue");
+      if (outcome === "fail") await expect(retryButton(page)).toBeFocused();
+      else await expect(page.locator("#inspectorBody button.walk-card").first()).toBeFocused();
+    });
+  }
+
+  test("Retry pressed from the keyboard for a tapped walk leaves focus on its title when it opens", async ({ page }) => {
+    const { data, trail } = await scrolledToTrailWithoutItsData(page);
+    await card(page, trail.id).click();
+    data.answer("fail");
+    await expect(retryButton(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    data.answer("continue");
+    await retryButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toBeFocused();
+  });
+
+  test("the walks page says aloud that it is looking, and that the walks could not be loaded", async ({ page }) => {
+    const data = await walksFailed(page);
+    // The panel's standing live region, there before anything is written to it; a region added with its words is often skipped.
+    const spoken = page.locator("#inspectorStatus");
+    await expect(spoken).toHaveText("Walks couldn't be loaded.");
+    await expect(page.locator('#inspectorBody [role="status"], #inspectorBody [aria-live="polite"].town-notice')).toHaveCount(0);
+    await retryButton(page).click();
+    await expect(spoken).toHaveText("Finding walks\u2026");
+    data.answer("fail");
+    await expect(spoken).toHaveText("Walks couldn't be loaded.");
+    await page.locator("#nearbyToggle").click();
+    await expect(spoken).not.toHaveText("Walks couldn't be loaded.");
+  });
+
+  test("a scrolled walks list does not move when the walk data fails", async ({ page }) => {
+    await prepare(page, { beta: true });
+    await holdBootReadsOpen(page);
+    const data = await holdWalkData(page);
+    await gotoAndWaitForMap(page, "/walks");
+    await waitForUiToSettle(page);
+    const id = trails[trails.length - 1].id;
+    await card(page, id).scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    const top = await cardTop(page, id);
+    data.fail();
+    await expect(retryButton(page)).toBeAttached();
+    await waitForUiToSettle(page);
+    expect(Math.abs(await cardTop(page, id) - top)).toBeLessThanOrEqual(2);
+  });
+
+  test("one Back returns to the walks list after two trail walks were tapped without their data", async ({ page }) => {
+    await walksFailed(page);
+    for (const trail of trails.slice(-2)) {
+      await card(page, trail.id).click();
+      await expect(page).toHaveURL(new RegExp(`/walks/${trail.id}$`));
+    }
+    await page.goBack();
+    await expect(page).toHaveURL(/\/walks$/);
+  });
+
+  test("one Back returns to the walks list from a walk opened after a trail walk did not load", async ({ page }) => {
+    const { data, trail } = await scrolledToTrailWithoutItsData(page);
+    await card(page, trail.id).click();
+    data.answer("fail");
+    await expect(retryButton(page)).toBeVisible();
+    await card(page, WALK.id).click();
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/walks$/);
+    await expect(card(page, OTHER.id)).toBeVisible();
+  });
+
+  test("offline, the walks list says when walk details will load", async ({ page, context }) => {
+    const data = await walksFailed(page);
+    await context.setOffline(true);
+    data.answer("fail");
+    await retryButton(page).click();
+    await expect(page.getByText("You're offline. Walk details load when you're back online.")).toBeVisible();
+    await expect(card(page, WALK.id)).toBeVisible();
   });
 
   for (const [name, file, state] of [
@@ -533,7 +624,7 @@ test.describe("the walks list when the walk data is not there", () => {
         await context.setOffline(true);
         data.answer("fail");
         await card(page, id).click();
-        await expect(page.getByText("Walks aren't available offline. They come back when you're online.")).toBeInViewport();
+        await expect(page.getByText("You're offline. This walk opens when you're back online.")).toBeInViewport();
       }
       await expect(card(page, id)).toBeInViewport();
       await settleMapIconsAndDraw(page);
