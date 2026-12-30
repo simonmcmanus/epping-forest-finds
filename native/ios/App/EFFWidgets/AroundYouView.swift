@@ -54,6 +54,10 @@ struct LargeView: View {
             } else if large.compact {
                 // Rows go first; the walk is the last thing to give way.
                 ViewThatFits(in: .vertical) {
+                    layout(gap: Space.s1, rows: 8, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 7, extras: true, card: true)
+                    // Seven rows without the town badges strip, when the badges leave no room for seven.
+                    layout(gap: Space.s1, rows: 7, badges: false, extras: true, card: true)
                     layout(gap: Space.s2, rows: 6, extras: true, card: true)
                     layout(gap: Space.s1, rows: 6, extras: true, card: true)
                     layout(gap: Space.s1, rows: 5, extras: true, card: true)

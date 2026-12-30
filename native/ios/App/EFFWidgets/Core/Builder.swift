@@ -280,7 +280,8 @@ struct Builder {
         var excluded = Set<String>()
         if let checked = checked { excluded.insert(checked.item.key) }
         // Six rows on the large size, three on the medium, each chosen the same way.
-        let picks = nearbyList(near, excluding: excluded, limit: 6)
+        // Up to eight rows: the large widget shows as many as its height takes (AroundYouView), seven at least.
+        let picks = nearbyList(near, excluding: excluded, limit: 8)
         let few = nearbyList(near, excluding: excluded, limit: 3)
 
         // The place named: a landmark, or failing that any place, in the filters. The header names one the list does not

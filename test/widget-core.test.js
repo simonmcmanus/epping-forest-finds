@@ -332,11 +332,10 @@ check("a picked place comes before a walk, wherever the reader is, until it is t
   assert.equal(models.headingNoFix.kind, "noFix");
 });
 
-check("nearby lists up to six places on the large size and three on the medium", () => {
-  for (const name of ["sixRows", "sixRowsFromFilters"]) {
-    assert.equal(models[name].large.rows.length, 6, name);
-    assert.equal(models[name].medium.rows.length, 3, name);
-  }
+check("nearby lists up to eight places on the large size, seven or more when there are that many, and three on the medium", () => {
+  assert.equal(models.sixRows.large.rows.length, 7, "sixRows");
+  assert.equal(models.sixRowsFromFilters.large.rows.length, 6, "sixRowsFromFilters");
+  for (const name of ["sixRows", "sixRowsFromFilters"]) assert.equal(models[name].medium.rows.length, 3, name);
   assert.ok(models.sixRows.large.rows.some((r) => r.title === "Loughton station"), "getting home keeps a row");
   const { header, time, rows } = models.sixRows.medium;
   assert.deepEqual([header.title, time], ["Loughton", "10:42"]);
