@@ -113,6 +113,7 @@ export const storyApi = (tale, touched, drive) => ({
   far: (at) => tale.far(at),
   tag: () => tale.tag(),
   met: (i) => tale.met(i),
+  stops: () => tale.stops(),
   /* a tree has been checked: the veteran tree of this number, or the tagged one for 'tag' */
   cheer(which) {
     tale.cheer(which);
@@ -333,7 +334,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   }
   const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
   const stands = lens(HIGH, (id) => at(id, 'walk'));
-  const strolls = walks({ W, scene, night, cam, size, phone, settled: stands, tall: standing });
+  /* the top of a building as it is drawn right now */
+  const roof = (m) => (m.mesh?.visible ? [m.q[0], Math.max(0, m.pop) * m.H * m.size * (m.solid?.on ? (m.solid.shape.size ?? SHAPE_SIZE) : 1), m.q[1]] : null);
+  const strolls = walks({ W, scene, night, cam, size, phone, settled: stands, tall: standing, roof });
   /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land */
   let ways = null;
   let found = new WeakMap();
@@ -375,7 +378,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const far = (h) => wayOf(h)?.told.metres ?? Infinity;
   /* how large the train is drawn */
   let large = RUNS;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, traced, far, shaped: (m, yaw) => (shapeSheet(m) && shapes.has(shapeSheet(m)) ? spread(m, yaw) : null), arrived: (town) => town?.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, traced, far, shaped: (m, yaw) => (shapeSheet(m) && shapes.has(shapeSheet(m)) ? spread(m, yaw) : null), tall: tallest, arrived: (town) => town?.arrive, calm });
   const trod = { value: strolls.trod };
   /* the app's 3D shapes at the stops (near.js), and the lines on the ground that none of them may hide */
   const shapes = nearby({
@@ -942,6 +945,14 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         return [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h];
       });
       return { foot, top, lit: t.on > 0.5 };
+    },
+    /* the stops of the walk that is on the land, those that are up: { n, at: the point of its pin on the stage, there: how much of it } */
+    stops() {
+      const { w, h } = size();
+      return strolls.stops.map(({ n, at, there }) => {
+        const q = at.clone().project(cam);
+        return { n, at: [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h], there };
+      });
     },
     /* where the tag and the foot of its tree are on the stage, and how wide the tag is there */
     tag() {

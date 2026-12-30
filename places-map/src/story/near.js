@@ -124,8 +124,10 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
           if (at && overlap([at[0] - 4, at[1] - 4, at[0] + 4, at[1] + 4], field) > 0) see(p, sheet(p.id), long(p) * at[2], by(LONG));
         }
       }
-      const others = views.filter(({ look }) => place(look)).flatMap((v) => pick(v));
-      return { key, about: o, large: [...large.values()].sort((a, b) => b.px - a.px), others: [...new Set(others)], views };
+      /* the pubs that a walk stops at are what its look is about, and come whenever their pictures do */
+      const called = views.flatMap(({ look, raised }) => (place(look) ? [] : raised.flatMap(({ m }) => (m.local ? m : []))));
+      const others = [...called, ...views.filter(({ look }) => place(look)).flatMap((v) => pick(v))];
+      return { key, about: o, large: [...large.values()].sort((a, b) => b.px - a.px), others: [...new Set(others)], called: new Set(called.map(pictureOf)), views };
     });
     plans.set(key, found);
     return found;
@@ -297,7 +299,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const coming = new Map((next?.large || []).map((v) => [v.id, v.thing]));
     for (const [id, thing] of [...mine, ...coming]) {
       if (stands.has(id) || !(held.has(id) || thing.fountain)) continue;
-      if ((mine.has(id) && (free || always.has(id) || (thing.local && performance.now() - since < LATE) || now.large.some((v) => v.id === id && waited(v)))) || unseen(thing, on, ppu)) {
+      if ((mine.has(id) && (free || always.has(id) || now.called.has(id) || (thing.local && performance.now() - since < LATE) || now.large.some((v) => v.id === id && waited(v)))) || unseen(thing, on, ppu)) {
         stands.set(id, thing);
         settled.delete(id);
       }

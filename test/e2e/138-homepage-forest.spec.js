@@ -873,6 +873,44 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  for (const [name, size, insets] of /** @type {const} */ ([["a phone", [390, 844], { left: 0, right: 0, top: 60, bottom: 451 }], ["a wide screen", [1280, 800], { left: 440, right: 10, top: 16, bottom: 66 }]])) test(`on ${name} every walk that goes by has its numbered stops on the map in their order, clear of the card, and the buildings among them stand there in 3D, large enough to be known`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await forest(page, { size, insets, is: { calm: true } });
+    const list = await page.evaluate(async () => {
+      const w = /** @type {any} */ (window);
+      const all = await (await fetch("/assets/home/story/walks.json")).json();
+      w.api.walks(all);
+      return all.filter(({ dashes }) => !dashes).map(({ id, stops }) => [id, stops.length]);
+    });
+    const known = {
+      "save-the-forest": { 1: "lopping-hall", 2: "church-loughton" },
+      "turpins-trail": { 1: "pub-kings-oak" },
+      "loughton-pub-trail": { 1: "station-loughton", 2: "pub-victoria-tavern", 3: "pub-gardeners-arms", 4: "pub-the-foresters-arms", 5: "restaurant-robin-hood", 6: "pub-hollybush-loughton" },
+      "royal-hunting-forest": { 1: "station-chingford", 2: "pub-royal-forest", 3: "hunting-lodge" },
+    };
+    const [left, right, top, bottom] = [insets.left, size[0] - insets.right, insets.top, size[1] - insets.bottom];
+    for (const [i, [id, n]] of list.entries()) {
+      await page.evaluate((i) => /** @type {any} */ (window).api.stroll(i, { bare: true, after: 0.6 }), i);
+      await go(page, { walk: i, yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] });
+      const there = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); return { stops: api.stops(), spots: Object.fromEntries(api.spots().filter((m) => m.shape && m.pop > 0).map((m) => [m.id, m.shape.box])) }; });
+      await expect.poll(async () => { const { stops, spots } = await there(); return [stops.length, Object.values(known[id]).filter((m) => !spots[m])]; }, { timeout: 30_000 }).toEqual([n, []]);
+      await atRest(page);
+      const { stops, spots } = await there();
+      expect(stops.map((s) => s.n)).toEqual(Array.from({ length: n }, (_, k) => k + 1));
+      for (const { n: which, at: [x, y] } of stops) {
+        /* the whole of its pin */
+        expect([x - 12 >= left, x + 12 <= right, y - 29 >= top, y <= bottom], `${id}: stop ${which} at ${Math.round(x)}, ${Math.round(y)}`).toEqual([true, true, true, true]);
+        const box = spots[known[id][which]];
+        if (!box) continue;
+        const [l, t, r, b] = box;
+        expect(r - l, `${known[id][which]} is large enough to be known`).toBeGreaterThan(24);
+        expect([l >= left, r <= right, t >= top, b <= bottom], `${known[id][which]} ${box.map(Math.round)}`).toEqual([true, true, true, true]);
+        expect([x > l - 4, x < r + 4, y > t - 12, y < b], `the pin of stop ${which} is on the roof of ${known[id][which]}`).toEqual([true, true, true, true]);
+      }
+    }
+    expect(await page.evaluate(() => window.is.errors)).toEqual([]);
+  });
+
   test("all eight veteran trees are in the clear part of the screen with the whole of the walk round them, large enough to be made out, and the one that is told of has its tag up", async ({ page }) => {
     test.setTimeout(170_000);
     await forest(page, { drawn: true });

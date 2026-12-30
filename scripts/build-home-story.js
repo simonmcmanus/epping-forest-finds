@@ -6,7 +6,7 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, line } for each of the walks that go by (to within 3 m, and round the ponds as they are drawn), and last the
+ *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, stops, line } for each of the walks that go by (to within 3 m, and round the ponds as they are drawn), and last the
  *               way from Buckhurst Hill's station to the wood, with `dashes` and the name of where it goes (`to`; WOOD, below). All else of the walks is in index.html
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
@@ -386,8 +386,8 @@ function buildWalks(root) {
   });
   return [...told, wayToWood(root, network)];
 }
-/** What the forest needs of them. */
-const drawnWalks = (walks) => walks.map(({ id, name, dashes, line }) => ({ id, ...(dashes ? { dashes, to: name } : {}), line }));
+/** What the forest needs of them: the line of each, and the places of its stops. */
+const drawnWalks = (walks) => walks.map((w) => ({ id: w.id, ...(w.dashes ? { dashes: true, to: w.name } : { stops: ownStops(w).map(([lon, lat]) => [lon, lat]) }), line: w.line }));
 
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
@@ -554,6 +554,7 @@ function treeList(w) {
 const lengthOf = (w) => `${w.km.toFixed(1)} km`;
 // One that ends where it begins has that stop once, as it has one pin on the map.
 const isRound = (w) => w.stops.length > 2 && w.stops[0].join() === w.stops.at(-1).join();
+const ownStops = (w) => w.stops.slice(0, isRound(w) ? -1 : undefined);
 /**
  * All that the page has of a walk: what it asks, its badge with its name, length, stops and what it earns, and its stops and trees in a list. The first two go by on its card (story.js), and all of
  * it is for a screen reader and on paper. `n` is its place in walks.json.
@@ -562,7 +563,7 @@ function wayOf(walks, w) {
   const colours = walkColours();
   const n = walks.indexOf(w);
   const [ask, answer] = ASKS[w.id];
-  const stops = w.stops.slice(0, isRound(w) ? -1 : undefined);
+  const stops = ownStops(w);
   return [
     `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}" style="--walk:${colours[n % colours.length]}">`,
     `    <p class="walk-ask"><strong>${escapeHtml(ask)}</strong> <span>${escapeHtml(answer)}</span></p>`,
