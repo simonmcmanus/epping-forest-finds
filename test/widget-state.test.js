@@ -42,6 +42,16 @@ test("without a way to ask for the destination the widget is told there is none"
   assert.equal(load().sent.at(-1).destination, null);
 });
 
+test("a member is told their coins and level; signed out there is none", () => {
+  const score = { points: 30.4, keptRank: 0 };
+  const rank = () => ({ name: "Sapling" });
+  const progress = { readWalkProgress: () => ({}), walkLockStored: () => ({ ended: {} }) };
+  const member = load({ ...progress, walksEnabled: () => true, communityReadScore: () => score, communityRank: rank });
+  assert.deepEqual({ ...member.sent.at(-1).wallet }, { coins: 30, level: "Sapling" });
+  const signedOut = load({ ...progress, walksEnabled: () => false, communityReadScore: () => score, communityRank: rank });
+  assert.equal(signedOut.sent.at(-1).wallet, null);
+});
+
 // js/watch-destination.js and js/widget-state.js together, on a walk screen looking at stop `stopIndex`.
 function loadOnWalk({ stopIndex, reached, completedAt = null, routeKind, startedAt = Date.now() - 3600000, endedAt, newer, member = true }) {
   const stop = { name: "Stop", latitude: 51.66, longitude: 0.05 };
