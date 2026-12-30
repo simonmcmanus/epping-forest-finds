@@ -547,11 +547,14 @@ const nearTrees = ({ trees: t }) => {
 const inRing = ([x, y], p) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !odd : odd; }, false);
 
 test("every recorded tree on a town's land has a drawn one where it is recorded, to a few metres, from close to", async (t) => {
-  const { layout } = require("../scripts/build-places-map.js");
+  const { layout, engine } = require("../scripts/build-places-map.js");
   const all = recordedTrees();
+  /* but for one that is recorded where a yard's tracks are drawn, which are wider than they are: none stands on them (places-map-sidings) */
+  const [{ buildWorld }, { footprints }] = await Promise.all([engine("world.js"), engine("sidings.js")]);
+  const yards = footprints(buildWorld());
   for (const town of (await layout()).towns) {
     const land = Array.from({ length: town.poly.length / 2 }, (_, k) => [town.poly[k * 2], town.poly[k * 2 + 1]]);
-    const on = all.filter((q) => inRing(q.p, land));
+    const on = all.filter((q) => inRing(q.p, land) && !yards.some((ring) => inRing(q.p, ring)));
     if (on.length < 50) continue;
     const plan = await read(served(town.slug));
     /* those within 28 m of a row that people know are that row's trees, which stand where the row does */
