@@ -11695,7 +11695,7 @@ test.describe("Buildings that overlap on a raised town", () => {
     const tall = chapel.at[1] - chapel.top[1];
     // The church has grown under the pointer: a place where the chapel still shows beside it.
     const beside = await page.evaluate(([x, y, high, link]) => {
-      for (const up of [0.3, 0.2, 0.5, 0.1, 0.7, 0.9]) for (const side of [0.6, 0.4, 0.8, 0.2, 1]) {
+      for (const up of [0.3, 0.2, 0.5, 0.1, 0.7, 0.9]) for (const side of [-0.6, -0.4, -0.8, 0.6, 0.4, 0.8, 0.2, 1]) {
         const at = [x + side * high, y - up * high];
         if (placesMap3d.map.hit(...at)?.link === link) return at;
       }

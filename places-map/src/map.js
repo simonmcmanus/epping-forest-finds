@@ -3981,10 +3981,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* The building the mouse is on keeps it while the pointer is on it, as it stands now or as it stood at rest. Another takes it
      on a raised town where its picture is drawn in front of that one, or where that one lies at rest and this one does not: so under a still pointer
      nothing goes to and fro */
+  /* a building under this share of its neighbour's height */
+  const DWARFED = 0.6;
+  const shapeTall = (m) => m.H * m.size * (m.solid?.on ? (m.solid.shape.size ?? SHAPE_SIZE) : 1);
   function markAt(x, y, room = true) {
     const found = markOn(x, y, room);
     const held = one?.mesh?.visible && every.includes(one) && (!up || one.town === up) ? one : null;
     if (!held || found === held) return found;
+    /* and growing never takes the ground of a much smaller neighbour, which would be lost behind it */
+    if (found && shapeTall(found) < shapeTall(held) * DWARFED) return found;
     /* one that has grown so that a gap in its shape is here keeps the pointer: else it would go to and fro */
     if (up && found && markOn(x, y, false, found)) {
       const behind = depth(held, x, y);
@@ -4022,10 +4027,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* a tap on a bush at its corner is a tap on it */
       const wide = m.bushes ? 1.12 : 1;
       const ww = Math.max((hh * m.W * wide) / m.H, least * 0.9);
-      if (!onto(m, x, y, a, ww, hh, least)) continue;
+      /* a 3D shape is asked about where it is drawn, so among the others a grown one is asked at the point moved out from its foot as far as it has grown */
+      const back = up && !only && m.solid?.on && m.pop > TOWN_POP ? m.pop / TOWN_POP : 1;
+      const [px, py] = [a[0] + (x - a[0]) * back, a[1] + (y - a[1]) * back];
+      if (!onto(m, px, py, a, ww, hh, least)) continue;
       /* the front one wins where its own picture is; where only the room a finger is given reaches, the nearest */
-      if (!on && onto(m, x, y, a, (raw * m.W * wide) / m.H, raw)) {
-        const off = only ? 0 : depth(m, x, y);
+      if (!on && onto(m, px, py, a, (raw * m.W * wide) / m.H, raw)) {
+        const off = only ? 0 : depth(m, px, py);
         if (off < front) [fore, front] = [m, off];
         continue;
       }
