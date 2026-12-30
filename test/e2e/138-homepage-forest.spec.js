@@ -1132,12 +1132,19 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
   });
 }
 
-for (const [network, asked] of [["3g", false], ["4g", true]]) {
-  test(`the homepage ${asked ? "asks for" : "does not download"} the 3D forest on a ${network} connection @desktop`, async ({ page }) => {
-    await page.addInitScript((effectiveType) => {
+/* a browser that does not say how much memory there is has good enough a device */
+for (const [on, network, memory, asked] of /** @type {const} */ ([
+  ["a 3g connection", "3g", undefined, false],
+  ["a 4g connection", "4g", undefined, true],
+  ["a device with 2 GB of memory", "4g", 2, false],
+  ["a device with 4 GB of memory", "4g", 4, true],
+])) {
+  test(`the homepage ${asked ? "asks for" : "does not download"} the 3D forest on ${on} @desktop`, async ({ page }) => {
+    await page.addInitScript(([effectiveType, deviceMemory]) => {
       /** @type {any} */ (window).__homeForest3dForce = true;
       Object.defineProperty(navigator, "connection", { value: { saveData: false, effectiveType } });
-    }, network);
+      Object.defineProperty(navigator, "deviceMemory", { value: deviceMemory ?? undefined });
+    }, /** @type {const} */ ([network, memory]));
     const requests = [];
     page.on("request", (request) => requests.push(new URL(request.url()).pathname));
     await page.route("**/assets/home/forest-3d.js", (route) => route.abort());

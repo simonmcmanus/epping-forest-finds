@@ -1109,8 +1109,12 @@ test.describe("the homepage story", () => {
     expect(await typedIn(page), "nothing is typed in before the reader is there").toBe("Tag number");
     /* from the arrival on, until the page goes on to the cows */
     const [places, coin] = [[], []];
-    let here = 0;
+    const at = await page.evaluate(() => scrollY);
+    let [here, checked, leaves] = [0, null, null];
     for (; here < 15000 && await stageOn(page) === "loughton"; here += 100) {
+      /* the score is there from the moment that the check is pressed, and the page moves as it sets out */
+      if (await scoreOf(page).isVisible()) checked ??= here;
+      if (Math.abs(await page.evaluate(() => scrollY) - at) > 1) leaves ??= here;
       const [a, b, t] = await page.evaluate(() => window.__forest.look.mix);
       const name = nameOf((t > 0.001 ? b : a)[0]);
       if (places.at(-1) !== name) places.push(name);
@@ -1120,9 +1124,12 @@ test.describe("the homepage story", () => {
     expect(places.filter((name) => name !== "cows"), "the camera moves in once").toEqual(["all the trees", "one of them", "tree"]);
     await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
     expect(coin.length).toBe(1);
-    /* the forest here has no tag to be seen, which the page looks for for 3 seconds, in the place of the 2.12 that the coin takes from the press into the score */
-    expect(here - 3000 + 2120, "all of it").toBeLessThan(9000);
-    expect(here - coin[0], "with time to see that it is paid").toBeGreaterThanOrEqual(900);
+    /* By the page's own clock: until the check is pressed, the 2.12 seconds that the coin takes from there into the score, and what comes after it. The coin has none of its own way here, as this forest has
+       no tag to be seen: how long the page looks for that goes by how busy the computer is, and is left out. It comes to 8.4 seconds, and each of the three is read to a tenth of a second */
+    const all = checked + 2120 + (leaves - coin[0]);
+    expect(all, `${[checked, coin[0], leaves]}`).toBeGreaterThan(7000);
+    expect(all, `all of it: ${[checked, coin[0], leaves]}`).toBeLessThan(9000);
+    expect(leaves - coin[0], "with time to see that it is paid").toBeGreaterThanOrEqual(900);
     expect(await stageOn(page), "nobody has pressed anything").toBe("cows");
     await expect(page.locator("#storyStatus")).toHaveText(GOES_ON);
   });
@@ -4277,7 +4284,8 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-stops")).toHaveCSS("opacity", "1");
     await expect.poll(() => lookedAt(page)).toMatchObject({ herd: true });
     await scrollToBeat(page, "walks", 2500);
-    await expect.poll(() => lookedAt(page)).toMatchObject({ box: expect.any(Array), share: [0.96, 0.94] });
+    /* one of the walks on the rail, by itself */
+    await expect.poll(() => lookedAt(page)).toMatchObject({ walk: expect.any(Number) });
   });
 
   test("a page that is opened at the sign-up ends on its form, with the cards joined and the forest there", async ({ page }) => {
@@ -4673,13 +4681,16 @@ test.describe("the homepage story", () => {
     await covered(page);
     for (const name of STOPS) await scrollToStop(page, name);
     expect(await page.evaluate(() => window.__forest.trains)).toBeUndefined();
-    /* only the board at Leytonstone is live, with nothing to spare on a slow connection */
-    const good = (effectiveType, saveData = false) => page.evaluate((connection) => {
+    /* only the board at Leytonstone is live, with nothing to spare on a slow connection or a device with little memory */
+    const good = (effectiveType, saveData = false, deviceMemory = undefined) => page.evaluate(({ deviceMemory, ...connection }) => {
       Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
+      Object.defineProperty(navigator, "deviceMemory", { configurable: true, value: deviceMemory });
       return window.__forest.good(connection);
-    }, { effectiveType, saveData });
+    }, { effectiveType, saveData, deviceMemory });
     expect(await good("3g")).toBe(false);
     expect(await good("4g", true)).toBe(false);
+    expect(await good("4g", false, 2)).toBe(false);
+    expect(await good("4g", false, 4)).toBe(true);
     expect(await good("4g")).toBe(true);
   });
 

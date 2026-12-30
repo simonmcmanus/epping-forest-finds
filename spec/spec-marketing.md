@@ -267,7 +267,7 @@ stop shows the thing itself on the map, and neither have Leytonstone and the fil
 
 ### The 3D forest
 
-**Without it** (no JavaScript, data saving on, no WebGL2, software drawing, or
+**Without it** (no JavaScript, data saving on, a slow connection, less than 4 GB of memory, no WebGL2, software drawing, or
 an engine that fails to load or stops working) the same cards sit over a still
 picture of the forest, `/data/places-map/still/forest-{phone,tall,wide}-{light,dark}.webp`,
 chosen by the screen's shape and colour scheme with `<picture>`. Tiles are links
@@ -290,7 +290,8 @@ drawing gets its forest. After that nothing more of it is fetched, what is under
 the homepage of a device without the 3D, element for element (`doWithout()`): the still map, a card for every stop one under another, no tabs,
 no Play and none of the journey's buttons. What the reader has before them stays where it is on the screen, at the top or
 at a card that the address led to as well. A reader who is on the page's own way to a stop just then is at the heading of that stop at once, with the keyboard. The 3D does not come any more on that visit. A browser that
-says its connection is slower than 4g, or that data saving is on, gets that page from the start.
+says its connection is slower than 4g, that data saving is on or that the device has less than 4 GB of memory gets that page from the start, as the app keeps its flat map there
+(`placesMapAffordable`, `js/places-town-still.js`; owner, 30 Dec 2026). What a browser does not say counts as good enough.
 
 **The still before the 3D.** The page opens on the whole forest, standing, on
 every device: the same picture where the 3D is going to come. As it arrives it
@@ -300,7 +301,7 @@ the room that `clear(0)` in `story.js` gives the opening. The flat `land-*`
 pictures in the same folder are the app's, and this page never shows them.
 
 **When it starts.** The page's head checks the device as the app's 3D map does
-(`supported()` in `index.html`: no data saving, no connection that says it is slower than 4g, WebGL 2, no software drawing),
+(`supported()` in `index.html`: no data saving, no connection that says it is slower than 4g, no device that says it has less than 4 GB of memory, WebGL 2, no software drawing),
 makes room for the camera before the first paint, and asks for `forest-3d.js` at
 once, at low priority. `story.js` starts it as soon as the page has been
 painted, without waiting for the page to finish loading, and asks for the
@@ -796,7 +797,7 @@ where it is not there yet, or storage has no room for it, there is no such key.
 the homepage may use `/data/places-map/**` (the 3D forest's pictures and land
 files, and its still pictures) and `assets/home/forest-3d.js`, a bundle of its
 own made from the same source as the app's 3D map. It runs nothing under `/js/`
-or `/css/`, though the source of that bundle takes in one of the app's files (“The real buses at Leytonstone station”, below). The 3D files are never asked for with data saving, without WebGL2 or
+or `/css/`, though the source of that bundle takes in one of the app's files (“The real buses at Leytonstone station”, below). The 3D files are never asked for with data saving, on a slow connection, with less than 4 GB of memory, without WebGL2 or
 on software drawing.
 `forest-3d.js` is built, never edited by hand.
 
