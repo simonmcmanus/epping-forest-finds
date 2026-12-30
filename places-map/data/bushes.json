@@ -187,5 +187,9 @@
   "historic-the-warren": [0.016, 0.005, 0.984, 0.005, 0.36, 0.64, 1.901],
   "historic-bancrofts-school": [0.013, 0.011, 0.987, 0.011, 0.44, 0.56, 4.523],
   "historic-former-kings-head-loughton": [0.008, 0.039, 0.995, 0.059, 0.36, 0.64, 1.882],
-  "historic-bosworth-house-loughton": [0.016, 0.052, 0.98, 0.087, 0.36, 0.64, 0.984]
+  "historic-bosworth-house-loughton": [0.016, 0.052, 0.98, 0.087, 0.36, 0.64, 0.984],
+  "historic-epping-library": [0.002, 0.067, 0.998, 0.131, 0.36, 0.64, 1.552],
+  "library-north-chingford": [0.073, 0.138, 0.722, 0.138, 0.36, 0.64, 2.855],
+  "historic-loughton-library": [0.004, 0.034, 0.995, 0.107, 0.36, 0.64, 3.174],
+  "historic-harrow-green-community-library": [0.003, 0.044, 0.992, 0.049, 0.36, 0.64, 1.719]
 }

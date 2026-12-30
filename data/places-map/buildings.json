@@ -269,6 +269,10 @@
     {"id": "historic-emmanuel-leyton-war-memorial", "name": "Emmanuel Church War Memorial", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}},
     {"id": "historic-epping-water-tower", "name": "Epping Water Tower", "scale": 1, "eastMetres": 0, "northMetres": 0},
     {"id": "historic-woodford-broadway-west","name": "Woodford Broadway (west parade)","scale": 1,"eastMetres": 0,"northMetres": 0,"settled": 0.1,"sizes": {"zoomedOut": 0.8,"closeUp": 1.8,"pointed": 1.02},"bounce": 0.15},
-    {"id": "historic-woodford-broadway-east","name": "Woodford Broadway (east parade)","scale": 1,"eastMetres": 0,"northMetres": 0,"settled": 0.07,"sizes": {"zoomedOut": 0.8,"closeUp": 1.8,"pointed": 1.02},"bounce": 0.15}
+    {"id": "historic-woodford-broadway-east","name": "Woodford Broadway (east parade)","scale": 1,"eastMetres": 0,"northMetres": 0,"settled": 0.07,"sizes": {"zoomedOut": 0.8,"closeUp": 1.8,"pointed": 1.02},"bounce": 0.15},
+    {"id": "historic-epping-library", "name": "Epping Library", "scale": 0.72, "eastMetres": 0, "northMetres": 0},
+    {"id": "library-north-chingford", "name": "North Chingford Library", "scale": 0.48, "eastMetres": 0, "northMetres": 0},
+    {"id": "historic-loughton-library", "name": "Loughton Library", "scale": 0.52, "eastMetres": 0, "northMetres": 0},
+    {"id": "historic-harrow-green-community-library", "name": "Harrow Green Community Library", "scale": 0.62, "eastMetres": 0, "northMetres": 0}
   ]
 }

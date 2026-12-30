@@ -448,6 +448,10 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:way/1393043075": ["historic-epping-water-tower"],
   "/nearby#place=id:manual/woodford-broadway-west": ["historic-woodford-broadway-west"],
   "/nearby#place=id:manual/woodford-broadway-east": ["historic-woodford-broadway-east"],
+  "/nearby#place=id:manual/epping-library": ["historic-epping-library"],
+  "/nearby#place=id:manual/north-chingford-library": ["library-north-chingford"],
+  "/nearby#place=id:manual/loughton-library": ["historic-loughton-library"],
+  "/nearby#place=id:manual/harrow-green-community-library": ["historic-harrow-green-community-library"],
 };
 // </place-paintings>
 

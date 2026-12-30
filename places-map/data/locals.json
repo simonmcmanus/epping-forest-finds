@@ -217,5 +217,9 @@
  {"id":"historic-emmanuel-leyton-war-memorial","t":"leyton","n":"Emmanuel Church War Memorial","x":-0.0290302,"y":51.569023,"k":"memorial","high":2.0,"link":"/nearby#place=id:node/9590887537","a":0.583},
  {"id":"historic-epping-water-tower","t":"epping","n":"Epping Water Tower","x":0.10642,"y":51.69624,"k":"church","link":"/nearby#place=id:way/1393043075","a":0.375},
  {"id":"historic-woodford-broadway-west","t":"woodford","n":"Woodford Broadway (west parade)","x":0.03328342,"y":51.60790316,"k":"pub","replaceFootprint":true,"replaceAlso":[[0.03338382,51.60766832],[0.03326796,51.60762458],[0.03324664,51.60761419],[0.03323916,51.60759836],[0.03313679,51.60757491],[0.03309929,51.6075353],[0.03295854,51.6075562]],"link":"/nearby#place=id:manual/woodford-broadway-west","a":3.429},
- {"id":"historic-woodford-broadway-east","t":"woodford","n":"Woodford Broadway (east parade)","x":0.03389323,"y":51.60802685,"k":"pub","replaceFootprint":true,"replaceAlso":[[0.03419698,51.60774796]],"link":"/nearby#place=id:manual/woodford-broadway-east","a":1.627}
+ {"id":"historic-woodford-broadway-east","t":"woodford","n":"Woodford Broadway (east parade)","x":0.03389323,"y":51.60802685,"k":"pub","replaceFootprint":true,"replaceAlso":[[0.03419698,51.60774796]],"link":"/nearby#place=id:manual/woodford-broadway-east","a":1.627},
+ {"id":"historic-epping-library","t":"epping","n":"Epping Library","x":0.109853,"y":51.699134,"k":"pub","link":"/nearby#place=id:manual/epping-library","replaceFootprint":true,"a":1.552},
+ {"id":"library-north-chingford","t":"chingford","n":"North Chingford Library","x":0.002857,"y":51.631622,"k":"pub","link":"/nearby#place=id:manual/north-chingford-library","replaceFootprint":true,"a":2.855},
+ {"id":"historic-loughton-library","t":"loughton","n":"Loughton Library","x":0.058946,"y":51.649115,"k":"pub","link":"/nearby#place=id:manual/loughton-library","replaceFootprint":true,"a":3.174},
+ {"id":"historic-harrow-green-community-library","t":"leytonstone","n":"Harrow Green Community Library","x":0.006388,"y":51.558117,"k":"pub","link":"/nearby#place=id:manual/harrow-green-community-library","replaceFootprint":true,"a":1.719}
 ]
