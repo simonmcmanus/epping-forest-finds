@@ -575,7 +575,8 @@ async function main() {
       const hung = hangs(one) || (process.env.ONTO || "").split(",").includes(one.m.id);
       if (!hung && (!pieces.length || over(one, pieces) === null)) continue;
       const close = pieces.filter((p) => from(p, one.at) < 4);
-      const nearest = close.map((p) => [from(p, one.real), p]).sort((a, b) => a[0] - b[0])[0][1];
+      const nearest = (close.length ? close : pieces).map((p) => [from(p, one.real), p]).sort((a, b) => a[0] - b[0])[0]?.[1];
+      if (!hung && !nearest) continue;
       /* straight away from the line, to the side of it that its place is on */
       const sign = nearest && (one.real[0] - nearest.x) * -nearest.v + (one.real[1] - nearest.y) * nearest.u < 0 ? -1 : 1;
       /* one that hangs off the land goes towards the middle of it instead */
