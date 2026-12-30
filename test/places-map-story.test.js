@@ -323,9 +323,11 @@ test("a walk that only goes by has its line at once and in full, with no name, a
     assert.deepEqual(pair.map(({ going }) => going), [0, 0]);
     assert.ok(Math.abs(pair[0].on + pair[1].on - 1) < 0.02, "one goes as the other comes");
   }
+  after(0.15);
+  assert.equal(inks().length, 2, "neither is alone before the camera is well on its way");
   assert.ok(both.every(([a, b], i) => !i || (a.on > both[i - 1][0].on && b.on < both[i - 1][1].on)));
   assert.equal(both[0][1].ink, before.ink, "in its own colour");
-  after(0.15);
+  after(0.35);
   assert.deepEqual(inks().map(({ on }) => on), [1], "and then there is one");
   assert.equal(after(1), false, "and nothing more to draw");
   /* also while the movement is stopped, and at once where none is wanted */

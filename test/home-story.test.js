@@ -236,13 +236,26 @@ test("the walk round the veteran trees is on the page as the app has it, with it
 });
 
 // in the order in which the page has them
-const FEATURED = ["save-the-forest", "turpins-trail", "royal-hunting-forest", "loughton-pub-trail"];
+const { FEATURED } = story;
 const sourceWalks = () => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => json(file).walks);
 let built;
 const storyWalks = () => (built ||= story.buildWalks(ROOT));
 // the panels on a card, by the walk that each is of
 const panels = (html) => new Map([...html.matchAll(/<div class="walk-way" data-way="([^"]+)"[\s\S]*?<\/ol>[\s\S]*?\n +<\/div>\n +<\/div>/g)].map(([panel, id]) => [id, panel]));
 const told = () => panels(stop("walks"));
+
+test("the walks go by in the order with the shortest way for the camera, from Loughton through all of them to the one that is picked", () => {
+  const middle = (line) => [0, 1].map((i) => (Math.min(...line.map((p) => p[i])) + Math.max(...line.map((p) => p[i]))) / 2);
+  const [start, end] = [[0.0555, 51.6413], middle(json("assets/home/story/veteran-walk.json").line)];
+  const places = storyWalks().map(({ id, line }) => ({ id, at: middle(line) }));
+  const orders = (all) => (all.length ? all.flatMap((one) => orders(all.filter((o) => o !== one)).map((rest) => [one, ...rest])) : [[]]);
+  const far = ([a, b], [c, d]) => Math.hypot((a - c) * Math.cos((51.65 * Math.PI) / 180), b - d);
+  const way = (order) => [...order.map(({ at }) => at), end].reduce(([sum, from], to) => [sum + far(from, to), to], [0, start])[0];
+  const [best] = orders(places).sort((a, b) => way(a) - way(b));
+  assert.deepEqual([...FEATURED], best.map(({ id }) => id));
+  const colours = new Set([...stop("walks").matchAll(/data-n="(\d+)"/g)].map(([, n]) => n));
+  assert.equal(colours.size, FEATURED.length, "and each still has its own place, and so its colour, on the map");
+});
 
 test("the walks card has its five walks and no other, with the veteran tree walk for the last, says how many, and #chingford is the walk from there", () => {
   assert.deepEqual(storyWalks().map((w) => w.id), ["save-the-forest", "turpins-trail", "loughton-pub-trail", "royal-hunting-forest"]);
@@ -258,10 +271,10 @@ test("the walks card has its five walks and no other, with the veteran tree walk
 test("each walk has its question, its badge, its name, length and number of stops, and what it earns on its panel", () => {
   const said = [...told()].map(([, panel]) => text(panel.slice(0, panel.indexOf('<div class="walk-list">'))).trim());
   assert.deepEqual(said, [
-    "How about a walk? Let's explore the history of the forest. Save the forest 3.1 km, 3 stops +2 2 coins to win Beta",
-    "More history? Why not try Turpin's trail? Turpin's trail 2.1 km, 5 stops +1 1 coin to win Beta",
     "Feeling royal? Let's see the lodge built for Henry VIII. A royal hunting forest 1.7 km, 4 stops +1 1 coin to win Beta",
     "Fancy a pint? Let's go for a scenic pub crawl. Loughton pub trail 7.4 km round, 6 stops +4 4 coins to win Beta",
+    "How about a walk? Let's explore the history of the forest. Save the forest 3.1 km, 3 stops +2 2 coins to win Beta",
+    "More history? Why not try Turpin's trail? Turpin's trail 2.1 km, 5 stops +1 1 coin to win Beta",
   ]);
   const cells = Object.values(story.BADGE_CELLS);
   assert.equal(new Set(cells).size, cells.length, "no two walks share a badge");

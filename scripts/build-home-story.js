@@ -50,7 +50,7 @@ const KINDS = [["beech", /fagus/], ["oak", /quercus/], ["hornbeam", /carpinus/]]
 const AGES = [["under100", 0], ["from100", 100], ["from150", 150], ["over200", 200]];
 // In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
 const ROUTE_TOLERANCE = 0.000025;
-// The walks the story puts forward, in the order the owner named them, each with the question that its panel asks and what is said to that.
+// The walks the story puts forward, in the order that the forest has them in and gives each its colour, each with the question that its panel asks and what is said to that.
 const ASKS = {
   "save-the-forest": ["How about a walk?", "Let's explore the history of the forest."],
   "turpins-trail": ["More history?", "Why not try Turpin's trail?"],
@@ -58,9 +58,9 @@ const ASKS = {
   "royal-hunting-forest": ["Feeling royal?", "Let's see the lodge built for Henry VIII."],
 };
 const STORY_WALKS = Object.keys(ASKS);
-// As they go by on the walks card: the pub trail is the last of them, and after it comes the one that is picked (ROUND).
-const LAST = "loughton-pub-trail";
-const FEATURED = [...STORY_WALKS.filter((id) => id !== LAST), LAST];
+// As they go by on the walks card, and after them comes the one that is picked (ROUND): the order with the shortest way for the camera from Loughton to that, which test/home-story.test.js
+// works out from where they lie. It is the only place that has it.
+const FEATURED = ["royal-hunting-forest", "loughton-pub-trail", "save-the-forest", "turpins-trail"];
 // A walk that had a stop of its own is still found by the name of that in an old link.
 const NAMES = { "royal-hunting-forest": "chingford" };
 /* The walk that is picked from them, one of the app's own: the reader is taken round it to meet the veteran trees. What its card asks, and what is said to that */

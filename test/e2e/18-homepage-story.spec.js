@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
-const { walkFacts, MEET, ROUND: ROUND_ID } = require("../../scripts/build-home-story.js");
+const { walkFacts, FEATURED, MEET, ROUND: ROUND_ID } = require("../../scripts/build-home-story.js");
 /* the walks of the page's rail as it has them, and after those that by the veteran trees, with its eight trees */
 const WALKS = [...walkFacts(), { id: ROUND_ID, name: "Veteran tree walk", km: 3, round: true, stops: [], trees: MEET }];
 const DRAWN = require("../../assets/home/story/walks.json");
@@ -123,7 +123,7 @@ const railCard = (page, n) => railOf(page).getByRole("option").nth(SHOWN.indexOf
 /* the reader presses the card of walk `n`, wherever it is just now, and it stays in the middle */
 /* the last is the one that a press opens, so it is brought there by the keyboard */
 const bringCard = async (page, n) => {
-  await railCard(page, n === VETERANS ? PUB : n).evaluate((el) => el.click());
+  await railCard(page, n === VETERANS ? FOURTH : n).evaluate((el) => el.click());
   if (n === VETERANS) await railOf(page).press("ArrowRight");
 };
 const seenOf = (part) => part.evaluate((el) => { let all = 1; for (let e = el; e; e = e.parentElement) all *= Number(getComputedStyle(e).opacity); return all; });
@@ -132,7 +132,8 @@ const paysOf = ({ trees = [] }) => (trees.length ? `+${trees.length}${trees.leng
 const [PUB, ROYAL] = ["loughton-pub-trail", "royal-hunting-forest"].map((id) => WALKS.findIndex((w) => w.id === id));
 /* the order in which the page has them */
 const VETERANS = WALKS.length - 1;
-const SHOWN = [0, 1, ROYAL, PUB, VETERANS];
+const SHOWN = [...FEATURED.map((id) => WALKS.findIndex((w) => w.id === id)), VETERANS];
+const [FIRST, SECOND, THIRD, FOURTH] = SHOWN;
 /* a round has the stop that it comes back to only once */
 const stopsOf = ({ stops }) => stops.map((s) => s[2]).filter((name, i, all) => all.indexOf(name) === i);
 /* the reader's coins, beside the journey's buttons */
@@ -316,7 +317,7 @@ test.describe("the homepage story", () => {
     await expect.poll(() => tries).toBe(1);
     await atRest(page);
     await scrollToStop(page, "walks");
-    await expect.poll(() => lineOn(page)).toBe(0);
+    await expect.poll(() => lineOn(page)).toBe(FIRST);
     expect(tries).toBe(2);
   });
 
@@ -1974,24 +1975,24 @@ test.describe("the homepage story", () => {
       await railAt(page, 1);
       if (stops) await stopTurns(page).evaluate((el) => el.click());
       await page.clock.runFor(300);
-      await railCard(page, ROYAL).evaluate((el) => el.click());
+      await railCard(page, THIRD).evaluate((el) => el.click());
       await page.clock.runFor(450);
-      expect(await nearTo(page)).toMatchObject({ to: ROYAL });
+      expect(await nearTo(page)).toMatchObject({ to: THIRD });
       await page.clock.runFor(700);
       const { from, t } = await nearTo(page);
-      expect([from, t < 0.2], "and it is there in about a second").toEqual([ROYAL, true]);
+      expect([from, t < 0.2], "and it is there in about a second").toEqual([THIRD, true]);
       await railOf(page).press("ArrowLeft");
       await page.clock.runFor(450);
-      expect(await nearTo(page)).toMatchObject({ to: 1 });
+      expect(await nearTo(page)).toMatchObject({ to: SECOND });
       await page.clock.runFor(8000);
-      expect(await nearTo(page), "and it stays there").toMatchObject({ from: 1 });
+      expect(await nearTo(page), "and it stays there").toMatchObject({ from: SECOND });
     });
   }
 
   test("with reduced motion the first walk is seen by itself at once, with no way there", async ({ page }) => {
     await withForest(page);
     await scrollToStop(page, "walks");
-    await expect.poll(() => lineOn(page)).toBe(0);
+    await expect.poll(() => lineOn(page)).toBe(FIRST);
     await expect.poll(() => nearTo(page)).toEqual({ to: 0, t: 0, from: 0 });
   });
 
@@ -1999,30 +2000,30 @@ test.describe("the homepage story", () => {
     await withMotion(page);
     await scrollToStop(page, "walks");
     await expect.poll(() => lineOn(page)).toBeGreaterThanOrEqual(0);
-    await bringCard(page, 0);
+    await bringCard(page, FIRST);
     await page.mouse.move(1, 1);
-    await expect.poll(() => lineOn(page)).toBe(0);
+    await expect.poll(() => lineOn(page)).toBe(FIRST);
     await cardRests(page);
     await expect(railOf(page).getByRole("option")).toHaveCount(5);
-    await expect(railCard(page, 0)).toHaveAccessibleName(/How about a walk\? .*Save the forest 3\.1 km, 3 stops/);
-    await expect(railOf(page).getByRole("option", { selected: true })).toHaveAccessibleName(/Save the forest/);
+    await expect(railCard(page, FIRST)).toHaveAccessibleName(/Feeling royal\? .*A royal hunting forest 1\.7 km, 4 stops/);
+    await expect(railOf(page).getByRole("option", { selected: true })).toHaveAccessibleName(/A royal hunting forest/);
     const walks = card(page, "walks");
     await expect(walks.getByRole("button"), "there is nothing to open").toHaveCount(0);
     await expect(walks.getByRole("link")).toHaveText(["Join the beta to walk them"]);
     await expect(walks.getByRole("heading", { level: 2, name: "Go for a walk", exact: true })).toBeInViewport();
     const its = await box(walks);
-    const rests = (await box(railCard(page, 1))).left;
+    const rests = (await box(railCard(page, SECOND))).left;
     expect(rests, "the next peeks in").toBeLessThan(its.right - 16);
     await page.mouse.click((rests + its.right) / 2, (its.top + its.bottom) / 2);
-    await expect.poll(() => lineOn(page)).toBe(1);
-    await expect(railOf(page).getByRole("option", { selected: true })).toHaveAccessibleName(/Turpin's trail/);
+    await expect.poll(() => lineOn(page)).toBe(SECOND);
+    await expect(railOf(page).getByRole("option", { selected: true })).toHaveAccessibleName(/Loughton pub trail/);
     await cardRests(page);
     const [high, words] = [await walks.evaluate((el) => el.offsetHeight), await walks.innerText()];
-    await railCard(page, 1).click();
+    await railCard(page, SECOND).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(10000);
-    expect([await lineOn(page), await drawnWalk(page), await stageOn(page)], "it stays there").toEqual([1, -1, "walks"]);
-    await expect(railCard(page, 1)).toBeInViewport({ ratio: 1 });
+    expect([await lineOn(page), await drawnWalk(page), await stageOn(page)], "it stays there").toEqual([SECOND, -1, "walks"]);
+    await expect(railCard(page, SECOND)).toBeInViewport({ ratio: 1 });
     expect([await walks.evaluate((el) => el.offsetHeight), await walks.innerText()]).toEqual([high, words]);
   });
 
@@ -2030,7 +2031,7 @@ test.describe("the homepage story", () => {
     await withMotion(page);
     await scrollToStop(page, "walks");
     await stopTurns(page).click();
-    await bringCard(page, 0);
+    await bringCard(page, FIRST);
     await cardRests(page);
     const swipe = async (by) => {
       const { left, right, top, bottom } = await box(card(page, "walks"));
@@ -2040,7 +2041,7 @@ test.describe("the homepage story", () => {
       for (const share of [0.3, 0.7, 1]) await page.mouse.move(x + by * share, y);
       await page.mouse.up();
     };
-    for (const [by, n] of [[90, 0], [-90, 1], [-90, ROYAL], [-90, PUB], [-90, VETERANS], [-90, VETERANS], [90, PUB], [-14, PUB]]) {
+    for (const [by, n] of [[90, FIRST], [-90, SECOND], [-90, THIRD], [-90, FOURTH], [-90, VETERANS], [-90, VETERANS], [90, FOURTH], [-14, FOURTH]]) {
       await swipe(by);
       await expect.poll(() => lineOn(page), `${by}`).toBe(n);
       await expect(railCard(page, n)).toHaveClass(/\bhere\b/);
@@ -2069,7 +2070,7 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => await inMiddle(page) === i && await lineOn(page) === SHOWN[i], 50);
   }
 
-  for (const [when, i, wait, by, then] of [["as the next card is due", 1, 2100, -90, ROYAL], ["as the last is about to be picked", 4, 1400, 90, PUB], ["as the last has been picked", 4, 2000, 90, PUB]]) {
+  for (const [when, i, wait, by, then] of [["as the next card is due", 1, 2100, -90, THIRD], ["as the last is about to be picked", 4, 1400, 90, FOURTH], ["as the last has been picked", 4, 2000, 90, FOURTH]]) {
     test(`a finger that swipes the rail ${when} holds it, and takes it one card along and no further`, async ({ page }) => {
       await railAt(page, i);
       await page.clock.runFor(wait);
@@ -2111,7 +2112,7 @@ test.describe("the homepage story", () => {
     expect(await inMiddle(page)).toBe(1);
     await page.evaluate(() => document.activeElement.blur());
     await page.clock.runFor(12000);
-    expect([await inMiddle(page), await lineOn(page), await stageOn(page)]).toEqual([1, 1, "walks"]);
+    expect([await inMiddle(page), await lineOn(page), await stageOn(page)]).toEqual([1, SECOND, "walks"]);
     await startTurns(page).click();
     await page.mouse.move(1, 1);
     await page.evaluate(() => document.activeElement.blur());
@@ -2133,7 +2134,7 @@ test.describe("the homepage story", () => {
     await withMotion(page);
     await scrollToStop(page, "walks");
     await stopTurns(page).click();
-    await bringCard(page, PUB);
+    await bringCard(page, FOURTH);
     await railOf(page).focus();
     await page.keyboard.press("ArrowRight");
     await cardRests(page);
@@ -2154,7 +2155,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "walks").getByRole("heading", { level: 3 })).toHaveCount(5);
   });
 
-  test("on a page that is opened at #chingford Play goes on from that walk, and not from the first", async ({ page }) => {
+  test("on a page that is opened at #chingford Play goes on from that walk through all that come after it", async ({ page }) => {
     await withMotion(page);
     await openedAt(page, "#chingford");
     await expect.poll(() => lineOn(page)).toBe(ROYAL);
@@ -2165,7 +2166,7 @@ test.describe("the homepage story", () => {
     await pause(page);
     const seen = new Set();
     await windUntil(page, async () => { if (await stageOn(page) !== "walks") return true; seen.add(await inMiddle(page)); return false; });
-    expect([...seen]).toEqual([2, 3, 4]);
+    expect([...seen]).toEqual(SHOWN.map((n, i) => i).slice(SHOWN.indexOf(ROYAL)));
   });
 
   test("a drag that is let go outside the rail, or in another window, lets go of it", { tag: "@desktop" }, async ({ page }) => {
@@ -2211,9 +2212,9 @@ test.describe("the homepage story", () => {
   test("with the keyboard the arrows go from walk to walk and not past the ends, the one in the middle is told of and marked, and Enter on one that is only shown opens nothing", async ({ page }) => {
     await withMotion(page);
     await scrollToStop(page, "walks");
-    await bringCard(page, 0);
+    await bringCard(page, FIRST);
     await railOf(page).focus();
-    for (const [key, n] of [["ArrowLeft", 0], ["ArrowRight", 1], ["ArrowRight", ROYAL], ["ArrowRight", PUB], ["ArrowRight", VETERANS], ["ArrowRight", VETERANS], ["ArrowLeft", PUB], ["Enter", PUB]]) {
+    for (const [key, n] of [["ArrowLeft", FIRST], ["ArrowRight", SECOND], ["ArrowRight", THIRD], ["ArrowRight", FOURTH], ["ArrowRight", VETERANS], ["ArrowRight", VETERANS], ["ArrowLeft", FOURTH], ["Enter", FOURTH]]) {
       await page.keyboard.press(key);
       await expect.poll(() => lineOn(page), key).toBe(n);
       await expect(railOf(page)).toBeFocused();
@@ -2231,7 +2232,7 @@ test.describe("the homepage story", () => {
     test(`with the keyboard on the walks' rail ${key} goes on to the stop beside it, as from anywhere else`, async ({ page }) => {
       await withMotion(page);
       await scrollToStop(page, "walks");
-      await bringCard(page, 1);
+      await bringCard(page, SECOND);
       await railOf(page).focus();
       await page.keyboard.press(key);
       await expect(stop(page, name)).toHaveClass(/\bhere\b/);
@@ -2290,7 +2291,7 @@ test.describe("the homepage story", () => {
     const said = page.locator("#storyStatus");
     await nextStop(page).click();
     await expect(said).toHaveText("Go for a walk");
-    await bringCard(page, 1);
+    await bringCard(page, SECOND);
     await nextStop(page).click();
     await expect(said).toHaveText("Meet the veteran trees");
     await previousStop(page).click();
@@ -2642,7 +2643,7 @@ test.describe("the homepage story", () => {
       await page.setViewportSize({ width, height });
       await withForest(page);
       await scrollToStop(page, "walks");
-      await expect.poll(() => lineOn(page), "the first is on the map").toBe(0);
+      await expect.poll(() => lineOn(page), "the first is on the map").toBe(FIRST);
       const walks = card(page, "walks");
       await expect(walks.locator(".walk-rail")).toBeHidden();
       await expect(walks.getByRole("button")).toHaveCount(0);
@@ -2901,14 +2902,14 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => await inMiddle(page) === 2);
     await scrollToBeat(page, "trees", 2000);
     await scrollToBeat(page, "walks", 1500);
-    expect(await lineOn(page)).toBe(0);
+    expect(await lineOn(page)).toBe(FIRST);
     await scrollToBeat(page, "cows", 2000);
     await scrollToBeat(page, "walks", 1500);
-    expect(await lineOn(page), "and from above too").toBe(0);
-    await bringCard(page, 1);
+    expect(await lineOn(page), "and from above too").toBe(FIRST);
+    await bringCard(page, SECOND);
     await page.mouse.move(1, 1);
     await page.clock.runFor(30000);
-    expect([await stageOn(page), await lineOn(page)]).toEqual(["walks", 1]);
+    expect([await stageOn(page), await lineOn(page)]).toEqual(["walks", SECOND]);
     await nextStop(page).click();
     await page.clock.runFor(2000);
     expect(await stageOn(page)).toBe("trees");
@@ -6412,7 +6413,7 @@ test.describe("the homepage story", () => {
     if (page.viewportSize().height < 700) await page.setViewportSize(TALL);
     await withForest(page);
     await scrollToStop(page, "walks");
-    await expect.poll(() => lineOn(page)).toBe(0);
+    await expect.poll(() => lineOn(page)).toBe(FIRST);
     await page.mouse.move(1, 1);
     await picturesIn(stop(page, "walks"));
     await expect(page).toHaveScreenshot("homepage-story-walks-still.png", { caret: "hide" });

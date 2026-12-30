@@ -59,7 +59,7 @@
   const RAIL = { first: 2100, each: 2400, last: 2600, picks: 1700 };
   /* from one walk to the next the camera takes so long, and goes closely (`follow`). The stops of the one that it comes to come up on the map so many seconds after it has set out: a little before it is there, from
      another walk (`hop`) and from another stop (`come`) */
-  const TO_WALK = { ms: 900, hop: 0.6, come: 1.2 };
+  const TO_WALK = { ms: 1100, hop: 0.7, come: 1.2 };
   /* west, south, east and north of all of them */
   const ALL_WALKS = [0.009, 51.6275, 0.062, 51.673];
 

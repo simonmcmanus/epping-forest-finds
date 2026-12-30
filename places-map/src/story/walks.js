@@ -35,6 +35,8 @@ const spring = (k) => {
 /* A walk that only goes by has its line there whole. It comes up in so many seconds while the one before it goes, and the trees make way for it after that. Its stops come up from when the
    camera is nearly there (`after`, as the page has it), each so many seconds after the one before */
 const FADE = 0.3;
+/* From one walk to the next it takes as long as most of the camera's way, so that the one goes as the camera sets off, the other is there as it arrives, and there is always one of them on the map */
+const SWAP = 0.7;
 const EACH = 0.1;
 const atOnce = ({ long }) => ({ ends: 0, at: () => long, when: () => 0 });
 
@@ -171,6 +173,7 @@ export function walks({ W, scene, night, cam, size, phone, roof = () => null }) 
     const { colour, dusky, turns } = list[id];
     const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: plain ? 0 : 1, dusk: night.value > 0.5 ? 1 : 0, head: 0, stops: [] };
     it.bare = plain;
+    it.fade = old ? SWAP : FADE;
     it.off = plain ? 0 : OFF;
     it.pace = plain ? atOnce(it.route) : paced(it.route, quick);
     if (plain) {
@@ -289,15 +292,15 @@ export function walks({ W, scene, night, cam, size, phone, roof = () => null }) 
       const wanted = () => now.id === want && now.bare === plain;
       asked += t;
       if (now?.bare && plain && !wanted() && route(want)) part();
-      if (now) now.on = Math.max(0, Math.min(1, now.on + ((wanted() ? 1 : -1) * (held ? dt : t)) / (now.bare ? FADE : GOING)));
+      if (now) now.on = Math.max(0, Math.min(1, now.on + ((wanted() ? 1 : -1) * (held ? dt : t)) / (!now.bare ? GOING : wanted() ? now.fade : FADE)));
       const follows = trail && !calm && now?.id === trail.id;
       /* back where it set out from it begins again */
       if (now && (!now.on || (follows && trail.head < now.head - 1))) end();
       if (!now && route(want)) {
         begin(want);
-        if (plain) now.on = Math.min(1, t / FADE);
+        if (plain) now.on = Math.min(1, t / now.fade);
       }
-      if (old) old.on -= t / FADE;
+      if (old) old.on -= t / SWAP;
       if (old?.on <= 0) forget();
       for (const o of past) o.visible = !!old && there > 0;
       gone.on.value = old ? smooth(0, 1, old.on) * there : 0;
@@ -328,10 +331,10 @@ export function walks({ W, scene, night, cam, size, phone, roof = () => null }) 
       if (now.bare) {
         /* the trees along the one that goes are back up before those along the next make way */
         if (old) trod.set(old.long + ROOM, gone.on.value);
-        else trod.y *= smooth(FADE, 2 * FADE, now.age);
+        else trod.y *= smooth(now.fade, now.fade + FADE, now.age);
         if (old) posts(0, old, gone.on.value, px, -1);
         const coming = posts(calm || halted ? 99 : dt, now, u.on.value, px, calm || halted ? Infinity : now.age);
-        return !wanted() || now.on < 1 || !!old || now.age < 2 * FADE || coming;
+        return !wanted() || now.on < 1 || !!old || now.age < now.fade + FADE || coming;
       }
       return !wanted() || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
     },
