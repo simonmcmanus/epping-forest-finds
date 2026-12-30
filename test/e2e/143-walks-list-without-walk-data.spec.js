@@ -519,6 +519,10 @@ test.describe("the walks list when the walk data is not there", () => {
         const top = await cardTop(page, id);
         await card(page, id).click();
         await expect(finding(page)).toBeInViewport();
+        await settleMapIconsAndDraw(page);
+        await waitForUiToSettle(page);
+        // No mask, as below.
+        await expect(page).toHaveScreenshot("walks-list-failed-data-looking.png");
         data.answer("fail");
         await expect(page.getByRole("button", { name: "Retry" })).toBeInViewport();
         await waitForUiToSettle(page);
