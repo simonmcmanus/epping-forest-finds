@@ -11858,7 +11858,7 @@ test.describe("A bus tapped in a station's departures board", () => {
   const row = (lineId, vehicleId, direction) => ({ mode: "bus", line: lineId, lineId, vehicleId, direction, minutesAway: 10, due: false });
   // Where TfL says a bus's next stop is: in Epping, a town away from the station.
   const EPPING = { lon: 0.1112, lat: 51.6985 };
-  async function board(page, { stopPoint = EPPING } = {}) {
+  async function board(page, { stopPoint = EPPING, flat = false } = {}) {
     await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
     await page.addInitScript(fastConnection);
     const headers = { "access-control-allow-origin": "*" };
@@ -11870,7 +11870,7 @@ test.describe("A bus tapped in a station's departures board", () => {
       return route.fulfill({ headers, json: tflArrivals(...line, BUS_20, { destinationName: "Debden" }) });
     });
     await open(page, STATION, { engine: "real", motion: true });
-    await expect(stage(page)).toHaveAttribute("data-mode", /^place/, { timeout: 30000 });
+    if (!flat) await expect(stage(page)).toHaveAttribute("data-mode", /^place/, { timeout: 30000 });
     await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
   }
   const tap = (page, line) => page.locator(`#inspectorBody .station-card button[data-line="${line}"]`).click();
@@ -11905,6 +11905,46 @@ test.describe("A bus tapped in a station's departures board", () => {
     await expect.poll(off).toBeLessThan(0.3);
     await page.goBack();
     await expect(page.locator("#inspectorBody .station-card")).toBeVisible();
+  });
+
+  test("a bus of a route the map does not draw keeps live times and its next stop while its panel is open @desktop", async ({ page }) => {
+    const NOW = "2026-06-13T11:00:00Z";
+    await page.clock.install({ time: new Date(NOW) });
+    await board(page);
+    let answered = 0;
+    let next = "Goldingham Avenue";
+    await page.route(/api\.tfl\.gov\.uk\/Vehicle\//, (route) => {
+      answered += 1;
+      const at = Date.parse(NOW) + answered * 60000;
+      return route.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "date", date: new Date(at).toUTCString() }, json: [{
+        vehicleId: "ZZ9", lineId: "66", naptanId: next === "Goldingham Avenue" ? "A" : "B", stationName: next, timeToStation: 600, timestamp: new Date(at).toISOString(), destinationName: "Romford",
+      }] });
+    });
+    await tap(page, "66");
+    await expect(panel(page)).toContainText("The marker is at Goldingham Avenue");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    next = "Church Hill";
+    await page.clock.fastForward(61000);
+    await expect(panel(page)).toContainText("The marker is at Church Hill");
+    await page.clock.fastForward(61000);
+    await page.clock.fastForward(61000);
+    await expect(panel(page)).toContainText("Church Hill");
+    await expect(panel(page)).not.toContainText("Live times are not available right now.");
+    await panel(page).getByRole("button", { name: "Back" }).click();
+    const then = answered;
+    await page.clock.fastForward(180000);
+    expect(answered).toBe(then);
+  });
+
+  test("with 3D off a tapped bus keeps its panel, and nothing waits for a 3D map @desktop", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
+    await board(page, { flat: true });
+    await tap(page, "66");
+    await expect(page).toHaveURL(/\/places\/epping\//);
+    await expect(panel(page)).toContainText("The marker is at Goldingham Avenue");
+    // Another screen, by the app's own navigation: the panel goes with it at once, not after a wait for the map.
+    await page.evaluate(() => navigateInApp("/nearby/search"));
+    await expect(panel(page)).toHaveCount(0, { timeout: 3000 });
   });
 
   test("a bus between towns shows the whole forest @desktop", async ({ page }) => {

@@ -1626,7 +1626,7 @@ async function placesMapSeeBus(view, trigger) {
   let found = null;
   try { found = await window.TflLiveBuses.find(view); } catch { found = null; }
   if (window.Transit?.current() !== bus) return;
-  if (!drawn) Object.assign(bus, { arrivals: found?.arrivals ?? null, near: found?.next?.name || "" });
+  if (!drawn) Object.assign(bus, { arrivals: found?.arrivals ?? null, near: found?.geo ? found.next.name : "", geo: found?.geo || null });
   window.Transit.draw();
   const towns = loadedTowns();
   if (!found?.geo || !towns) return;
@@ -1659,7 +1659,8 @@ async function placesMapSeeBus(view, trigger) {
   }
   if (!s.map) placesMapMarkStop(found.geo);
   const wait = () => {
-    if (window.Transit.current() !== bus || there() || (tries += 1) > 60) {
+    // Where no 3D map is going to come there is nothing to wait for: the flat map has the stop marked already.
+    if (window.Transit.current() !== bus || !placesMapExplores() || there() || (tries += 1) > 60) {
       s.going = false;
       s.panelHref = window.location.href;
       return;
@@ -1668,6 +1669,16 @@ async function placesMapSeeBus(view, trigger) {
   };
   s.panelHref = window.location.href;
   wait();
+}
+// The one request for a bus that the map does not draw, made again while its panel is open (js/transit.js). One that fails
+// leaves what was last answered, until that is too old to say. The stop's marker moves when the next stop does.
+async function placesMapReloadBus(bus) {
+  const found = await window.TflLiveBuses.find(bus);
+  if (window.Transit.current() !== bus) return;
+  const geo = found.geo || null;
+  const moved = String(geo) !== String(bus.geo);
+  Object.assign(bus, { arrivals: found.arrivals, near: geo ? found.next.name : "", geo });
+  if (moved) placesMapMarkStop(geo);
 }
 // The stops of the way a bus is on. Kept, as the answer it came from goes.
 function placesMapBusStops({ line, id }) {
@@ -1716,6 +1727,7 @@ function placesMapPanel() {
     reached: ({ line, id }) => s.map?.busReached?.(`${line}:${id}`),
     go: placesMapToStop,
     pick: placesMapPick,
+    reload: placesMapReloadBus,
     changed: () => {
       const open = window.Transit.isOpen();
       placesMapPanelSheet(open);
