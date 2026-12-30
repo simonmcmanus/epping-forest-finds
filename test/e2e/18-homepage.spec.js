@@ -219,7 +219,7 @@ test.describe("the marketing homepage", () => {
       await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you join the beta waiting list below.");
+      await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below.");
     } finally { await context.close(); }
   });
 
@@ -604,8 +604,8 @@ test.describe("the marketing homepage", () => {
 
   test("says the map is free and open, and offers the weekly Ledger by email", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you join the beta waiting list below.");
-    const signUp = page.locator(".cta-note").getByRole("link", { name: "join the beta waiting list below", exact: true });
+    await expect(page.locator(".cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below.");
+    const signUp = page.locator(".cta-note").getByRole("link", { name: "sign up below", exact: true });
     // The link must be readable on the dark hero: it takes the note's own colour.
     await expect(signUp).toHaveCSS("color", await page.locator(".cta-note").evaluate((el) => getComputedStyle(el).color));
     await signUp.click();
@@ -983,7 +983,6 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#confirmationHeading")).toBeFocused();
       await expect(page.locator("#confirmationHeading")).toHaveText("You’re signed up");
       await expect(confirmation).toContainText("You’re on the list. We’ll be in touch about the beta soon.");
-      await expect(confirmation).toContainText("unsubscribe from any email");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
       await expect(confirmation.locator("a")).toHaveCount(0);

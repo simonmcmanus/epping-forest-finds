@@ -1203,7 +1203,7 @@ The map is open to everyone, so the homepage shows the open state:
 
 | CTA | Supporting line |
 | --- | --- |
-| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you join the beta waiting list below." (“join the beta waiting list below” links to `#signup`.) |
+| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below." (“sign up below” links to `#signup`.) |
 
 No marketing page describes the map as invite-only or on trial: the only mention of a beta is the sign-up form's waiting list.
 The signup heading is “Join the beta waiting list”, the submit button
