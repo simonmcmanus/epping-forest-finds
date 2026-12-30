@@ -469,7 +469,7 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     });
   }
 
-  test("the list comes up by a pull, a tap, the Explore button and the keyboard, and goes back down", async ({ page }) => {
+  test("the list comes up by a pull, a tap and the keyboard, and goes back down", async ({ page }) => {
     await open(page, "/places/");
     await expectForest(page);
     const list = page.locator("[data-forest-panel]");
@@ -485,10 +485,6 @@ test.describe("The 3D Places map's sheet on a phone", () => {
     // A tap anywhere on the line that is left.
     const line = await page.locator("#inspectorTitle").boundingBox();
     await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2);
-    await expect(list).toBeVisible();
-    await drag(page, page.viewportSize().height - 70);
-    await expect(list).toBeHidden();
-    await page.locator("#nearbyToggle").click();
     await expect(list).toBeVisible();
     await drag(page, page.viewportSize().height - 70);
     await expect(list).toBeHidden();
@@ -537,6 +533,78 @@ test.describe("The 3D Places map's sheet on a phone", () => {
       await expectForest(page);
       await expect.poll(() => sheet(page)).toBeLessThan(PEEK);
     }
+  });
+});
+
+// The panel down to its title and section tabs, clear of the nav bar.
+async function expectFolded(page, when) {
+  await expect(page.locator("#inspector"), when).toHaveClass(/(^| )minimized( |$)/);
+  await expect(page.locator("#inspectorTitle"), when).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const tabs = els.inspector.querySelector(".town-tabs");
+    const lowest = Math.max(box(els.inspectorTitle).bottom, tabs ? box(tabs).bottom : 0);
+    return box(els.inspector).height < 180 && lowest <= box(els.inspector).bottom + 1 && box(els.inspector).bottom <= box(els.inspectorActions).top;
+  }), when).toBe(true);
+}
+test.describe("Explore on a phone", () => {
+  const exploreFrom = async (page, when, get) => {
+    await get();
+    await page.locator("#nearbyToggle").click();
+    await expectFolded(page, when);
+    await expect(page.locator("#inspectorTitle"), when).toHaveText("Epping Forest Finds");
+  };
+  const go = (page, path) => () => page.evaluate((to) => navigateInApp(to), path);
+  const search = (page) => async () => {
+    await page.locator("#searchToggle").click();
+    await page.locator("#mapSearchInput").fill("oak");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Search");
+  };
+
+  for (const [map, options] of [["3D", {}], ["flat", { force: false }]]) {
+    test(`Explore always ends with the panel folded to its title and tabs, with the ${map} map`, async ({ page }) => {
+      test.setTimeout(120000);
+      await open(page, "/places/", options);
+      await exploreFrom(page, "from Search over Places, with a query typed", search(page));
+      await exploreFrom(page, "from Settings over Places", async () => {
+        await page.locator("#settingsToggle").click();
+        await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+      });
+      await exploreFrom(page, "from Community over Places", async () => {
+        await page.locator("#reportToggle").click();
+        await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest Finds");
+      });
+      await exploreFrom(page, "from a town", go(page, "/places/loughton/"));
+      await exploreFrom(page, "from Nearby with the panel open", go(page, "/nearby"));
+      await exploreFrom(page, "from Walks", go(page, "/walks"));
+      await exploreFrom(page, "from a place", () => page.evaluate(() => navigateInApp(`/find/${state.landmarks.find((place) => place.findSlug).findSlug}/`)));
+      await exploreFrom(page, "from Search over Nearby", async () => { await go(page, "/nearby")(); await search(page)(); });
+      // On Explore already, with the panel open.
+      await placesList(page);
+      await exploreFrom(page, "from Explore itself, open", async () => {});
+      await exploreFrom(page, "from Explore itself, folded", async () => {});
+    });
+
+    test(`choosing a section tab on the folded panel opens it, with the ${map} map`, async ({ page }) => {
+      await open(page, "/places/", options);
+      for (const name of ["Nearby", "Walks"]) {
+        await page.locator("#nearbyToggle").click();
+        await expectFolded(page, name);
+        await page.locator("#inspectorBody .town-tabs").getByRole("link", { name }).click();
+        await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+      }
+    });
+  }
+
+  test("Explore leaves Search on a desktop, where the panel never folds and has no fold button @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "a panel beside the map");
+    await open(page, "/places/");
+    await search(page)();
+    await page.locator("#nearbyToggle").click();
+    await expectForest(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
+    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+    await expect(page.locator("#inspectorFold")).toBeHidden();
   });
 });
 
@@ -8616,7 +8684,7 @@ test.describe("The Explore tab with the 3D map", () => {
     await expect(page.locator("#inspectorTitle")).toContainText("Save the forest");
   });
 
-  test("on the forest, zoomed in, it stays and shows the whole forest again with the list @desktop", async ({ page }) => {
+  test("on the forest, zoomed in, it stays and shows the whole forest again @desktop", async ({ page, isMobile }) => {
     await open(page, "/places/", { engine: "real" });
     await expectForest(page);
     const at = onTheMap(page);
@@ -8627,7 +8695,9 @@ test.describe("The Explore tab with the 3D map", () => {
     }).toBe(true);
     await explore(page).click();
     await expect(pill(page)).toBeHidden();
-    await expect(page.locator("[data-forest-panel]")).toBeVisible();
+    // A phone's panel is folded by it; beside the map the list is there.
+    if (isMobile) await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+    else await expect(page.locator("[data-forest-panel]")).toBeVisible();
     await expectForest(page);
   });
 

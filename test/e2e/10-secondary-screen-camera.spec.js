@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openMapSetup, openNearby, sampleEvery } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, setup, openMapSetup, openNearby, sampleEvery } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -282,7 +282,7 @@ for (const [label, location, inForest] of [
 
     test("a pinch left unfinished on Community leaves no live gesture behind", async ({ page }) => {
       for (const [how, leave] of [
-        ["the Nearby tab", (page) => page.click("#nearbyToggle")],
+        ["the Nearby tab", (page) => goNearbyOpen(page)],
         ["Back", (page) => page.goBack()],
       ]) {
         await test.step(`a pinch cut short by ${how} leaves no live gesture and lands on the new screen's framing`, async () => {

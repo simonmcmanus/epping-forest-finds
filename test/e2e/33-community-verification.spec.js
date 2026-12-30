@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove } = require("./helpers");
+const { goNearbyOpen, setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -470,7 +470,7 @@ test.describe("Community tree verification with location shared", () => {
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(true);
 
     // ...and it is gone again once the user leaves the Community screen.
-    await page.click("#nearbyToggle");
+    await goNearbyOpen(page);
     await expect.poll(async () => isMarkGreen(await sampleVerified())).toBe(false);
   });
 
@@ -697,7 +697,7 @@ test.describe("Community tree verification with location shared", () => {
       // Zooming a little, to 54 px apart (a few px clear of touching, inside the 6 px split margin), keeps the
       // group together (grouping memory)...
       await expect.poll(() => markerSizes(page)).toEqual([2]);
-      await page.click("#nearbyToggle");
+      await goNearbyOpen(page);
       await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
       // ...but a new visit at the same scale starts clean, and the two marks are separate.
       await frameTwoMarks(page, 54);
@@ -853,7 +853,7 @@ test.describe("Community tree verification with location shared", () => {
       test("tapping Nearby right after a group tap glides out to Nearby's own framing", async ({ page }) => {
         // The ring's wash darkens everything beyond the walking radius on Nearby; the Community screen has no ring.
         await openAtForest(page);
-        await page.click("#nearbyToggle");
+        await goNearbyOpen(page);
         await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
         await waitForUiToSettle(page);
         // Nearby's framing at this spot, for comparison (read before the sample below moves the view).
@@ -871,7 +871,7 @@ test.describe("Community tree verification with location shared", () => {
         await expect.poll(() => markerSizes(page)).toEqual([6]);
         await tapCanvasPoint(page, await groupFace(page));
         expect(await page.evaluate(() => state.viewportAnimationTo && state.viewportAnimationTo.scale)).toBeGreaterThan(0);
-        await page.click("#nearbyToggle");
+        await goNearbyOpen(page);
         await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
         await waitForUiToSettle(page);
         const landed = await page.evaluate(() => state.viewport.scale);

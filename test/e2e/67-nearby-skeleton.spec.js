@@ -6,7 +6,7 @@
 // The fake clock is paused before the page loads, so the 8s bound and the 2s tree wait only move when a test
 // advances them (a starved runner cannot fire them early); network and the page's own promises keep running.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, mockEventsApi, gotoAndWaitForMap, setup, waitForFrames } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, mockEventsApi, gotoAndWaitForMap, setup, waitForFrames } = require("./helpers");
 
 const FOREST_FIX = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 const TREE_ROUTE = /data\/trees\/|Veteran_Tree_Register/;
@@ -405,7 +405,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await page.click("#settingsToggle");
     await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Settings"));
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
-    await page.click("#nearbyToggle");
+    await goNearbyOpen(page);
     await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Epping Forest Finds"
       && !document.querySelector("#inspectorBody .settings-form")));
     await expect(page.locator("#inspectorBody .nearby-skeleton, #inspectorBody .nearest-item").first()).toBeVisible();

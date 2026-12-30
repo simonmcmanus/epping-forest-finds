@@ -456,8 +456,8 @@ a.nearest-item {
   .row { grid-template-columns: 1fr; gap: var(--space-1); }
 }
 
-/* /places/ (Explore, js/places-map.js): a phone's sheet is folded to its handle, its title and the section tabs, so that the map
-   has the room. It slides between that and its open height; what is under the tabs stays in sight until it is down, then cannot be
+/* A phone's folded sheet is its handle, its title and the section tabs where it has them, so that the map has the room, on every
+   screen. /places/ (Explore, js/places-map.js) opens like that. There it slides between that and its open height; what is under the tabs stays in sight until it is down, then cannot be
    reached until the sheet is up again. html.places-folded-boot (js/places-town-still.js) folds the served page the same way from
    its first paint. A panel beside the map never folds, so these rules are for the sheet's layouts alone. */
 /* The folded panel: the handle, the title's line and the tabs with their hairline. */
@@ -477,7 +477,7 @@ a.nearest-item {
     opacity var(--motion-screen) var(--ease-out), visibility 0s;
 }
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) {
+  .inspector:is(.minimized, html.places-folded-boot *) {
     top: auto;
     bottom: calc(10px + var(--safe-bottom) + var(--nav-bar-h) + 10px);
     height: var(--folded-h);
@@ -485,16 +485,16 @@ a.nearest-item {
     max-height: none;
     overflow: hidden;
   }
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *)::before { content: ""; flex: 0 0 var(--space-5); background: var(--surface-soft); }
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) .inspector-drag-handle { display: flex; cursor: pointer; }
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) .inspector-scroll { overflow: hidden; }
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) .panel-header {
+  .inspector:is(.minimized, html.places-folded-boot *)::before { content: ""; flex: 0 0 var(--space-5); background: var(--surface-soft); }
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-drag-handle { display: flex; cursor: pointer; }
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-scroll { overflow: hidden; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header {
     --panel-icon: var(--tap-target);
     padding-top: 0;
     min-height: 0;
   }
   /* The name alone: the line about the forest folds away as the panel comes down. */
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) .panel-header .type.forest-sheet-line {
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header .type.forest-sheet-line {
     display: grid;
     grid-template-rows: 0fr;
     margin: 0;
@@ -502,12 +502,24 @@ a.nearest-item {
     visibility: hidden;
     transition-delay: 0s, 0s, 0s, var(--motion-screen);
   }
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) .inspector-body {
+  .inspector:is(.minimized, html.places-folded-boot *) .inspector-body {
     display: block;
     visibility: hidden;
     transition-delay: var(--motion-screen);
   }
-  .inspector:is(.places-sheet.minimized, html.places-folded-boot *) .town-tabs { visibility: visible; }
+  .inspector:is(.minimized, html.places-folded-boot *) .town-tabs { visibility: visible; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header .type,
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header > .town-crumb { display: none; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header .type.forest-sheet-line { display: grid; }
+  .inspector:is(.minimized, html.places-folded-boot *) .panel-header > :is(.inspector-title-emoji, .inspector-title-copy) { grid-row: 1; }
+  /* On the narrowest phones the name stays on one line beside the fold button, so the tabs are not pushed out of the sheet. */
+  @media (max-width: 360px) {
+    .inspector:is(.minimized, html.places-folded-boot *) .panel-header #inspectorTitle { font-size: 1.15rem; }
+  }
+  /* A panel with no tabs (a place, a walk, Search) is as tall as its title. */
+  /* :has(.inspector-body) leaves out the empty copy the camera measures the open sheet with (settledExpandedInspectorRect). */
+  .inspector.minimized:has(.inspector-body):not(:has(.town-tabs)) { height: auto; padding-bottom: var(--space-2); }
+  .inspector.minimized .inspector-body:not(:has(.town-tabs)) { display: none; }
   /* A card asking over the panel stands above the folded one, so the tabs stay in reach. */
   body.town-choosing:has(.inspector.places-sheet.minimized) .consent-banner:not(#bootFailed) {
     bottom: calc(var(--nav-bar-h) + var(--safe-bottom) + var(--space-5) + var(--folded-h) + var(--space-3));

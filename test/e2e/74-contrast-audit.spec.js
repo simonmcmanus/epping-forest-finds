@@ -5,7 +5,7 @@
 // text (selected vs unselected nav tab and Appearance segment, focus ring vs fill) at 3:1, and the map canvas palette
 // (labels 4.5:1, information lines 3:1) against each palette's ground gradient.
 const { test, expect } = require("@playwright/test");
-const { setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+const { goNearbyOpen, setup, openMapSetup, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
 const { auditPageContrast, contrastOver, parseColour } = require("./contrast-audit");
 
 /**
@@ -343,7 +343,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
       // The audit's nav highlight guard: text on the selected tab is credited to the highlight only when it is really under it.
       const aligned = await auditPageContrast(page, { theme: "dark" });
       expect(aligned.failures.filter((l) => l.startsWith("nav highlight")), "the highlight sits under the selected tab").toEqual([]);
-      await page.locator("#nearbyToggle").click();
+      await goNearbyOpen(page);
       await expect(page.locator("#nearbyToggle")).toHaveClass(/screen-active/);
       await waitForUiToSettle(page);
       // Opening a place enables Back, the fifth control in the bar.
