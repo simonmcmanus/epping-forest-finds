@@ -15,13 +15,13 @@ export const brushes = async (W, turn) => ({
    pixels of the page a map unit has in the view that it is for: streets.js paints each town by it, from its own file where that
    has come. `apart`: how far apart its houses and trees are, where that does not follow from `ppu`. `only`: the one town that it is for, and nothing of what is round it is painted.
    `rim`: roads and water go over into the turf where the land ends, for a town that is raised by itself */
-export async function ground(W, { area, scale, brush, turn, ppu, slim = 1, only, deepest = 260, apart, rim }, put) {
+export async function ground(W, { area, scale, brush, turn, ppu, slim = 1, only, deepest = 260, apart, rim, bare = 0, low = false }, put) {
   const width = Math.round((area[2] - area[0]) * scale);
   const height = Math.round((area[3] - area[1]) * scale);
   const deep = Math.ceil(Math.min(height, deepest));
   for (let top = 0; top < height; top += deep) {
     const c = cnv(width, Math.min(deep, height - top));
-    await strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart, rim });
+    await strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart, rim, bare, low });
     await turn(true);
     put(c, top, width, height);
     /* hand its memory back now, not whenever the browser next tidies up */
@@ -113,7 +113,7 @@ async function country(W, g, { forest, turn }) {
 }
 /* the turf along the edge of the land that is raised by itself: how wide each stroke of it is, and how thick the paint */
 const TURF = [[1, 0.12], [0.8, 0.16], [0.62, 0.22], [0.46, 0.3], [0.32, 0.42], [0.18, 0.6]];
-async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart, rim }) {
+async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, only, apart, rim, bare, low }) {
   const { forest, drifts, speckle } = brush;
   const { width } = c;
   const g = c.getContext('2d');
@@ -153,7 +153,7 @@ async function strip(W, { c, top, area, height, brush, turn, scale, ppu, slim, o
   /* what of a pond lies beyond the towns' outlines. Each town paints its own again, under its roads */
   const sides = [area[0], area[2]];
   ponds(g, on, ppu, close, sides);
-  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides, ppu, px: scale, slim, turn, apart, strew, water: () => ponds(g, on, ppu, close, sides) });
+  for (const t of towns) await streets(g, W, t, t.plan || t.sketch, { on, sides, ppu, px: scale, slim, turn, apart, bare, low, strew, water: () => ponds(g, on, ppu, close, sides) });
   /* a worn, lighter lip along the edge of the land, and all round a town that is by itself. Two towns side by side have none between them */
   for (const t of towns) {
     g.save();
