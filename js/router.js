@@ -1431,6 +1431,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     try { window.history.replaceState(window.history.state, "", `${NEARBY_PATH}${window.location.hash}`); } catch {}
   }
   if (state.walksPage) {
+    walksRegistry.tapped = false; // arriving afresh: an earlier visit's tapped walk says nothing here
     state.townSlug = null;
     state.townTab = "about";
     state.townArrivalPending = false;

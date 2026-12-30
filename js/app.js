@@ -4655,6 +4655,8 @@ const bareServedPath = (value) => String(value || "").replace(/\/$/, "");
 function servedPageTitle() {
   const { path, title } = SERVED_PAGE;
   if (!title || title === APP_SHELL_TITLE || bareServedPath(window.location.pathname) !== bareServedPath(path)) return null;
+  // The Nearby button leaves /walks before the address is rewritten: the walks page's title must not stay on Nearby.
+  if (bareServedPath(path) === WALKS_PAGE_PATH && !state.walksPage) return null;
   const selected = state.selected;
   if (selected) return selected.type === "landmark" && bareServedPath(placePagePath(selected.item)) === bareServedPath(path) ? title : null;
   return state.searchScreenOpen || state.filterScreenOpen ? null : title;
@@ -5461,6 +5463,35 @@ function walksSectionHtml() {
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
 }
 
+// A redraw of /walks under the reader (a tapped walk's "Finding walks…", then how the read went) replaces the list. Call before
+// it; the returned function gives the focus back to the same walk card and, after a tap, keeps the cards where they were: the
+// status never gets shorter than the one it replaces, and what it adds is taken up by the scroll. Null off /walks.
+function holdWalksListPlace() {
+  const body = els.inspectorBody;
+  const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  if (!state.walksPage || !body || !scroll) return null;
+  const cards = () => [...body.querySelectorAll(".walk-card[data-walk-id]")];
+  // A walk through several towns is listed several times: which of its cards this one is.
+  const placeOf = (card) => card && { id: card.dataset.walkId, nth: cards().filter((other) => other.dataset.walkId === card.dataset.walkId).indexOf(card) };
+  const find = (place) => cards().filter((card) => card.dataset.walkId === place.id)[place.nth];
+  const held = body.contains(document.activeElement) ? document.activeElement.closest(".walk-card[data-walk-id]") : null;
+  const focus = placeOf(held);
+  const focusVisible = Boolean(held && held.matches(":focus-visible"));
+  const top = scroll.getBoundingClientRect().top;
+  const anchor = walksRegistry.tapped ? cards().find((card) => card.getBoundingClientRect().top >= top) : null;
+  const place = placeOf(anchor);
+  const before = anchor && anchor.getBoundingClientRect().top;
+  const height = walksRegistry.tapped ? body.querySelector(".nearby-walks .town-notice")?.offsetHeight : 0;
+  return () => {
+    const again = focus && find(focus);
+    if (again && document.activeElement === document.body) again.focus({ preventScroll: true, focusVisible });
+    const notice = height ? body.querySelector(".nearby-walks .town-notice") : null;
+    if (notice) notice.style.minHeight = `${height}px`;
+    const card = place && find(place);
+    if (card) scroll.scrollTop += card.getBoundingClientRect().top - before;
+  };
+}
+
 function walksCountText(count) {
   return `${count} ${count === 1 ? "walk" : "walks"}`;
 }
@@ -5492,6 +5523,7 @@ function openWalksPage({ keepUrl = false } = {}) {
   const fromTownsPage = onTownsPage();
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.walksPage = true;
+  if (!keepUrl) walksRegistry.tapped = false; // a tap's notice belongs to the visit it was made on (keepUrl: standing in under it)
   townEntered.pulse.clear(); // every open of the page pulses the badges again
   state.townSlug = null;
   state.townCameraMovedFor = null;

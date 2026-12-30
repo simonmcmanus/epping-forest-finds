@@ -1357,8 +1357,8 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary, jou
 
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
 // same .town-notice surface the towns pages use for their own errors.
-// `pinned` keeps a notice in sight wherever the reader has scrolled to in the list (they tapped a card part-way down), and
-// takes no room there, so the card they tapped does not move.
+// `pinned` keeps a notice in sight wherever the reader has scrolled to in the list (they tapped a card part-way down). It keeps
+// its own room in the list, so scrolling to the top uncovers everything; holdWalksListPlace (js/app.js) keeps the cards still.
 function walksNoticeHtml(body, pinned) {
   const notice = `<div class="town-notice" role="status">${body}</div>`;
   return pinned ? `<div class="walks-pinned">${notice}</div>` : notice;

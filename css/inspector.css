@@ -5958,8 +5958,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice { margin: 0 0 var(--space-2); padding: var(--space-3) var(--space-3); border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface-soft); }
 .town-notice p { margin: 0 0 var(--space-2); font-weight: 700; }
 .town-notice p:last-child { margin: 0; }
-/* A notice over a list the reader has scrolled: stuck to the top of the panel, taking no room, so nothing under it moves. */
-.walks-pinned { position: sticky; top: 0; z-index: 3; height: 0; }
+/* A notice in the list's own flow that sticks to the top of the panel once the reader has scrolled past it. */
+.walks-pinned { position: sticky; top: 0; z-index: 3; }
 
 /* The tab strip shared by every place, town and walk page: Nearby | Places | Walks along the top of the panel body, each its own address.
    It scrolls away with the list (never pinned), and so does the filter rail below it. */

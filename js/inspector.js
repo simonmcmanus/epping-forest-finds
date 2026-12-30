@@ -1657,6 +1657,7 @@ function selectOverview(animate = false) {
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   const restoreListFocus = animate ? null : holdNearbyListFocus();
+  const restoreWalksPlace = preserveScroll && typeof holdWalksListPlace === "function" ? holdWalksListPlace() : null;
   const holdNudge = preserveScroll ? holdListPlaceForNudge() : null;
   const holdCue = preserveScroll ? nearbyCueHold() : null;
   const keepPlace = holdNudge || holdCue ? () => {
@@ -1681,6 +1682,7 @@ function selectOverview(animate = false) {
     holdCue?.settle();
   }
   restoreListFocus?.();
+  restoreWalksPlace?.();
   announceFilterNudge();
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
   // by location/radius updates after boot, but those incidental renders must not canonicalise
