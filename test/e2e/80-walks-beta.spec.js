@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, holdBootReadsOpen } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, holdBootReadsOpen } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
 async function panMap(page, dx, dy) {
@@ -868,7 +868,7 @@ test.describe("the /walks page", () => {
     await test.step("tapping Nearby on the /walks page switches the panel to the Nearby list", async () => {
       await page.waitForFunction(() => loadedWalks());
       await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
-      await page.locator("#nearbyToggle").click();
+      await goNearbyOpen(page);
       await expect(page).toHaveURL(/\/nearby/);
       await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group, #inspectorBody .nearby-walks")).toHaveCount(0);
       await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();

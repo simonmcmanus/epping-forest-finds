@@ -22,6 +22,7 @@ export const story = () => ({
   loose: (real) => real,
   many: (real) => real,
   rails: (slim) => slim,
+  trained: 0,
   train: (big) => big,
   bus: (big) => big,
   kerb: null,

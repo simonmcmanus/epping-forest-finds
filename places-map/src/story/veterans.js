@@ -14,11 +14,11 @@ export const LEAST = [70, 96];
 const TOLD = 1.25;
 export const placesOf = (list = []) => list.map(({ at }) => xy(...at));
 
-/* The tag's picture, `WIDE` by `HIGH`: a plate of the same tin as the tagged oak's, put up a little askew, with its number large enough to be read when it is small on the screen.
+/* A tag's picture, `WIDE` by `HIGH`, for the oak that is looked up at Loughton as well: a tin plate, put up a little askew, with its number large enough to be read when it is small on the screen.
    With no number it is only the outline, which goes out from it in a ring */
 const [WIDE, HIGH] = [384, 200];
 const TIN = ['#c9d0cf', '#a9b1b0', '#59666a', '#3c484c'];
-function plate(number) {
+export function plate(number) {
   const c = Object.assign(document.createElement('canvas'), { width: WIDE, height: HIGH });
   const g = c.getContext('2d');
   g.translate(WIDE / 2, HIGH / 2);

@@ -16,13 +16,15 @@ const { picturesIn, waitForFrames } = require("./helpers");
 
 /* where the land is in each still picture, as the script that draws them wrote it down (without the towns' own pictures, which are kept in another file) */
 const STILLS = new Function("PLACES_TOWN_STILLS", `${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)({});
-const STOPS = ["start", "nature", "food", "history", "train", "leytonstone", "woodford", "buckhurst", "tag", "loughton", "cows", "walks", "trees", "filters", "news"];
+const STOPS = ["start", "nature", "food", "history", "train", "leytonstone", "woodford", "loughton", "cows", "walks", "trees", "filters", "news"];
 const stop = (page, name) => page.locator(`.stop[data-stop="${name}"]`);
 /* a station of the line across the journey's card that is off to the side of it */
 const passed = (el) => { const [it, room] = [el, el.closest(".line-window")].map((one) => one?.getBoundingClientRect()); return !!room && ((it.left + it.right) / 2 < room.left || (it.left + it.right) / 2 > room.right); };
-/* With the forest up some stops share a card, and each has a tab there. On the journey's card those are the four stations that the train stops at, on the line across its top */
-const TABS = { nature: "Nature", food: "Food", history: "History", leytonstone: "Leytonstone", woodford: "Woodford", buckhurst: "Buckhurst Hill", loughton: "Loughton" };
-const JOURNEY = ["leytonstone", "woodford", "buckhurst", "tag", "loughton"];
+/* With the forest up some stops share a card, and each has a tab there. On the journey's card those are the three stations that the train stops at, on the line across its top */
+const TABS = { nature: "Nature", food: "Food", history: "History", leytonstone: "Leytonstone", woodford: "Woodford", loughton: "Loughton" };
+const JOURNEY = ["leytonstone", "woodford", "loughton"];
+/* the tree that is looked up at Loughton, by its tag */
+const TAG = /data-fig="tag-number">(\d+)</.exec(fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8"))[1];
 const tab = (page, name) => page.locator(".turn-tabs").getByRole("button", { name: TABS[name], exact: true });
 
 // A forest that records what it is asked (`lit`: which kinds, and how many places their signs count), and whose train is at the station that the look has got to. `window.__forest.options.fail` makes it give up after opening.
@@ -93,7 +95,7 @@ async function scrollToStop(page, name) {
 const lastLit = (page) => page.evaluate(() => window.__forest.lit.at(-1)?.[0] ?? null);
 /* to the last of the screens that the journey's stops share, or back to the first of them */
 async function scrollToTown(page, last) {
-  await scrollPage(page, await page.evaluate((last) => document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + (last ? 4 * innerHeight : 2), last));
+  await scrollPage(page, await page.evaluate((last) => document.querySelector("[data-each]").getBoundingClientRect().top + scrollY + (last ? 2 * innerHeight : 2), last));
 }
 /* on the way to a stop: the top of its beat has come up to this `share` of the screen's height */
 const scrollNear = async (page, name, share) => scrollPage(page, await page.evaluate(([name, share]) => document.querySelector(`.stop[data-stop="${name}"]`).closest(".story-stops > *").getBoundingClientRect().top + scrollY - innerHeight * share, [name, share]));
@@ -177,7 +179,7 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".story-still img")).toHaveJSProperty("complete", true);
       await expect(page.locator(".stop h2, .stop h1")).toHaveText([
         "Your guide to Epping Forest.No Signal Necessary.", "Looking for a bit of nature?", "Looking for something to eat?",
-        "Looking for a bit of history?", "20 minutes from London", "Real buses and trains", "Woodford", "Buckhurst Hill", "15,000 trees have a tag", "Loughton",
+        "Looking for a bit of history?", "21 minutes from London", "Real buses and trains", "Woodford", "Find a tree, earn a coin",
         "Want to find the cows?", "Go for a walk", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
       ]);
       await expect(stop(page, "nature").getByRole("link", { name: /veteran trees/ })).toHaveAttribute("href", "/nearby/trees/");
@@ -185,8 +187,8 @@ test.describe("the homepage story", () => {
       await expect(stop(page, "woodford").getByRole("link", { name: "Go into Woodford" })).toHaveAttribute("href", "/places/woodford/");
       await expect(stop(page, "woodford").getByRole("link", { name: /Explore all \d+ towns/ })).toHaveAttribute("href", "/places/");
       // The tagged tree's record is all there, and in words for a screen reader.
-      await expect(stop(page, "tag").locator("dd").first()).toBeVisible();
-      await expect(stop(page, "tag")).toContainText("Tag 1056 is an English oak");
+      await expect(stop(page, "loughton").locator("dd").first()).toBeVisible();
+      await expect(stop(page, "loughton")).toContainText(`Tag ${TAG} is an English oak`);
       await expect(page.locator(".story button.fact")).toHaveCount(0);
     } finally {
       await context.close();
@@ -475,7 +477,7 @@ test.describe("the homepage story", () => {
       await page.waitForLoadState("networkidle");
       await expect(page.locator(".story")).not.toHaveClass(/\bis-live\b/);
       await expect(page.locator(".story canvas, .story button.fact")).toHaveCount(0);
-      await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
+      await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
       /* no card, picture or bar waits for a forest that is not coming, whether it is above the reader or still to come */
       const heldBack = () => page.locator(".story-stops > * > *, .stand, .bar b").evaluateAll((all) => all.filter((el) => {
         const { opacity, transform } = getComputedStyle(el);
@@ -491,6 +493,100 @@ test.describe("the homepage story", () => {
       await expect(page).toHaveURL(/\/nearby\/food\/$/);
     });
   }
+
+  /* a line on which what the forest needs does not come: its script, or the script and none of its pictures. `come` lets all of it through */
+  const PAINTED = STAND_IN.replace("prepare: async () => true,", "prepare: async () => { await host.ahead(\"/data/places-map/trees.webp\"); await host.ahead(\"/data/places-map/hunting-lodge.webp\"); return true; },");
+  async function slowLine(page, what, address = "/") {
+    await page.clock.install();
+    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    const answers = (route) => route.fulfill({ contentType: "text/javascript", body: PAINTED });
+    let come;
+    if (what === "script") come = await holdBack(page, "**/assets/home/forest-3d.js", answers);
+    else {
+      await page.route("**/assets/home/forest-3d.js", answers);
+      come = await holdBack(page, "**/data/places-map/*.webp");
+    }
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto(address, { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".pilot")).toHaveCount(1);
+    return come;
+  }
+  /* where each stop's card and what is in it is on the page, whichever of them is on the screen */
+  const laidOut = (page) => page.locator(".stop").evaluateAll((stops) => stops.map((el) => {
+    const card = el.querySelector(".stop-card, .hero-intro, .ending") || el;
+    const { top, height } = card.getBoundingClientRect();
+    return [el.dataset.stop, Math.round(top + scrollY), Math.round(height), getComputedStyle(el).opacity];
+  }));
+  const chromeOf = (page) => page.locator(".story :is(.pilot, .play, .turn-tabs, canvas, .story-forest, .exhibits)");
+  const gaveUp = (page) => expect(chromeOf(page)).toHaveCount(0);
+
+  for (const what of ["script", "pictures"]) {
+    test(`on a slow line, with the forest's ${what} still to come after 8 seconds, the page is the ordinary homepage from then on, and stays where the reader has it`, async ({ page, browser, baseURL }) => {
+      const come = await slowLine(page, what);
+      await scrollToBeat(page, "train");
+      const title = stop(page, "train").getByRole("heading");
+      const at = (await box(title)).top;
+      await page.clock.runFor(6000);
+      await expect(page.locator(".pilot"), "it is waited for so long").toHaveCount(1);
+      await page.clock.runFor(3000);
+      await gaveUp(page);
+      expect(Math.abs((await box(title)).top - at), "what is being read stays in its place").toBeLessThanOrEqual(1);
+      /* a card for every stop, one under another, and all of them as on a device that has no 3D */
+      const without = await browser.newPage({ baseURL, viewport: page.viewportSize() });
+      try {
+        await without.goto("/");
+        const cards = await laidOut(without);
+        expect(cards.every(([, top], i) => !i || top >= cards[i - 1][1] + cards[i - 1][2])).toBe(true);
+        await expect.poll(() => laidOut(page)).toEqual(cards);
+      } finally {
+        await without.close();
+      }
+      /* it does not come later either, once the line has let everything through */
+      const later = [];
+      page.on("request", (request) => { if (/\/(data\/places-map|assets\/home\/story\/.*\.json)/.test(request.url())) later.push(request.url()); });
+      come();
+      await page.waitForLoadState("networkidle");
+      await page.clock.runFor(10_000);
+      await gaveUp(page);
+      expect(later).toEqual([]);
+      const way = stop(page, "history").getByRole("link", { name: "See history on the map" });
+      await way.click();
+      await expect(page).toHaveURL(/\/nearby\/history\/$/);
+    });
+  }
+  test("on a slow line a page that is opened at the cows has their card before the reader, and still has once it does without the forest", async ({ page }) => {
+    await slowLine(page, "script", "/#cows");
+    const title = stop(page, "cows").getByRole("heading");
+    await expect(title).toBeInViewport();
+    const at = (await box(title)).top;
+    await page.clock.runFor(9000);
+    await gaveUp(page);
+    expect(Math.abs((await box(title)).top - at)).toBeLessThanOrEqual(1);
+    await expect(stop(page, "cows").getByRole("link", { name: "See the cows on the map" })).toBeInViewport();
+    /* and an address of another stop goes there, as on any page */
+    await page.evaluate(() => { location.hash = "#loughton"; });
+    await expect(stop(page, "loughton").getByRole("heading")).toBeInViewport();
+  });
+  test("a page that has done without the forest for its slow line leaves a reader at the top there, with the way on as a link", async ({ page }) => {
+    await slowLine(page, "script");
+    await page.clock.runFor(9000);
+    await gaveUp(page);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await page.locator(".cue").click();
+    await expect(stop(page, "nature").getByRole("heading", { level: 2 })).toBeInViewport();
+  });
+  test("a slow device that has all of the forest, and is still drawing it after 8 seconds, is not taken for a slow line", async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN.replace("prepare: async () => true,", "prepare: () => new Promise((done) => { setTimeout(() => done(true), 20000); }),") }));
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await page.clock.runFor(15_000);
+    await expect(page.locator(".story")).not.toHaveClass(/\bis-(live|plain)\b/);
+    await page.clock.runFor(6000);
+    await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
+  });
 
   test("has no sideways scroll, gives every control a 44px target, and keeps its headings in order", async ({ page }) => {
     await page.goto("/");
@@ -859,7 +955,7 @@ test.describe("the homepage story", () => {
     expect(await told(page)).toBe("loughton");
   });
 
-  test("the camera goes nearer to Loughton than shows all of it, and at Woodford has the station, Churchill's statue and All Saints' Church in view", async ({ page }) => {
+  test("the camera shows the tagged trees round Loughton with its station, and at Woodford has the station, Churchill's statue and All Saints' Church in view", async ({ page }) => {
     await withForest(page);
     await scrollToStop(page, "woodford");
     const { box: [west, south, east, north], train } = await lookedAt(page);
@@ -871,12 +967,11 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "loughton");
     await page.mouse.move(1, 1);
     await pause(page);
-    for (let i = 0; i < 30 && !(await lookedAt(page))?.towns; i++) await page.clock.runFor(300);
-    expect(await lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
-    expect(Math.min(...(await lookedAt(page)).share), "how much of the clear part Loughton takes").toBeGreaterThan(1);
+    for (let i = 0; i < 120 && !(await lookedAt(page))?.found; i++) await page.clock.runFor(100);
+    expect(await lookedAt(page)).toMatchObject({ found: "all", train: ["main", "Loughton"] });
   });
 
-  /* ---------- the journey: the train waits at Woodford, two landmarks are shown there with a fact each, and it takes the reader on to Buckhurst Hill, for a look at a tree in the wood there, and to Loughton ---------- */
+  /* ---------- the journey: the train waits at Woodford, two landmarks are shown there with a fact each, and it takes the reader on to Loughton, for a look at one of the tagged trees there ---------- */
   const FACTS = {
     churchill: "Sir Winston Churchill Woodford’s MP came to see his own statue unveiled here in 1959. 18 min walk from the station",
     "church-all-saints": "All Saints’ Church Built in 1874, the year Churchill was born. 17 min further on",
@@ -892,9 +987,10 @@ test.describe("the homepage story", () => {
   /* where the train is: at a station, or how far from Leytonstone to Loughton it is and which way it goes */
   const trainAt = (page) => page.evaluate(() => {
     const [a, b, t] = window.__forest.look.mix;
-    const [look, k] = t ? b : a;
+    /* a page that rests within a pixel of the next beat is not on its way there */
+    const [look, k] = t > 0.001 ? b : a;
     if (!look.ride) return look.train?.[1];
-    const [from, to] = look.between.map((name) => ({ Leytonstone: 0, Woodford: 0.53, "Buckhurst Hill": 0.79, Loughton: 1 })[name]);
+    const [from, to] = look.between.map((name) => ({ Leytonstone: 0, Woodford: 0.53, Loughton: 1 })[name]);
     return { rode: from + (to - from) * k, back: !!look.back };
   });
   /* until the train has come to this station */
@@ -912,7 +1008,7 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(700);
   };
 
-  test("while the train waits at Woodford the statue and the church are shown in turn, each with its name and a fact under it, and then it leaves by itself for Buckhurst Hill", async ({ page }) => {
+  test("while the train waits at Woodford the statue and the church are shown in turn, each with its name and a fact under it, and then it leaves by itself for Loughton", async ({ page }) => {
     await atWoodford(page);
     expect(await lookedAt(page)).toMatchObject({ box: expect.any(Array), train: ["main", "Woodford"] });
     await expect(caption(page)).toHaveCount(0);
@@ -931,7 +1027,7 @@ test.describe("the homepage story", () => {
     /* 17 seconds, of which 13 have gone by, and nobody has scrolled */
     await page.clock.runFor(4500);
     await expect(caption(page)).toHaveCount(0);
-    await expect(tab(page, "buckhurst")).toHaveAttribute("aria-pressed", "true");
+    await expect(tab(page, "loughton")).toHaveAttribute("aria-pressed", "true");
     const far = [];
     for (let i = 0; i < 4; i++) {
       far.push((await trainAt(page)).rode ?? 1);
@@ -939,70 +1035,70 @@ test.describe("the homepage story", () => {
     }
     expect(far, "it goes on without stopping").toEqual([...far].sort((a, b) => a - b));
     expect(new Set(far).size).toBeGreaterThan(2);
-    await page.clock.runFor(2500);
-    await expect(stop(page, "buckhurst")).toHaveCSS("opacity", "1");
-    expect(await trainAt(page)).toBe("Buckhurst Hill");
+    await expect(stop(page, "loughton")).toHaveCSS("opacity", "1");
+    await trainComes(page, "Loughton");
     await expect(page.locator("#storyStatus")).toHaveText(GOES_ON);
   });
 
-  /* at Buckhurst Hill, as the reader comes there with the train, on a clock that stands */
-  const TAG_TREE = { train: ["main", "Buckhurst Hill"], tagged: true };
-  const typedIn = (page) => stop(page, "tag").locator(".typed").textContent();
+  /* at Loughton, as the reader comes there with the train, on a clock that stands */
+  const TAG_TREE = { train: ["main", "Loughton"], tagged: true };
+  const typedIn = (page) => stop(page, "loughton").locator(".typed").textContent();
+  const PAID = "Verified. 1 coin for you";
+  const paidAt = async (page) => await stop(page, "loughton").locator(".said").textContent() === PAID;
+  /* what the camera looks at, by name */
+  const nameOf = (look) => (look.ride ? `ride ${look.between.join(" to ")}${look.back ? " back" : ""}${look.aboard ? ", aboard" : ""}` : look.tagged ? "tree" : look.found ? { all: "all the trees", one: "one of them" }[look.found] : look.herd ? "cows" : look.veterans ? "elsewhere" : look.mark || look.train?.[1] || look.rail || "elsewhere");
   /* every place that the camera is at, or goes to, in `ms`, one after another */
   async function placesIn(page, ms) {
     const all = [];
     for (let at = 0; at < ms; at += 100) {
       await page.clock.runFor(100);
       const [a, b, t] = await page.evaluate(() => window.__forest.look.mix);
-      const [look] = t ? b : a;
-      const name = look.ride ? `ride ${look.between.join(" to ")}${look.back ? " back" : ""}${look.aboard ? ", aboard" : ""}` : look.tagged ? "tree" : look.veterans ? "elsewhere" : look.mark || look.train?.[1] || look.rail || "elsewhere";
+      const name = nameOf((t > 0.001 ? b : a)[0]);
       if (all.at(-1) !== name) all.push(name);
     }
     return all;
   }
 
-  test("the train stops at Buckhurst Hill, the way to the wood is drawn, the camera goes over to the tagged oak, and with the coin paid back to the train, which has waited and takes the reader on to Loughton, all by itself", async ({ page }) => {
+  test("the train goes from Woodford to Loughton in one ride, and there the tagged trees light up together, one is looked up, the camera goes to it once and its coin is paid, all by itself and within nine seconds", async ({ page }) => {
     await atWoodford(page);
-    await scrollToBeat(page, "buckhurst");
-    await page.clock.runFor(1500);
-    expect((await trainAt(page)).rode, "on its way from Woodford").toBeGreaterThan(0);
-    expect(await drawnWalk(page), "nothing is drawn before it is there").toBe(-1);
-    const wood = DRAWN.findIndex(({ id }) => id === "knighton-wood");
-    await windUntil(page, async () => (await lookedAt(page))?.walk === wood);
-    expect(await lookedAt(page), "the way to the wood").toMatchObject({ walk: wood, train: ["main", "Buckhurst Hill"] });
-    await expect.poll(() => drawnWalk(page)).toBe(wood);
-    expect(await typedIn(page), "nothing is typed in before the reader is there").toBe("Tag number");
-    let here = 0;
-    for (; here < 12000 && await stageOn(page) === "buckhurst"; here += 250) await page.clock.runFor(250);
-    expect(here, "time to read about the wood").toBeGreaterThan(3500);
-    expect(here).toBeLessThan(8500);
-    expect(await stageOn(page)).toBe("tag");
-    await windUntil(page, async () => !!(await lookedAt(page))?.tagged);
-    expect(await lookedAt(page), "the train waits meanwhile").toMatchObject(TAG_TREE);
-    expect(await drawnWalk(page)).toBe(-1);
-    await windUntil(page, async () => await stop(page, "tag").locator(".said").textContent() === "Verified. 1 coin for you");
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
-    for (let i = 0; i < 40 && await stageOn(page) === "tag"; i++) await page.clock.runFor(250);
-    expect(await stageOn(page), "nobody has pressed anything").toBe("loughton");
-    expect((await lineOf(page)).next).toBe("Next stop: Loughton");
-    const [places, on] = [[], []];
-    for (let ms = 0; ms < 6500; ms += 500) {
-      places.push(...await placesIn(page, 500));
-      on.push((await lineOf(page)).on);
+    await scrollToBeat(page, "loughton");
+    const [rode, next] = [[], new Set()];
+    for (let i = 0; i < 90 && await trainAt(page) !== "Loughton"; i++) {
+      await page.clock.runFor(100);
+      const now = await trainAt(page);
+      rode.push(now === "Loughton" ? 1 : now?.rode ?? 0.53);
+      if (rode.at(-1) < 1) next.add((await lineOf(page)).next);
     }
-    expect(places.filter((name, i) => name !== "tree" && name !== places[i - 1]), "behind the train where it has waited, and with it all the way").toEqual(["ride Buckhurst Hill to Loughton, aboard", "Loughton"]);
-    expect(on, "the line goes along").toEqual([...on].sort((a, b) => a - b));
-    expect(on.at(-1)).toBeGreaterThan(on[0]);
-    expect(await lineOf(page)).toMatchObject({ bold: ["Loughton"], next: "This stop: Loughton" });
+    expect(await trainAt(page)).toBe("Loughton");
+    const middle = rode.filter((far) => far > 0.65 && far < 0.9);
+    expect(middle.length > 5 && middle.every((far, i) => !i || far - middle[i - 1] > 0.005), `it goes by Buckhurst Hill without a stop: ${middle}`).toBe(true);
+    expect([...next]).toEqual(["Next stop: Loughton"]);
+    expect(await typedIn(page), "nothing is typed in before the reader is there").toBe("Tag number");
+    /* from the arrival on, until the page goes on to the cows */
+    const [places, coin] = [[], []];
+    let here = 0;
+    for (; here < 15000 && await stageOn(page) === "loughton"; here += 100) {
+      const [a, b, t] = await page.evaluate(() => window.__forest.look.mix);
+      const name = nameOf((t > 0.001 ? b : a)[0]);
+      if (places.at(-1) !== name) places.push(name);
+      if (!coin.length && await paidAt(page)) coin.push(here);
+      await page.clock.runFor(100);
+    }
+    expect(places.filter((name) => name !== "cows"), "the camera moves in once").toEqual(["all the trees", "one of them", "tree"]);
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
+    expect(coin.length).toBe(1);
+    /* the forest here has no tag to be seen, which the page looks for for 3 seconds, in the place of the 2.12 that the coin takes from the press into the score */
+    expect(here - 3000 + 2120, "all of it").toBeLessThan(9000);
+    expect(here - coin[0], "with time to see that it is paid").toBeGreaterThanOrEqual(900);
+    expect(await stageOn(page), "nobody has pressed anything").toBe("cows");
     await expect(page.locator("#storyStatus")).toHaveText(GOES_ON);
   });
 
-  /* at Buckhurst Hill's station, with the camera about to leave it for the tagged tree */
+  /* at Loughton's station, as the train has come there */
   async function atTheStation(page, script) {
     await atWoodford(page, script);
-    await scrollToBeat(page, "buckhurst");
-    await windUntil(page, async () => (await trainAt(page)) === "Buckhurst Hill" && !!(await lookedAt(page)));
-    await scrollToBeat(page, "tag");
+    await scrollToBeat(page, "loughton");
+    await trainComes(page, "Loughton");
   }
   /* winds a clock that stands on until `is` so, and no further than a stop takes */
   async function windUntil(page, is, ms = 100) {
@@ -1012,120 +1108,74 @@ test.describe("the homepage story", () => {
     }
     expect(await is(), "it has not come in 20 seconds").toBe(true);
   }
-  /* what is to be seen at the tagged tree just now: how far the camera is from the station to it, the search field, how much of the record there is, and the plate on the map */
+  /* what is to be seen there just now: how far the camera is from the station to the tree, which trees have their signs up, the search field, and how much of the record there is */
   const seenAtTag = (page) => page.evaluate(() => {
     const [a, b, t] = window.__forest.look.mix;
-    const [ask, plate] = [document.querySelector('[data-stop="tag"] .ask'), document.querySelector(".exhibit.here")];
+    const ask = document.querySelector('[data-stop="loughton"] .ask');
     const typed = ask.querySelector(".typed").textContent;
-    const shown = [...document.querySelectorAll('[data-stop="tag"] :is(dd, .reign p, .said)')].map((el) => Number(getComputedStyle(el).opacity) > 0.5);
+    const shown = [...document.querySelectorAll('[data-stop="loughton"] :is(dd, .reign p, .said)')].map((el) => Number(getComputedStyle(el).opacity) > 0.5);
     return {
-      from: a[0].tagged ? "tree" : "station", to: b[0].tagged ? "tree" : "station", way: a[0].tagged ? 1 : t, look: JSON.stringify(a),
-      waits: typed === "Tag number", typed, pressed: getComputedStyle(ask.querySelector("i")).visibility === "visible" && getComputedStyle(ask).boxShadow !== "none",
-      record: shown.filter(Boolean).length, plate: plate && Number(getComputedStyle(plate).opacity) > 0.9 ? plate.innerText.trim().split(/\s*\n\s*/).join(", ") : plate ? "comes" : "",
-      k: a[0].tagged ? a[1] : 0,
+      way: a[0].tagged ? 1 : b[0].tagged ? t : 0, found: a[0].found || null, typed, waits: typed === "Tag number",
+      pressed: getComputedStyle(ask.querySelector("i")).visibility === "visible" && getComputedStyle(ask).boxShadow !== "none", record: shown.filter(Boolean).length,
     };
   });
 
-  test("the camera goes to the tagged tree in one move and comes to rest there before the search field is pressed and the number typed in, and then the record comes", async ({ page }) => {
+  test("at Loughton all the trees are there first, then the search field is pressed and the number typed in, that tree is the one, the camera goes to it, and only there its record comes", async ({ page }) => {
     await atTheStation(page);
-    const all = [];
-    for (let ms = 0; ms < 8000; ms += 50) {
+    const all = [{ ms: 0, ...(await seenAtTag(page)) }];
+    for (let ms = 50; ms < 8000; ms += 50) {
       await page.clock.runFor(50);
       all.push({ ms, ...(await seenAtTag(page)) });
     }
     const first = (is) => all.find(is)?.ms ?? Infinity;
-    const sets = first(({ way }) => way > 0);
+    expect(all[0]).toMatchObject({ found: "all", waits: true, pressed: false, record: 0 });
+    const times = [first((one) => one.pressed), first(({ waits }) => !waits), first(({ typed }) => typed === TAG), first(({ found }) => found === "one"), first(({ way }) => way > 0), first(({ way }) => way > 0.85), first(({ record }) => record > 0), first(({ record }) => record === 5)];
+    expect(times, "one after the other").toEqual([...times].sort((a, b) => a - b));
+    expect(times.at(-1)).toBeLessThan(Infinity);
+    expect(new Set(times).size, `${times}`).toBeGreaterThanOrEqual(times.length - 1);
+    const [pressed, , , , sets] = times;
+    expect(pressed, "time to see the trees").toBeGreaterThanOrEqual(400);
     const rests = first(({ way }) => way === 1);
     expect(rests - sets, "one short move").toBeGreaterThan(1500);
     expect(rests - sets).toBeLessThan(2400);
-    const crossing = all.filter(({ ms }) => ms >= sets && ms < rests);
-    expect([...new Set(crossing.map(({ from, to }) => `${from} to ${to}`))], "straight there").toEqual(["station to tree"]);
-    expect(crossing.map(({ way }) => way)).toEqual(crossing.map(({ way }) => way).sort((a, b) => a - b));
-    expect(all.filter(({ ms, waits, pressed, record }) => ms < rests + 400 && (!waits || pressed || record)), "nothing is looked up before the camera has stood there for a moment").toEqual([]);
-    const [pressed, typed, whole, record, said] = [first((one) => one.pressed), first(({ waits }) => !waits), first((one) => one.typed === "1056"), first((one) => one.record > 0), first((one) => one.record === 5)];
-    expect(pressed - rests, "then the field is pressed").toBeLessThan(800);
-    expect([pressed < typed, typed < whole, whole < record, record < said], `${[pressed, typed, whole, record, said]}`).toEqual([true, true, true, true]);
-    expect(said).toBeLessThan(Infinity);
-    /* the tree's tag is up from when the look is 0.36 of the way through (`tag`, places-map/src/story/stops.js) */
-    expect(first(({ k }) => k > 0.36), "its tag shows once the number is whole").toBeGreaterThanOrEqual(whole);
+    const ways = all.map(({ way }) => way);
+    expect(ways, "and none back").toEqual([...ways].sort((a, b) => a - b));
   });
 
-  for (const [width, height] of [[390, 664], [390, 844], [1404, 749], [1710, 980]]) {
-    test(`the wood is named on the map as the camera comes to it, long enough to be read, and the name is gone before the tree's tag is up, at ${width}x${height}`, async ({ page }) => {
-      await page.setViewportSize({ width, height });
-      await atTheStation(page);
-      expect((await seenAtTag(page)).plate, "not over the station").toBe("");
-      await windUntil(page, async () => (await seenAtTag(page)).plate !== "");
-      expect((await seenAtTag(page)).way, "the camera is still on its way").toBeLessThan(0.75);
-      /* its opacity goes by the browser's own clock */
-      await expect(caption(page)).toHaveCSS("opacity", "1");
-      expect((await seenAtTag(page)).plate).toBe("Knighton Wood, Buckhurst Hill");
-      const plate = page.locator(".exhibit.here");
-      const [name, its, buttons] = [await box(plate), await box(card(page, "tag")), await box(pilot(page))];
-      expect([name.left >= 0, name.right <= width, name.top >= 0, name.bottom <= height, apart(name, its), apart(name, buttons)]).toEqual([true, true, true, true, true, true]);
-      let [there, first] = [0, null];
-      for (; await plate.count() && there < 6000; there += 50) {
-        await page.clock.runFor(50);
-        const now = await seenAtTag(page);
-        if (now.way === 1) first ??= now.look;
-      }
-      expect(there, "long enough to be read").toBeGreaterThan(1600);
-      expect(there).toBeLessThan(4000);
-      const { k, record, look } = await seenAtTag(page);
-      expect([k < 0.36, record], "before there is a tag or a record").toEqual([true, 0]);
-      expect(JSON.parse(look)[2], "the camera does not move for it").toEqual(JSON.parse(first)[2]);
-      await page.clock.runFor(5000);
-      await expect(plate).toHaveCount(0);
-    });
-  }
-
-  test("the name of the wood goes with a reader who goes on while it is up, or who stops the movement", async ({ page }) => {
-    const untilNamed = () => windUntil(page, async () => await caption(page).count() === 1);
-    await atTheStation(page);
-    await untilNamed();
-    await stopTurns(page).click();
-    await page.mouse.move(1, 1);
-    await page.clock.runFor(200);
-    await expect(caption(page)).toHaveCount(0);
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
-    await startTurns(page).click();
-    await tab(page, "buckhurst").click();
-    await page.clock.runFor(2500);
-    await nextStop(page).click();
-    await page.mouse.move(1, 1);
-    await untilNamed();
-    await tab(page, "woodford").click();
-    await page.clock.runFor(100);
-    await expect(caption(page)).toHaveCount(0);
+  test("the forest is told which trees light up at Loughton, the one that is looked up first", async ({ page }) => {
+    await withForest(page);
+    const { icon, places } = await page.evaluate(() => window.__forest.host.finds);
+    expect(icon).toMatch(/tree\.png$/);
+    expect((await page.request.get(icon)).ok()).toBe(true);
+    expect(places.length).toBeGreaterThanOrEqual(5);
+    expect(places.every(([lon, lat]) => Math.abs(lon - 0.0555) < 0.04 && Math.abs(lat - 51.6413) < 0.025)).toBe(true);
   });
 
-  test("the buttons take the reader stop by stop to the tagged oak, the veteran trees and Loughton, and from one station on the line to another they go with the train", async ({ page }) => {
+  test("the buttons take the reader from Woodford to Loughton and on to the cows, and back again, and between the two stations they go with the train", async ({ page }) => {
     await atWoodford(page);
     await nextStop(page).click();
     await page.mouse.move(1, 1);
-    expect((await placesIn(page, 5500)).slice(0, 2)).toEqual(["Woodford", "ride Woodford to Buckhurst Hill"]);
-    await expect(tab(page, "buckhurst")).toHaveAttribute("aria-pressed", "true");
-    await nextStop(page).click();
-    await page.mouse.move(1, 1);
-    await page.clock.runFor(4000);
-    expect(await stageOn(page)).toBe("tag");
-    await expect(tab(page, "buckhurst"), "the tree is near that station").toHaveAttribute("aria-pressed", "true");
-    expect(await lookedAt(page)).toMatchObject(TAG_TREE);
+    expect((await placesIn(page, 6500)).slice(0, 3)).toEqual(["Woodford", "ride Woodford to Loughton", "all the trees"]);
+    await expect(tab(page, "loughton")).toHaveAttribute("aria-pressed", "true");
+    await windUntil(page, async () => !!(await lookedAt(page))?.tagged);
+    expect(await lookedAt(page), "the train waits at the station meanwhile").toMatchObject(TAG_TREE);
     await tab(page, "woodford").click();
     await page.mouse.move(1, 1);
-    expect((await placesIn(page, 6500)).filter((name) => name !== "tree").slice(0, 2), "back with the train, from right beside it").toEqual(["ride Woodford to Buckhurst Hill back, aboard", "Woodford"]);
+    expect((await placesIn(page, 7500)).filter((name) => name !== "tree").slice(0, 2), "back with the train, from right beside it").toEqual(["ride Woodford to Loughton back, aboard", "Woodford"]);
     await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
     await tab(page, "loughton").click();
     await page.mouse.move(1, 1);
-    expect((await placesIn(page, 7500)).map((name) => name.replace(", aboard", "")).filter((name) => /^ride|^Loughton/.test(name))).toEqual(["ride Woodford to Loughton", "Loughton"]);
-    await previousStop(page).click();
-    await page.mouse.move(1, 1);
-    await page.clock.runFor(6500);
-    expect(await stageOn(page)).toBe("tag");
-    expect(await lookedAt(page), "back at the tree the train is at its station").toMatchObject(TAG_TREE);
+    await trainComes(page, "Loughton");
     await nextStop(page).click();
     await page.mouse.move(1, 1);
-    expect((await placesIn(page, 6500)).filter((name) => name !== "tree")).toEqual(["ride Buckhurst Hill to Loughton, aboard", "Loughton"]);
+    await page.clock.runFor(2500);
+    expect(await stageOn(page)).toBe("cows");
+    await previousStop(page).click();
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(1700);
+    expect(await stageOn(page)).toBe("loughton");
+    expect(await trainAt(page), "for a reader who comes from below the train is there").toBe("Loughton");
+    await windUntil(page, async () => !!(await lookedAt(page))?.tagged);
   });
 
   /* what is to be seen of the line across the journey's card: its stations from left to right, where the roundel is among them and the name that is set in heavier letters */
@@ -1141,40 +1191,30 @@ test.describe("the homepage story", () => {
     test(`at ${width}x${height} the line of the train's stop goes on across the card from Woodford to Loughton, with the roundel where the train is, and each station can be pressed`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await atWoodford(page);
-      const names = width < 360 ? FOUR.slice(0, 3) : FOUR;
+      const names = width < 360 ? FOUR.slice(1) : FOUR;
       const from = names.indexOf("Woodford");
       /* those that are passed go off to the left by the page's own clock */
-      await expect.poll(() => lineOf(page)).toMatchObject({ names, bold: ["Woodford"], on: from, next: "Next stop: Buckhurst Hill" });
+      await expect.poll(() => lineOf(page)).toMatchObject({ names, bold: ["Woodford"], on: from, next: "Next stop: Loughton" });
       const { head } = await lineOf(page);
-      for (const name of ["leytonstone", "woodford", "buckhurst", "loughton"]) {
+      for (const name of ["leytonstone", "woodford", "loughton"]) {
         const it = await box(tab(page, name));
         expect(Math.min(it.right - it.left, it.bottom - it.top), `${name} for a finger`).toBeGreaterThanOrEqual(44);
         expect(await tab(page, name).evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && parseFloat(getComputedStyle(el).fontSize) >= 12), `${name} is whole`).toBe(true);
       }
-      await tab(page, "buckhurst").click();
+      await tab(page, "loughton").click();
       await page.mouse.move(1, 1);
       const on = [];
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 34; i++) {
         await page.clock.runFor(200);
         on.push((await lineOf(page)).on);
       }
-      if (width >= 360) {
-        expect(on).toEqual([...on].sort((a, b) => a - b));
-        expect(new Set(on).size, "it goes along with the train").toBeGreaterThan(6);
-      }
-      /* with three of them the line has moved on in the roundel's place */
-      const after = width < 360 ? { names: FOUR.slice(1), on: 1 } : { names, on: from + 1 };
-      expect(await lineOf(page)).toMatchObject({ ...after, bold: ["Buckhurst Hill"], head, next: "Next stop: Loughton" });
-      await scrollToBeat(page, "tag", 1000);
-      expect(await lineOf(page), "still there at the tagged tree").toMatchObject({ ...after, head });
-      await tab(page, "loughton").click();
-      await page.mouse.move(1, 1);
-      await page.clock.runFor(7000);
-      expect(await lineOf(page)).toMatchObject({ names: after.names, bold: ["Loughton"], on: after.on + 1, head, next: "This stop: Loughton" });
+      expect(on).toEqual([...on].sort((a, b) => a - b));
+      expect(new Set(on).size, "it goes along with the train").toBeGreaterThan(6);
+      expect(await lineOf(page)).toMatchObject({ names, on: from + 2, bold: ["Loughton"], head, next: "This stop: Loughton" });
       await tab(page, "woodford").click();
       await page.mouse.move(1, 1);
       await page.clock.runFor(2500);
-      expect((await lineOf(page)).next, "on its way back").toMatch(/^Next stop: (Buckhurst Hill|Woodford)$/);
+      expect((await lineOf(page)).next, "on its way back").toBe("Next stop: Woodford");
     });
   }
 
@@ -1193,7 +1233,7 @@ test.describe("the homepage story", () => {
         look();
       });
       await stop(page, "train").getByRole("link").last().focus();
-      for (let n = 0; n < 4; n++) await page.keyboard.press("Tab");
+      for (let n = 0; n < 3; n++) await page.keyboard.press("Tab");
       await expect(tab(page, "loughton")).toBeFocused();
       await expect(tab(page, "loughton"), "the station with the focus is whole").toBeInViewport({ ratio: 0.99 });
       expect(await page.evaluate(() => window.__scrolled), "the line slides, and is not scrolled as well").toBe(0);
@@ -1214,9 +1254,9 @@ test.describe("the homepage story", () => {
     expect((await lineOf(page)).on).toBe(1);
     await tab(page, "loughton").click();
     await expect.poll(async () => (await lineOf(page)).on).toBe(3);
-    /* a screen reader has the four that can be pressed, each once */
-    await expect(page.getByRole("group", { name: "Stations" }).getByRole("button")).toHaveText(["Leytonstone", "Woodford", "Buckhurst Hill", "Loughton"]);
-    await expect(page.getByRole("group", { name: "Stations" }).getByRole("listitem")).toHaveCount(4);
+    /* a screen reader has the three that can be pressed, each once */
+    await expect(page.getByRole("group", { name: "Stations" }).getByRole("button")).toHaveText(["Leytonstone", "Woodford", "Loughton"]);
+    await expect(page.getByRole("group", { name: "Stations" }).getByRole("listitem")).toHaveCount(3);
     await expect(tab(page, "loughton")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -1250,7 +1290,7 @@ test.describe("the homepage story", () => {
       await page.clock.runFor(100);
       passed.add((await lineOf(page)).next);
     }
-    expect([...passed]).toEqual(["Snaresbrook", "South Woodford", "Woodford", "Buckhurst Hill"].map((name) => `Next stop: ${name}`));
+    expect([...passed]).toEqual(["Snaresbrook", "South Woodford", "Woodford", "Loughton"].map((name) => `Next stop: ${name}`));
     expect(await page.evaluate(() => window.__forest.station), "it is asked while the train is there, and no longer").toEqual(["start", "stop"]);
     await page.clock.runFor(700);
     await expect(stop(page, "leytonstone").locator(".is-timed")).toHaveCount(0);
@@ -1356,58 +1396,61 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__forest.station.at(-1))).toBe("stop");
   });
 
-  test("the panel at Buckhurst Hill has the wood by its whole name and how far it is on foot, and the next that trees with a tag stand all over the forest", async ({ page }) => {
+  test("the card at Loughton says that trees all over the forest have a tag and what one is good for, how far this one is, and who was on the throne when it took root", async ({ page }) => {
     await page.goto("/");
-    await expect(stop(page, "buckhurst").locator(".lead")).toHaveText("Knighton Wood and Lord’s Bushes, a piece of Epping Forest, is a 5-minute walk from the station.");
-    const card = stop(page, "tag");
-    await expect(card.locator("h2")).toHaveText(/^\d\d,000 trees have a tag$/);
-    await expect(card.locator(".lead")).toHaveText("They stand all over the forest. Look one up, check it’s still there and earn a coin.");
-    await expect(card.locator(".this-one")).toHaveText("This one, tag 1056, is in Knighton Wood.");
-    await expect(card.locator(".reign p > *")).toHaveText(["Queen Victoria was on the throne when this tree took root", "Around 1890, going by its girth.", "A pollard can be far older."]);
+    const card = stop(page, "loughton");
+    await expect(card.locator("h2")).toHaveText("Find a tree, earn a coin");
+    await expect(card.locator(".lead")).toHaveText(/^\d\d,000 trees all over the forest have a tag\. Look one up by its number\.$/);
+    await expect(card.locator(".this-one")).toHaveText(/^This one is an? \d+-minute walk from Loughton station\.$/);
+    await expect(card.locator(".reign p > *")).toHaveText([/^Queen Victoria was on the throne when this tree took root$/, /^Around 18\d0, going by its girth\.$/, "A pollard can be far older."]);
+    await expect(card.locator(".lookup dt")).toHaveText(["Species", "Girth", "Age"]);
+    await expect(page.locator(".story-stops")).not.toContainText("Knighton");
+    await expect(page.locator('.story-stops a[href*="buckhurst"]')).toHaveCount(0);
   });
 
-  test("a reader who pauses on the way to Buckhurst Hill has the record whole before them, and sees it typed in once they let the train go on", async ({ page }) => {
+  test("a reader who pauses on the way to Loughton has the record whole before them, and sees it typed in once they let the train go on", async ({ page }) => {
     await atWoodford(page);
-    await scrollToBeat(page, "buckhurst");
-    await page.clock.runFor(1200);
-    await scrollToBeat(page, "tag");
-    await page.clock.runFor(600);
+    await scrollToBeat(page, "loughton");
+    await page.clock.runFor(2500);
     await stopTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(2000);
     const { rode } = await trainAt(page);
-    expect(rode > 0.53 && rode < 0.79).toBe(true);
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
+    expect(rode > 0.53 && rode < 1, `${rode}`).toBe(true);
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
     await startTurns(page).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(300);
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("Tag number");
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText("Tag number");
     /* all of it is typed in and paid before the journey goes on by itself */
-    await windUntil(page, async () => (await typedIn(page)) === "1056");
-    await windUntil(page, async () => (await stop(page, "tag").locator(".said").textContent()) === "Verified. 1 coin for you");
-    expect(await stageOn(page)).toBe("tag");
+    await windUntil(page, async () => (await typedIn(page)) === TAG);
+    await windUntil(page, async () => (await stop(page, "loughton").locator(".said").textContent()) === "Verified. 1 coin for you");
+    expect(await stageOn(page)).toBe("loughton");
   });
 
   test("with reduced motion the tagged oak is before the reader at once, with its record whole, from its station, from its address and from below", async ({ page }) => {
     await withForest(page);
     const isWhole = async (why) => {
       await expect.poll(() => lookedAt(page), why).toMatchObject(TAG_TREE);
-      await expect(stop(page, "tag").locator(".typed"), why).toHaveText("1056");
-      await expect(stop(page, "tag").locator(".said"), why).toHaveText("Verified. 1 coin for you");
+      await expect(stop(page, "loughton").locator(".typed"), why).toHaveText(TAG);
+      await expect(stop(page, "loughton").locator(".said"), why).toHaveText("Verified. 1 coin for you");
       await expect(caption(page), why).toHaveCount(0);
     };
     await scrollToBeat(page, "woodford");
-    await tab(page, "buckhurst").click();
-    await nextStop(page).click();
+    await tab(page, "loughton").click();
     await isWhole("its station");
+    await tab(page, "woodford").click();
+    await expectOn(page, "woodford");
+    await nextStop(page).click();
+    await isWhole("the button");
     await scrollToBeat(page, "cows");
     await page.evaluate(() => { location.hash = "#tag"; });
-    await expectOn(page, "tag");
+    await expectOn(page, "loughton");
     await isWhole("its address");
-    await scrollToBeat(page, "loughton");
+    await scrollToBeat(page, "cows");
     await previousStop(page).click();
-    await expectOn(page, "tag");
+    await expectOn(page, "loughton");
     await isWhole("from below");
   });
 
@@ -1428,8 +1471,8 @@ test.describe("the homepage story", () => {
     await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
     await tab(page, "loughton").click();
     await page.mouse.move(1, 1);
-    await page.clock.runFor(6500);
-    expect(await lookedAt(page), "the tab does the same").toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
+    await page.clock.runFor(5400);
+    expect(await lookedAt(page), "the tab does the same").toMatchObject({ found: "all", train: ["main", "Loughton"] });
     await scrollToTown(page, true);
     await page.clock.runFor(1000);
     expect(await trainAt(page), "a reader who is there already stays there").toBe("Loughton");
@@ -1443,7 +1486,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "walks", 2500);
     await scrollToTown(page, true);
     await page.clock.runFor(2500);
-    expect(await lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
+    expect(await trainAt(page)).toBe("Loughton");
     /* and whoever comes from above begins the journey again */
     await scrollToBeat(page, "train", 2500);
     await scrollToTown(page, false);
@@ -1475,7 +1518,7 @@ test.describe("the homepage story", () => {
     expect((await trainAt(page)).rode).toBeCloseTo(rode, 2);
     await startTurns(page).click();
     await page.clock.runFor(5000);
-    expect(await trainAt(page)).toBe("Buckhurst Hill");
+    expect(await trainAt(page)).toBe("Loughton");
   });
 
   test("a mouse left lying on the card holds the train for a few seconds only", async ({ page }) => {
@@ -1484,8 +1527,8 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(3500);
     const waited = await pilot(page).evaluate((el) => Number(el.style.getPropertyValue("--gone")));
     expect(waited, "it waits for a mouse that has just moved there").toBeLessThan(0.1);
-    for (let i = 0; i < 50 && await trainAt(page) !== "Buckhurst Hill"; i++) await page.clock.runFor(500);
-    expect(await trainAt(page)).toBe("Buckhurst Hill");
+    for (let i = 0; i < 50 && await trainAt(page) !== "Loughton"; i++) await page.clock.runFor(500);
+    expect(await trainAt(page)).toBe("Loughton");
   });
 
   test("a forest that gives up while the statue is shown leaves the card with its own picture and both facts", async ({ page }) => {
@@ -1547,7 +1590,7 @@ test.describe("the homepage story", () => {
     await seen("with reduced motion", " Visited once.");
     await expect(caption(page)).toHaveCount(0);
     await scrollToTown(page, true);
-    await expect.poll(() => lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
+    await expect.poll(() => lookedAt(page)).toMatchObject(TAG_TREE);
     await expect(tab(page, "loughton")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -1745,7 +1788,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     const names = () => page.evaluate(() => window.__forest.look.names);
     const whole = Number(await hasMouse(page));
-    const near = Object.fromEntries(["train", "leytonstone", "woodford", "buckhurst", "loughton", "trees", "tag", "cows", "walks"].map((name) => [name, 0]));
+    const near = Object.fromEntries(["train", "leytonstone", "woodford", "loughton", "trees", "cows", "walks"].map((name) => [name, 0]));
     for (const name of STOPS) {
       await scrollToStop(page, name);
       await expect.poll(names, name).toBe(name === "start" ? 1 : near[name] ?? whole);
@@ -1812,7 +1855,8 @@ test.describe("the homepage story", () => {
     const each = [...seen.slice(1).map(({ took }) => took), took].map((at, i) => at - seen[i].took);
     for (const [i, ms] of each.entries()) {
       expect(ms, `card ${i} can be read`).toBeGreaterThan(1200);
-      expect(ms, `card ${i} is quick`).toBeLessThan(3500);
+      /* no walk has more than a second over what each had when all of them were seen from one place (owner, 30 Dec 2026) */
+      expect(ms, `card ${i} is quick`).toBeLessThan([3300, 2700, 2700, 2700, 3400][i]);
     }
     expect(await stageOn(page), "and the journey goes on").toBe("trees");
     expect(pressed?.slice(0, 2), "the veteran tree walk is the one that is pressed").toEqual([4, VETERANS]);
@@ -1823,6 +1867,52 @@ test.describe("the homepage story", () => {
     expect([...heights], "one height all through").toHaveLength(1);
     await expect(page.locator("#storyStatus")).toHaveText(GOES_ON);
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
+  });
+
+  /* what the map has in view for the card in the middle, once the camera is there: the walk by its place in the list, and how far on its way there it is */
+  const nearTo = (page) => page.evaluate(() => { const [a, b, t] = window.__forest.look.mix; const to = (t > 0.2 ? b : a)[0]; return { to: to.veterans ? "veterans" : to.walk ?? null, t, from: a[0].veterans ? "veterans" : a[0].walk ?? null }; });
+
+  test("each walk that goes by is seen by itself, and the camera goes straight on from one to the next and is there in good time", async ({ page }) => {
+    await railAt(page, 0);
+    const order = [];
+    const rests = {};
+    for (let took = 0; took < 14000 && await stageOn(page) === "walks"; took += 50) {
+      const { to, t, from } = await nearTo(page);
+      /* the camera is still on its way from the cows */
+      if (!order.length && to === null) { await page.clock.runFor(50); continue; }
+      expect(to, "never from over all of them").not.toBeNull();
+      if (order.at(-1) !== to) order.push(to);
+      if (t < 0.2) rests[from] = (rests[from] || 0) + 50;
+      await page.clock.runFor(50);
+    }
+    expect(order).toEqual(SHOWN.map((n) => (n === VETERANS ? "veterans" : n)));
+    for (const [walk, ms] of Object.entries(rests)) expect(ms, `walk ${walk} is seen from its own place for a while`).toBeGreaterThan(1200);
+  });
+
+  for (const [how, stops] of [["while they go by", false], ["with the movement stopped", true]]) {
+    test(`a walk's card that is pressed or swiped to ${how} has the camera set out for that walk at once`, async ({ page }) => {
+      await railAt(page, 1);
+      if (stops) await stopTurns(page).evaluate((el) => el.click());
+      await page.clock.runFor(300);
+      await railCard(page, ROYAL).evaluate((el) => el.click());
+      await page.clock.runFor(450);
+      expect(await nearTo(page)).toMatchObject({ to: ROYAL });
+      await page.clock.runFor(700);
+      const { from, t } = await nearTo(page);
+      expect([from, t < 0.2], "and it is there in about a second").toEqual([ROYAL, true]);
+      await railOf(page).press("ArrowLeft");
+      await page.clock.runFor(450);
+      expect(await nearTo(page)).toMatchObject({ to: 1 });
+      await page.clock.runFor(8000);
+      expect(await nearTo(page), "and it stays there").toMatchObject({ from: 1 });
+    });
+  }
+
+  test("with reduced motion the first walk is seen by itself at once, with no way there", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect.poll(() => lineOn(page)).toBe(0);
+    await expect.poll(() => nearTo(page)).toEqual({ to: 0, t: 0, from: 0 });
   });
 
   test("a card at the side comes to the middle when it is pressed and waits there, and one in the middle opens nothing and does not say that it would", async ({ page }) => {
@@ -1899,7 +1989,7 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => await inMiddle(page) === i && await lineOn(page) === SHOWN[i], 50);
   }
 
-  for (const [when, i, wait, by, then] of [["as the next card is due", 1, 1300, -90, ROYAL], ["as the last is about to be picked", 4, 800, 90, PUB], ["as the last has been picked", 4, 1400, 90, PUB]]) {
+  for (const [when, i, wait, by, then] of [["as the next card is due", 1, 2100, -90, ROYAL], ["as the last is about to be picked", 4, 1400, 90, PUB], ["as the last has been picked", 4, 2000, 90, PUB]]) {
     test(`a finger that swipes the rail ${when} holds it, and takes it one card along and no further`, async ({ page }) => {
       await railAt(page, i);
       await page.clock.runFor(wait);
@@ -1953,7 +2043,7 @@ test.describe("the homepage story", () => {
     }
     expect([...seen]).toEqual([1, 2, 3, 4]);
     expect(await stageOn(page)).toBe("trees");
-    expect(took, "there is only so much left of the rail").toBeLessThan(8500);
+    expect(took, "there is only so much left of the rail").toBeLessThan(11000);
   });
 
   for (const [how, press] of [
@@ -2351,7 +2441,7 @@ test.describe("the homepage story", () => {
     await expect(scoreOf(page)).toHaveText("1");
   });
 
-  for (const [what, name, says] of [["a veteran tree", "trees", "Check they’re there, win a coin for each"], ["the tagged tree", "tag", "Check it’s there, win a coin"]]) {
+  for (const [what, name, says] of [["a veteran tree", "trees", "Check they’re there, win a coin for each"], ["the tagged tree", "loughton", "Check it’s there, win a coin"]]) {
     test(`where the forest stops working while the coin of ${what} is in the air, that is gone with its leaves at once and nothing comes after it`, async ({ page }) => {
       const wrong = [];
       page.on("pageerror", (error) => wrong.push(error.message));
@@ -2581,13 +2671,13 @@ test.describe("the homepage story", () => {
 
   test("the record of the tagged tree is whole and paid at once when the movement is stopped, and no coin flies", async ({ page }) => {
     await withMotion(page);
-    await scrollToBeat(page, "tag");
+    await scrollToBeat(page, "loughton");
     await pause(page);
     await page.clock.runFor(1500);
     await stopTurns(page).click();
     await page.clock.runFor(100);
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Verified. 1 coin for you");
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
   });
 
@@ -2721,19 +2811,6 @@ test.describe("the homepage story", () => {
       }
     });
   }
-
-  test("at Loughton the camera is back at the train, the town is there for a moment, then the cows are looked up from there", async ({ page }) => {
-    await journeyAt(page, "tag");
-    for (let i = 0; i < 80 && await stageOn(page) !== "loughton"; i++) await page.clock.runFor(250);
-    expect(await drawnWalk(page)).toBe(-1);
-    let here = 0;
-    for (; here < 9000 && !(await lookedAt(page))?.towns; here += 250) await page.clock.runFor(250);
-    expect(await lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
-    for (; here < 14000 && await stageOn(page) === "loughton"; here += 250) await page.clock.runFor(250);
-    expect(here, "long enough to be seen, and no longer").toBeGreaterThan(2500);
-    expect(here).toBeLessThan(11000);
-    expect(await stageOn(page)).toBe("cows");
-  });
 
   test("who comes back to the walks finds the rail from its first card again, and a card that is brought to the middle stays until the reader goes on", async ({ page }) => {
     await page.setViewportSize(TALL);
@@ -3072,12 +3149,8 @@ test.describe("the homepage story", () => {
       await expect(stop(page, "leytonstone")).toHaveClass(/\bhere\b/);
       expect(await townsAt(page), "Leytonstone begins there too").toBe(head);
       await nextStop(page).click();
-      await nextStop(page).click();
-      await expect(stop(page, "buckhurst")).toHaveClass(/\bhere\b/);
-      expect(await townsAt(page), "and so does Buckhurst Hill").toBe(head);
-      await nextStop(page).click();
-      await expect(stop(page, "tag")).toHaveClass(/\bhere\b/);
-      expect(await townsAt(page), "and the tagged tree").toBe(head);
+      await expect(stop(page, "woodford")).toHaveClass(/\bhere\b/);
+      expect(await townsAt(page), "and so does Woodford").toBe(head);
       await nextStop(page).click();
       await isThere("Next");
       await nextStop(page).click();
@@ -3092,15 +3165,13 @@ test.describe("the homepage story", () => {
         await waitForFrames(page, 10);
       }
       await isThere("the keys");
-      await page.keyboard.press("ArrowUp");
-      await expect(stop(page, "tag")).toHaveClass(/\bhere\b/);
       for (let i = 0; i < 8 && await stageOn(page) !== "woodford"; i++) await page.keyboard.press("ArrowUp");
       await expect(stop(page, "woodford")).toHaveClass(/\bhere\b/);
       expect(await townsAt(page), "and up from its head is Woodford").toBe(head);
     });
   }
 
-  test("the journey that goes on by itself to Buckhurst Hill comes to the head of a card taller than the screen", async ({ page }) => {
+  test("the journey that goes on by itself to Loughton comes to the head of a card taller than the screen", async ({ page }) => {
     await page.setViewportSize({ width: 667, height: 375 });
     await journeyAt(page, "woodford");
     const all = (await page.evaluate(() => document.querySelector("[data-each] > *").getBoundingClientRect().bottom)) - 375 + 4;
@@ -3108,7 +3179,7 @@ test.describe("the homepage story", () => {
     await scrollPage(page, await page.evaluate((by) => scrollY + by, all));
     await page.clock.runFor(600);
     await goesOnFrom(page, "woodford");
-    expect(await stageOn(page)).toBe("buckhurst");
+    expect(await stageOn(page)).toBe("loughton");
     expect(await townsAt(page)).toBeGreaterThanOrEqual(0);
     expect(await townsAt(page)).toBeLessThan(40);
   });
@@ -3215,7 +3286,7 @@ test.describe("the homepage story", () => {
     const app = new Function(`${source("normalize.js", "formatDistance")}\n${source("inspector.js", "walkTimeStr")}\nreturn (m) => formatDistance(m) + " · " + walkTimeStr(m).replace(/~/g, "");`)();
     await withForest(page);
     for (const metres of [50, 940, 999.6, 1912, 3000, 5020, 12400]) {
-      await scrollToBeat(page, "tag");
+      await scrollToBeat(page, "loughton");
       await herdsAre(page, [metres]);
       await scrollToBeat(page, "cows");
       await expect(found(page).locator(".far")).toHaveText(app(metres));
@@ -3237,7 +3308,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     await scrollToBeat(page, "cows");
     await expect(found(page).locator(".far")).toHaveText("Grazing in the forest");
-    await scrollToBeat(page, "tag");
+    await scrollToBeat(page, "loughton");
     await herdsAre(page, [1912, 7080], [false, false]);
     await scrollToBeat(page, "cows");
     await expect(found(page).locator("strong")).toHaveText("The longhorns’ pasture");
@@ -3257,7 +3328,7 @@ test.describe("the homepage story", () => {
       [[null], [true], "3 matches", ["Cow 1: Last reported near here", "Cow 2: Last reported near here", "Cow 3: Last reported near here"]],
       [[[1912, 2100, 2200]], [true], "3 matches from Loughton station", ["Cow 1: 1.9km · 23 min", "Cow 2: 2.1km · 25 min", "Cow 3: 2.2km · 26 min"]],
     ]) {
-      await scrollToBeat(page, "tag");
+      await scrollToBeat(page, "loughton");
       await herdsAre(page, far, seen);
       await scrollToBeat(page, "cows");
       await expect(tally).toHaveText(says);
@@ -3593,8 +3664,8 @@ test.describe("the homepage story", () => {
     await withForest(page);
     for (const name of Object.keys(TABS)) {
       await scrollToStop(page, name);
-      /* it is the first thing on its card. The tagged tree's and Leytonstone's have none, and are as open round their words */
-      await expect(stop(page, name).locator(".stop-card > .stand:first-child")).toHaveCount(name === "leytonstone" ? 0 : 1);
+      /* it is the first thing on its card. Loughton's and Leytonstone's have none, and are as open round their words */
+      await expect(stop(page, name).locator(".stop-card > .stand:first-child")).toHaveCount(["leytonstone", "loughton"].includes(name) ? 0 : 1);
       expect(await stop(page, name).locator(".stop-card > :first-child").evaluate((picture) => {
         const cuts = [];
         for (let el = picture.parentElement; !el.matches(".story"); el = el.parentElement) {
@@ -3736,12 +3807,12 @@ test.describe("the homepage story", () => {
     await expect.poll(signed, "the first of them is marked as well").toEqual(["Leytonstone"]);
     await page.clock.runFor(9500);
     await expect(station, "where it stops").toHaveText("Leytonstone");
-    const tag = stop(page, "tag");
+    const tag = stop(page, "loughton");
     await expect(tag.locator(".typed")).toHaveText("Tag number");
-    await scrollToStop(page, "tag");
+    await scrollToStop(page, "loughton");
     await expect(tag.locator(".said")).toHaveCSS("opacity", "0");
     await page.clock.runFor(9000);
-    await expect(tag.locator(".typed")).toHaveText("1056");
+    await expect(tag.locator(".typed")).toHaveText(TAG);
     await expect(tag.locator("dd").first()).toHaveCSS("opacity", "1");
     await expect(tag.locator(".said")).toHaveText("Verified. 1 coin for you");
   });
@@ -3750,8 +3821,8 @@ test.describe("the homepage story", () => {
     test(`a reader who has the tagged tree's record before them as the forest comes keeps it whole, and sees it typed in when they come again, at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       const come = await withForestHeld(page);
-      const tag = stop(page, "tag");
-      await scrollToBeat(page, "tag");
+      const tag = stop(page, "loughton");
+      await scrollToBeat(page, "loughton");
       await expect(tag.locator(".typed")).toBeInViewport({ ratio: 1 });
       /* what there is to read in every frame from now on: the number, and how faint the faintest part of the record is */
       await tag.evaluate((el) => {
@@ -3763,64 +3834,65 @@ test.describe("the homepage story", () => {
         look();
       });
       await come();
-      await expectOn(page, "tag");
+      await expectOn(page, "loughton");
       await expect.poll(() => lookedAt(page), { timeout: 15000 }).toMatchObject({ tagged: true });
-      expect(await page.evaluate(() => [...window.__read])).toEqual(["1056, 1"]);
+      expect(await page.evaluate(() => [...window.__read])).toEqual([`${TAG}, 1`]);
       await expect(tag.locator(".said"), "its check is made all the same").toHaveText("Verified. 1 coin for you", { timeout: 15000 });
       await expect(scoreOf(page)).toHaveText("1");
-      expect(await page.evaluate(() => [...window.__read])).toEqual(["1056, 1"]);
+      expect(await page.evaluate(() => [...window.__read])).toEqual([`${TAG}, 1`]);
       await scrollToBeat(page, "cows");
-      await scrollToBeat(page, "tag");
+      await scrollToBeat(page, "loughton");
       await expect(tag.locator(".typed")).toHaveText("Tag number");
-      await expect(tag.locator(".typed")).toHaveText("1056", { timeout: 15000 });
+      await expect(tag.locator(".typed")).toHaveText(TAG, { timeout: 15000 });
     });
   }
 
   /* the tagged tree, with two figures of its number typed in, on a clock that stands */
+  const HALF = TAG.slice(0, 2);
   async function withHalfTheNumber(page) {
     await withMotion(page);
     await pause(page);
-    await scrollToBeat(page, "tag", 100);
-    const typed = stop(page, "tag").locator(".typed");
-    await windUntil(page, async () => await typed.textContent() === "10", 60);
+    await scrollToBeat(page, "loughton", 100);
+    const typed = stop(page, "loughton").locator(".typed");
+    await windUntil(page, async () => await typed.textContent() === HALF, 60);
   }
 
   test("a reader who goes back up while the number is typed in is not left with half of it, and the card is empty when it comes up again", async ({ page }) => {
     await withHalfTheNumber(page);
-    const typed = stop(page, "tag").locator(".typed");
+    const typed = stop(page, "loughton").locator(".typed");
     await scrollToBeat(page, "woodford");
     await page.clock.runFor(50);
     await expectOn(page, "woodford");
     /* its words are still on their way out */
-    await expect(typed).toHaveText("1056");
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
+    await expect(typed).toHaveText(TAG);
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Verified. 1 coin for you");
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
     await page.clock.runFor(1500);
-    await scrollToBeat(page, "tag", 200);
+    await scrollToBeat(page, "loughton", 200);
     await expect(typed, "it is still to be typed in").toHaveText("Tag number");
     await page.clock.runFor(9000);
-    await expect(typed).toHaveText("1056");
+    await expect(typed).toHaveText(TAG);
   });
 
   test("on paper the tagged tree's number is whole beside its record, while it is typed in and once the reader has gone on", async ({ page }) => {
     await withHalfTheNumber(page);
-    const number = stop(page, "tag").locator(".ask > span:visible");
-    await expect(number).toHaveText("10");
+    const number = stop(page, "loughton").locator(".ask > span:visible");
+    await expect(number).toHaveText(HALF);
     await page.emulateMedia({ media: "print" });
-    await expect(number).toHaveText("1056");
-    await expect(stop(page, "tag").locator(".ask > i"), "nor the cursor").toBeHidden();
+    await expect(number).toHaveText(TAG);
+    await expect(stop(page, "loughton").locator(".ask > i"), "nor the cursor").toBeHidden();
     await page.emulateMedia({ media: "screen" });
-    await expect(number).toHaveText("10");
+    await expect(number).toHaveText(HALF);
     await scrollToBeat(page, "cows", 500);
     await page.emulateMedia({ media: "print" });
-    await expect(number).toHaveText("1056");
+    await expect(number).toHaveText(TAG);
   });
 
   test("while the tag's number is typed in, the record has a quiet bar in the place of each value that is still to come, and the card keeps its height", async ({ page }) => {
     await withMotion(page);
-    await scrollToBeat(page, "tag");
+    await scrollToBeat(page, "loughton");
     await pause(page);
-    const tag = stop(page, "tag");
+    const tag = stop(page, "loughton");
     /* how much of its bar each row of the record has to be seen, and nothing where it has none */
     const bars = () => tag.evaluate((el) => [...el.querySelectorAll("dl div, .reign, .check")].map((row) => {
       const { content, width, opacity } = getComputedStyle(row, "::after");
@@ -3838,7 +3910,7 @@ test.describe("the homepage story", () => {
 
   test("the score stays from the first coin until the veteran trees are over, and is gone after them", async ({ page }) => {
     await withMotion(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
-    await scrollToStop(page, "tag");
+    await scrollToStop(page, "loughton");
     await expect(scoreOf(page)).toHaveText("1", { timeout: 30000 });
     for (const [name, there] of [["loughton", true], ["cows", true], ["walks", true], ["trees", true], ["filters", false], ["food", false], ["trees", true]]) {
       await scrollToStop(page, name);
@@ -3848,14 +3920,14 @@ test.describe("the homepage story", () => {
 
   test("the coin of the tagged tree flies into the score, once", async ({ page }) => {
     await withMotion(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
-    await scrollToStop(page, "tag");
+    await scrollToStop(page, "loughton");
     await expect(page.locator(".story-purse .mover")).toHaveCount(1, { timeout: 15000 });
     await expect(scoreOf(page)).toHaveText("0");
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you", { timeout: 15000 });
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Verified. 1 coin for you", { timeout: 15000 });
     await expect(scoreOf(page)).toHaveText("1");
     await scrollToStop(page, "food");
-    await scrollToStop(page, "tag");
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you", { timeout: 15000 });
+    await scrollToStop(page, "loughton");
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Verified. 1 coin for you", { timeout: 15000 });
     await expect(scoreOf(page)).toHaveText("1");
   });
 
@@ -3865,19 +3937,19 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => { const { way } = await seenAtTag(page); return way > 0.2 && way < 1; }, 50);
   }
   for (const [how, leaves, back] of [
-    ["for another station", (page) => tab(page, "loughton").click(), (page) => page.evaluate(() => { location.hash = "#tag"; })],
-    ["with Next", (page) => pilot(page).getByRole("button", { name: "Next stop" }).click(), (page) => scrollToBeat(page, "tag", 200)],
-    ["by scrolling", (page) => scrollToBeat(page, "cows", 50), (page) => scrollToBeat(page, "tag", 200)],
+    ["for another station", (page) => tab(page, "woodford").click(), (page) => page.evaluate(() => { location.hash = "#tag"; })],
+    ["with Next", (page) => pilot(page).getByRole("button", { name: "Next stop" }).click(), (page) => scrollToBeat(page, "loughton", 200)],
+    ["by scrolling", (page) => scrollToBeat(page, "cows", 50), (page) => scrollToBeat(page, "loughton", 200)],
   ]) test(`a reader who leaves the tagged tree ${how} before the camera has come to it is paid nothing for it, and sees it looked up and paid when they come back`, async ({ page }) => {
     await onTheWay(page);
     await leaves(page);
-    await windUntil(page, async () => await stageOn(page) !== "tag", 50);
-    await expect(stop(page, "tag").locator(".typed"), "nobody is left with half of its record").toHaveText(/^(1056|Tag number)$/);
+    await windUntil(page, async () => await stageOn(page) !== "loughton", 50);
+    await expect(stop(page, "loughton").locator(".typed"), "nobody is left with half of its record").toHaveText(new RegExp(`^(${TAG}|Tag number)$`));
     await expect(scoreOf(page)).toBeHidden();
     await page.clock.runFor(2500);
     await back(page);
     await page.clock.runFor(200);
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("Tag number");
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText("Tag number");
     await expect(scoreOf(page)).not.toHaveText("1");
     /* the train may go back to the station first, and from there the camera goes over to the tree */
     await windUntil(page, async () => (await page.locator(".story-purse .cheer").count()) > 0);
@@ -3889,8 +3961,8 @@ test.describe("the homepage story", () => {
     await onTheWay(page);
     await stopTurns(page).click();
     await page.clock.runFor(50);
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Verified. 1 coin for you");
     await expect(scoreOf(page)).toBeHidden();
     await windUntil(page, async () => (await scoreOf(page).textContent()) === "1");
     await expect(scoreOf(page)).toBeVisible();
@@ -3899,7 +3971,7 @@ test.describe("the homepage story", () => {
 
   test("with reduced motion the score has the right number at once, and no coin flies", async ({ page }) => {
     await withForest(page, STAND_IN);
-    await scrollToStop(page, "tag");
+    await scrollToStop(page, "loughton");
     await expect(scoreOf(page)).toHaveText("1");
     await expect(scoreOf(page)).toBeVisible();
     expect(await page.evaluate(() => [document.querySelector(".story-purse").childElementCount, document.querySelector(".score").getAnimations().length])).toEqual([0, 0]);
@@ -3909,7 +3981,7 @@ test.describe("the homepage story", () => {
     test(`at ${width}x${height} the score is beside the journey's buttons, whole on the screen and over nothing of the card`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withForest(page, STAND_IN);
-      for (const name of ["tag", "trees"]) {
+      for (const name of ["loughton", "trees"]) {
         await scrollToStop(page, name);
         await expect(scoreOf(page)).toBeVisible();
         const [score, buttons, its] = await Promise.all([box(scoreOf(page)), box(pilot(page)), box(card(page, name))]);
@@ -3922,18 +3994,18 @@ test.describe("the homepage story", () => {
 
   test("a reader who goes on to the map while the coin is in the air has it in the card as they come back", async ({ page }) => {
     await withMotion(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
-    await scrollToBeat(page, "tag");
+    await scrollToBeat(page, "loughton");
     await pause(page);
     await windUntil(page, async () => (await page.locator(".story-purse > *").count()) > 0, 200);
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Check it’s there, win a coin");
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Check it’s there, win a coin");
     /* no page comes, so this one stays, and is shown again as the browser does it with one that it has kept */
     await page.route(/\/(nearby|places)\//, (route) => route.fulfill({ status: 204, body: "" }));
-    await stop(page, "tag").locator(".cta-btn").click();
+    await stop(page, "loughton").locator(".cta-btn").click();
     await expect(page.locator(".story")).toHaveClass(/\bis-leaving\b/);
     await page.clock.runFor(1000);
     await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
     await expect(page.locator(".story")).not.toHaveClass(/\bis-leaving\b/);
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Verified. 1 coin for you");
   });
 
   test("with reduced motion nothing plays by itself: each stop is at its end at once, and no coin flies", async ({ page }) => {
@@ -3949,10 +4021,10 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "train");
     // the train is half out from behind London
     await expect(stop(page, "train").locator(".next-stop strong")).toHaveText("Leytonstone");
-    await scrollToStop(page, "tag");
+    await scrollToStop(page, "loughton");
     expect(await lookedAt(page)).toMatchObject({ tagged: true });
-    await expect(stop(page, "tag").locator(".typed")).toHaveText("1056");
-    await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
+    await expect(stop(page, "loughton").locator(".said")).toHaveText("Verified. 1 coin for you");
     await expect(page.locator(".story-coin")).toHaveCount(0);
     await scrollToStop(page, "walks");
     await page.clock.runFor(20000);
@@ -4000,7 +4072,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "nature").locator("h2")).toBeInViewport({ ratio: 1 });
     await expect.poll(() => reach(page, "nature"), "its button can be pressed").toBe(true);
     const seen = (what) => page.locator(what).evaluateAll((all) => all.map((el) => Number(getComputedStyle(el).opacity)));
-    expect(await seen(".turns-card > .stop")).toEqual([1, 0, 0, 1, 0, 0, 0, 0]);
+    expect(await seen(".turns-card > .stop")).toEqual([1, 0, 0, 1, 0, 0]);
     expect(await seen('[data-stop="walks"] .walk-ways > *')).toEqual([1, 1, 1, 1, 1]);
     come();
     await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
@@ -4284,7 +4356,7 @@ test.describe("the homepage story", () => {
     await page.reload();
     await covered(page);
     await expectOn(page, "loughton");
-    await expect.poll(() => lookedAt(page)).toMatchObject({ towns: ["loughton"], train: ["main", "Loughton"] });
+    await expect.poll(() => trainAt(page)).toBe("Loughton");
     await expect(tab(page, "loughton")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -4315,30 +4387,31 @@ test.describe("the homepage story", () => {
     await expectOn(page, name);
     return come;
   }
-  const recordAt = (page) => stop(page, "tag").evaluate((el) => ({ typed: el.querySelector(".typed").textContent, whole: getComputedStyle(el.querySelector(".lookup dd")).opacity === "1", says: el.querySelector(".said").textContent }));
+  const recordAt = (page) => stop(page, "loughton").evaluate((el) => ({ typed: el.querySelector(".typed").textContent, whole: getComputedStyle(el.querySelector(".lookup dd")).opacity === "1", says: el.querySelector(".said").textContent }));
 
-  test("a page that is opened at the tagged tree has an empty search until the camera is there, and then the number is typed in", async ({ page }) => {
-    const come = await openedEarly(page, "tag");
+  test("a page that is opened at the tagged tree has an empty search until the forest is there, and then the number is typed in and the camera goes to it", async ({ page }) => {
+    const come = await openedEarly(page, "loughton");
     const empty = { typed: "Tag number", whole: false, says: "Check it’s there, win a coin" };
     await expect.poll(() => recordAt(page), "before the forest").toEqual(empty);
     come();
     await covered(page);
     await pause(page);
     expect(await recordAt(page), "as the forest comes").toEqual(empty);
-    await windUntil(page, async () => (await recordAt(page)).typed === "1056");
-    expect(await lookedAt(page), "the camera is at the tree by then").toMatchObject({ tagged: true });
+    await windUntil(page, async () => (await recordAt(page)).typed === TAG);
+    expect((await recordAt(page)).whole, "its record waits for the camera").toBe(false);
     await windUntil(page, async () => (await recordAt(page)).says === "Verified. 1 coin for you");
+    expect(await lookedAt(page), "the camera is at the tree by then").toMatchObject({ tagged: true });
     expect((await recordAt(page)).whole).toBe(true);
   });
 
   test("a page that is opened at the tagged tree has the whole record where the forest is more than six seconds late or does not come, with its check still to be made and nothing paid", async ({ page }) => {
-    const whole = { typed: "1056", whole: true, says: "Check it’s there, win a coin" };
-    await openedEarly(page, "tag", "no-preference", STAND_IN, true);
+    const whole = { typed: TAG, whole: true, says: "Check it’s there, win a coin" };
+    await openedEarly(page, "loughton", "no-preference", STAND_IN, true);
     await page.clock.runFor(5000);
     expect((await recordAt(page)).whole).toBe(false);
     await page.clock.runFor(1500);
     await expect.poll(() => recordAt(page), "late").toEqual(whole);
-    expect((await drawnCheck(stop(page, "tag").locator(".check"))).tick, "nothing has been checked").toBe(false);
+    expect((await drawnCheck(stop(page, "loughton").locator(".check"))).tick, "nothing has been checked").toBe(false);
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
     await page.clock.resume();
     await page.route("**/assets/home/forest-3d.js", (route) => route.abort());
@@ -4348,9 +4421,9 @@ test.describe("the homepage story", () => {
   });
 
   test("where the forest comes after the record has been filled in, that stays whole, and the check is made with its celebration once the camera is at the tagged tree, and pays once", async ({ page }) => {
-    const come = await openedEarly(page, "tag", "no-preference", WITH_TAGS);
-    await page.clock.runFor(8000);
-    const whole = { typed: "1056", whole: true, says: "Check it’s there, win a coin" };
+    const come = await openedEarly(page, "loughton", "no-preference", WITH_TAGS);
+    await page.clock.runFor(6500);
+    const whole = { typed: TAG, whole: true, says: "Check it’s there, win a coin" };
     await expect.poll(() => recordAt(page)).toEqual(whole);
     come();
     await covered(page);
@@ -4376,7 +4449,7 @@ test.describe("the homepage story", () => {
 
   test("a page that is opened at the veteran trees or at the walks has nothing checked or paid while the forest is late, and the trees pay one after another", async ({ page }) => {
     let come = await openedEarly(page, "trees", "no-preference", WITH_TAGS);
-    await page.clock.runFor(8000);
+    await page.clock.runFor(6500);
     expect(await drawnCheck(treeCheck(page))).toEqual({ says: "Check it’s there, win a coin", tick: false, coin: false });
     await expect(scoreOf(page)).toBeHidden();
     come();
@@ -4388,7 +4461,7 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__forest.cheered)).toEqual([0]);
     await page.goto("about:blank");
     come = await openedEarly(page, "walks", "no-preference", STAND_IN);
-    await page.clock.runFor(8000);
+    await page.clock.runFor(6500);
     await expect(scoreOf(page)).toBeHidden();
     come();
     await covered(page);
@@ -4397,8 +4470,8 @@ test.describe("the homepage story", () => {
   });
 
   test("with reduced motion a page that is opened at the tagged tree has the whole record from the start", async ({ page }) => {
-    await openedEarly(page, "tag", "reduce");
-    expect(await recordAt(page)).toMatchObject({ typed: "1056", whole: true });
+    await openedEarly(page, "loughton", "reduce");
+    expect(await recordAt(page)).toMatchObject({ typed: TAG, whole: true });
   });
 
   test("a page that is opened at the cows or at the veteran trees has nothing found or checked before the forest is there", async ({ page }) => {
@@ -4410,18 +4483,18 @@ test.describe("the homepage story", () => {
   });
 
   test("snapshot: homepage story, the tagged tree's card on a page that is opened there, waiting for its forest", async ({ page }) => {
-    await openedEarly(page, "tag");
+    await openedEarly(page, "loughton");
     await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
-    await picturesIn(stop(page, "tag"));
+    await picturesIn(stop(page, "loughton"));
     await expect(page).toHaveScreenshot("homepage-story-tag-opened.png", { caret: "hide" });
   });
 
   test("snapshot: homepage story, the tagged tree's card on a page that is opened there, with its record whole and its check to be made while the forest is late", async ({ page }) => {
-    await openedEarly(page, "tag");
-    await page.clock.runFor(8000);
-    await expect.poll(() => recordAt(page)).toEqual({ typed: "1056", whole: true, says: "Check it’s there, win a coin" });
+    await openedEarly(page, "loughton");
+    await page.clock.runFor(6500);
+    await expect.poll(() => recordAt(page)).toEqual({ typed: TAG, whole: true, says: "Check it’s there, win a coin" });
     await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
-    await picturesIn(stop(page, "tag"));
+    await picturesIn(stop(page, "loughton"));
     await expect(page).toHaveScreenshot("homepage-story-tag-late.png", { caret: "hide" });
   });
 
@@ -4447,9 +4520,9 @@ test.describe("the homepage story", () => {
     await page.evaluate(() => { location.hash = "#loughton"; });
     await expectOn(page, "loughton");
     /* the keyboard was at the tab, and goes along */
-    await expect(stop(page, "loughton").getByRole("heading", { name: "Loughton", exact: true })).toBeFocused();
+    await expect(stop(page, "loughton").getByRole("heading", { name: "Find a tree, earn a coin" })).toBeFocused();
     expect(await page.evaluate(() => JSON.stringify(window.__forest.look.mix[1][0])), "no ride").not.toContain("ride");
-    await expect.poll(() => lookedAt(page)).toMatchObject({ towns: ["loughton"] });
+    expect(await trainAt(page)).toBe("Loughton");
     await page.goBack();
     await expectOn(page, "food");
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
@@ -4472,11 +4545,11 @@ test.describe("the homepage story", () => {
       }
     });
     expect(await page.evaluate(() => window.__written)).toEqual([]);
-    for (const name of ["tag", "trees"]) {
+    for (const name of ["loughton", "trees"]) {
       await scrollToBeat(page, name);
       await expect.poll(() => hashOf(page)).toBe(`#${name}`);
     }
-    expect(await page.evaluate(() => window.__written)).toEqual(["#tag", "#trees"]);
+    expect(await page.evaluate(() => window.__written)).toEqual(["#loughton", "#trees"]);
     expect(await page.evaluate(() => history.length)).toBe(entries);
   });
 
@@ -4529,8 +4602,8 @@ test.describe("the homepage story", () => {
       const context = await browser.newContext({ javaScriptEnabled, baseURL, viewport: { width: 390, height: 664 } });
       const page = await context.newPage();
       try {
-        for (const name of ["food", "loughton", "tag", "filters"]) {
-          await page.goto(`/?anew=${name}#${name}`);
+        for (const [address, name = address] of [["food"], ["loughton"], ["tag", "loughton"], ["buckhurst", "loughton"], ["filters"]]) {
+          await page.goto(`/?anew=${address}#${address}`);
           await expect(stop(page, name).locator("h2").first()).toBeInViewport({ ratio: 1 });
         }
       } finally {
@@ -4829,10 +4902,10 @@ test.describe("the homepage story", () => {
       await atRest(page);
       expect(asked, "before the towns").toEqual([]);
       await scrollToBeat(page, "woodford");
-      await expect.poll(() => [...asked].sort()).toEqual([picture("buckhurst-hill"), picture("loughton"), picture("woodford")]);
+      await expect.poll(() => [...asked].sort()).toEqual([picture("loughton"), picture("woodford")]);
       for (const slug of ["epping", null, "epping", "loughton"]) await page.evaluate((slug) => window.__forest.host.onPoint(slug), slug);
       await atRest(page);
-      expect([...asked].sort(), "with Epping pointed at").toEqual([picture("buckhurst-hill"), picture("epping"), picture("loughton"), picture("woodford")]);
+      expect([...asked].sort(), "with Epping pointed at").toEqual([picture("epping"), picture("loughton"), picture("woodford")]);
     });
   }
 
@@ -4971,7 +5044,8 @@ test.describe("the homepage story", () => {
 
   /* the visit stamps, which are the app's own: the place of the one on the card, the number on it, or null while there is none, on what it lies, and what a screen reader is told */
   const STAMP = ".visit-stamp-slot";
-  const stampOf = (page, name) => stop(page, name).locator(STAMP).first();
+  /* Loughton's card has two: its station's, and that of the tree that is looked up */
+  const stampOf = (page, name) => (name === "tag" ? stop(page, "loughton").locator(`.ask ${STAMP}`) : stop(page, name).locator(STAMP).first());
   const countOn = (mark) => mark.evaluate((el) => {
     const [ring, now] = [".visit-stamp-ring", ".visit-stamp-new"].map((part) => el.querySelector(part));
     return ring && getComputedStyle(ring).visibility !== "hidden" && Number(getComputedStyle(ring).opacity) > 0.5 ? Number(now.textContent) : null;
@@ -5009,14 +5083,15 @@ test.describe("the homepage story", () => {
     const list = el.closest(".veterans")?.getBoundingClientRect();
     return at.height > 0 && (!list || (at.top >= list.top && at.bottom <= list.bottom));
   });
-  test("each town has the visit stamp on its card from when the train comes there, and not before, and one more when the reader comes back", async ({ page }) => {
+  test("each town has the visit stamp on its card from when the train comes there, and not before, and one more when the reader comes back, and the stop that tells of the buses and trains has none", async ({ page }) => {
     await withMotion(page);
     await scrollToBeat(page, "leytonstone");
     await page.mouse.move(1, 1);
     await pause(page);
     await page.clock.runFor(2500);
-    await expect.poll(() => pressed(stampOf(page, "leytonstone"))).toBe(true);
-    await expect.poll(() => toldOf(page, "leytonstone")).toBe(1);
+    expect(await trainAt(page)).toBe("Leytonstone");
+    await expect(stop(page, "leytonstone").locator(STAMP), "it tells of no place to visit").toHaveCount(0);
+    expect(await toldOf(page, "leytonstone")).toBe(0);
     await scrollToBeat(page, "woodford");
     await page.clock.runFor(600);
     expect(await trainAt(page), "still on its way").not.toBe("Woodford");
@@ -5041,7 +5116,6 @@ test.describe("the homepage story", () => {
     expect([await countOn(stampOf(page, "woodford")), await countOn(marks.churchill), await countOn(marks["church-all-saints"])]).toEqual([1, 1, 1]);
     await scrollToBeat(page, "leytonstone", 9000);
     expect(await trainAt(page)).toBe("Leytonstone");
-    await expect.poll(() => countOn(stampOf(page, "leytonstone")), "there once more").toBe(2);
     await scrollToBeat(page, "woodford", 300);
     expect(await countOn(stampOf(page, "woodford")), "the train is still on its way there").toBe(1);
     await trainComes(page, "Woodford");
@@ -5051,6 +5125,51 @@ test.describe("the homepage story", () => {
     expect(await saidOf(page, "woodford")).toEqual(["Visited 2 times.", "Visited once.", "Visited once."]);
     await page.clock.runFor(4500);
     await expect.poll(() => countOn(marks.churchill)).toBe(2);
+  });
+  /* what there is to be seen of each stamp from when it is put on a label: the label's own opacity, whether it moves, and for how long the label had stood there without it */
+  const watchLandings = (page, labels) => page.evaluate((labels) => {
+    window.__landed = [];
+    for (const label of document.querySelectorAll(labels)) {
+      const seen = () => {
+        let is = 1;
+        for (let el = label; el; el = el.parentElement) {
+          const { opacity, visibility, clipPath } = getComputedStyle(el);
+          is *= visibility === "hidden" || clipPath.startsWith("inset(50") ? 0 : Number(opacity);
+        }
+        return is;
+      };
+      const look = () => {
+        const ring = label.querySelector(".visit-stamp-ring");
+        if (!ring) return requestAnimationFrame(look);
+        window.__landed.push({ of: label.querySelector("strong").textContent, label: seen(), lands: ring.getAnimations().length > 0 });
+      };
+      look();
+    }
+  }, labels);
+  const landings = (page) => page.evaluate(() => window.__landed);
+  test("at Churchill's statue and at All Saints' Church the caption comes up first, and then the stamp is seen to land on it", async ({ page }) => {
+    await atWoodford(page);
+    await watchLandings(page, ".exhibit");
+    for (const [i, [name, ms]] of [["Sir Winston Churchill", 1600], ["All Saints’ Church", 6500]].entries()) {
+      /* the walk there, and then what comes after it as the reader sees it, for what moves goes by the real clock */
+      await page.clock.runFor(ms);
+      await page.clock.resume();
+      await expect(caption(page).locator("> strong")).toHaveText(name);
+      await expect(caption(page).locator(".visit-stamp"), "its name comes first").toHaveCount(0);
+      await expect(caption(page).locator(".visit-stamp")).toHaveCount(1);
+      await expect.poll(async () => (await landings(page))[i]).toEqual({ of: name, label: 1, lands: true });
+      await pause(page);
+    }
+    expect(await toldOf(page, "woodford")).toBe(3);
+  });
+  test("where the card has the two landmarks itself, for want of room on the map, the stamps are seen to land on its rows", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const come = await openedEarly(page, "woodford");
+    await expect(page.locator(".story")).toHaveClass(/\bis-told\b/);
+    await watchLandings(page, "[data-sight]");
+    come();
+    await expect.poll(() => landings(page), { timeout: 30_000 }).toEqual([{ of: "Sir Winston Churchill", label: 1, lands: true }, { of: "All Saints’ Church", label: 1, lands: true }]);
+    await expect(caption(page)).toHaveCount(0);
   });
   test("the number on a stamp is how often the reader has come there: it goes up when they come back later, with the old number rolling out, and not while they stay, and the app's own log of visits is neither read nor written", async ({ page }) => {
     const LOG = JSON.stringify({ "id:1": { count: 7, firstAt: 1, lastAt: 1 } });
@@ -5063,11 +5182,12 @@ test.describe("the homepage story", () => {
       }
     }, LOG);
     await withMotion(page);
-    await scrollToBeat(page, "leytonstone");
+    await scrollToBeat(page, "woodford");
     await page.mouse.move(1, 1);
     await pause(page);
-    await page.clock.runFor(2500);
-    const mark = stampOf(page, "leytonstone");
+    await trainComes(page, "Woodford");
+    await page.clock.runFor(700);
+    const mark = stampOf(page, "woodford");
     await expect.poll(() => countOn(mark)).toBe(1);
     await expect(mark.locator(".visit-stamp-old"), "there is no number before the first").toHaveCount(0);
     /* the same stay goes on: Pause and Play, the browser's tab, the station pressed again, and a train that is turned round before it has come anywhere */
@@ -5078,39 +5198,42 @@ test.describe("the homepage story", () => {
     await hidden(page, true);
     await page.clock.runFor(500);
     await hidden(page, false);
-    await tab(page, "leytonstone").click();
-    await page.clock.runFor(500);
     await tab(page, "woodford").click();
+    await page.clock.runFor(500);
+    await tab(page, "loughton").click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(1500);
     expect((await trainAt(page)).rode, "on its way").toBeGreaterThan(0);
-    await tab(page, "leytonstone").click();
+    await tab(page, "woodford").click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(4000);
-    expect(await trainAt(page)).toBe("Leytonstone");
-    expect([await countOn(mark), await saidOf(page, "leytonstone")]).toEqual([1, ["Visited once."]]);
+    expect(await trainAt(page)).toBe("Woodford");
+    expect([await countOn(mark), await saidOf(page, "woodford")]).toEqual([1, ["Visited once."]]);
     await scrollToBeat(page, "train", 3000);
-    await scrollToBeat(page, "leytonstone", 3000);
+    await scrollToBeat(page, "woodford", 300);
+    await trainComes(page, "Woodford");
     await expect.poll(() => countOn(mark)).toBe(2);
     await expect(mark.locator(".visit-stamp-old")).toHaveText("1");
     expect(await mark.evaluate((el) => [".visit-stamp-ring", ".visit-stamp-ripple", ".visit-stamp-old", ".visit-stamp-new"].map((part) => el.querySelector(part).getAnimations().length)), "it lands, with its ripple, and the numbers roll").toEqual([1, 1, 1, 1]);
-    expect(await saidOf(page, "leytonstone")).toEqual(["Visited 2 times."]);
+    expect(await saidOf(page, "woodford")).toEqual(["Visited 2 times."]);
     expect(await page.evaluate(() => window.__asked.filter((key) => /visit/.test(key)))).toEqual([]);
     expect(await page.evaluate(() => localStorage.getItem("ff-visit-log-v1"))).toBe(LOG);
     await stopTurns(page).click();
     await scrollToBeat(page, "train", 3000);
-    await scrollToBeat(page, "leytonstone", 3000);
+    await scrollToBeat(page, "woodford", 3000);
     await expect.poll(() => countOn(mark), "and with the movement stopped at once").toBe(3);
     expect(await mark.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   });
-  test("the tagged tree has its stamp once its number is being typed in, and each veteran tree as its coin is collected", async ({ page }) => {
+  test("Loughton has its stamp as the train comes there, the tagged tree has its own once its number is being typed in, and each veteran tree as its coin is collected", async ({ page }) => {
     await withMotion(page);
-    await scrollToBeat(page, "tag");
+    await scrollToBeat(page, "loughton");
     await pause(page);
+    await trainComes(page, "Loughton");
+    await expect.poll(() => pressed(stampOf(page, "loughton"))).toBe(true);
     expect(await pressed(stampOf(page, "tag"))).toBe(false);
-    await windUntil(page, async () => await stop(page, "tag").locator(".said").textContent() === "Verified. 1 coin for you");
+    await windUntil(page, async () => await stop(page, "loughton").locator(".said").textContent() === "Verified. 1 coin for you");
     await expect.poll(() => pressed(stampOf(page, "tag"))).toBe(true);
-    expect(await toldOf(page, "tag")).toBe(1);
+    expect(await toldOf(page, "loughton"), "the station and the tree").toBe(2);
     await scrollToBeat(page, "trees", 200);
     let last = 0;
     let been = 0;
@@ -5145,24 +5268,24 @@ test.describe("the homepage story", () => {
     /* before the page has set any time of its own, which would go on by the real clock */
     await page.clock.install();
     await withForest(page);
-    await scrollToBeat(page, "leytonstone");
+    await scrollToBeat(page, "woodford");
     await pause(page);
     /* the clock stands but for `ms`, so that the page is where it is for as long as is said here */
     const past = (name, ms) => scrollToBeat(page, name, ms);
     const mark = (name) => stampOf(page, name);
-    await past("leytonstone", 1000);
-    expect(await countOn(mark("leytonstone"))).toBe(1);
+    await past("woodford", 1000);
+    expect(await countOn(mark("woodford"))).toBe(1);
+    await past("loughton", 100);
+    expect(await countOn(mark("loughton")), "the first is there at once").toBe(1);
+    for (let i = 0; i < 3; i++) for (const name of ["woodford", "loughton"]) await past(name, 100);
+    expect([await countOn(mark("woodford")), await countOn(mark("loughton"))], "to and fro").toEqual([1, 1]);
+    await page.clock.runFor(1000);
+    expect(await countOn(mark("loughton")), "it is the visit that the first stamp was for").toBe(1);
     await past("woodford", 100);
-    expect(await countOn(mark("woodford")), "the first is there at once").toBe(1);
-    for (let i = 0; i < 3; i++) for (const name of ["leytonstone", "woodford"]) await past(name, 100);
-    expect([await countOn(mark("leytonstone")), await countOn(mark("woodford"))], "to and fro").toEqual([1, 1]);
+    expect(await countOn(mark("woodford"))).toBe(1);
     await page.clock.runFor(1000);
-    expect(await countOn(mark("woodford")), "it is the visit that the first stamp was for").toBe(1);
-    await past("leytonstone", 100);
-    expect(await countOn(mark("leytonstone"))).toBe(1);
-    await page.clock.runFor(1000);
-    expect(await countOn(mark("leytonstone")), "there again, and staying").toBe(2);
-    expect(await saidOf(page, "leytonstone")).toEqual(["Visited 2 times."]);
+    expect(await countOn(mark("woodford")), "there again, and staying").toBe(2);
+    expect((await saidOf(page, "woodford"))[0]).toBe("Visited 2 times.");
   });
   for (const width of [320, 390, 1280]) for (const percent of [115, 125, 150, 200]) {
     test(`with text of ${percent}% at ${width} wide the stamps lie over no words`, async ({ page }) => {
@@ -5170,7 +5293,7 @@ test.describe("the homepage story", () => {
       await page.setViewportSize({ width, height: 800 });
       await withForest(page);
       const under = {};
-      for (const name of ["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]) {
+      for (const name of ["woodford", "loughton", "trees"]) {
         await scrollToStop(page, name);
         const marks = stop(page, name).locator(STAMP);
         await expect.poll(() => pressed(marks.first()), { message: name }).toBe(true);
@@ -5203,7 +5326,7 @@ test.describe("the homepage story", () => {
       await page.setViewportSize({ width, height });
       await withForest(page);
       const met = [];
-      for (const name of ["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]) {
+      for (const name of ["woodford", "loughton", "trees"]) {
         await scrollToStop(page, name);
         const marks = stop(page, name).locator(STAMP);
         for (const mark of await marks.all()) {
@@ -5231,7 +5354,7 @@ test.describe("the homepage story", () => {
         expect(with_[0], name).toBe(without[0]);
         expect(with_[1], name).toBeLessThanOrEqual(without[1]);
       }
-      expect([...new Set(met)], "every place has one that is seen").toEqual(["leytonstone", "woodford", "buckhurst", "tag", "trees", "loughton"]);
+      expect([...new Set(met)], "every place has one that is seen").toEqual(["woodford", "loughton", "trees"]);
     });
   }
 
@@ -5369,6 +5492,20 @@ test.describe("the homepage story", () => {
     }
   });
 
+  for (const [width, height] of [[390, 844], [1404, 749]]) {
+    test(`at ${width}x${height} the journey's last stage has its card in view to the words of the link to the feedback page at its foot`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      await scrollToBeat(page, "filters");
+      await nextStop(page).click();
+      await expectStage(page, "news");
+      const link = stop(page, "news").getByRole("link", { name: "Notice something wrong with the map?" });
+      /* its words are in the middle of what can be pressed */
+      await expect(link).toBeInViewport({ ratio: 0.8 });
+      expect((await box(link)).bottom - (await box(link)).top).toBeGreaterThanOrEqual(44);
+    });
+  }
+
   test("the page glides to a stage, and a press on the way goes one further: three quick ones are three stages", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await withForest(page);
@@ -5452,7 +5589,7 @@ test.describe("the homepage story", () => {
     const title = (name) => stop(page, name).locator("h1, h2").first();
     await scrollToBeat(page, "walks");
     await stop(page, "walks").getByRole("link", { name: "Join the beta to walk them" }).focus();
-    for (const [key, name, before] of [["ArrowDown", "trees", "walks"], ["PageDown", "filters", "trees"], ...["trees", "walks", "cows", "loughton", "tag", "buckhurst", "woodford", "leytonstone"].map((name) => ["ArrowUp", name, null])]) {
+    for (const [key, name, before] of [["ArrowDown", "trees", "walks"], ["PageDown", "filters", "trees"], ...["trees", "walks", "cows", "loughton", "woodford", "leytonstone"].map((name) => ["ArrowUp", name, null])]) {
       await page.keyboard.press(key);
       await expectStage(page, name);
       await expect(title(name)).toBeFocused();
@@ -5483,8 +5620,8 @@ test.describe("the homepage story", () => {
     expect(await trainAt(page)).toBe("Woodford");
     await page.keyboard.press("ArrowDown");
     await page.clock.runFor(6000);
-    expect(await trainAt(page)).toBe("Buckhurst Hill");
-    await expect(stop(page, "buckhurst").locator("h2")).toBeFocused();
+    expect(await trainAt(page)).toBe("Loughton");
+    await expect(stop(page, "loughton").locator("h2")).toBeFocused();
   });
 
   test("a reader who has gone into the sign-up's field keeps it as they scroll back up to the towns, and as the train leaves", async ({ page }) => {
@@ -5496,7 +5633,7 @@ test.describe("the homepage story", () => {
     await expect(tab(page, "woodford")).toHaveAttribute("aria-pressed", "true");
     await expect(field).toBeFocused();
     await page.clock.runFor(26500);
-    expect(await trainAt(page)).toBe("Buckhurst Hill");
+    expect(await trainAt(page)).toBe("Loughton");
     await expect(field).toBeFocused();
   });
 
@@ -5504,7 +5641,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     await scrollToBeat(page, "nature");
     await stop(page, "nature").getByRole("link", { name: "See nature on the map" }).focus();
-    for (const name of ["food", "history", "train", "leytonstone", "woodford", "buckhurst", "tag", "loughton", "cows"]) {
+    for (const name of ["food", "history", "train", "leytonstone", "woodford", "loughton", "cows"]) {
       await page.keyboard.press("ArrowDown");
       await expectStage(page, name);
       await expect(stop(page, name).locator("h2").first()).toBeFocused();
@@ -5636,7 +5773,7 @@ test.describe("the homepage story", () => {
     test(`on a phone held sideways at ${width}x${height}, the words and each card stand beside the forest`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withForest(page);
-      for (const name of ["start", "nature", "food", "train", "tag", "walks", "filters"]) {
+      for (const name of ["start", "nature", "food", "train", "loughton", "walks", "filters"]) {
         await scrollToStop(page, name);
         const words = await box(card(page, name));
         expect(words.top, `${name}, from the top`).toBeGreaterThanOrEqual(0);
@@ -5699,7 +5836,7 @@ test.describe("the homepage story", () => {
         }
         return el.contains(document.elementFromPoint(...mid()));
       });
-      for (const name of ["Woodford", "Buckhurst Hill", "Loughton"]) {
+      for (const name of ["Woodford", "Loughton"]) {
         const tab = towns.locator(".turn-tabs button").filter({ hasText: name });
         /* a station takes the page to where it stands for each */
         if (name !== "Woodford") await tab.click();
@@ -5825,8 +5962,8 @@ test.describe("the homepage story", () => {
     await expect(startMoving(page)).toBeVisible();
     await expect(page).toHaveScreenshot("homepage-story-start-forest-dark.png", { caret: "hide" });
   });
-  // The line across the journey's card, with the roundel at each of its stations: at Leytonstone with the card's own words and figures, at Woodford, at Buckhurst Hill with the wood that is near it, and at Loughton.
-  for (const [name, colorScheme] of [["leytonstone", "light"], ["leytonstone", "dark"], ["woodford", "light"], ["buckhurst", "light"], ["buckhurst", "dark"], ["loughton", "light"], ["loughton", "dark"]]) {
+  // The line across the journey's card, with the roundel at each of its stations: at Leytonstone with the card's own words and figures, at Woodford, and at Loughton.
+  for (const [name, colorScheme] of [["leytonstone", "light"], ["leytonstone", "dark"], ["woodford", "light"], ["loughton", "light"], ["loughton", "dark"]]) {
     test(`snapshot: homepage story, the train line at ${name}, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await withForest(page);
@@ -5865,11 +6002,11 @@ test.describe("the homepage story", () => {
     test(`snapshot: homepage story, the score at the tagged tree, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await withForest(page);
-      await scrollToStop(page, "tag");
+      await scrollToStop(page, "loughton");
       await page.mouse.move(1, 1);
       await expect(scoreOf(page)).toHaveText("1");
       await expect(scoreOf(page)).toBeVisible();
-      await picturesIn(stop(page, "tag"));
+      await picturesIn(stop(page, "loughton"));
       await expect(page).toHaveScreenshot(`homepage-story-score-${colorScheme}.png`, { caret: "hide" });
     });
   }
@@ -6046,36 +6183,35 @@ test.describe("the homepage story", () => {
   for (const colorScheme of ["light", "dark"]) {
     test(`snapshot: homepage story, the tag card while its number is typed in, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
-      await atOnce(page, "tag", 4400);
-      await windUntil(page, async () => /^10/.test(await typedIn(page)), 60);
+      await atOnce(page, "loughton", 4400);
+      await windUntil(page, async () => (await typedIn(page)).startsWith(HALF), 60);
       await expect(page).toHaveScreenshot(`homepage-story-tag-typing-${colorScheme}.png`, { caret: "hide" });
     });
   }
-  // The camera has come to the tagged tree, and the search field still waits. The forest is a plain sky here.
+  // The train has come to Loughton: the trees are lit up on the map, and the search field still waits. The forest is a plain sky here.
   for (const colorScheme of ["light", "dark"]) {
-    test(`snapshot: homepage story, the plate of Knighton Wood as the camera comes to the tagged tree, ${colorScheme} colour scheme`, async ({ page }) => {
+    test(`snapshot: homepage story, Loughton as the train comes there, with the record of a tree still to be looked up, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await atTheStation(page);
-      await windUntil(page, async () => (await seenAtTag(page)).way === 1);
-      await expect(caption(page)).toHaveText("Knighton Wood Buckhurst Hill");
-      await expect(caption(page)).toHaveCSS("opacity", "1");
-      await picturesIn(page.locator(".stop-turns.here"));
-      await expect(page).toHaveScreenshot(`homepage-story-tag-plate-${colorScheme}.png`, { caret: "hide" });
+      expect(await seenAtTag(page)).toMatchObject({ found: "all", waits: true, record: 0 });
+      await picturesIn(stop(page, "loughton"));
+      await expect(page).toHaveScreenshot(`homepage-story-loughton-arrived-${colorScheme}.png`, { caret: "hide" });
     });
   }
-  test("snapshot: homepage story, the card of Buckhurst Hill while the train is on its way there", async ({ page }) => {
+  test("snapshot: homepage story, the card of Loughton while the train is on its way there", async ({ page }) => {
     await atOnce(page, "woodford", 1500);
-    await scrollToBeat(page, "buckhurst");
+    await trainComes(page, "Woodford");
+    await scrollToBeat(page, "loughton");
     await page.clock.runFor(2000);
-    await picturesIn(stop(page, "buckhurst"));
-    await expect(page).toHaveScreenshot("homepage-story-buckhurst-riding.png", { caret: "hide" });
+    await picturesIn(stop(page, "loughton"));
+    await expect(page).toHaveScreenshot("homepage-story-loughton-riding.png", { caret: "hide" });
   });
   test("snapshot: homepage story, the tagged tree's record with its coin won", async ({ page }) => {
-    await atOnce(page, "tag", 12000);
+    await atOnce(page, "loughton", 5000);
     /* the forest here has no tag to be seen, so the page looks for it 25 times before the coin is paid */
-    await expect.poll(async () => { await page.clock.runFor(200); return stop(page, "tag").locator(".said").textContent(); }).toBe("Verified. 1 coin for you");
-    await expect(stop(page, "tag").locator(".said")).toHaveCSS("opacity", "1");
-    await picturesIn(stop(page, "tag"));
+    await windUntil(page, () => paidAt(page));
+    await page.clock.runFor(300);
+    await picturesIn(stop(page, "loughton"));
     await expect(page).toHaveScreenshot("homepage-story-tag-won.png", { caret: "hide" });
   });
   // One of the veteran trees as it is told of, with its kind and its age marked. The forest is a plain sky here.
@@ -6572,7 +6708,7 @@ test.describe("the homepage story", () => {
       await shot(page, name, `homepage-story-${name}.png`);
     });
   }
-  for (const name of ["start", "trees", "tag", "news"]) {
+  for (const name of ["start", "trees", "loughton", "news"]) {
     test(`snapshot: homepage story, ${name} stop, dark colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: "dark" });
       await shot(page, name, `homepage-story-${name}-dark.png`);

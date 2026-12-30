@@ -44,12 +44,12 @@ const PATIENCE = 4000;
 const KEPT = 6;
 
 /* what a look is, whatever goes on in it */
-const MOVES = new Set(['lit', 'trace', 'known', 'picked', 'all', 'names']);
+const MOVES = new Set(['lit', 'trace', 'found', 'known', 'picked', 'all', 'names']);
 export const named = (o) => JSON.stringify(o, (key, v) => (MOVES.has(key) ? undefined : key === 'train' ? v.slice(0, 2) : v));
 /* the name of the picture that it stands there with */
 export const pictureOf = (m) => shapeSheet(m) || m.pic;
 /* does it look at a town or a station from near, or at a walk that sets out there, with its train there? */
-const place = (o) => !!o.train && !!(o.box || o.towns || o.walk >= 0);
+const place = (o) => !!o.train && !!(o.box || o.towns || o.found || o.walk >= 0);
 
 export const overlap = ([l, t, r, b], [l2, t2, r2, b2]) => Math.max(0, Math.min(r, r2) - Math.max(l, l2)) * Math.max(0, Math.min(b, b2) - Math.max(t, t2));
 const area = ([l, t, r, b]) => Math.max(1, (r - l) * (b - t));
@@ -128,8 +128,10 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
           if (at && overlap([at[0] - 4, at[1] - 4, at[0] + 4, at[1] + 4], field) > 0) see(p, sheet(p.id), long(p) * at[2], p.id === station ? 0 : by(LONG));
         }
       }
-      const others = views.filter(({ look }) => place(look)).flatMap((v) => pick(v));
-      return { key, about: o, large: [...large.values()].sort((a, b) => b.px - a.px), others: [...new Set(others)], views };
+      /* the pubs that a walk stops at are what its look is about, and come whenever their pictures do */
+      const called = views.flatMap(({ look, raised }) => (place(look) ? [] : raised.flatMap(({ m }) => (m.local ? m : []))));
+      const others = [...called, ...views.filter(({ look }) => place(look)).flatMap((v) => pick(v))];
+      return { key, about: o, large: [...large.values()].sort((a, b) => b.px - a.px), others: [...new Set(others)], called: new Set(called.map(pictureOf)), views };
     });
     plans.set(key, found);
     return found;
@@ -297,10 +299,11 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const free = calm() || !covers() || !!flight || off > FLIES * to.dist;
     const [on, ppu] = [lens(cam), unit() / Math.max(1, Math.hypot(cam.position.x - to.x, cam.position.y, cam.position.z - to.z))];
     const mine = new Map([...now.large, ...others().map(item), ...all].map((v) => [v.id, v.thing]));
+    const always = new Set(all.map((v) => v.id));
     const coming = new Map((next?.large || []).map((v) => [v.id, v.thing]));
     for (const [id, thing] of [...mine, ...coming]) {
       if (stands.has(id) || !(held.has(id) || thing.fountain)) continue;
-      if ((mine.has(id) && (free || (thing.local && performance.now() - since < LATE) || now.large.some((v) => v.id === id && waited(v)))) || unseen(thing, on, ppu)) {
+      if ((mine.has(id) && (free || always.has(id) || now.called.has(id) || (thing.local && performance.now() - since < LATE) || now.large.some((v) => v.id === id && waited(v)))) || unseen(thing, on, ppu)) {
         stands.set(id, thing);
         settled.delete(id);
       }

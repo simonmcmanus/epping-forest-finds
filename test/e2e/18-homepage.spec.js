@@ -251,7 +251,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".hero-stop").locator("a, button")).toHaveText(["Scroll to explore"]);
     await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toHaveAttribute("href", "/reports/");
     for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/underground/"], ["leytonstone", "/nearby/transport/"],
-      ["woodford", "/places/woodford/"], ["tag", "/nearby/search"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
+      ["woodford", "/places/woodford/"], ["loughton", "/nearby/search"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
       await expect(page.locator(`.stop[data-stop="${stop}"] a[href="${href}"]`).first(), stop).toBeVisible();
     }
   });
@@ -454,10 +454,11 @@ test.describe("the marketing homepage", () => {
 
   test("the button under the tagged tree opens the app's search, which finds that tree by its number", async ({ page }) => {
     await page.goto("/");
-    await page.locator('.stop[data-stop="tag"]').getByRole("link", { name: "Look up a tag number" }).click();
+    const number = await page.locator('.stop[data-stop="loughton"] .typed').textContent();
+    await page.locator('.stop[data-stop="loughton"]').getByRole("link", { name: "Look up a tag number" }).click();
     await expect(page).toHaveURL(/\/nearby\/search$/);
-    await page.locator("#mapSearchInput").fill("1056");
-    await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*1056/);
+    await page.locator("#mapSearchInput").fill(number);
+    await expect(page.locator("#mapSearchResults")).toContainText(new RegExp(`English Oak[\\s\\S]*${number}`));
   });
 
   test("the towns' names in Find your way have room between them on every phone", async ({ page }) => {
@@ -482,6 +483,20 @@ test.describe("the marketing homepage", () => {
       return { lines: [title.lines, words.lines, button.lines], under: button.top >= words.bottom };
     });
     expect(seen).toEqual({ lines: [1, 1, 1], under: true });
+  });
+
+  test("the last stop has a small link to the feedback page for whoever has seen a mistake on the map", async ({ page }) => {
+    await page.goto("/");
+    const way = page.locator(".open-now");
+    const link = way.getByRole("link", { name: "Notice something wrong with the map?" });
+    await expect(link).toHaveAttribute("href", "/feedback");
+    const [box, button, card] = await Promise.all([link, way.getByRole("link", { name: "Open the map" }), way].map((el) => el.boundingBox()));
+    expect(box.height, "as tall as a finger needs").toBeGreaterThanOrEqual(44);
+    expect(box.y, "under the way into the map").toBeGreaterThanOrEqual(button.y + button.height);
+    expect(box.x, "and on the card").toBeGreaterThanOrEqual(card.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    await link.click();
+    await expect(page).toHaveURL(/\/feedback\/?$/);
   });
 
   test("Find your way links to every town and every kind of place, each tall enough for a finger on a phone", async ({ page }) => {

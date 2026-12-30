@@ -56,7 +56,10 @@
 
   /* How long each card of the walks' rail is in the middle, in milliseconds: the first a little longer, as the reader has only just come there, and so is the last, which is picked
      after so long (`picks`) */
-  const RAIL = { first: 2100, each: 1600, last: 2000, picks: 1100 };
+  const RAIL = { first: 2100, each: 2400, last: 2600, picks: 1700 };
+  /* from one walk to the next the camera takes so long, and goes closely (`follow`). The stops of the one that it comes to come up on the map so many seconds after it has set out: a little before it is there, from
+     another walk (`hop`) and from another stop (`come`) */
+  const TO_WALK = { ms: 900, hop: 0.6, come: 1.2 };
   /* west, south, east and north of all of them */
   const ALL_WALKS = [0.009, 51.6275, 0.062, 51.673];
 
@@ -69,8 +72,8 @@
      for which the engine keeps more room over the buildings. They are the app's own (`boxes` in PLACES_MAP_STILLS): `npm run sync:counts` writes them */
   const LIES = {
     phone: [[0.2721, 0.1827, 0.7635, 0.7373], [0.2721, 0.1499, 0.7635, 0.7373]],
-    tall: [[0.2436, 0.1302, 0.7564, 0.7502], [0.2436, 0.085, 0.7564, 0.7502]],
-    wide: [[0.3287, 0.0944, 0.6713, 0.8147], [0.3287, 0.0402, 0.6713, 0.8147]],
+    tall: [[0.2437, 0.1305, 0.7563, 0.7501], [0.2437, 0.0854, 0.7563, 0.7501]],
+    wide: [[0.3286, 0.0944, 0.6714, 0.8149], [0.3286, 0.0402, 0.6714, 0.8149]],
   };
   const STOPS = {
     start: { names: 1 },
@@ -85,18 +88,16 @@
     /* the train waits here for as long as this plays, and `sights` says from where in it each landmark is shown, and between them all of the ground again. Before each the walk to it is
        drawn from the one before, the first from the station: `walks` says from where to where (sights.json) */
     woodford: { ms: 17000, walks: [[0.4 / 17, 2.6 / 17], [9 / 17, 11.4 / 17]], look: { box: [0.0165, 51.601, 0.037, 51.617], yaw: -0.35, pitch: 0.55, train: ["main", "Woodford"] }, sights: [[2.6 / 17, "churchill"], [8 / 17, null], [11.4 / 17, "church-all-saints"]], streets: ["woodford", "buckhurst-hill", "chingford"] },
-    /* The train stops at Buckhurst Hill, and the way from there to the wood is drawn (`nearWood`) */
-    buckhurst: { ms: 4000, look: { box: [0.0385, 51.6195, 0.0525, 51.6305], yaw: -0.3, pitch: 0.55, train: ["main", "Buckhurst Hill"] }, streets: ["buckhurst-hill", "loughton"] },
-    /* The train waits there. For a reader who comes to this with it, from `over` of the way through this the camera goes from it to the tagged tree, in one move that takes `fly` ms, with
-       the time held until it is nearly there (`NEARLY`). It is at rest from `finds` on, and only then is the tree looked up (`visit`) */
-    tag: { ms: 5400, more: 6500, rest: 3000, over: 800 / 5400, finds: 1200 / 5400, fly: 2000,
-      look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Buckhurst Hill"] }, streets: ["buckhurst-hill"] },
-    /* the town, for as long as its card takes to read. The cows are looked up from its station, and the walks come after them */
-    loughton: { ms: 4000, short: true, look: { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: TOWN, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
+    /* The train comes to the station, which is seen (`at`) with the tagged trees round it, and those light up together. The number of one of them is typed in, and it is picked out. From `over` of the
+       way through this the camera goes to that tree, in one move that takes `fly` ms, with the time held until it is nearly there (`NEARLY`), and there its record comes in (`LOOKS`). The coin
+       is paid in the time that is left (`more`), and `rest` of that is for a look at the card */
+    loughton: { ms: 3800, more: 3100, rest: 1000, short: true, over: 2100 / 3800, picked: 1800 / 3800, fly: 2000, at: { found: "all", yaw: -0.2, pitch: 0.65, share: [0.94, 0.94], train: ["main", "Loughton"] },
+      look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* the herds are searched for from over all of the forest, and the camera comes in with the line of the way to the nearest (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25 }, streets: ["high-beach", "loughton"] },
-    /* the walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`). How long that takes goes by how many there are (`railCards`) */
-    walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, streets: ["high-beach", "loughton", "buckhurst-hill"] },
+    /* The walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`). How long that takes goes by how many there are (`railCards`). Each is seen from above by itself, with all of its
+       stops, as that by the veteran trees is (`walkLook`). `look` is for as long as their lines have not come */
+    walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] }, streets: ["loughton", "high-beach", "chingford"] },
     /* All of the app's own walk by the veteran trees is seen from above, and stays: its line, which was picked at the walks, and its eight trees. One after another they are checked and pay their coins, the
        first after `first` ms and then one in each `each` (`checked`), while the card tells of three of them for three seconds or more (`telling`) */
     trees: { ms: 12000, even: true, first: 1900, each: 1050, look: { veterans: true, yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] }, streets: ["high-beach", "loughton"] },
@@ -105,23 +106,22 @@
     news: { look: { yaw: 0.25, pitch: 0.62 } },
   };
   const stopOf = (name) => steps.find((s) => s.dataset.stop === name);
-  const close = (look) => ["towns", "box", "path", "tagged", "herd", "rail", "walk", "veterans", "mark"].some((key) => key in look);
+  const close = (look) => ["towns", "box", "path", "tagged", "found", "herd", "rail", "walk", "veterans", "mark"].some((key) => key in look);
 
   /* ---------- the beats: what one swipe brings. Some stops share one and take turns (`turns`) at being on, each with a tab. The
      walks go by on a rail of cards, with a quiet mark for each in the place of a tab ---------- */
   const beats = [...$(".story-stops").children].map((el) => ({ el, card: el.firstElementChild, stops: el.matches(".stop") ? [el] : $$(".stop", el), tabs: [], on: 0, picked: false }));
   /* the stop that is on */
   const now = (beat = beats[step], n = beat.on) => STOPS[(beat.stops[n] || beat.el).dataset.stop];
-  /* The journey: the train waits at Leytonstone and takes the reader on to Woodford, Buckhurst Hill and Loughton, by the clock, or as soon as they scroll on or press
+  /* The journey: the train waits at Leytonstone and takes the reader on to Woodford and Loughton, by the clock, or as soon as they scroll on or press
      a station. The beat has a screen of scrolling for each of its stops, and it does not go back by itself. `rode` is how far the train has come, from 0 to 1,
      and `pace` how much of the way it goes in a second: it draws away, brakes and turns round as a train does. The button that stops the turns
-     stops it on its way too (`braked`). `HALTS`: where it is on that way for each of the stops, as the page has it (`data-halts`). It waits at Buckhurst Hill while the reader is
-     at the tagged tree, and takes them on from there */
+     stops it on its way too (`braked`). `HALTS`: where it is on that way for each of the stops, as the page has it (`data-halts`). It goes by Buckhurst Hill on its way */
   const journey = beats.find(({ el }) => "each" in el.dataset);
   const HALTS = journey.el.dataset.halts.split(" ").map(Number);
   const LAST = HALTS.length - 1;
   const WOODFORD = journey.stops.indexOf(stopOf("woodford"));
-  const haltLook = (n) => (n === LAST ? STOPS.loughton : n > WOODFORD ? STOPS.buckhurst : n ? STOPS.woodford : STOPS.leytonstone).look;
+  const haltLook = (n) => (n === LAST ? STOPS.loughton.at : (n ? STOPS.woodford : STOPS.leytonstone).look);
   /* The stretch that the train is on: from the station that was behind it as it set out to the one that it goes to, past any between them */
   let leg = null;
   function stretch() {
@@ -159,10 +159,10 @@
     const { top, height } = journey.el.getBoundingClientRect();
     return tall() ? journey.on : Math.min(LAST, Math.max(0, Math.floor(((line() - top) * (LAST + 1)) / height)));
   }
-  /* the train has come to Buckhurst Hill with a reader who goes straight on to the tagged tree, and the camera is still there. Then that is on its way over to the tagged tree. And how much of the tree's own time has gone by after that */
-  const alights = () => beats[step] === journey && now() === STOPS.tag && !riding() && done < STOPS.tag.over;
-  const crosses = () => flown < 1 && beats[step] === journey && now() === STOPS.tag && !riding() && !alights();
-  const visit = () => (calm.matches || stopped ? 1 : riding() ? 0 : Math.max(0, (done - STOPS.tag.finds) / (1 - STOPS.tag.finds)));
+  /* the train is at Loughton, and the camera is still at the station and the trees round it. Then that is on its way over to the one that was looked up. And how much of the time there has gone by, in milliseconds */
+  const alights = () => beats[step] === journey && now() === STOPS.loughton && !calm.matches && !stopped && !riding() && done < STOPS.loughton.over;
+  const crosses = () => flown < 1 && beats[step] === journey && now() === STOPS.loughton && !riding() && !alights();
+  const visit = () => (calm.matches || stopped ? 1 : riding() ? 0 : done) * STOPS.loughton.ms;
   /* How far the walk to Woodford's landmarks has come: at the first of them at 1 and at the second at 2. It is all there with no movement wanted, and for a reader who has stopped that before
      it set out. A row that is pressed (`part`) has it as far as its own landmark at once, where the card has its rows to be seen */
   let part = null;
@@ -175,7 +175,8 @@
   const strides = () => beats[step] === journey && journey.on === WOODFORD && !riding() && done > 0;
   /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
      under the forest there is no room over it for a caption */
-  const sight = () => (live && beats[step] === journey && journey.on === WOODFORD && !riding() && !calm.matches && part === null && !(kept && stacked) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
+  const captioned = () => !calm.matches && part === null && !(kept && stacked);
+  const sight = () => (live && beats[step] === journey && journey.on === WOODFORD && !riding() && captioned() && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
   /* its name and what there is to say of it stand under it on the map, as they are in the card's list */
   const exhibits = document.createElement("div");
   exhibits.className = "exhibits";
@@ -187,21 +188,6 @@
     exhibits.append(caption);
     return [item.dataset.sight, caption];
   }));
-  /* The wood that the tagged tree stands in has a plate of the same kind, with its town under it. It comes up in the middle of the camera's way there, where the foot of the tree
-     is going to be, and is gone again before the tree's tag is up (`tag`, places-map/src/story/stops.js). `FOOT`: how far down what is clear that is */
-  const FOOT = 0.8;
-  const PLATE = { comes: 0.4, goes: 0.3 };
-  const plate = Object.assign(document.createElement("p"), { className: "exhibit", innerHTML: "<strong></strong> <span></span>" });
-  [plate.firstChild.textContent, plate.lastChild.textContent] = [stopOf("tag").dataset.wood, stopOf("tag").dataset.tab];
-  exhibits.append(plate);
-  const plated = () => live && beats[step] === journey && now() === STOPS.tag && !riding() && !alights() && !calm.matches && !stopped && flown > PLATE.comes && visit() < PLATE.goes;
-  function signpost() {
-    const h = back.clientHeight;
-    const { left, right, top, bottom } = clear(step);
-    exhibits.classList.remove("is-bare", "is-short", "is-brief");
-    laid = "";
-    Object.assign(exhibits.style, { left: `${left}px`, right: `${right}px`, bottom: `${Math.max(bottom, h - top - (h - top - bottom) * FOOT - plate.offsetHeight)}px` });
-  }
   /* where the caption goes, and what that leaves clear for the landmark over it: all there is above the card on a phone, and on a wide screen
      there is some of the map round both */
   let laid = "";
@@ -222,14 +208,19 @@
     }
     return { ...c, top, bottom: bottom + under };
   }
+  /* The caption that is on the map, and whether it is `up` yet, which takes it `--motion-leave` and then `--motion-entrance`. Its stamp lands on it only then */
+  const UP_MS = 1000;
+  let titled = { id: null, up: false, lands: 0 };
   function caption() {
     const id = sight();
     /* nor does the card's own church stand in its corner while the walk to the other one is on the map */
     story.classList.toggle("is-showing", !!id || (live && !calm.matches && !stopped && strides()));
-    for (const [name, el] of captions) el.classList.toggle("here", name === id && flown >= NEARLY);
-    const up = plated();
-    if (up && !plate.matches(".here")) signpost();
-    plate.classList.toggle("here", up);
+    const there = flown >= NEARLY ? id : null;
+    if (there !== titled.id) {
+      for (const [name, el] of captions) el.classList.toggle("here", name === there);
+      clearTimeout(titled.lands);
+      titled = { id: there, up: false, lands: there && setTimeout(() => { titled.up = true; arrivals(); }, UP_MS) };
+    }
     /* Where the map shows neither landmark the card has both rows to be seen: as the reader comes to it before the forest does, and where they
        have stopped the movement. It changes only while the reader is above its foot: a card that grows over them would move the page under their eyes.
        On a screen lower than 600px the card with both is taller than the screen, so the page would get shorter, and Back from a town would miss its stop */
@@ -360,8 +351,8 @@
   const turnMarks = piece("div", "walk-turns", ...walkBeat.tabs);
   turnMarks.setAttribute("aria-hidden", "true");
 
-  /* The rail: a card for each walk with its badge, one in the middle and the next to be seen beside it. While they go by the map has all of them in view, and the whole line of the one
-     in the middle and nothing else of it. There is nothing more of a walk to open here: they are what a list has to choose from, and the one in the middle is chosen. The last is the walk that the
+  /* The rail: a card for each walk with its badge, one in the middle and the next to be seen beside it. The map has the one in the middle in view, its whole line and its stops, and goes
+     straight on to the next one's. There is nothing more of a walk to open here: they are what a list has to choose from, and the one in the middle is chosen. The last is the walk that the
      journey goes on with: it is picked in the end, and a press on it goes there at once */
   const railed = () => beats[step] === walkBeat;
   const LAST_WALK = lists.length - 1;
@@ -387,9 +378,14 @@
 
   /* the last is pressed, and the others go back (story.css) */
   const picks = (yes) => rail.classList.toggle("is-picked", yes);
-  /* card `i` comes to the middle, and its line onto the map */
+  /* what the map has in view for card `n` */
+  const walkLook = (n) => (numbers[n] === "veterans" ? { ...STOPS.trees.look, lit: -1 } : handed ? { ...STOPS.walks.near, walk: numbers[n] } : STOPS.walks.look);
+  /* the camera is on its way from one of them to another */
+  let hops = false;
+  /* card `i` comes to the middle, and its walk onto the map */
   function toMiddle(i) {
     picks(false);
+    if (railed() && live && i !== walkBeat.on) [left, flown, leant, hops] = [view(step, done), calm.matches ? 1 : 0, 0, true];
     walkBeat.on = i;
     railRow.style.setProperty("--on", i);
     for (const row of [railCards, walkBeat.tabs]) row.forEach((el, n) => el.classList.toggle("here", n === i));
@@ -492,7 +488,6 @@
     handed = true;
     try {
       api.walks(walks);
-      nearWood();
       stroll();
       /* the camera can go to a walk only now, so a reader who is at the walks already is taken to theirs */
       looked = "";
@@ -501,26 +496,18 @@
       fail(error);
     }
   }
-  /* The way from Buckhurst Hill's station to the wood is in the list too, and is what the camera looks at there from then on: until the forest has it, the station */
-  let wood = -1;
-  function nearWood() {
-    wood = walks.findIndex(({ id }) => id === "knighton-wood");
-    if (wood < 0) return;
-    const { train, yaw } = STOPS.buckhurst.look;
-    STOPS.buckhurst.look = { walk: wood, train, yaw, pitch: 0.8, share: [0.72, 0.7] };
-  }
-  /* the forest draws the walk that is on while the reader is at the walks, only its line for as long as they go by, which stays with the last of them at the veteran trees, and the way to the wood once the train has come there, and none anywhere else */
+  /* the forest draws the walk that is on while the reader is at the walks, only its line for as long as they go by, which stays with the last of them at the veteran trees, and none anywhere else */
   let drawn = -1;
   let bare = false;
   const alone = () => railed() || now() === STOPS.trees;
-  const walkOn = () => (railed() ? numbers[walkBeat.on] : now() === STOPS.trees ? numbers[LAST_WALK] : now() === STOPS.buckhurst && !riding() ? wood : -1);
+  const walkOn = () => (railed() ? numbers[walkBeat.on] : now() === STOPS.trees ? numbers[LAST_WALK] : -1);
   function stroll() {
     const n = walkOn();
     if (n >= 0 && idled && !walks) wantWalks();
     if (!handed || !api || (n === drawn && bare === alone())) return;
     drawn = n;
     bare = alone();
-    api.stroll(n, bare ? { bare } : { quick: 0.6 });
+    api.stroll(n, bare ? { bare, after: hops ? TO_WALK.hop : TO_WALK.come } : { quick: 0.6 });
   }
 
   /* ---------- the sign-up panel's own button, and pictures that wait for their stop ---------- */
@@ -650,9 +637,10 @@
     const s = now(beats[i]);
     if (beats[i] === journey && riding()) return onRails();
     if (i === step && sight()) return { mark: sight(), ...SIGHT, trace: walked() };
-    if (i === step && alights()) return STOPS.buckhurst.look;
+    if (i === step && alights()) return { ...STOPS.loughton.at, ...(done >= STOPS.loughton.picked && { found: "one" }) };
     if (!s.look && !stacked && !i && calm.matches) return { share: [...WIDE.share.slice(0, 2), 0] };
     if (s === STOPS.woodford) return { ...s.look, trace: i === step || calm.matches ? walked() : 0 };
+    if (s === STOPS.walks) return walkLook(walkBeat.on);
     if (s === STOPS.trees) return { ...s.look, lit: i === step && !wholly() ? AT_REST[telling()] : -1 };
     if (s === STOPS.cows) return { ...s.look, hunt: { ...s.look.hunt, out: stacked ? {} : WIDE, ...(i === step ? { known: done >= HUNT.known, picked: done >= HUNT.picked, all: !toured } : {}) } };
     return s.look || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
@@ -660,7 +648,7 @@
   /* what there is to see at a beat, `u` of the way through it. Where stops take turns the time is theirs, and the camera is still */
   function view(i, u) {
     if (!i && stacked && made && !mouse.matches) return asStill();
-    const far = beats[i] === journey && riding() ? along(stretch()) : now(beats[i]) === STOPS.tag ? visit() : beats[i].tabs.length ? 0 : now(beats[i]).even ? u : ease(u);
+    const far = beats[i] === journey && riding() ? along(stretch()) : beats[i].tabs.length ? 0 : now(beats[i]).even ? u : ease(u);
     return { mix: [seen(i), far, i === step && sight() ? showcase(clear(i), sight()) : clear(i)], names: named(i) };
   }
   /* The forest just as the still picture has it. The 3D begins there, so nobody sees it take over, and in a stacked opening with nothing to
@@ -703,7 +691,7 @@
     }
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
-    if (live && now() === STOPS.tag && (blank || unchecked())) lookup(visit());
+    if (live && now() === STOPS.loughton && (blank || unchecked())) lookup(visit());
     if (live && now() === STOPS.cows) hunt(done);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
@@ -712,8 +700,10 @@
     const calling = journey.on + (riding() ? 0 : 1);
     /* `shows`: and so is the large painting of the landmark that is shown next, from when the train sets off for Woodford */
     const shows = beats[step] === journey && journey.on === WOODFORD && !calm.matches && part === null && !(kept && stacked) && STOPS.woodford.sights.find(([from, id]) => id && done < from)?.[1];
+    /* and what the next walk of the rail stops at */
+    const follows = railed() && walkBeat.on < LAST_WALK && walkLook(walkBeat.on + 1);
     /* the forest draws itself anew each time it is asked, so it is asked only for something else */
-    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), ...(shows && { shows }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
+    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), ...(follows && { next: [follows, 0, clear(step)] }), ...(shows && { shows }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
     const key = JSON.stringify(look);
     if (live && key === looked) return;
     looked = key;
@@ -992,8 +982,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     says.append(words);
     stamps.set(key, { marks, words, count: 0, stay: 0 });
   }
-  for (const name of ["leytonstone", "woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
-  stamped("tag", $("p.visually-hidden", stopOf("tag")), $(".ask", stopOf("tag")));
+  /* the stop with the real buses and trains tells of no place to visit, so it has none */
+  for (const name of ["woodford", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
+  /* that card is headed by what there is to do, so this says where the visit was */
+  stamps.get("loughton").of = "Loughton station. ";
+  stamped("tag", $("p.visually-hidden", stopOf("loughton")), $(".ask", stopOf("loughton")));
   const SEEN_THERE = $$("[data-sight]").map((item) => item.dataset.sight);
   for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), item, captions.get(item.dataset.sight));
   veterans.forEach((item, i) => stamped(`tree ${i}`, $("p", item), item, ...(AT_REST.includes(i) ? [treeStops[AT_REST.indexOf(i)]] : [])));
@@ -1005,7 +998,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (!one || one.stay === stay || (one.count && !still)) return;
     one.stay = stay;
     one.count += 1;
-    one.words.textContent = ` ${visitStampText(one.count).spoken}`;
+    one.words.textContent = ` ${one.of || ""}${visitStampText(one.count).spoken}`;
     for (const mark of one.marks) mark.innerHTML = visitStampHtml(one.count, null, calm.matches || stopped ? {} : { from: one.count - 1, arrival: true });
   }
   function arrivals() {
@@ -1015,9 +1008,13 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (still) [stayed, stays] = [at, stay];
     const s = now();
     if (s === STOPS.trees) for (let i = checked(); i >= 0; i--) stamp(`tree ${i}`, stay);
-    else if (s !== STOPS.tag) stamp(at.dataset.stop, stay);
-    else if (visit() > 0) stamp("tag", stay);
-    if (s === STOPS.woodford) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id, stay); });
+    else stamp(at.dataset.stop, stay);
+    if (s === STOPS.loughton && !alights()) stamp("tag", stay);
+    if (s !== STOPS.woodford) return;
+    /* The walk comes to a landmark before the camera does, and its caption after that. The stamp waits for the caption, so that it is seen to land, and where the card alone has the landmark it
+       lands there with the walk */
+    const waits = !stopped && captioned() && !titled.up && (sight() || STOPS.woodford.sights.find(([from]) => done < from)?.[1]);
+    SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999 && id !== waits) stamp(id, stay); });
   }
   /* All of them are checked at once with no movement wanted, and for a reader who has stopped that before it set out */
   const wholly = () => calm.matches || (stopped && done === 0);
@@ -1064,7 +1061,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   }
 
   /* ---------- the tagged tree: its number is typed in, then its record fills in, and the coin is paid ---------- */
-  const tagStop = stopOf("tag");
+  const tagStop = stopOf("loughton");
   const tagCard = $(".stop-card", tagStop);
   const TAG = $(".typed", tagCard).textContent;
   const check = $(".check", tagCard);
@@ -1072,14 +1069,16 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   const printed = put("span", TAG);
   printed.className = "printed";
   $(".typed", tagCard).after(printed);
-  const filled = (u) => (u < 0.42 ? 0 : u < 0.54 ? 1 : u < 0.68 ? 2 : u < 0.8 ? 3 : 4);
+  /* when, in milliseconds of this stop's own time: the field is pressed, and then the number is typed in, `each` for a figure. After the camera has come to the tree all else comes in: what it is, the
+     monarch, the check, and that is pressed */
+  const LOOKS = { pressed: 500, typed: 700, each: 180, comes: [2400, 2800, 3250, 3700] };
+  const filled = (ms) => LOOKS.comes.filter((at) => ms >= at).length;
   let filledAt = "";
   /* `checks`: the check is made and paid with it, which only the camera at the tree can do */
-  function lookup(u, checks = true) {
-    const text = TAG.slice(0, Math.min(TAG.length, Math.max(0, Math.ceil((u - 0.2) / 0.045))));
-    const at = filled(u);
-    /* the field is pressed half a second after the camera has come to rest */
-    const pressed = u >= 0.12;
+  function lookup(ms, checks = true) {
+    const text = TAG.slice(0, Math.min(TAG.length, Math.max(0, Math.ceil((ms - LOOKS.typed) / LOOKS.each))));
+    const at = filled(ms);
+    const pressed = ms >= LOOKS.pressed;
     if (checks) win(at > 3);
     if (filledAt === at + text + pressed) return;
     filledAt = at + text + pressed;
@@ -1098,7 +1097,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     kept &&= journey.on === WOODFORD && onScreen($(".sights"));
     if (live && now() !== STOPS.cows && !onScreen(cowCard)) hunt(calm.matches || stopped ? 1 : 0);
     const seen = tagStop.matches(".here") || tagStop.getAnimations().length > 0;
-    if (!live || now() === STOPS.tag || (seen && onScreen($(".lookup", tagCard)))) return;
+    if (!live || now() === STOPS.loughton || (seen && onScreen($(".lookup", tagCard)))) return;
     empty();
   }
   /* Whoever opens the page at a stop that plays has it wait for the forest, as they do who come there with it: the tree first, and then the search. One that is late is not waited for:
@@ -1110,24 +1109,24 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (step < 1 || calm.matches) return;
     treeCard.classList.add("is-met");
     if (now() === STOPS.cows) hunt(0);
-    if (now() === STOPS.tag) empty();
+    if (now() === STOPS.loughton) empty();
     setTimeout(() => {
       if (live || story.matches(".is-plain")) return;
       if (now() === STOPS.cows) hunt(1);
       if (!blank) return;
-      lookup(1, false);
+      lookup(STOPS.loughton.ms, false);
       blank = false;
     }, LATE_MS);
   }
   function empty() {
     blank = true;
-    lookup(calm.matches || stopped ? 1 : 0);
+    lookup(calm.matches || stopped ? STOPS.loughton.ms : 0);
   }
   /* nobody is left with half of it, which can still be seen as they go on */
   function complete() {
-    if (!live || now() !== STOPS.tag || !blank) return;
+    if (!live || now() !== STOPS.loughton || !blank) return;
     won = true;
-    lookup(1);
+    lookup(STOPS.loughton.ms);
     blank = false;
   }
 
@@ -1330,7 +1329,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     paid(false);
     cheer("tag", { row: check, asks: SAYS.ask, shakes: "tag", spot: () => {
       const it = api?.tag();
-      return it && { ...it, face: `${BASE}tag-${TAG}.webp` };
+      return it;
     } });
   }
   const go = (el, frames, options) => el.animate(frames, { fill: "both", easing: "linear", ...options }).finished.catch(() => {});
@@ -1519,13 +1518,13 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       if (bound) bound.back = true;
     }
     beat.picked = false;
-    if (now() === STOPS.tag) blank = true;
+    if (now() === STOPS.loughton) blank = true;
     signal();
     /* What is shown at Woodford stays, and goes on from there, and so does all else. The record of the tagged tree is filled in and paid at once, so
        that nobody is left with half of it. What was come to while all was stopped is at its end, and plays from its beginning */
     if (beat === journey) braked = stopped;
     if (stopped) {
-      if (now() === STOPS.tag && !riding()) {
+      if (now() === STOPS.loughton && !riding()) {
         /* from the station the camera still has its way to the tree */
         if (alights()) [left, flown, leant] = [view(step, done), 0, 0];
         done = 1;
@@ -1568,8 +1567,10 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   /* gives stop `n` of a beat its turn */
   function turnTo(beat, n, picked = false, from = beat === beats[step] && view(step, done)) {
     const [was, last] = [beat.stops[beat.on], beat.on];
-    if (beat === beats[step] && now() === STOPS.tag) complete();
-    if (beat === beats[step] && now() === STOPS.tag) hush();
+    if (beat === beats[step] && now() === STOPS.loughton) {
+      complete();
+      hush();
+    }
     beat.on = n;
     beat.picked = picked;
     /* the foot of a card taller than the screen is still to be seen with these words */
@@ -1579,7 +1580,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     }
     braked = false;
     aboard = !!from && ["mark", "tagged"].some((key) => key in from.mix[0]);
-    if (live && beat === journey && now(journey) === STOPS.tag) empty();
+    if (live && beat === journey && now(journey) === STOPS.loughton) empty();
     for (const tab of beat.tabs) tab.setAttribute("aria-pressed", String(tab === beat.tabs[n]));
     beat.stops.forEach((s, i) => s.classList.toggle("here", i === n));
     trim(beat, beat === beats[step] && !!from);
@@ -1604,13 +1605,12 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (!riding()) leg = null;
     if (part !== null) pressRow(null);
     lit = s.light || null;
-    [left, leant] = [from, lean];
+    [left, leant, hops] = [from, lean, false];
     spent = late = 0;
     handled = false;
     /* a reader who has stopped the movement, or wants none, has all of the veteran trees checked, and has the train half out from behind London */
     const rested = calm.matches || (!s.sights && rests(beat));
-    /* and from Buckhurst Hill the camera sets out for the tagged tree at once */
-    done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || (railed() ? railTime() : s === STOPS.tag && !riding() ? s.over : 0);
+    done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || (railed() ? railTime() : 0);
     toured = !rested;
     leaf = "kind";
     sub = due();
@@ -1696,8 +1696,10 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     again();
   }
   /* the camera stands and only the time of a turn runs. The page is not measured then, nor the camera asked where it is to be */
-  const stands = () => flown === 1 && (done === 1 || (beats[step].tabs.length > 0 && now() !== STOPS.tag)) && !riding() && !(strides() && walked() % 1);
+  const stands = () => flown === 1 && (done === 1 || (beats[step].tabs.length > 0 && now() !== STOPS.loughton)) && !riding() && !(strides() && walked() % 1);
   function tick(time) {
+    /* the page does without the forest (`doWithout`) */
+    if (step < 0) return;
     const ms = last && Math.min(time - last, 250);
     frame = last = 0;
     if (!inView || story.classList.contains("is-leaving")) return;
@@ -1709,7 +1711,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const stood = !moved && stands();
     stirred = false;
     const on = live && grown && play(ms);
-    if (!metTag && live && grown && now() === STOPS.tag && !riding() && !alights() && flown >= NEARLY) {
+    if (!metTag && live && grown && now() === STOPS.loughton && !riding() && !alights() && flown >= NEARLY) {
       metTag = true;
       keepScore();
     }
@@ -1732,14 +1734,14 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   function time(s, el) {
     if (s.alone && !handled) return s.alone;
     /* its walks are what there is to read */
-    if (s.short) return s.ms;
+    if (s.short) return s.ms + (s.more || 0);
     if (!lengths.has(el)) lengths.set(el, $$("h2, .lead, .facts li, .check, .reign p", el).reduce((n, { textContent }) => n + textContent.trim().split(/\s+/).length, 0));
     return Math.max((s.ms || 0) + (s.more || 0), 1500 + 240 * lengths.get(el));
   }
   /* what the map does in its own time has been done, or has been waited for long enough */
   function seenAll(s) {
     if (late > 4000) return true;
-    return done === 1 && !aloft.size && (s !== STOPS.tag || (won && check.matches(".won")));
+    return done === 1 && !aloft.size && (s !== STOPS.loughton || (won && check.matches(".won")));
   }
   /* the keyboard is at something on this card. A heading is where the page itself has put it, and holds nothing */
   function keyed({ card }) {
@@ -1785,13 +1787,13 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   function play(ms) {
     const beat = beats[step];
     const s = now();
-    flown = Math.min(1, flown + ms / (crosses() ? s.fly : FLY_MS));
+    flown = Math.min(1, flown + ms / (hops ? TO_WALK.ms : crosses() ? s.fly : FLY_MS));
     if (riding()) ride(ms / 1000);
     calls();
-    /* a stop starts once the camera is nearly there, and those that share a card wait for a reader who is on it */
+    /* a stop starts once the camera is nearly there, and those that share a card wait for a reader who is on it. The rail's own time has the way from walk to walk in it */
     const [shown, there] = [sight(), alights()];
-    const comes = (flown < NEARLY && !shown && !strides()) || (beat === journey && riding());
-    const waits = comes || rests(beat) || (beat.tabs.length > 0 && s !== STOPS.tag && attends(beat));
+    const comes = (flown < NEARLY && !shown && !strides() && !hops) || (beat === journey && riding());
+    const waits = comes || rests(beat) || (beat.tabs.length > 0 && s !== STOPS.loughton && attends(beat));
     if (done < 1 && !waits) {
       const from = beat === journey && view(step, done);
       done = Math.min(1, done + ms / s.ms);
@@ -1823,12 +1825,13 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   }
 
   /* ---------- the line across the top of the journey's card: that of the train's own stop, as large and with the same stations, which goes along with the train. Those that
-     are passed go off to the left, and Buckhurst Hill and Loughton come in from the right (story.css). The four that the journey stops at are buttons in the place of tabs, and the
+     are passed go off to the left, and Buckhurst Hill, which it does not stop at, and Loughton come in from the right (story.css). The three that the journey stops at are buttons in the place of tabs, and the
      roundel is where the train is on the map ---------- */
   const rails = put("div");
   const names = [...$$("li", trainLine).map((li) => li.dataset.station), "Buckhurst Hill", "Loughton"];
-  /* where the train stops: the first of the journey's stops there, and which of the line's stations it is */
-  const CALLS = ["leytonstone", "woodford", "buckhurst", "loughton"].map((name) => ({ n: journey.stops.indexOf(stopOf(name)), i: names.indexOf(STOPS[name].look.train[1]) }));
+  const PASSED = names.indexOf("Buckhurst Hill");
+  /* where the train stops, and which of the line's stations it is */
+  const CALLS = ["leytonstone", "woodford", "loughton"].map((name) => ({ n: journey.stops.indexOf(stopOf(name)), i: names.indexOf(STOPS[name].look.train[1]) }));
   function layLine() {
     rails.className = "turn-tabs line";
     rails.setAttribute("role", "group");
@@ -1873,7 +1876,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     $$("li", rails).forEach((li, i) => li.classList.toggle("at", i === Math.round(place)));
     /* the one that it goes to, or that it stands at with no other to come */
     const back = riding() && HALTS[journey.on] < rode;
-    const next = names[Math.min(names.length - 1, back ? Math.ceil(place) - 1 : Math.floor(place) + 1)];
+    const near = Math.min(names.length - 1, back ? Math.ceil(place) - 1 : Math.floor(place) + 1);
+    const next = names[near === PASSED ? near + (back ? -1 : 1) : near];
     $(".next-stop", rails).firstChild.textContent = place === names.length - 1 && !back ? "This stop: " : "Next stop: ";
     $(".next-stop strong", rails).textContent = next;
   }
@@ -2468,6 +2472,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       places.set(el.id || "signup", el);
       el.removeAttribute("id");
     }
+    /* the addresses of the two stops that Loughton's has the place of */
+    for (const old of $$("span[id]", stopOf("loughton"))) {
+      places.set(old.id, stopOf("loughton"));
+      old.removeAttribute("id");
+    }
     /* and so are those of the walks that once had a stop of their own */
     for (const way of lists.filter(({ id }) => id)) {
       places.set(way.id, way);
@@ -2661,6 +2670,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   let stage = null;
   const picture = $(".story-still img");
   function fail(error) {
+    /* what was still on its way then fails too */
+    if (failed()) return;
     console.error(error);
     const at = document.activeElement;
     const link = tiles.get(at);
@@ -2705,11 +2716,71 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (piloting) focusOn(titleOf(beats[step].stops[beats[step].on] || beats[step].el));
     else if (its && !at.getClientRects().length) focusOn(link?.matches("a") ? link : titleOf(its.stops[its.on] || its.el));
   }
+  /* ---------- a slow line: the 3D is waited for only so long, and then this is the homepage without it ---------- */
+  /* Only the time counts in which something that the forest needs is on its way. It is told in beats, of which a busy page has none: a slow device that has it all
+     and is still drawing is not on a slow line */
+  const [SLOW_LINE_MS, BEAT_MS] = [8000, 250];
+  const noLonger = new AbortController();
+  const coming = new Set();
+  function onItsWay(what) {
+    const came = () => coming.delete(what);
+    coming.add(what);
+    what.then(came, came);
+    return what;
+  }
+  let beating = 0;
+  function keepTime() {
+    let waited = 0;
+    beating = setInterval(() => {
+      if (made || failed()) return clearInterval(beating);
+      if (coming.size && (waited += BEAT_MS) >= SLOW_LINE_MS) doWithout();
+    }, BEAT_MS);
+  }
+  /* What each part of the story has in it, and its attributes, from before room was made for the 3D. The sign-up is not the 3D's, and may have been filled in meanwhile */
+  let asItWas = [];
+  const record = () => [story, ...$$(":not(.join-stop *)")].map((el) => [el, [...el.childNodes], new Map([...el.attributes].map(({ name, value }) => [name, value]))]);
+  function putBack() {
+    for (const [el, parts, attributes] of asItWas) {
+      if (parts.length !== el.childNodes.length || parts.some((part, i) => part !== el.childNodes[i])) el.replaceChildren(...parts);
+      /* a stop whose pictures have been let come keeps them */
+      const seen = el.classList.contains("seen");
+      for (const { name } of [...el.attributes]) if (!attributes.has(name)) el.removeAttribute(name);
+      for (const [name, value] of attributes) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+      if (seen) el.classList.add("seen");
+    }
+    asItWas = [];
+  }
+  /* What the reader has before them stays where it is, and the 3D does not come any more on this visit */
+  function doWithout() {
+    clearInterval(beating);
+    noLonger.abort();
+    $('link[href$="forest-3d.js"]', document)?.remove();
+    const stop = beats[step].stops[beats[step].on] || beats[step].el;
+    const had = document.activeElement;
+    const texts = scrollY > 0 ? [...$$("h1, h2, h3, p, li, a", stop), ...$$(".home-rest :is(h2, h3, p, summary, a)", document)] : [];
+    const inSight = texts.map((el) => [el, el.getBoundingClientRect()])
+      .filter(([el, { top, bottom, height }]) => height > 2 && top >= 0 && bottom <= innerHeight && getComputedStyle(el).visibility === "visible");
+    fail(new Error("The 3D forest is too slow to come"));
+    for (const beat of beats) beat.tabs = [];
+    landed = null;
+    step = -1;
+    foot = cue;
+    putBack();
+    story.classList.add("is-plain");
+    html.classList.remove("story-3d");
+    history.scrollRestoration = "auto";
+    settle();
+    const [el, was] = inSight.find(([one]) => one.getBoundingClientRect().height > 2) || [];
+    if (el) scrollBy({ top: el.getBoundingClientRect().top - was.top, behavior: "instant" });
+    if (had !== document.body && document.activeElement !== had) focusOn(had.getClientRects().length ? had : titleOf(stop));
+  }
   const script = (src) => new Promise((resolve, reject) => {
     const el = document.createElement("script");
     el.src = src;
     el.onload = resolve;
     el.onerror = () => reject(new Error(`${src} did not load`));
+    /* a script cannot be called back, but one that belongs to another document by the time it comes is not run */
+    noLonger.signal.addEventListener("abort", () => document.implementation.createHTMLDocument("").adoptNode(el));
     document.head.append(el);
   });
   const json = async (name) => {
@@ -2736,20 +2807,26 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
      trees and the cows */
   const PAINTINGS = "/data/places-map/";
   const early = new Map();
+  const painting = async (url, how = {}) => {
+    const answer = await fetch(url, { ...how, signal: noLonger.signal });
+    if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+    return answer.blob();
+  };
   function askEarly() {
     for (const name of [`ground/${back.clientWidth < 800 ? "phone" : "wide"}`, "trees", "cows"]) {
-      const file = fetch(`${PAINTINGS}${name}.webp`, { priority: "low" }).then((answer) => (answer.ok ? answer.blob() : null));
-      early.set(`${PAINTINGS}${name}.webp`, file.catch(() => null));
+      const url = `${PAINTINGS}${name}.webp`;
+      early.set(url, onItsWay(painting(url, { priority: "low" })).catch(() => null));
     }
   }
-  function takeEarly(url) {
+  /* The engine asks here for each of its pictures. Until the forest is made they are all fetched here, so that it is known whether any is still to come (`coming`) */
+  async function takeEarly(url) {
     const file = early.get(url);
     early.delete(url);
-    return file || null;
+    return await file || (made ? null : onItsWay(painting(url)));
   }
   /* where the longhorns were last reported; with no answer the forest keeps its own pastures */
   async function herd() {
-    const response = await fetch(COWS_URL);
+    const response = await fetch(COWS_URL, { signal: noLonger.signal });
     if (!response.ok) return;
     const { collars = [] } = await response.json();
     cows = collars.flatMap((c, i) => {
@@ -2765,10 +2842,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   const idle = (f) => (window.requestIdleCallback || setTimeout)(f, { timeout: 3000 });
   let scrolled = -1e9;
   async function start() {
+    keepTime();
     herd().catch(() => {});
     askEarly();
     whereabouts(true);
-    await script("/assets/home/forest-3d.js");
+    await onItsWay(script("/assets/home/forest-3d.js"));
     stage = document.createElement("div");
     stage.className = "story-forest";
     back.append(stage);
@@ -2795,6 +2873,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       /* what the sign over a herd says, which is what its row says */
       herdSign: (metres) => ({ icon: "/assets/home/cow.png", text: metres === null ? "" : onFoot(metres) }),
       veterans: VETERANS,
+      /* the tagged trees that light up at Loughton, first the one that is looked up */
+      finds: { icon: ICONS + "tree.png", places: tagStop.dataset.lit.split(" ").map((at) => at.split(",").map(Number)) },
       /* those that Woodford's card tells of are there in 3D as soon as the stop is, as its pictures have them */
       told: SEEN_THERE,
       onTown: (slug) => leave(`/places/${slug}/`),
@@ -2807,8 +2887,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       stirs: atStart,
       stopped: () => stopped,
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
-         close to the train, and has come to rest by the time there is something to read. It is closer still on its way over to the tagged tree, which is a move of its own */
-      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : crosses() ? 8 : beats[step] === journey ? 3.4 : 1.9),
+         close to the train, and has come to rest by the time there is something to read. It is closer still on its way over to the tagged tree, which is a move of its own, and from walk to walk */
+      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : crosses() || (hops && railed()) ? 8 : beats[step] === journey ? 3.4 : 1.9),
       onPoint: (slug) => {
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
@@ -2817,6 +2897,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
         words();
       },
     });
+    if (failed()) return void forest.destroy();
     insets = clear(0);
     api = forest;
     steer();
@@ -2830,6 +2911,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (picture.naturalWidth) await Promise.all(picture.getAnimations().map((a) => a.finished)).catch(() => {});
     if (api !== forest) return;
     made = true;
+    asItWas = [];
     steer();
     /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first. Where "You" may still come that sets the wave off as it lands */
     const opened = forest.open({ wakes: !step && !calm.matches, until: mayLand });
@@ -2862,6 +2944,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
 
   /* whether this device draws the forest is asked in the page's head, which has made room for it and asked for its script */
   if (html.classList.contains("story-3d")) {
+    asItWas = record();
     deal();
     settle();
     arrived();
@@ -2875,7 +2958,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       if (!bound && placed) handle(beats[step]);
       stand();
       wake();
-    }, { passive: true });
+    }, { passive: true, signal: noLonger.signal });
     new IntersectionObserver(([entry]) => {
       const was = inView;
       inView = entry.isIntersecting;

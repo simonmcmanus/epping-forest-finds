@@ -4,7 +4,7 @@
  * spec/spec-data-rendering.md "Town sheet and Walks" (sheet height), css/map-ui.css.
  */
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { goNearbyOpen, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -40,7 +40,7 @@ test.describe("one resting sheet height", () => {
       await waitForUiToSettle(page);
       expect(await settledSheetHeight(page), "a screen change returns to the default").toBe(rest);
     });
-    await page.click("#nearbyToggle");
+    await goNearbyOpen(page);
     await waitForUiToSettle(page);
     await test.step("Nearby, Search, Settings, Community, choosing a town and the first-run card all share one sheet height", async () => {
       await cardUp(page, false);
@@ -50,7 +50,7 @@ test.describe("one resting sheet height", () => {
       expect(withCard, "the first-run card does not change the sheet").toBe(nearby);
       expect(nearby / 844, "about half the screen").toBeGreaterThan(0.45);
       expect(nearby / 844).toBeLessThan(0.55);
-      for (const id of ["searchToggle", "settingsToggle", "reportToggle", "nearbyToggle"]) {
+      for (const id of ["searchToggle", "settingsToggle", "reportToggle"]) {
         await page.locator(`#${id}`).click();
         await waitForUiToSettle(page);
         expect(await settledSheetHeight(page), id).toBe(nearby);

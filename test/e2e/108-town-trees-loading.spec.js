@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove, waitForNearbyListStable } = require("./helpers");
+const { goNearbyOpen, useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove, waitForNearbyListStable } = require("./helpers");
 
 const HERE = { latitude: 51.632, longitude: 0.0095, accuracy: 10 };
 const AWAY = { latitude: 51.5074, longitude: -0.1278, accuracy: 10 };
@@ -186,7 +186,7 @@ test("Nearby with no filters says the town trees are loading, then that they fai
   await page.locator("#settingsToggle").click();
   await expect(note(page)).toHaveCount(0);
   await expect(status(page)).not.toContainText("couldn't be loaded");
-  await page.locator("#nearbyToggle").click();
+  await goNearbyOpen(page);
   await expect(status(page)).toHaveText("Some public and protected trees couldn't be loaded.");
   await page.evaluate(() => { document.getElementById("inspectorStatus").textContent = ""; });
   await note(page).getByRole("button", { name: "Retry" }).click();

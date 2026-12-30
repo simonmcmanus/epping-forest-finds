@@ -362,7 +362,7 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       dot.scale.setScalar(D / px);
       if (drop) {
         bubble.material.depthTest = !falls;
-        /* on the homepage the dot comes first and the wording with the bubble; after that it is the dot alone (drop.js) */
+        /* on the homepage the dot comes first and the wording with the bubble; after that it is the dot alone, without the stem (drop.js) */
         bubble.material.opacity = falls ? falls.word : drop.spent ? 0 : 1;
         if (falls) {
           bubble.scale.x *= falls.wide;
@@ -373,7 +373,9 @@ export function youMarker({ aniso, calm, font, pr, cam, size, things, lean, faci
       }
       stems.forEach((m, i) => {
         const r = H * (i ? 0.026 : 0.05);
-        m.visible = y * shown * size1 > 2;
+        /* it is the bubble's: it fades as that does, and nothing of it is left over the dot */
+        m.material.opacity = bubble.material.opacity;
+        m.visible = y * shown * size1 > 2 && m.material.opacity > 0;
         m.scale.set(r, top + H * 0.06, r);
       });
       wave.scale.setScalar((D / px) * (0.7 + u * 1.9));

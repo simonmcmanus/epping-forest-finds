@@ -551,6 +551,8 @@ const state = {
   // would make the ring jump away from the map's focus until the animation landed.
   locationRevealFocusPoint: null,
   inspectorDragging: false,
+  // The reader folded the panel (the Explore tab or the fold button): a refit leaves it folded. Cleared when it opens.
+  panelFolded: false,
   inspectorDragStart: null,
   inspectorHeightPercent: null,
   viewportAnimationStartTime: null,
@@ -1685,9 +1687,9 @@ function locateUser({ initial, preserveSelection = false, onFix = null }) {
         ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
       } else if (recentred) {
         // The flip has just recentred the camera on the place: a second fit would fight that move.
-        if (!previousPoint) setInspectorMinimized(false);
+        if (!previousPoint && !state.panelFolded) setInspectorMinimized(false);
       } else if (!previousPoint) {
-        setInspectorMinimized(false);
+        if (!state.panelFolded) setInspectorMinimized(false);
         if (shouldPreserveSelection) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: 1000 });
         } else {
@@ -11578,7 +11580,9 @@ function ensureOverviewTargetsVisible(options = {}) {
   if (!state.userLocation && !townFrameScope() && !walksPageSurvey()) return;
   if (state.selected && !secondaryScreenActive()) return;
   if (state.clusterZoomed) return;
-  setInspectorMinimized(false);
+  // A panel the reader folded stays folded, and the map is framed round it.
+  if (state.panelFolded) options = { ...options, assumeInspectorOpen: false };
+  else setInspectorMinimized(false);
 
   if (communityFramesOwnMarksOnly()) {
     fitCommunityOwnMarks(options);

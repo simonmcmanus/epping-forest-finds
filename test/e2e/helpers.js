@@ -717,7 +717,12 @@ const picturesIn = (area) => expect.poll(() => area.evaluate(async (el) => {
   return !!sheet;
 })).toBe(true);
 
+// Back to Nearby with its panel open, the way the panel's Nearby tab goes. The Explore button folds a phone's panel, so a test about
+// what is on the open panel does not go by it.
+const goNearbyOpen = (page) => page.evaluate(() => goToNearby());
+
 module.exports = {
+  goNearbyOpen,
   openPlacesList,
   expectPictureClearOfText,
   picturesIn,

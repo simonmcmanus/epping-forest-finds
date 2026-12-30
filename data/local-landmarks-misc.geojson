@@ -2765,8 +2765,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0229997,
-          51.5944972
+          0.023000011,
+          51.59449751
         ]
       },
       "properties": {
@@ -2787,10 +2787,13 @@
         "heritage": null,
         "website": "https://www.odeon.co.uk/cinemas/south-woodford/",
         "phone": null,
-        "address": "High Road London E18 2QL",
+        "address": "60-64 High Road, South Woodford, London E18 2QL",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 299.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "aliasIds": [
+          "manual/odeon-cinema"
+        ]
       }
     },
     {
