@@ -550,6 +550,8 @@ cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/const
 `made-0` to `made-4`, each as far as that way is long. After the search the camera goes along the way to them, by one number from 0 to 1 that the page hands over (`{ herd: true, along }`, `walked_to` in `stops.js`):
 from where the search ended to a view with the herd and the tree together in the clear part of the screen. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
 
+With the made-up herd there, its five cows are rows of the search too, each a “Cow”, also where no collar has answered, so it is not then “The longhorns’ pasture” that is found.
+
 From the top the card is a picture, its title, the search, what that finds and the button, and nothing else.
 From 900 pixels wide and 700 high the photograph (§7) is a low banner at the card's head, lower still under 800 high. On a phone and
 on a low screen a painted longhorn (`stand-cows.webp`, one of the map's own) stands whole on the card's edge in its place, as the pictures of the
