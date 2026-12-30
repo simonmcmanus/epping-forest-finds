@@ -179,7 +179,7 @@
     { "id": "pub-royal-oak-e4", "name": "The Royal Oak", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-royal-oak-ig8", "name": "The Royal Oak", "scale": 1, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
     { "id": "pub-rusty-bike", "name": "Rusty Bike", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "pub-slug-and-lettuce", "name": "Slug and Lettuce", "scale": 1.43, "eastMetres": 0, "northMetres": 0, "bounce": 1 },
+    {"id": "pub-slug-and-lettuce", "name": "Slug and Lettuce", "scale": 1.43, "eastMetres": 0, "northMetres": 0, "bounce": 1, "sizes": {"zoomedOut": 0.82, "closeUp": 1.15, "pointed": 1.25}},
     { "id": "pub-the-800-club", "name": "The 800 Club", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     {"id": "pub-the-bull-cm16", "name": "The Bull", "scale": 1.43, "eastMetres": 0, "northMetres": 0, "bounce": 1, "settled": 0.336, "sizes": {"zoomedOut": 0.85, "closeUp": 1.15}, "turnDegrees": -0.311, "surveyedSpot": [41.15944, -31.34898, 0.336, 2, 1.00732, 0.26991, 0.09101]},
     {"id": "pub-the-castle-woodford", "name": "The Castle", "scale": 1.43, "eastMetres": 0, "northMetres": 0, "bounce": 1, "settled": 0.27, "realWidthMetres": 19, "latePhysicalWidth": true, "surveyedSpot": [-8.916781, 30.896857, 0.27, 0, -0.151307, -0.149244, 0.21486835, -0.1775, -0.175, 1]},
