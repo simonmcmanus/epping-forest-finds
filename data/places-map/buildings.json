@@ -142,7 +142,7 @@
     { "id": "pub-duke-wanstead", "name": "The Duke", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-epping-roof-garden", "name": "Epping Roof Garden", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-european", "name": "The European", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    { "id": "pub-fishers-green-sailing-club", "name": "Fishers Green Sailing Club", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    {"id": "pub-fishers-green-sailing-club", "name": "Fishers Green Sailing Club", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.522, "turnDegrees": 178.72, "realWidthMetres": 20, "surveyedSpot": [-23.23438, -81.2054, 0.522, 0]},
     { "id": "pub-forest-gate-inn", "name": "The Forest Gate Inn", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "pub-gardeners-arms", "name": "Gardeners Arms", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -60, "bounce": 1, "sizes": { "zoomedOut": 0.72 } },
     { "id": "pub-garnon-bushes", "name": "The Garnon Bushes", "scale": 1, "eastMetres": 0, "northMetres": 0, "turnDegrees": -20, "bounce": 1 },

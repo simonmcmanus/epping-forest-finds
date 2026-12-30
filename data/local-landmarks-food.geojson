@@ -27468,8 +27468,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.0032677,
-          51.7062026
+          -0.0024468,
+          51.7212054
         ]
       },
       "properties": {
@@ -27488,12 +27488,11 @@
         "barrier": null,
         "entrance": null,
         "heritage": null,
-        "website": null,
+        "website": "https://www.fishersgreensc.org.uk/",
         "phone": null,
-        "address": "Holyfield Road, Waltham Abbey, Essex, EN9 2EG",
+        "address": "Stubbins Hall Lane, Waltham Abbey, Essex, EN9 2EG",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 0.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceToForestBoundaryMetres": 1167.4
       }
     },
     {

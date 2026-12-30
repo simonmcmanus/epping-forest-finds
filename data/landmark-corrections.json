@@ -1,5 +1,19 @@
 {
   "corrections": {
+    "manual/fishers-green-sailing-club": {
+      "properties": {
+        "address": "Stubbins Hall Lane, Waltham Abbey, Essex, EN9 2EG",
+        "website": "https://www.fishersgreensc.org.uk/"
+      },
+      "coordinates": [
+        -0.0024468,
+        51.7212054
+      ],
+      "source": "https://www.fishersgreensc.org.uk/contact/directions/",
+      "verifiedOn": "2026-12-30",
+      "reason": "Club directions and independently mapped club grounds (OSM way/1317660619; event venue at 51.7212,-0.0024) identify the main clubhouse polygon in shipped OSM building data. The former point was 1.67 km south on the B194. Correct to centroid of public visitor clubhouse, retaining the existing Nearby identity. Verified within Waltham Abbey town boundary.",
+      "coordinatesReason": "Main clubhouse footprint centroid 51.7212054,-0.0024468 (343 m²), not postcode, grounds centre or approach road."
+    },
     "node/13049742876": {
       "properties": {
         "memorial": "blue_plaque",
