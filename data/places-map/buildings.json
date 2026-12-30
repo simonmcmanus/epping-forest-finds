@@ -54,7 +54,7 @@
     { "id": "coopersale-house", "name": "Coopersale House", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
     { "id": "corbett-theatre", "name": "Corbett Theatre", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "debden-house", "name": "Debden House", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
-    { "id": "epping-forest-district-museum", "name": "Epping Forest District Museum", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    {"id": "epping-forest-district-museum", "name": "Epping Forest District Museum", "scale": 0.58, "eastMetres": 0, "northMetres": 0, "turnDegrees": -100, "realWidthMetres": 10.55, "settled": 0.28, "sizes": {"zoomedOut": 0.65, "closeUp": 0.95, "pointed": 1.02}, "bounce": 0.15, "surveyedSpot": [-21.49492, -46.66584, 0.28, 0, -0.55, -0.28, 0.07983, 0.707, 0.707, 4]},
     { "id": "ripley-grange", "name": "Ripley Grange", "scale": 0.7, "eastMetres": 0, "northMetres": 0 },
     { "id": "snaresbrook-crown-court", "name": "Snaresbrook Crown Court", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": { "zoomedOut": 1.7, "closeUp": 2.3 } },
     { "id": "theydon-hall", "name": "Theydon Hall", "scale": 0.85, "eastMetres": 0, "northMetres": 0 },
