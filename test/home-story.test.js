@@ -122,18 +122,6 @@ test("the card says how many trees have a tag to look up, by the app's own rule 
   assert.ok(tagged < readCounts(ROOT).veteranTrees);
 });
 
-test("the trees round Loughton that the forest is given with it are in the register too, alive and with tags of their own", () => {
-  const lit = /data-lit="([^"]+)"/.exec(stop("tag"))[1].split(" ");
-  const trees = register();
-  const times = new Map();
-  for (const { tagNumber } of trees) times.set(tagNumber, (times.get(tagNumber) || 0) + 1);
-  const own = new Map(trees.filter(({ status, tagNumber }) => /^alive$/i.test(status || "") && Number(tagNumber) > 0 && times.get(tagNumber) === 1)
-    .map(({ tagNumber, location: { wgs84: { longitude, latitude } } }) => [[longitude, latitude].map((n) => Number(n.toFixed(5))).join(), tagNumber]));
-  assert.ok(lit.length >= 5, `${lit.length} trees`);
-  assert.deepEqual(lit.filter((at) => !own.has(at)), []);
-  assert.equal(own.get(lit[0]), /data-fig="tag-number">(\d+)</.exec(stop("tag"))[1], "the first is the one that is looked up");
-});
-
 test("the train comes to Loughton for the cows, then come the tree beside them and the walks, each once, and every address that they have had leads to its own part", () => {
   const html = page();
   const names = [...html.matchAll(/<section class="stop[^"]*" data-stop="([\w-]+)"/g)].map(([, name]) => name);

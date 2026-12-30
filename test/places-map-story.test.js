@@ -737,8 +737,8 @@ const LOOKS = {
 // The veteran trees as the page hands them over, from its own list of them, and the walk round them as the forest has it.
 const VETERANS = [...fs.readFileSync(path.join(ROOT, "index.html"), "utf8").matchAll(/<li data-tag="(\d+)" data-at="([^"]+)" data-kind="(\w+)"/g)].map(([, tag, at, kind]) => ({ tag, at: at.split(",").map(Number), kind }));
 const ROUND = { ...JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/veteran-walk.json"), "utf8")), colour: "#6a4220" };
-/* the tagged trees that light up at Loughton, as the page hands them over: the one that is looked up is the first */
-const FINDS = /data-lit="([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"))[1].split(" ").map((at) => at.split(",").map(Number));
+/* tagged trees round Loughton, for the look that lights them up together, which no page asks for now: the one that is looked up is the first */
+const FINDS = [[0.05441, 51.65324], [0.03038, 51.64684], [0.03111, 51.63461], [0.05933, 51.65742], [0.05247, 51.65955], [0.04561, 51.65243], [0.04192, 51.65753], [0.0375, 51.63509]];
 /* the line of the walk round them, as the forest has it once the page has handed it over */
 async function roundLine() {
   const [W, { laid }, { AMONG }] = await Promise.all([forest(), engine("story/walk-lines.js"), engine("story/hunt.js")]);

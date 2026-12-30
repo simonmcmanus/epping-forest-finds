@@ -7132,6 +7132,25 @@ test.describe("where the cards come up under the forest", () => {
     await expect.poll(() => seenOf(cue)).toBe(1);
   });
 
+  test("what there is to press at the opening's foot can be seen for as long as the keyboard is on it, however far the page has set out", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withMotion(page);
+    await page.clock.runFor(3000);
+    await page.keyboard.press("Tab");
+    for (const [name, control] of [["Scroll to explore", page.locator(".set-off .cue")], ["the button beside it", page.locator(".pilot .halt")]]) {
+      await scrollPage(page, 60);
+      await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+      await page.clock.runFor(600);
+      await expect.poll(() => seenOf(control), name).toBe(0);
+      await control.evaluate((el) => el.focus({ preventScroll: true }));
+      await expect(control).toBeFocused();
+      await page.clock.runFor(600);
+      expect(await page.evaluate(() => scrollY)).toBe(60);
+      await expect.poll(() => seenOf(control), name).toBe(1);
+      expect(await control.evaluate((el) => getComputedStyle(el).pointerEvents), name).toBe("auto");
+    }
+  });
+
   test("the journey's buttons are there once the headline has made room for them, and never over it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await withMotion(page);

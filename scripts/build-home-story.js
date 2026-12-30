@@ -14,8 +14,8 @@
  *   veteran-walk.json  the line of the walk that the veteran trees are met on (ROUND), round from its start to that again
  *   sights.json  the walk from Woodford's station to the first of the landmarks on its card, and from that on to the next: { from, legs: [{ to, metres, line }, ...] }
  * The panel of each walk that the page puts forward is written into index.html too, all four on the walks card.
- * So are the walk round the veteran trees and those trees, from the register, and what is said of each has to be true there, and the tree that is looked up at Loughton (`lookedUp`) with
- * those that light up round it (`litUp`). Where the first stands is written into places-map/src/constants.js for the forest, which is then built anew (`npm run build:places-map`).
+ * So are the walk round the veteran trees and those trees, from the register, and what is said of each has to be true there, and the tree that is looked up at Loughton
+ * (`lookedUp`). Where that stands is written into places-map/src/constants.js for the forest, which is then built anew (`npm run build:places-map`).
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
  *
  * Usage:
@@ -112,7 +112,7 @@ const WALK_TRAINS = {
  * With it as many light up as make `all`: the widest living trees with a tag of their own that are within `far` metres of the station, none nearer to another than `apart`, so that there is
  * room for their marks (the forest leaves out those that have none on a small screen). The map is seen from the south there, at a slant, so what lies between two of them to the north counts for `slant` of its length.
  */
-const LOOK_UP = { near: 1400, inside: 60, sure: 10, all: 10, far: 2100, apart: 420, slant: 0.7 };
+const LOOK_UP = { near: 1400, inside: 60, sure: 10 };
 /* The walk that is shown at Woodford, from its station to one landmark after the other, by their names in the forest (places-map/src/monuments.js, which has where they stand) */
 const SIGHT_WALK = { from: { name: "Woodford station", at: [0.03402, 51.60681] }, to: ["churchill", "church-all-saints"] };
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
@@ -205,7 +205,7 @@ function collect(root, year) {
     for (const extra of [kind, band]) if (extra) kinds.push(at(extra, point.longitude, point.latitude));
   }
   const tagged = lookedUp(trees, age, year, read(root, "data/epping-forest-land.geojson"));
-  return { rules, keys, groups, items, kinds, counts, tagged, taggedAge: age(tagged), lit: litUp(trees, tagged), withTag: taggedTrees(trees), veterans: meet(trees, kindOf, age) };
+  return { rules, keys, groups, items, kinds, counts, tagged, taggedAge: age(tagged), withTag: taggedTrees(trees), veterans: meet(trees, kindOf, age) };
 }
 
 const spotOf = ({ location: { wgs84: { longitude, latitude } } }) => [longitude, latitude];
@@ -238,12 +238,6 @@ function lookedUp(trees, age, year, land) {
   const found = ownTags(trees).find(({ tree, far }) => far <= LOOK_UP.near && tree.commonName === "English Oak" && REIGNS.some((reign) => reigns(reign, year - age(tree))) && insideForest(land, spotOf(tree)) >= LOOK_UP.inside);
   if (!found) throw new Error("No tagged oak near Loughton's station can be looked up on the page");
   return found.tree;
-}
-function litUp(trees, tagged) {
-  const lit = [spotOf(tagged)];
-  const clear = ([x, y]) => lit.every(([a, b]) => metresApart([a, 51.65 + (b - 51.65) * LOOK_UP.slant], [x, 51.65 + (y - 51.65) * LOOK_UP.slant]) >= LOOK_UP.apart);
-  for (const { tree, far } of ownTags(trees)) if (lit.length < LOOK_UP.all && far <= LOOK_UP.far && clear(spotOf(tree))) lit.push(spotOf(tree));
-  return lit.map((at) => at.map((n) => Number(n.toFixed(5))));
 }
 
 const placed = (i) => Number.isFinite(i.lat) && Number.isFinite(i.lon) && !(i.lat === 0 && i.lon === 0);
@@ -640,15 +634,14 @@ const meetList = (veterans, { name: walk, km }) => inCard([
 ]);
 
 /** Puts every figure into the page. A figure is marked in the markup: data-fig names what an element's text is. */
-function updatePage(html, { text, bars, walks, lit, veterans, round }) {
+function updatePage(html, { text, bars, walks, veterans, round }) {
   let out = html.replace(/(<(\w+)[^<>]*\sdata-fig="([\w-]+)"[^<>]*>)[^<]*(<\/\2>)/g, (whole, open, tag, key, close) => {
     if (!(key in text)) throw new Error(`index.html asks for an unknown figure "${key}"`);
     return `${open}${escapeHtml(text[key])}${close}`;
   });
   out = out.replace(/(data-bar="([\w-]+)" style="--h:)\d+%/g, (whole, open, key) => `${open}${bars[key]}%`);
   out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks, veterans, round)}${end}`);
-  out = out.replace(/(<!-- story:veterans:start -->)[\s\S]*?(\n[ \t]*<!-- story:veterans:end -->)/, (whole, start, end) => `${start}${meetList(veterans, round)}${end}`);
-  return out.replace(/(<section class="stop" data-stop="tag" data-lit=")[^"]*/, (whole, open) => `${open}${lit.join(" ")}`);
+  return out.replace(/(<!-- story:veterans:start -->)[\s\S]*?(\n[ \t]*<!-- story:veterans:end -->)/, (whole, start, end) => `${start}${meetList(veterans, round)}${end}`);
 }
 
 /** The app's own numbers of the towns' still pictures. Its script does nothing more where there is no page. */
@@ -668,7 +661,6 @@ function build(root = ROOT, year = new Date().getFullYear()) {
     walks,
     veterans: data.veterans,
     round,
-    lit: data.lit,
     tagged: { number: data.tagged.tagNumber, at: spotOf(data.tagged) },
   };
   const files = {

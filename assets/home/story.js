@@ -3007,7 +3007,6 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       herdSign: (metres) => ({ icon: "/assets/home/cow.png", text: metres === null ? "" : onFoot(metres) }),
       veterans: VETERANS,
       /* the tagged trees that light up at Loughton, first the one that is looked up */
-      finds: { icon: ICONS + "tree.png", places: tagStop.dataset.lit.split(" ").map((at) => at.split(",").map(Number)) },
       /* those that Woodford's card tells of are there in 3D as soon as the stop is, as its pictures have them */
       told: SEEN_THERE,
       onTown: (slug) => leave(`/places/${slug}/`),
