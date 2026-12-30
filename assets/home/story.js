@@ -698,7 +698,7 @@
   /* the towns' names go as soon as the page sets out, and so does what there is to press at the opening's foot (story.css) */
   const setOff = () => (stacked ? Math.min(1, Math.max(0, scrollY - 1) / 24) : 0);
   function leaveOpening() {
-    story.classList.toggle("is-off", stacked && scrollY > 4);
+    story.classList.toggle("is-off", stacked && step < 2 && scrollY > 4);
     /* the journey's buttons are there from when the words have made room for them */
     story.classList.toggle("is-away", step > 0 || (stacked && step === 0 && hero.getBoundingClientRect().bottom < 56));
   }
