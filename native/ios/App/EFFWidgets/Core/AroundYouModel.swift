@@ -158,5 +158,7 @@ public struct AroundYouModel: Codable, Equatable {
         public var coins: Int
         /// The rank's name: "Woodward".
         public var level: String
+        /// The rank's coin picture: icons/level-<id>.png.
+        public var levelIcon: String?
     }
 }

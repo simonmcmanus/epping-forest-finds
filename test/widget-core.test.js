@@ -29,7 +29,7 @@ const MINUTE = 60000;
 const TUESDAY = Date.UTC(2026, 11, 22, 14, 0);
 
 const visit = (count, lastAt = NOW - MINUTE) => ({ count, lastAt });
-const member = (extra = {}) => ({ schema: 1, updatedAt: NOW, filters: ["trees", "pubs", "ponds_streams", "cafes"], walksMember: true, visits: {}, activeWalk: null, wallet: { coins: 12, level: "Woodward" }, ...extra });
+const member = (extra = {}) => ({ schema: 1, updatedAt: NOW, filters: ["trees", "pubs", "ponds_streams", "cafes"], walksMember: true, visits: {}, activeWalk: null, wallet: { coins: 12, level: "Woodward", levelCoin: "woodward" }, ...extra });
 const fix = (point, extra = {}) => ({ ...point, accuracy: 5, timestamp: NOW, ...extra });
 
 const cases = {};
@@ -216,7 +216,7 @@ const open = (p) => `eppingforestfinds://open${p}`;
 
 check("a member's coins and level show in every state; signed out, nothing", () => {
   for (const [name, m] of Object.entries(models)) {
-    if (m.signedIn) assert.deepEqual(m.wallet, { coins: 12, level: "Woodward" }, name);
+    if (m.signedIn) assert.deepEqual(m.wallet, { coins: 12, level: "Woodward", levelIcon: "icons/level-woodward.png" }, name);
     else assert.equal(m.wallet ?? null, null, name);
   }
 });

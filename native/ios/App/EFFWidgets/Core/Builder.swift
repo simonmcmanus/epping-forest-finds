@@ -76,7 +76,8 @@ struct Builder {
     private func model(_ kind: Model.Kind, large: Model.Large, medium: Model.Medium, small: Model.Small, lock: Model.LockScreen,
                        refreshAfter minutes: Double, notLaterThan: [Double] = [], url: String? = nil) -> Model {
         let next = notLaterThan.filter { $0 > now }.reduce(now + minutes * 60_000, min)
-        let wallet = signedIn ? state?.wallet.map { Model.Wallet(coins: $0.coins, level: $0.level) } : nil
+        let wallet = signedIn ? state?.wallet.map { Model.Wallet(coins: $0.coins, level: $0.level,
+                                                                  levelIcon: $0.levelCoin.map { "icons/level-\($0).png" }) } : nil
         return Model(kind: kind, signedIn: signedIn, url: url ?? home, large: large, medium: medium, small: small,
                      lockScreen: lock, nextRefresh: next, wallet: wallet)
     }

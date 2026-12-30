@@ -43,7 +43,8 @@ function widgetWallet() {
   const score = widgetMember() && typeof communityReadScore === "function" ? communityReadScore() : null;
   if (!score) return null;
   const points = typeof pointsHudTotal === "function" ? pointsHudTotal() : score.points;
-  return { coins: Math.max(0, Math.round(Number(points) || 0)), level: communityRank(points, score.keptRank || 0).name };
+  const rank = communityRank(points, score.keptRank || 0);
+  return { coins: Math.max(0, Math.round(Number(points) || 0)), level: rank.name, levelCoin: rank.coin };
 }
 
 function widgetState() {

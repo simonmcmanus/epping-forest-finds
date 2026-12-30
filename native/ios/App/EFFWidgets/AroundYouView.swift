@@ -109,13 +109,11 @@ struct LargeView: View {
             if let wallet = wallet {
                 HStack { Spacer(minLength: 0); WalletLabel(wallet: wallet) }
             }
-            HStack(spacing: Space.s1) {
-                HeaderView(header: large.header, compact: large.compact)
-                FiltersLink(height: 44)
-            }
+            HeaderView(header: large.header, compact: large.compact)
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
             if !large.rows.isEmpty && rows > 0 {
                 Hairline()
+                NearbyListHeading()
                 if large.compact {
                     LineRows(rows: Array(large.rows.prefix(rows)), gap: gap)
                 } else {
@@ -203,9 +201,9 @@ struct SmallView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 Picture(path: small.icon)
-                    .frame(width: small.caption == nil ? 80 : 36, height: small.caption == nil ? 80 : 36, alignment: .topLeading)
+                    .frame(width: small.caption == nil ? 72 : 36, height: small.caption == nil ? 72 : 36, alignment: .topLeading)
                 Spacer(minLength: 0)
-                if let wallet = wallet { WalletLabel(wallet: wallet, stacked: true) }
+                if let wallet = wallet { WalletLabel(wallet: wallet, levelSize: 48, stacked: true) }
                 if let stamp = small.stamp {
                     VisitStamp(stamp: stamp, diameter: 48)
                 } else if small.coin {

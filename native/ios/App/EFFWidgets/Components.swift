@@ -179,24 +179,49 @@ struct VisitStamp: View {
     }
 }
 
-/// The reader's coins and level: "12 coins · Woodward", or stacked on the small widget's right.
+/// The reader's coins (the coin picture and the count) and their level's coin picture, the size of a town badge.
+/// Stacked on the small widget's right; in a row at the top of the large one. The level's name is read aloud, not drawn.
 struct WalletLabel: View {
     let wallet: AroundYouModel.Wallet
+    var levelSize: CGFloat = 44
     var stacked = false
 
     var body: some View {
-        let coins = Text("\(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")").font(Fonts.strong).foregroundStyle(Theme.forestInk)
-        let level = Text(stacked ? wallet.level : "· \(wallet.level)").font(Fonts.small).foregroundStyle(Theme.muted)
+        let count = HStack(spacing: Space.s1) {
+            Picture(path: "icons/coin.png").frame(width: 16, height: 16)
+            Text("\(wallet.coins)").font(Fonts.strong).foregroundStyle(Theme.forestInk)
+        }
+        let level = wallet.levelIcon.map { icon in Picture(path: icon).frame(width: levelSize, height: levelSize) }
         Group {
             if stacked {
-                VStack(alignment: .trailing, spacing: 0) { coins; level }
+                VStack(alignment: .trailing, spacing: Space.s1) {
+                    level
+                    count
+                }
             } else {
-                HStack(spacing: Space.s1) { coins; level }
+                HStack(spacing: Space.s2) {
+                    count
+                    level
+                }
             }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .accessibilityElement(children: .combine)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(wallet.level), \(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
+    }
+}
+
+/// The nearby list's header: its title, with the filters link on the same line.
+struct NearbyListHeading: View {
+    var body: some View {
+        HStack(spacing: Space.s1) {
+            Text("Nearby")
+                .font(Fonts.heading(16))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            FiltersLink(height: 44)
+        }
     }
 }
 
