@@ -355,7 +355,7 @@
   const turnMarks = piece("div", "walk-turns", ...walkBeat.tabs);
   turnMarks.setAttribute("aria-hidden", "true");
 
-  /* The rail: a card for each walk with its badge, one in the middle and the next to be seen beside it. The map has the one in the middle in view, its whole line and its stops, and goes
+  /* The rail: a card for each walk with its badge, its name and what there is to see on it, one in the middle and the next to be seen beside it. The map has the one in the middle in view, its whole line and its stops, and goes
      straight on to the next one's. There is nothing more of a walk to open here: they are what a list has to choose from, and the one in the middle is chosen. The last is the walk that the
      journey goes on with: it is picked in the end, and a press on it goes there at once */
   const railed = () => beats[step] === walkBeat;
@@ -365,7 +365,7 @@
     const of = (what) => [...$(what, way).childNodes].map((n) => n.cloneNode(true));
     const [name, earns] = [$("h3", way).textContent, $(".pays", way)?.cloneNode(true)];
     const badge = $(".walk-badge", way).cloneNode();
-    const card = piece("div", "rail-walk", badge, piece("span", "rail-ask", ...of(".walk-ask")), piece("span", "rail-name", put("strong", name), piece("span", "", ...of(".long"), ...(earns ? [" ", earns] : []))));
+    const card = piece("div", "rail-walk", badge, piece("span", "rail-name", put("strong", name), " ", put("span", ...of(".walk-about"))), " ", piece("span", "rail-pays", ...of(".long"), ...(earns ? [" ", earns] : [])));
     card.id = `rail-${way.dataset.way}`;
     card.setAttribute("role", "option");
     card.style.cssText = way.style.cssText;

@@ -181,7 +181,7 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".stop h2, .stop h1")).toHaveText([
         "Your guide to Epping Forest.No Signal Necessary.", "Looking for a bit of nature?", "Looking for something to eat?",
         "Looking for a bit of history?", "21 minutes from London", "Real buses and trains", "Woodford", "Find a tree, earn a coin",
-        "Want to find the cows?", "Go for a walk", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
+        "Want to find the cows?", "How about a walk?", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
       ]);
       await expect(stop(page, "nature").getByRole("link", { name: /veteran trees/ })).toHaveAttribute("href", "/nearby/trees/");
       await expect(stop(page, "filters").getByRole("link", { name: /Food/ })).toHaveAttribute("href", "/nearby/food/");
@@ -1993,7 +1993,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     await scrollToStop(page, "walks");
     await expect.poll(() => lineOn(page)).toBe(FIRST);
-    await expect.poll(() => nearTo(page)).toEqual({ to: 0, t: 0, from: 0 });
+    await expect.poll(() => nearTo(page)).toEqual({ to: FIRST, t: 0, from: FIRST });
   });
 
   test("a card at the side comes to the middle when it is pressed and waits there, and one in the middle opens nothing and does not say that it would", async ({ page }) => {
@@ -2005,12 +2005,12 @@ test.describe("the homepage story", () => {
     await expect.poll(() => lineOn(page)).toBe(FIRST);
     await cardRests(page);
     await expect(railOf(page).getByRole("option")).toHaveCount(5);
-    await expect(railCard(page, FIRST)).toHaveAccessibleName(/Feeling royal\? .*A royal hunting forest 1\.7 km, 4 stops/);
+    await expect(railCard(page, FIRST)).toHaveAccessibleName(/^A royal hunting forest Past Henry VIII's hunting lodge to Connaught Water\. 1\.7 km, 4 stops/);
     await expect(railOf(page).getByRole("option", { selected: true })).toHaveAccessibleName(/A royal hunting forest/);
     const walks = card(page, "walks");
     await expect(walks.getByRole("button"), "there is nothing to open").toHaveCount(0);
     await expect(walks.getByRole("link")).toHaveText(["Join the beta to walk them"]);
-    await expect(walks.getByRole("heading", { level: 2, name: "Go for a walk", exact: true })).toBeInViewport();
+    await expect(walks.getByRole("heading", { level: 2, name: "How about a walk?", exact: true })).toBeInViewport();
     const its = await box(walks);
     const rests = (await box(railCard(page, SECOND))).left;
     expect(rests, "the next peeks in").toBeLessThan(its.right - 16);
@@ -2255,14 +2255,14 @@ test.describe("the homepage story", () => {
   });
 
   for (const [width, height] of [[390, 664], [390, 844], [360, 640], [320, 568], [1280, 720], [1404, 749], [1440, 900], [844, 390]]) {
-    test(`at ${width}x${height} the walks card has one height for each walk, with nothing cut, and the questions start at the same height`, async ({ page }) => {
+    test(`at ${width}x${height} the walks card has one height for each walk, with nothing cut, and the names start at the same height`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await withMotion(page);
       await scrollToStop(page, "walks");
       await stopTurns(page).click();
       const high = () => card(page, "walks").evaluate((el) => el.offsetHeight);
       const heights = new Set();
-      const asks = new Set();
+      const names = new Set();
       for (const n of SHOWN) {
         await bringCard(page, n);
         await cardRests(page);
@@ -2274,12 +2274,12 @@ test.describe("the homepage story", () => {
         const words = await railCard(page, n).evaluate((el) => {
           const { top, bottom, left, right } = el.getBoundingClientRect();
           const rects = [...el.children].map((part) => part.getBoundingClientRect());
-          return { ask: Math.round(el.querySelector(".rail-ask").getBoundingClientRect().top - top), cut: rects.some((r) => r.top < top || r.bottom > bottom || r.left < left || r.right > right), over: rects.some((r, i) => rects.slice(0, i).some((q) => r.top < q.bottom - 1 && q.top < r.bottom - 1 && r.left < q.right - 1 && q.left < r.right - 1)), at: [top, bottom, left, right, ...rects.flatMap((r) => [r.top, r.bottom, r.left, r.right])].map(Math.round).join() };
+          return { name: Math.round(el.querySelector(".rail-name").getBoundingClientRect().top - top), cut: rects.some((r) => r.top < top || r.bottom > bottom || r.left < left || r.right > right), over: rects.some((r, i) => rects.slice(0, i).some((q) => r.top < q.bottom - 1 && q.top < r.bottom - 1 && r.left < q.right - 1 && q.left < r.right - 1)), at: [top, bottom, left, right, ...rects.flatMap((r) => [r.top, r.bottom, r.left, r.right])].map(Math.round).join() };
         });
         expect([words.cut, words.over], `${WALKS[n].name}: ${words.at}`).toEqual([false, false]);
-        asks.add(words.ask);
+        names.add(words.name);
       }
-      expect([...asks]).toHaveLength(1);
+      expect([...names]).toHaveLength(1);
       expect([...heights]).toHaveLength(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || scrollX !== 0), "the page does not go sideways").toBe(false);
     });
@@ -2290,12 +2290,12 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "cows");
     const said = page.locator("#storyStatus");
     await nextStop(page).click();
-    await expect(said).toHaveText("Go for a walk");
+    await expect(said).toHaveText("How about a walk?");
     await bringCard(page, SECOND);
     await nextStop(page).click();
     await expect(said).toHaveText("Meet the veteran trees");
     await previousStop(page).click();
-    await expect(said).toHaveText("Go for a walk");
+    await expect(said).toHaveText("How about a walk?");
     await previousStop(page).click();
     await expect.poll(() => stageOn(page)).toBe("cows");
   });
@@ -2671,7 +2671,7 @@ test.describe("the homepage story", () => {
         await expect(stop(page, "walks").getByRole("list", { name: w.name }).getByRole("listitem")).toHaveText(stopsOf(w).map((name, i) => `${name}${w.stops[i][3]?.tells ? `. ${w.stops[i][3].tells}` : ""}`));
       }
     }
-    await expect(stop(page, "walks").getByRole("heading", { level: 2, name: "Go for a walk", exact: true })).toHaveCount(1);
+    await expect(stop(page, "walks").getByRole("heading", { level: 2, name: "How about a walk?", exact: true })).toHaveCount(1);
   });
 
   for (const width of [360, 390, 1404]) {
@@ -5279,7 +5279,7 @@ test.describe("the homepage story", () => {
       await expect.poll(async () => (await landings(page))[i]).toEqual({ of: name, label: 1, lands: true });
       await pause(page);
     }
-    expect(await toldOf(page, "woodford")).toBe(3);
+    expect(await toldOf(page, "woodford"), "the two landmarks, and not the town").toBe(2);
   });
   test("where the card has the two landmarks itself, for want of room on the map, the stamps are seen to land on its rows", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

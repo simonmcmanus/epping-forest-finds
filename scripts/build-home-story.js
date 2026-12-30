@@ -50,22 +50,22 @@ const KINDS = [["beech", /fagus/], ["oak", /quercus/], ["hornbeam", /carpinus/]]
 const AGES = [["under100", 0], ["from100", 100], ["from150", 150], ["over200", 200]];
 // In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
 const ROUTE_TOLERANCE = 0.000025;
-// The walks the story puts forward, in the order that the forest has them in and gives each its colour, each with the question that its panel asks and what is said to that.
-const ASKS = {
-  "save-the-forest": ["How about a walk?", "Let's explore the history of the forest."],
-  "turpins-trail": ["More history?", "Why not try Turpin's trail?"],
-  "loughton-pub-trail": ["Fancy a pint?", "Let's go for a scenic pub crawl."],
-  "royal-hunting-forest": ["Feeling royal?", "Let's see the lodge built for Henry VIII."],
+// The walks the story puts forward, in the order that the forest has them in and gives each its colour, each with what its panel says there is to see on it, which its own stops bear out.
+const ABOUT = {
+  "save-the-forest": "The loppers who helped save it, and an Iron Age fort.",
+  "turpins-trail": "Dick Turpin's legends, on a trail from the King's Oak.",
+  "loughton-pub-trail": "Five Loughton pubs in one loop from the station.",
+  "royal-hunting-forest": "Past Henry VIII's hunting lodge to Connaught Water.",
 };
-const STORY_WALKS = Object.keys(ASKS);
+const STORY_WALKS = Object.keys(ABOUT);
 // As they go by on the walks card, and after them comes the one that is picked (ROUND): the order with the shortest way for the camera from Loughton to that, which test/home-story.test.js
 // works out from where they lie. It is the only place that has it.
 const FEATURED = ["royal-hunting-forest", "loughton-pub-trail", "save-the-forest", "turpins-trail"];
 // A walk that had a stop of its own is still found by the name of that in an old link.
 const NAMES = { "royal-hunting-forest": "chingford" };
-/* The walk that is picked from them, one of the app's own: the reader is taken round it to meet the veteran trees. What its card asks, and what is said to that */
+/* The walk that is picked from them, one of the app's own: the reader is taken round it to meet the veteran trees. What its card says of it */
 const ROUND = "veteran-tree-walk";
-const ROUND_ASKS = ["Love an old tree?", "Let's go and meet the veterans."];
+const ROUND_ABOUT = "Eight great old pollards: hornbeams, beeches and oaks.";
 /*
  * The veteran trees that the page introduces after the tagged one, by their tags: all of those on that walk, in its order. All else of them is the register's.
  * `claim`: what is said of its girth among the living trees of its kind that have a tag and a girth, and `first` and `last` the places among them, the
@@ -565,23 +565,22 @@ function treeList(w) {
   ];
 }
 
+const about = (what) => `<p class="walk-about">${escapeHtml(what)}</p>`;
 const lengthOf = (w) => `${w.km.toFixed(1)} km`;
 // One that ends where it begins has that stop once, as it has one pin on the map.
 const isRound = (w) => w.stops.length > 2 && w.stops[0].join() === w.stops.at(-1).join();
 const ownStops = (w) => w.stops.slice(0, isRound(w) ? -1 : undefined);
 /**
- * All that the page has of a walk: what it asks, its badge with its name, length, stops and what it earns, and its stops and trees in a list. The first two go by on its card (story.js), and all of
- * it is for a screen reader and on paper. `n` is its place in walks.json.
+ * All that the page has of a walk: its badge with its name, what there is to see on it, its length, stops and what it earns, and its stops and trees in a list. All but the list goes by on its card
+ * (story.js), and all of it is for a screen reader and on paper. `n` is its place in walks.json.
  */
 function wayOf(walks, w) {
   const colours = walkColours();
   const n = walks.indexOf(w);
-  const [ask, answer] = ASKS[w.id];
   const stops = ownStops(w);
   return [
     `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}" style="--walk:${colours[n % colours.length]}">`,
-    `    <p class="walk-ask"><strong>${escapeHtml(ask)}</strong> <span>${escapeHtml(answer)}</span></p>`,
-    `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3><p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
+    `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3>${about(ABOUT[w.id])}<p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
     '    <div class="walk-list">',
     ...wayThere(w),
     `      <ol aria-labelledby="way-${escapeHtml(w.id)}">${stops.map(stopItem).join(" ")}</ol>`,
@@ -596,8 +595,7 @@ const lengthRound = ({ km }, veterans) => `<p><span class="long">${lengthOf({ km
 /** The one that is picked, whose trees are all told of at the next stop. The forest has its line by itself (veteran-walk.json). */
 const roundWay = (veterans, round) => [
   `  <div class="walk-way" data-way="${ROUND}" style="--walk:${roundColour()}">`,
-  `    <p class="walk-ask"><strong>${escapeHtml(ROUND_ASKS[0])}</strong> <span>${escapeHtml(ROUND_ASKS[1])}</span></p>`,
-  `    <div class="walk-named">${badge({ id: ROUND })}<div><h3 id="way-${ROUND}">${escapeHtml(round.name)}</h3>${lengthRound(round, veterans)}</div></div>`,
+  `    <div class="walk-named">${badge({ id: ROUND })}<div><h3 id="way-${ROUND}">${escapeHtml(round.name)}</h3>${about(ROUND_ABOUT)}${lengthRound(round, veterans)}</div></div>`,
   '    <div class="walk-list">',
   ...wayThere(round),
   "    </div>",
@@ -803,7 +801,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS, meet, MEET, ROUND, buildRound };
+module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, BADGE_CELLS, FEATURED, STORY_WALKS, ABOUT, meet, MEET, ROUND, buildRound };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");
