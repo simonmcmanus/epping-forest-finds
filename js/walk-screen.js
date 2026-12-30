@@ -576,7 +576,8 @@ function focusAfterWalk(walkId) {
 
 // The camera: the whole route above the sheet, or the stop being looked at.
 // The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
-// whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
+// whichever stop panel is open. The map is north-up while a walk is on screen and leans back with the phone, the fit solved for the
+// lean the phone is held at (syncWalkLean keeps it so).
 // deliberate:false (a resize of the window or sheet) keeps it a plain ease, without the journey's pull-back arc.
 function frameWalk(walk, stopIndex, { animate = true, fit = true, deliberate = true, assumeInspectorOpen = true } = {}) {
   if (!walk) return;
@@ -587,9 +588,29 @@ function frameWalk(walk, stopIndex, { animate = true, fit = true, deliberate = t
   // Both fits are north-up ones: a map still turned by hand comes round, or the stop could be framed off screen.
   if (deliberate) easeHeldHeadingForFit();
   // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
-  if (!fit) return;
+  if (!fit) { walkLeanFitted = walkLeanKey(); return; }
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
-  fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen, deliberate });
+  const fitWalk = () => {
+    fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen, deliberate, lean: cameraHeldOffReader() });
+    walkLeanFitted = walkLeanKey();
+  };
+  if (cameraHeldOffReader() && !tiltFlatScreenActive()) atLandingTilt(fitWalk);
+  else fitWalk();
+}
+
+// The lean the walk's fit was solved for. A change of the map's size or the sheet has its own refit.
+let walkLeanFitted = "";
+function walkLeanKey() {
+  return tiltRotateXDeg().toFixed(1);
+}
+
+// Each frame: as the phone tips, the walk is fitted again to the lean drawn, so its route stays in view. Left alone once the
+// reader has moved the map, while the camera is on its way, and while the pitch is still far behind the phone's.
+function syncWalkLean() {
+  if (!cameraHeldOffReader() || walkMapExplored() || state.viewportAnimationTo != null) return;
+  if (Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) > TILT_LANDING_FIT_GAP_DEG) return;
+  if (walkLeanKey() === walkLeanFitted) return;
+  frameWalk(loadedWalkById(walkScreen().walkId), walkScreen().stopIndex, { animate: false, deliberate: false, assumeInspectorOpen: false });
 }
 
 // Whether the reader has moved the map on the open walk (dragged or zoomed it) since it was last framed on the route. While they have,

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { installPhoneMotion, mockCowApi, gotoAndWaitForMap, openMapSetup, expandCategoryGroup, expandAllCategoryGroups } = require("./helpers");
+const { goNearbyOpen, installPhoneMotion, mockCowApi, gotoAndWaitForMap, openMapSetup, expandCategoryGroup, expandAllCategoryGroups } = require("./helpers");
 
 // The 3D offer is a phone's: touch screen and a motion sensor once access is granted.
 test.beforeEach(async ({ page }) => {
@@ -262,7 +262,7 @@ test.describe("Onboarding on a touch laptop-sized screen", () => {
     await page.locator("#mapSearchInput").fill("oak");
     await page.locator("#mapSearchResults button, #mapSearchResults a").first().click();
     await page.locator("#inspectorBack").click();
-    await page.locator("#nearbyToggle").click();
+    await goNearbyOpen(page);
     await openMapSetup(page);
     const dialog = page.getByRole("dialog", { name: "Map setup" });
     await expect(dialog).toBeVisible();

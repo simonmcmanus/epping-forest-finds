@@ -1717,21 +1717,49 @@ function shakeInspectorSheet() {
   inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
+// The Explore tab. On a phone it always ends with the panel folded to its title and section tabs, whatever it was before;
+// a panel beside the map never folds. A section tab, the breadcrumb and Back are not Explore.
+function exploreTap() {
+  const folds = isBottomSheetLayout();
+  if (typeof placesMapExplores === "function" && placesMapExplores()) exploreForest({ folds });
+  else goToNearby({ folds });
+  if (!folds) return;
+  foldPanel();
+  // Nearby was framed for an open sheet on the way here.
+  if (!state.townChoosing) refitNearbyRingView({ open: false });
+}
+
 // The Explore tab with the 3D map: the forest, from every screen. On the forest it stays, with the map back to all of it
 // and the list as a re-tap leaves it.
-function exploreForest() {
-  if (!townsPageMapShowing() || !isOverviewScreenActive()) {
-    // All of it, not the part of it that Back from a place would return to.
-    placesMap3d.aside = "";
+function exploreForest({ folds = false } = {}) {
+  // All of it, not the part of it that Back from a place would return to.
+  placesMap3d.aside = "";
+  if (!townsPageMapShowing()) {
     navigateInApp("/places/");
     return;
   }
+  // Search, Settings and the like over the forest have no address of their own, so there is nowhere to navigate to.
+  if (!isOverviewScreenActive()) goToInitialView(true, { closeCard: true });
+  if (folds) foldPanel();
   placesMap3d.map?.home({ whole: true });
-  nearbyRetap();
+  nearbyRetap({ folds });
+}
+
+// Folds a phone's sheet to its title and section tabs, and opens it again.
+function foldPanel() {
+  if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) { placesMapSetSheet({ minimized: true, height: null }); return; }
+  const scroller = els.inspector.querySelector(".inspector-scroll");
+  if (scroller && isBottomSheetLayout()) scroller.scrollTop = 0;
+  setInspectorMinimized(true);
+  state.panelFolded = isBottomSheetLayout();
+}
+function unfoldPanel() {
+  if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapSetSheet({ minimized: false, height: null });
+  else setInspectorMinimized(false, { reframe: false });
 }
 
 // To Nearby: the Explore tab without the 3D map, and the panel's own Nearby tab.
-function goToNearby() {
+function goToNearby({ folds = false } = {}) {
   // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
   if (leaveTownForNearby()) return;
   // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
@@ -1742,12 +1770,12 @@ function goToNearby() {
   // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
   if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
     if (!isNearbyCategoryLandingPath()) {
-      nearbyRetap();
+      nearbyRetap({ folds });
       return;
     }
     // A landing re-tap on the open sheet still takes the full return, but without the slide.
     if (!els.inspector.classList.contains("minimized")) {
-      shakeInspectorSheet();
+      if (!folds) shakeInspectorSheet();
       goToInitialView(true, { enterAnimated: false, closeCard: true });
       return;
     }
@@ -1780,8 +1808,7 @@ function setupFilterPanelHandlers() {
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
-      if (typeof placesMapExplores === "function" && placesMapExplores()) exploreForest();
-      else goToNearby();
+      exploreTap();
     });
   }
 
@@ -4677,6 +4704,7 @@ function syncInspectorDragHandleRole({ valueLater = false } = {}) {
   const handle = els.inspectorDragHandle;
   if (!handle) return;
   const minimized = els.inspector.classList.contains("minimized");
+  els.inspectorFold?.setAttribute("aria-expanded", String(!minimized));
   handle.setAttribute("role", minimized ? "button" : "separator");
   handle.setAttribute("aria-label", !minimized ? "Drag to resize panel" : typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet() ? "Show the list of places" : "Show the panel");
   if (minimized) {
@@ -4866,6 +4894,19 @@ function setupInspectorDragResize() {
     if (onMap) refitOnceMapPressLifts();
   }, { capture: true });
 
+  // The panel's fold button (phones only, css/inspector.css). It is hidden until it can do something.
+  const fold = els.inspectorFold;
+  if (fold) {
+    fold.hidden = false;
+    fold.addEventListener("click", (event) => {
+      // The panel's own tap handler opens a folded panel: this button does that itself.
+      event.stopPropagation();
+      rememberFramedRect();
+      if (minimized()) unfoldPanel(); else foldPanel();
+      recenterMap({ animate: true, durationMs: 240 });
+    });
+  }
+
   dragHandle.addEventListener("keydown", (event) => {
     // Beside the map the panel has no height to set, and no handle.
     if (!isBottomSheetLayout()) return;
@@ -4927,6 +4968,7 @@ function setInspectorMinimized(wanted, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
+  if (!minimized) state.panelFolded = false;
   syncInspectorDragHandleRole(options);
   forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
@@ -4974,11 +5016,11 @@ function setInspectorMinimized(wanted, options = {}) {
 // The camera half of returning to Nearby: an animated refit to the Nearby ring fit, or the whole
 // data bounds when there is no location yet. It changes nothing else, so the Nearby button's own
 // re-tap can use it without the rest of goToInitialView()'s resets.
-function refitNearbyRingView() {
+function refitNearbyRingView({ open = true } = {}) {
   if (state.userLocation) {
-    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate: true, assumeInspectorOpen: true });
+    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate: true, assumeInspectorOpen: open });
   } else {
-    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
+    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: open });
   }
 }
 
@@ -4993,12 +5035,12 @@ function leaveWalkLinkAddress() {
 // (the height transition, as goToInitialView does). On the open sheet it shakes in place, collapses the rail
 // to its top level and leaves an expanded cluster, so the reader's own walking radius comes back. The picks
 // and the browse anchor are kept either way; the compass heading is kept too.
-function nearbyRetap() {
+function nearbyRetap({ folds = false } = {}) {
   _bootFailureShown = false;
   // Nearby was already the screen, so goToInitialView never ran: while boot still waits on data, this tap is
   // still the reader declining the launch place that data is about to open.
   if (routerBooting && routeApplyDepth === 0) readerLeftLaunchScreen = true;
-  if (els.inspector.classList.contains("minimized")) {
+  if (!folds && els.inspector.classList.contains("minimized")) {
     // On Places the tap brings the list of places up from its peek.
     if (typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet()) placesMapSetSheet({ minimized: false, height: null });
     else springInspectorBack();
@@ -5009,7 +5051,8 @@ function nearbyRetap() {
     refitNearbyRingView();
     return;
   }
-  shakeInspectorSheet();
+  // A sheet that is about to fold does not shake.
+  if (!folds) shakeInspectorSheet();
   resetRailVisit();
   exitClusterExpansion({ forgetInHistory: true });
   state.clusterZoomed = false;

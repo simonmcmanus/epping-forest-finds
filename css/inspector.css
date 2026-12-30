@@ -60,6 +60,30 @@
   height: calc(20px + var(--grab-overhang));
 }
 
+/* The fold button, at the panel's top right. A phone's sheet alone folds, so it is there for the sheet's layouts alone. */
+.panel-fold { display: none; }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
+  .panel-fold:not([hidden]) {
+    display: grid;
+    place-items: start center;
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 11;
+    width: var(--tap-target);
+    height: var(--tap-target);
+    padding: var(--space-2) 0 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .panel-fold .app-icon { width: var(--space-5); height: var(--space-5); }
+  .panel-fold[aria-expanded="false"] .app-icon { transform: rotate(180deg); }
+  .panel-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+}
+
 .inspector-drag-handle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;
@@ -6367,3 +6391,12 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 /* Bare modifier (design system "Coin chip"): in a stop or checkpoint row the coin and its +1 sit on the row with no chip fill, border or padding, so the row does not read as a button inside a button. */
 .walk-chip.walk-coin-chip.walk-coin-chip--bare { background: none; border: 0; padding: 0; min-height: 0; }
 .walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }
+
+/* A phone's header keeps clear of the fold button in the panel's corner (.panel-fold). */
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
+  .inspector:has(> .panel-fold:not([hidden])) .panel-header:not(:has(> .town-crumb, > .inspector-header-action:not([hidden]), > .community-signout:not([hidden]))) > .inspector-title-copy > :is(h1, .transit-title) { padding-right: calc(var(--tap-target) - var(--space-4)); }
+  .inspector:has(> .panel-fold:not([hidden])) .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]),
+  .inspector:has(> .panel-fold:not([hidden])) .panel-header[data-crumb="inline"] > .town-crumb { right: var(--tap-target); }
+  .inspector:has(> .panel-fold:not([hidden])) .panel-header:not([data-crumb="inline"]) > .town-crumb { margin-right: calc(var(--tap-target) - var(--space-4)); }
+  .inspector:has(> .panel-fold:not([hidden])) .title-compass-arrow { top: calc(var(--space-5) + var(--space-1)); }
+}

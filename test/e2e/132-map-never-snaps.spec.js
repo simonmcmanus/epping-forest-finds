@@ -31,7 +31,7 @@ async function openFacing(page, path, { pitch = 0, motion = "no-preference", com
   await gotoAndWaitForMap(page, path);
   await page.waitForFunction(() => Boolean(state.userLocation));
   if (compass) await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading)), { timeout: 20000 }).toBe(HEADING);
-  // A walk page is flat however the phone is held (laysFlat).
+  // A walk page is flat with reduced motion only; laysFlat skips waiting for the lean where the walk's own steps wait.
   if (pitch && !laysFlat) await expect.poll(() => page.evaluate(() => tiltRotateXDeg()), { timeout: 20000 }).toBeGreaterThan(40);
   // A walking route arrives seconds after the place opens and reframes it: wait for it, so each test sees only its own change.
   if (await page.evaluate(() => Boolean(selectedCompassTarget()))) await routeFramed(page, compass);

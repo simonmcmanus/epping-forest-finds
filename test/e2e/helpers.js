@@ -717,7 +717,24 @@ const picturesIn = (area) => expect.poll(() => area.evaluate(async (el) => {
   return !!sheet;
 })).toBe(true);
 
+// Back to Nearby with its panel open, the way the panel's Nearby tab goes. The Explore button folds a phone's panel, so a test about
+// what is on the open panel does not go by it.
+const goNearbyOpen = (page) => page.evaluate(() => goToNearby());
+
+// The 3D map is only used on a good connection (js/places-town-still.js). The browser guesses how good its own is from how long
+// requests take, and on a busy machine guesses lower, so a test of the 3D map says 4G. One that says otherwise replaces `connection`.
+const steadyConnection = () => {
+  if (typeof NetworkInformation === "function") Object.defineProperty(NetworkInformation.prototype, "effectiveType", { configurable: true, get: () => "4g" });
+};
+// Good when the visit begins, so that the 3D map is used, and slow from the moment that has been decided.
+const slowedConnection = () => {
+  Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, get effectiveType() { return typeof placesMap3d !== "undefined" && placesMap3d.supported !== null ? "3g" : "4g"; }, addEventListener: () => {} }) });
+};
+
 module.exports = {
+  goNearbyOpen,
+  steadyConnection,
+  slowedConnection,
   openPlacesList,
   expectPictureClearOfText,
   picturesIn,

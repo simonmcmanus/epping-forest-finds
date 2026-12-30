@@ -4,7 +4,9 @@
 // said under its switch in Settings, and enough to open the 3D map cold with no signal. The states use a stand-in worker and a
 // short list of files; the saving itself and the cold start use the real worker and the real files.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, steadyConnection, slowedConnection } = require("./helpers");
+// The 3D map is only used on a good connection (helpers.js, steadyConnection).
+test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
 
 test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.654191, longitude: 0.064332, accuracy: 5 }, deviceScaleFactor: 1 });
 
@@ -158,7 +160,7 @@ for (const [name, file, options, act, text] of SNAPSHOTS) {
   test(`snapshot: the 3D map saved for offline, ${name}`, async ({ page, context }) => {
     await standIn(page, options);
     // Only what is pressed here saves: the background save would race the picture.
-    await page.addInitScript(() => Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ effectiveType: "3g" }) }));
+    await page.addInitScript(slowedConnection);
     await openSettings(page);
     await expect(line(page)).toHaveText("Not saved yet. About 10 MB.");
     await act(page, context);

@@ -140,7 +140,11 @@ function christmasRobinObstacles(region, panel, skip = null) {
     if (rect.width && !boxesOverlap(rect, region)) continue;
     const style = getComputedStyle(el);
     if (style.visibility !== "visible" || style.display === "none") continue;
-    if (!el.contains(panel) && (el.matches(CHRISTMAS_ROBIN_CONTROLS) || christmasRobinFramed(style))) add(el, rect, style);
+    // The panel's fold button is mostly room round its chevron, just where he lands beside the title: he keeps off what is drawn.
+    if (!el.contains(panel) && (el.matches(CHRISTMAS_ROBIN_CONTROLS) || christmasRobinFramed(style))) {
+      const drawn = el.matches(".panel-fold") && el.querySelector("svg");
+      add(el, drawn ? drawn.getBoundingClientRect() : rect, style);
+    }
     if (el.closest("svg")) continue;
     for (const node of el.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;

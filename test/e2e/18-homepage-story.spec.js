@@ -12,7 +12,7 @@ const WALKS = [...walkFacts(), { id: ROUND_ID, name: "Veteran tree walk", km: 3,
 const DRAWN = require("../../assets/home/story/walks.json");
 const TOWNS = require("../../assets/home/story/towns.json").towns;
 const { readReleaseVersion } = require("../../scripts/release-version");
-const { picturesIn, waitForFrames } = require("./helpers");
+const { picturesIn, waitForFrames, steadyConnection } = require("./helpers");
 
 /* where the land is in each still picture, as the script that draws them wrote it down (without the towns' own pictures, which are kept in another file) */
 const STILLS = new Function("PLACES_TOWN_STILLS", `${/const PLACES_MAP_STILLS = [\s\S]*?\n};/.exec(fs.readFileSync(path.join(__dirname, "..", "..", "js", "places-map.js"), "utf8"))[0]} return PLACES_MAP_STILLS;`)({});
@@ -4780,6 +4780,7 @@ test.describe("the homepage story", () => {
     test(`the last that is seen on the way into a town is the picture that the app begins with, in the same place, at ${width} by ${height} in the ${colorScheme} colour scheme${chosen ? `, with ${chosen} chosen in the app` : ""}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+      await page.addInitScript(steadyConnection);
       await page.addInitScript((chosen) => {
         window.__placesMap3dForce = true;
         if (chosen) localStorage.setItem("ff-theme", chosen);
@@ -4981,6 +4982,7 @@ test.describe("the homepage story", () => {
   for (const [width, height] of [[390, 664], [390, 844], [1404, 749], [820, 1180], [1024, 768], [1308, 900]]) {
     test(`on the way into a town, or to all of them, the camera ends on the view that the app begins with, in what the app's own panel leaves clear, at ${width} by ${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await page.addInitScript(steadyConnection);
       await page.addInitScript(() => { window.__placesMap3dForce = true; });
       const ends = [];
       for (const [address, app] of [["/places/woodford/", "woodford"], ["/places/", ""]]) ends.push([address, [{ app }, await clearInApp(page, address)]]);

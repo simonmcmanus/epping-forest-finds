@@ -2871,7 +2871,7 @@ try {
   if (sessionStorage.getItem("ff-from-forest") !== null) {
     sessionStorage.removeItem("ff-from-forest");
     sessionStorage.removeItem("ff-from-forest-still");
-    if (!(navigator.connection && navigator.connection.saveData)) placesMap3d.supported = true;
+    if (typeof placesMapAffordable === "function" && placesMapAffordable()) placesMap3d.supported = true;
   }
 } catch { /* no storage: it is found out */ }
 // A visit that begins at a town's page: the still picture of that town, which may have been up since the first paint.

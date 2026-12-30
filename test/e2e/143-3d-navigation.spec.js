@@ -3,7 +3,7 @@
 // town shows the way. The journeys use a stand-in engine where it is what the app asks of it that counts, and the real one for
 // what the reader sees. Headless Chromium draws in software, so these set window.__placesMap3dForce.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw, steadyConnection } = require("./helpers");
 const FAKE_ENGINE = require("./fixtures/fake-places-map");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
@@ -15,6 +15,9 @@ const HERE = at(51.654191, 0.064332);
 const LOPPING_HALL = at(51.645594, 0.053484);
 const CHURCHYARD = at(51.65308, 0.06434);
 const WALK_START = at(51.6462, 0.0545);
+// The 3D map is only used on a good connection (helpers.js, steadyConnection).
+test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
+
 test.use({ geolocation: HERE, permissions: ["geolocation"], deviceScaleFactor: 1 });
 
 const stage = (page) => page.locator("#placesMapStage");

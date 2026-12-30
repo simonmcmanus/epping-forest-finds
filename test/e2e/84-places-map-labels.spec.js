@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, sampleEvery } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, sampleEvery, steadyConnection } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -17,6 +17,8 @@ async function openPlacesMap(page) {
   await waitForUiToSettle(page);
   await settleMapIconsAndDraw(page);
 }
+// The 3D map is only used on a good connection (helpers.js, steadyConnection).
+test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
 
 test.describe("places map town names", () => {
   test("snapshot: places map, town names with their station signs on a phone", async ({ page }, testInfo) => {
