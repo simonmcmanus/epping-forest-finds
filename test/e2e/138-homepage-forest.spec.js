@@ -883,7 +883,7 @@ test.describe("the homepage's 3D forest", () => {
       const w = /** @type {any} */ (window);
       const all = await (await fetch("/assets/home/story/walks.json")).json();
       w.api.walks(all);
-      return all.filter(({ dashes }) => !dashes).map(({ id, stops }) => [id, stops.length]);
+      return all.map(({ id, stops }) => [id, stops.length]);
     });
     const known = {
       "save-the-forest": { 1: "lopping-hall", 2: "church-loughton" },

@@ -31,7 +31,6 @@ import { AMONG, searched } from './hunt.js';
 import { LEAST, placesOf } from './veterans.js';
 import { TAKES } from './stop-pins.js';
 import { SIGNS } from './signs.js';
-import { PIN } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 /* is all of the forest seen in this look? */
@@ -128,10 +127,6 @@ const COMES_UP = 0.25;
 /* the page leans over to its next stop by less than this much of the way (LEAN, assets/home/story.js), and is on its way there from then on */
 export const LEANS = 0.12;
 
-/* Round each pin of a walk there is so much more room to its sides, in pixels, where less than `SNUG` is clear across: its name would lie on its neighbours
-   or on a landmark else */
-const NAMES = 52;
-const SNUG = 500;
 /* a walk is seen from no nearer than has this much of the land across the clear part of the screen: 1.05 km */
 const ROUND = 9.45;
 /* All of the way to it from the station stays in the picture with the walk where that is seen from no more than so much further off for it */
@@ -284,9 +279,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return v;
   }
 
-  /* A walk with its pin or its stops, which keep their size on the screen, as the buildings among those do (`marks`, `raised`): how much of the land that takes is known once it is
+  /* A walk with its stops, which keep their size on the screen, as the buildings among those do (`marks`, `raised`): how much of the land that takes is known once it is
      known how far off it is seen from */
-  function round({ runs, pin, stops: calls = [] }, marks, yaw, pitch, share) {
+  function round({ runs, stops: calls = [] }, marks, yaw, pitch, share) {
     const { w, h } = size();
     const { left = 0, right = 0, top = 0, bottom = 0 } = room() || {};
     const px = pixel();
@@ -297,8 +292,6 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       const [x, y] = runs.flat().reduce((a, b) => (b[0] * c + b[1] * s > a[0] * c + a[1] * s ? b : a));
       return [x, 0, y];
     });
-    const wide = PIN[phone() ? 1 : 0];
-    const names = phone() || w - left - right < SNUG ? NAMES : 0;
     let v = { dist: least || 60 };
     for (let i = 0; i < 4; i++) {
       const mark = marker(yaw, pitch, v.dist * px);
@@ -315,7 +308,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
         const [up, deep] = [tall * Math.cos(pitch), near * tall * Math.sin(pitch)];
         return [...mark(foot || at, TAKES[0], [0, -up - TAKES[1] / 2], TAKES[1]), ...(tall ? mark(foot, across * tall, [0, -up / 2], up + deep) : [])];
       });
-      v = fit([...way, ...called, ...(pin ? mark(pin.at, wide + names, [0, 0], wide) : [])], yaw, pitch, share);
+      v = fit([...way, ...called], yaw, pitch, share);
       v.dist = Math.max(v.dist, least);
     }
     return v;

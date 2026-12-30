@@ -20,7 +20,7 @@ import { nearby } from './near.js';
 import { PUSHED, drop } from './drop.js';
 import { OVER as MET, plate, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
-import { HIGH, walks } from './walks.js';
+import { walks } from './walks.js';
 import { HOLD, LATER, NAME, wave } from './wave.js';
 
 const BASE = '/assets/home/story/';
@@ -295,7 +295,7 @@ const COMES = 0.15;
 /* One that the line on the land comes to is drawn after that, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, standing, framed, tallest, london, art, using }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, framed, tallest, london, art, using }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
@@ -332,11 +332,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       return last.view;
     };
   }
-  const at = (id, key, k) => looking?.mix.slice(0, 2).findLast(([o]) => o[key] === id)?.map((v, i) => (i === 1 && k !== undefined ? k : v));
-  const stands = lens(HIGH, (id) => at(id, 'walk'));
   /* the top of a building as it is drawn right now */
   const roof = (m) => (m.mesh?.visible ? [m.q[0], Math.max(0, m.pop) * m.H * m.size * (m.solid?.on ? (m.solid.shape.size ?? SHAPE_SIZE) : 1), m.q[1]] : null);
-  const strolls = walks({ W, scene, night, cam, size, phone, settled: stands, tall: standing, roof });
+  const strolls = walks({ W, scene, night, cam, size, phone, roof });
   /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land */
   let ways = null;
   let found = new WeakMap();
@@ -383,7 +381,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* the app's 3D shapes at the stops (near.js), and the lines on the ground that none of them may hide */
   const shapes = nearby({
     W, art, aim, within: host.within, rests: view.rests, size, phone, calm, cam, to, tall: tallest, framed, covers, changed, using, told: host.told,
-    ways: () => [SIGHTS, ...dashed].flatMap((id) => strolls.route(id)?.runs || []),
+    ways: () => strolls.route(SIGHTS)?.runs || [],
     /* a reader may have come to a poor connection, or to saving data, since the page asked for the forest */
     spare: () => { const { saveData, effectiveType = '4g' } = globalThis.navigator?.connection || {}; return !saveData && effectiveType === '4g'; },
   });
@@ -400,7 +398,6 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   let looking = null;
   /* the picture of the landmark that is shown, large */
   let finest = null;
-  let dashed = [];
   let fleet = null;
   let lead = null;
   const beside = kerbs(W.routes.map((r) => r.up));
@@ -943,9 +940,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       list = read = null;
       away();
     },
-    /* `list`: [{ line: [[lon, lat, gap]] }], and for one that is a way to a place `dashes` and `to`, the name there. None is drawn before it is picked: one at a time, or -1 for none */
+    /* `list`: [{ line: [[lon, lat, gap]], stops }]. None is drawn before it is picked: one at a time, or -1 for none */
     walks(list) {
-      dashed = list.flatMap(({ dashes }, i) => (dashes ? [i] : []));
       strolls.take(list);
       if (looking) reframe();
     },

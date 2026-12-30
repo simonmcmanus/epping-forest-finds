@@ -4361,7 +4361,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     framed: () => area().w / TOWN_WIDE,
     /* one of the other pubs and churches is as large as on its raised town */
     tallest: (m, ppu) => m.H * stature.landmark(ppu, far, area().w / TOWN_WIDE, m.life, m.small) * (m.local ? stature.fullSize(m, ppu, area().w / TOWN_WIDE) : 1),
-    standing: (m, ppu) => m.H * stature.landmark(ppu, far, framed, m.life, m.small),
     larger: (id) => {
       large = [id, ...large.filter((v) => v !== id)];
       art.larger(id).then((is) => is && changed()).catch(ignore);

@@ -1,6 +1,6 @@
 /* A walk worked out from its route: the parts of it that are on the land, how far along it everything is, which trees it
-   comes by, and where its name goes. Plain numbers, so node can run it. */
-import { box, clamp, distLine, smooth, xy } from '../util.js';
+   comes by. Plain numbers, so node can run it. */
+import { box, distLine, smooth, xy } from '../util.js';
 
 /* A walk's colour goes by its place in the list: Save the forest, Turpin's trail and the pub trail, which are all from Loughton and
    far apart, and then the royal walk in its purple. None is one of the greens of the land or the red of its roofs, and each is dark
@@ -86,14 +86,12 @@ export function stopsOf(W, stops = []) {
   return all;
 }
 
-/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, and for a way that has a name at its end (`to`) the `pin` there, { at, name }, and its `stops`.
-   Null with no route on the land */
-export function laid(W, { line, to, stops }) {
+/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, and its `stops`. Null with no route on the land */
+export function laid(W, { line, stops }) {
   let long = 0;
   const runs = stretches(W, line).map((run) => rounded(run).map((p, i, all) => [...p, (long += i ? gone(all[i - 1], p) : 0)]));
   if (!runs.length) return null;
-  const at = to && xy(...line.at(-1));
-  return { runs, long, pin: at && onLand(W, at) ? { at, name: to } : null, stops: stopsOf(W, stops) };
+  return { runs, long, stops: stopsOf(W, stops) };
 }
 
 /* How a line goes along, easily from its start to its end. `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, and `ends` when it is all
@@ -144,63 +142,5 @@ export function passing({ runs }) {
   };
 }
 
-/* ---------- the name of a way: it lies behind its pin, which is at one end of it, as a station's is on a town's name ---------- */
-/* a name over so many lines, each as short as can be */
-export function broken(name, lines, wide) {
-  const words = name.split(' ');
-  if (lines === 1 || words.length < 2) return [name];
-  let best = null;
-  const least = (all) => Math.max(...all.map(wide));
-  for (let i = 1; i < words.length; i++) {
-    const all = [words.slice(0, i).join(' '), ...broken(words.slice(i).join(' '), lines - 1, wide)];
-    if (!best || least(all) < least(best)) best = all;
-  }
-  return best;
-}
 /* two boxes, [left, top, right, bottom], that are nearer to each other than this */
 export const over = (a, b, gap = 0) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
-/* The places a name can have by its pin, `size` across: beyond it to the right or the left, and over or under it, more to one side or the other. `sizes`: how much room its words
-   take over one line, two and three. As { box: [left, top, right, bottom], lines, words: the middle of them, side } */
-const PAD = 9;
-/* so far from its pin its words begin: that is larger as it comes, and does not reach them */
-const BESIDE = 8;
-/* and in a crowd a name may lie this far under its pin or over it */
-const LOOSE = 18;
-function places([x, y], size, sizes, [l, , r]) {
-  const out = [];
-  sizes.forEach(([w, h], i) => {
-    /* the near end is behind the pin, and it may lean a little up or down from there */
-    const [end, far] = [4, size / 2 + BESIDE + w + PAD];
-    out.push(
-      ...[0, -1, 1, -2, 2, -3, 3, -4, 4].flatMap((lean) => {
-        const [top, foot] = [y - h / 2 + (lean * h) / 8, y + h / 2 + (lean * h) / 8];
-        return [
-          { side: Math.abs(lean) / 5, box: [x - end, top, x + far, foot], words: x + size / 2 + BESIDE + w / 2 },
-          { side: Math.abs(lean) / 5, box: [x - far, top, x + end, foot], words: x - size / 2 - BESIDE - w / 2 },
-        ];
-      }),
-      ...[-1, 1].flatMap((down) => [2, LOOSE].flatMap((off) => [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1].map((aside) => {
-        const mid = clamp(x + aside * (w / 2 + PAD - size / 2), l + w / 2 + PAD, r - w / 2 - PAD);
-        const top = down < 0 ? y - size / 2 - off - h : y + size / 2 + off;
-        return { side: 1 + Math.abs(aside) / 4 + (off > 2 ? 4 : 0), box: [mid - w / 2 - PAD, top, mid + w / 2 + PAD, top + h], words: mid };
-      }))),
-    );
-    for (const o of out) o.lines ??= i + 1;
-  });
-  return out;
-}
-/* Where that name goes. `pin`: the middle of its pin on the screen, `size`: how large that is, `way`: places along the line on the screen, `room`: the clear part of that, `sizes`: how much
-   room it takes over one line, two and three, and `faces`: the painted landmarks, [left, top, right, bottom], whose chimneys and spires it may touch (`TIPS`). It lies over none of those
-   where there is room for it elsewhere */
-const FACE = 800;
-const TIPS = 5;
-export function signed({ pin, size, way, room, sizes, faces = [] }) {
-  const cost = (o) => {
-    const [l, t, r, b] = o.box;
-    const out = Math.max(0, room[0] - l) + Math.max(0, room[1] - t) + Math.max(0, r - room[2]) + Math.max(0, b - room[3]);
-    return (out ? 1e5 + out * 100 : 0) + [0, 6, 40][o.lines - 1] + o.side * 14
-      + faces.reduce((n, face) => n + (over(o.box, face, -TIPS) ? FACE : 0), 0)
-      + way.reduce((n, p) => n + (over(o.box, [...p, ...p], 2) ? 1.5 : 0), 0);
-  };
-  return places(pin, size, sizes, room).map((o) => ({ ...o, cost: cost(o) })).reduce((a, b) => (b.cost < a.cost ? b : a));
-}

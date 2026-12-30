@@ -1,33 +1,19 @@
 /* One walk at a time, as a line that lies on the land along its own streets and paths: whole at once with its stops coming up on it one after another, as the page goes by one walk after the other, or drawn along with the camera or from its start
-   to its end. A way that goes to a place with a name has a pin there, and the name springs out of that. The trees that stand in its way make room for it (story.js) */
+   to its end. The trees that stand in its way make room for it (story.js) */
 import * as T from 'three';
 import { seat } from '../buildings.js';
 import { LINES } from '../cutouts.js';
-import { COLOURS, broken, laid, paced, passing, signed } from './walk-lines.js';
-import { ROUTE } from './hunt.js';
+import { COLOURS, laid, paced, passing } from './walk-lines.js';
 import { POINT, SHEET as PICTURE, pinPicture } from './stop-pins.js';
-import { LOOK } from './signs.js';
-import { clamp, smooth, xy } from '../util.js';
+import { smooth, xy } from '../util.js';
 
-/* how large a pin is on a wide screen and on a phone */
-export const PIN = [32, 37];
-/* in seconds: the walk before goes, the camera is nearly there, and the line sets out (`paced`). The name comes just after its pin, which is up a moment before the line is at its end,
-   and all is told so long after that */
+/* in seconds: the walk before goes, the camera is nearly there, and the line sets out (`paced`), and all is told so long after that */
 const GOING = 0.25;
 const WAIT = 0.5;
 const OFF = 0.5;
 const POP = 0.42;
 const LATER = 0.2;
-const BACK = 0.2;
 const TOLD = 1;
-const AHEAD = 0.15;
-/* The pin is so much larger until then, and once it is up it pulses twice, each time by so much more and for so long */
-const NEWEST = 0.28;
-const PULSE = 0.24;
-const BEAT = 0.36;
-const UP = 0.34;
-/* landmarks within so many map units of where a walk sets out can be in the picture with it */
-const AROUND = 60;
 /* It lies close to the ground, or from the camera's slant it would be beside its street. Trees have made way this far behind its head */
 export const HIGH = 0.03;
 const ROOM = 1.5;
@@ -40,87 +26,20 @@ const REACH = 14;
 const THROUGH = 0.7;
 /* the colours of the walks are for a pale ground, and at night they glow a little */
 const GLOW = [1.4, 0.04];
-/* a pin's picture is this large, and the pin in it */
-const SHEET = 112;
-const DISC = 96;
-/* The name's letters, in pixels, on a wide screen and on a phone. Its picture is drawn so many times as large */
-const LETTERS = [16, 15];
-/* with less than this of the screen's height for the walk they are smaller, but no smaller than this share */
-const ROOMY = 240;
-const LOW = 0.86;
-const lettering = (px) => `700 ${px}px "Roboto Slab", serif`;
-const FINE = 3;
-const EDGES = 6;
-const CREAM = '#fffdf7';
 /* the map's own light spring, from 0 to 1 */
 const spring = (k) => {
   const q = Math.min(1, k) - 1;
   return Math.max(1e-4, 1 + 2.7 * q * q * q + 1.7 * q * q);
 };
 
-const pulse = (s) => (s > 0 && s < 2 * BEAT ? PULSE * Math.sin((s / BEAT) * Math.PI) ** 2 : 0);
 /* A walk that only goes by has its line there whole. It comes up in so many seconds while the one before it goes, and the trees make way for it after that. Its stops come up from when the
    camera is nearly there (`after`, as the page has it), each so many seconds after the one before */
 const FADE = 0.3;
 const EACH = 0.1;
 const atOnce = ({ long }) => ({ ends: 0, at: () => long, when: () => 0 });
 
-const canvas = (size) => {
-  const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
-  const g = c.getContext('2d');
-  g.shadowColor = 'rgba(10,20,5,.55)';
-  g.shadowBlur = 7;
-  return [c, g];
-};
-/* at night the colours are a little lighter, and still dark enough for pale letters */
-const shade = (colour, dusk) => {
-  const c = new T.Color(colour);
-  if (dusk) c.multiplyScalar(1.12).addScalar(0.012);
-  return c.getStyle();
-};
 /* a walk that the page has drawn by its own clock keeps up with that, also where frames are few */
 const SOON = 2;
-/* from one line of a name to the next */
-const TALL = 1.2;
-function disc(colour, dusk) {
-  const [c, g] = canvas(SHEET);
-  const [mid, r] = [SHEET / 2, DISC / 2];
-  g.fillStyle = CREAM;
-  g.beginPath();
-  g.arc(mid, mid, r, 0, 7);
-  g.fill();
-  g.shadowColor = 'transparent';
-  g.fillStyle = shade(colour, dusk);
-  g.beginPath();
-  g.arc(mid, mid, r - 8, 0, 7);
-  g.fill();
-  return c;
-}
-/* a name on its card, as the towns' are, with an edge in the walk's colour */
-function plate({ box: [l, t, r, b], words, lines }, px, colour, dusk) {
-  const [w, h] = [r - l, b - t];
-  const c = Object.assign(document.createElement('canvas'), { width: Math.ceil((w + 2 * EDGES) * FINE), height: Math.ceil((h + 2 * EDGES) * FINE) });
-  const g = c.getContext('2d');
-  g.scale(FINE, FINE);
-  g.shadowColor = 'rgba(10,20,5,.5)';
-  g.shadowBlur = 4 * FINE;
-  g.shadowOffsetY = FINE;
-  g.fillStyle = LOOK[dusk][0];
-  g.beginPath();
-  g.roundRect(EDGES, EDGES, w, h, Math.min(h / 2, 15));
-  g.fill();
-  g.shadowColor = 'transparent';
-  g.strokeStyle = shade(colour, dusk);
-  g.lineWidth = 1.5;
-  g.stroke();
-  g.fillStyle = LOOK[dusk][1];
-  g.font = lettering(px);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  lines.forEach((line, i) => g.fillText(line, words - l + EDGES, EDGES + h / 2 + (i - (lines.length - 1) / 2) * px * TALL + px * 0.06));
-  return c;
-}
-
 /* The line is a ribbon as wide on the screen from anywhere, laid twice: its pale edge, and its colour over all of that, so that it
    is one line round a corner and where it crosses itself. Each corner has how far along it is, its side, and where its stretch begins and ends */
 function ribbon({ runs }) {
@@ -198,16 +117,15 @@ const inking = (uniforms, under) => new T.ShaderMaterial({
    wide as the line and as its edge are there, by day and at night */
 export const DASHES = { long: 10, apart: 18, ink: [2.5, 1.5], edge: [4.5, 3] };
 
-/* `settled(id)`: where that walk will be on the screen (story.js), and `tall(m, ppu)`: how tall landmark `m` is drawn from there, in map units, with so many pixels to one of them.
-   `roof(m)`: where the top of building `m` is now, [x, y, z], or null where it does not stand */
-export function walks({ W, scene, night, cam, size, phone, settled = () => null, tall = () => 0, roof = () => null }) {
+/* `roof(m)`: where the top of building `m` is now, [x, y, z], or null where it does not stand */
+export function walks({ W, scene, night, cam, size, phone, roof = () => null }) {
   let list = [];
   const extra = {};
   const routes = new Map();
   let picked = -1;
   /* how quick it is (`paced`) */
   let quick;
-  /* only its line and its stops are wanted, the line whole at once: no name, as the page goes by one walk after the other */
+  /* only its line and its stops are wanted, the line whole at once, as the page goes by one walk after the other */
   let bare = false;
   let after = 0;
   /* that, or the way to the cows, and if only the line of that is wanted */
@@ -215,7 +133,7 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
   let plain = false;
   /* seconds since that one was asked for */
   let asked = 0;
-  /* the walk that there is: { id, route, pace, by, age, on, dusk, mark, plate }, with the picture of its pin and that of its name, for one that has those, and `stops` */
+  /* the walk that there is: { id, route, pace, by, age, on, dusk, head, stops } */
   let now = null;
   let lines = [];
   /* what the lines have to draw while there is no walk: nothing that can be seen, only so that their shader is there before the first */
@@ -251,7 +169,7 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
   }
   function begin(id) {
     const { colour, dusky, turns } = list[id];
-    const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: plain ? 0 : 1, dusk: night.value > 0.5 ? 1 : 0, seen: null, plate: null, mark: null, head: 0, stops: [] };
+    const it = { id, route: route(id), by: passing(route(id)), age: asked - WAIT, on: plain ? 0 : 1, dusk: night.value > 0.5 ? 1 : 0, head: 0, stops: [] };
     it.bare = plain;
     it.off = plain ? 0 : OFF;
     it.pace = plain ? atOnce(it.route) : paced(it.route, quick);
@@ -259,8 +177,6 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
       it.age = 0;
       it.stops = it.route.stops.map((stop, i) => ({ ...stop, order: 62 + i / 100, what: `stop ${i + 1}`, draw: () => pinPicture(i + 1, night.value > 0.5 ? 1 : 0), from: after + i * EACH, k: 0 }));
     }
-    const { pin } = it.route;
-    if (pin && !plain) it.mark = { at: pin.at, order: 60, what: 'pin', draw: () => disc(colour, it.dusk), age: 0, near: 0, beat: 0 };
     now = it;
     const g = ribbon(now.route);
     for (const o of lines) o.geometry = g;
@@ -272,12 +188,11 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
     const to = back && xy(...back);
     u.turn.value = to ? now.route.runs.flat().reduce((a, b) => (Math.hypot(b[0] - to[0], b[1] - to[1]) < Math.hypot(a[0] - to[0], a[1] - to[1]) ? b : a))[2] : 0;
   }
-  const pictures = () => [now.mark, now.plate, ...now.stops].filter(Boolean);
   function end() {
     if (!now) return;
     lines[0].geometry.dispose();
     for (const o of lines) o.geometry = nothing;
-    for (const { o } of pictures()) drop(o);
+    for (const { o } of now.stops) drop(o);
     now = null;
   }
   /* the line that is on makes way for the next, which comes up as it goes */
@@ -306,89 +221,6 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
     o.material.map.dispose();
     o.material.dispose();
   }
-  /* The painted landmarks in view, [left, top, right, bottom], `on` being where a place is on the screen */
-  function faces(on) {
-    const [[[x, y]]] = now.route.runs;
-    const [a, b] = [on(x, y), on(x + 1, y)];
-    const ppu = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    return W.marks.filter(({ p }) => Math.hypot(p[0] - x, p[1] - y) < AROUND).map((m) => {
-      const high = tall(m, ppu) * ppu;
-      const [mid, foot] = on(...m.p);
-      const half = Math.min(0.4, (0.45 * (m.W || m.H)) / m.H) * high;
-      return [mid - half, foot - high, mid + half, foot];
-    });
-  }
-  /* where the name goes, worked out from where the camera will be. One that is up already is made anew when the screen changes */
-  function name() {
-    const seen = settled(now.id);
-    if (!seen || seen === now.seen) return;
-    const { runs, pin } = now.route;
-    const small = phone() ? 1 : 0;
-    const px = LETTERS[small] * clamp((seen.room[3] - seen.room[1]) / ROOMY, LOW, 1);
-    const g = document.createElement('canvas').getContext('2d');
-    g.font = lettering(px);
-    const long = (v) => g.measureText(v).width;
-    const sizes = [1, 2, 3].slice(0, pin.name.split(' ').length).map((n) => {
-      const over = broken(pin.name, n, long);
-      return [Math.max(...over.map(long)), (over.length - 1) * px * TALL + px + 12, over];
-    });
-    const flat = runs.flat();
-    const every = Math.max(1, Math.floor(flat.length / 60));
-    const way = flat.filter((_, i) => i % every === 0).map(([x, y]) => seen.on(x, y));
-    const mark = seen.on(...pin.at);
-    const spot = signed({ pin: mark, size: PIN[small], way, room: seen.room, sizes, faces: faces(seen.on) });
-    spot.lines = sizes[spot.lines - 1][2];
-    now.seen = seen;
-    const { colour } = list[now.id];
-    drop(now.plate?.o);
-    now.plate = { spot, mark, at: pin.at, what: pin.name, k: now.plate?.k || 0, order: 32, draw: () => plate(spot, px, colour, now.dusk) };
-  }
-
-  /* The pin and its name. `px`: a pixel of the page, for what keeps its size on the screen */
-  function stand(dt, there, px) {
-    const m = now.mark;
-    const { ends } = now.pace;
-    const age = now.age - now.off;
-    const come = age >= ends - AHEAD;
-    const newest = come && age < ends + TOLD;
-    let busy = false;
-    const show = ({ o }, scale, full, [x, y]) => {
-      o.center.set(0.5 - x / full[0], 0.5 + y / full[1]);
-      o.scale.set(full[0] * px * scale, full[1] * px * scale, 1);
-      o.material.opacity = now.on * there;
-      o.visible = there > 0;
-    };
-    if (come && now.age > 0) {
-      m.o ||= picture(m);
-      m.age += dt;
-      m.beat = newest ? m.beat + dt : 0;
-      const goal = newest ? 1 : 0;
-      m.near += Math.max(-dt / BACK, Math.min(dt / BACK, goal - m.near));
-      busy = m.age < POP || (newest && m.beat < UP + 2 * BEAT) || m.near !== goal;
-      m.o.renderOrder = newest ? 61 : m.order;
-      const full = (PIN[phone() ? 1 : 0] * SHEET) / DISC;
-      show(m, spring(m.age / POP) * (1 + (NEWEST + pulse(m.beat - UP)) * smooth(0, 1, m.near)), [full, full], [0, 0]);
-    }
-    name();
-    /* the name comes out of the middle of its mark, and goes back into it: that stays where it is however large the name is just now */
-    const it = now.plate;
-    const up = come && age >= ends - AHEAD + LATER - 1e-6;
-    if (!it || (!up && !it.k)) return busy;
-    it.k = Math.max(0, Math.min(1, it.k + (up ? dt / POP : -dt / BACK)));
-    busy ||= it.k !== (up ? 1 : 0);
-    if (!it.k) {
-      /* one that was made anew as it went has no picture yet */
-      if (it.o) it.o.visible = false;
-      return busy;
-    }
-    it.o ||= picture(it);
-    it.o.renderOrder = newest ? 33 : it.order;
-    const [l, t, r, b] = it.spot.box;
-    const s = up ? spring(it.k) : smooth(0, 1, it.k);
-    show(it, s, [r - l + 2 * EDGES, b - t + 2 * EDGES], [(l + r) / 2 - it.mark[0], (t + b) / 2 - it.mark[1]]);
-    return busy;
-  }
-
   /* The stops of a walk that goes by, so much `there`: each comes up in its turn, on its place or on the roof of its building. True while one is still to come */
   function posts(dt, { stops }, there, px, age) {
     for (const s of stops) {
@@ -423,11 +255,10 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
     /* The page's walks, once: each is given its colour */
     take(all) {
       list = Object.assign([...all], extra);
-      all.forEach((w, i) => Object.assign(w, w.dashes ? { colour: ROUTE[0], dusky: ROUTE[1] } : { colour: COLOURS[i % COLOURS.length] }));
+      all.forEach((w, i) => Object.assign(w, { colour: COLOURS[i % COLOURS.length] }));
       rule();
-      document.fonts?.load(lettering(LETTERS[0])).catch(() => {});
     },
-    /* one that is not among them, by its own name `id`: { line, colour, dusky }, a line in dashes and nothing more. It takes the place of the one before */
+    /* one that is not among them, by its own name `id`: { line, colour, dusky }, in dashes where it has a `dusky`. It takes the place of the one before */
     lay(id, way) {
       extra[id] = list[id] = way;
       routes.delete(id);
@@ -486,7 +317,7 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
       const px = (2 * Math.tan((cam.fov * Math.PI) / 360)) / size().h;
       if (night.value > 0.5 !== !!now.dusk) {
         now.dusk = 1 - now.dusk;
-        for (const { o, draw } of pictures()) if (o) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
+        for (const { o, draw } of now.stops) if (o) Object.assign(o.material.map, { image: draw(), needsUpdate: true });
       }
       u.on.value = (now.bare ? smooth(0, 1, now.on) : now.on) * there;
       u.head.value = drawn * long;
@@ -502,13 +333,13 @@ export function walks({ W, scene, night, cam, size, phone, settled = () => null,
         const coming = posts(calm || halted ? 99 : dt, now, u.on.value, px, calm || halted ? Infinity : now.age);
         return !wanted() || now.on < 1 || !!old || now.age < 2 * FADE || coming;
       }
-      return (!!now.mark && stand(held ? dt : t, there, px)) || !wanted() || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
+      return !wanted() || now.on < 1 || (trail && (!calm || parts) ? now.age < OFF : !held && age < ends + TOLD);
     },
     /* the stops that are up on the land: { n, at: the place of its point, there } */
     get stops() {
       return (now?.stops || []).flatMap(({ o, k }, i) => (o && k ? { n: i + 1, at: o.position, there: k * o.material.opacity } : []));
     },
-    objects: () => [...lines, ...past, ...[...(now ? pictures() : []), ...(old?.stops || [])].flatMap(({ o }) => o || [])],
+    objects: () => [...lines, ...past, ...[...(now?.stops || []), ...(old?.stops || [])].flatMap(({ o }) => o || [])],
     dispose() {
       dead = true;
       end();
