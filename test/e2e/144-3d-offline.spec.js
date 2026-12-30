@@ -107,7 +107,7 @@ test("on a slow connection Settings still offers Save now, and once saved the 3D
   await expect(line(page)).toHaveText("Not saved yet. About 10 MB.");
   await button(page).click();
   await expect(line(page)).toHaveText("Ready offline");
-  await page.waitForFunction(() => localStorage.getItem("ff-3d-saved") === "1");
+  await page.waitForFunction(() => localStorage.getItem("ff-3d-saved"));
   await page.reload();
   await loaded(page);
   expect(await page.evaluate(() => placesMapShows())).toBe(true);

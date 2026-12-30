@@ -216,7 +216,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     setting,
     searching: false,
     // 3D navigation (js/nav-3d.js): switched on in Settings by a beta member, off until a test turns it on for what is open.
-    localStorage: { getItem: () => "1", setItem: () => {} },
+    localStorage: { getItem: (key) => (key === "ff-3d-saved" ? null : "1"), setItem: () => {} },
     communityEnabled: () => true,
     selectedCompassTarget: () => { const { selected } = context.state; return (selected?.type === "walk" ? selected.navTarget : selected?.item) || null; },
     selectedNavigationHeadingUpActive: () => false,
