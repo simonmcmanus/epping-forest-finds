@@ -926,7 +926,9 @@ rest, at whichever stop that is, but no longer than 1.2 seconds for a camera tha
 landing is over 1.2 seconds later: the bubble is squashed and springs back with its point on the spot, the dot
 comes out, three blue rings run out over the land, some leaves fly up, and the trees and buildings near it are
 pushed and spring back. How large it is at the landing and how far the rings run go by the screen's shorter side. It passes
-behind the page's words and the towns' names. With reduced motion, or with the movement stopped, it is simply there.
+behind the page's words and the towns' names. The word “You” is on the bubble from the start of its fall, and fades
+0.5 seconds after the landing, over 0.6: the bubble goes, and with it the stem that holds it up over whatever stands in front,
+so that only the blue dot is left. With reduced motion, or with the movement stopped, it is simply there, word and all.
 On the land “You” stands wherever the camera goes. On the cows' stop the story has its own
 “You” at Loughton station, and the reader's makes way for it: there is only ever one. That one drops in too, once, in under 0.7 seconds and with one ring,
 while the search is being typed, and is simply there once the way is being drawn. Further

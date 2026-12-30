@@ -2695,3 +2695,60 @@ test("no train stands for longer than a stop or a turn explains, and none runs t
   assert.deepEqual(stuck.slice(0, 12), [], `${stuck.length} trains stood still for good`);
   assert.deepEqual(through.slice(0, 12), [], `${through.length} times one train ran through another`);
 });
+
+/* "You" as the map draws it, with a house standing before it, so that its bubble is up on its stem to be seen over that. A frame at a time: what of it is drawn and stands up from the ground */
+async function standingBehindAHouse({ calm = false } = {}) {
+  const [{ youMarker }, { drop }] = await Promise.all([engine("you.js"), engine("story/drop.js")]);
+  const brush = new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : brush), apply: () => brush, set: () => true });
+  const had = [globalThis.document, globalThis.Path2D];
+  globalThis.document = { createElement: () => ({ getContext: () => brush }) };
+  globalThis.Path2D = function () { return brush; };
+  try {
+    const size = () => ({ w: 390, h: 844 });
+    const cam = new T.PerspectiveCamera(24, 390 / 844, 1, 1400);
+    cam.position.set(0, 60, 80);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    const pr = (x, y, z) => {
+      const v = new T.Vector3(x, y, z).project(cam);
+      return [((v.x + 1) / 2) * 390, ((1 - v.y) / 2) * 844];
+    };
+    const falls = drop({ W: { marks: [] }, cam, size, host: { insets: () => null }, calm: () => calm, waking: () => false, night: { value: 0 } });
+    const house = { x: 0, z: 1.5, w: () => 3, h: () => 6, lift: () => 0, stiff: true };
+    const you = youMarker({ aniso: 1, calm: () => calm, font: () => "", pr, cam, size, things: () => [house], lean: () => 0, facing: () => null, dark: () => false, opened: () => null, drop: falls });
+    you.place([0, 0], new T.Group(), 0);
+    falls.turn("reader", false);
+    let now = 0;
+    const frame = () => {
+      you.step(0.05, (now += 50), { px: 8, raised: 1, shown: 1, still: true, town: null, built: null });
+      const up = [];
+      you.root.traverseVisible((o) => {
+        /* the fall's own shadow, rings and leaves are over with the fall */
+        if (o === falls.land || o.parent === falls.land) return;
+        if (!o.material || o.material.opacity === 0 || !o.visible) return;
+        if (!o.isSprite && new T.Box3().setFromBufferAttribute(o.geometry.attributes.position).getSize(new T.Vector3()).y * o.scale.y < 0.01) return;
+        up.push({ sprite: !!o.isSprite, opacity: o.material.opacity });
+      });
+      return up;
+    };
+    return Array.from({ length: 80 }, frame);
+  } finally {
+    [globalThis.document, globalThis.Path2D] = had;
+  }
+}
+
+test("once the word You has faded nothing that stood it up is left over the blue dot", async () => {
+  const frames = await standingBehindAHouse();
+  const worded = frames.filter((up) => up.some((o) => o.sprite));
+  assert.ok(worded.some((up) => up.length === 3), "the bubble stands on its stem, white and blue, while the word is there");
+  /* the stem fades with the bubble, and does not stay behind it */
+  const fading = worded.filter((up) => up.find((o) => o.sprite).opacity < 0.9);
+  assert.ok(fading.length > 2);
+  for (const up of fading) for (const o of up) assert.ok(o.opacity <= up.find((s) => s.sprite).opacity + 1e-9, JSON.stringify(up));
+  assert.deepEqual(frames.at(-1), []);
+});
+
+test("where the word You is not to fade, for a reader who wants no movement, it stays on its stem", async () => {
+  const frames = await standingBehindAHouse({ calm: true });
+  assert.deepEqual(frames.at(-1), [{ sprite: false, opacity: 1 }, { sprite: false, opacity: 1 }, { sprite: true, opacity: 1 }]);
+});
