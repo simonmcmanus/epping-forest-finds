@@ -1905,7 +1905,7 @@ test.describe("the homepage story", () => {
     const each = [...seen.slice(1).map(({ took }) => took), took].map((at, i) => at - seen[i].took);
     for (const [i, ms] of each.entries()) {
       expect(ms, `card ${i} can be read`).toBeGreaterThan(1200);
-      /* no walk has more than a second over what each had when all of them were seen from one place (owner, 31 Dec 2026) */
+      /* no walk has more than a second over what each had when all of them were seen from one place (owner, 30 Dec 2026) */
       expect(ms, `card ${i} is quick`).toBeLessThan([3300, 2700, 2700, 2700, 3400][i]);
     }
     expect(await stageOn(page), "and the journey goes on").toBe("trees");
