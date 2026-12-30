@@ -480,6 +480,9 @@ globalThis.__forestFindsTest = {
   namedTreeSourcesHtml,
   escapeHtml,
   externalLinkHtml,
+  cowDisplayName,
+  cowNameIndex,
+  showCowDetails,
   loadJsonWithin,
   fetchMapData,
   _markDataUpdateAvailable,
@@ -1297,7 +1300,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/community-leaderboard.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js", "js/cow-names.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -10192,6 +10195,54 @@ test("nearest-first: searching a whole category (cows) leads with the closest on
   assert.equal(results.length, 2);
   assert.equal(results[0].item.serialNo, "near-cow");
   assert.equal(results[1].item.serialNo, "far-cow");
+
+  const namedResults = app.searchMapFeatures(app.cowDisplayName("near-cow")).filter((r) => r.type === "cow");
+  assert.equal(JSON.stringify(namedResults.map((result) => result.item.serialNo)), JSON.stringify(["near-cow"]), "the assigned name is searchable");
+});
+
+test("each collar ID resolves to a stable human-friendly cow name", () => {
+  const first = app.cowDisplayName("E2E-001");
+  assert.equal(first, "Hilda");
+  assert.equal(app.cowDisplayName("e2e-001"), first, "ID matching is case-insensitive");
+  assert.equal(app.cowDisplayName(" E2E-001 "), first, "ID whitespace does not change the assignment");
+  assert.equal(app.cowDisplayName("E2E-002"), "Nellie");
+  assert.notEqual(app.cowNameIndex("E2E-001"), app.cowNameIndex("E2E-002"));
+});
+
+test("cow details show the assigned name while retaining the collar ID", () => {
+  resetData(app);
+  const cow = { serialNo: "E2E-001", type: "cattle", ...makePoint(app, 51.65, 0.05) };
+  app.state.cows = [cow];
+  app.state.selected = { type: "cow", item: cow };
+  app.showCowDetails(cow, null);
+  assert.equal(app.els.inspectorTitle.textContent, "Hilda");
+  assertShowsText(app.els.inspectorBody.innerHTML, "Hilda");
+  assertShowsText(app.els.inspectorBody.innerHTML, "Collar serial number: E2E-001");
+  assertShowsText(app.els.inspectorBody.innerHTML, "We've assigned this name based on the collar serial number.");
+  assertShowsText(app.els.inspectorBody.innerHTML, "Position last checked");
+  assertHasElement(app.els.inspectorBody.innerHTML, 'img.detail-field-icon[src="data/icons/detail/hours-v1.png"]', "position clock icon");
+  if (app.state.cowDetailTimerId != null) {
+    clearInterval(app.state.cowDetailTimerId);
+    app.state.cowDetailTimerId = null;
+  }
+});
+
+test("cow details explain the temporary name when no collar serial is supplied", () => {
+  resetData(app);
+  const cow = { type: "cattle", ...makePoint(app, 51.65, 0.05) };
+  app.state.cows = [cow];
+  app.state.selected = { type: "cow", item: cow };
+  app.state.cowLastUpdatedAt = null;
+  app.showCowDetails(cow, null);
+  const html = app.els.inspectorBody.innerHTML;
+  assertShowsText(html, "Collar serial number not provided");
+  assertShowsText(html, "We've assigned this temporary name based on the reported position");
+  assertShowsText(html, "Position last checked: not recorded");
+  assertHasElement(html, 'img.detail-field-icon[src="data/icons/detail/hours-v1.png"]', "position clock icon");
+  if (app.state.cowDetailTimerId != null) {
+    clearInterval(app.state.cowDetailTimerId);
+    app.state.cowDetailTimerId = null;
+  }
 });
 
 // Centres the map on the user's own position at a close zoom: a match right beside the user is on
@@ -31963,7 +32014,7 @@ function stopCowTicker() {
   app.state.cowDetailTimerId = null;
 }
 
-test("a live cow with no serial number is called 'Cow' in search and on its own screen, and the one picked is the one opened", () => {
+test("a live cow with no serial number still gets a friendly name in search and on its own screen", () => {
   resetData(app);
   resetRouter(app);
   app.state.layers = [];
@@ -31971,13 +32022,13 @@ test("a live cow with no serial number is called 'Cow' in search and on its own 
   loadLiveCows();
   const results = app.searchMapFeatures("cow").filter((result) => result.type === "cow");
   assert.equal(results.length, 2);
-  for (const result of results) assert.equal(app.searchResultName("cow", result.item), "Cow");
+  for (const result of results) assert.equal(app.searchResultName("cow", result.item), app.cowDisplayName(result.item));
   assert.notEqual(results[0].key, results[1].key, "the two cows are told apart");
   for (const result of results) {
     app.openSearchResult("cow", result.key);
     stopCowTicker();
     assert.equal(app.state.selected.item.longitude, result.item.longitude, "the picked cow is the one opened");
-    assert.equal(app.els.inspectorTitle.textContent, "Cow");
+    assert.equal(app.els.inspectorTitle.textContent, app.cowDisplayName(result.item));
     assert.doesNotMatch(app.els.inspectorBody.innerHTML, /Not recorded|undefined/);
   }
   app.state.selected = null;

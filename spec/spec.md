@@ -887,7 +887,9 @@ External links share one style (`externalLinkHtml` in `js/shared.js`, `.ext-link
 
 ### Cow details
 
-Show serial/type/coordinates/last update/source.
+Show the stable human-friendly cow name as the title, with the collar ID, type, coordinates/nearby
+context, last update and source in the details. The collar ID remains the technical identity used
+for selection and tracking.
 
 ### Event details
 

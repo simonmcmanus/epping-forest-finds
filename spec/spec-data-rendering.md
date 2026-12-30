@@ -1068,10 +1068,11 @@ The public-realm and protected trees of the six beta tree towns (data and loadin
 #### Cow Details
 
 - Opens with one warm line above the facts, "The Forest's longhorns are grazing here." (`COW_WARM_LINE`, `js/inspector.js`; `.cow-warm-line`, a `.details-description` paragraph under the distance and map-link row). It is the same for every cow: the Nofence data names no breed (its `type` is just "cattle"), so the line makes no per-animal claim.
-- A cow's name, in its title, its Nearby and Search rows, the browser title and the map link, is "Cow", or "Cow <serial>" when its collar has a serial number (`cowName`, `js/app.js`). A title never says a field is "Not recorded".
-- Serial number (left out when there is none), type, direction (values without field names, in the same white details block and panel rhythm as a place, `.place-detail`)
+- A stable human-friendly cow name appears in its title, Nearby and Search rows, browser title,
+  map link and watch destination, resolved from the collar ID (`js/cow-names.js`).
+- The details block explicitly says "Collar serial number: …" with the record icon (or "Collar serial number not provided"), alongside type and direction (values without separate field names, in the same white block as a place, `.place-detail`). A note explains that Finds assigns the name from the collar serial number, not a confirmed animal name; where the collar serial is absent, the note explains that the temporary name is based on the reported position.
 - Identity (`cowKey`): the serial number, else the position to five decimals (`#cow=cow%3A%40lat%2Clon`). A position refresh keeps the open cow, and such a link finds its cow, by the nearest cow within 150 m (`COW_SAME_ANIMAL_METRES`)
-- Last update timestamp
+- The last successful feed check is labelled "Position last checked …" with the existing clock detail icon (`hours-v1.png`). The same wording updates in place when the timer or the feed refreshes; if there is no recorded check time it says "Position last checked: not recorded". It is not a last-fix timestamp reported by the collar.
 - Source attribution
 - Inspector title icon: `cow.png`
 - Live distance + walking time

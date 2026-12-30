@@ -111,6 +111,7 @@ test.describe("Cow detail panel layout", () => {
 
   test("a cow's values are shown without field names, the way a place's are", async ({ page }) => {
     const panel = page.locator("#inspectorBody .place-detail--cow");
+    await expect(panel).toContainText("Hilda");
     await expect(panel).toContainText("E2E-001");
     await expect(panel.locator("dt")).toHaveCount(0);
   });

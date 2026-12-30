@@ -372,7 +372,7 @@ test.describe("Searching the map", () => {
     expect(tabInView).toBe(true);
   });
 
-  test("picking a live cow with no serial number opens that cow, titled 'Cow'", async ({ page }) => {
+  test("picking a live cow with no serial number opens its stable friendly name", async ({ page }) => {
     // The live feed gives collars a position and a type only; registered last, so it replaces the fixture feed.
     await page.route("**/api/cows**", (route) => route.fulfill({
       status: 200,
@@ -391,7 +391,7 @@ test.describe("Searching the map", () => {
 
     await rows.nth(1).click();
 
-    await expect(page.locator("#inspectorTitle")).toHaveText("Cow");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Lottie");
     await expect(page.locator("#inspectorBody .place-detail--cow")).not.toContainText("Not recorded");
     const picked = await page.evaluate(() => state.cows.indexOf(state.selected.item));
     expect(picked).toBeGreaterThanOrEqual(0);
