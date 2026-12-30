@@ -238,7 +238,7 @@ the story, and the map does the rest by itself.
 | Nature | Veteran trees, ponds and streams, with a tile for each | `/nearby/nature/` |
 | Food | Places for food and drink, the same ones as the page its button opens: restaurants, cafés, pubs and bars, shops | `/nearby/food/` |
 | History | Historic sites, plaques, monuments, wartime | `/nearby/history/` |
-| Train | “20 minutes from London” (Liverpool Street to Snaresbrook, goodjourney.org.uk), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from | `/nearby/underground/` |
+| Train | “21 minutes from London” (Liverpool Street to Woodford, TfL's Central line timetable, `api.tfl.gov.uk/Line/central/Timetable/940GZZLULVT/to/940GZZLUWOF`, read 30 December 2026), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from | `/nearby/underground/` |
 | Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Bus positions are worked out from arrival times. Powered by TfL Open Data” | `/nearby/transport/` |
 | Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its picture, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
 | Buckhurst Hill | The wood near the station by its whole name, Knighton Wood and Lord's Bushes as the City of London has it, that it is a piece of Epping Forest and how long the walk there takes. The minutes are the app's own routing from the station to the edge of the wood (`WOOD` in `scripts/build-home-story.js`) | `/places/buckhurst-hill/` |
@@ -284,6 +284,16 @@ link that takes a button's place, or to the heading of its stop. Without JavaScr
 load, the walks card is that list too. Until `story.js` has run, a card that stops share
 shows the first of them, and the walks card the list of all five. An error while it starts leaves
 the plain page, with a card for every stop.
+
+**On a slow line** (owner, 30 Dec 2026) the 3D is waited for only so long: 8 seconds from when the page is
+there (`SLOW_LINE_MS` in `story.js`). Not every browser tells of its connection (Safari does not), so the
+head's check alone does not find them all. Only the time counts in which the forest's script or one of the pictures that it cannot stand
+without is still on its way (`onItsWay()`, `keepTime()`), so a slow device that has all of them and is still
+drawing gets its forest. After that nothing more of it is fetched, what is under way is stopped, and the page is
+the homepage of a device without the 3D, element for element (`doWithout()`): the still map, a card for every stop one under another, no tabs,
+no Play and none of the journey's buttons. What the reader has before them stays where it is on the screen, at the top or
+at a card that the address led to as well. The 3D does not come any more on that visit. A browser that
+says its connection is slower than 4g, or that data saving is on, gets that page from the start.
 
 **The still before the 3D.** The page opens on the whole forest, standing, on
 every device: the same picture where the 3D is going to come. As it arrives it
@@ -598,14 +608,14 @@ story shows the app's own elements, taken from its source by the build, and neve
 them is the visit stamp. Where it stands on a card is the story's own. The build stops where the copy would not be all of the element, or more than it: a rule, class, movement or token that would not come with it, or a rule for the app's own switch of light and dark.
 
 **Visit stamps** (owner, 28 and 29 Dec 2026). Each place that the story goes to gets the app's visit stamp (`visitStampHtml()`, `.visit-stamp`, “Visit stamp” in the design system), round, with “Visits” and the number, as the train or the
-camera comes there (`stamped()`, `stamp()`, `arrivals()`): Leytonstone station, Woodford, Churchill's statue, All Saints' Church, Buckhurst Hill, the tagged tree, each of the eight veteran trees and Loughton. It lands as it does in the
-app, with its ripple and the number rolling in.
+camera comes there (`stamped()`, `stamp()`, `arrivals()`): Woodford, Churchill's statue, All Saints' Church, Buckhurst Hill, the tagged tree, each of the eight veteran trees and Loughton. It lands as it does in the
+app, with its ripple and the number rolling in. It is always seen to land (owner, 30 Dec 2026): Churchill's statue and All Saints' Church have their caption on the map first, and the stamp comes down on that once it is up, about a second later (`titled`, `UP_MS`). Where the card alone has them, for want of room on the map, it lands on the row as the walk gets there.
 The number is how often the story has come there while the page is open. It is 1 at first, and goes up as the reader comes back later, the old number rolling out: once they have stayed at another stop meanwhile. The first stamp is there at once, and from the second visit on only a page that has stood for a moment counts, and not a stop that is scrolled past (`still`, from `stand()`). A stop that plays again, a station that is
 pressed again, a hidden tab and a train that is turned round before it has come anywhere are the same stay. Nothing is stored, and the app's own log of visits is neither read nor written.
 It is the app's 56px, beside a town's title and the line under that, beside the field with the tag's number, at the right of a landmark's row and of its caption on the map, and in a tree's box by its name, on the ground of the tree's picture.
 It lies over no words and makes no card higher: the first line under a title is let in for it, and its place is there from the start. It is there at once with reduced motion or with the
 movement stopped, and is not there without the 3D or on paper. A screen reader has the app's sentence after the place's own words, “Visited once.” or “Visited 2 times.”, and the stamp itself is hidden from it.
-The cows have none: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too. With larger letters (`--larger`) the end of a town's title and all the lines of a landmark's row leave the stamp its room; at the usual size those are as they would be without it.
+“Real buses and trains”, where the train waits at Leytonstone, has none, as it tells of no place to visit (owner, 30 Dec 2026). The cows have none either: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too. With larger letters (`--larger`) the end of a town's title and all the lines of a landmark's row leave the stamp its room; at the usual size those are as they would be without it.
 
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and

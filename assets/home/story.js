@@ -175,7 +175,8 @@
   const strides = () => beats[step] === journey && journey.on === WOODFORD && !riding() && done > 0;
   /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
      under the forest there is no room over it for a caption */
-  const sight = () => (live && beats[step] === journey && journey.on === WOODFORD && !riding() && !calm.matches && part === null && !(kept && stacked) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
+  const captioned = () => !calm.matches && part === null && !(kept && stacked);
+  const sight = () => (live && beats[step] === journey && journey.on === WOODFORD && !riding() && captioned() && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
   /* its name and what there is to say of it stand under it on the map, as they are in the card's list */
   const exhibits = document.createElement("div");
   exhibits.className = "exhibits";
@@ -222,11 +223,19 @@
     }
     return { ...c, top, bottom: bottom + under };
   }
+  /* The caption that is on the map, and whether it is `up` yet, which takes it `--motion-leave` and then `--motion-entrance`. Its stamp lands on it only then */
+  const UP_MS = 1000;
+  let titled = { id: null, up: false, lands: 0 };
   function caption() {
     const id = sight();
     /* nor does the card's own church stand in its corner while the walk to the other one is on the map */
     story.classList.toggle("is-showing", !!id || (live && !calm.matches && !stopped && strides()));
-    for (const [name, el] of captions) el.classList.toggle("here", name === id && flown >= NEARLY);
+    const there = flown >= NEARLY ? id : null;
+    if (there !== titled.id) {
+      for (const [name, el] of captions) el.classList.toggle("here", name === there);
+      clearTimeout(titled.lands);
+      titled = { id: there, up: false, lands: there && setTimeout(() => { titled.up = true; arrivals(); }, UP_MS) };
+    }
     const up = plated();
     if (up && !plate.matches(".here")) signpost();
     plate.classList.toggle("here", up);
@@ -992,7 +1001,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     says.append(words);
     stamps.set(key, { marks, words, count: 0, stay: 0 });
   }
-  for (const name of ["leytonstone", "woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
+  /* the stop with the real buses and trains tells of no place to visit, so it has none */
+  for (const name of ["woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
   stamped("tag", $("p.visually-hidden", stopOf("tag")), $(".ask", stopOf("tag")));
   const SEEN_THERE = $$("[data-sight]").map((item) => item.dataset.sight);
   for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), item, captions.get(item.dataset.sight));
@@ -1017,7 +1027,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (s === STOPS.trees) for (let i = checked(); i >= 0; i--) stamp(`tree ${i}`, stay);
     else if (s !== STOPS.tag) stamp(at.dataset.stop, stay);
     else if (visit() > 0) stamp("tag", stay);
-    if (s === STOPS.woodford) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id, stay); });
+    if (s !== STOPS.woodford) return;
+    /* The walk comes to a landmark before the camera does, and its caption after that. The stamp waits for the caption, so that it is seen to land, and where the card alone has the landmark it
+       lands there with the walk */
+    const waits = !stopped && captioned() && !titled.up && (sight() || STOPS.woodford.sights.find(([from]) => done < from)?.[1]);
+    SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999 && id !== waits) stamp(id, stay); });
   }
   /* All of them are checked at once with no movement wanted, and for a reader who has stopped that before it set out */
   const wholly = () => calm.matches || (stopped && done === 0);
@@ -1698,6 +1712,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   /* the camera stands and only the time of a turn runs. The page is not measured then, nor the camera asked where it is to be */
   const stands = () => flown === 1 && (done === 1 || (beats[step].tabs.length > 0 && now() !== STOPS.tag)) && !riding() && !(strides() && walked() % 1);
   function tick(time) {
+    /* the page does without the forest (`doWithout`) */
+    if (step < 0) return;
     const ms = last && Math.min(time - last, 250);
     frame = last = 0;
     if (!inView || story.classList.contains("is-leaving")) return;
@@ -2661,6 +2677,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   let stage = null;
   const picture = $(".story-still img");
   function fail(error) {
+    /* what was still on its way then fails too */
+    if (failed()) return;
     console.error(error);
     const at = document.activeElement;
     const link = tiles.get(at);
@@ -2705,11 +2723,71 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (piloting) focusOn(titleOf(beats[step].stops[beats[step].on] || beats[step].el));
     else if (its && !at.getClientRects().length) focusOn(link?.matches("a") ? link : titleOf(its.stops[its.on] || its.el));
   }
+  /* ---------- a slow line: the 3D is waited for only so long, and then this is the homepage without it ---------- */
+  /* Only the time counts in which something that the forest needs is on its way. It is told in beats, of which a busy page has none: a slow device that has it all
+     and is still drawing is not on a slow line */
+  const [SLOW_LINE_MS, BEAT_MS] = [8000, 250];
+  const noLonger = new AbortController();
+  const coming = new Set();
+  function onItsWay(what) {
+    const came = () => coming.delete(what);
+    coming.add(what);
+    what.then(came, came);
+    return what;
+  }
+  let beating = 0;
+  function keepTime() {
+    let waited = 0;
+    beating = setInterval(() => {
+      if (made || failed()) return clearInterval(beating);
+      if (coming.size && (waited += BEAT_MS) >= SLOW_LINE_MS) doWithout();
+    }, BEAT_MS);
+  }
+  /* What each part of the story has in it, and its attributes, from before room was made for the 3D. The sign-up is not the 3D's, and may have been filled in meanwhile */
+  let asItWas = [];
+  const record = () => [story, ...$$(":not(.join-stop *)")].map((el) => [el, [...el.childNodes], new Map([...el.attributes].map(({ name, value }) => [name, value]))]);
+  function putBack() {
+    for (const [el, parts, attributes] of asItWas) {
+      if (parts.length !== el.childNodes.length || parts.some((part, i) => part !== el.childNodes[i])) el.replaceChildren(...parts);
+      /* a stop whose pictures have been let come keeps them */
+      const seen = el.classList.contains("seen");
+      for (const { name } of [...el.attributes]) if (!attributes.has(name)) el.removeAttribute(name);
+      for (const [name, value] of attributes) if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+      if (seen) el.classList.add("seen");
+    }
+    asItWas = [];
+  }
+  /* What the reader has before them stays where it is, and the 3D does not come any more on this visit */
+  function doWithout() {
+    clearInterval(beating);
+    noLonger.abort();
+    $('link[href$="forest-3d.js"]', document)?.remove();
+    const stop = beats[step].stops[beats[step].on] || beats[step].el;
+    const had = document.activeElement;
+    const texts = scrollY > 0 ? [...$$("h1, h2, h3, p, li, a", stop), ...$$(".home-rest :is(h2, h3, p, summary, a)", document)] : [];
+    const inSight = texts.map((el) => [el, el.getBoundingClientRect()])
+      .filter(([el, { top, bottom, height }]) => height > 2 && top >= 0 && bottom <= innerHeight && getComputedStyle(el).visibility === "visible");
+    fail(new Error("The 3D forest is too slow to come"));
+    for (const beat of beats) beat.tabs = [];
+    landed = null;
+    step = -1;
+    foot = cue;
+    putBack();
+    story.classList.add("is-plain");
+    html.classList.remove("story-3d");
+    history.scrollRestoration = "auto";
+    settle();
+    const [el, was] = inSight.find(([one]) => one.getBoundingClientRect().height > 2) || [];
+    if (el) scrollBy({ top: el.getBoundingClientRect().top - was.top, behavior: "instant" });
+    if (had !== document.body && document.activeElement !== had) focusOn(had.getClientRects().length ? had : titleOf(stop));
+  }
   const script = (src) => new Promise((resolve, reject) => {
     const el = document.createElement("script");
     el.src = src;
     el.onload = resolve;
     el.onerror = () => reject(new Error(`${src} did not load`));
+    /* a script cannot be called back, but one that belongs to another document by the time it comes is not run */
+    noLonger.signal.addEventListener("abort", () => document.implementation.createHTMLDocument("").adoptNode(el));
     document.head.append(el);
   });
   const json = async (name) => {
@@ -2736,20 +2814,26 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
      trees and the cows */
   const PAINTINGS = "/data/places-map/";
   const early = new Map();
+  const painting = async (url, how = {}) => {
+    const answer = await fetch(url, { ...how, signal: noLonger.signal });
+    if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+    return answer.blob();
+  };
   function askEarly() {
     for (const name of [`ground/${back.clientWidth < 800 ? "phone" : "wide"}`, "trees", "cows"]) {
-      const file = fetch(`${PAINTINGS}${name}.webp`, { priority: "low" }).then((answer) => (answer.ok ? answer.blob() : null));
-      early.set(`${PAINTINGS}${name}.webp`, file.catch(() => null));
+      const url = `${PAINTINGS}${name}.webp`;
+      early.set(url, onItsWay(painting(url, { priority: "low" })).catch(() => null));
     }
   }
-  function takeEarly(url) {
+  /* The engine asks here for each of its pictures. Until the forest is made they are all fetched here, so that it is known whether any is still to come (`coming`) */
+  async function takeEarly(url) {
     const file = early.get(url);
     early.delete(url);
-    return file || null;
+    return await file || (made ? null : onItsWay(painting(url)));
   }
   /* where the longhorns were last reported; with no answer the forest keeps its own pastures */
   async function herd() {
-    const response = await fetch(COWS_URL);
+    const response = await fetch(COWS_URL, { signal: noLonger.signal });
     if (!response.ok) return;
     const { collars = [] } = await response.json();
     cows = collars.flatMap((c, i) => {
@@ -2765,10 +2849,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   const idle = (f) => (window.requestIdleCallback || setTimeout)(f, { timeout: 3000 });
   let scrolled = -1e9;
   async function start() {
+    keepTime();
     herd().catch(() => {});
     askEarly();
     whereabouts(true);
-    await script("/assets/home/forest-3d.js");
+    await onItsWay(script("/assets/home/forest-3d.js"));
     stage = document.createElement("div");
     stage.className = "story-forest";
     back.append(stage);
@@ -2817,6 +2902,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
         words();
       },
     });
+    if (failed()) return void forest.destroy();
     insets = clear(0);
     api = forest;
     steer();
@@ -2830,6 +2916,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (picture.naturalWidth) await Promise.all(picture.getAnimations().map((a) => a.finished)).catch(() => {});
     if (api !== forest) return;
     made = true;
+    asItWas = [];
     steer();
     /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first. Where "You" may still come that sets the wave off as it lands */
     const opened = forest.open({ wakes: !step && !calm.matches, until: mayLand });
@@ -2862,6 +2949,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
 
   /* whether this device draws the forest is asked in the page's head, which has made room for it and asked for its script */
   if (html.classList.contains("story-3d")) {
+    asItWas = record();
     deal();
     settle();
     arrived();
@@ -2875,7 +2963,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       if (!bound && placed) handle(beats[step]);
       stand();
       wake();
-    }, { passive: true });
+    }, { passive: true, signal: noLonger.signal });
     new IntersectionObserver(([entry]) => {
       const was = inView;
       inView = entry.isIntersecting;

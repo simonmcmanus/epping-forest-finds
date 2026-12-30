@@ -725,8 +725,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   /* A town's is beside its title and, by its round foot, the first line under that, which leaves it the room (`::before`) */
   .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot) { position: relative; letter-spacing: -.01em; }
   .lead > .visit-stamp-slot { right: calc(-1 * var(--space-3)); bottom: calc(100% - 1.4em + 2 * var(--hairline)); }
-  .story-3d .story:not(.is-plain) :not([data-stop="leytonstone"]) > .stop-card > .lead:has(> .visit-stamp-slot)::before,
-  .story-3d .story:not(.is-plain) [data-stop="leytonstone"] .lead:has(> .visit-stamp-slot) > :not(.visit-stamp-slot)::before { float: right; width: calc(var(--stamp) - var(--space-5)); height: 1.2em; content: ""; }
+  .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot)::before { float: right; width: calc(var(--stamp) - var(--space-5)); height: 1.2em; content: ""; }
   /* and with larger letters the end of the title leaves it room too, together with its last word */
   .story-3d .story:not(.is-plain) h2:has(+ .lead > .visit-stamp-slot)::after { padding-right: var(--larger); content: "\2060"; content: "\2060" / ""; }
   /* which is a little smaller where it would else go on to another line */
