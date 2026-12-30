@@ -207,7 +207,7 @@
             <img class="card-icon" src="assets/home/mail.png" width="44" height="44" alt="">
             <h2>Be in the know</h2>
           </div>
-          <p class="signup-intro" id="signupConsent">By choosing “Sign up for updates”, you agree to be put on the Epping Forest Finds beta waiting list and to receive emails about the beta.</p>
+          <p class="signup-intro">Want in early? Join the beta waiting list and we’ll tell you the moment it opens.</p>
 
           <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
             <div class="signup-ledger">
@@ -220,6 +220,7 @@
               <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
               <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Sign up for updates</button>
             </div>
+            <p class="form-small" id="signupConsent">By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.</p>
 
             <!-- Honeypot: hidden from people, irresistible to bots. -->
             <div class="hp" aria-hidden="true">
@@ -229,7 +230,7 @@
 
             <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
             <p class="form-small">
-              We’ll only use your address for this. Unsubscribe from any message.
+              We’ll only use your address for this.
               See the <a href="/terms.html">privacy notice</a>.
             </p>
           </form>
@@ -241,7 +242,7 @@
           <div class="inbox-copy">
             <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re signed up</h2>
             <p id="confirmationInstructions">Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
-            <p id="confirmationBeta" hidden>Thanks. You’re on the <strong>Epping Forest Finds</strong> beta waiting list, and we’ll email you about the beta. You can unsubscribe from any email.</p>
+            <p id="confirmationBeta" hidden>You’re on the list. We’ll be in touch about the beta soon.</p>
           </div>
         </div>
       </div>

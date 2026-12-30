@@ -22,8 +22,7 @@
 
 const { openStore, putIfNew } = require("./lib/community-store");
 const { claimSlot, takenSlots, clientIp } = require("./lib/report-rate-limit");
-
-const API_BASE = "https://api.brevo.com/v3";
+const { BETA_CONSENT_WORDING, CONSENT_WORDING, betaList, ledgerList, addContact } = require("./lib/mailing-lists");
 
 // Sign-ups one network may send in a clock hour. Generous: a household or a stall sharing one address fits easily.
 const SIGNUPS_PER_IP_PER_HOUR = 20;
@@ -39,14 +38,6 @@ const BETA_LIST_ID = process.env.BREVO_BETA_LIST_ID || "";
 function requestId(context) {
   return (context && context.awsRequestId) || "unknown";
 }
-
-// The exact wording the subscriber consented to, recorded alongside the
-// address so the consent record survives later copy changes. The first is for the
-// beta waiting list (every sign-up), the second for the Ledger list (box ticked).
-const BETA_CONSENT_WORDING =
-  "By choosing “Sign up for updates”, you agree to be put on the Epping Forest Finds beta waiting list and to receive emails about the beta.";
-const CONSENT_WORDING =
-  "By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.";
 
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
@@ -77,7 +68,7 @@ function escapeHtml(value) {
 const LEDGER_CONFIRMATION =
   "Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.";
 const BETA_CONFIRMATION =
-  "Thanks. You’re on the <strong>Epping Forest Finds</strong> beta waiting list, and we’ll email you about the beta. You can unsubscribe from any email.";
+  "You’re on the list. We’ll be in touch about the beta soon.";
 
 // The page shown to a browser that posted the form itself. It reuses the homepage's wording and styles, and never
 // repeats the address.
@@ -201,45 +192,6 @@ function logger(context) {
   return (message) => console.info(`subscribe [${requestId}]: ${message}`);
 }
 
-const BREVO_HEADERS = () => ({ "Content-Type": "application/json", Accept: "application/json", "api-key": API_KEY });
-
-// The two lists, each with the attributes its consent is recorded in.
-const betaList = () => ({ id: Number(BETA_LIST_ID), wordingKey: "BETA_CONSENT_WORDING", atKey: "BETA_CONSENT_AT", wording: BETA_CONSENT_WORDING });
-const ledgerList = () => ({ id: Number(LIST_ID), wordingKey: "CONSENT_WORDING", atKey: "CONSENT_AT", wording: CONSENT_WORDING });
-
-const consentAttributes = (list) => ({ [list.wordingKey]: list.wording, [list.atKey]: new Date().toISOString() });
-
-// The consent given by an existing contact who has just joined a list. They are on it whatever happens here, so a
-// failure is only logged (status alone: never the address, URL or response text). The short time limit stops a hung
-// request from timing the function out after the person has been added.
-async function recordConsent(email, list, id) {
-  try {
-    const recorded = await fetch(`${API_BASE}/contacts/${encodeURIComponent(email)}`, {
-      method: "PUT",
-      headers: BREVO_HEADERS(),
-      body: JSON.stringify({ attributes: consentAttributes(list) }),
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!recorded.ok) console.error(`subscribe [${id}]: Brevo consent record responded ${recorded.status}`);
-  } catch {
-    console.error(`subscribe [${id}]: Brevo consent record request failed`);
-  }
-}
-
-// Puts an existing contact on one list. False when Brevo could not do it.
-async function addExisting(email, list, id) {
-  const added = await fetch(`${API_BASE}/contacts/lists/${list.id}/contacts/add`, {
-    method: "POST",
-    headers: BREVO_HEADERS(),
-    body: JSON.stringify({ emails: [email] }),
-  });
-  // A 400 here is Brevo saying they are already on it.
-  if (added.ok) await recordConsent(email, list, id);
-  if (added.ok || added.status === 400) return true;
-  console.error(`subscribe [${id}]: Brevo list add responded ${added.status}`);
-  return false;
-}
-
 async function signUp(event, context, form) {
   const log = logger(context);
   log(`received ${event.httpMethod || "unknown"} request`);
@@ -299,60 +251,13 @@ async function signUp(event, context, form) {
   }
 
   const email = payload.email.trim();
-  const lists = ledger ? [betaList(), ledgerList()] : [betaList()];
+  const lists = ledger ? [betaList(BETA_LIST_ID), ledgerList(LIST_ID)] : [betaList(BETA_LIST_ID)];
 
-  try {
-    const upstream = await fetch(`${API_BASE}/contacts`, {
-      method: "POST",
-      headers: BREVO_HEADERS(),
-      body: JSON.stringify({
-        email,
-        listIds: lists.map((list) => list.id),
-        attributes: Object.assign({}, ...lists.map(consentAttributes)),
-        updateEnabled: false,
-      }),
-    });
-
-    // Log the status code only: never the key, the address or Brevo's response text.
-    if (upstream.ok) {
-      log(`Brevo accepted the sign-up with status ${upstream.status}`);
-      return response(200, { ok: true });
-    }
-
-    let code = "";
-    try {
-      const detail = await upstream.json();
-      code = detail && typeof detail.code === "string" ? detail.code : "";
-    } catch {
-      code = "";
-    }
-    console.error(`subscribe [${requestId(context)}]: Brevo responded ${upstream.status}`);
-
-    // UNVERIFIED: Brevo's real response for a contact that already exists is not confirmed. Create
-    // Contact documents 400 duplicate_parameter (with updateEnabled false), so that is treated as the
-    // existing-contact answer. It gets the same neutral success as a new address, so this endpoint
-    // cannot be used to test whether an address is a member. Confirm against a live account.
-    if (upstream.status === 400 && code === "duplicate_parameter") {
-      log("Brevo reported an existing contact");
-      // The contact may exist without being on our lists.
-      for (const list of lists) {
-        if (!(await addExisting(email, list, requestId(context)))) {
-          return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
-        }
-      }
-      return response(200, { ok: true });
-    }
-    // Brevo refusing the address itself is the visitor's to fix. Any other refusal (bad key, rate
-    // limit, server fault) is ours or temporary, so it reads as unavailable.
-    if (upstream.status === 400 && code === "invalid_parameter") {
-      return response(400, { error: "We could not add that address. Please check it and try again." });
-    }
-    return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
-  } catch {
-    console.error(`subscribe [${requestId(context)}]: request to Brevo failed`);
-    return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
-  }
-};
+  const result = await addContact({ apiKey: API_KEY, email, lists, tag: `subscribe [${requestId(context)}]`, log });
+  if (result === "added") return response(200, { ok: true });
+  if (result === "invalid") return response(400, { error: "We could not add that address. Please check it and try again." });
+  return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
+}
 
 exports.handler = async (event, context) => {
   const form = event.httpMethod === "POST" && isFormPost(event.headers);

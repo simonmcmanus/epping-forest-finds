@@ -36,6 +36,39 @@ test.describe("Beta sign-in page", () => {
     await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
   });
 
+  test("signed out, ticking the beta box asks the sign-in to join the waiting list", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    const box = page.getByRole("checkbox", { name: "Do you want to sign up for the beta as well?" });
+    await expect(box).not.toBeChecked();
+    const signIn = page.getByRole("link", { name: "Sign in to join the beta" });
+    const consent = page.getByText("By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.");
+    await expect(consent).toBeHidden();
+    await page.getByText("Do you want to sign up for the beta as well?").click();
+    await expect(box).toBeChecked();
+    await expect(consent).toBeVisible();
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e&beta=1");
+    await box.uncheck();
+    await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
+  });
+
+  test("a signed-in person is not asked about the beta waiting list", async ({ page }) => {
+    await mockMe(page, true);
+    trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toContainText("withdrawn");
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+  });
+
+  test("snapshot: beta page, sign-in with beta checkbox", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await page.getByRole("checkbox", { name: "Do you want to sign up for the beta as well?" }).check();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot("beta-page-sign-in-checkbox.png", { fullPage: true });
+  });
+
   test("a shared invite link previews with the invite title, description and picture", async ({ page, request }) => {
     const res = await request.get("/beta/a234e");
     expect(res.ok()).toBe(true);

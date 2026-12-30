@@ -188,7 +188,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction is the beta waiting list opt-in statement: “By choosing “Sign up for updates”, you agree to be put on the Epping Forest Finds beta waiting list and to receive emails about the beta.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/subscribe.js`.
+tree captions give one action each. The signup introduction, above the email box, reads “Want in early? Join the beta waiting list and we’ll tell you the moment it opens.” The beta waiting list consent line under the form reads “By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.” It is byte-identical to `BETA_CONSENT_WORDING` in `netlify/functions/lib/mailing-lists.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -1209,7 +1209,7 @@ No marketing page describes the map as invite-only or on trial: the only mention
 The signup heading is “Be in the know”, the submit button
 is “Sign up for updates”, and the introduction states the beta waiting list. An unchecked box, “Would you like to
 receive ledger updates?”, adds the Ledger list (section 9).
-The confirmation heading is “You’re signed up”; with the box ticked its text says the visitor will get the weekly Ledger and news about the app, otherwise that they are on the beta waiting list and will be emailed about the beta. Both say they can unsubscribe from any email.
+The confirmation heading is “You’re signed up”; with the box ticked its text says the visitor will get the weekly Ledger and news about the app, and can unsubscribe from any email; otherwise it says “You’re on the list. We’ll be in touch about the beta soon.”
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
 side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
@@ -1246,6 +1246,10 @@ whether or not the address was already subscribed — an endpoint that reveals
 which addresses are on the list is an enumeration oracle.
 
 ### 9.3 Consent and compliance
+
+- **Also joined from the beta invite page** (`spec-community.md` "Beta page"): a ticked box there adds the verified
+  sign-in address to the beta waiting list, through the same code and consent record (`lib/mailing-lists.js`). It is the
+  one way onto a list without the homepage form.
 
 - The dedicated email signup uses an explicit **“Sign up for updates”** button for the beta waiting list. The
   nearby consent statement explains the sender and mailing scope, and is associated with the button via
@@ -1297,7 +1301,7 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly.
-  Beta waiting list: “By choosing “Sign up for updates”, you agree to be put on the Epping Forest Finds beta waiting list and to receive emails about the beta.”
+  Beta waiting list: “By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.”
   Ledger list: “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
   Nothing else is sent to either list without fresh consent.
 

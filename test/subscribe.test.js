@@ -62,13 +62,13 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
 });
 
 test("the consent wording is recorded so it survives later copy changes, and is what the form shows", () => {
-  assert.match(subscribe.BETA_CONSENT_WORDING, /you agree to be put on the Epping Forest Finds beta waiting list and to receive emails about the beta\./);
+  assert.match(subscribe.BETA_CONSENT_WORDING, /^By signing up, you’re on the beta waiting list, and we’ll email you about the beta\. Unsubscribe from any email\.$/);
   assert.match(subscribe.CONSENT_WORDING, /you agree to receive emails .*news about the app, and weekly Epping Forest Ledger updates\./);
   for (const wording of [subscribe.BETA_CONSENT_WORDING, subscribe.CONSENT_WORDING]) {
     assert.doesNotMatch(wording, /waitlist|launch news|early tester|when they launch/i);
   }
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
-  assert.ok(html.includes(`<p class="signup-intro" id="signupConsent">${subscribe.BETA_CONSENT_WORDING}</p>`));
+  assert.ok(html.includes(`<p class="form-small" id="signupConsent">${subscribe.BETA_CONSENT_WORDING}</p>`));
   assert.ok(html.includes(`<p class="form-small" id="ledgerConsent">${subscribe.CONSENT_WORDING}</p>`));
 });
 
@@ -436,7 +436,7 @@ test("Sign-up without JavaScript adds the address and answers with a readable co
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "" });
-    assertReadablePage(result, 200, "You’re signed up", "beta waiting list");
+    assertReadablePage(result, 200, "You’re signed up", "You’re on the list. We’ll be in touch about the beta soon.");
     assert.ok(!result.body.includes("Ledger"));
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0].body.listIds, [9]);
@@ -474,7 +474,7 @@ test("Sign-up without JavaScript silently accepts a honeypot submission", async 
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "x" });
-    assertReadablePage(result, 200, "You’re signed up", "Thanks.");
+    assertReadablePage(result, 200, "You’re signed up", "You’re on the list.");
     assert.equal(calls.length, 0);
   });
 });
