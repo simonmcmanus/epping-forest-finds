@@ -598,87 +598,78 @@ function setLoadedTowns(doc) {
   townsRegistry.failed = !townsRegistry.towns;
 }
 
-function townLabelAnchorInView(box, view) {
-  return box.x >= view.x && box.x <= view.x + view.width && box.y >= view.y && box.y <= view.y + view.height;
-}
-// Grid offsets (nearest first, then upward, then leftward) within `reach`, built once per step and reach: placement runs for every tier on a miss.
-const _badgeOffsets = new Map();
-function townBadgeOffsets(step, reach) {
-  const key = `${step}|${reach}`;
-  let offsets = _badgeOffsets.get(key);
-  if (offsets) return offsets;
-  offsets = [{ dx: 0, dy: 0, d: 0 }];
-  const rings = Math.ceil(reach / step);
-  for (let ix = -rings; ix <= rings; ix += 1) for (let iy = -rings; iy <= rings; iy += 1) {
-    const d = Math.hypot(ix, iy) * step;
-    if ((ix || iy) && d <= reach) offsets.push({ dx: ix * step, dy: iy * step, d });
-  }
-  offsets.sort((a, b) => a.d - b.d || a.dy - b.dy || a.dx - b.dx);
-  if (_badgeOffsets.size > 8) _badgeOffsets.clear();
-  _badgeOffsets.set(key, offsets);
-  return offsets;
+// The names over the flat places map are those of the 3D forest (places-map/src/names.js): a white name with its station's sign,
+// at the side of the land. The app cannot import the 3D map's modules, so this is their twin, checked against them by
+// test/town-tags.test.js: which sign each town has (none without a station), the point its line leads to (the station, or the
+// town's middle) and the side it stands on where the 3D forest rests, on a wide screen and on a phone.
+const TOWN_TAGS = {
+  "loughton": { sign: "underground", at: [0.05552, 51.64133], wide: "right", phone: "right" },
+  "epping": { sign: "underground", at: [0.11393, 51.69347], wide: "right", phone: "right" },
+  "buckhurst-hill": { sign: "underground", at: [0.04687, 51.62614], wide: "right", phone: "right" },
+  "theydon-bois": { sign: "underground", at: [0.10328, 51.67171], wide: "right", phone: "right" },
+  "chingford": { sign: "overground", at: [0.00959, 51.63269], wide: "left", phone: "left" },
+  "woodford": { sign: "underground", at: [0.0341, 51.60677], wide: "right", phone: "left" },
+  "wanstead": { sign: "underground", at: [0.02832, 51.57549], wide: "right", phone: "right" },
+  "leytonstone": { sign: "underground", at: [0.00866, 51.56863], wide: "right", phone: "right" },
+  "walthamstow": { sign: "underground", at: [-0.02027, 51.58288], wide: "left", phone: "left" },
+  "leyton": { sign: "underground", at: [-0.00522, 51.55653], wide: "left", phone: "left" },
+  "waltham-abbey": { sign: null, at: [-0.0034, 51.6875], wide: "left", phone: "left" },
+  "high-beach": { sign: null, at: [0.0312, 51.6615], wide: "left", phone: "left" },
+};
+// A long name takes two lines where there is little room beside the land, as in the 3D forest.
+function townTagLines(name, narrow) {
+  return narrow && name.length > 11 ? name.split(" ") : [name];
 }
 
-// Badge pills (the one connected label of a town on the places map: a name chip with the town's painted badge breaking out of one end).
-// `towns` come in any order, each { slug, x, y (the town's anchor), size, current, width (the whole pill with its badge), height (the badge's
-// height, the tallest part), badgeWidth }. Every town keeps its badge: first each badge alone is reserved on the anchor (nudged just clear of
-// `avoid`, the reader's dot and "You" chip, and kept in `view`). Then, current town first and then larger towns, a town takes its whole pill at
-// the first spot, nearest its anchor, that stays in view and covers nothing reserved, placed or avoided: badge on the anchor with the pill
-// running right, then the mirror with the pill running left, then the same two at each grid offset within `reach`. A town with no such spot
-// stays badge-only (named false), so names are dropped, never overlapped. Returns { slug: { x, y, side, named } } as top-left corners of
-// the badge alone, or of the whole pill, with side "right" (badge at the left end) or "left". Reserved badges also keep a `gap` apart from each other.
-// (A badge with no free spot within `reach` stays on its anchor.)
-function placeTownBadgePills(towns, view, { margin = 0, gap = 0, step = 4, reach = 24, avoid = [] } = {}) {
-  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
-  const inView = (r) => r.x >= view.x + margin - 0.01 && r.y >= view.y + margin - 0.01 && r.x + r.w <= view.x + view.width - margin + 0.01 && r.y + r.h <= view.y + view.height - margin + 0.01;
-  const hits = (a, b, g) => a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g;
-  const rank = (a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.size - a.size || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
-  const order = towns.slice().sort(rank);
-  const offsets = townBadgeOffsets(step, reach);
-  // Each badge alone, on its anchor, nudged clear of the avoided rectangles and of the badges already reserved (a small pad apart).
-  const badges = {};
-  const reserved = [];
-  for (const t of order) {
-    const w = t.badgeWidth, h = t.height;
-    const home = { x: clamp(t.x - w / 2, view.x + margin, view.x + view.width - w - margin), y: clamp(t.y - h / 2, view.y + margin, view.y + view.height - h - margin), w, h };
-    const clear = (r) => !avoid.some((a) => hits(r, a, 0)) && !reserved.some((b) => hits(r, b, gap));
-    let rect = home;
-    if (!clear(home)) {
-      for (const o of offsets) {
-        const r = { ...home, x: home.x + o.dx, y: home.y + o.dy };
-        if (inView(r) && clear(r)) { rect = r; break; }
-      }
-    }
-    badges[t.slug] = rect;
-    reserved.push(rect);
-  }
+// Where each name goes. `tags` are { slug, x, y (the point its line leads to), w, h, side, current, land: (top, bottom) => [left, right]
+// of the land beside those rows, or null }. Each side is a column: a name stands level with its point, just off the land or, where the
+// land fills the screen, at the edge of `view`, and names move up or down to make room, keeping north to south order and clear of `avoid`
+// (the reader's dot and "You" chip). Where a column has no room for all of them the last ones that are not current are left out, so
+// names never overlap. Returns { slug: { x, y } } top-left corners.
+function placeTownTags(tags, view, { margin = 0, gap = 0, clear = 0, avoid = [] } = {}) {
   const out = {};
-  for (const t of order) out[t.slug] = { x: badges[t.slug].x, y: badges[t.slug].y, side: "right", named: false };
-  const placed = [];
-  for (const t of order) {
-    const w = t.width, h = t.height;
-    const homeY = clamp(t.y - h / 2, view.y + margin, view.y + view.height - h - margin);
-    const touchesOtherBadge = (r) => { for (const o of order) if (o !== t && hits(r, badges[o.slug], gap)) return true; return false; };
-    for (const o of offsets) {
-      let spot = null;
-      for (const side of ["right", "left"]) {
-        const x = side === "right" ? t.x - t.badgeWidth / 2 + o.dx : t.x + t.badgeWidth / 2 - w + o.dx;
-        const r = { x, y: homeY + o.dy, w, h };
-        if (!inView(r)) continue;
-        if (avoid.some((a) => hits(r, a, 0)) || touchesOtherBadge(r) || placed.some((b) => hits(r, b, gap))) continue;
-        spot = { x: r.x, y: r.y, side, named: true };
-        break;
-      }
-      if (spot) { out[t.slug] = spot; placed.push({ x: spot.x, y: spot.y, w, h }); break; }
+  const top = view.y + margin, bottom = view.y + view.height - margin;
+  for (const side of ["left", "right"]) {
+    let column = tags.filter((tag) => tag.side === side).sort((a, b) => a.y - b.y);
+    const room = () => column.reduce((sum, tag) => sum + tag.h + gap, -gap);
+    while (column.length && room() > bottom - top) {
+      let drop = column.length - 1;
+      while (drop > 0 && column[drop].current) drop -= 1;
+      column = column.filter((_, i) => i !== drop);
     }
-    if (!out[t.slug].named) placed.push(badges[t.slug]);
+    const xAt = (tag, y) => {
+      const land = tag.land && tag.land(y, y + tag.h);
+      const x = side === "left" ? (land ? land[0] : tag.x) - clear - tag.w : (land ? land[1] : tag.x) + clear;
+      return Math.max(view.x + margin, Math.min(x, view.x + view.width - margin - tag.w));
+    };
+    const blocked = (tag, y) => {
+      const x = xAt(tag, y);
+      return avoid.find((r) => x < r.x + r.w && r.x < x + tag.w && y < r.y + r.h && r.y < y + tag.h);
+    };
+    const ys = column.map((tag) => Math.max(top, Math.min(tag.y - tag.h / 2, bottom - tag.h)));
+    let floor = top;
+    column.forEach((tag, i) => {
+      ys[i] = Math.max(ys[i], floor);
+      const hit = blocked(tag, ys[i]);
+      if (hit) ys[i] = hit.y + hit.h;
+      floor = ys[i] + tag.h + gap;
+    });
+    let ceiling = bottom;
+    for (let i = column.length - 1; i >= 0; i -= 1) {
+      const tag = column[i];
+      ys[i] = Math.min(ys[i], ceiling - tag.h);
+      const hit = blocked(tag, ys[i]);
+      if (hit && hit.y - tag.h >= top) ys[i] = hit.y - tag.h;
+      ceiling = ys[i] - gap;
+    }
+    column.forEach((tag, i) => { if (ys[i] >= top - 0.5) out[tag.slug] = { x: xAt(tag, ys[i]), y: ys[i] }; });
   }
   return out;
 }
 
 // A town label's size is a property of the screen, never of the zoom, the pan or how crowded the map is: phones (the map no wider than the
 // app's bottom-sheet breakpoint, 760 css px, the same one the inspector's media query uses) always use the compact tier, wider screens always the
-// chip tier. Names that do not fit drop to badge-only per town (`placeTownBadgePills`); nothing else adapts.
+// chip tier.
 const TOWN_PHONE_MAX_WIDTH = 760;
 function townLabelTierFor(viewWidthCss) {
   return viewWidthCss > 0 && viewWidthCss <= TOWN_PHONE_MAX_WIDTH ? "compact" : "chip";
@@ -721,9 +712,10 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryHeading,
     pointInRing,
     pointInTown,
-    townLabelAnchorInView,
     townLabelDecision,
-    placeTownBadgePills,
+    TOWN_TAGS,
+    townTagLines,
+    placeTownTags,
     townLabelTierFor,
     TOWN_PHONE_MAX_WIDTH,
     townForPoint,
