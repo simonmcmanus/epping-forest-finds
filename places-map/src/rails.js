@@ -6,6 +6,7 @@ import { CROSSINGS, bridgeMaterial, bridgeShape, onDeck, overBridge, posted, tra
 import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { crossover, laneAt, lineOf, thin } from './ends.js';
 import { TALL, bend, ends as platformEnds, geometry, sheet, sites } from './platforms.js';
+import { outAt, yards } from './sidings.js';
 import { fine, smooth } from './util.js';
 const PER = 4.8,
   ARCH = 3.4;
@@ -168,6 +169,30 @@ function turnout(W, r, x, lane) {
   const { uv } = g.attributes;
   for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (lane + (uv.getX(i) - 0.5) * wide) / WIDE);
   return g;
+}
+/* one track of a yard (sidings.js), laid as a crossover is, but narrower, and `lane` of the painted picture's two cropped out of it; and
+   the buffers at its end */
+function road(W, r, side, way, lane, [from, to]) {
+  const mid = [],
+    p = [];
+  const n = Math.ceil(Math.abs(to - from) / 0.4);
+  for (let i = 0; i <= n; i++) {
+    const d = from + ((to - from) * i) / n;
+    const [a, q, b] = [W.where(r, d - 0.35), W.where(r, d), W.where(r, d + 0.35)];
+    const l = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * side;
+    const out = outAt(way, d);
+    mid.push(q);
+    p.push([q[0] + ((b[1] - a[1]) / l) * out, q[1] - ((b[0] - a[0]) / l) * out]);
+  }
+  const wide = 0.84;
+  const g = strip(p, wide, 0.085, from, PER, mid);
+  const { uv } = g.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (lane + (uv.getX(i) - 0.5) * wide) / WIDE);
+  const [end, back] = [p[n], p[n - 1]];
+  const stop = new T.BoxGeometry(0.7, 0.3, 0.16);
+  stop.rotateY(Math.atan2(end[0] - back[0], end[1] - back[1]));
+  stop.translate(end[0], 0.15, end[1]);
+  return [g, plain(stop, '#8a3a2c', mid[n])];
 }
 /* one arch of a brick viaduct, open underneath. `shut`: one in a town, which is small: it is dark inside instead, so that it
    is still an arch from far off */
@@ -351,6 +376,10 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     shut: L({ map: dim, along: 'x' }),
     plain: L({ vertexColors: true }),
   };
+  /* a yard's tracks are fainter than the running line, and gone with the whole forest in view */
+  M.sidings = L({ map: bed, along: 'y', depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const FAINT = 0.85;
+  let faded = 1;
   /* drawn as the track is, over it */
   M.points = M.track;
   const bridgeWalls = bridgeMaterial();
@@ -542,6 +571,18 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         const x = crossover(r);
         if (x && town && W.townOf(W.where(r, x.from)) === town) put('points', turnout(W, r, x, lane), r);
       }
+      /* each town has as much of a yard as lies beside its own stretch of the line */
+      for (const { r, side, roads } of yards(W))
+        for (const run of r.runs.filter((run) => town && run.t === town))
+          for (const way of roads) {
+            const [a, b] = [Math.max(run.a, Math.min(way.from, way.to)), Math.min(run.b, Math.max(way.from, way.to))];
+            if (b - a < 0.4) continue;
+            const [g, stop] = road(W, r, side, way, lane, way.from < way.to ? [a, b] : [b, a]);
+            put('sidings', g, r);
+            /* its buffers, where this is the end of it */
+            if (way.to >= a && way.to <= b) put('plain', stop, r);
+            else stop.dispose();
+          }
       await turn();
       for (const [kind, list] of Object.entries(kinds)) {
         const q = new T.Mesh(mergeGeometries(list), M[kind]);
@@ -592,13 +633,15 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         (c.deep || 0) * W.carve.value,
       ]),
     fade(v) {
-      M.track.opacity = bridgeWalls.opacity = v;
+      M.track.opacity = bridgeWalls.opacity = faded = v;
     },
     /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
     /* A bridge's shape is made again only where it is in view (`sees(town)`), one town a frame: while the view moves, only when
        the sizes have changed by what is seen; once it rests, exactly. True while another is still to be made */
     narrow(v, afar, big = v, ppu = 1, sees = () => true) {
       slim.value = v;
+      M.sidings.opacity = faded * FAINT * (1 - smooth(0.2, 0.8, afar));
+      M.sidings.visible = afar < 0.8;
       for (const p of shaped)
         if (p.mesh && p.slim !== v) {
           p.slim = v;

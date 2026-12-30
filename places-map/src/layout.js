@@ -4,13 +4,17 @@ import { shapes } from './shapes.js';
 import { plan } from './planting.js';
 import { spread } from './locals.js';
 import { KINDS } from './constants.js';
+import { footprints } from './sidings.js';
+import { inPoly } from './util.js';
 
 const cut = (v, n = 3) => Math.round(v * 10 ** n) / 10 ** n;
 const line = (p) => p.flatMap((q) => [cut(q[0]), cut(q[1])]);
 
 export function layout() {
   const W = shapes();
-  const { trees } = plan(W);
+  /* none of them on a yard's tracks */
+  const sidings = footprints(W);
+  const trees = plan(W).trees.filter((q) => !sidings.some((ring) => inPoly(q.x, q.y, ring)));
   const town = (t) => (t ? t.i : -1);
   return {
     towns: W.towns.map((t) => ({

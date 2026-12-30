@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { carModel } from './carriages.js';
 import { follow, pair } from './live.js';
+import { yards } from './sidings.js';
 import { crossover, fading, laneAt, thereOf } from './ends.js';
 import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE, SHARED } from './constants.js';
@@ -49,6 +50,19 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       fleet.push({ r, cars: units, d, dir, lane: dir, dwell: 0, v: 0 });
     }
   }
+  /* and those left standing in the yards (sidings.js), on every other track, where one is long enough: they never move, and are
+     not to be tapped */
+  const stabled = [];
+  for (const { r, side, roads } of yards(W))
+    for (const way of roads.filter((w, k) => !(k % 2) && Math.abs(w.to - w.from) >= LENGTH * 0.45 + 2)) {
+      const units = Array.from({ length: CARS }, (_, k) => {
+        const kind = `${r.k === 'central'}-${k === 0 || k === CARS - 1}`;
+        return { kind, r, stabled: true, slot: cars[kind]++, x: 0, y: 0, z: 0, dx: 0, dz: 1, long: 0, wide: 0, high: 0, visible: false };
+      });
+      /* past its points, where it is straight, towards its buffers. `lane`: how far out, as a train's is counted */
+      const d = (way.from + way.to) / 2 + Math.sign(way.to - way.from) * 0.8;
+      stabled.push({ r, cars: units, d, dir: 1, lane: (side * way.out) / CAR.lane });
+    }
   const kinds = {};
   const dark = new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   for (const kind of Object.keys(cars)) {
@@ -76,6 +90,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     return own.length ? [Math.min(...own.map((s) => s.a)), Math.max(...own.map((s) => s.b))] : null;
   };
   const OFF = LENGTH / 2 + 0.6;
+  const everywhere = [...fleet, ...stabled];
   let only = null;
   const over = (r, d) => {
     for (const s of r.runs) if (d >= s.a && d <= s.b) return s.t;
@@ -279,11 +294,13 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   function place(grown, stands, wide = 1, large = wide) {
     let any = false;
     [slim, big] = [wide, large];
-    for (const f of fleet) {
+    for (const f of everywhere) {
       for (let k = 0; k < CARS; k++) {
         const c = f.cars[k];
         const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
         let z = grown(k) * stands(over(f.r, d));
+        /* one left in a yard is not there over another town's land while a town stands alone */
+        if (only && c.stabled && over(f.r, d) !== only) z = 0;
         /* past the edge of the land it has faded away */
         const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1);
         kinds[c.kind].there.setX(c.slot, there);
@@ -356,6 +373,10 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     /* the carriages there are to see */
     get running() {
       return fleet.flatMap((f) => f.cars.filter((c) => c.visible && !c.inside));
+    },
+    /* those of the trains in the yards, for a test to read */
+    get standing() {
+      return stabled.flatMap((f) => f.cars.filter((c) => c.visible));
     },
     /* where the real ones are (live.js) */
     steer(targets) {
