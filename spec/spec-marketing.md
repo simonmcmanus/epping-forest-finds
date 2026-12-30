@@ -456,6 +456,9 @@ is announced as they take turns.
 **A walk on the map.** The map shows the land and the line of the walk. Only the way to Knighton Wood has more: a pin at its end, and the wood's name, which springs out of that and stays in the clear part of
 the screen. The line ends where the land does, but the narrow gap between two towns, where Connaught Water lies, counts as land. The trees in its way make room for it. With reduced motion, or where the
 reader comes to it with the movement stopped, all of it is there at once.
+Every line on the land lies under what the page tells of (owner, 29 Dec 2026: “THE LINE SHOULD GO UNDER THE COWS”). It goes as far as their feet and is hidden behind them, from every side and by day and night:
+the cows, the veteran trees, the tagged tree and the trains (`overLines()`, `cutouts.js`), Churchill's statue and All Saints' Church as the walk comes to them (`over`, `stops.js`), and You. Behind other houses, buildings and trees
+it is still seen, fainter (`THROUGH`, `walks.js`), so that it is not lost there.
 
 **Finding the cows.** The stop begins over all of the forest, as at nature, with “You” at
 Loughton station and no cows to be seen. The card is a search that looks as the app's own does, in

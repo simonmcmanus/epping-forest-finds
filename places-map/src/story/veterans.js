@@ -2,7 +2,7 @@
    the trunk of the one that the card tells of. `host.veterans` has them: [{ at: [lon, lat], tag, kind }] */
 import * as T from 'three';
 import { KINDS, TREE_CELLS } from '../constants.js';
-import { cutouts } from '../cutouts.js';
+import { cutouts, overLines } from '../cutouts.js';
 import { cheer } from './cheer.js';
 import { lerp, smooth, xy } from '../util.js';
 
@@ -99,7 +99,7 @@ export function veterans({ W, groups, list = [], art, night, cam, size, phone, c
         if (!town) return [];
         const [x, y] = places[i];
         const mesh = cutouts(art.texture('trees'), [{ x, y, h: 1, w: 1, cell: TREE_CELLS[KINDS.indexOf(kind)] }], { night });
-        mesh.renderOrder = 3;
+        overLines(mesh);
         const label = sprite(tag, 59);
         Object.assign(label, { name: `tag ${tag}` });
         groups[town.i].add(mesh, label);

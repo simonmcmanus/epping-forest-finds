@@ -110,6 +110,15 @@ export function cutouts(tex, items, o = {}) {
   m.frustumCulled = false;
   return m;
 }
+/* A line on the land is drawn after all that stands there, and shines through that a little, so that it is not lost behind a house or a wood (story/walks.js): the four parts of it begin at
+   this place in the order. What is told of, or is gone to, is drawn after them, behind what stands in front of it as ever: a line goes under its feet and behind it, and never over it */
+export const LINES = 17;
+export function overLines(mesh) {
+  mesh.renderOrder = LINES + 3.5;
+  /* among what can be seen through, all of which is drawn after the rest. It is as solid as before */
+  for (const m of [mesh.material].flat()) m.transparent = true;
+  return mesh;
+}
 /* A painting that stands at [x, z] is drawn only while some of it may be in the view: how large it is shows only on the graphics
    card, so three.js is told the ball that it is in, `reach` round a point `up` from the land */
 export function inView(mesh, x, up, z, reach) {

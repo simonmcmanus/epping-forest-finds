@@ -2,7 +2,7 @@
    one walk at a time is drawn on the land, and one tagged tree can be found. Only the homepage's bundle has this; the app's has
    quiet.js in its place (scripts/build-places-map.js). map.js, trains.js and index.js call it. */
 import * as T from 'three';
-import { cutouts } from '../cutouts.js';
+import { cutouts, overLines } from '../cutouts.js';
 import { CAR, SHARED, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
 import { clamp, distLine, lerp, smooth, xy } from '../util.js';
@@ -488,7 +488,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     if (dead) return [painting, ...faces].forEach((t) => t.dispose());
     Object.assign(painting, { flipY: false, anisotropy: 4 });
     oak = cutouts(painting, [{ x: ox, y: oy, h: 1, w: OAK.w / OAK.h, z0: 0 }], { night });
-    oak.renderOrder = 3;
+    overLines(oak);
     const [ring, tag] = faces.map((map, i) => {
       const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
       s.renderOrder = 60 + i;
@@ -738,6 +738,8 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     ready(kit) {
       fleet = kit.fleet;
       lead = fleet.lead;
+      /* the shadows are on the ground, and the line is over them */
+      fleet.meshes?.filter((m) => !m.renderOrder).forEach(overLines);
       if (looking) lead?.alone(alone(looking), seen, calm());
     },
     /* the page has moved: `o` is { mix, names, next, shows } or null for the plain map. `next`: [look, 0, insets] of the stop that comes after this one, where `mix` has not got it.
