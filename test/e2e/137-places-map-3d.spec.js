@@ -1936,6 +1936,8 @@ test.describe("The 3D Places map by day and at night", () => {
   });
 
   test("a train is white and red by day, and silver white and red at night", async ({ page }) => {
+    // With the forest on a phone the red of a front is a handful of pixels, which a fraction of a pixel in where a train stands changes by a third.
+    await seeAllRound(page);
     const { carriages: all, ends, ppu } = await forest(page);
     // Those that are wholly there: one that is on its way out at the end of a line has the land showing through it.
     const carriages = all.filter((at) => ends.every(([out, whole]) => apart(at, out) > apart(whole, out) + ppu));
@@ -4103,7 +4105,8 @@ test.describe("The 3D Places map's still picture", () => {
     const flat = "/places/loughton/walks/";
     await goTo(page, flat);
     await film(page, gone);
-    const canvas = () => page.evaluate(() => [...document.querySelectorAll("#placesMapStage canvas")].map(({ width, height }) => width * height));
+    // The map's own two, and not the small painted names on the buttons to the next towns.
+    const canvas = () => page.evaluate(() => [...document.querySelectorAll("#placesMapStage > canvas")].map(({ width, height }) => width * height));
     await page.clock.fastForward(16000);
     expect(await canvas()).toEqual([1, 1]);
     const { frames } = await look(page);
@@ -6574,7 +6577,8 @@ test.describe("The edge of a raised town from close to", () => {
     const { at } = await middleOf(page);
     const where = () => page.evaluate(({ longitude, latitude }) => placesMap3d.map.place(longitude, latitude), place);
     // Looked at close to, its painted building stands in the middle: the foot of it, where the place is, half its height below.
-    const [x, y] = await where();
+    // Its building is what is looked at, and may stand a little along its road from the place itself (spots.json).
+    const [x, y] = await page.evaluate((slug) => placesMap3d.map.spots().find((spot) => spot.link.includes(slug))?.at, place.findSlug) || await where();
     const [, top, , bottom] = await page.evaluate(`(${clearPart})()`);
     expect(Math.abs(x - at[0])).toBeLessThan(4);
     expect(y - at[1]).toBeGreaterThan(-4);
@@ -9044,20 +9048,32 @@ test.describe("The 3D Places map as the phone is tilted", () => {
     expect(Math.max(...now.map((at, i) => apart(at, stopped[i]))), "the trains stayed asleep").toBeLessThan(1);
   });
 
-  for (const [name, set] of [
-    ["motion access has not been given", (page) => access(page, "unknown")],
-    ["motion is to be reduced", (page) => page.emulateMedia({ reducedMotion: "reduce" })],
-  ]) {
-    test(`stays put where ${name}`, async ({ page }) => {
-      await town(page);
-      await set(page);
-      await second(page);
-      const before = await where(page);
-      await tilt(page, 20);
-      await second(page);
-      expect(furthest(before, await where(page))).toBeLessThan(0.5);
+  test("stays put where motion is to be reduced", async ({ page }) => {
+    await town(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await second(page);
+    const before = await where(page);
+    await tilt(page, 20);
+    await second(page);
+    expect(furthest(before, await where(page))).toBeLessThan(0.5);
+  });
+
+  // A browser that has to be asked sends no readings until it has been, so there is nothing for the map to hold back.
+  test("follows a phone that sends readings without being asked, and asks for nothing", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__asked = 0;
+      DeviceOrientationEvent.requestPermission = () => { window.__asked += 1; return Promise.resolve("granted"); };
     });
-  }
+    await openMoving(page, "/places/loughton/");
+    await access(page, "unknown");
+    await tilt(page, 0);
+    await second(page);
+    const before = await where(page);
+    await tilt(page, 20);
+    await second(page);
+    expect(parted(before, await where(page))).toBeGreaterThan(8);
+    expect(await page.evaluate(() => window.__asked)).toBe(0);
+  });
 
   test("does not move under a finger that is dragging it", async ({ page }) => {
     await town(page);
@@ -10371,9 +10387,13 @@ test.describe("The 3D Places map's work for each frame", () => {
     // A breeze draws the view again and again.
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await chooseReal(page, "loughton");
-    // In on one of its buildings, so that some are on the screen whatever stands in the middle of the town.
-    const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
-    await comeIn(page, at, 8);
+    // In on one of its buildings, so that some are on the screen whatever stands in the middle of the town. A turn at a time, each at
+    // where it stands by then: it keeps its foot by its road, and its middle draws in to there as it is drawn smaller from nearer.
+    for (let turn = 0; turn < 8; turn += 1) {
+      const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+      await comeIn(page, at, 1);
+      await waitForFrames(page, 10);
+    }
     await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving), { timeout: 20000 }).toBe(false);
     const { there, onScreen } = await buildings(page);
     expect(onScreen, "Loughton's own buildings are on the screen").toBeGreaterThan(0);
@@ -10543,11 +10563,11 @@ test.describe("The 3D Places map's bridges over the railway", () => {
   });
 });
 
+// Not a tree, which is walked to on the flat map ("A tree tapped from a raised town").
 test.describe("A place's own page is looked at in 3D, however the reader came to it", () => {
   const mode = (page, is) => expect(stage(page)).toHaveAttribute("data-mode", is);
   const KINDS = {
     place: { list: "/places/loughton/pubs/", chip: null, row: "landmark", search: "Gunmakers", key: () => placePagePath(state.landmarks.find((place) => /gunmakers/i.test(place.findSlug || ""))) },
-    tree: { list: null, chip: "trees", row: "tree", search: null, key: () => `/nearby#tree=${treeHashKey(townVeterans(loadedTownBySlug("loughton"))[0])}` },
     cow: { list: null, chip: "cows", row: "cow", search: "E2E-001", key: () => "/nearby#cow=E2E-001" },
   };
   const looked = async (page) => {
