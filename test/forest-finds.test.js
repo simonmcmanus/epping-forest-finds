@@ -10557,6 +10557,16 @@ test("the privacy policy tells Android app users when the lock screen uses their
   assertShowsText(html, "and in the Android app (a walk, a place you picked or what is near you on your lock screen)", "section 2 should not say only the iPhone app");
 });
 
+test("the privacy policy lists who receives data and says transfer safeguards are still being checked", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertElementShowsText(html, "h3#recipients", "Who receives your data");
+  for (const name of ["Netlify", "Auth0", "Brevo", "GitHub", "Google"]) {
+    assert.ok(queryHtmlAll(html, "ul#recipient-list li strong").some((el) => htmlNodeText(el) === name), `the policy should list ${name}`);
+  }
+  assertShowsText(html, "only after you agree", "Google Analytics is consent-gated");
+  assertShowsText(html, "we check each provider’s transfer safeguards before launch", "transfers are covered");
+});
+
 test("the privacy policy says up front that a recorded walk stays on the iPhone unless saved to Apple Health", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
   assertShowsText(html, "Recording a walk (iPhone app only).", "section 1 should cover walk recording");

@@ -288,7 +288,8 @@ test.describe("Beta sign-in page", () => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
     await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeVisible();
-    await expect(page.getByText("Other beta testers will see your name and coins on a leaderboard. You can change the name in Settings.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Other beta testers will see your coins, your rank and a name: the one you choose in Settings, or the name on your invite, or “Walker”. You can change it in Settings.", { exact: true })).toBeVisible();
+    await expect(page.getByText("The person who invited you may have added your name. Other testers see it unless you choose another in Settings.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
     await expect(page.getByText("You’re invited")).toBeVisible();
   });
