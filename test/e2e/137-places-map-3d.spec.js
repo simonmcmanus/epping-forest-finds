@@ -6930,9 +6930,10 @@ test.describe("The 3D Places map shows the way to a place that is far away", () 
   }
   test("a town that the reader walks into over its border has its streets, as one that is opened does", async ({ page, context }) => {
     const errors = await openMoving(page, "/places/");
+    // Only the fix is waited for: Places holds the roads and paths that a route would need (test/e2e/150-places-3d-flat-layers.spec.js).
     await expect.poll(async () => {
       await go(page, 500);
-      return page.evaluate(() => { ensureRoutingGraph(); return hasRealLocation() && state.routingGraphReady; });
+      return page.evaluate(() => hasRealLocation());
     }, { timeout: 30000 }).toBe(true);
     // On to a place in a town while that is still rising, from far off: the others come up round it before it has landed.
     await goTo(page, "/places/leyton/");

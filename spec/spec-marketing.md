@@ -1126,9 +1126,29 @@ background fetched for its stop.
   code; when the illustrated icon style changes, review and update these
   copies in the same change, preserving transparent backgrounds and readable
   small-size silhouettes.
-- The root-scoped app service worker passes `assets/home/` requests directly
-  to the browser without reading or writing app/data caches, including for
-  returning app users. Marketing releases therefore need no app cache bump.
+- **The homepage with no signal.** After one visit `/` opens offline. The
+  root-scoped service worker (`sw.js`) keeps the homepage's own files (`/`,
+  `/assets/home/**` and `/cookie-consent.js`) in a cache of their own,
+  `forest-finds-home`, never the app's, and serves them cache first, fetching
+  behind for the next load (network first locally and on deploy previews). A
+  marketing release therefore needs no app cache bump: a returning visitor sees
+  it from their second load after it. Only a real file is kept, never an error, a
+  redirect or a sign-in page.
+  - As a worker installs it saves the homepage's shell (`HOME_SHELL`); a file
+    that does not come does not fail the app's install.
+  - `assets/home/home.js` registers the worker once the page has loaded and is
+    idle, not while saving data or on a connection slower than 4G. When it is
+    ready, and again as the reader leaves, it names what the visit has loaded and
+    every picture on the page, and those are saved (`FILL_HOME`). Where the device
+    draws the 3D forest, `forest-3d.js`, the story's lists, the painted ground and
+    the towns' files are saved too (`HOME_FOREST`). The buildings of a later stop
+    are saved when first seen, so one never reached is missing with no signal.
+  - The pictures under `/data/places-map/` go in the data cache, where the app
+    finds them. Someone who has only been to the homepage is not sent the app's
+    map data by a later release.
+  - The worker installs only where `/app.html` answers as itself, so while the
+    alpha gate is on a visitor without access has nothing saved, and only
+    `app.html` is asked for.
 - Dataset counts remain a read-only checked dependency. Data changes that alter
   counts require a coordinated marketing update, not imports of app code.
 
@@ -1139,7 +1159,7 @@ background fetched for its stop.
 - It must **not** link `manifest.webmanifest`. If it did, visitors would
   install the *marketing page* as a PWA instead of the app. The manifest stays
   on `app.html` only.
-- It must **not** register the service worker.
+- It registers the service worker only for the above, after the page has loaded.
 - The hero is text over the still forest picture, which is the largest paint and
   is fetched with high priority. A quiet ground behind the headline keeps its
   contrast independent of the picture. No photograph or 3D file is needed first.

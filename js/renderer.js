@@ -1053,6 +1053,7 @@ function drawFrame() {
       && typeof tiltBetaInMotion === "function" && tiltBetaInMotion()) {
     startCompassSmoothing();
   }
+  if (typeof placesMapWantsLayers === "function") placesMapWantsLayers();
   // Wholly hidden under the 3D Places map: nothing here would be seen. The panel's footprint is still read afresh.
   if (typeof placesMapCovering === "function" && placesMapCovering()) {
     if (typeof dropFrameOverlapRect === "function") dropFrameOverlapRect();

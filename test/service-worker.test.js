@@ -222,7 +222,7 @@ test.describe("installing", () => {
     assert.deepEqual(sw.requested.filter((r) => /places-map\/(close\/)?local\//.test(r.url)).map((r) => r.url), []);
   });
 
-  test("the lazily loaded buildings file is part of the data shell, cached by the first sync so buildings work offline", async () => {
+  test("the lazily loaded buildings file is cached by the first sync so buildings work offline", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");
     await sw.dispatchLifecycle("activate");
@@ -266,6 +266,41 @@ test.describe("installing", () => {
     for (const file of [...appShell.slice(1), ...dataShell.slice(1)]) {
       assert.ok(!shellFetches.includes(absolute(file)), `${file} was already cached and must not be re-downloaded`);
     }
+  });
+
+  test("an update is ready without waiting for the flat map's big files, which arrive behind it", async () => {
+    // A visitor who has only used the 3D Places map has none of them yet.
+    const big = ["local-paths", "local-environment", "local-environment-buildings"].map((name) => `${ORIGIN}/data/${name}.geojson`);
+    const held = [];
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => big.includes(url)
+        ? new Promise((resolve) => held.push(() => resolve(new Response("late"))))
+        : new Response("new"),
+    });
+
+    let installed = false;
+    const install = sw.dispatchLifecycle("install").then(() => { installed = true; });
+    await until(() => installed);
+    await install;
+
+    await until(() => held.length === big.length);
+    held.forEach((release) => release());
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await until(async () => (await Promise.all(big.map((url) => dataCache.match(url)))).every(Boolean));
+  });
+
+  test("an update keeps the flat map's big files already saved, without downloading them again", async () => {
+    const big = ["local-roads", "local-paths", "local-environment", "local-environment-buildings"].map((name) => `./data/${name}.geojson`);
+    const sw = loadServiceWorker({ update: true });
+    const older = await sw.cacheStorage.open("forest-finds-data-v1");
+    for (const url of big) await older.put(url, new Response(`saved ${url}`));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    for (const url of big) assert.equal(await (await dataCache.match(url)).text(), `saved ${url}`);
+    assert.deepEqual(sw.requested.filter(({ url }) => big.map(absolute).includes(url)), []);
   });
 
   test("a data cache version bump keeps the previous data usable and schedules a background refresh", async () => {
@@ -1071,14 +1106,17 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker();
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/", "/reports/", "/terms.html"]) {
+    for (const pathname of ["/reports/", "/terms.html"]) {
       assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, false, `${pathname} must not be answered by the app cache`);
     }
   });
 
   test("marketing assets are never read from or written to the app caches", async () => {
     const sw = loadServiceWorker();
-    assert.equal((await sw.request("/assets/home/hero.css")).handled, false);
+    await sw.request("/assets/home/home.css");
+    await sw.settle();
+    const holding = [...sw.cacheStorage.stores].filter(([, entries]) => entries.has(absolute("/assets/home/home.css"))).map(([name]) => name);
+    assert.deepEqual(holding, [sw.constant("HOME_CACHE_NAME")]);
   });
 
   test("the app shell does not contain the marketing homepage", () => {
@@ -2428,5 +2466,83 @@ test.describe("the 3D map saved for offline", () => {
     assert.equal(await text(sw, LIST), "second");
     list = "";
     assert.equal(await text(sw, LIST), "second");
+  });
+});
+
+test.describe("the homepage with no signal", () => {
+  const offline = () => { throw new TypeError("Failed to fetch"); };
+  const site = (version) => (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/app.html") return new Response("<script src=\"js/app-cache-version.js\"></script>", { headers: { "content-type": "text/html" } });
+    if (pathname === "/") return new Response(`<h1>Your guide ${version}</h1><script src="assets/home/story.js"></script>`, { headers: { "content-type": "text/html" } });
+    return new Response(`${version} ${pathname}`, { headers: { "content-type": "application/octet-stream" } });
+  };
+  const still = "/data/places-map/still/forest-phone-light.webp";
+
+  async function visited(options = {}) {
+    const sw = loadServiceWorker({ network: site("v1"), ...options });
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "FILL_HOME", urls: [`${ORIGIN}${still}`, `${ORIGIN}/api/cows`, "https://elsewhere.test/x.js"], forest: true, ground: "phone" });
+    return sw;
+  }
+
+  test("after one visit the page, its files, the still picture and the 3D forest open offline", async () => {
+    const sw = await visited();
+    sw.setNetwork(offline);
+    const page = await sw.request("/", { mode: "navigate" });
+    assert.equal(page.handled, true);
+    assert.match(await body(page.response), /Your guide/);
+    for (const file of ["/cookie-consent.js", "/assets/home/home.css", "/assets/home/story.js", "/assets/home/fonts/Fraunces-latin-var.woff2", still, "/assets/home/forest-3d.js", "/data/places-map/ground/phone.webp", "/data/places-map/trees.webp", "/assets/home/story/grid.json"]) {
+      assert.equal(await body((await sw.request(file)).response), `v1 ${file}`);
+    }
+    assert.ok(!sw.requested.some(({ url }) => url.includes("/api/") || url.includes("elsewhere")));
+  });
+
+  test("the saved homepage is shown at once, and the next load has what was fetched behind it", async () => {
+    const sw = await visited();
+    sw.setNetwork(site("v2"));
+    assert.match(await body((await sw.request("/", { mode: "navigate" })).response), /v1/);
+    assert.equal(await body((await sw.request("/assets/home/story.js")).response), "v1 /assets/home/story.js");
+    await sw.settle();
+    assert.match(await body((await sw.request("/", { mode: "navigate" })).response), /v2/);
+    assert.equal(await body((await sw.request("/assets/home/story.js")).response), "v2 /assets/home/story.js");
+  });
+
+  test("a sign-in page that answers for the homepage is not kept in its place", async () => {
+    const sw = await visited();
+    const portal = () => new Response("<h1>Hotel wifi</h1>", { headers: { "content-type": "text/html" } });
+    sw.setNetwork(portal);
+    await sw.request("/", { mode: "navigate" });
+    await sw.request("/assets/home/story.js");
+    await sw.settle();
+    sw.setNetwork(offline);
+    assert.match(await body((await sw.request("/", { mode: "navigate" })).response), /Your guide/);
+    assert.equal(await body((await sw.request("/assets/home/story.js")).response), "v1 /assets/home/story.js");
+  });
+
+  test("every file the homepage is to have saved is there to be fetched", () => {
+    const listed = vm.runInContext('[...HOME_SHELL, LONGHORNS, ...HOME_FOREST, "./data/places-map/ground/phone.webp", "./data/places-map/ground/wide.webp"]', loadServiceWorkerContext());
+    assert.deepEqual(listed.filter((file) => file !== "./" && !fs.existsSync(path.join(root, file))), []);
+  });
+
+  test("a homepage file that does not come does not stop the app installing", async () => {
+    const sw = loadServiceWorker({ network: (url) => (url.includes("/assets/home/") ? offline() : site("v1")(url)) });
+    await sw.dispatchLifecycle("install");
+    const app = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    assert.ok(await app.match("./app.html"));
+  });
+
+  test("an update does not download the map data for someone who has only been to the homepage", async () => {
+    const sw = loadServiceWorker({ network: site("v2"), update: true });
+    await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).put("./__home-visited", new Response("1"));
+    await sw.dispatchLifecycle("install");
+    assert.ok(!sw.requested.some(({ url }) => url.includes("/data/") && !url.includes("/data/places-map/")));
+  });
+
+  test("where the app is not to be had, nothing but app.html is asked for", async () => {
+    const sw = loadServiceWorker({ network: (url) => (url.endsWith("/app.html") ? new Response("no", { status: 403 }) : site("v1")(url)) });
+    await assert.rejects(sw.dispatchLifecycle("install"));
+    assert.deepEqual(sw.requested.map(({ url }) => url), [`${ORIGIN}/app.html`]);
   });
 });

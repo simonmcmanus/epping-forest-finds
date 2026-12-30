@@ -7,15 +7,19 @@ const path = require("node:path");
 const vm = require("node:vm");
 const ROOT = path.join(__dirname, "..");
 
-test("returning app users fetch marketing assets without consulting app caches", () => {
+test("marketing assets are kept in a cache of their own, never the app's", async () => {
   const handlers = {};
+  const opened = new Set();
+  const cache = { match: async () => new Response("saved"), put: async () => {} };
   const context = vm.createContext({
     URL,
+    Response,
+    fetch: async () => new Response("new"),
     self: {
       location: new URL("https://example.test/sw.js"),
       addEventListener: (name, handler) => { handlers[name] = handler; },
     },
-    caches: new Proxy({}, { get() { throw new Error("Marketing must not access caches"); } }),
+    caches: { open: async (name) => { opened.add(name); return cache; } },
   });
   context.importScripts = (...scripts) => {
     for (const script of scripts) {
@@ -24,11 +28,15 @@ test("returning app users fetch marketing assets without consulting app caches",
   };
   vm.runInContext(fs.readFileSync(path.join(ROOT, "sw.js"), "utf8"), context);
   for (const filename of fs.readdirSync(path.join(ROOT, "assets/home"))) {
+    let answer;
     handlers.fetch({
       request: { url: `https://example.test/assets/home/${filename}?v=next`, method: "GET", mode: "cors" },
-      respondWith() { assert.fail("Marketing requests must remain browser-managed"); },
+      respondWith(response) { answer = response; },
+      waitUntil() {},
     });
+    assert.equal(await (await answer).text(), "saved");
   }
+  assert.deepEqual([...opened], ["forest-finds-home"]);
   assert.equal(vm.runInContext('APP_SHELL.some(url => url.includes("assets/home/"))', context), false);
 });
 

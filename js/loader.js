@@ -183,6 +183,16 @@ let walksFeatureChanged = null;
 // Likewise for the towns: the town notice's Retry (js/app.js).
 let retryTownsNow = null;
 
+// Set while the flat map's big files (paths, roads, water and nature, buildings) are held back, because the screen is the
+// plain 3D forest of Places, which reads none of them (placesMapWantsLayers, js/places-map.js, releases them).
+let releaseHeldLayers = null;
+function flatLayersHeld() { return releaseHeldLayers !== null; }
+function releaseFlatLayers() {
+  const release = releaseHeldLayers;
+  releaseHeldLayers = null;
+  if (release) release();
+}
+
 // What failed to download, so Nearby says so (with Retry) instead of claiming there is nothing around.
 // `trees` is "some" when tree chunks are missing and "all" when none arrived.
 const mapDataMissing = { places: false, trees: "", retrying: false };
@@ -244,7 +254,11 @@ function shareWithDataCache(url, response, wasControlled) {
 // started then would find those files missing and download them all again
 // (requestBackgroundDataSync in js/nav.js waits on this).
 async function mapDataHandOverSettled() {
-  await initialMapDownloads.catch(() => {});
+  // Held layers that are released meanwhile (releaseFlatLayers) are waited for too.
+  for (let seen; seen !== initialMapDownloads;) {
+    seen = initialMapDownloads;
+    await seen.catch(() => {});
+  }
   while (pendingDataHandOvers.size) await Promise.allSettled([...pendingDataHandOvers]);
 }
 
@@ -919,13 +933,18 @@ async function loadMapData() {
   const launchHash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   const launchNeeds = (...keys) => keys.some((key) => launchHash.has(key));
   const launchIsCategoryLanding = /^\/(nearby|places)\/[^/]/.test(window.location.pathname);
+  // /places/ in 3D: the flat map's big files wait until something needs them. Not in the app, whose files are on the phone
+  // and whose Siri and Spotlight index is made from them. An address with a hash may name something in one of them.
+  const holdLayers = /^\/places\/?$/.test(window.location.pathname) && !window.location.hash && !Native.isNative
+    && typeof placesMapShows === "function" && placesMapShows();
+  const layersWanted = holdLayers ? new Promise((resolve) => { releaseHeldLayers = resolve; }) : Promise.resolve();
   const idleThen = (timeoutMs) => new Promise((resolve) => {
     if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: timeoutMs });
     else setTimeout(resolve, Math.min(timeoutMs, 1000)); // Safari/iOS has no requestIdleCallback: keep the staggering
   });
   // A stalled places file must not hold paths and roads back for its whole 60 s bound.
   const placesSettledOrWaited = Promise.race([placesPromise.catch(() => null), delay(8000)]);
-  const pathsAndRoadsTurn = launchIsCategoryLanding || launchNeeds("path", "road")
+  const pathsAndRoadsTurn = holdLayers ? layersWanted : launchIsCategoryLanding || launchNeeds("path", "road")
     ? Promise.resolve()
     : placesSettledOrWaited.then(forestFirst).then(() => idleThen(500));
 
@@ -998,7 +1017,9 @@ async function loadMapData() {
   // The heavy detail layers go once paths and roads are in (or have waited long enough), when the browser is idle.
   const detailTurn = launchIsCategoryLanding || launchNeeds("water", "area", "railway")
     ? Promise.resolve()
-    : Promise.race([Promise.all([pathsPromise, roadsPromise]), delay(20000)]).then(() => idleThen(1500));
+    : layersWanted.then(() => Promise.race([Promise.all([pathsPromise, roadsPromise]), delay(20000)])).then(() => idleThen(1500));
+  // The forest land layers are not held: the far-from-the-forest check and the map's reach are measured from them.
+  const forestLayersTurn = holdLayers ? placesSettledOrWaited.then(forestFirst).then(() => idleThen(1500)) : detailTurn;
 
   const environmentPromise = detailTurn.then(() => fetchMapData(ENVIRONMENT_URL))
     .then(async (r) => {
@@ -1018,7 +1039,7 @@ async function loadMapData() {
       return { features: [] };
     });
 
-  const layerPromises = FEATURE_LAYERS.map((layer) => detailTurn.then(() => fetchMapData(layer.url))
+  const layerPromises = FEATURE_LAYERS.map((layer) => forestLayersTurn.then(() => fetchMapData(layer.url))
     .then(async (r) => {
       if (!r.ok) throw new Error(`${layer.label} HTTP ${r.status}`);
       return { ...layer, data: await r.json() };
@@ -1037,19 +1058,27 @@ async function loadMapData() {
       return resolved;
     }));
 
+  // What the loading strip and the background data sync wait for: not what is held back.
+  const flatLayerPromises = [pathsPromise, roadsPromise, environmentPromise];
   const backgroundPromise = Promise.all([
     placesPromise,
     treesAppliedPromise,
-    pathsPromise,
-    roadsPromise,
-    environmentPromise,
+    ...(holdLayers ? [] : flatLayerPromises),
     ...layerPromises,
   ]).then(() => {
     const layerFeatureCount = state.layers.reduce((sum, layer) => sum + (layer.data.features || []).length, 0);
     setLoadStep("forest", "done", layerFeatureCount);
     notifyInteractiveDataChange();
     ensureRoutingGraphWhenIdle();
+    // The held steps do not finish, so the strip's last step never asks for this.
+    if (holdLayers && typeof prepareNavScreensWhenIdle === "function") prepareNavScreensWhenIdle();
   });
+  if (holdLayers) {
+    layersWanted.then(() => {
+      initialMapDownloads = Promise.all([initialMapDownloads, ...flatLayerPromises]);
+      return Promise.all(flatLayerPromises).then(ensureRoutingGraphWhenIdle);
+    }).catch(() => {});
+  }
 
   // Do not wait for any network response here. The canvas can render its fallback viewport
   // immediately, and every source above updates it as soon as it arrives. Waiting for even the
@@ -1136,7 +1165,7 @@ const BUILDINGS_RETRY_FIRST_MS = 30000;
 const BUILDINGS_RETRY_MAX_MS = 240000;
 
 function loadBuildingsIfNeeded() {
-  if (state.buildingsLoaded || state.buildingsLoading) return;
+  if (state.buildingsLoaded || state.buildingsLoading || flatLayersHeld()) return;
   // A failed fetch waits out a back-off (or the browser coming back online) so an offline
   // session does not refetch on every frame.
   if (performance.now() < (state.buildingsRetryAt || 0)) return;
