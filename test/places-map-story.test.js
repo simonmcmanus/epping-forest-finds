@@ -2035,6 +2035,20 @@ test("the followed train goes where the page has been scrolled to, at once for a
   assert.ok(!lead.has(train));
 });
 
+test("back over all of the forest the trains that were put away come again, though they are all in the picture", async () => {
+  const { leader } = await engine("story/story.js");
+  const other = { r: { n: "branch" }, d: 5, dir: 1, lane: 1, cars: [{}] };
+  const lead = leader([other]);
+  lead.alone(true, () => false, false);
+  lead.drive(1);
+  assert.equal(other.here, 0);
+  /* the camera is far off before a frame has been drawn: every train is in the picture from then on */
+  lead.alone(false, () => true, false);
+  lead.far = true;
+  for (let i = 0; i < 20; i++) lead.drive(0.05);
+  assert.equal(other.here, 1);
+});
+
 test("a train that waits at a station stands as it came, and goes over to the other track as it draws away the other way", async () => {
   const { leader } = await engine("story/story.js");
   const train = { r: { n: "main" }, d: 21, dir: -1, lane: -1 };

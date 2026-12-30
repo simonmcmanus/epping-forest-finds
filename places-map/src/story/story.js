@@ -155,7 +155,7 @@ export function leader(fleet, yarded = []) {
   let sees = () => false;
   const all = [...fleet, ...yarded];
   return {
-    /* the camera is so far off that a train is only a mark on the land: one that is to go fades, and need not drive out of the picture first */
+    /* the camera is so far off that a train is only a mark on the land: one that is to go fades, and one that is to come again fades in, neither waiting to be out of the picture first */
     far: false,
     /* No train but the led one is to be in the picture, or with `on` false they may all be again. One that is in it drives on out of it with no stop, and only out of it is
        one put away or brought back. `at once`: with no movement wanted there is no way out to drive */
@@ -173,7 +173,7 @@ export function leader(fleet, yarded = []) {
         const ours = o === led?.f;
         o.through = only && !ours;
         /* one in a yard cannot leave the picture: should it be in it, it fades there */
-        if (!!o.away !== (only && !ours) && (ours || (only && (fades || o.cars?.[0]?.stabled)) || !o.cars?.some(sees))) o.away = only && !ours;
+        if (!!o.away !== (only && !ours) && (ours || fades || (only && o.cars?.[0]?.stabled) || !o.cars?.some(sees))) o.away = only && !ours;
         if (o.away) {
           o.here = fades ? clamp((o.here ?? 1) - dt / FADES, 0, 1) : 0;
           continue;

@@ -880,7 +880,7 @@ same tracks, and none comes to stand with it at a station. From the first stop t
 is the only train in the picture, the Overground's line included, with none left in the yards by Woodford and Loughton (the
 app keeps those). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
 over the whole forest, where it is only a mark on the land, it fades; so does one in a yard, which cannot drive), and they
-are back only where nobody sees them come. With no movement wanted they are gone at once.
+come back where nobody sees them come, or from over the whole forest by fading in. With no movement wanted they are gone at once.
 
 **The train goes cleanly through** (owner, 30 Dec 2026: “The train bursts through the tunnel slightly as it goes through.”,
 “The train's getting cut off by the tunnel.”). The homepage draws its train large, so it has no level road bridge
