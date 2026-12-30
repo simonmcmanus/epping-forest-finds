@@ -2146,6 +2146,24 @@ test("the train is where the ride has it from its first moment to its last, what
   }
 });
 
+test("no main building is pushed further than two map units over the land by a railway before it changes places, or has changed them by four times nearer than all of the forest", async () => {
+  const W = await forest();
+  const all = await engine("export { pushed, sides } from './beside.js'; export { landmark, line, train, PAINTED } from './stature.js'; export { far, turns, TURNS } from './spots.js';");
+  // How many pixels a map unit is with all of the forest in view and with one town, on a phone and on a wider screen.
+  for (const [i, [far, framed]] of [[2.09, 7.8], [2.64, 26]].entries()) {
+    const pushes = (m, near) => {
+      const px = near * far;
+      return all.pushed(all.sides(W, m.p, m.stand).near, m.p, (m.W * (m.scale || 1) * all.landmark(px, far, framed, m.life, m.small)) / 2, all.line(px, far, framed, all.PAINTED[i].rails), all.train(px, far, framed));
+    };
+    const main = W.marks.filter((m) => m.k !== "station" && all.far(m, all.landmark(far, far, framed)));
+    const found = new Map(main.map((m) => [m.id, all.turns((near) => pushes(m, near))]));
+    const hall = main.find((m) => m.id === "leyton-town-hall");
+    assert.ok(pushes(hall, all.TURNS[0]) > 5, "the town hall would be");
+    for (const m of main) assert.ok(found.get(m.id)[0] >= 4 || pushes(m, found.get(m.id)[0]) <= 2, m.id);
+    assert.ok(pushes(hall, found.get("leyton-town-hall")[0]) < 3.5);
+  }
+});
+
 test("a drag, a pinch or a wheel stays the page's own, and a tap opens the town under it", async () => {
   const W = await forest();
   const { story } = await engine("story/story.js");

@@ -135,6 +135,13 @@ export function grown(all, at, foot, half, by, most, slim, big) {
   const t = Math.min(1, (by - 1) / (most - 1));
   return { rest, q: [lerp(rest[0], far[0], t), lerp(rest[1], far[1], t)] };
 }
+/* how far one that is `half` as wide as this stands from `at` to be clear of the lines round it, from whichever side the forest is mostly seen */
+export function pushed(all, at, half, slim, big) {
+  return Math.max(...[-0.6, 0, 0.6].map((yaw) => {
+    const [x, y] = clear(all, at, [Math.cos(yaw), -Math.sin(yaw)], half, slim, big);
+    return Math.hypot(x - at[0], y - at[1]);
+  }));
+}
 /* What a building takes of the land as it stands now, in map units, for what is to stand behind it: the middle of its foot,
    half its width, its height, and straight away from the line it lies along */
 export function footing(m) {
