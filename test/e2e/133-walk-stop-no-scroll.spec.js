@@ -1,5 +1,6 @@
 /**
- * At a walk stop on a phone, everything the walker needs is on screen: the sheet does not scroll.
+ * A walk stop on a phone opens at the sheet's usual height, the route to the stop and the reader visible on the map above it.
+ * Pulled up, everything the walker needs is on screen: the sheet does not scroll.
  * spec/spec-data-rendering.md "Walks as quests".
  */
 const { test, expect } = require("@playwright/test");
@@ -12,14 +13,15 @@ const PHONES = [
   { width: 430, height: 932, top: 59, bottom: 34 },
 ];
 // What cannot fit with the map still showing: a small phone, the longest fact, and a tree with its register facts.
-const tooMuch = (phone, state) => phone.width < 390 || state.checkpoint || state.name === "long-fact";
+const tooMuch = (phone, state) => phone.width < 390 || state.checkpoint || state.name === "long-fact" || state.name === "tree-stop";
 const STATES = [
   { name: "not-reached", walk: "save-the-forest", stop: 0 },
   { name: "in-range", walk: "save-the-forest", stop: 0, stand: true },
   { name: "reward", walk: "save-the-forest", stop: 0, stand: true, checkIn: true },
   { name: "last-stop", walk: "save-the-forest", stop: 2, stand: true },
   { name: "long-fact", walk: "haunted-forest", stop: 1, stand: true },
-  { name: "long-fact-reached", walk: "pollard-trees-trail", stop: 2, stand: true, checkIn: true },
+  { name: "long-fact-reached", walk: "boudica-and-the-hillforts", stop: 1, stand: true, checkIn: true },
+  { name: "tree-stop", walk: "veteran-tree-walk", stop: 5, stand: true },
   { name: "long-name", walk: "wanstead-flats-at-war", stop: 1, stand: true },
   { name: "tree-checkpoint", walk: "save-the-forest", checkpoint: true },
 ];
@@ -74,20 +76,83 @@ test.describe("walk stop panel fits the phone", () => {
       test(`the walk stop panel does not scroll: ${state.name} at ${phone.width}x${phone.height}`, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
         await openState(page, phone, state);
+        if (state.stand && !state.checkIn) {
+          await expect(page.getByRole("button", { name: /I'm here/ }), "the check-in is there without pulling the sheet up").toBeInViewport({ ratio: 1 });
+        }
+        if (state.checkIn) {
+          await expect(page.locator(".walk-stop-panel [data-walk-next]"), "the reward and the next stop show without pulling the sheet up").toBeInViewport({ ratio: 1 });
+          await expect(page.locator(".walk-stop-panel .walk-stop-check").first()).toBeInViewport({ ratio: 1 });
+        }
+        await page.locator("#inspectorDragHandle").press("End");
+        await waitForUiToSettle(page);
         if (tooMuch(phone, state)) {
           // More than the screen holds beside the map: the sheet scrolls, and its last line can still be reached (nothing is clipped).
-          await page.locator(".walk-stop-panel").evaluate((el) => { el.closest(".inspector-scroll").scrollTop = 1e6; });
-          await expect.poll(() => page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom - el.closest(".inspector-scroll").getBoundingClientRect().bottom)).toBeLessThanOrEqual(0.5);
+          // Scrolled and measured in one step on each try: the panel is redrawn as the register and checks land.
+          await expect.poll(() => page.evaluate(() => {
+            const panel = document.querySelector("#inspector .walk-stop-panel");
+            const scroller = panel.closest(".inspector-scroll");
+            scroller.scrollTop = 1e6;
+            return panel.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+          })).toBeLessThanOrEqual(0.5);
         } else {
           await expect.poll(async () => (await measure(page)).overflow, { message: "the sheet's content fits" }).toBeLessThanOrEqual(0);
         }
         expect((await measure(page)).factOverflow, "the whole fact shows").toBeLessThanOrEqual(1);
-        // A strip of map the reader can use: more on the larger phones, where the sheet is no taller than a stop needs.
-        const strip = phone.width < 390 ? 24 : phone.width < 430 ? 40 : 110;
-        expect((await measure(page)).sheetTop - phone.top, "the map still shows above the sheet").toBeGreaterThanOrEqual(strip);
       });
     }
   }
+});
+
+// The route from the reader to the stop, the reader and the stop, against the map left above the sheet.
+const routeAboveSheet = (page) => page.evaluate(() => {
+  const box = els.canvas.getBoundingClientRect();
+  const sheetTop = els.inspector.getBoundingClientRect().top;
+  const ratio = pixelRatio();
+  const target = selectedCompassTarget();
+  const points = [state.userLocation.point, target.point, ...selectedRoutePoints(target)].map((point) => {
+    const at = worldToScreen(point);
+    return { x: box.left + at.x / ratio, y: box.top + at.y / ratio };
+  });
+  return {
+    hidden: points.filter((p) => p.x < 0 || p.x > window.innerWidth || p.y < 0 || p.y > sheetTop).length,
+    // The share of the screen the map has above the sheet.
+    map: sheetTop / window.innerHeight,
+  };
+});
+
+// A walker a few streets from the first stop, so there is a route to draw.
+async function openStopFromNearby(page, phone) {
+  await page.setViewportSize({ width: phone.width, height: phone.height });
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude: 51.652, longitude: 0.062, accuracy: 5 });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript(() => { localStorage.setItem("ff-track-v1", "0"); localStorage.setItem("ff-motion-v1", "declined"); });
+  await gotoAndWaitForMap(page, "/walks/save-the-forest");
+  await page.waitForFunction(() => loadedTowns() && loadedWalks() && walkScreen() && hasRealLocation());
+  await waitForUiToSettle(page);
+  await page.evaluate(() => walkSelectStop(0));
+  await expect(page.locator(".walk-stop-panel")).toBeVisible();
+  await page.waitForFunction(() => state.routingGraphReady && !state.viewportAnimationTo);
+  await waitForUiToSettle(page);
+}
+
+test.describe("walk stop map", () => {
+  for (const phone of PHONES) {
+    test(`a stop opens with the route to it and you visible above the sheet at ${phone.width}x${phone.height}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
+      await openStopFromNearby(page, phone);
+      await expect.poll(async () => (await routeAboveSheet(page)).hidden, { message: "route, stop and you are all above the sheet" }).toBe(0);
+      expect((await routeAboveSheet(page)).map, "the map has a good share of the screen").toBeGreaterThan(0.29);
+    });
+  }
+
+  test("snapshot: walk stop with its route above the sheet", async ({ page }) => {
+    // Out of season: the Christmas robin appears on the map from 24 December to 5 January.
+    await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
+    await openStopFromNearby(page, { width: page.viewportSize().width, height: page.viewportSize().height });
+    await expect(page).toHaveScreenshot("walk-stop-route.png");
+  });
 });
 
 test.describe("walk stop panel layout", () => {

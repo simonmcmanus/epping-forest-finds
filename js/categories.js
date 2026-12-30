@@ -349,7 +349,7 @@ const ICON_PATHS = {
   "walk-badge-buckhurst-hill-pub-crawl": "data/icons/walk-badges/buckhurst-hill-pub-crawl.png",
   "walk-badge-chingford-pub-crawl": "data/icons/walk-badges/chingford-pub-crawl.png",
   "walk-badge-loughton-pub-trail": "data/icons/walk-badges/loughton-pub-trail.png",
-  "walk-badge-pollard-trees-trail": "data/icons/walk-badges/pollard-trees-trail.png",
+  "walk-badge-veteran-tree-walk": "data/icons/walk-badges/veteran-tree-walk.png",
   "walk-badge-lodge-and-connaught-water": "data/icons/walk-badges/lodge-and-connaught-water.png",
   "walk-badge-forest-edge-ponds": "data/icons/walk-badges/forest-edge-ponds.png",
   "walk-badge-chingford-cafe-stroll": "data/icons/walk-badges/chingford-cafe-stroll.png",

@@ -47,12 +47,11 @@ test.describe("Map gesture continuity", () => {
 
     const handedOver = await page.evaluate(() => ({
       dragging: state.dragging,
-      pinchActive: state.pinchActive,
+      pinching: state.freePanPinch != null,
     }));
-    expect(handedOver.pinchActive, "the two-finger radius pinch has ended").toBe(false);
-    expect(handedOver.dragging, "the leftover finger waits out the dead zone before it pans").toBe(false);
+    expect(handedOver.pinching, "the two-finger pinch has ended").toBe(false);
 
-    // It then travels well past the dead zone: the pan begins from where it is, and follows.
+    // It then travels on: the pan carries on from where it is, and follows.
     await fireCanvasPointers(page, [["pointermove", 3001, -10, 0]]);
     expect(await page.evaluate(() => state.dragging), "the remaining finger is panning again").toBe(true);
     const panStart = await page.evaluate(() => state.viewport.tx);
@@ -74,76 +73,26 @@ test.describe("Map gesture continuity", () => {
     expect(after.selected, "a multi-touch gesture never registers as a tap").toBeNull();
   });
 
-  // Ending a ring pinch used to hand the leftover finger straight to a drag, so a few pixels of
-  // drift started a free pan and the walking-distance ring faded away.
-  test("lifting a finger after pinching the ring does not turn small drift into a free pan", async ({ page }) => {
-    await setup(page);
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await waitForUiToSettle(page);
-    await page.evaluate(() => { stopViewportAnimation(); });
-    const minutesBefore = await page.evaluate(() => state.walkingDistanceMinutes);
+  // Two fingers that only rest on the map have not asked to move it: a few pixels of drift from the one left behind
+  // must not start a free pan, whether they lift normally or the safety net (a screen change) ends the gesture first.
+  for (const [name, endEarly] of [["lifting one of two resting fingers", false], ["a resting gesture ended early", true]]) {
+    test(`${name} does not turn small drift into a free pan`, async ({ page }) => {
+      await setup(page);
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await waitForUiToSettle(page);
+      await page.evaluate(() => { stopViewportAnimation(); });
+      await fireCanvasPointers(page, [["pointerdown", 3301, -60, 0], ["pointerdown", 3302, 60, 0]]);
+      if (endEarly) await page.evaluate(() => endAllZoomGestures());
+      await fireCanvasPointers(page, [["pointerup", 3302, 60, 0], ["pointermove", 3301, -55, 5], ["pointermove", 3301, -45, 10]]);
+      const drift = await page.evaluate(() => ({ freePan: state.freePan, dragging: state.dragging }));
+      expect(drift).toEqual({ freePan: false, dragging: false });
+      await fireCanvasPointers(page, [["pointerup", 3301, -45, 10]]);
+      const end = await page.evaluate(() => ({ selected: state.selected, pointers: state.activePointers.size }));
+      expect(end).toEqual({ selected: null, pointers: 0 });
+    });
+  }
 
-    await fireCanvasPointers(page, [
-      ["pointerdown", 3301, -60, 0],
-      ["pointerdown", 3302, 60, 0],
-      ["pointermove", 3301, -90, 0],
-      ["pointermove", 3302, 90, 0],
-      ["pointerup", 3302, 90, 0],
-    ]);
-    await waitForUiToSettle(page);
-    const minutesPinched = await page.evaluate(() => state.walkingDistanceMinutes);
-    expect(minutesPinched, "sanity: the pinch resized the ring").not.toBe(minutesBefore);
-
-    await fireCanvasPointers(page, [
-      ["pointermove", 3301, -85, 5],
-      ["pointermove", 3301, -75, 10],
-    ]);
-    const drift = await page.evaluate(() => ({
-      freePan: state.freePan, dragging: state.dragging, minutes: state.walkingDistanceMinutes,
-      ring: walkingRingOpacity(),
-    }));
-    expect(drift.freePan, "small drift is not a free pan").toBe(false);
-    expect(drift.dragging).toBe(false);
-    expect(drift.minutes, "and the ring size is unchanged by it").toBe(minutesPinched);
-    expect(drift.ring, "and the ring stays drawn").toBe(1);
-
-    await fireCanvasPointers(page, [["pointerup", 3301, -75, 10]]);
-    const end = await page.evaluate(() => ({ selected: state.selected, freePan: state.freePan, pointers: state.activePointers.size }));
-    expect(end.selected, "lifting the last finger is not a tap").toBeNull();
-    expect(end.freePan).toBe(false);
-    expect(end.pointers).toBe(0);
-  });
-
-  // The safety net that ends zoom gestures (a screen change under the fingers) clears the ring pinch while both
-  // fingers are still down; the finger left after one lifts must still get the dead zone.
-  test("a ring pinch cancelled early does not turn the leftover finger's drift into a free pan", async ({ page }) => {
-    await setup(page);
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await waitForUiToSettle(page);
-    await page.evaluate(() => { stopViewportAnimation(); });
-
-    await fireCanvasPointers(page, [
-      ["pointerdown", 3501, -60, 0],
-      ["pointerdown", 3502, 60, 0],
-      ["pointermove", 3501, -90, 0],
-      ["pointermove", 3502, 90, 0],
-    ]);
-    expect(await page.evaluate(() => state.pinchActive), "sanity: the ring pinch is running").toBe(true);
-    await page.evaluate(() => endAllZoomGestures());
-    expect(await page.evaluate(() => state.pinchActive), "sanity: the safety net ended it").toBe(false);
-    await fireCanvasPointers(page, [
-      ["pointerup", 3502, 90, 0],
-      ["pointermove", 3501, -85, 5],
-      ["pointermove", 3501, -75, 10],
-    ]);
-    const drift = await page.evaluate(() => ({ freePan: state.freePan, dragging: state.dragging }));
-    expect(drift.freePan, "small drift is not a free pan").toBe(false);
-    expect(drift.dragging).toBe(false);
-    await fireCanvasPointers(page, [["pointerup", 3501, -75, 10]]);
-    expect(await page.evaluate(() => state.activePointers.size)).toBe(0);
-  });
-
-  test("after a ring pinch, the leftover finger still pans once it moves well beyond the dead zone", async ({ page }) => {
+  test("after a pinch, the leftover finger still pans", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -474,17 +423,13 @@ test.describe("Zoom gestures keep the pins on screen", () => {
 
     await liftFingers(page);
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
-    await expect(near).toBeVisible();
-    await expect(far).toBeVisible();
-    expect(await page.evaluate(() => Math.round(state.walkingDistanceMinutes))).toBe(27);
-
     const pins = await page.evaluate(() => ({ during: window.__duringGesture, after: window.__pins }));
     expect(pins.after.length, "the pins are back after the gesture").toBeGreaterThan(0);
     expectAlwaysShown([...pins.during, ...pins.after]);
     expect(pins.during.every((pin) => pin.fade <= 1) && pins.after.every((pin) => pin.alpha > 0)).toBe(true);
   });
 
-  test("a run of wheel notches never hides the pins, and updates the list once at the end", async ({ page }) => {
+  test("a run of wheel notches never hides the pins, and leaves the list alone", async ({ page }) => {
     const { far } = await openBoundaryNearby(page, { farLatitudeOffset: 0.003, farInitiallyVisible: true });
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
@@ -503,45 +448,16 @@ test.describe("Zoom gestures keep the pins on screen", () => {
       }
     }, { x: box.x + box.width / 2, y: box.y + box.height / 3 });
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
-    await expect.poll(() => page.evaluate(() => state.wheelRadiusSettleTimer == null && state.wheelRadiusTargetMinutes == null)).toBe(true);
 
     const result = await page.evaluate(() => ({ pins: window.__pins, listWrites: window.__readListReplacements() }));
-    expect(result.listWrites, "the Nearby list is swapped once, when the zoom settles").toBe(1);
-    await expect(far).toHaveCount(0);
+    expect(result.listWrites, "zooming the map leaves the Nearby list alone").toBe(0);
     expect(await lowestPinFade(page), "the pins never fade during the wheel zoom").toBe(1);
     expect(result.pins.filter((pin) => pin.live && pin.fade === 0), "no pin is painted while hidden").toHaveLength(0);
     expect(result.pins.length, "the pins return after the zoom settles").toBeGreaterThan(0);
     expectAlwaysShown(result.pins);
   });
 
-  test("the pins return when the wheel glide arrives, not after the settle wait", async ({ page }) => {
-    await openNearby(page);
-    const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
-    await page.evaluate(() => {
-      window.__arrivedAt = null;
-      window.__settledAt = null;
-      const wrap = (name, key) => {
-        const original = window[name];
-        window[name] = function wrapped(...args) { window[key] = performance.now(); return original.apply(this, args); };
-      };
-      const end = window.endZoomGesture;
-      window.endZoomGesture = function recordedEnd(source) {
-        const wasLive = zoomGestureLive();
-        const result = end.call(this, source);
-        if (wasLive && !zoomGestureLive()) window.__arrivedAt = performance.now();
-        return result;
-      };
-      wrap("refreshNearbyRadiusView", "__settledAt");
-    });
-    await page.mouse.wheel(0, -100);
-    await expect.poll(() => page.evaluate(() => window.__settledAt != null)).toBe(true);
-    const times = await page.evaluate(() => ({ arrived: window.__arrivedAt, settled: window.__settledAt }));
-    expect(times.arrived, "the gesture ended at arrival").not.toBeNull();
-    expect(times.settled - times.arrived, "the list waits for the settle timer, the pins do not").toBeGreaterThan(150);
-  });
-
-  test("a stuck pinch is ended when the page is hidden: the pins return and the list updates once", async ({ page }) => {
+  test("a stuck pinch is ended when the page is hidden: the pins return", async ({ page }) => {
     const { far } = await openBoundaryNearby(page, { farLatitudeOffset: 0.009 });
     await trackListReplacements(page);
     await spreadFingersAcrossFrames(page, { startHalfGap: 160, endHalfGap: 60, steps: 12 });
@@ -552,13 +468,11 @@ test.describe("Zoom gestures keep the pins on screen", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
-    await expect(far).toBeVisible();
-    expect(await page.evaluate(() => window.__readListReplacements()), "the list is updated once").toBe(1);
     expect(await page.evaluate(() => state.activePointers.size), "the lost fingers are forgotten").toBe(0);
   });
 
   for (const endEvent of ["pointercancel", "lostpointercapture"]) {
-    test(`a pinch ended by ${endEvent} brings the pins back and updates the list once`, async ({ page }) => {
+    test(`a pinch ended by ${endEvent} brings the pins back`, async ({ page }) => {
       const { far } = await openBoundaryNearby(page, { farLatitudeOffset: 0.009 });
       await trackListReplacements(page);
       await spreadFingersAcrossFrames(page, { startHalfGap: 160, endHalfGap: 60, steps: 12 });
@@ -569,128 +483,50 @@ test.describe("Zoom gestures keep the pins on screen", () => {
         }
       }, endEvent);
       await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
-      await expect(far).toBeVisible();
-      expect(await page.evaluate(() => window.__readListReplacements())).toBe(1);
-      expect(await page.evaluate(() => state.pinchActive)).toBe(false);
     });
   }
 
-  test("a notice shown at the floor is gone after release even when the list is otherwise unchanged", async ({ page }) => {
-    await openNearby(page);
-    // Start with the ring already at its floor, so the list after release is the one before the squeeze.
-    await page.evaluate(() => {
-      state.walkingDistanceMinutes = walkingRadiusFloorMinutes(nearbyOrigin());
-      selectOverview();
-    });
-    await waitForUiToSettle(page);
-    await page.evaluate(() => {
-      window.__noticesAdded = 0;
-      new MutationObserver((records) => {
-        for (const record of records) for (const node of record.addedNodes) {
-          if (node.classList && node.classList.contains("walk-radius-floor-notice")) window.__noticesAdded += 1;
-        }
-      }).observe(els.inspectorBody, { childList: true, subtree: true });
-    });
-    await spreadFingersAcrossFrames(page, { startHalfGap: 20, endHalfGap: 900, steps: 20 });
-    await expect(page.locator(".walk-radius-floor-notice")).toHaveCount(1);
-    // A real location-watch callback must not rebuild the list or re-announce the note.
-    const lastFix = await page.evaluate(() => Number(state.lastLocationUpdateAt) || 0);
-    await page.context().setGeolocation({ ...FOREST_LOCATION, accuracy: 11 });
-    await expect.poll(() => page.evaluate(() => state.lastLocationUpdateAt)).toBeGreaterThan(lastFix);
-    // Out of the floor and back in again: move inside the initial half-gap of 20.
-    await spreadFingersAcrossFrames(page, { startHalfGap: 900, endHalfGap: 10, steps: 10, press: false });
-    await expect.poll(() => page.evaluate(() => state.walkingRadiusAtFloor)).toBe(false);
-    await spreadFingersAcrossFrames(page, { startHalfGap: 10, endHalfGap: 900, steps: 10, press: false });
-    expect(await page.evaluate(() => window.__noticesAdded), "the notice is inserted once per gesture").toBeLessThanOrEqual(1);
-    await liftFingers(page);
-    await expect(page.locator(".walk-radius-floor-notice")).toHaveCount(0);
-  });
-
-  test("the ring is painted in the same frame the pinch applies it", async ({ page }) => {
-    await openNearby(page);
-    await page.evaluate(() => {
-      window.__ringMinutes = [];
-      const original = window.drawWalkingRadius;
-      window.drawWalkingRadius = function recordedRing(...args) {
-        window.__ringMinutes.push(state.walkingDistanceMinutes);
-        return original.apply(this, args);
-      };
-    });
-    await spreadFingersAcrossFrames(page, { startHalfGap: 160, endHalfGap: 150, steps: 1 });
-    const result = await page.evaluate(async () => {
-      const canvas = els.canvas;
-      const rect = canvas.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const move = (id, x) => canvas.dispatchEvent(new PointerEvent("pointermove", { pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch" }));
-      window.__ringMinutes.length = 0;
-      move(5001, cx - 80);
-      move(5002, cx + 80);
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      return { drawn: window.__ringMinutes.slice(), applied: state.walkingDistanceMinutes };
-    });
-    expect(result.drawn.length, "the ring was painted within the frame of the move").toBeGreaterThan(0);
-    expect(result.drawn[result.drawn.length - 1], "and shows the latest pinch radius").toBe(result.applied);
-    await liftFingers(page);
-  });
-
-  test("after a wheel glide arrives, the settle does not move the camera or regroup the pins", async ({ page }) => {
+  test("after a wheel glide arrives, the pins stay painted until the settle swaps them once, and the camera does not move", async ({ page }) => {
     await openNearby(page);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
     await page.evaluate(() => {
       window.__cameraMoves = 0;
-      window.__afterArrival = false;
+      window.__frames = [];
+      window.__arrivedAt = null;
+      const view = () => `${state.viewport.scale},${state.viewport.tx},${state.viewport.ty}`;
       const move = window.moveCamera;
-      window.moveCamera = function countedMove(...args) { if (window.__afterArrival) window.__cameraMoves += 1; return move.apply(this, args); };
+      window.moveCamera = function countedMove(...args) { if (window.__arrivedAt) window.__cameraMoves += 1; return move.apply(this, args); };
+      // Every frame's pins as painted, from the arrival itself: the pan settles PAN_SETTLE_MS or more later, and a
+      // sampler started by a test-runner round trip lands before, across or after that, depending on the machine.
+      const sample = () => {
+        window.__frames.push({ held: markerGroupingPaused(), count: mapMarkersToPaint(worldToScreen, false).length, view: view() });
+        window.__sampling = requestAnimationFrame(sample);
+      };
       const end = window.endZoomGesture;
       window.endZoomGesture = function recordedEnd(source) {
         const result = end.call(this, source);
-        if (!zoomGestureLive()) window.__afterArrival = true;
+        if (!zoomGestureLive() && !window.__arrivedAt) {
+          window.__arrivedAt = view();
+          sample();
+        }
         return result;
       };
-      window.__markerCounts = [];
     });
     await page.mouse.wheel(0, -100);
-    await expect.poll(() => page.evaluate(() => window.__afterArrival)).toBe(true);
-    await page.evaluate(() => {
-      const sample = () => { window.__markerCounts.push(buildActiveMapMarkers(worldToScreen, false).length); window.__sampling = requestAnimationFrame(sample); };
-      sample();
-    });
-    await expect.poll(() => page.evaluate(() => !state.wheelRadiusSettleTimer && state.wheelRadiusTargetMinutes == null)).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__frames.some((frame) => !frame.held))).toBe(true);
     await waitForUiToSettle(page);
-    const result = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return { moves: window.__cameraMoves, counts: window.__markerCounts }; });
-    expect(new Set(result.counts).size, `pin/cluster count stays put through the settle ${JSON.stringify(result.counts)}`).toBe(1);
+    const result = await page.evaluate(() => { cancelAnimationFrame(window.__sampling); return { moves: window.__cameraMoves, frames: window.__frames, arrivedAt: window.__arrivedAt }; });
+    const counts = (held) => [...new Set(result.frames.filter((frame) => frame.held === held).map((frame) => frame.count))];
+    const held = result.frames.map((frame) => frame.held);
+    expect(held[0], "the pins are still held when the glide arrives").toBe(true);
+    expect(held.filter((value, i) => i > 0 && value !== held[i - 1]), "one swap: held, then built, and never held again").toEqual([false]);
+    for (const [held, when] of [[true, "until the settle"], [false, "after it"]]) {
+      expect(counts(held), `one pin/cluster count ${when} ${JSON.stringify(result.frames.map((frame) => frame.count))}`).toHaveLength(1);
+      expect(counts(held)[0], `pins are painted ${when}`).toBeGreaterThan(0);
+    }
     expect(result.moves, "the settle refit does not move the camera after the reveal").toBe(0);
-  });
-
-  test("squeezing the ring to its floor shows the limit notice without re-rendering the list", async ({ page }) => {
-    await openNearby(page);
-    // A late dataset must not rebuild the list once counting has started.
-    await page.waitForLoadState("networkidle");
-    await expect.poll(() => page.evaluate(() => overviewRefreshPending())).toBe(false);
-    await trackListReplacements(page);
-    await spreadFingersAcrossFrames(page, { startHalfGap: 20, endHalfGap: 900, steps: 30 });
-    await expect(page.locator(".walk-radius-floor-notice")).toBeVisible();
-    expect(await page.evaluate(() => window.__readListReplacements()), "the notice is patched in place, the list is not re-rendered").toBe(0);
-    await liftFingers(page);
-    await expect(page.locator(".walk-radius-floor-notice")).toHaveCount(0);
-    expect(await page.evaluate(() => window.__readListReplacements()), "the list is swapped once, at the end").toBe(1);
-  });
-
-  test("data that lands during a pinch leaves the list alone until the fingers lift", async ({ page }) => {
-    await openNearby(page);
-    const rows = page.locator("#inspectorBody .nearest-item");
-    const before = await rows.count();
-    await trackListReplacements(page);
-    await spreadFingersAcrossFrames(page, { startHalfGap: 100, endHalfGap: 110, steps: 3 });
-    // A late dataset changes what the list would show, and its queued refresh runs with the fingers still down.
-    await page.evaluate(() => { state.nearestItemsCount -= 1; refreshAfterLateData(); });
-    await expect.poll(() => page.evaluate(() => !overviewRefreshPending())).toBe(true);
-    expect(await page.evaluate(() => window.__readListReplacements()), "the list is held for the gesture").toBe(0);
-    await liftFingers(page);
-    await expect(rows).toHaveCount(before - 1);
-    expect(await page.evaluate(() => window.__readListReplacements()), "the list is swapped once, at the end").toBe(1);
+    expect([...new Set(result.frames.map((frame) => frame.view))], "the view stays where the glide arrived").toEqual([result.arrivedAt]);
   });
 
   test("a pinch keeps the pins shown when the user prefers reduced motion", async ({ page }) => {
@@ -711,16 +547,14 @@ test.describe("Zoom gestures keep the pins on screen", () => {
 test.describe("The map-scale wheel zoom keeps the pins on screen too", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
-  test("with no radius to resize (a category landing) a run of wheel notches never hides the pins", async ({ page }) => {
+  test("on a category landing a run of wheel notches never hides the pins", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/nearby/plaques/");
     await waitForUiToSettle(page);
     await recordPaintedPins(page);
     await trackPinFade(page);
-    // A category landing draws no walking ring, so the wheel zooms the map scale (zoomAt).
     await waitForFrames(page, 3);
-    expect(await page.evaluate(() => zoomInputResizesNearbyRadius()), "sanity: this is the map-scale wheel").toBe(false);
     await page.evaluate(() => { window.__pins.length = 0; });
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
@@ -891,9 +725,9 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(true);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25);
-    // The wheel does not take the camera over (unlike a finger), so the gesture truly overlaps the tween.
+    // The wheel takes the camera over from the running move, as a finger would: the pins stay through the handover.
     await page.mouse.wheel(0, -200);
-    await expect.poll(() => page.evaluate(() => zoomGestureLive() && state.viewportAnimationTo != null), "the wheel gesture overlaps the running move").toBe(true);
+    await expect.poll(() => page.evaluate(() => zoomGestureLive())).toBe(true);
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && state.viewportAnimationTo == null && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForFrames(page, 3);
     const result = await page.evaluate(() => ({ pins: window.__pins, fades: window.__fadeSamples.slice() }));
@@ -928,7 +762,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     expect(Math.min(...fades), "never faded").toBe(1);
   });
 
-  test("tapping open ground slides the map to the new browse spot with the pins visible throughout", async ({ page }) => {
+  test("a long press on open ground slides the map to the new browse spot with the pins visible throughout", async ({ page }) => {
     await openNearby(page);
     await page.evaluate(() => { stopViewportAnimation(); });
     const point = await page.evaluate(() => {
@@ -964,7 +798,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
       };
       requestAnimationFrame(sample);
     });
-    await page.mouse.click(point.x, point.y);
+    await page.mouse.click(point.x, point.y, { delay: 600 });
     await expect.poll(() => page.evaluate(() => state.nearbyAnchor != null)).toBe(true);
     await expect.poll(() => page.evaluate(() => !state.nearbyOriginTransition && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForUiToSettle(page);

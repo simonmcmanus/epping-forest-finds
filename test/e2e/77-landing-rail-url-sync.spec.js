@@ -34,7 +34,7 @@ test.describe("picking filters on a category landing", () => {
     await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
     expect(await filters(page)).toBe("cows,trees");
     expect(await path(page)).toMatch(/^\/nearby\?.*show=trees,cows$/);
-    await expect.poll(() => listNames(page)).toContain("Cow");
+    await expect.poll(() => listNames(page)).toContain("Hilda");
     await expect(page.locator(".rail-ico.is-on .rail-n-val")).toHaveText("2");
 
     await chip(page, "ponds_streams").click();
@@ -67,7 +67,7 @@ test.describe("picking filters on a category landing", () => {
     expect(await filters(page)).toBe("cows");
     expect(await path(page)).toBe("/nearby/cows/");
     await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(async () => Array.from(new Set(await listNames(page)))).toEqual(["Cow"]);
+    await expect.poll(async () => Array.from(new Set(await listNames(page)))).toEqual(["Hilda", "Nellie"]);
   });
   test("Ponds & streams on /nearby/trees/ selects its chip, names the set in the URL, shows water on the map, one history entry per pick, and is kept as the reader's set", async ({ page }) => {
     await open(page, "/nearby/trees/");

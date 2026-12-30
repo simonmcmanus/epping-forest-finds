@@ -11,21 +11,18 @@ function setWalkStopClass(on) {
 
 // --- Hit detection & map click ---
 
-// Where a tapped location sits, for the Nearby ring test. Point items carry their own coordinates;
-// a line or area hit (path, water, environment) falls back to the tap itself.
-function itemLonLatForTap(item, tapLonLat) {
-  if (item && Number.isFinite(item.latitude) && Number.isFinite(item.longitude)) {
-    return { latitude: item.latitude, longitude: item.longitude };
-  }
-  return tapLonLat;
-}
-
-// A pin a free-panned map draws past the walking ring is a real, highlighted location: a tap on it
-// opens it like one inside the ring rather than moving the browse point.
-function isPanReachPin(hit) {
-  if (!panReachActive() || !hit.item) return false;
-  const set = activeIconLookup()[hit.type === "addedtree" ? "tree" : hit.type];
-  return Boolean(set && set.has(hit.item));
+// A long press on empty Nearby ground moves the browse spot there (focusNearbyOnMapPoint, js/nav.js). Returns false, and
+// does nothing, on any other screen or where the press is on something a tap would open.
+function setBrowseSpotFromPress(screen) {
+  if (!isOverviewScreenActive() || state.townChoosing || townMapShowing() || communityScreenOpen()) return false;
+  if (typeof walkScreen === "function" && walkScreen()) return false;
+  // Nor is a marker still painted while a camera move holds the old set (as for a tap, handleMapClick).
+  if (tapLandsOnFrozenPaintedMarker(screen) || findClusterHit(screen) || userLocationHit(screen)) return false;
+  if (typeof walkStartAtScreenPoint === "function" && walkStartAtScreenPoint(screen)) return false;
+  const world = screenToWorld(screen.x, screen.y);
+  const pinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark", "water"];
+  if (pinTypes.includes(findHit(screen, world).type) || pinTypes.includes(findMapLabelHit(screen)?.type)) return false;
+  return focusNearbyOnMapPoint(unprojectPoint(world), world);
 }
 
 // The live position is drawn on the overlay, but map input still arrives on the main canvas. Keep
@@ -125,39 +122,17 @@ function handleMapClick(event) {
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
 
-  // Two kinds of tap move the Nearby view instead of selecting something:
-  //
-  //  - open ground (no highlighted location, no street), anywhere on the map -- rather than
-  //    selecting whatever background polygon happens to sit there, or resetting the camera;
-  //  - open-ground or terrain taps outside the nearest area while the Nearby view is showing.
-  //    Streets and waymarked trails are drawn right across the map, so without this a tap into
-  //    the out-of-radius corners of the Nearby screen opened a navigation view to whatever road
-  //    happened to run through there instead of browsing that spot. A real location pin remains
-  //    selectable even when it is an out-of-radius fallback.
-  //
-  // Either way the walking radius and the nearby list move to the tapped spot, leaving any
-  // selection or cluster group behind. The second rule is Nearby-only (isOverviewScreenActive()
-  // is false on Filter/Settings/Report): those screens deliberately frame the map wider than the
-  // ring to show where each selected kind lies, so "outside the ring" is most of what is on
-  // screen there and would make almost any tap relocate. An open-ground tap still does, though
-  // -- they draw the same ring, and moving it is one of the things it must stay possible to do
-  // from them. Neither ever dismisses the screen itself.
-  // On the Nearby screen a location pin is always a selection target, inside the walking ring or beyond
-  // it: a pin is drawn because it is worth opening, so a tap on it opens it. The ring only decides the
-  // other hits: a path, water or environment area opens when it is inside the ring, and open ground,
-  // streets and those terrain hits beyond it move the browse point, so a tap never opens a road by accident.
-  // Far from the forest the ring is centred on High Beach, which a visitor cannot walk from, so the
-  // ring does not decide what is worth opening: every location on screen is selectable there.
+  // Only something with a place of its own opens: a pin, a waymarked trail, or a label. A tap on anything else (ground, a
+  // road, a railway) does nothing at all, as on other maps: the browse spot is set by a long press (setBrowseSpotFromPress).
   const isPinHit = ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
-  const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
   // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
   const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
   if (walkOnLine) { openWalk(walkOnLine.id); return; }
-  const onHighlightedLocation = isPinHit || (isLocationHit
-    && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit)));
-  if (hit.type === "none" || (isOverviewScreenActive() && !onHighlightedLocation)) {
-    focusNearbyOnMapPoint(lonLat, world);
-    return;
+  const fromLabel = geometryHit.type === "none" && hit.type !== "none";
+  if (!isPinHit && !["water", "environment", "path"].includes(hit.type) && !fromLabel) {
+    // The one tap on ground that does act: it leaves a failed boot's error for Nearby, so the reader is not held on it.
+    if (els.inspectorBody.querySelector("[data-boot-reload]")) focusNearbyOnMapPoint(lonLat, world);
+    return "ground";
   }
 
   state.clusterZoomed = false;
@@ -924,21 +899,25 @@ function showCowDetails(cow, distance) {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = cowName(cow);
   els.inspectorType.textContent = "Grazing cow";
+  const serial = String(cow.serialNo ?? "").trim();
   const rows = [
-    ["Serial", cow.serialNo],
+    ["Collar serial number", serial ? `Collar serial number: ${serial}` : "Collar serial number not provided"],
     ["Type", cow.type],
     ["Direction", directionTextFor(cow)],
-    ["Position updated", formatTimeAgo(state.cowLastUpdatedAt), "cow-updated"],
+    ["Position last checked", cowPositionLastChecked(), "cow-updated"],
     ["Source", "Nofence open data"],
   ];
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, cowName(cow));
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
   const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
+  const nameNoteHtml = detailNoteHtml(serial
+    ? "We've assigned this name based on the collar serial number. It is not a confirmed name for the animal."
+    : "We've assigned this temporary name based on the reported position because no collar serial number was provided.");
   const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: cowName(cow), subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
-  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${nameNoteHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
 
   if (state.cowDetailTimerId != null) clearInterval(state.cowDetailTimerId);
   state.cowDetailTimerId = setInterval(() => {
@@ -1414,7 +1393,7 @@ function endNearbyHold(keepPendingCue = false) {
   els.inspectorBody?.removeAttribute("aria-busy");
 }
 
-// A reader's own change to what the list shows (a rendered filter change, a radius pinch or wheel). It ends the hold
+// A reader's own change to what the list shows (a rendered filter change, a radius change). It ends the hold
 // only where the reader is looking at a live list on Nearby that would otherwise ignore them: bare /nearby's static
 // list. A skeleton has no list to resize, so it keeps holding and the one real render uses the new filters or radius;
 // input on another screen (a place, Settings) is not about Nearby's list and leaves the hold alone.
@@ -1538,13 +1517,6 @@ function deferOverviewRefreshUntilListRests() {
 // (opening a town from the Places list: the same slide as opening a place).
 function selectOverview(animate = false) {
   if (bootFailureStillShowing()) return;
-  // Keep live data/location/heading refreshes from replacing the held gesture's list
-  // or re-announcing its floor note. Each input clears its state before the final refresh.
-  if (!animate && (state.pinchActive || Number.isFinite(state.gestureRadiusBaseMinutes)
-    || Number.isFinite(state.wheelRadiusTargetMinutes))) {
-    if (_nearbySkeletonHold) railPatchPending = false;
-    return;
-  }
   if ((state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) {
     if (_nearbySkeletonHold) railPatchPending = false;
     return;
@@ -1687,7 +1659,12 @@ function selectOverview(animate = false) {
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   const restoreListFocus = animate ? null : holdNearbyListFocus();
-  const keepPlace = preserveScroll ? holdListPlaceForNudge() : null;
+  const holdNudge = preserveScroll ? holdListPlaceForNudge() : null;
+  const holdCue = preserveScroll ? nearbyCueHold() : null;
+  const keepPlace = holdNudge || holdCue ? () => {
+    const nudged = holdNudge ? holdNudge() : 0;
+    return nudged + (holdCue ? holdCue.shift(nudged) : 0);
+  } : null;
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1703,6 +1680,7 @@ function selectOverview(animate = false) {
       armTownListMore();
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll, keepPlace });
+    holdCue?.settle();
   }
   restoreListFocus?.();
   announceFilterNudge();
@@ -2673,13 +2651,68 @@ function nearbyCueRequest(cue) {
   return shown;
 }
 
-// A cue below the fold is no use: bring its row into view, once, but never move a list the reader has scrolled.
+// A cue below the fold is no use: bring its row into view, but never move a list the reader has scrolled.
 // Runs right after the render that drew the cue (the immediate path above, or the release of the boot hold).
 function nearbyCueRevealRow() {
   if (!els.inspectorBody || typeof els.inspectorBody.querySelector !== "function") return;
   const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
-  const row = scroller && scroller.scrollTop > 0 ? null : els.inspectorBody.querySelector(".nearest-item.is-cue");
+  if (scroller && scroller.scrollTop > 0) return;
+  const row = els.inspectorBody.querySelector(".nearest-item.is-cue");
   if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", behavior: "auto" });
+  // Where the reveal left the list: while it is still there, later renders keep the row in view (nearbyCueHold).
+  if (scroller && nearbyCue) nearbyCue.restingTop = scroller.scrollTop;
+}
+
+// Focus on a row or control of the list: the reader is on it, so a refresh leaves the list where it is.
+function nearbyListHasFocus() {
+  return Boolean(els.inspectorBody && document.activeElement && els.inspectorBody.contains(document.activeElement));
+}
+
+// The reader's own scroll off the resting position (or the keyboard focus moving down the list) ends the hold for good, even
+// if they come back to it. Any other scroll is the browser holding the rows still while those above settle to their real
+// height (scroll anchoring), so the resting position goes with it.
+function nearbyCueListScrolled(top, byReader) {
+  const cue = nearbyCue;
+  if (!cue || cue.restingTop === undefined || Math.abs(top - cue.restingTop) <= 1) return;
+  cue.restingTop = byReader || nearbyListHasFocus() ? undefined : top;
+}
+
+// Late data (cattle positions, say) adds rows above a revealed cue and would push it out of view. Called before a
+// refresh in place rebuilds the list: null unless the cued row is on screen in a list the reader has neither scrolled nor
+// focused since the reveal. Otherwise `shift(moved)` is how far to scroll, after `moved` px of other adjustment, to have the
+// cued row in view again, and `settle()` records where the list came to rest.
+function nearbyCueHold() {
+  const cue = nearbyCue;
+  const scroller = els.inspector && typeof els.inspector.querySelector === "function" ? els.inspector.querySelector(".inspector-scroll") : null;
+  if (!cue || !cue.shown || !scroller || cue.restingTop === undefined) return null;
+  if (nearbyListHasFocus()) {
+    cue.restingTop = undefined;
+    return null;
+  }
+  const from = scroller.scrollTop;
+  // A scroll whose event has not been heard yet.
+  if (Math.abs(from - cue.restingTop) > 1 && readerIsScrollingList()) return null;
+  // Layout positions, not getBoundingClientRect: the rows may be mid-way through their reorder animation.
+  const down = (node) => { let y = 0; for (let at = node; at; at = at.offsetParent) y += at.offsetTop; return y; };
+  const cuedRow = () => {
+    const row = els.inspectorBody.querySelector(".nearest-item.is-cue");
+    if (!row) return null;
+    const top = down(row) - down(scroller);
+    return { top, bottom: top + row.offsetHeight };
+  };
+  // Off screen before the refresh: something other than the late rows moved it, so it is not brought back.
+  const was = cuedRow();
+  if (!was || was.bottom <= from || was.top >= from + scroller.clientHeight) return null;
+  return {
+    shift(moved) {
+      const top = from + moved;
+      const row = cuedRow();
+      if (!row) return 0;
+      const below = row.bottom - top - scroller.clientHeight;
+      return below > 0 ? Math.min(below, row.top - top) : Math.min(0, row.top - top);
+    },
+    settle() { cue.restingTop = scroller.scrollTop; },
+  };
 }
 
 // Whether the cue's row is in the list as it would be drawn now (from the data, so a list not yet rebuilt for this

@@ -27,7 +27,7 @@ function watchDestinationName(type, item) {
   switch (type) {
     case "tree": return treeDisplayName(item);
     case "town-tree": return townTreeName(item);
-    case "cow": return `Cow ${item.serialNo}`;
+    case "cow": return cowDisplayName(item);
     case "path": return item.name || item.ref || "Waymarked trail";
     case "environment": return (item.properties && item.properties.name) || "Map feature";
     case "landmark": return placeTitle(item).replace(/^blue plaque:\s*/i, "");

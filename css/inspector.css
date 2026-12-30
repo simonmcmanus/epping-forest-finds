@@ -1334,8 +1334,7 @@ button.settings-toggle.has-update::after {
   cursor: pointer;
 }
 
-.walk-radius-floor-note,
-.walk-radius-floor-notice {
+.walk-radius-floor-note {
   color: var(--muted);
   font-weight: 600;
 }
@@ -2929,7 +2928,16 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .tree-detail:has(.community-check) > .report-issue:not(:has(textarea)),
 .place-detail:has(.community-check) > .report-issue:not(:has(textarea)) { display: none; }
 .community-describe { grid-column: 1 / -1; justify-self: start; min-height: 44px; text-align: left; }
-.walk-checkpoint-verify .community-describe { display: none; }
+.walk-checkpoint-verify .community-describe, .walk-stop-verify .community-describe { display: none; }
+/* A walk's check card carries no points figure (chip, sentence or range line): the only coin figure beside a walk's tree
+   is the walk's own "+1". */
+:is(.walk-checkpoint-verify, .walk-stop-verify) :is(.community-high-value-lead, .community-verify-note,
+  .community-range strong:has(.community-points-inline), .community-range:has(.community-points-inline):not(:has(.community-range-distance)),
+  .community-check:not([data-tier="approaching"], [data-tier="near"]) .community-range:has(.community-points-inline)) { display: none; }
+/* A tree stop's description ends with the age, so none of it hides in the capped box's own scroll. */
+.walk-stop-panel:has(.walk-stop-verify) .walk-fact { max-height: none; }
+/* With no chip on the folded row there is room to keep the shield off the title. */
+:is(.walk-checkpoint-verify, .walk-stop-verify) .community-check[data-tier="far"] .community-quiet-toggle { column-gap: var(--space-2); }
 
 .nearby-sunset { margin: 16px 0 0; text-align: center; }
 
@@ -3260,19 +3268,6 @@ dd {
 .ledger-mention a {
   color: inherit;
   font-weight: 800;
-}
-
-@keyframes walk-radius-floor-pop {
-  0%   { opacity: 0; transform: translateY(-4px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-.walk-radius-floor-notice {
-  animation: walk-radius-floor-pop var(--motion-base) ease both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .walk-radius-floor-notice { animation: none; }
 }
 
 .named-tree {
@@ -4062,7 +4057,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-status-icon { width: 24px; height: 24px; flex: 0 0 24px; object-fit: contain; }
 .tree-facts .tree-status dd { display: flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 .tree-detail .detail-top-row { padding-bottom: 12px; margin-bottom: 0; gap: 8px; }
-.tree-detail .detail-top-row > [data-live-field="distance"] { flex: 1 1 130px; }
 .tree-detail .detail-top-actions { gap: 8px; }
 .tree-detail .detail-map-link--icon { box-sizing: border-box; width: 40px; height: 40px; min-height: 40px; border-radius: 8px; border-color: var(--line); }
 .tree-detail .walk-chip:not(.nearest-meta .walk-chip) { box-sizing: border-box; width: 100%; justify-content: center; gap: var(--space-1); height: 40px; padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); font-size: 0.88rem; font-weight: 650; }
@@ -4427,10 +4421,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 8px;
 }
 
-.place-detail .detail-top-row > [data-live-field="distance"] {
-  flex: 1 1 130px;
-}
-
 .place-detail .detail-top-actions {
   gap: 8px;
 }
@@ -4470,6 +4460,56 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   content: "";
   position: absolute;
   inset: -4px;
+}
+
+/* The walking pill's slot on a tree or place page. Whether it shares the line with the controls depends only on this
+   basis, never on its words, so the row keeps its height when "Working out the walking route…" becomes the figure.
+   Words that do not fit wrap inside the pill, which is always at least two of its own lines tall (large text). */
+.tree-detail .detail-top-row > [data-live-field="distance"],
+.place-detail .detail-top-row > [data-live-field="distance"] {
+  display: grid; /* no line box around the pill, so a two-line pill adds no baseline space below itself */
+  flex: 1 1 9rem; /* at least this wide, the pending words take two lines at most */
+  min-width: 0;
+}
+
+.tree-detail .detail-top-row [data-live-field="distance"] > .walk-chip,
+.place-detail .detail-top-row [data-live-field="distance"] > .walk-chip {
+  height: auto;
+  min-height: max(40px, calc(2.4em + 2px));
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Pages with no location to measure from leave the slot empty: it takes no line and no gap. */
+.tree-detail .detail-top-row > [data-live-field="distance"]:empty,
+.place-detail .detail-top-row > [data-live-field="distance"]:empty {
+  display: none;
+}
+
+/* The pending words are the longest the pill says, so they get a little more of the narrow slot. */
+.tree-detail .detail-top-row [data-live-field="distance"] > .walk-chip--route-pending,
+.place-detail .detail-top-row [data-live-field="distance"] > .walk-chip--route-pending {
+  padding-inline: var(--space-1);
+}
+
+/* The Check chip's fit probe (communityFitPointerRow) asks whether the pill still fits on one line beside the labelled
+   chip, so for that one measurement the pill's words do not wrap and its slot is as wide as they are. */
+.tree-detail .detail-top-row.community-fit-probe > [data-live-field="distance"],
+.place-detail .detail-top-row.community-fit-probe > [data-live-field="distance"] {
+  min-width: auto;
+}
+
+.tree-detail .detail-top-row.community-fit-probe [data-live-field="distance"] > .walk-chip,
+.place-detail .detail-top-row.community-fit-probe [data-live-field="distance"] > .walk-chip {
+  max-width: none !important; /* not the opening-out animation's first, narrow frame */
+  white-space: nowrap;
+}
+
+/* While the figure opens out from nothing it stays on one line, or the narrow first frames would stack its words. */
+.tree-detail .detail-top-row [data-live-field="distance"] > .walk-chip--enter,
+.place-detail .detail-top-row [data-live-field="distance"] > .walk-chip--enter {
+  white-space: nowrap;
 }
 
 /* The verification action shares the same top-row control geometry as Maps and Share. */
@@ -5546,6 +5586,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-nav-row { display: grid; gap: var(--space-2); }
 .walk-travel { margin: 0; }
 .walk-stop-heading .walk-chip { margin-top: var(--space-2); } /* the distance chip and the coin chip sit under "Stop N of M", beside the badge */
+.walk-stop-heading > :is(.walk-coin-chip, .walk-coin-state) + .walk-travel { margin-left: var(--space-2); } /* a tree stop: its coin, then the distance */
 .walk-trail { display: grid; gap: var(--space-2); padding: 12px var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); }
 .walk-trail p { margin: 0; }
 .walk-trail-credit { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
@@ -5807,12 +5848,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check { animation: none; }
 }
 
-/* A phone at a stop: the sheet is taller, leaving a strip of map, and the panel is laid out tightly, so nothing has to be scrolled
-   to. One height for every stop, so the header and title stay put between them; a dragged height still wins, and the sheet stays at
-   rest while a permission card (location, cookies, 3D view) sits over the top of the screen. Where the stop still cannot fit (a small phone, a long fact, a
-   tree's facts, large text) the sheet scrolls rather than clipping. */
+/* A phone at a stop: the sheet rests at the same height as every other screen, so the route to the stop and the walker show on the
+   map above it, and the panel is laid out tightly so that pulled up, nothing has to be scrolled to. Where the stop still cannot fit
+   (a small phone, a long fact, a tree's facts, large text) the sheet scrolls rather than clipping. A short phone keeps 370px, so
+   "I'm here" shows under a two-line stop name without pulling the sheet up. */
 @media (max-width: 760px) {
-  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, 620px), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2)); }
+  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, max(50%, 370px)), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom))); }
   .inspector.is-walk-stop .walk-stop-panel, .inspector.is-walk-stop .walk-stop-body { gap: var(--space-1); }
   .inspector.is-walk-stop .inspector-body:has(> .walk-stop-panel) { padding-top: 0; padding-bottom: var(--space-1); }
   .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 56px; height: 56px; }

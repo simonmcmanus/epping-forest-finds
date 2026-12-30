@@ -297,7 +297,13 @@ function refreshOverviewOnGlideLanding({ midGlide = false } = {}) {
 // landing frame is the exception: nothing refits after it, so it always asks, and alignHeadingUpNavigationViewport
 // queues one short follow that runs when the tween has landed, on the final position.
 function refitHeadingUpOnGlide({ landing = false } = {}) {
-  if (!(headingUpActive() || tiltActive())) return;
+  if (!(headingUpActive() || tiltActive())) {
+    // North-up, a selected place's walk is framed once more from where the walker lands.
+    if (landing && selectedCompassTarget() && !state.locationRevealAnimationActive) {
+      ensureUserAndSelectionVisible({ animate: true, durationMs: 400 });
+    }
+    return;
+  }
   if (!landing && (state.viewportAnimationFrame != null || state.viewportAnimationTo != null)) return;
   if (!navigationAnchorActive()) return;
   alignHeadingUpNavigationViewport({ gpsFollow: true });

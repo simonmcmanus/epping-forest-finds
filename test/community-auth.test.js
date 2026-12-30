@@ -9,6 +9,7 @@
 "use strict";
 
 const test = require("node:test");
+const holdClockMidHour = require("./helpers/hold-clock");
 const assert = require("node:assert");
 
 const auth = require("../netlify/functions/lib/auth-session.js");
@@ -278,7 +279,8 @@ test("several linked devices cannot make a tree 'questioned' on their own", () =
   assert.strictEqual(withOther.overlay["tree:42"].s, "questioned");
 });
 
-test("a signed-in account's linked devices share one reporting allowance", async () => {
+test("a signed-in account's linked devices share one reporting allowance", async (t) => {
+  holdClockMidHour(t);
   const store = memoryStore();
   const limits = { perIp: 100, perDevice: 2, global: 100 };
   const send = (deviceId) => rateLimit.checkRateLimit(store, { ip: "", deviceId, account: "acct-1", limits });

@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { browseBesideReader, setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
+const { browseBesideReader, longPressCanvasPoint, setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
 
 // A group marker's tappable face, found from the renderer's own marker pass and geometry.
 const FIND_GROUP = `(() => {
@@ -622,7 +622,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(faces, 'the views do show badges').toBeGreaterThan(0);
   });
 
-  test('adjacent groups paint a faint footprint beneath their faces, and tapping inside it is an open-ground tap', async ({ page }) => {
+  test('adjacent groups paint a faint footprint beneath their faces, and a long press inside it is an open-ground press', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -790,7 +790,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(Math.abs(channelSum(painted.without) - channelSum(painted.withFootprint)), 'only very slightly').toBeLessThan(120);
 
     await page.evaluate(() => draw());
-    await tapCanvasPoint(page, scene.point);
+    await longPressCanvasPoint(page, scene.point);
     await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
     expect(await page.evaluate(() => state.clusterExpanded)).toBeNull();
   });
@@ -1068,7 +1068,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(settled.expanded, 'and the first tap\'s cluster is still the one open').toBe(target.count);
   });
 
-  test('a tap on a badge still shown under an open-ground slide is not open ground: it does not move the browse anchor again', async ({ page }) => {
+  test('a long press on a badge still shown under an open-ground slide is not open ground: it does not move the browse anchor again', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -1090,12 +1090,13 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
           return r.width && r.height && clientX >= r.left - m && clientX <= r.right + m && clientY >= r.top - m && clientY <= r.bottom + m;
         });
       };
-      const tapScreen = (screen, id) => {
+      const pressScreen = async (screen, id) => {
         const clientX = rect.left + (screen.x - state.canvasInsetX) / dpr;
         const clientY = rect.top + (screen.y - state.canvasInsetY) / dpr;
-        for (const type of ['pointerdown', 'pointerup']) {
-          canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
-        }
+        const fire = (type) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
+        fire('pointerdown');
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        fire('pointerup');
       };
       // Open ground: nothing at all under this spot.
       let open = null;
@@ -1113,8 +1114,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const frozen = realNow() + 60;
       performance.now = () => frozen;
       try {
-      tapScreen(open, 2001);
-      if (!state.nearbyAnchor) return { error: 'the open-ground tap did not move the browse anchor' };
+      await pressScreen(open, 2001);
+      if (!state.nearbyAnchor) return { error: 'the open-ground press did not move the browse anchor' };
       const firstAnchor = { latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude };
       performance.now = () => frozen + 40; // mid-slide, and still fixed
       draw(); // the frame that paints the held old set
@@ -1122,14 +1123,14 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const badge = painted.find((marker) => marker.items.length >= 2 && !tapIsBesidePanel({ x: marker.screenPt.x, y: marker.screenPt.y - 12 * dpr }));
       const visible = markerGroupingPaused() && mapPinFadeOpacity() === 1;
       if (!badge || !visible) return { error: 'no painted badge', before, visible, painted: painted.map((m) => ({ n: m.items.length, beside: tapIsBesidePanel({ x: m.screenPt.x, y: m.screenPt.y - 12 * dpr }) })), fade: mapPinFadeOpacity(), paused: markerGroupingPaused(), open, panel: [els.inspector, els.inspectorActions].map((el) => el && !el.hidden ? JSON.stringify(el.getBoundingClientRect()) : null) };
-      tapScreen({ x: badge.screenPt.x, y: badge.screenPt.y - 12 * dpr }, 2002);
+      await pressScreen({ x: badge.screenPt.x, y: badge.screenPt.y - 12 * dpr }, 2002);
       return { firstAnchor, afterSecond: { latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude } };
       } finally {
         performance.now = realNow;
       }
     });
     expect(result.error, `sanity: an open spot and a painted badge exist: ${JSON.stringify(result)}`).toBeUndefined();
-    expect(result.afterSecond, 'the tap on the held badge did not relocate the anchor').toEqual(result.firstAnchor);
+    expect(result.afterSecond, 'the press on the held badge did not relocate the anchor').toEqual(result.firstAnchor);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     expect(await page.evaluate(() => ({ latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude }))).toEqual(result.firstAnchor);
   });

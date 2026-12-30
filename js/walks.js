@@ -824,7 +824,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute, stopCount = walk.s
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", otherWalksHtml = "", justReachedStopIndex = null, journey = null, recordingHtml = "", lockRowHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", otherWalksHtml = "", justReachedStopIndex = null, journey = null, recordingHtml = "", lockRowHtml = "", earnedIds = [] }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -843,8 +843,8 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     return `<li class="walk-stop-item" style="--walk-index:${position}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-stop="${index}">` +
       `${walkStopBadgeMarkup(number, reached, escape, "walk-stop-num", "eager", justReached)}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(stop.name)}</span>` +
-      `${stop.fact ? `<span class="walk-stop-fact nearest-meta">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact nearest-meta">${escape(stop.address)}</span>` : ""}` +
-      `${walkLabelMarkup(stop, escape)}${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</span></button></li>`;
+      `${stop.fact ? `<span class="walk-stop-fact nearest-meta">${escape(walkStopDescription(stop))}</span>` : stop.address ? `<span class="walk-stop-fact nearest-meta">${escape(stop.address)}</span>` : ""}` +
+      `${walkLabelMarkup(stop, escape)}${walkTreeStopCoinMarkup(walk, index, earnedIds, coinIconHtml)}${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</span></button></li>`;
   };
   // A curated walk with tree checkpoints is one list: stops and trees in order along the route, numbered 1..N (walkJourneyItems).
   const stops = journey && journey.items.length
@@ -865,7 +865,8 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     : `<p class="walk-detail-summary">${walkSummaryMarkup(summary, escape)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>${recordingHtml}${lockRowHtml}` +
-    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
+    // The coin sentence is added here, not stored in the note: public walk pages print the note and never mention coins.
+    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}${walk.stops.some((stop) => stop.tree) ? " Verify a tree to earn its walk coin." : ""}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${journey && journey.items.length ? "" : checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${walk.routeKind ? credit : ""}${otherWalksHtml || ""}${walk.routeKind ? "" : credit}</article>`;
 }
@@ -895,6 +896,31 @@ function checkpointTitleText(cp) {
   if (feature.type === "veteran-tree") return "Veteran tree";
   if (feature.type === "corner") return `Checkpoint ${cp.order}`;
   return "Landmark";
+}
+
+/**
+ * A tree stop (stop.tree, a register record number) as the coin rules see it: a veteran-tree checkpoint with the order "stop-<index>",
+ * so its coin is earned, counted and totalled exactly like any other checkpoint's. null for any other stop.
+ */
+function walkTreeStopCheckpoint(walk, stopIndex) {
+  const stop = walk && walk.stops && walk.stops[stopIndex];
+  if (!stop || !stop.tree) return null;
+  return { walk: walk.id, order: `stop-${stopIndex}`, lat: stop.lat, lon: stop.lon, feature: { type: "veteran-tree", recordNumber: stop.tree } };
+}
+
+/** Everything on a walk that can pay a coin: its checkpoints (`checkpoints`) and its tree stops. */
+function walkCoinCheckpoints(walk, checkpoints) {
+  const trees = ((walk && walk.stops) || []).map((stop, index) => walkTreeStopCheckpoint(walk, index)).filter(Boolean);
+  return (checkpoints || []).concat(trees);
+}
+
+// The coin beside a tree stop: "+1" until its tree is verified, then the earned coin; "" for any other stop.
+function walkTreeStopCoinMarkup(walk, stopIndex, earnedIds, coinIconHtml) {
+  const cp = walkTreeStopCheckpoint(walk, stopIndex);
+  if (!cp) return "";
+  return earnedIds.includes(`${walk.id}#${cp.order}`)
+    ? walkCoinStateMarkup("earned", coinIconHtml)
+    : walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward walk-coin-chip--bare" });
 }
 
 // A checkpoint's own panel, opened by a tap on its row: its number and name, then the same yellow "Did you know" box a stop shows.
@@ -1176,11 +1202,17 @@ function walkStopExtraMarkup(stop, escape) {
   return address + (links.length ? build(links, { heading: "Sources", kind: "sources", level: 3 }) : "");
 }
 
+// What a stop is described with: its fact, and for a tree stop the tree's estimated age (js/walk-screen.js, once the register loads).
+function walkStopDescription(stop) {
+  const age = typeof walkStopAgeText === "function" ? walkStopAgeText(stop) : "";
+  return [stop.fact, age].filter(Boolean).join(" ");
+}
+
 /**
  * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
  * name, progress segments, the reach / next action, and its fact. The map navigates to the stop on its own.
  */
-function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, placesHtml = "", justReached = false, journey = null, reachedCheckpointIds = [], recordingHtml = "" }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, placesHtml = "", justReached = false, journey = null, reachedCheckpointIds = [], recordingHtml = "", earnedIds = [], coinIconHtml = "", verifyHtml = "", treeLinkHtml = "", treeStoryHtml = "" }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
@@ -1214,10 +1246,11 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
     // The app navigates to the stop by itself (the route is drawn once the reader has a location), so the panel carries only the
     // check-in or the Next / Finish button.
     // The distance chip sits beside the stop badge, under "Stop N of M" (the place screen's walking chip).
-    headExtra: reached ? "" : walkStopTravelMarkup(distanceMetres, escape),
+    headExtra: `${walkTreeStopCoinMarkup(walk, stopIndex, earnedIds, coinIconHtml)}${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}`,
     body: `${recordingHtml}<div class="walk-nav-row">${action}` +
       `</div>` +
-      `${walkFactMarkup(stop.fact, escape)}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
+      // A tree stop, after its fact: the tree page's monarch box, the same check card the tree's page has (where verifying pays the coin), then the way to that page.
+      `${walkFactMarkup(walkStopDescription(stop), escape)}${treeStoryHtml}${verifyHtml}${treeLinkHtml}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
   }, escape);
 }
 
@@ -1363,6 +1396,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkCheckpointPanelMarkup,
     checkpointCoinsEarned,
     checkpointEarnedIds,
+    walkTreeStopCheckpoint,
+    walkCoinCheckpoints,
     checkpointTitleText,
     checkpointEarnsCoin,
     walkCheckpointCoinTotal,

@@ -13,7 +13,7 @@
 // Coin stops. Every walk with a route (data/walks.json and data/walks-trails.json; a start-only walk has no route) is then given
 // coin-earning tree checkpoints, spread along the route so no stretch of walking is long without one. Coin stops (coinStop: true)
 // belong to this script: each run drops the earlier ones and chooses them again from scratch, so the file never drifts and a second
-// run changes nothing. Every other checkpoint stays.
+// run changes nothing. Every other checkpoint stays. A walk whose stops are themselves trees (stop.tree) gets none.
 //   Gaps are measured along the route between the route's start, the walk's real stops (curated walks only, each projected onto the
 //   route line), the tree checkpoints it already has (not coin stops) and the route's end. The LARGEST gap is filled first, with a tagged
 //   register tree (not "almost dead" in its comments) from the middle half of that gap that stands at least COIN_SPACING_M from both
@@ -447,7 +447,8 @@ function run() {
   const legacy = new Set(doc.checkpoints.map((cp) => cp.walk));
   addTreeCheckpoints(doc, routes, trees, legacy);
   const report = [];
-  addCoinStops(doc, allWalks, trees, report);
+  // A walk whose stops are trees (stop.tree) offers its coins at those stops: it is given no tree checkpoints of its own.
+  addCoinStops(doc, allWalks.filter((w) => !w.stops.some((stop) => stop.tree)), trees, report);
   if (process.env.COIN_STOPS_REPORT) fs.writeFileSync(process.env.COIN_STOPS_REPORT, reportMarkdown(report));
   for (const cp of doc.checkpoints) if (cp.feature && cp.feature.type === "corner") delete cp.feature.name;
   const next = JSON.stringify(stripRules(buildNames(doc, landmarks, ways)), null, 1) + "\n";

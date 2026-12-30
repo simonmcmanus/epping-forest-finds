@@ -666,6 +666,13 @@ test.describe("Settings screen", () => {
     });
   });
 
+  test("the walking radius section says what the walking time does and how to look around another spot", async ({ page }) => {
+    const section = page.locator(".settings-walking");
+    await expect(section).toContainText("Nearby lists finds within this walking time.");
+    await expect(section).toContainText("Press and hold the map on Nearby to look around another spot.");
+    await expect(section).not.toContainText("circle");
+  });
+
   test("snapshot: settings walking radius at floor", async ({ page }) => {
     const slider = page.locator("#settingsWalkMins");
     await setWalkSlider(page, await slider.getAttribute("min"));

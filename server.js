@@ -326,6 +326,13 @@ function handleRequest(req, res) {
     return;
   }
 
+  // Mirrors netlify.toml's redirect of a renamed walk.
+  if (/^\/walks\/pollard-trees-trail\/?$/.test(url.pathname)) {
+    res.writeHead(301, { Location: `/walks/veteran-tree-walk${url.search}`, "Cache-Control": "no-store" });
+    res.end();
+    return;
+  }
+
   // Mirrors netlify.toml's /walks/:id rewrites: a walk's generated page is served as the file; a walk with no page is the app shell.
   if (/^\/walks\/[^/]+\/?$/.test(url.pathname)) {
     const walkFile = path.join(ROOT, "walks", url.pathname.split("/")[2], "index.html");
@@ -475,9 +482,10 @@ function handleRequest(req, res) {
 if (require.main === module) {
   // Deliberately all interfaces: phone testing over the LAN relies on it; the dotfile denylist removes the exposure.
   server.listen(PORT, () => {
-    console.log(`Forest Finds server running at http://localhost:${PORT}`);
+    // PORT=0 asks the system for a free port (the unit tests do), so say which one it gave.
+    console.log(`Forest Finds server running at http://localhost:${server.address().port}`);
     if (process.env.ADMIN_SUBJECTS) {
-      console.log(`Admin dashboard: http://localhost:${PORT}/admin  (Auth0 sign-in for ADMIN_SUBJECTS ✓)`);
+      console.log(`Admin dashboard: http://localhost:${server.address().port}/admin  (Auth0 sign-in for ADMIN_SUBJECTS ✓)`);
     } else if (ADMIN_PASSWORD) {
       console.log(`Admin dashboard: Auth0 sign-in disabled (set ADMIN_SUBJECTS); admin API open to scripts with the password`);
     } else {

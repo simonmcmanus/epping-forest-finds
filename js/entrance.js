@@ -4,7 +4,7 @@
 // exists. Each piece of the screen is animated from the moment it first appears, before it is first painted, so nothing is
 // ever shown, hidden and shown again. It only moves and fades: nothing covers the page, input works throughout and the
 // first tap, scroll or key press finishes it. The map's part is started by js/app.js (entranceMapCue) once the map is
-// drawable; js/renderer.js reads the pins, ring and ripple from here. Nothing is left running or styled afterwards.
+// drawable; js/renderer.js reads the pins and ripple from here. Nothing is left running or styled afterwards.
 (function (root) {
   "use strict";
 
@@ -159,7 +159,7 @@
     animations.forEach((animation) => animation.cancel());
     animations.clear();
     html.dataset.entrance = "done";
-    // One more frame so the map shows its resting pins and ring.
+    // One more frame so the map shows its resting pins.
     if (map && typeof root.requestDraw === "function") root.requestDraw();
   }
 
@@ -243,11 +243,6 @@
     if (t === null) return null;
     const state = entrancePin(Math.hypot(point.x - map.x, point.y - map.y) / map.reach, t, pinTiming);
     return { alpha: state.alpha, lift: state.lift * PIN_LIFT_PX };
-  };
-  // The walking ring's size as a share of its own radius.
-  root.entranceRingScale = () => {
-    const t = elapsed();
-    return t === null || mode !== "full" ? 1 : 0.15 + 0.85 * easeOut((t - stagger * 2) / spread);
   };
   // The reader's dot sends out two ripples: how far each has got (0 to 1); none once they are gone.
   root.entranceRipples = () => {

@@ -10,6 +10,10 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 
 `landmark-corrections.json` also has a `mergedDuplicates` map: OSM ids that mark the same place as another record (`mergedInto`, with source, date and reason). Both landmark regeneration commands skip them so a merge is not undone by the next Overpass refresh. Remove the OSM feature from the split file when adding one, and add a `/find/` redirect in `netlify.toml` if its page existed.
 
+The `excluded` map lists OSM ids reviewed and left out (not identifiable, private), with source, date and reason, so a regeneration does not add them.
+
+The `included` map is the reverse: OSM ids reviewed and kept although they are too far from the forest land and outside every town, with source, date and reason. It only lifts the distance rule; the Overpass query must still return the object, and `excluded` or `mergedDuplicates` still leave it out.
+
 ## Sources
 
 - `trees/index.json` and `trees/chunk-*.json`
@@ -37,7 +41,7 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 - `local-landmarks.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-landmarks.overpassql`
-  - Contents: pubs, bars, cafés/tea huts, transport links (train/bus/taxi), access infrastructure (gates, entrances, parking, toilets, cycle parking, benches), and historic/tourism landmarks around the Epping Forest tree dataset extent.
+  - Contents: pubs, bars, cafés/tea huts, transport links (train/bus/taxi), access infrastructure (gates, entrances, parking, toilets, cycle parking, benches), and historic/tourism landmarks around the Epping Forest tree dataset extent, within a short walk of the forest land. Historic places inside a town border (`towns.json`) are kept at any distance (see "Which places the importers keep" in `spec/spec-data-fetching.md`).
   - Licence: OpenStreetMap data is available under the Open Data Commons Open Database License (ODbL). Attribute OpenStreetMap contributors when using this layer.
 
 - `towns.json`

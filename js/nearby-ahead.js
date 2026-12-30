@@ -206,7 +206,7 @@ function aheadViewWanted() {
   return Boolean(
     state.dataLoaded
     && state.aheadHeldUp
-    && hasRealLocation() && !visitorOffMap() && !isFarFromForest()
+    && state.userHeading == null && hasRealLocation() && !visitorOffMap() && !isFarFromForest()
     && (nearbyHeadingUpActive() || aheadGraceActive())
     && !state.selected && !state.nearbyAnchor && !state.clusterExpanded && !state.clusterZoomed
     && !secondaryScreenActive() && !walkingRadiusOff()
@@ -513,14 +513,14 @@ function forgetAheadSafeTop() {
 }
 
 function aheadSafeTopPx() {
-  if (_aheadSafeTop == null) {
+  if (_aheadSafeTop == null && typeof document.body?.appendChild === "function") {
     const probe = document.createElement("div");
     probe.style.cssText = "position:fixed;visibility:hidden;height:var(--safe-top)";
     document.body.appendChild(probe);
     _aheadSafeTop = probe.getBoundingClientRect().height;
     probe.remove();
   }
-  return _aheadSafeTop;
+  return _aheadSafeTop || 0;
 }
 
 function aheadFitFrame(heading, focusRect) {

@@ -70,7 +70,7 @@ function asideWhereHtml(distance, word) {
   return word === "behind" ? `${distance} behind${spare(" you")}` : `${distance} to ${spare("your ")}${word}`;
 }
 
-// Where the pill can sit on the visible map, best first: beside the dot, else in a top corner (never at once with Recentre).
+// Where the pill can sit on the visible map, best first: beside the dot, else in a top corner (clear of the floating buttons).
 const ASIDE_SPOTS = ["left", "right", "top-left", "top-right"];
 const ASIDE_WIDE_SPOTS = ASIDE_SPOTS.slice(2); // words too large to fit beside the dot
 
@@ -80,6 +80,7 @@ const _aside = {
   key: null, entry: null, find: null, source: null, choiceId: null, word: null, shown: false, hideTimer: null, spot: ASIDE_SPOTS[0], spotTimer: null, lastPose: null, judgedPose: null,
   moving: false, title: "", kind: "", angle: null, text: "", place: "", width: 0, height: 0, room: "", wide: false, wideHeight: 0, tight: false,
   announced: null, announcedAt: -Infinity, announceTimer: null, turnTimer: null,
+  buttonsKey: "", buttonBoxes: [],
 };
 
 // How far round from where the phone points a map point is, -180 to 180. World units keep angles true.
@@ -181,7 +182,10 @@ function placeAheadHint(button) {
   const dpr = pixelRatio();
   const rect = bestVisibleCanvasRect();
   const beside = Math.min(ASIDE_MAX_WIDTH_PX, Math.floor(rect.width / dpr / 2 - AHEAD_DOT_HALO_PX - ASIDE_DOT_GAP_PX - ASIDE_EDGE_PX));
-  const across = Math.floor(rect.width / dpr - 2 * ASIDE_EDGE_PX);
+  // A wide pill stops short of the pointer and north buttons' column.
+  const buttons = asideButtonBoxes();
+  const column = buttons.length ? Math.max(...buttons.map((box) => box.right - box.left)) + ASIDE_EDGE_PX : 0;
+  const across = Math.floor(rect.width / dpr - 2 * ASIDE_EDGE_PX - column);
   const above = Math.floor(rect.height * aheadAnchorFraction(rect) / dpr - AHEAD_DOT_HALO_PX - ASIDE_DOT_GAP_PX - ASIDE_EDGE_PX);
   const room = `${beside} ${across}`;
   // The height counts only for a wide pill, and only as it crosses the pill's own: a sheet being dragged changes it every frame.
@@ -238,12 +242,26 @@ function asideBox(spot, rect, dpr) {
   return { left, right: left + _aside.width, top, bottom: top + _aside.height };
 }
 
-// Moves only off a pin's head, or back beside the dot once there is room; judged once each time the map comes to rest.
+// The floating buttons on the map stage (the pointer and north buttons): each takes its own taps. Asked on every frame, so
+// their layout is read only when the map's size changes, or which of them show, or the pointer button's side or shape.
+function asideButtonBoxes() {
+  const buttons = [els.recentreMapButton, els.northButton].filter((button) => button && !button.hidden);
+  const key = [state.canvasLogicalWidth, state.canvasLogicalHeight, ...buttons.map((button) => `${button.id} ${button.className}`)].join("|");
+  if (key !== _aside.buttonsKey) {
+    _aside.buttonsKey = key;
+    _aside.buttonBoxes = buttons.map(({ offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight }) =>
+      ({ left, right: left + offsetWidth, top, bottom: top + offsetHeight }));
+  }
+  return _aside.buttonBoxes;
+}
+
+// Moves only off a pin's head, a button or the robin, or back beside the dot once there is room; judged once each time the map comes to rest.
 function chooseAsideSpot(button, rect, dpr) {
   if (_aside.moving || _aside.spotTimer != null) return;
   const choice = aheadChoice();
   if (!choice) return;
-  const pose = { id: choice.id, scale: state.viewport.scale, heading: chromeHeading(), tilt: tiltRotateXDeg(), width: rect.width, height: rect.height };
+  const buttons = asideButtonBoxes();
+  const pose = { id: choice.id, buttons: buttons.map((box) => `${box.left},${box.top}`).join(" "), scale: state.viewport.scale, heading: chromeHeading(), tilt: tiltRotateXDeg(), width: rect.width, height: rect.height };
   if (samePose(pose, _aside.judgedPose)) return;
   const rested = samePose(pose, _aside.lastPose) && !state.aheadTransition && !state.headingUpScaleEasing;
   _aside.lastPose = pose;
@@ -255,10 +273,13 @@ function chooseAsideSpot(button, rect, dpr) {
   _aside.judgedPose = pose;
   const spots = _aside.wide ? ASIDE_WIDE_SPOTS : ASIDE_SPOTS;
   const robin = asideRobinBox();
-  // A spot over the robin counts as wholly covered: the pill would take its taps.
+  // A spot over the robin or a button counts as wholly covered: the pill would take its taps.
+  const obstacles = robin ? [...buttons, robin] : buttons;
   const covered = spots.map((spot) => {
     const box = asideBox(spot, rect, dpr);
-    return robin && boxesOverlap(box, robin) ? Infinity : asidePinsCovered(choice, box, dpr);
+    // A top spot is drawn below the safe area, where the buttons already stand.
+    const drawn = spot.startsWith("top") ? { ...box, top: box.top + aheadSafeTopPx(), bottom: box.bottom + aheadSafeTopPx() } : box;
+    return obstacles.some((other) => boxesOverlap(drawn, other)) ? Infinity : asidePinsCovered(choice, box, dpr);
   });
   const here = covered[spots.indexOf(_aside.spot)];
   const least = Math.min(...covered);
@@ -282,7 +303,7 @@ function boxesOverlap(a, b) {
 
 // The same map to the eye: a compass or a hand that wavers does not count.
 function samePose(a, b) {
-  return Boolean(a && b) && a.id === b.id && a.width === b.width && a.height === b.height && Math.abs(a.scale / b.scale - 1) < 0.02
+  return Boolean(a && b) && a.id === b.id && a.buttons === b.buttons && a.width === b.width && a.height === b.height && Math.abs(a.scale / b.scale - 1) < 0.02
     && Math.abs(a.tilt - b.tilt) < 4 && Math.abs(shortestCompassDelta(a.heading, b.heading)) < 4;
 }
 
