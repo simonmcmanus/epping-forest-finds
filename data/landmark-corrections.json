@@ -1106,8 +1106,23 @@
       "source": "https://www.openstreetmap.org/way/214667988",
       "verifiedOn": "2026-12-29",
       "reason": "Keep the existing visitor-facing club record, with its pin on the actual clubhouse."
+    },
+    "manual/odeon-south-woodford": {
+      "properties": {
+        "aliasIds": [
+          "manual/odeon-cinema"
+        ],
+        "address": "60-64 High Road, South Woodford, London E18 2QL"
+      },
+      "coordinates": [
+        0.023000011,
+        51.59449751
+      ],
+      "source": "https://www.redbridge.gov.uk/discover/directory/odeon-cinema-south-woodford",
+      "verifiedOn": "2026-12-30",
+      "reason": "Council and cinema operator confirm the single cinema (OSM way 91275364). Correct source point is the mapped building centre. The food hygiene convenience record was a duplicate, not a separate shop."
     }
-  },
+   },
   "mergedDuplicates": {
     "way/452993163": {
       "mergedInto": "manual/johnstons-cafe",
@@ -1246,8 +1261,14 @@
       "source": "https://ratings.food.gov.uk/business/629894",
       "verifiedOn": "2026-12-29",
       "reason": "FSA company listing explicitly gives the address of Warren Wood Public House. The imported coordinate is within 3.2 m of the postcode representative point, about 230 m from the mapped pub. No independent visitor-facing venue was found; retain the canonical Warren Wood pub."
+    },
+    "manual/odeon-cinema": {
+      "mergedInto": "manual/odeon-south-woodford",
+      "source": "https://ratings.food.gov.uk/business/443358",
+      "verifiedOn": "2026-12-30",
+      "reason": "Food hygiene record for the same Odeon cinema at 58–66 High Road, wrongly classified convenience. The official cinema record has the actual OSM footprint at 60–64 High Road. Preserve old alias and completion identity."
     }
-  },
+   },
   "excluded": {
     "node/857275948": {
       "source": "https://www.openstreetmap.org/node/857275948",

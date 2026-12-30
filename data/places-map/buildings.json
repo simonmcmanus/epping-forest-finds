@@ -284,6 +284,8 @@
     {"id": "historic-gilwell-baden-powell-statue", "name": "Baden-Powell Statue", "scale": 0.82, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}},
     {"id": "historic-gilwell-buffalo-statue", "name": "Buffalo Statue", "scale": 0.78, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}},
     {"id": "historic-chingford-visitor-centre", "name": "Epping Forest Visitor Centre", "scale": 0.33, "eastMetres": 0, "northMetres": 0},
-    {"id": "historic-gilwell-white-house", "name": "The White House, Gilwell Park", "scale": 0.45, "eastMetres": 0, "northMetres": 0}
+    {"id": "historic-gilwell-white-house", "name": "The White House, Gilwell Park", "scale": 0.45, "eastMetres": 0, "northMetres": 0},
+    {"id": "historic-odeon-south-woodford", "name": "Odeon South Woodford", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.48, "sizes": {"zoomedOut": 0.75, "closeUp": 1.02, "pointed": 1.1}, "realWidthMetres": 27.1, "latePhysicalWidth": true, "surveyedSpot": [-7.445557, 45.50249, 0.48, 0, 1.277329, 2.212398, 0.14478416, 0.5, 0.866025, 1], "bounce": 0.15},
+    {"id": "historic-essex-county-cricket-pavilion", "name": "Essex County Cricket Pavilion", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.52, "sizes": {"zoomedOut": 0.78, "closeUp": 1.1, "pointed": 1.1}, "realWidthMetres": 35.54, "latePhysicalWidth": true, "surveyedSpot": [-28.935573, 73.108364, 0.52, 0, 0.309942, -0.536835, 0.11600714, 0.5, -0.866025, 4], "bounce": 0.15}
   ]
 }

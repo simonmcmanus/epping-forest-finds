@@ -5101,6 +5101,45 @@
           "verifiedOn": "2026-12-30"
         }
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/essex-county-cricket-pavilion",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.011635404,
+          51.566891636
+        ]
+      },
+      "properties": {
+        "id": "manual/essex-county-cricket-pavilion",
+        "osmType": "manual",
+        "osmId": 582677534,
+        "name": "Essex County Cricket Pavilion",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1386803",
+        "description": "The Grade II-listed timber cricket pavilion was built in 1886 for Essex County Cricket Club to designs by Richard Creed.",
+        "phone": null,
+        "address": "Leyton High Road, London E10",
+        "openingHours": null,
+        "era": {
+          "year": 1886,
+          "basis": "Historic England lists the pavilion as built in 1886 by Richard Creed for Essex County Cricket Club.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1386803",
+          "verifiedOn": "2026-12-30"
+        }
+      }
     }
   ]
 }

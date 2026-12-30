@@ -461,6 +461,8 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:node/992820949": ["historic-gilwell-buffalo-statue"],
   "/nearby#place=id:way/303395706": ["historic-chingford-visitor-centre"],
   "/nearby#place=id:manual/gilwell-white-house": ["historic-gilwell-white-house"],
+  "/nearby#place=id:manual/odeon-south-woodford": ["historic-odeon-south-woodford"],
+  "/nearby#place=id:manual/essex-county-cricket-pavilion": ["historic-essex-county-cricket-pavilion"],
 };
 // </place-paintings>
 
