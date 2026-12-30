@@ -11949,3 +11949,32 @@ test.describe("A tree tapped from a raised town", () => {
     expect(await page.evaluate(() => window.__setOff)).toBe(0);
   });
 });
+
+// Over the forest it is seen from above, where its roofs are most of it.
+test("Bancroft's School reads as red brick from above, not as a dark square @desktop", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the same faces and sheet on both");
+  await openReal(page, "/places/", { drawn: true });
+  const spot = () => page.evaluate(() => placesMap3d.map.spots().find((s) => s.id === "historic-bancrofts-school").at);
+  for (let i = 0; i < 4; i += 1) {
+    await page.mouse.move(...(await spot()));
+    await page.mouse.wheel(0, -500);
+    await settled(page, "/places/");
+  }
+  await expect.poll(async () => {
+    const [x, y] = await spot();
+    const shot = await page.screenshot({ clip: { x: x - 80, y: y - 80, width: 160, height: 120 } });
+    return page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      canvas.drawImage(image, 0, 0);
+      const { data } = canvas.getImageData(0, 0, image.width, image.height);
+      let brick = 0, dark = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = data.slice(i, i + 3);
+        if (r > 130 && r > g * 1.4 && r > b * 1.6) brick += 1;
+        if (r < 100 && g < 80 && b < 80 && r >= g) dark += 1;
+      }
+      return brick / Math.max(1, dark);
+    }, shot.toString("base64"));
+  }, { timeout: 30000 }).toBeGreaterThan(2);
+});

@@ -12,7 +12,7 @@ import { DUSK } from './cutouts.js';
 import { AHEAD, mesh as modelled } from './fountains.js';
 import { FOOT } from './bushes.js';
 import { SHAPE_SIZE } from './stature.js';
-import { GATEHOUSE, gatehouseFace, landmarkDetail, rangePosition } from './landmark-detail.js';
+import { GATEHOUSE, brickRoof, gatehouseFace, landmarkDetail, rangePosition } from './landmark-detail.js';
 
 /* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
 export const shapeSheet = (m) => (m.fountain ? m.pic : SHAPES[m.id] && !m.flat ? `shaped/${m.id}` : null);
@@ -68,7 +68,7 @@ export function shapeFaces(base) {
 function sheeted(geo, faces, gatehouse = false) {
   const at = [], uv = [], tone = [], wing = [];
   for (const face of faces) {
-    const [shade, ...corners] = face;
+    const [shade, ...corners] = gatehouse ? brickRoof(face) : face;
     const range = gatehouse && !gatehouseFace(face);
     for (let i = 1; i + 1 < corners.length / 5; i++) {
       for (const k of [0, i, i + 1]) {
