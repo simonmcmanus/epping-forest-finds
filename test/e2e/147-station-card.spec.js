@@ -1,7 +1,7 @@
 // @ts-check
 // The card on a station's page (js/station-card.js): live trains and buses, and the way to them on the map.
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, setup } = require("./helpers");
+const { useSourcePlaces, setup, waitForUiToSettle } = require("./helpers");
 
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
@@ -13,8 +13,8 @@ const BOARD = {
   ],
 };
 
-async function openStation(page) {
-  const board = { answer: BOARD, asked: [] };
+async function openStation(page, answer = BOARD) {
+  const board = { answer, asked: [] };
   await page.clock.install({ time: new Date("2026-06-13T11:00:00Z") });
   await page.route("**/.netlify/functions/transport-departures?**", (route) => {
     board.asked.push(route.request().url());
@@ -68,3 +68,17 @@ test("a station page keeps one visit stamp, beside the heading", async ({ page }
   await expect(page.locator("#inspectorBody .station-card-title .visit-stamp")).toContainText("2");
   await expect(page.locator("#inspectorBody .visit-stamp")).toHaveCount(1);
 });
+
+for (const [state, answer, said, name] of [
+  ["where trains start, so only the buses have times", { departures: [BOARD.departures[1]], startsHere: true }, "TfL gives no times for trains that start here.", "station-card-trains-start-here"],
+  ["when the train times could not be had", { departures: [], partial: true, trainsFailed: true }, "Train times are not available right now.", "station-card-trains-failed"],
+]) {
+  test(`snapshot: station card ${state}`, async ({ page }) => {
+    await openStation(page, answer);
+    const card = page.locator("#inspectorBody .station-card");
+    await expect(card).toContainText(said);
+    await waitForUiToSettle(page);
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveScreenshot(`${name}.png`);
+  });
+}

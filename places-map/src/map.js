@@ -652,11 +652,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       wide: () => !phone(),
       /* its file comes while there is time, on a good connection */
       shown: (t) => void Promise.resolve(host.spare?.(`towns/${t.slug}.bin`)).then((spare) => spare && !down && close1.load(t)).catch(ignore),
-      go(t) {
+      go(t, keyed) {
         if (!live()) return;
         nextOn.hide();
         hasten(t);
-        host.onNext(t.slug);
+        host.onNext(t.slug, keyed);
       },
     });
     fleet.steer(targetsFor(W, real));

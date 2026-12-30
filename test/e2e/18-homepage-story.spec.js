@@ -6245,7 +6245,11 @@ test.describe("the homepage story", () => {
     await scrollPage(page, 60);
     expect(await waited(page), "the reader is on the way on").toMatchObject({ still: false, stirs: false });
     await scrollToBeat(page, "train");
-    await page.waitForTimeout(500);
+    /* the story has come to rest there: the forest is asked for no new view from one frame to the next */
+    await page.waitForFunction(() => new Promise((done) => {
+      const looks = window.__forest.looks;
+      requestAnimationFrame(() => requestAnimationFrame(() => done(window.__forest.looks === looks)));
+    }));
     expect(await waited(page), "and at another stop").toMatchObject({ still: false, stirs: false });
   });
   for (const [who, how, wakes] of [["has said no", { said: "declined" }, true], ["has not been asked", {}, true], ["is far from the forest", { said: "granted", far: 19000 }, true], ["wants no movement", { said: "granted", motion: "reduce" }, false]]) {

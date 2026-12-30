@@ -466,8 +466,9 @@ export function overBridge(list, x, y, slim, big, mapped) {
 }
 
 /* How far a bus at [x, y] is on a road that is drawn crossing the line there, 1 on it to 0 away from it: on a road's bridge, or on a level crossing while its arms are up.
-   With the line as wide as `slim` and so much of it drawn as a map. A bridge that has sunk into the painted road, under the track, is none */
-export function onDeck(x, y, slim, mapped, list = CROSSINGS) {
+   With the line as wide as `slim` and so much of it drawn as a map. A bridge that has sunk into the painted road, under the track, is none.
+   `down`: how far the arms are, for one who asks about some other time than now */
+export function onDeck(x, y, slim, mapped, list = CROSSINGS, down = barriersDown() || 0) {
   let most = 0;
   for (const c of list) {
     if (c.none || (c.how !== 'over' && c.how !== 'level')) continue;
@@ -477,7 +478,7 @@ export function onDeck(x, y, slim, mapped, list = CROSSINGS) {
     const { d } = along(c).near(x, y);
     const wide = 0.2 + 0.4 * slim;
     let on = (1 - smooth(wide, wide + 0.15, d)) * (1 - smooth(BY_DECK, BY_DECK + 0.6, off)) * smooth(0.2, 0.6, raised(c, slim, mapped));
-    if (c.how === 'level') on *= 1 - (barriersDown() || 0);
+    if (c.how === 'level') on *= 1 - down;
     if (on > most) most = on;
   }
   return most;

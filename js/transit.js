@@ -350,7 +350,9 @@
     }
     views = from ? [...views, what] : [what];
     show();
-    if (!was) stopTicking = countdown({ draw: () => { if (host.gone()) close(); else draw(); }, alive: isOpen });
+    // A view with its own answer (a bus of a route the map does not ask about) has it asked for again; the pollers have the rest.
+    const load = () => (current()?.own ? host.reload(current()) : null);
+    if (!was) stopTicking = countdown({ draw: () => { if (host.gone()) close(); else draw(); }, load, alive: isOpen });
     host.changed();
     lead();
   }

@@ -165,15 +165,15 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
   /* on the left of the road, as buses here drive */
   const left = ([x, y, dx, dy], out) => [x + dy * out, y - dx * out];
   const stretches = new WeakMap();
-  /* how much of a bus `large` there is at `d` along its way, with a town in view */
+  /* how much of a bus `large` there is at `d` along its way, with a town in view, where it may wait: as if the arms of a level crossing were down, since they may come down while it stands */
   function shownAt(route, d, slim, large) {
     const p = where(route, d);
     if (!p) return 1;
     const [long, side] = [(L * large) / 2, (WIDE * large) / 2];
     const at = left(p, 0.5 * WIDE * slim * slim);
-    const on = onDeck(at[0], at[1], slim, 0);
+    const on = onDeck(at[0], at[1], slim, 0, undefined, 1);
     const [x, y] = kept(at, p[2], p[3], slim, side, long, null, on);
-    return Math.max(onDeck(x, y, slim, 0), clear(x, y, p[2], p[3], long, side, slim));
+    return Math.max(onDeck(x, y, slim, 0, undefined, 1), clear(x, y, p[2], p[3], long, side, slim));
   }
   /* with a town in view and from close to, for the bus as it is and as it is picked, which is larger */
   function fouls(route) {
