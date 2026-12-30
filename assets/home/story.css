@@ -1051,7 +1051,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .join .inbox-copy > p { color: var(--join-soft); }
 .open-now { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: var(--space-3); padding: var(--card-pad); }
 .open-now img { width: 48px; height: 48px; object-fit: contain; }
-.open-now .go { grid-column: 1 / -1; }
+.open-now :is(.go, .more) { grid-column: 1 / -1; }
+.open-now .more { justify-self: center; margin-bottom: calc(-1 * var(--space-3)); font-size: .92rem; }
 .open-now h2 { margin: 0; font-size: 1.1rem; }
 .open-now p { margin: var(--space-1) 0 0; color: var(--muted); font-size: .92rem; line-height: 1.4; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: calc(-1 * var(--hairline)); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -484,6 +484,20 @@ test.describe("the marketing homepage", () => {
     expect(seen).toEqual({ lines: [1, 1, 1], under: true });
   });
 
+  test("the last stop has a small link to the feedback page for whoever has seen a mistake on the map", async ({ page }) => {
+    await page.goto("/");
+    const way = page.locator(".open-now");
+    const link = way.getByRole("link", { name: "Notice something wrong with the map?" });
+    await expect(link).toHaveAttribute("href", "/feedback");
+    const [box, button, card] = await Promise.all([link, way.getByRole("link", { name: "Open the map" }), way].map((el) => el.boundingBox()));
+    expect(box.height, "as tall as a finger needs").toBeGreaterThanOrEqual(44);
+    expect(box.y, "under the way into the map").toBeGreaterThanOrEqual(button.y + button.height);
+    expect(box.x, "and on the card").toBeGreaterThanOrEqual(card.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    await link.click();
+    await expect(page).toHaveURL(/\/feedback\/?$/);
+  });
+
   test("Find your way links to every town and every kind of place, each tall enough for a finger on a phone", async ({ page }) => {
     await page.goto("/");
     const index = page.locator(".rest-index");

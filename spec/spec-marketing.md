@@ -248,7 +248,7 @@ the story, and the map does the rest by itself.
 | Walks (Beta) | “Go for a walk” and how many walks there are to explore, of which five are here. A rail of cards, one for each: Save the forest, Turpin's trail, A royal hunting forest, the Loughton pub trail and the Veteran tree walk, with its question, its badge, name, length, number of stops and what it earns. Only the last is told in full, at the next stop (owner, 28 and 29 Dec 2026). Without the forest: the five, one under another, each on one line with its badge, name, length, stops and coins | `#signup` (join the beta) |
 | Veteran trees | The app's own walk by eight veteran trees: its badge, “Veteran tree walk”, its length and that it is a round, how many trees, a coin for each, and Beta. Under it a line with a mark for each tree, and a box with one of three of them: its species, its tag, what is said of its girth, how far round it is and about how old. Under that the check of a tree with a coin for it. Then “Join the beta to walk it”, and beside a wide forest “See the trees on the map”. Without the forest, with no movement wanted, or once the movement is stopped, all eight are in a list with their facts | `#signup`, `/nearby/trees/` |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
-| Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map” | `/nearby` |
+| Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map”, with a small link under its button, “Notice something wrong with the map?” | `/nearby`, `/feedback` |
 
 **Eight beats.** With the 3D forest the fifteen stops are eight beats, and each beat
 between the hero and the waiting list is one screen of scrolling, but for the one
@@ -1856,7 +1856,8 @@ The map is open to everyone. The hero has no button at all (owner's decision,
 25 Dec 2026): the Ledger is in the header, and the sign-up at the end of the
 story (`#signup`). Every later stop has a button into the map, and the
 story ends with “No need to wait for the map”, “It’s free, and open to everyone
-today.” and “Open the map” → `/nearby`.
+today.” and “Open the map” → `/nearby`, and under that a small link for whoever
+has seen a mistake, “Notice something wrong with the map?” → `/feedback`.
 
 No marketing page describes the app as invite-only, on trial or closed. The
 waiting list is for the beta of what is coming (walks, coins for checking trees),
