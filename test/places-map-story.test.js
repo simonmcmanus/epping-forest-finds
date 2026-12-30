@@ -2373,7 +2373,8 @@ test("with all of the forest in view the buildings are their paintings, but for 
     it.over({});
     it.look({ yaw: -0.62, pitch: 0.7, share: [0.98, 0.88] });
     await it.settle();
-    assert.deepEqual(it.asked, ["shaped/station-loughton"]);
+    /* and Bancroft's School, whose main range is a shape over the whole forest too (monuments.js `standsOverForest`) */
+    assert.deepEqual([...it.asked].sort(), ["shaped/historic-bancrofts-school", "shaped/station-loughton"]);
     it.look({}, STAYS.Loughton, 0.5);
     await it.settle();
     assert.ok(it.near.has("platforms/station-loughton"));
