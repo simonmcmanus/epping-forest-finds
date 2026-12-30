@@ -11851,6 +11851,23 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await expect.poll(async () => (await offered(page)).length).toBe(4);
   });
 
+  test("a wheel over a neighbour's name, on a map at rest, brings the map nearer under it, and it comes to rest again @desktop", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    // The mouse is on the name before the map is at rest: what wheels after that is the only thing that happens.
+    await markers(page).first().hover();
+    await settled(page, "/places/loughton/");
+    await unchanged(page, "frames");
+    const seen = () => page.evaluate(() => {
+      const [xs, ys] = [0, 1].map((v) => placesMap3d.map.state.land[0].map((at) => at[v]));
+      return { wide: Math.max(...xs) - Math.min(...xs), frames: placesMap3d.map.state.frames };
+    });
+    const before = await seen();
+    await page.mouse.wheel(0, -200);
+    await expect.poll(async () => (await seen()).wide, "the town is drawn larger").toBeGreaterThan(before.wide * 1.1);
+    expect((await seen()).frames).toBeGreaterThan(before.frames);
+    await settled(page, "/places/loughton/");
+  });
+
   // Which of the neighbours' buttons is not wholly in the clear part of the map, under 44px, over another or cannot be pressed.
   const astray = (page) => page.evaluate(`(() => {
     const [left, top, right, bottom] = (${clearPart})();
