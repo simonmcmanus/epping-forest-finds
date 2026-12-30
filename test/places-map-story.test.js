@@ -1693,6 +1693,12 @@ test('the forest waits no longer than about a second for a "You" that does not c
     assert.deepEqual([hops.length, kicks.length, waking], [0, 0, false], `${what}: nothing shakes`);
     assert.ok(names.size === W.towns.length && Math.max(...names.values()) < 0.5, `${what}: all the names are there`);
   }
+  /* and as much so where that was while the forest was still coming in over its picture, before anything was waited for */
+  for (const known of [99, 0]) for (const [what, is] of [["stopped", { stopped: true }], ["gone on", { start: false }]]) {
+    const { W, hops, kicks, names, waking } = await landing(t, { known, is, until: () => is.start !== false });
+    assert.deepEqual([what, hops.length, kicks.length, waking], [what, 0, 0, false], "nothing shakes from the first frame on");
+    assert.ok(names.size === W.towns.length && Math.max(...names.values()) < 0.1, `${what}: all the names are there`);
+  }
   const { hops } = await landing(t, { is: { calm: true } });
   assert.equal(hops.length, 0, "with no movement wanted all stands");
 });

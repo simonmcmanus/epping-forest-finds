@@ -489,11 +489,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
     if (!waking.on || calm()) return void (waking = null);
     if (waking.until) {
-      const waited = waking.held > 0;
       waking.held += dt;
       if (waking.until() && !host.stopped?.() && (falls.falling || waking.held < HOLD)) return;
-      /* with the movement stopped meanwhile, or the reader on the way on, nothing shakes any more, and all the names are there */
-      if (waited && (host.stopped?.() || host.stirs?.() === false)) return void (waking = null);
+      /* with the movement stopped, or the reader on the way on, while it was waited for or before that, as the forest came in, nothing shakes, and all the names are there */
+      if (host.stopped?.() || host.stirs?.() === false) return void (waking = null);
       waking.until = null;
     }
     if (!runs(waking, dt)) waking = null;

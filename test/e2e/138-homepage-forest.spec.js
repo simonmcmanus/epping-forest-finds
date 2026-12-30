@@ -44,7 +44,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     // With nothing drawn this browser stops giving out frames after a while, unless the page itself asks for them.
     (function frames() { requestAnimationFrame(frames); })();
     const w = /** @type {any} */ (window);
-    w.is = { unseen: false, until: false, stirs: false, watch: false, stopped: false, calm: false, you: null, errors: [], ...is };
+    w.is = { unseen: false, until: false, stirs: undefined, watch: false, stopped: false, calm: false, you: null, errors: [], ...is };
     // Where You is in every frame, from the one in which the forest covers its picture: { ms, up: the lower edge of its bubble over its place, wide, high, foot, rise }
     w.seen = [];
     let fail = () => {};
