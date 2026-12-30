@@ -465,6 +465,14 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/essex-county-cricket-pavilion": ["historic-essex-county-cricket-pavilion"],
   "/nearby#place=id:manual/theydon-bois-village-hall": ["historic-theydon-bois-village-hall"],
   "/nearby#place=id:way/1350921476": ["historic-epping-museum-l11"],
+  "/find/welsh-harp/": ["pub-welsh-harp"],
+  "/find/the-queens-arms/": ["pub-queens-arms-waltham-abbey"],
+  "/find/the-sun-inn/": ["pub-sun-inn-waltham-abbey"],
+  "/find/the-crown/": ["pub-crown-waltham-abbey"],
+  "/find/the-angel/": ["pub-angel-waltham-abbey"],
+  "/find/the-sultan-waltham-abbey/": ["pub-sultan-waltham-abbey"],
+  "/nearby#place=id:way/541373925": ["historic-waltham-abbey-town-hall"],
+  "/nearby#place=id:manual/waltham-abbey-war-memorial": ["historic-waltham-abbey-war-memorial"],
 };
 // </place-paintings>
 

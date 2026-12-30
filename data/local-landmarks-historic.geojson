@@ -5140,6 +5140,46 @@
           "verifiedOn": "2026-12-30"
         }
       }
+    },
+    {
+      "type": "Feature",
+      "id": "way/541373925",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0044819834,
+          51.68733795336
+        ]
+      },
+      "properties": {
+        "id": "way/541373925",
+        "osmType": "way",
+        "osmId": 541373925,
+        "name": "Waltham Abbey Town Hall",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": "townhall",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.walthamabbey-tc.gov.uk/",
+        "description": "The 1904 civic hall on Highbridge Street is a locally listed Queen Anne Revival red-brick and terracotta landmark. The town council is based here.",
+        "phone": null,
+        "address": "Highbridge Street, Waltham Abbey, EN9 1DE",
+        "distanceToForestBoundaryMetres": 1906.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1904,
+          "basis": "The council conservation area appraisal dates the town hall to 1904.",
+          "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf#page=31",
+          "verifiedOn": "2026-12-30"
+        }
+      }
     }
   ]
 }

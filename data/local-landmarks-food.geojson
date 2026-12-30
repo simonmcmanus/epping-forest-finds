@@ -43779,8 +43779,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.0011711,
-          51.6867109
+          -0.0011875,
+          51.6867557
         ]
       },
       "properties": {
@@ -43803,9 +43803,10 @@
         "phone": null,
         "address": "21 Sun Street, Waltham Abbey, EN9 1ER",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1178.3,
+        "distanceToForestBoundaryMetres": 1857.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
+        "ledgerUrl": null,
+        "description": "Grade II listed inn at 21 Sun Street. Its stucco frontage has pedimented Doric door surrounds and two gabled dormers."
       }
     },
     {
@@ -43814,8 +43815,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.002235,
-          51.686531
+          -0.0024554,
+          51.6864258
         ]
       },
       "properties": {
@@ -43838,9 +43839,10 @@
         "phone": null,
         "address": "13 Market Square, Waltham Abbey, EN9 1DP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1254.0,
+        "distanceToForestBoundaryMetres": 1927.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
+        "ledgerUrl": null,
+        "description": "Grade II listed timber-framed pub on Market Square, dating from the late 16th or early 17th century. Its later roughcast frontage has irregular sash windows and a steep tiled roof."
       }
     },
     {
@@ -43884,8 +43886,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.004629,
-          51.6876959
+          -0.0047199,
+          51.6876688
         ]
       },
       "properties": {
@@ -43908,9 +43910,10 @@
         "phone": null,
         "address": "Romeland, Waltham Abbey, EN9 1QZ",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1375.1,
+        "distanceToForestBoundaryMetres": 1883.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
+        "ledgerUrl": null,
+        "description": "Grade II listed timber-framed pub in Romeland, dating from the 17th century or earlier, with later roughcast walls and an old tiled roof."
       }
     },
     {
