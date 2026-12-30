@@ -5,7 +5,8 @@
 // No DOM, no network, no app state: distance and pace come in as arguments.
 
 // The walks the app has loaded (data/walks.json), or null until the file arrives (or when it could not be read).
-const walksRegistry = { walks: null, settled: false, trailsMissing: false, retrying: false };
+// `tapped`: the reader tapped a walk whose data was not in, so how the read goes is said wherever they have scrolled to.
+const walksRegistry = { walks: null, settled: false, trailsMissing: false, retrying: false, tapped: false };
 
 /** True while a walk could still be on its way: neither file is in, or the trail walks' file is not. */
 function walksIncomplete() {
@@ -1356,16 +1357,23 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary, jou
 
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
 // same .town-notice surface the towns pages use for their own errors.
-function walksUnavailableHtml() {
+// `pinned` keeps a notice in sight wherever the reader has scrolled to in the list (they tapped a card part-way down), and
+// takes no room there, so the card they tapped does not move.
+function walksNoticeHtml(body, pinned) {
+  const notice = `<div class="town-notice" role="status">${body}</div>`;
+  return pinned ? `<div class="walks-pinned">${notice}</div>` : notice;
+}
+
+function walksUnavailableHtml({ pinned = false } = {}) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
+    return walksNoticeHtml("<p>Walks aren't available offline. They come back when you're online.</p>", pinned);
   }
-  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button></div>`;
+  return walksNoticeHtml(`<p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button>`, pinned);
 }
 
 // The status line over /walks' kept list while Retry looks again (the list stays, so there are no loading cards to say it).
-function walksFindingHtml() {
-  return `<div class="town-notice" role="status"><p>Finding walks\u2026</p></div>`;
+function walksFindingHtml({ pinned = false } = {}) {
+  return walksNoticeHtml("<p>Finding walks\u2026</p>", pinned);
 }
 
 // Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; a faint trail draws itself over each map

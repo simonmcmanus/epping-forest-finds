@@ -1020,6 +1020,7 @@
 
     demo("states", { title: "Loading: walks", html: frame(walksSkeletonHtml()), classes: [".walks-skeleton", ".walk-skel-card", ".skel"], source: "js/walks.js walksSkeletonHtml()" });
     demo("states", { title: "Error: walks", html: frame(walksUnavailableHtml()), classes: [".town-notice", ".walks-retry"], source: "js/walks.js walksUnavailableHtml()" });
+    demo("states", { title: "Error: walks, pinned over a scrolled list", html: frame(walksUnavailableHtml({ pinned: true })), classes: [".town-notice", ".walks-pinned", ".walks-retry"], source: "js/walks.js walksUnavailableHtml({ pinned: true })" });
     demo("sheets-modals", { title: "Walk share card", html: frame(await game.render("walk-share")), classes: [".walk-share-card", ".walk-share-route", ".walk-share-fact"], source: "js/walks.js walkShareCardMarkup()" });
 
     const data = await game.data();

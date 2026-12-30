@@ -5435,7 +5435,8 @@ function walksSectionHtml() {
   // /walks keeps the list its own HTML carried (a beta member only) until the walks are in; the couldn't-load notice, or
   // Retry's "Finding walks…", goes above it where it is seen.
   if (state.walksPage && _serverWalksListHtml && (!walks || awaitingTowns)) {
-    const status = walks ? "" : walksRegistry.settled ? walksUnavailableHtml() : walksRegistry.retrying ? walksFindingHtml() : "";
+    const pinned = { pinned: walksRegistry.tapped };
+    const status = walks ? "" : walksRegistry.retrying ? walksFindingHtml(pinned) : walksRegistry.settled ? walksUnavailableHtml(pinned) : "";
     return wrap(`${status}${_serverWalksListHtml}`);
   }
   if (!walks || awaitingTowns) {
@@ -5447,7 +5448,9 @@ function walksSectionHtml() {
   if (state.walksPage) settleSeenServerWalkCards();
   // While the trail walks' file is missing their cards stay as the page wrote them, so no trail walk drops out of the list.
   const groups = () => (_serverWalksListHtml && walksRegistry.trailsMissing ? walksWithPageTrailsHtml() : walksPageGroupsHtml(walks));
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${groups()}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
+  // While the trail file is missing: the read going on for it, and once the reader has tapped one of its walks, how it went.
+  const trailStatus = !walksRegistry.trailsMissing ? "" : walksRegistry.retrying ? walksFindingHtml({ pinned: walksRegistry.tapped }) : walksRegistry.tapped ? walksUnavailableHtml({ pinned: true }) : "";
+  if (state.walksPage) return wrap(`${trailStatus}${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${groups()}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const hooks = { className: "walks-empty", titleClass: "empty", hintClass: "walks-empty-hint", actionsClass: "walks-empty-links" };

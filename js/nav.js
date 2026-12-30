@@ -2091,9 +2091,11 @@ function setupSearchAndNavHandlers() {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         // Without the walk's data yet, the app takes the walk's address itself: following the link would load a page with no
-        // list. The router opens the walk when it lands; while it is on its way the list stays where the reader had it.
+        // list. It reads for the data (or waits for the read on its way) and the walk opens when it lands; until then the list
+        // stays where the reader had it.
         if (!loadedWalkById(walkCard.dataset.walkId)) {
-          navigateInApp(walkCard.getAttribute("href"), "forward", { keepScroll: !walksRegistry.settled });
+          if (typeof retryWalksNow === "function") retryWalksNow({ tapped: true });
+          navigateInApp(walkCard.getAttribute("href"), "forward", { apply: !walksIncomplete() });
           return;
         }
       }

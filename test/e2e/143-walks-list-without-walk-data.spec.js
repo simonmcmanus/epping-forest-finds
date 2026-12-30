@@ -110,7 +110,7 @@ test.describe("the walks list when the walk data is not there", () => {
     // The page's own card is a link: without the walk's data the app takes its address and keeps the list.
     await card(page, trail.id).click();
     await page.waitForURL(address);
-    await page.waitForFunction(() => typeof walksRegistry === "object" && walksRegistry.settled && state.dataLoaded);
+    await expect(page.getByText("Finding walks\u2026")).toBeVisible();
     await waitForUiToSettle(page);
     await expect(page).toHaveURL(address);
     await expect(card(page, WALK.id)).toBeVisible();
@@ -353,6 +353,30 @@ test.describe("the walks list when the walk data is not there", () => {
     await expect(page.locator(`#inspectorBody button.walk-card[data-walk-id="${WALK.id}"]`).first()).toBeVisible();
     expect(await page.evaluate(() => window.__titles)).toEqual(["Walks near Epping Forest | Epping Forest Finds"]);
   });
+
+  for (const [name, file, verdict] of [
+    ["looking for a tapped walk", "walks-list-tapped-looking.png", null],
+    ["after a tapped walk does not come", "walks-list-tapped-failed.png", "fail"],
+  ]) {
+    test(`snapshot: walks list ${name}`, async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN);
+      // The read the tap starts is held, as the Retry button's is below.
+      await page.addInitScript(() => {
+        const real = window.setTimeout;
+        window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 8000 ? 60000 : ms, ...rest);
+      });
+      const { data, trail } = await scrolledToTrailWithoutItsData(page);
+      await card(page, trail.id).click();
+      await expect(finding(page)).toBeInViewport();
+      if (verdict) {
+        data.answer(verdict);
+        await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+      }
+      await settleMapIconsAndDraw(page);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(file);
+    });
+  }
 
   const snapshots = [
     { name: "without walk data", file: "walks-list-without-walk-data.png", data: "fail", ready: (page) => expect(page.getByText("Walks couldn't be loaded.")).toBeVisible() },

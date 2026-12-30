@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { loadAppRules } = require("./report/map-inventory.js");
-const { escapeHtml, replaceOnce } = require("./lib/html-template.js");
+const { escapeHtml, replaceOnce, pageTitle } = require("./lib/html-template.js");
 const { readReleaseVersion, stampAssetUrls } = require("./release-version");
 const { forestHeadingHtml } = require("./generate-find-pages.js");
 const { sectionTabsMarkup } = require("../js/section-tabs.js");
@@ -23,8 +23,9 @@ const { checkpointsFor } = require("../js/walk-checkpoints.js");
 
 const WALKS_PAGE_FILE_NAME = "walks-index.html";
 
-// Search results and link previews name the walks, not Nearby. The <title> stays the shell's: the running app titles /walks as
-// it does Nearby (updateDocumentTitle, js/app.js), so the tab title does not change as it starts.
+// Search results and link previews name the walks, not Nearby. The <title> is the one the running app gives /walks, where the
+// walks filter is the one selected (updateDocumentTitle, js/app.js), so the tab title does not change as it starts.
+const WALKS_PAGE_TITLE = pageTitle("Walks near Epping Forest");
 const WALKS_PAGE_DESCRIPTION = "Walks in Epping Forest, town by town, each with its route, length and stops.";
 const WALKS_PAGE_META = {
   "name=\"description\"": WALKS_PAGE_DESCRIPTION,
@@ -72,6 +73,9 @@ function renderWalksPage(appHtml, { walks, towns, checkpoints, rules }) {
 
   let html = forestHeadingHtml(appHtml, rules, "Walks");
   html = replaceOnce(html, '<link rel="canonical" href="https://www.eppingforestfinds.uk/nearby">', '<link rel="canonical" href="https://www.eppingforestfinds.uk/walks">\n  <meta name="robots" content="noindex">', "canonical link");
+  const title = appHtml.match(/<title>[^<]*<\/title>/);
+  if (!title) throw new Error("[generate-walks-page] app.html has no <title>");
+  html = replaceOnce(html, title[0], `<title>${escapeHtml(WALKS_PAGE_TITLE)}</title>`, "title");
   for (const [attribute, value] of Object.entries(WALKS_PAGE_META)) {
     const tag = appHtml.match(new RegExp(`<meta ${attribute} content="[^"]*">`));
     if (!tag) throw new Error(`[generate-walks-page] app.html has no <meta ${attribute}>`);

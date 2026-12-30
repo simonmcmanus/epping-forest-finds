@@ -603,31 +603,46 @@ async function loadMapData() {
   };
   // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
-  // A read with the quest walks but no trail file is retried the same way.
-  let walksRetryPending = false;
+  // A read with the quest walks but no trail file is retried the same way. One read at a time (walksReadPending).
+  let walksReadPending = false;
+  // The reader asked while a read was on its way, and it brought nothing new: stop saying "Finding walks…".
+  const settleWalksAsk = () => {
+    if (!walksRegistry.retrying) return;
+    walksRegistry.retrying = false;
+    walksRegistry.settled = true;
+    notifyInteractiveDataChange();
+  };
   const retryWalks = (timeoutMs) => {
-    if (!walksEnabled() || !walksIncomplete() || walksRetryPending) return;
-    walksRetryPending = true;
+    if (!walksEnabled() || !walksIncomplete() || walksReadPending) return;
+    walksReadPending = true;
     fetchWalks(timeoutMs).then((later) => {
-      walksRetryPending = false;
-      if (!later) return;
+      walksReadPending = false;
+      if (!later) { settleWalksAsk(); return; }
       const firstWalks = !loadedWalks();
-      if (!firstWalks && later.trailsMissing) return;
+      if (!firstWalks && later.trailsMissing) { settleWalksAsk(); return; }
       applyWalks(later);
       // The first walks came without the trails: read for those once more. Only once walks are loaded, so it cannot loop
       // (a file with no usable walk leaves none loaded).
       if (firstWalks && later.trailsMissing && loadedWalks()) retryWalks(timeoutMs);
     });
   };
-  // The unavailable message's Retry button: look again now, saying "Finding walks…" while it does.
-  retryWalksNow = () => {
-    if (loadedWalks() || walksRetryPending) return;
-    walksRetryPending = true;
+  // The unavailable message's Retry button, and a tap on a walk that has not loaded: look again now, or wait for the read
+  // already on its way, saying "Finding walks…" either way.
+  retryWalksNow = ({ tapped = false } = {}) => {
+    if (!walksEnabled() || !walksIncomplete()) return;
+    // Retry on a notice pinned for a tap keeps it pinned.
+    if (tapped) walksRegistry.tapped = true;
     walksRegistry.settled = false;
     walksRegistry.retrying = true;
     notifyInteractiveDataChange();
+    // Drawn here: while a walk link waits, the refresh after data applies the address instead of redrawing the list.
+    if (state.walksPage && !state.selected) selectOverview();
+    if (walksReadPending) return;
+    walksReadPending = true;
     fetchWalks(8000).then((later) => {
-      walksRetryPending = false;
+      walksReadPending = false;
+      // Never give up walks already on screen for a read that got fewer.
+      if (loadedWalks() && (!later || later.trailsMissing)) { settleWalksAsk(); return; }
       if (!later) { setLoadedWalks(null); notifyInteractiveDataChange(); return; }
       applyWalks(later);
       if (later.trailsMissing) retryWalksInBackground();
@@ -646,7 +661,9 @@ async function loadMapData() {
   const startWalks = () => {
     if (walksStarted || !walksEnabled()) return;
     walksStarted = true;
+    walksReadPending = true;
     fetchWalks(4000).then((doc) => {
+      walksReadPending = false;
       if (doc) {
         applyWalks(doc);
         if (doc.trailsMissing) retryWalksInBackground();
