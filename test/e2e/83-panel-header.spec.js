@@ -2,7 +2,7 @@
 // Every inspector panel wears the same header: Nearby, Places, Walks, a town sheet, a walk and a place share one set of
 // paddings, and the icon and title copy are vertically centred (spec/spec-data-rendering.md "Panel header").
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, openPlacesList } = require("./helpers");
 
 async function open(page, urlPath) {
   await skipOnboarding(page);
@@ -79,6 +79,8 @@ test.describe("panel header", () => {
             await expect(page.locator(`.inspector-screen:not(.inspector-screen-ghost) ${shown}`)).toBeVisible();
             await waitForUiToSettle(page);
           }
+          // A phone has Explore folded to its title and tabs: the header measured here is the open sheet's.
+          if (path === "/places/") await openPlacesList(page);
           await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
           const m = await page.evaluate(measureHeader);
           expect(Math.abs(m.iconCentre - m.textCentre), "the title copy is centred on the icon").toBeLessThanOrEqual(1.5);
