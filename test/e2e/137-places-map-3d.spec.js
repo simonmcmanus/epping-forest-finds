@@ -11751,3 +11751,17 @@ test.describe("The 3D Places map, the front of an open building", () => {
     await expect.poll(before).toBe(0);
   });
 });
+
+// A station's building stands beside its line, not on its pin: opening its place frames the building as it is drawn.
+test("opening a station's place puts its building in the middle of the clear part of the map", async ({ page }) => {
+  await open(page, "/nearby#place=id:node/6353329614", { engine: "real" });
+  await expect.poll(() => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.seen), { timeout: 60000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const { width, height } = placesMapStage().getBoundingClientRect();
+    const { left, right, top, bottom } = placesMap3d.insets;
+    const { at, top: roof } = placesMap3d.map.spots().find((spot) => spot.id === "station-loughton");
+    const middle = [left + (width - left - right) / 2, top + (height - top - bottom) / 2];
+    /* how far the middle of the building is from the middle of the clear part, as a share of that part */
+    return Math.max(Math.abs(at[0] - middle[0]) / (width - left - right), Math.abs((at[1] + roof[1]) / 2 - middle[1]) / (height - top - bottom));
+  }), { timeout: 30000 }).toBeLessThan(0.12);
+});
