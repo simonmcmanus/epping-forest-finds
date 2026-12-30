@@ -65,6 +65,8 @@ const placesMap3d = {
   mode: "hidden",
   // `leaving`: the move from a town back to the forest is under way. `under`: the camera of the 2D map's last paint.
   opened: false, move: 0, leaving: false, forced: false, under: "",
+  // The screen that a next town's name was pressed for, until it is showing.
+  onward: "",
   // The click that is about to change the screen: the engine's move follows once the app has changed it.
   tap: null,
   // The screen the last sync saw.
@@ -512,7 +514,10 @@ function placesMapSync({ rising = false } = {}) {
     placesMapPrepare(screen, part);
     return;
   }
+  if (s.onward && (s.onward !== screen || s.mode === screen)) s.onward = "";
   if ((make || !at) && !s.map.has(part)) {
+    // On to the next town: the one that is up stays while the other is made.
+    if (s.onward && placesMapTown(s.mode)) { placesMapPrepare(screen, part); return; }
     if (!at && s.mode !== "hidden" && s.mode !== "falling") { placesMapHide(); placesMapStill(screen); }
     placesMapPrepare(screen, part);
     return;
@@ -1730,6 +1735,8 @@ function placesMapHost() {
     pastures: () => state.cowPastures,
     // The Community screen stays: a town is not opened from under its pins.
     onTown: (slug, at) => { if (!placesMapMine()) placesMapOpenTown(slug, at); },
+    onNext: placesMapNextTown,
+    controls: placesMapControls,
     onNear: placesMapNear,
     onMonuments: placesMapMonuments,
     onOpen: placesMapOpen,
@@ -1775,6 +1782,27 @@ function placesMapOpenTown(slug, at) {
   appHaptic("select");
   if (at) placesMap3d.tap = { slug, x: at.x, y: at.y };
   chooseTown(slug);
+}
+
+// The name of the next town, standing off a raised one (places-map/src/next.js), was pressed: that town, on the same tab with the
+// same things chosen, in the one move across to it. The town that is up stays until the other can be shown.
+function placesMapNextTown(slug) {
+  const from = state.townSlug;
+  if (placesMapMine() || !from || from === slug) return;
+  appHaptic("select");
+  placesMap3d.onward = `town:${slug}`;
+  const { pathname, search } = window.location;
+  if (pathname === townPagePathFor(from)) chooseTown(slug);
+  else navigateInApp(`${pathname.replace(`/places/${from}/`, `/places/${slug}/`)}${search}`);
+}
+// What the app has over the map that those names keep clear of, [x, y, w, h] in the stage's pixels.
+function placesMapControls() {
+  const stage = placesMapStage().getBoundingClientRect();
+  return ["recentreMapButton", "northButton", "townUserArrow", "locationButton", "consentBanner"].flatMap((id) => {
+    const el = document.getElementById(id);
+    const box = el && !el.hidden ? el.getBoundingClientRect() : null;
+    return box && box.width ? [[box.x - stage.x, box.y - stage.y, box.width, box.height]] : [];
+  });
 }
 
 // Something on a raised town, or on the forest seen from close to, was tapped: a building or a real cow opens its page, the

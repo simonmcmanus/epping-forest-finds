@@ -108,7 +108,7 @@ async function drawnBuses(t) {
   const context = new Proxy({}, { get: () => () => {}, set: () => true });
   globalThis.document = { createElement: () => ({ getContext: () => context }), dispatchEvent() {} };
   t.after(() => delete globalThis.document);
-  const fleet = busfleet({ scene: { add() {} }, W: { towns: towns.map((town, i) => ({ ...town, i })) }, groups: towns.map(() => ({ add() {} })), aniso: 1, night: { value: 0 }, heightOf: () => 0 });
+  const fleet = busfleet({ scene: { add() {} }, W: { towns: towns.map((town, i) => ({ ...town, i })), routes: [] }, groups: towns.map(() => ({ add() {} })), aniso: 1, night: { value: 0 }, heightOf: () => 0 });
   let sees = true;
   const frame = (dt, halted) => { fleet.drive(dt, halted); fleet.place(1, () => 1, 1, 1, 10, [], () => sees); };
   const sizes = () => fleet.running.map((b) => +(b.long * 2).toFixed(3));
