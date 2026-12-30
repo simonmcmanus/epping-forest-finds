@@ -201,3 +201,8 @@ p.ds-icon-used { margin: 0; }
 .ds-stage-nav .inspector-actions { position: fixed !important; }
 .ds-stage-source { justify-self: center; }
 .ds-stage-map { display: grid; place-items: center; }
+
+/* The fold button is for a phone's sheet: shown here at any width. */
+.ds-panel-fold .panel-fold { display: grid; place-items: center; width: var(--tap-target); height: var(--tap-target); border: 0; background: none; color: var(--muted); }
+.ds-panel-fold .panel-fold .app-icon { width: var(--space-5); height: var(--space-5); }
+.ds-panel-fold .panel-fold[aria-expanded="false"] .app-icon { transform: rotate(180deg); }

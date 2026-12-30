@@ -186,9 +186,8 @@ function wireTownPickerEvents() {
       // The places view is open (the Nearby button would only refit it): Nearby is its own address, a new history entry the route
       // applies (so Back returns to /places/ and the panel and map follow the address either way).
       if (state.townChoosing) { navigateInApp(NEARBY_PATH); return; }
-      // With the 3D map the Explore button leads to the forest, so this goes to Nearby itself.
-      if (typeof placesMapExplores === "function" && placesMapExplores()) goToNearby();
-      else els.nearbyToggle.click();
+      // Not the Explore button's own tap, which folds the panel: choosing a tab opens its contents.
+      goToNearby();
       return;
     }
     const allWalks = event.target.closest && event.target.closest("[data-all-walks]");

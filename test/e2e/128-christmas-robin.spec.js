@@ -2,7 +2,7 @@
 // The Christmas robin: between 24 December and 5 January a robin lands on the Nearby panel while snow falls once.
 // The app leaves it out under browser automation (the rest of the suite runs on real dates), so these specs opt in.
 const { test, expect } = require("@playwright/test");
-const { mockCowApi, settleMapIconsAndDraw, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
+const { goNearbyOpen, mockCowApi, settleMapIconsAndDraw, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
 const { openPlacesList } = require("./helpers");
 
 const IN_SEASON = new Date("2026-12-28T12:00:00Z");
@@ -516,7 +516,7 @@ test.describe("with motion", () => {
     await playPerformance(page);
     await expect(page.locator(".christmas-robin")).toBeHidden();
 
-    await page.click("#nearbyToggle");
+    await goNearbyOpen(page);
     await heldPerformance(page, "christmas-robin-return");
     const [off, swooping, landed] = await birdAt(page, [0, 405, 900]);
     if (sideLayout(page)) {
@@ -690,7 +690,7 @@ test.describe("with motion", () => {
     for (let i = 1; i <= 2; i += 1) {
       await page.click("#settingsToggle");
       await moveStarted(page, "^christmas-robin-leave$", i);
-      await page.click("#nearbyToggle");
+      await goNearbyOpen(page);
       await moveStarted(page, "^christmas-robin-(return|cross)$", i);
     }
     await expectAtRest(page);
@@ -754,7 +754,7 @@ test.describe("with motion", () => {
       await heldPerformance(page, "christmas-robin-leave");
       const [there] = await birdAt(page, [time]);
 
-      await page.click("#nearbyToggle");
+      await goNearbyOpen(page);
       await page.waitForFunction(() => /^christmas-robin-(return|cross)$/.test(/** @type {any} */ (window).__robinHeld)
         && /** @type {any} */ (window).__robinHeld !== "christmas-robin-leave");
       const [start, half, home] = await birdAt(page, [0, 300, 900]);
@@ -780,7 +780,7 @@ test.describe("with motion", () => {
     // The window narrows while Nearby is away, so the panel's right edge, and with it his usual perch, moves left.
     await page.setViewportSize({ width: width - 80, height });
 
-    await page.click("#nearbyToggle");
+    await goNearbyOpen(page);
     await page.waitForFunction(() => /^christmas-robin-(return|cross)$/.test(/** @type {any} */ (window).__robinHeld)
       && /** @type {any} */ (window).__robinHeld !== "christmas-robin-leave");
     // The arc starts where he is drawn, not a step off in either direction from where the new perch is.
@@ -890,7 +890,7 @@ test("the robin stays with the panel, and is hidden when it is minimised or anot
 
   await page.click("#settingsToggle");
   await expect(robin(page)).toBeHidden();
-  await page.click("#nearbyToggle");
+  await goNearbyOpen(page);
   await expect(robin(page)).toBeVisible();
   await expectPerched(page);
 });
@@ -903,7 +903,7 @@ test("the robin is not on the Walks page, and comes back with Nearby", { tag: "@
   await expect(walkCard).toBeVisible();
   await expect(page.locator(".christmas-robin")).toBeHidden();
 
-  await page.click("#nearbyToggle");
+  await goNearbyOpen(page);
   await expect(robin(page)).toBeVisible();
   await page.getByRole("link", { name: "Walks", exact: true }).first().click();
   await expect(walkCard).toBeVisible();
