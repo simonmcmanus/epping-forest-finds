@@ -4,7 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CROSSINGS, bridgeMaterial, bridgeShape, onDeck, overBridge, posted, trainsUnder } from './bridges.js';
 import { MOUTH, deepAt, halfAt } from './cutting.js';
-import { lineOf, thin } from './ends.js';
+import { crossover, laneAt, lineOf, thin } from './ends.js';
 import { TALL, bend, ends as platformEnds, geometry, sheet, sites } from './platforms.js';
 import { fine, smooth } from './util.js';
 const PER = 4.8,
@@ -149,6 +149,25 @@ function track(rnd, lane) {
     }
   }
   return c;
+}
+/* the crossover `x` of the line `r` (`crossover`, ends.js): one track of the painted pair, from one of its places to the other */
+function turnout(W, r, x, lane) {
+  const mid = [],
+    p = [];
+  for (let i = 0; i <= 32; i++) {
+    const d = x.from + ((x.to - x.from) * i) / 32;
+    const [a, q, b] = [W.where(r, d - 0.35), W.where(r, d), W.where(r, d + 0.35)];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const out = laneAt(x, d) * lane;
+    mid.push(q);
+    p.push([q[0] + ((b[1] - a[1]) / l) * out, q[1] - ((b[0] - a[0]) / l) * out]);
+  }
+  const wide = 0.96;
+  const g = strip(p, wide, 0.095, x.from, PER, mid);
+  /* of the picture, only the width round one of its tracks */
+  const { uv } = g.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (lane + (uv.getX(i) - 0.5) * wide) / WIDE);
+  return g;
 }
 /* one arch of a brick viaduct, open underneath. `shut`: one in a town, which is small: it is dark inside instead, so that it
    is still an arch from far off */
@@ -332,6 +351,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     shut: L({ map: dim, along: 'x' }),
     plain: L({ vertexColors: true }),
   };
+  /* drawn as the track is, over it */
+  M.points = M.track;
   const bridgeWalls = bridgeMaterial();
   const decks = [];
   let seen = [1, 1, 0];
@@ -517,12 +538,17 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           p.boxes.visible = false;
           groups[town.i].add(p.boxes);
         }
+      for (const r of W.routes) {
+        const x = crossover(r);
+        if (x && town && W.townOf(W.where(r, x.from)) === town) put('points', turnout(W, r, x, lane), r);
+      }
       await turn();
       for (const [kind, list] of Object.entries(kinds)) {
         const q = new T.Mesh(mergeGeometries(list), M[kind]);
         for (const g of list) g.dispose();
         q.receiveShadow = true;
         if (kind === 'track') q.renderOrder = 1;
+        if (kind === 'points') q.renderOrder = 1.5;
         q.visible = false;
         (town ? groups[town.i] : links).add(q);
         pieces.push(q);
