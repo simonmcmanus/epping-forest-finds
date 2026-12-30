@@ -498,7 +498,13 @@ test.describe("the homepage story", () => {
   const PAINTED = STAND_IN.replace("prepare: async () => true,", "prepare: async () => { await host.ahead(\"/data/places-map/trees.webp\"); await host.ahead(\"/data/places-map/hunting-lodge.webp\"); return true; },");
   async function slowLine(page, what, address = "/") {
     await page.clock.install();
-    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    await page.addInitScript(() => {
+      window.__homeForest3dForce = true;
+      /* how long the page has counted that it waits, which it does every quarter of a second */
+      window.__waited = 0;
+      const own = window.setInterval;
+      window.setInterval = (f, ms, ...rest) => own(ms === 250 ? () => { window.__waited += ms; f(); } : f, ms, ...rest);
+    });
     const answers = (route) => route.fulfill({ contentType: "text/javascript", body: PAINTED });
     let come;
     if (what === "script") come = await holdBack(page, "**/assets/home/forest-3d.js", answers);
@@ -574,6 +580,33 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => scrollY)).toBe(0);
     await page.locator(".cue").click();
     await expect(stop(page, "nature").getByRole("heading", { level: 2 })).toBeInViewport();
+  });
+  test("a reader who has pressed the opening's cue, and is on the way down as the page does without the forest for its slow line, comes to the heading of the first stop, and the page is the ordinary one and stands still", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await slowLine(page, "script");
+    await pause(page);
+    await windUntil(page, () => page.evaluate(() => window.__waited >= 7500), 50);
+    const at = () => page.evaluate(() => scrollY);
+    await page.locator(".cue").click();
+    const places = [];
+    for (let i = 0; i < 30 && await page.locator(".pilot").count(); i++) {
+      places.push(await at());
+      await page.clock.runFor(50);
+    }
+    await gaveUp(page);
+    expect(places.at(-1), "it had set out").toBeGreaterThan(0);
+    expect(places.at(-1), "and was still on its way").toBeLessThan(await page.evaluate(() => innerHeight * 0.9));
+    const title = stop(page, "nature").getByRole("heading", { level: 2 });
+    const isThere = async (why) => {
+      await expect(title, why).toBeInViewport({ ratio: 1 });
+      await expect(title, `${why}: the keyboard goes along`).toBeFocused();
+      expect(await page.evaluate(() => [document.documentElement.classList.contains("story-3d"), document.querySelector(".story").matches(".is-away"), document.querySelectorAll(".story-stops :is(.here, .past)").length]), why).toEqual([false, false, 0]);
+    };
+    await isThere("at once");
+    const stood = await at();
+    await page.clock.runFor(3000);
+    expect(await at(), "nothing moves the page any more").toBe(stood);
+    await isThere("later");
   });
   test("a slow device that has all of the forest, and is still drawing it after 8 seconds, is not taken for a slow line", async ({ page }) => {
     await page.clock.install();
@@ -3967,6 +4000,27 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => (await scoreOf(page).textContent()) === "1");
     await expect(scoreOf(page)).toBeVisible();
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
+  });
+
+  test("a reader who stops the movement at Loughton's station sees the camera go over to the tagged tree in its own time, and is paid once it is there", async ({ page }) => {
+    await atTheStation(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
+    await page.clock.runFor(800);
+    expect(await seenAtTag(page), "the camera is still at the station").toMatchObject({ way: 0, found: "all" });
+    await stopTurns(page).click();
+    await page.mouse.move(1, 1);
+    const all = [];
+    for (let ms = 50; ms <= 3000; ms += 50) {
+      await page.clock.runFor(50);
+      all.push({ ms, ...(await seenAtTag(page)), paid: await scoreOf(page).isVisible() });
+    }
+    const ways = all.map(({ way }) => way);
+    expect(ways, "one move, and none back").toEqual([...ways].sort((a, b) => a - b));
+    const rests = all.find(({ way }) => way === 1)?.ms;
+    expect(rests, "as long as with the movement on").toBeGreaterThan(1500);
+    expect(rests).toBeLessThan(2400);
+    expect(all.filter(({ way, paid }) => paid && way < 0.85), "nothing is paid on the way").toEqual([]);
+    await expect(scoreOf(page)).toHaveText("1");
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
   });
 
   test("with reduced motion the score has the right number at once, and no coin flies", async ({ page }) => {

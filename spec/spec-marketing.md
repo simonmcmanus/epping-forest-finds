@@ -289,7 +289,7 @@ without is still on its way (`onItsWay()`, `keepTime()`), so a slow device that 
 drawing gets its forest. After that nothing more of it is fetched, what is under way is stopped, and the page is
 the homepage of a device without the 3D, element for element (`doWithout()`): the still map, a card for every stop one under another, no tabs,
 no Play and none of the journey's buttons. What the reader has before them stays where it is on the screen, at the top or
-at a card that the address led to as well. The 3D does not come any more on that visit. A browser that
+at a card that the address led to as well. A reader who is on the page's own way to a stop just then is at the heading of that stop at once, with the keyboard. The 3D does not come any more on that visit. A browser that
 says its connection is slower than 4g, or that data saving is on, gets that page from the start.
 
 **The still before the 3D.** The page opens on the whole forest, standing, on
