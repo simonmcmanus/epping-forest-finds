@@ -61,11 +61,15 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
   }
 });
 
-test("the consent wording is recorded so it survives later copy changes", () => {
+test("the consent wording is recorded so it survives later copy changes, and is what the form shows", () => {
+  assert.match(subscribe.BETA_CONSENT_WORDING, /you agree to be put on the Epping Forest Finds beta waiting list and to receive emails about the beta\./);
   assert.match(subscribe.CONSENT_WORDING, /you agree to receive emails .*news about the app, and weekly Epping Forest Ledger updates\./);
-  assert.doesNotMatch(subscribe.CONSENT_WORDING, /waitlist|launch news|early tester|when they launch/i);
+  for (const wording of [subscribe.BETA_CONSENT_WORDING, subscribe.CONSENT_WORDING]) {
+    assert.doesNotMatch(wording, /waitlist|launch news|early tester|when they launch/i);
+  }
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
-  assert.ok(html.includes(`<p class="signup-intro" id="signupConsent">${subscribe.CONSENT_WORDING}</p>`));
+  assert.ok(html.includes(`<p class="signup-intro" id="signupConsent">${subscribe.BETA_CONSENT_WORDING}</p>`));
+  assert.ok(html.includes(`<p class="form-small" id="ledgerConsent">${subscribe.CONSENT_WORDING}</p>`));
 });
 
 test("the endpoint still requires affirmative consent from the signup action", async () => {
@@ -90,10 +94,15 @@ test("a request body that is JSON but not an object is refused with a 400, not a
 const BREVO_ENV = {
   BREVO_API_KEY: "test-key-SECRET",
   BREVO_LIST_ID: "7",
+  BREVO_BETA_LIST_ID: "9",
 };
-function loadSubscribeWithUpstream() {
+function loadSubscribeWithUpstream(overrides = {}) {
   const saved = {};
-  for (const k of Object.keys(BREVO_ENV)) { saved[k] = process.env[k]; process.env[k] = BREVO_ENV[k]; }
+  const env = { ...BREVO_ENV, ...overrides };
+  for (const k of Object.keys(env)) {
+    saved[k] = process.env[k];
+    if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+  }
   delete require.cache[require.resolve("../netlify/functions/subscribe.js")];
   try {
     return require("../netlify/functions/subscribe.js");
@@ -128,11 +137,12 @@ async function withBrevo(answer, run) {
   }
 }
 
-const signUp = (sub, email) => sub.handler({ httpMethod: "POST", body: JSON.stringify({ email, consent: true }) }, {});
+const signUp = (sub, email, extra = {}) => sub.handler({ httpMethod: "POST", body: JSON.stringify({ email, consent: true, ...extra }) }, {});
+const ticked = (sub, email) => signUp(sub, email, { ledger: true });
 const EMAIL = "walker@example.com";
 const UNAVAILABLE = { error: "Sign-up is temporarily unavailable. Please try again later." };
 
-test("Sign-up makes one create-contact call with the list and consent record, and never overwrites a contact", async () => {
+test("Sign-up makes one create-contact call with the beta list and its consent record, and never overwrites a contact", async () => {
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await signUp(sub, EMAIL);
@@ -142,11 +152,12 @@ test("Sign-up makes one create-contact call with the list and consent record, an
     assert.equal(calls[0].url, "https://api.brevo.com/v3/contacts");
     assert.equal(calls[0].headers["api-key"], "test-key-SECRET");
     assert.equal(calls[0].body.email, EMAIL);
-    assert.deepEqual(calls[0].body.listIds, [7]);
+    assert.deepEqual(calls[0].body.listIds, [9]);
     assert.equal(calls[0].body.updateEnabled, false);
     assert.equal(calls[0].body.templateId, undefined);
-    assert.equal(calls[0].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
-    assert.ok(!Number.isNaN(Date.parse(calls[0].body.attributes.CONSENT_AT)));
+    assert.equal(calls[0].body.attributes.BETA_CONSENT_WORDING, sub.BETA_CONSENT_WORDING);
+    assert.ok(!Number.isNaN(Date.parse(calls[0].body.attributes.BETA_CONSENT_AT)));
+    assert.deepEqual(Object.keys(calls[0].body.attributes).sort(), ["BETA_CONSENT_AT", "BETA_CONSENT_WORDING"], "no Ledger consent is recorded");
   });
 });
 
@@ -163,7 +174,8 @@ test("Sign-up answers an address Brevo already holds exactly like a new one, rev
 
 const EXISTING = { status: 400, body: { code: "duplicate_parameter", message: "Contact already exist" } };
 
-const ADD_URL = "https://api.brevo.com/v3/contacts/lists/7/contacts/add";
+const ADD_URL = "https://api.brevo.com/v3/contacts/lists/9/contacts/add";
+const LEDGER_ADD_URL = "https://api.brevo.com/v3/contacts/lists/7/contacts/add";
 
 test("Sign-up puts an existing contact on our list and records the consent given now", async () => {
   const sub = loadSubscribeWithUpstream();
@@ -180,8 +192,9 @@ test("Sign-up puts an existing contact on our list and records the consent given
       assert.equal(calls[2].url, "https://api.brevo.com/v3/contacts/walker%40example.com");
       assert.equal(calls[2].headers["api-key"], "test-key-SECRET");
       assert.deepEqual(Object.keys(calls[2].body), ["attributes"]);
-      assert.equal(calls[2].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
-      assert.ok(!Number.isNaN(Date.parse(calls[2].body.attributes.CONSENT_AT)));
+      assert.equal(calls[2].body.attributes.BETA_CONSENT_WORDING, sub.BETA_CONSENT_WORDING);
+      assert.ok(!Number.isNaN(Date.parse(calls[2].body.attributes.BETA_CONSENT_AT)));
+      assert.equal(calls[2].body.attributes.CONSENT_WORDING, undefined, "an existing Ledger record is not replaced");
     });
   }
 });
@@ -317,6 +330,89 @@ test("Sign-up reports unavailable when Brevo is not configured", async () => {
   });
 });
 
+test("Sign-up with the Ledger box ticked puts a new address on both lists and records both consents", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withBrevo(201, async (calls) => {
+    const result = await ticked(sub, EMAIL);
+    assert.equal(result.statusCode, 200);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].body.listIds, [9, 7]);
+    assert.equal(calls[0].body.attributes.BETA_CONSENT_WORDING, sub.BETA_CONSENT_WORDING);
+    assert.equal(calls[0].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
+    assert.ok(!Number.isNaN(Date.parse(calls[0].body.attributes.CONSENT_AT)));
+  });
+});
+
+test("Sign-up leaves the Ledger list alone unless the box is ticked", async () => {
+  const sub = loadSubscribeWithUpstream();
+  for (const ledger of [undefined, false, "true", "yes"]) {
+    await withBrevo([EXISTING, { status: 201, body: {} }, 204], async (calls) => {
+      await signUp(sub, EMAIL, { ledger });
+      assert.ok(calls.every((call) => call.url !== LEDGER_ADD_URL), String(ledger));
+      assert.equal(calls.length, 3);
+    });
+  }
+});
+
+test("Sign-up with the Ledger box ticked adds an existing contact to both lists, with each list's consent", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withBrevo([EXISTING, { status: 201, body: {} }, 204, { status: 201, body: {} }, 204], async (calls) => {
+    const result = await ticked(sub, EMAIL);
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(calls.map((call) => call.url).filter((url) => url.endsWith("/add")), [ADD_URL, LEDGER_ADD_URL]);
+    assert.equal(calls[2].body.attributes.BETA_CONSENT_WORDING, sub.BETA_CONSENT_WORDING);
+    assert.equal(calls[4].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
+  });
+});
+
+test("Sign-up answers neutrally when a ticked address is already on both lists, and changes no record", async () => {
+  const sub = loadSubscribeWithUpstream();
+  const already = { status: 400, body: { code: "invalid_parameter", message: "Contact already in list" } };
+  await withBrevo([EXISTING, already, already], async (calls) => {
+    const result = await ticked(sub, EMAIL);
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(JSON.parse(result.body), { ok: true });
+    assert.equal(calls.length, 3);
+  });
+});
+
+test("Sign-up says 'temporarily unavailable' when a ticked existing contact cannot be added to the Ledger list", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withBrevo([EXISTING, { status: 201, body: {} }, 204, 500], async () => {
+    const result = await ticked(sub, EMAIL);
+    assert.equal(result.statusCode, 502);
+    assert.deepEqual(JSON.parse(result.body), UNAVAILABLE);
+  });
+});
+
+test("Sign-up is unavailable, with no call to Brevo, when a list it needs is not configured", async () => {
+  const cases = [
+    [{ BREVO_BETA_LIST_ID: undefined }, {}],
+    [{ BREVO_BETA_LIST_ID: "beta" }, {}],
+    [{ BREVO_LIST_ID: undefined }, { ledger: true }],
+  ];
+  for (const [env, extra] of cases) {
+    const sub = loadSubscribeWithUpstream(env);
+    await withBrevo(201, async (calls) => {
+      const result = await signUp(sub, EMAIL, extra);
+      assert.equal(result.statusCode, 500, JSON.stringify(env));
+      assert.deepEqual(JSON.parse(result.body), UNAVAILABLE);
+      assert.equal(calls.length, 0);
+    });
+  }
+});
+
+test("Sign-up without JavaScript and the Ledger box ticked joins both lists and says the Ledger is coming", async () => {
+  const sub = loadSubscribeWithUpstream();
+  for (const ledger of ["yes", "on"]) {
+    await withBrevo(201, async (calls) => {
+      const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "", ledger });
+      assertReadablePage(result, 200, "You’re signed up", "Thanks. You’ll get the weekly Epping Forest Ledger from");
+      assert.deepEqual(calls[0].body.listIds, [9, 7]);
+    });
+  }
+});
+
 // The homepage form before (or without) JavaScript: the browser posts it itself and shows whatever comes back.
 const postForm = (sub, fields, extra = {}) => sub.handler({
   httpMethod: "POST",
@@ -340,10 +436,12 @@ test("Sign-up without JavaScript adds the address and answers with a readable co
   const sub = loadSubscribeWithUpstream();
   await withBrevo(201, async (calls) => {
     const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "" });
-    assertReadablePage(result, 200, "You’re signed up", "Thanks. You’ll get the weekly Epping Forest Ledger from");
+    assertReadablePage(result, 200, "You’re signed up", "beta waiting list");
+    assert.ok(!result.body.includes("Ledger"));
     assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].body.listIds, [9]);
     assert.equal(calls[0].body.email, EMAIL);
-    assert.equal(calls[0].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
+    assert.equal(calls[0].body.attributes.BETA_CONSENT_WORDING, sub.BETA_CONSENT_WORDING);
   });
 });
 

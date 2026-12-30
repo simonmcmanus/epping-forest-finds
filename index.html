@@ -207,9 +207,14 @@
             <img class="card-icon" src="assets/home/mail.png" width="44" height="44" alt="">
             <h2>Be in the know</h2>
           </div>
-          <p class="signup-intro" id="signupConsent">By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.</p>
+          <p class="signup-intro" id="signupConsent">By choosing “Sign up for updates”, you agree to be put on the Epping Forest Finds beta waiting list and to receive emails about the beta.</p>
 
           <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
+            <div class="signup-ledger">
+              <input id="ledger" name="ledger" type="checkbox" value="yes" autocomplete="off" aria-describedby="ledgerConsent">
+              <label for="ledger">Would you like to receive ledger updates?</label>
+              <p class="form-small" id="ledgerConsent">By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.</p>
+            </div>
             <label class="field-label" for="email">Email address</label>
             <div class="signup-row">
               <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
@@ -236,6 +241,7 @@
           <div class="inbox-copy">
             <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re signed up</h2>
             <p id="confirmationInstructions">Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+            <p id="confirmationBeta" hidden>Thanks. You’re on the <strong>Epping Forest Finds</strong> beta waiting list, and we’ll email you about the beta. You can unsubscribe from any email.</p>
           </div>
         </div>
       </div>
