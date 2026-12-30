@@ -10554,11 +10554,11 @@ test.describe("The 3D Places map's bridges over the railway", () => {
   });
 });
 
+// Not a tree, which is walked to on the flat map ("A tree tapped from a raised town").
 test.describe("A place's own page is looked at in 3D, however the reader came to it", () => {
   const mode = (page, is) => expect(stage(page)).toHaveAttribute("data-mode", is);
   const KINDS = {
     place: { list: "/places/loughton/pubs/", chip: null, row: "landmark", search: "Gunmakers", key: () => placePagePath(state.landmarks.find((place) => /gunmakers/i.test(place.findSlug || ""))) },
-    tree: { list: null, chip: "trees", row: "tree", search: null, key: () => `/nearby#tree=${treeHashKey(townVeterans(loadedTownBySlug("loughton"))[0])}` },
     cow: { list: null, chip: "cows", row: "cow", search: "E2E-001", key: () => "/nearby#cow=E2E-001" },
   };
   const looked = async (page) => {
