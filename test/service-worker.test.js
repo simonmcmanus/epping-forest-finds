@@ -2522,7 +2522,8 @@ test.describe("the homepage with no signal", () => {
   });
 
   test("every file the homepage is to have saved is there to be fetched", () => {
-    const listed = vm.runInContext('[...HOME_SHELL, LONGHORNS, ...HOME_FOREST, "./data/places-map/ground/phone.webp", "./data/places-map/ground/wide.webp"]', loadServiceWorkerContext());
+    /* an array of its own realm is never strictly equal to one of ours */
+    const listed = Array.from(vm.runInContext('[...HOME_SHELL, LONGHORNS, ...HOME_FOREST, "./data/places-map/ground/phone.webp", "./data/places-map/ground/wide.webp"]', loadServiceWorkerContext()));
     assert.deepEqual(listed.filter((file) => file !== "./" && !fs.existsSync(path.join(root, file))), []);
   });
 

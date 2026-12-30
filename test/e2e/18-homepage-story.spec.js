@@ -159,12 +159,13 @@ async function staysHere(page) {
   await stopTurns(page).click();
   await cardRests(page);
 }
-/* A card that still slides in is scrolled to by a click on it, which takes the page on to the next stop: so it has come to rest first */
+/* A card that still slides in is scrolled to by a click on it, which takes the page on to the next stop: so it has come to rest first, and one that only begins to slide in is hardly further
+   on from one look to the next */
 async function cardRests(page) {
   let was = "";
   await expect.poll(async () => {
-    const at = await page.evaluate(() => [...document.querySelectorAll(".stop.here :is(.stop-card, .rail-walk.here)")].flatMap((el) => { const { left, top } = el.getBoundingClientRect(); return [Math.round(left), Math.round(top)]; }).join());
-    const still = at === was;
+    const at = await page.evaluate(() => [...document.querySelectorAll(".stop.here :is(.stop-card, .rail-walk.here)")].flatMap((el) => { const { left, top } = el.getBoundingClientRect(); return [Math.round(left), Math.round(top), [el, el.closest(".stop")].flatMap((one) => one.getAnimations()).filter((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < 1e5).length]; }).join());
+    const still = at === was && at.split(",").every((n, i) => i % 3 < 2 || n === "0");
     was = at;
     return still;
   }).toBe(true);
@@ -180,8 +181,8 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".story-still img")).toHaveJSProperty("complete", true);
       await expect(page.locator(".stop h2, .stop h1")).toHaveText([
         "Your guide to Epping Forest.No Signal Necessary.", "Looking for a bit of nature?", "Looking for something to eat?",
-        "Looking for a bit of history?", "21 minutes from London", "Real buses and trains", "Woodford", "Find a tree, earn a coin",
-        "Want to find the cows?", "How about a walk?", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
+        "Looking for a bit of history?", "21 minutes from London", "Real buses and trains", "Woodford", "Want to find the cows?",
+        "Find a tree, earn a coin", "How about a walk?", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
       ]);
       await expect(stop(page, "nature").getByRole("link", { name: /veteran trees/ })).toHaveAttribute("href", "/nearby/trees/");
       await expect(stop(page, "filters").getByRole("link", { name: /Food/ })).toHaveAttribute("href", "/nearby/food/");
@@ -2949,11 +2950,12 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "train");
     await page.clock.runFor(2500);
     expect(await lookedAt(page)).toMatchObject({ rail: "main" });
-    await scrollToStop(page, "cows");
+    /* the tree and not the cows before it: the camera rides to those with the train, and is longer on its way */
+    await scrollToStop(page, "tag");
     await page.clock.runFor(2500);
-    expect(await lookedAt(page)).toMatchObject({ herd: true });
-    await expect.poll(() => seenOf(card(page, "tag"))).toBe(0);
-    await expect(card(page, "cows")).toHaveCSS("opacity", "1");
+    expect(await lookedAt(page)).toMatchObject({ tagged: true });
+    await expect.poll(() => seenOf(card(page, "cows"))).toBe(0);
+    await expect(card(page, "tag")).toHaveCSS("opacity", "1");
     await expect(card(page, "walks"), "a card still to come is there").toHaveCSS("opacity", "1");
   });
 
@@ -3828,7 +3830,7 @@ test.describe("the homepage story", () => {
       const whole = steps.reduce((all, by) => all + by, 0);
       expect(steps[0] / whole, "it sets out slowly").toBeLessThan(0.12);
       expect(steps[2] / whole, "and is fastest in the middle").toBeGreaterThan(0.2);
-      expect(await stageOn(page)).toBe("walks");
+      expect(await stageOn(page)).toBe("tag");
       await previousStop(page).click();
       await page.clock.runFor(400);
       await act(page);
@@ -3915,9 +3917,10 @@ test.describe("the homepage story", () => {
     await withForest(page);
     for (const name of Object.keys(TABS)) {
       await scrollToStop(page, name);
-      /* it is the first thing on its card. Leytonstone's has none, and is as open round its words */
-      await expect(stop(page, name).locator(".stop-card > .stand:first-child")).toHaveCount(name === "leytonstone" ? 0 : 1);
-      expect(await stop(page, name).locator(".stop-card > :first-child").evaluate((picture) => {
+      /* it is the first thing there is to be seen on its card (the cows' photograph is there only without the forest). Leytonstone's has none, and is as open round its words */
+      expect(await stop(page, name).locator(".stop-card").evaluate((card) => [...card.children].find((el) => el.getClientRects().length).matches(".stand")), name).toBe(name !== "leytonstone");
+      expect(await stop(page, name).locator(".stop-card").evaluate((card) => {
+        const picture = [...card.children].find((el) => el.getClientRects().length);
         const cuts = [];
         for (let el = picture.parentElement; !el.matches(".story"); el = el.parentElement) {
           const { overflowX, overflowY, clipPath, contain } = getComputedStyle(el);
@@ -3994,7 +3997,8 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "start");
     await page.mouse.move(left + 60, top + 60);
     await scrollToBeat(page, "nature");
-    await page.clock.runFor(15500);
+    /* by themselves: nobody has pressed anything */
+    await windUntil(page, async () => await stageOn(page) !== "nature");
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     const { top: lower } = await box(card(page, "food"));
     for (let i = 0; i < 6; i++) {
@@ -4003,7 +4007,7 @@ test.describe("the homepage story", () => {
     }
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     /* one that is left lying there counts for four seconds more */
-    await page.clock.runFor(8000);
+    await windUntil(page, async () => await stageOn(page) !== "food");
     await expect(tab(page, "history")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -4111,17 +4115,18 @@ test.describe("the homepage story", () => {
   test("a reader who goes back up while the number is typed in is not left with half of it, and the card is empty when it comes up again", async ({ page }) => {
     await withHalfTheNumber(page);
     const typed = stop(page, "tag").locator(".typed");
-    await scrollToBeat(page, "woodford");
+    /* far enough for the cows to be on again, with the tree's card still going down the screen */
+    await scrollNear(page, "tag", 0.75);
     await page.clock.runFor(50);
-    await expectOn(page, "woodford");
-    /* its words are still on their way out */
+    await expectOn(page, "cows");
+    await expect(typed).toBeInViewport();
     await expect(typed).toHaveText(TAG);
     await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
-    await page.clock.runFor(1500);
+    await scrollToBeat(page, "cows", 1500);
     await scrollToBeat(page, "tag", 200);
     await expect(typed, "it is still to be typed in").toHaveText("Tag number");
-    await page.clock.runFor(9000);
+    await page.clock.runFor(5000);
     await expect(typed).toHaveText(TAG);
   });
 
@@ -4463,6 +4468,7 @@ test.describe("the homepage story", () => {
   test("a reader whose page into the map does not come has the cards and the camera again after a few seconds", async ({ page }) => {
     await withMotion(page);
     await scrollToBeat(page, "cows");
+    await cardRests(page);
     await page.route("**/nearby/cows/", (route) => route.fulfill({ status: 204, body: "" }));
     await stop(page, "cows").getByRole("link", { name: "See the cows on the map" }).click();
     await expect(page.locator(".story")).toHaveClass(/\bis-leaving\b/);
@@ -4470,7 +4476,9 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-stops")).toHaveCSS("opacity", "0");
     await page.clock.runFor(5000);
     await expect(page.locator(".story-stops")).toHaveCSS("opacity", "1");
-    await expect.poll(() => lookedAt(page)).toMatchObject({ herd: true });
+    /* the camera was on its way there with the train, and goes on with that */
+    await windUntil(page, async () => !!(await lookedAt(page))?.herd);
+    expect(await stageOn(page)).toBe("cows");
     await scrollToBeat(page, "walks", 2500);
     /* one of the walks on the rail, by itself */
     await expect.poll(() => lookedAt(page)).toMatchObject({ walk: expect.any(Number) });
