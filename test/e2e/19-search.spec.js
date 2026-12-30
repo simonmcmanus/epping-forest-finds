@@ -773,3 +773,24 @@ test.describe("Search field visibility", () => {
     expect(m.outsideRatio).toBeGreaterThanOrEqual(3);
   });
 });
+
+// Far from the forest, a search for a common word matches thousands of trees and places. Ordering those by name used to rebuild
+// the names on every comparison, so each keystroke froze the page (about 0.3 s on a desktop, more on a phone).
+test.describe("Searching the map far from the forest", () => {
+  test.use({ geolocation: { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("typing a common word far from the forest does not stall the page", async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.waitForFunction(() => state.searchScreenOpen);
+    await page.evaluate(() => {
+      window.__stalls = [];
+      new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.__stalls.push(entry.duration); })
+        .observe({ entryTypes: ["longtask"] });
+    });
+    await page.locator("#mapSearchInput").pressSequentially("oak", { delay: 150 });
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    const stalls = await page.evaluate(() => window.__stalls);
+    expect(Math.max(0, ...stalls), "longest stall while typing, ms").toBeLessThan(200);
+  });
+});

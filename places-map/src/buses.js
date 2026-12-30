@@ -35,6 +35,134 @@ export const ROUTES = BUSES.order.flatMap((id) =>
   })),
 );
 
+/* Where a bus at `at` drives that goes the way `on`, each [x, y], with the railway `slim` wide and the bus reaching `half` to its side. The line is drawn wider than life and
+   covers part of a street that runs along it, as Grove Green Road does: there the bus keeps to the edge of it, on its own side. The more it turns to cross the line
+   the less it is moved, so that nothing jumps. One right on the middle of it, which has no side of its own, is not moved: it is not seen there (`railway`) */
+export const BED = 1.6;
+const ALONG = [0.55, 0.85];
+const CELL = 3;
+/* the segments of a line, as [ax, ay, bx, by], by the squares of the land that each is in: `about(x, y, reach, take)` hands `take` those within `reach` of [x, y], and no
+   more than the few beside them */
+function sorted(line) {
+  const cells = new Map();
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    const seg = [a[0], a[1], b[0], b[1]];
+    for (let cx = Math.floor(Math.min(a[0], b[0]) / CELL); cx <= Math.floor(Math.max(a[0], b[0]) / CELL); cx++)
+      for (let cy = Math.floor(Math.min(a[1], b[1]) / CELL); cy <= Math.floor(Math.max(a[1], b[1]) / CELL); cy++) {
+        const key = cx * 4096 + cy;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(seg);
+      }
+  }
+  return (x, y, reach, take) => {
+    for (let cx = Math.floor((x - reach) / CELL); cx <= Math.floor((x + reach) / CELL); cx++)
+      for (let cy = Math.floor((y - reach) / CELL); cy <= Math.floor((y + reach) / CELL); cy++) {
+        const list = cells.get(cx * 4096 + cy);
+        if (list) for (let i = 0; i < list.length; i++) take(list[i]);
+      }
+  };
+}
+export function kerbs(lines) {
+  const about = lines.map(sorted);
+  /* the nearest segment of a line so far, filled again for each */
+  let [x, y, hx, hy, d, ox, oy, on] = [0, 0, 0, 0, 0, 0, 0, 0];
+  const take = ([ax, ay, bx, by]) => {
+    const [dx, dy] = [bx - ax, by - ay];
+    const u = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    const [px, py] = [x - ax - dx * u, y - ay - dy * u];
+    const far = Math.hypot(px, py);
+    if (far < d) [d, ox, oy, on] = [far, px, py, Math.abs(dx * hx + dy * hy) / (Math.hypot(dx, dy) || 1)];
+  };
+  return (at, heading, slim, half) => {
+    [x, y] = at;
+    [hx, hy] = heading;
+    const need = BED * slim + half;
+    for (let i = 0; i < about.length; i++) {
+      d = Infinity;
+      about[i](x, y, need, take);
+      if (!d || d >= need) continue;
+      const by = ((need - d) * smooth(0, 0.15 * need, d) * smooth(...ALONG, on)) / d;
+      [x, y] = [x + ox * by, y + oy * by];
+    }
+    return [x, y];
+  };
+}
+
+/* How far to each side of a line's middle its rails and the platforms beside them reach, at its full width (NEAR, platforms.js), and how much further out a bus
+   begins to fade as it comes to them. The kerb above keeps one along the line clear of both */
+export const BAND = 1.28;
+const RAMP = 0.3;
+
+/* how far a point is from a box `l` by `w` to each side of [0, 0], and from the segment a to b */
+const fromBox = (u, v, l, w) => Math.hypot(Math.max(0, Math.abs(u) - l), Math.max(0, Math.abs(v) - w));
+function fromLine(u, v, au, av, bu, bv) {
+  const [du, dv] = [bu - au, bv - av];
+  const k = clamp(((u - au) * du + (v - av) * dv) / (du * du + dv * dv || 1), 0, 1);
+  return Math.hypot(u - au - du * k, v - av - dv * k);
+}
+/* how far the segment a to b is from that box, 0 where it runs into it */
+function apart(au, av, bu, bv, l, w) {
+  /* cut down to the part of it that is inside the box, if any is */
+  let [from, to] = [0, 1];
+  for (let side = 0; side < 4 && from <= to; side++) {
+    const p = side < 2 ? (side ? bu - au : au - bu) : side === 3 ? bv - av : av - bv;
+    const q = side < 2 ? (side ? l - au : au + l) : side === 3 ? w - av : av + w;
+    if (!p) to = q < 0 ? -1 : to;
+    else if (p < 0) from = Math.max(from, q / p);
+    else to = Math.min(to, q / p);
+  }
+  if (from <= to) return 0;
+  return Math.min(fromBox(au, av, l, w), fromBox(bu, bv, l, w), fromLine(l, w, au, av, bu, bv), fromLine(l, -w, au, av, bu, bv), fromLine(-l, w, au, av, bu, bv), fromLine(-l, -w, au, av, bu, bv));
+}
+
+/* The drawn lines, each a list of [x, y], as a bus has to keep off them. Returns, for a bus with its middle at [x, y] that lies along [dx, dy] and reaches `long` to its ends
+   and `side` to its sides, with the line `slim` wide: how much of it there is to be, from 1, clear of the rails, to 0, on any part of them. Nothing is made anew */
+export function railway(lines) {
+  const about = lines.map(sorted);
+  let [x, y, dx, dy, long, side, near] = [0, 0, 0, 0, 0, 0, 0];
+  const take = ([ax, ay, bx, by]) => {
+    const d = apart((ax - x) * dx + (ay - y) * dy, (ay - y) * dx - (ax - x) * dy, (bx - x) * dx + (by - y) * dy, (by - y) * dx - (bx - x) * dy, long, side);
+    if (d < near) near = d;
+  };
+  return (px, py, ux, uy, l, w, slim) => {
+    [x, y, dx, dy, long, side] = [px, py, ux, uy, l, w];
+    near = Infinity;
+    const reach = Math.hypot(long, side) + (BAND + RAMP) * slim;
+    for (let i = 0; i < about.length; i++) about[i](x, y, reach, take);
+    return clamp((near - BAND * slim) / (RAMP * slim), 0, 1);
+  };
+}
+
+/* The stretches of a way, as [from, to] along it, where a bus is not to stand: `clear(d)` is how much of one there is at `d` */
+export function fouled({ stops }, clear, step = 0.1) {
+  const out = [];
+  const end = stops[stops.length - 1].d;
+  let from = null;
+  for (let d = stops[0].d; ; d = Math.min(end, d + step)) {
+    const on = clear(d) < 0.98;
+    if (on && from === null) from = d > stops[0].d ? d - step : d - 1;
+    if (from !== null && (!on || d >= end)) {
+      out.push([from, on ? d + 1 : d]);
+      from = null;
+    }
+    if (d >= end) return out;
+  }
+}
+
+/* Where a bus heads for, how far along its way: where it is due (`along`), but one that would wait on a crossing, at a stop there or at the end of its way, stands short
+   of it, or goes on past it where it is on it already. `stretches`: `fouled`. `still`: nothing moves, so none is left anywhere on one */
+export function waiting(bus, stretches, still = false) {
+  const goal = along(bus);
+  const on = stretches.find(([from, to]) => goal > from && goal < to);
+  if (!on) return goal;
+  const [from, to] = on;
+  const { stops } = bus.route;
+  const [first, last] = [stops[0].d, stops[stops.length - 1].d];
+  if (!still && !(bus.at >= from && bus.at <= to) && to < last) return goal;
+  return from <= first || (to < last && bus.d > from + 0.05) ? to : from;
+}
+
 /* [{ id, line, stop, seconds, way }] as [{ key, route, at, seconds }]: the stop it is coming to, as a distance along its
    way. Routes and stops that the map does not have are left out */
 export function busTargets(list) {
@@ -71,8 +199,10 @@ export const along = ({ route, at, seconds }) => Math.min(route.stops[route.stop
 
 /* [x, y, dx, dy, town] at `d` along a way, or null where the way is off the land */
 export function where({ pieces }, d) {
-  for (const { town, points } of pieces) {
-    if (d < points[0][2] || d > points[points.length - 1][2]) continue;
+  for (let n = 0; n < pieces.length; n++) {
+    const { town, points } = pieces[n];
+    /* a way's last stop may be a hair past where its line ends */
+    if (d < points[0][2] || d > points[points.length - 1][2] + (n === pieces.length - 1 ? 0.2 : 0)) continue;
     let i = 1;
     while (i < points.length - 1 && points[i][2] < d) i++;
     const [ax, ay, a] = points[i - 1];
@@ -186,20 +316,20 @@ export function stand(fleet) {
 
 /* The buses there are, by key: those that are listed stay where they are and head for their new place, and the rest
    start to fade */
-export function steer(fleet, targets) {
+export function steer(fleet, targets, goal = along) {
   const listed = new Set();
   for (const t of targets) {
     listed.add(t.key);
     const had = fleet.get(t.key);
     if (had && had.route === t.route) delete Object.assign(had, t).fading;
-    else fleet.set(t.key, { ...t, d: along(t), age: null });
+    else fleet.set(t.key, { ...t, d: goal(t), age: null });
   }
   for (const [key, bus] of fleet) if (!listed.has(key)) bus.fading ??= FADE;
 }
 
 /* `dt` seconds on: each creeps to where it is due, catching up no faster than four times its speed, and never backwards
    for a small difference. A fading one goes on until it has faded */
-export function drive(fleet, dt) {
+export function drive(fleet, dt, goal = along) {
   for (const [key, bus] of fleet) {
     bus.seconds -= dt;
     if (bus.age !== null) bus.age += dt;
@@ -207,9 +337,9 @@ export function drive(fleet, dt) {
       fleet.delete(key);
       continue;
     }
-    const goal = along(bus);
-    const gap = goal - bus.d;
-    if (Math.abs(gap) > JUMP) bus.d = goal;
+    const to = goal(bus);
+    const gap = to - bus.d;
+    if (Math.abs(gap) > JUMP) bus.d = to;
     else if (gap > 0) bus.d += Math.min(gap, 4 * SPEED * dt);
     else if (gap < -BACK) bus.d -= Math.min(-gap, 4 * SPEED * dt);
   }

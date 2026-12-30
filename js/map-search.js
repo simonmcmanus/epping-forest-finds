@@ -375,18 +375,31 @@ function searchMapFeatures(query) {
   // Unknown distance (no location fix, or a feature with no coordinate) sorts last within
   // its rank rather than jumping to the front as NaN comparisons would.
   const distance = (entry) => (Number.isFinite(entry.metres) ? entry.metres : Number.POSITIVE_INFINITY);
-  matches.sort((a, b) => (
-    (a.rank - b.rank)
-    || (otherNumber(a) - otherNumber(b))
-    || (distance(a) - distance(b) || 0)
-    || (tooFarToWalk() ? searchResultName(a.type, a.item).localeCompare(searchResultName(b.type, b.item), "en", { numeric: true }) : 0)
-    || (searchTypeOrder(a.type) - searchTypeOrder(b.type))
-  ));
+  // Far from the forest the ties are broken by name. Each name and the collator are made once here, not on every comparison: with
+  // thousands of matches for a common word, that comparison was what froze the phone (about 0.3 s a keystroke on a desktop).
+  const byName = tooFarToWalk();
+  if (byName) {
+    const collator = new Intl.Collator("en", { numeric: true });
+    for (const match of matches) match.name = searchResultName(match.type, match.item);
+    matches.sort((a, b) => (
+      (a.rank - b.rank)
+      || (otherNumber(a) - otherNumber(b))
+      || collator.compare(a.name, b.name)
+      || (searchTypeOrder(a.type) - searchTypeOrder(b.type))
+    ));
+  } else {
+    matches.sort((a, b) => (
+      (a.rank - b.rank)
+      || (otherNumber(a) - otherNumber(b))
+      || (distance(a) - distance(b) || 0)
+      || (searchTypeOrder(a.type) - searchTypeOrder(b.type))
+    ));
+  }
 
   const results = [];
   const seenCounts = new Map();
   for (const match of matches) {
-    const name = normalizeSearchText(searchResultName(match.type, match.item));
+    const name = normalizeSearchText(match.name ?? searchResultName(match.type, match.item));
     if (name) {
       const nameKey = `${match.type}|${name}`;
       const shown = seenCounts.get(nameKey) || 0;
