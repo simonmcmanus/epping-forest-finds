@@ -366,6 +366,19 @@ the next beat is reached, so that no card covers the forest while the camera
 moves; a card still to come is never hidden. A beat is reached in the same way
 before the 3D has started and after it has failed, only without the camera.
 
+**The land makes way first.** "The map should move up first before the panel
+scrolls over it. We don't want the panel scrolling over it." (the owner,
+30 Dec 2026). Where the cards come up under the forest, the land goes up, and to
+its size, ahead of the first card. The page's own scrolling moves it, so it goes
+back down in the same way under a finger, and its foot is above the card at every
+place in between. The towns' names, the cue and Play go as soon as the page sets
+out and are back at the top, and the journey's buttons come once the headline
+has gone. The sign-up, the only other card that rises over the forest, has the
+land go up ahead of it too, and out at the top. With reduced motion the land is
+up in its place in one step, before the first card would touch it. The still
+picture goes up in the same way until the 3D has its place, and where the 3D
+never comes it leaves at the top ahead of the first card.
+
 **What plays there** starts once the camera is nearly there and goes by the clock,
 not by scrolling, and it plays again when the reader comes back:
 

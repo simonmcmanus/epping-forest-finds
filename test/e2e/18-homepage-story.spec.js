@@ -6901,11 +6901,13 @@ test.describe("where the cards come up under the forest", () => {
     await withMotion(page);
     await page.clock.runFor(3000);
     const cue = page.locator(".set-off .cue");
+    /* with a mouse only the town pointed at has its name up, and that may stay */
+    const gone = (await hasMouse(page)) ? 1 : 0;
     expect((await cameraAt(page, NATURE)).names).toBe(1);
     expect(await seenOf(cue)).toBe(1);
     await scrollPage(page, 60);
     await page.clock.runFor(600);
-    expect((await cameraAt(page, NATURE)).names).toBe(0);
+    expect((await cameraAt(page, NATURE)).names).toBe(gone);
     await expect.poll(() => seenOf(cue)).toBe(0);
     await scrollPage(page, 0);
     await page.clock.runFor(600);
