@@ -83,6 +83,8 @@ const RAIL_VIEWS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 7, 9, 12, 20, 40];
 const [PLATFORM_REACH, PLATFORM_LEAST, PLATFORM_LONG] = [2.03, 0.17, 3];
 /* the sizes then tried, only where no step clears it: much smaller only where not even a little on a road or a neighbour will do */
 const RAIL_SMALLER = [[1, 0.9, 0.8, 0.7, 0.6], [0.5, 0.45, 0.4, 0.35, 0.3]];
+/* more of its foot than this off its town's land, with the town in view, and it seems to stand in the air */
+const MOSTLY_OFF = 0.25;
 /* how high a drinking fountain is seen at the least, in map units */
 const SEEN_FOUNTAIN = 0.5505;
 /* how far apart the middles of two churches are kept where they can be, in map units */
@@ -165,7 +167,7 @@ function besideLine({ BIG, NEAR, CAR, footprint, townSize, inPoly, lines, statur
   const clear = (at, z, least, hold = [0, 0]) => foot([0, 1].map((k) => at[k] + hold[k] * (unit(z) - size)), z).every((q) => pieces.every((p) => from(p, q)[0] >= least));
   /* on the platform's side, the one away from the camera, it stands beyond the platform: on the other, beyond the rails */
   const behind = away[0] * Math.sin(YAW) + away[1] * Math.cos(YAW) < 0;
-  const back = NEAR * stature.line(30, 0.4, 1, 0.3) + (PLATFORM_BACK - NEAR) * BIG + (platform ? Math.hypot(...platform.ease) : 0);
+  const back = NEAR * stature.line(30, 0.4, 1, 0.3) + (PLATFORM_BACK - NEAR) * BIG;
   const least = Math.max(half(30), behind ? back : 0) + STATION_GAP;
   const spot = (out, along) => [on[0] + away[0] * out - away[1] * along, on[1] + away[1] * out + away[0] * along];
   /* the nearest to the line it is clear at, abreast of there, or else as little along the line from there as will do */
@@ -522,20 +524,28 @@ async function main() {
     /* a main road that lies between its place and where its middle is, spot or drawn */
     const across = (one) => ways[one.m.id].filter((road) => off(one.real, road) > METRE
       && ((road[0] <= ROAD && crosses(one.real, one.at, road)) || (road[0] < ROAD && crosses(one.real, stand(one), road)))).length;
+    /* does its foot hang mostly off its town's land with the town in view, or its middle past it at all? */
+    const hangs = (one) => {
+      const foot = footAt(one, 1);
+      return !inPoly(...stand(one), one.m.town.poly) || foot.filter(([x, y]) => !inPoly(x, y, one.m.town.poly)).length > foot.length * MOSTLY_OFF;
+    };
     const stranded = [];
     const moved = [];
     /* the largest first, as the hardest to fit */
     const list = placed.filter((one) => !one.station).sort((a, b) => townSize(b.m, b.m.scale ?? 1) * b.k - townSize(a.m, a.m.scale ?? 1) * a.k);
     for (const one of list.filter((o) => !process.env.ONLY || process.env.ONLY.split(",").includes(o.m.id))) {
       const pieces = lines(W, one.at).flatMap((line) => line.pieces);
-      if (!pieces.length || over(one, pieces) === null) continue;
+      const hung = hangs(one);
+      if (!hung && (!pieces.length || over(one, pieces) === null)) continue;
       const close = pieces.filter((p) => from(p, one.at) < 4);
       const nearest = close.map((p) => [from(p, one.real), p]).sort((a, b) => a[0] - b[0])[0][1];
       /* straight away from the line, to the side of it that its place is on */
-      const sign = (one.real[0] - nearest.x) * -nearest.v + (one.real[1] - nearest.y) * nearest.u < 0 ? -1 : 1;
-      const away = [-nearest.v * sign, nearest.u * sign];
+      const sign = nearest && (one.real[0] - nearest.x) * -nearest.v + (one.real[1] - nearest.y) * nearest.u < 0 ? -1 : 1;
+      /* one that hangs off the land goes towards the middle of it instead */
+      const inward = [one.m.town.c[0] - one.at[0], one.m.town.c[1] - one.at[1]];
+      const away = hung ? inward.map((v) => v / (Math.hypot(...inward) || 1)) : [-nearest.v * sign, nearest.u * sign];
       /* straight away first, and then a little to either side of that */
-      const slants = [0, 0.6, -0.6].map((a) => [away[0] * Math.cos(a) - away[1] * Math.sin(a), away[0] * Math.sin(a) + away[1] * Math.cos(a)]);
+      const slants = (hung ? [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8] : [0, 0.6, -0.6]).map((a) => [away[0] * Math.cos(a) - away[1] * Math.sin(a), away[0] * Math.sin(a) + away[1] * Math.cos(a)]);
       const was = { seen: seenPast(one), k: one.k, at: one.at, hold: one.hold, road: onRoad(one), crowd: crowds(one), across: across(one), land: fits(W, { ...on(one), raise: one.k }, stand(one)).land };
       const unit = tallAt({ ...on(one), raise: 1 }, CLOSE_AT);
       const holds = one.hold ? [was.hold, ...growAbout(one).map((by) => ({ by, at: unit, push: [] }))] : [null];
@@ -553,7 +563,10 @@ async function main() {
       const [big, small] = RAIL_SMALLER;
       const tiers = [[big, 0.05, 0, true], [big, 0.3, 0, true], [small, 0.05, 0, true], [small, 0.5, 0, true],
         [big, 0.3, 0, true, true], [small, 0.5, 0, true, true], [big, 0.5, 0.5, true, true], [small, 0.5, 0.5, true, true], [small, 1, 1, false, true, true]];
-      for (const [sizes, over_, road, seen, cross, anywhere] of tiers) {
+      /* one that hangs off the land is never put on a road for it: it is drawn smaller */
+      const onLand = [[big, 0.05, 0, true], [big, 0.3, 0, true], [small, 0.05, 0, true], [small, 0.5, 0, true], [big, 0.3, 0, true, true], [small, 0.5, 0, true, true],
+        [big, 0.5, 0, false], [big, 0.5, 0, false, true], [small, 0.5, 0, false], [small, 0.5, 0, false, true], [small, 1, 1, false, true, true]];
+      for (const [sizes, over_, road, seen, cross, anywhere] of hung ? onLand : tiers) {
         for (const size of sizes) {
           const k = rounded(was.k * size);
           if (seen && size < 1 && !large(one.m, k)) continue;
@@ -567,7 +580,7 @@ async function main() {
             for (const hold of holds) {
               const push = hold && (more ? [...hold.push, [rounded(away[0] * more), rounded(away[1] * more), 1]] : hold.push);
               Object.assign(one, { k, at, hold: hold && { ...hold, push, at: hold === was.hold ? hold.at : unit } });
-              if (over(one, close) !== null || (!cross && across(one) > was.across) || onRoad(one) > Math.max(MOST_ON_ROAD, was.road) + road) continue;
+              if (hangs(one) || over(one, close) !== null || (!cross && across(one) > was.across) || onRoad(one) > Math.max(MOST_ON_ROAD, was.road) + road) continue;
               if (crowds(one) > was.crowd + over_) continue;
               /* and it can still be seen past the nearer ones, and tapped */
               if (!anywhere && seenPast(one) < Math.min(SHOWS, was.seen) && !one.m.fountain) continue;
@@ -588,7 +601,7 @@ async function main() {
         continue;
       }
       moved.push(one);
-      console.log(`off the rails\t${one.m.id}\t${Math.round(Math.hypot(one.at[0] - was.at[0], one.at[1] - was.at[1]) / METRE)} m further, ${Math.round(Math.hypot(one.at[0] - one.real[0], one.at[1] - one.real[1]) / METRE)} m from its place\t${was.k} -> ${one.k}`);
+      console.log(`off the ${hung ? "edge" : "rails"}\t${one.m.id}\t${Math.round(Math.hypot(one.at[0] - was.at[0], one.at[1] - was.at[1]) / METRE)} m further, ${Math.round(Math.hypot(one.at[0] - one.real[0], one.at[1] - one.real[1]) / METRE)} m from its place\t${was.k} -> ${one.k}`);
     }
     if (stranded.length) console.log(`still on the rails: ${stranded.join(" ")}`);
     return moved;
