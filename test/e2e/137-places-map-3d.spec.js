@@ -5263,7 +5263,7 @@ test.describe("The 3D Places map with a town's trees", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a tap on a group of trees goes a good way in until it parts, down to single trees; one of those has its page in 3D, and Back is that very view @desktop", async ({ page, isMobile }) => {
+  test("a tap on a group of trees goes a good way in until it parts, down to single trees; one of those has its page on the flat map, and Back is that very view @desktop", async ({ page, isMobile }) => {
     test.slow(); // down into the wood, to a tree and back, frame by frame
     const errors = await openMoving(page, "/places/loughton/");
     await openTrees(page);
@@ -5294,53 +5294,32 @@ test.describe("The 3D Places map with a town's trees", () => {
     const town = await look(page);
     const tree = pins.find(lone);
     await press(page, isMobile, tree.face);
-    for (const at of await film(page, atPlace("loughton"))) expect([["town", "place"].includes(at.stage), at.opacity, at.covering, at.slug]).toEqual([true, 1, true, null]);
+    await film(page, gone);
     expect(await page.evaluate(() => state.selected.type)).toBe("tree");
     await expect(page).toHaveURL(/#tree=/);
-    // Its own pin stands there, and no other.
-    const there = await page.evaluate(() => {
-      const [x, y] = placesMap3d.map.place(state.selected.item.longitude, state.selected.item.latitude);
-      const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
-      let marks = 0;
-      for (let i = 3; i < data.length; i += 4) if (data[i] > 200) marks += 1;
-      return { face: data[(Math.round(y - 25) * els.overlayCanvas.width + Math.round(x)) * 4 + 3], marks };
-    });
-    expect(there.face).toBeGreaterThan(200);
-    expect(there.marks).toBeLessThan(4000);
     await back(page);
     await film(page, raised("loughton"));
     await settle(page);
     expect(eye(await look(page))).toEqual(eye(town));
-    const again = await pinsOf(page);
-    expectOnTheirPlaces(again);
-    expect(again.map((pin) => pin.count).sort()).toEqual(pins.map((pin) => pin.count).sort());
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
   });
 
-  test("a tree in the list opens in 3D too, and so does another from there, and Back leads back to all of the town @desktop", async ({ page }) => {
-    test.slow(); // three moves, frame by frame
+  test("a tree in the list is on the flat map, and so is another from there, and Back leads back to all of the town @desktop", async ({ page }) => {
+    test.slow(); // down and up again, frame by frame
     const errors = await openMoving(page, "/places/loughton/");
     await openTrees(page);
     const town = await look(page);
     await page.locator('#inspectorBody [data-overview-type="tree"]').first().evaluate((row) => row.click());
-    await film(page, atPlace("loughton"));
+    await film(page, gone);
     const first = new URL(page.url()).hash;
     expect(first).toMatch(/^#tree=/);
-    const [one, other] = await page.evaluate(() => {
-      const here = state.selected.item;
-      const near = state.trees.filter((tree) => tree !== here).sort((a, b) => Math.hypot(a.longitude - here.longitude, a.latitude - here.latitude) - Math.hypot(b.longitude - here.longitude, b.latitude - here.latitude))[30];
-      return [here, near].map(({ longitude, latitude, recordNumber }) => ({ longitude, latitude, key: `r${recordNumber}` }));
-    });
-    await goTo(page, `/nearby#tree=${other.key}`);
-    await film(page, atPlace("loughton"));
-    const [from, to] = await page.evaluate((trees) => trees.map(({ longitude, latitude }) => placesMap3d.map.place(longitude, latitude)), [one, other]);
-    const middle = await page.evaluate(`(() => { const [left, top, right, bottom] = (${clearPart})(); return [(left + right) / 2, (top + bottom) / 2]; })()`);
-    expect(apart(to, middle), "the camera is at the other one").toBeLessThan(40);
-    expect(apart(from, middle)).toBeGreaterThan(40);
+    const other = await page.evaluate(() => `r${state.trees.find((tree) => tree !== state.selected.item && tree.recordNumber).recordNumber}`);
+    await goTo(page, `/nearby#tree=${other}`);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await back(page);
-    await film(page, atPlace("loughton"));
-    expect(new URL(page.url()).hash).toBe(first);
+    await expect.poll(() => new URL(page.url()).hash).toBe(first);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await back(page);
     await film(page, raised("loughton"));
     await settle(page);
@@ -9816,6 +9795,8 @@ test.describe("The panel for a bus or a stop", () => {
         stopName: "Loughton Station", departures: [{ line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false }],
       } }));
       await openPanels(page, { answer: () => { asked += 1; return buses(); }, clock: true, path: "/nearby#place=id:node/474892584" });
+      // A tap also asks once where that bus is (js/places-map.js, placesMapSeeBus), which is not its live times.
+      await page.route(/api\.tfl\.gov\.uk\/(Vehicle|StopPoint)\//, (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: route.request().url().includes("/Vehicle/") ? buses() : {} }));
       await expect(page.locator("#inspectorBody .departure-go")).toBeAttached();
       expect(asked).toBe(0);
       await page.locator("#inspectorBody .departure-go").evaluate((button) => button.click());
