@@ -583,7 +583,11 @@ test.describe("Community on the 3D map", () => {
         await page.clock.fastForward(17);
       }
       await send("touchEnd", []);
-      await page.waitForTimeout(1500);
+      // The fling is over, and what it asked for (a town raised, or not) has arrived.
+      await page.waitForFunction(() => {
+        const map = placesMap3d.map;
+        return Boolean(map) && placesMapScreen().split(":")[0] === placesMap3d.mode.split(":")[0] && !map.state.moving && !map.lens.moving;
+      }, undefined, { timeout: 90000 });
     }
     await expect.poll(() => town(page), { timeout: 60000 }).toBe("town:loughton");
     await resting(page);
