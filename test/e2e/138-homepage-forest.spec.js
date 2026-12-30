@@ -379,7 +379,10 @@ test.describe("the homepage's 3D forest", () => {
     await expect.poll(async () => (await there()).shapes, { timeout: 60_000 }).toEqual(expect.arrayContaining(["station-loughton", "lopping-hall"]));
     await expect.poll(async () => (await there()).shapes.filter((id) => /^pub-|^church-/.test(id)).length, { message: "and some of the town's other buildings", timeout: 60_000 }).toBeGreaterThan(0);
     expect((await there()).flat).toContain("church-loughton");
-    await expect.poll(async () => (await there()).platforms, { timeout: 30_000 }).toContain("station-loughton");
+    // A measured platform stands only once its line is drawn narrow enough to leave it room beside its rails (platforms.js `maxSlim`):
+    // from this far off it does not yet, and from nearer the station it does.
+    await go(page, { towns: ["loughton"], yaw: -0.2, pitch: 0.62, share: [3, 3], train: ["main", "Loughton"] });
+    await expect.poll(async () => (await there()).platforms, { timeout: 60_000 }).toContain("station-loughton");
     // The other pubs and churches go as the camera does.
     await go(page, {});
     await expect.poll(async () => { const { shapes, flat } = await there(); return [...shapes, ...flat].filter((id) => /baptist|methodist|hair-of-the-dog/.test(id)); }, { timeout: 60_000 }).toEqual([]);
