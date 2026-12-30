@@ -796,7 +796,9 @@ has on a raised town, by rule from the engine's own lists and never by a list of
 platform, pub or fountain is there once the bundle is built, with nothing done for the homepage.
 
 - Loughton station and Bancroft's School, which stand over the whole forest in the app (`standsOverForest`), are their 3D shapes at every stop, and with all of the forest in view
-  the only ones. The school is the widest building there, by the owner's own scale for it, and its picture is 9 KB. A landmark that a card tells of (`told`, from the card's own `data-sight` rows) is its shape at every stop that has it in view, whatever
+  the only ones. The school is the widest building there, by the owner's own scale for it, and its picture is 9 KB. With all of the forest in view both are what they are in the app
+  from there: the school is its gatehouse, whose ranges round the yard come out as the camera comes in (`detailAt`, `map.js`), and the station stands clear of its line as the app has it. The still picture
+  has the same two, so the forest waits for their pictures (19 KB, no longer than 1.5 seconds) before it takes over from that. At a stop the school is all there and the station also clears the larger waiting train. A landmark that a card tells of (`told`, from the card's own `data-sight` rows) is its shape at every stop that has it in view, whatever
   its size there (owner, 28 Dec 2026). Its small picture is asked for before all others, before the forest has covered the still picture,
   and on a slow connection too. Until it is there the landmark does not come up, or stays as small as it was, as a painting that then
   changes is worse than a moment's wait. After 4 seconds, or if the picture fails, its painting is made large and stays for that stop. Any other main building is its shape at a stop where it is at least 26px tall (46px on a wide screen) from

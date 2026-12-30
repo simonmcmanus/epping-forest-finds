@@ -836,6 +836,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     many: (real) => real * (1 - part.herd),
     /* and so is the train, on a track that is narrow enough to be drawn as it is from near (rails.js) */
     rails: (slim) => lerp(lerp(slim, Math.max(slim, waiting()), part.stand), RUNS, part.rail),
+    /* how much of the way in the camera is to a train that waits or is followed */
+    get trained() {
+      return Math.max(part.stand, part.rail);
+    },
     train: (big) => (large = lerp(lerp(big, Math.max(big, waiting()), part.stand), RUNS, part.rail)),
     /* the buses are what is looked at beside a waiting train, and are to be known as London's on a phone */
     bus: (big) => lerp(big, big * BUS, part.stand),

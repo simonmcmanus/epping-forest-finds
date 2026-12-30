@@ -22,7 +22,7 @@ const SEARCH = { herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56
 // `quick`: a clock that goes no faster than the frames do, so that the forest is drawn as finely as on a device that keeps up.
 // `late`: every frame carries a time 2 ms before the one that the page's clock had until then, as a frame does that began just before the page drew something.
 // `london: false`: the painted London is left out, as on the homepage.
-async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS, london = undefined, is = {}, wakes = false } = {}) {
+async function forest(page, { drawn = false, quick = false, late = false, size = [390, 664], insets = INSETS, london = undefined, is = {}, wakes = false, app = false } = {}) {
   const [width, height] = size;
   await page.setViewportSize({ width, height });
   if (quick) await page.addInitScript(() => {
@@ -37,7 +37,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     performance.now = () => clock;
     window.requestAnimationFrame = (f) => frame((t) => { if (t !== real) { real = t; began = clock - 2; clock += 16.7; } f(began); });
   });
-  await page.route("**/forest-alone", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><style>body{margin:0}</style><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script src="/assets/home/forest-3d.js"></script>` }));
+  await page.route("**/forest-alone", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><style>body{margin:0}</style><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script src="${app ? "/js/places-map-3d.js" : "/assets/home/forest-3d.js"}"></script>` }));
   await page.goto("/forest-alone");
   await page.evaluate(async ([insets, drawn, london, veterans, is, wakes]) => {
     if (!drawn) for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
@@ -49,11 +49,11 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     w.seen = [];
     let fail = () => {};
     const failed = new Promise((done) => { fail = () => done(null); });
-    const api = (w.api = await w.HomeForest3d.create({
+    const api = (w.api = await (w.HomeForest3d || w.PlacesMap3d).create({
       stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, london, calm: () => w.is.calm, busy: () => false, waiting: () => true,
-      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stirs: () => w.is.stirs, follow: () => w.is.follow, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
+      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, ...(w.PlacesMap3d && { cows: () => [], names: () => [] }), stirs: () => w.is.stirs, follow: () => w.is.follow, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
-    w.go = (look, k = 0) => api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 });
+    w.go = (look, k = 0) => api.look?.({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 });
     w.go({});
     await api.prepare("forest");
     // One that has failed is never there.
@@ -86,6 +86,33 @@ async function atRest(page) {
 
 test.describe("the homepage's 3D forest", () => {
   test.beforeEach(({}, info) => { test.skip(info.project.name !== "mobile", "one engine, the same on every screen"); });
+
+  for (const [name, size, insets] of /** @type {const} */ ([["a phone", [390, 664], INSETS], ["a wide screen", [1280, 800], { left: 540, right: 10, top: 16, bottom: 66 }]])) test(`on ${name} Bancroft's School and Loughton Station are what they are in the app with all of the forest in view, from the first frame on: as large, in the same place and of the same shape`, async ({ page }) => {
+    test.setTimeout(90_000);
+    // Beside the church next to it, as the two maps may lie a little differently on the screen: how wide and high it is, and how far to its side and over it.
+    const seen = () => page.evaluate(() => {
+      const all = /** @type {any} */ (window).api.spots();
+      return Object.fromEntries([["historic-bancrofts-school", "church-all-saints"], ["station-loughton", "church-loughton"]].map(([id, by]) => {
+        const [m, church] = [id, by].map((name) => all.find((v) => v.id === name));
+        const tall = church.at[1] - church.top[1];
+        const { box: [left, top, right, foot] } = m.shape || { box: [0, 0, 0, 0] };
+        return [id, m.shape && m.pop > 0.98 ? [right - left, foot - top, (left + right) / 2 - church.at[0], foot - church.at[1]].map((v) => v / tall) : "not there"];
+      }));
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await forest(page, { size, insets });
+    const first = await seen();
+    await waitForFrames(page, 60);
+    const home = await seen();
+    await forest(page, { size, insets, app: true });
+    await expect.poll(async () => Object.values(await seen()).includes("not there"), { timeout: 40_000 }).toBe(false);
+    await waitForFrames(page, 60);
+    const app = await seen();
+    for (const [when, is] of /** @type {const} */ ([["in the first frame", first], ["at rest", home]])) for (const [id, own] of Object.entries(app)) {
+      expect(is[id], `${id} ${when}`).not.toBe("not there");
+      own.forEach((v, i) => expect(Math.abs(is[id][i] - v), `${id} ${when}: ${["its width", "its height", "how far to its side", "how far up"][i]}, ${is[id]} and in the app ${own}`).toBeLessThan(0.2));
+    }
+  });
 
   test("comes up and is drawn on where a frame began a little before the last picture was drawn, and goes as fast as the clock does", async ({ page }) => {
     test.setTimeout(60_000);

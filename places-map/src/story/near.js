@@ -293,10 +293,11 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
     const free = calm() || !covers() || !!flight || off > FLIES * to.dist;
     const [on, ppu] = [lens(cam), unit() / Math.max(1, Math.hypot(cam.position.x - to.x, cam.position.y, cam.position.z - to.z))];
     const mine = new Map([...now.large, ...others().map(item), ...all].map((v) => [v.id, v.thing]));
+    const always = new Set(all.map((v) => v.id));
     const coming = new Map((next?.large || []).map((v) => [v.id, v.thing]));
     for (const [id, thing] of [...mine, ...coming]) {
       if (stands.has(id) || !(held.has(id) || thing.fountain)) continue;
-      if ((mine.has(id) && (free || (thing.local && performance.now() - since < LATE) || now.large.some((v) => v.id === id && waited(v)))) || unseen(thing, on, ppu)) {
+      if ((mine.has(id) && (free || always.has(id) || (thing.local && performance.now() - since < LATE) || now.large.some((v) => v.id === id && waited(v)))) || unseen(thing, on, ppu)) {
         stands.set(id, thing);
         settled.delete(id);
       }

@@ -4,7 +4,9 @@
 import { smooth } from './util.js';
 
 export const GATEHOUSE = 'historic-bancrofts-school';
-export const landmarkDetail = (id, ppu) => id === GATEHOUSE ? smooth(24, 85, ppu) : 1;
+/* from so many pixels to a map unit on all of it is there */
+export const ENTIRE = 85;
+export const landmarkDetail = (id, ppu) => id === GATEHOUSE ? smooth(24, ENTIRE, ppu) : 1;
 /* Seen from above, as over the forest, its roofs are nearly all there is of it, and their slate paint made a dark hollow square. They
    are painted with a plain stretch of its own red brick instead, [u, v] on its sheet: what samples but a sliver of the sheet, high up,
    is a roof */

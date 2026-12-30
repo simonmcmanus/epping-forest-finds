@@ -12,6 +12,7 @@ import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
+import { ENTIRE } from './landmark-detail.js';
 import { mainShapeWanted, standsOverForest } from './monuments.js';
 import { sheet as platform, SHOWN } from './platforms.js';
 import { under as yardsUnder } from './sidings.js';
@@ -829,6 +830,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     await ready3d(around());
     await pictures;
     await Promise.all(W.towns.map(rooted));
+    /* the homepage's forest comes up over a still picture that has the 3D shapes of these in it, so it has them from its first frame. Not waited for for long, as nothing else is (`undressed`) */
+    const shaped = tale.on ? W.marks.filter((m) => standsOverForest(m) && shapeSheet(m)).map(shapeSheet) : [];
+    if (shaped.length) await Promise.race([art.load(shaped).catch(ignore), new Promise((done) => setTimeout(done, DRESSING))]);
     for (const t of W.towns) t.mesh.material[0].map = land.small;
     await drawn();
     begun = true;
@@ -3045,7 +3049,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = tale.on ? tale.holds(sheet) : mainShapeWanted(m, up, close(), visit?.m, dive.on);
+      const raised = tale.on ? standsOverForest(m) || tale.holds(sheet) : mainShapeWanted(m, up, close(), visit?.m, dive.on);
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);
@@ -3185,6 +3189,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     m.pop = own.at(age);
     m.speed = own.speed(age);
   }
+  const boxed = (all) => [Math.min, Math.max].flatMap((most) => [0, 1].map((k) => most(...all.map((v) => v[k]))));
+  /* what the detail of a shape goes by on the homepage (`landmarkDetail`): with all of the forest in view as in the app from there, and at a stop, which is composed with it, all of it */
+  const detailAt = (near) => Math.max(near * far, ENTIRE * smooth(1.5, 3, near));
   function growing(dt, k) {
     /* how many times nearer than all of the forest, or a raised town, it is seen from, and where the camera's way ends */
     const [all1, town1] = [ppu / far, ppu / Math.max(framed, ppuOf(rests))];
@@ -3303,8 +3310,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const station = m.k === 'station';
       if (m.hold && (station ? m.solid : !tale.on && !m.fountain)) {
         const tall = (station ? Math.max(m.pop, 0) : TOWN_POP) * m.size * m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE);
-        /* a homepage's waiting train and its tracks are drawn larger than the app's are from there */
-        const off = tale.on ? wider(m.rails.near, m.p, m.hold, tale.rails(slimOf(ppu))) : [0, 0];
+        /* a homepage's waiting train and its tracks are drawn larger than the app's are from there: so far as the camera has come to one (with all of the forest in view it is where the app has it) */
+        const off = tale.on ? wider(m.rails.near, m.p, m.hold, tale.rails(slimOf(ppu))).map((v) => v * tale.trained) : [0, 0];
         const grown = heldOff(m.hold, tall, ppu);
         const stepped = heldOff(m.hold, m.hold.at, ppu);
         const part = (1 - e) * (station || m.local ? 1 : m.full);
@@ -3363,7 +3370,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm() || !m.bounce));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
-      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? Infinity : ppu, m.full * (m.roadward || 0));
+      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0));
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);
@@ -5021,8 +5028,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         stretch: stretched(m),
         /* the middle of the front of a 3D shape, on the land, as it is drawn right now */
         front: m.solid?.on ? frontOf(m) : null,
-        /* drawn as a 3D shape, turned so many degrees from facing south */
-        shape: m.solid?.on ? { heading: Math.round((m.solid.heading * 180) / Math.PI) } : null,
+        /* drawn as a 3D shape, turned so many degrees from facing south, and the box that it takes on the screen, [left, top, right, foot] */
+        shape: m.solid?.on ? { heading: Math.round((m.solid.heading * 180) / Math.PI), box: boxed(shapeBox(m).map(([x, y, z]) => pr(x, heightOf(m.town) + y, z))) } : null,
         bushes: bushSpots(m),
         seen: !!m.mesh?.visible && groups[m.town.i].visible,
       })),
