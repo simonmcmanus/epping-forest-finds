@@ -7,6 +7,7 @@
    in its line. Anything missing or wrong is the default, so the file can never stop the map. */
 import SHAPES from 'places-map:shapes';
 import PAINTED from 'places-map:pictures';
+import { lines } from './beside.js';
 import { BEFORE, screens } from './frontage.js';
 import { METRE } from './plan.js';
 import { SIZES } from './stature.js';
@@ -93,6 +94,11 @@ export const STEP = 15;
 /* metres from its place within which a painted building stands for it: more than that step, as the owner's file moves some a few
    metres further (data/places-map/buildings.json) */
 const AT_PLACE = 25;
+/* and from the spot's own distance, up to this: the settle script steps one further only to get it off the railway */
+const RAIL_STEP = 61;
+/* and only for one whose place is this near a line, in map units */
+const BY_RAIL = 1.5;
+const byRail = (W, [x, y]) => lines(W, [x, y]).some((line) => line.pieces.some((p) => Math.hypot(x - p.x, y - p.y) < BY_RAIL));
 
 /* a building's real place with the owner's move, for one `adjust` has been over */
 export const realPlace = (m) => (m.unmoved ? [m.unmoved[0] + m.nudge[0], m.unmoved[1] + m.nudge[1]] : m.p);
@@ -125,7 +131,8 @@ export function adjust(W, by) {
     const move = ([x, y]) => [x + east * METRE, y - north * METRE];
     /* one that stands this far from its place does not stand for it while the place is open: the app's pin is at the real one */
     const [to, real] = [move(m.spot || m.real), xy(m.x, m.y)];
-    m.off = Math.hypot(to[0] - real[0], to[1] - real[1]) > AT_PLACE * METRE;
+    const stepped = m.spot ? Math.hypot(m.spot[0] - m.real[0], m.spot[1] - m.real[1]) : 0;
+    m.off = Math.hypot(to[0] - real[0], to[1] - real[1]) > AT_PLACE * METRE && !(stepped > STEP * METRE && stepped <= RAIL_STEP * METRE && byRail(W, real));
     if (m.local && SHAPES[m.id]) {
       m.unsettled = { scale, spin: turn, east, north };
       if (scale === 1 && !east && !north) continue;
