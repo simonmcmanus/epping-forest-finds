@@ -1,6 +1,6 @@
 {
- "ground-phone": "98dd522e8485",
- "ground-wide": "98dd522e8485",
+ "ground-phone": "ef80ce96333a",
+ "ground-wide": "ef80ce96333a",
  "land-phone-light": "1ba28088e2e7",
  "forest-phone-light": "556f7cd575a5.be7e64",
  "land-phone-dark": "1ba28088e2e7",
@@ -85,5 +85,6 @@
  "town-high-beach-wide-dark": "81d2b51cb5f1.096498",
  "town-high-beach-finger": "81d2b51cb5f1.096498",
  "town-high-beach-mouse": "81d2b51cb5f1.096498",
+ "sight-churchill": "9138b6a4242b",
  "sight-church-all-saints": "80acec0cb972"
 }
