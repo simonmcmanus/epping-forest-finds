@@ -4704,6 +4704,7 @@ function syncInspectorDragHandleRole({ valueLater = false } = {}) {
   const handle = els.inspectorDragHandle;
   if (!handle) return;
   const minimized = els.inspector.classList.contains("minimized");
+  els.inspectorFold?.setAttribute("aria-expanded", String(!minimized));
   handle.setAttribute("role", minimized ? "button" : "separator");
   handle.setAttribute("aria-label", !minimized ? "Drag to resize panel" : typeof placesMapHoldsSheet === "function" && placesMapHoldsSheet() ? "Show the list of places" : "Show the panel");
   if (minimized) {
@@ -4892,6 +4893,19 @@ function setupInspectorDragResize() {
     finishResize(null, { refit: !onMap });
     if (onMap) refitOnceMapPressLifts();
   }, { capture: true });
+
+  // The panel's fold button (phones only, css/inspector.css). It is hidden until it can do something.
+  const fold = els.inspectorFold;
+  if (fold) {
+    fold.hidden = false;
+    fold.addEventListener("click", (event) => {
+      // The panel's own tap handler opens a folded panel: this button does that itself.
+      event.stopPropagation();
+      rememberFramedRect();
+      if (minimized()) unfoldPanel(); else foldPanel();
+      recenterMap({ animate: true, durationMs: 240 });
+    });
+  }
 
   dragHandle.addEventListener("keydown", (event) => {
     // Beside the map the panel has no height to set, and no handle.

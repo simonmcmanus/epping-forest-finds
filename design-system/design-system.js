@@ -318,6 +318,14 @@
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
     });
+    const chevron = `<svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    demo("panel-header", {
+      title: "Fold button (phone sheet)",
+      html: `<div class="ds-cols ds-panel-fold">${[["Open: folds the sheet", true], ["Folded: opens it", false]].map(([name, open]) => `<div class="ds-pair"><strong>${name}</strong><button class="panel-fold" type="button" aria-label="Show or hide the panel" aria-expanded="${open}">${chevron}</button></div>`).join("")}</div>`,
+      classes: [".panel-fold"],
+      source: "app.html #inspectorFold, js/nav.js foldPanel",
+      note: "At the top right of a phone's sheet, a 44px target; never shown beside the map. The header keeps clear of it.",
+    });
   }
 
   function sectionTabs(towns) {

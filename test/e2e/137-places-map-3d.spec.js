@@ -547,7 +547,9 @@ async function expectFolded(page, when) {
     return box(els.inspector).height < 180 && lowest <= box(els.inspector).bottom + 1 && box(els.inspector).bottom <= box(els.inspectorActions).top;
   }), when).toBe(true);
 }
-test.describe("Explore on a phone", () => {
+const foldButton = (page) => page.getByRole("button", { name: "Show or hide the panel" });
+
+test.describe("Explore and the panel's fold button on a phone", () => {
   const exploreFrom = async (page, when, get) => {
     await get();
     await page.locator("#nearbyToggle").click();
@@ -596,6 +598,46 @@ test.describe("Explore on a phone", () => {
     });
   }
 
+  test("the fold button folds the panel and opens it again, on the forest, a town and a place", async ({ page }) => {
+    await open(page, "/places/loughton/", { force: false });
+    for (const path of ["/places/loughton/", "/places/", "/nearby", "place"]) {
+      await page.evaluate((to) => navigateInApp(to === "place" ? `/find/${state.landmarks.find((place) => place.findSlug).findSlug}/` : to), path);
+      if (path === "/places/") await placesList(page);
+      const fold = foldButton(page);
+      await expect(fold, path).toHaveAttribute("aria-expanded", "true");
+      const box = await fold.boundingBox();
+      expect(Math.min(box.width, box.height), path).toBeGreaterThanOrEqual(44);
+      await fold.click();
+      await expect(fold, path).toHaveAttribute("aria-expanded", "false");
+      await expectFolded(page, path);
+      await fold.press("Enter");
+      await expect(fold, path).toHaveAttribute("aria-expanded", "true");
+      await expect(page.locator("#inspector"), path).not.toHaveClass(/minimized/);
+    }
+  });
+
+  for (const width of [320, 430]) {
+    test(`the fold button keeps clear of the header's title and breadcrumb at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await open(page, "/places/buckhurst-hill/", { force: false });
+      for (const path of ["/places/buckhurst-hill/", "/walks", "/community", "place"]) {
+        await page.evaluate((to) => navigateInApp(to === "place" ? `/find/${state.landmarks.filter((place) => place.findSlug).sort((a, b) => b.name.length - a.name.length)[0].findSlug}/` : to), path);
+        await expect(foldButton(page)).toBeVisible();
+        await expect.poll(() => page.evaluate(() => {
+          const button = els.inspectorFold.getBoundingClientRect();
+          // The chevron itself, and what is written in the header.
+          const glyph = els.inspectorFold.querySelector("svg").getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(els.inspectorTitle);
+          const written = [...range.getClientRects()].filter((line) => line.width);
+          const controls = [...els.inspector.querySelectorAll(".panel-header :is(a, button)")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+          const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          return { title: written.filter((r) => meets(r, glyph)).length, controls: controls.filter((r) => meets(r, button)).length };
+        }), path).toEqual({ title: 0, controls: 0 });
+      }
+    });
+  }
+
   test("Explore leaves Search on a desktop, where the panel never folds and has no fold button @desktop", async ({ page, isMobile }) => {
     test.skip(isMobile, "a panel beside the map");
     await open(page, "/places/");
@@ -605,6 +647,15 @@ test.describe("Explore on a phone", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
     await expect(page.locator("#inspectorFold")).toBeHidden();
+  });
+
+  test("snapshot: a town's panel folded by its button", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "only a phone's sheet folds");
+    await open(page, "/places/loughton/", { force: false });
+    await foldButton(page).click();
+    await expectFolded(page);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("panel-folded-town.png");
   });
 });
 
