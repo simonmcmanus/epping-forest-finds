@@ -816,7 +816,7 @@ test.describe("Settings Your account", () => {
     await openAccess(page, { community: false });
     const access = page.locator("#settingsAccount");
     await expect(access).toContainText("Already in the beta? Sign in with the same account you used to join.");
-    await expect(access).toContainText("Not in the beta yet? Get news and weekly Ledger updates by email.");
+    await expect(access).toContainText("Not in the beta yet? Want the weekly Ledger by email? Tick the box when you sign up below.");
     await expect(access).not.toContainText("early access");
     const link = access.getByRole("link", { name: "Sign up for updates" });
     await expect(link).toBeVisible();
@@ -945,7 +945,7 @@ test.describe("Settings Your account", () => {
     await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
     await accountAnswered;
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
-    await expect(access).not.toContainText("news and weekly Ledger updates by email");
+    await expect(access).not.toContainText("weekly Ledger by email");
     await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 
@@ -962,7 +962,7 @@ test.describe("Settings Your account", () => {
     await expect.poll(() => page.evaluate(() => communityFeaturesInflight === null)).toBe(true);
     await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
     await expect(access).toContainText("Sign in to keep your Community coins on any device. You can still use the app without signing in.");
-    await expect(access).not.toContainText("news and weekly Ledger updates by email");
+    await expect(access).not.toContainText("weekly Ledger by email");
     await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 

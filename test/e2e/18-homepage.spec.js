@@ -219,7 +219,7 @@ test.describe("the marketing homepage", () => {
       await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
+      await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below.");
     } finally { await context.close(); }
   });
 
@@ -594,10 +594,18 @@ test.describe("the marketing homepage", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
+  test("the privacy page says what Google is used for, including the watch relay and map links", async ({ page }) => {
+    await page.goto("/terms.html");
+    const google = page.locator("#recipient-list li").filter({ has: page.getByText("Google", { exact: true }) });
+    await expect(google).toContainText("Google Analytics");
+    await expect(google).toContainText("Wear OS watch");
+    await expect(google).toContainText("Google Maps");
+  });
+
   test("says the map is free and open, and offers the weekly Ledger by email", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
-    const signUp = page.locator(".cta-note").getByRole("link", { name: "Sign up below", exact: true });
+    await expect(page.locator(".cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below.");
+    const signUp = page.locator(".cta-note").getByRole("link", { name: "sign up below", exact: true });
     // The link must be readable on the dark hero: it takes the note's own colour.
     await expect(signUp).toHaveCSS("color", await page.locator(".cta-note").evaluate((el) => getComputedStyle(el).color));
     await signUp.click();

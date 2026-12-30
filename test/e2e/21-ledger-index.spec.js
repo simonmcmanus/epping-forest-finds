@@ -46,7 +46,7 @@ test.describe("the Ledger listing", () => {
 
   test("says the map is free for everyone and offers the weekly Ledger by email", async ({ page }) => {
     await page.goto("/reports/");
-    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Sign up to get the weekly Ledger by email.");
+    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Want the weekly Ledger by email? Tick the box when you sign up below.");
     await expect(page.locator("aside.note")).not.toContainText(/invite|waitlist|beta|trial/i);
     await expect(page.locator("aside.note").getByRole("link", { name: "Get updates" })).toHaveAttribute("href", /\/#signup$/);
   });

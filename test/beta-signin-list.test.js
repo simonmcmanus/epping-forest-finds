@@ -116,6 +116,21 @@ test("only the beta invite page's sign-in can join the list", async () => {
   assert.strictEqual(result.scope, "openid profile");
 });
 
+test("admin, merge and app sign-ins never ask for the email address, whatever the link says", async () => {
+  const native = { native: "1", challenge: "c".repeat(43), nstate: "n".repeat(16) };
+  for (const extra of [{ admin: "1" }, { merge: "1" }, native]) {
+    const saved = { ...process.env };
+    Object.assign(process.env, ENV);
+    try {
+      const started = await login.handler({ queryStringParameters: { return: "/beta/a234e", beta: "1", ...extra }, headers: { ...HOST, "sec-fetch-site": "same-origin" } });
+      assert.strictEqual(new URL(started.headers.Location).searchParams.get("scope"), "openid profile", Object.keys(extra)[0]);
+    } finally {
+      for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
+      Object.assign(process.env, saved);
+    }
+  }
+});
+
 test("without the beta list configured, nothing is sent and the sign-in still completes", async () => {
   for (const env of [{ BREVO_BETA_LIST_ID: undefined }, { BREVO_API_KEY: undefined }]) {
     const result = await signIn({ query: { beta: "1" }, env });

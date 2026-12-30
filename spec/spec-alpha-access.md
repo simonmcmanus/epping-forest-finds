@@ -149,7 +149,8 @@ sending an uninvited visitor to the homepage is honest about where they have lan
 keeps the two pages' caches distinct. The target is the `#signup` anchor, the
 homepage's sign-up form. The app is now open to everyone (no secrets configured,
 so step 1 applies): the homepage's “Open the map” button goes straight to `/nearby`
-and no public page mentions invitations or a waitlist (spec-marketing §8).
+and no public page asks for an invitation. The homepage sign-up form
+joins the beta waiting list (spec-marketing §8 and §9).
 
 ### 3.3 The cookie
 
