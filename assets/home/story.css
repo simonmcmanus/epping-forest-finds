@@ -1018,6 +1018,8 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 /* ---------- the ending: the beta's waiting list, and the map that is open already ---------- */
 .story .join-stop { padding-block: calc(3 * var(--space-4)) calc(2 * var(--space-5)); }
 .story-3d .story .join-stop { min-height: 0; padding-block: 10vh; }
+/* on a low wide screen all of the card is in view with its pictures, to the link at its foot */
+@media (min-width: 900px) and (max-height: 799px) { .story-3d .story .join-stop { padding-top: calc(var(--space-5) + var(--space-2)); } }
 .ending { width: 480px; max-width: 100%; margin-top: var(--space-5); }
 .story .join { position: relative; margin: 0; border: 0; border-radius: var(--radius-card); padding: var(--join-top) var(--card-pad) var(--space-5); background-color: var(--panel); background-image: var(--join-bg); box-shadow: none; color: var(--join-soft); text-align: center; }
 .join-art { position: absolute; top: -44px; right: 0; left: 0; display: flex; align-items: center; justify-content: center; }
@@ -1052,7 +1054,7 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .open-now { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: var(--space-3); padding: var(--card-pad); }
 .open-now img { width: 48px; height: 48px; object-fit: contain; }
 .open-now :is(.go, .more) { grid-column: 1 / -1; }
-.open-now .more { justify-self: center; margin-bottom: calc(-1 * var(--space-3)); font-size: .92rem; }
+.open-now .more { justify-self: center; margin-block: calc(-1 * var(--space-3)); font-size: .92rem; }
 .open-now h2 { margin: 0; font-size: 1.1rem; }
 .open-now p { margin: var(--space-1) 0 0; color: var(--muted); font-size: .92rem; line-height: 1.4; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: calc(-1 * var(--hairline)); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

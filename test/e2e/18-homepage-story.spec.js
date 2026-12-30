@@ -5444,6 +5444,20 @@ test.describe("the homepage story", () => {
     }
   });
 
+  for (const [width, height] of [[390, 844], [1404, 749]]) {
+    test(`at ${width}x${height} the journey's last stage has its card in view to the words of the link to the feedback page at its foot`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      await scrollToBeat(page, "filters");
+      await nextStop(page).click();
+      await expectStage(page, "news");
+      const link = stop(page, "news").getByRole("link", { name: "Notice something wrong with the map?" });
+      /* its words are in the middle of what can be pressed */
+      await expect(link).toBeInViewport({ ratio: 0.8 });
+      expect((await box(link)).bottom - (await box(link)).top).toBeGreaterThanOrEqual(44);
+    });
+  }
+
   test("the page glides to a stage, and a press on the way goes one further: three quick ones are three stages", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await withForest(page);
