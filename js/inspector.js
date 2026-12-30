@@ -226,6 +226,7 @@ function openMapHit(hit) {
     trackSelectionClick(hit.type, hit.item, "map");
   }
   requestDraw();
+  walkToTappedTree();
 }
 
 function trackSelectionClick(itemType, item, source) {
@@ -3272,6 +3273,7 @@ function focusOverviewItem(type, key) {
     syncHashFromSelection();
     showPicked((item) => showTreeDetails(item, metres, "Nearest tree"));
     trackSelectionClick("tree", tree, "overview");
+    walkToTappedTree();
     requestDraw();
     return;
   }
@@ -3283,6 +3285,7 @@ function focusOverviewItem(type, key) {
     state.selected = { type: "town-tree", item: tree };
     syncHashFromSelection();
     showPicked((item) => showTownTreeDetails(item, distanceFromUser(item)));
+    walkToTappedTree();
     requestDraw();
     return;
   }

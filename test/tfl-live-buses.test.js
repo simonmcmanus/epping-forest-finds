@@ -548,3 +548,22 @@ test("a live bus waits behind all of a station building that stands as a 3D shap
   const drawn = m.behind(at, { ...building, reach: 2 }, [0.3, 0.3]);
   assert.ok(across(drawn) >= 2.3 - 1e-9, `${across(drawn).toFixed(2)} from the middle of the building`);
 });
+
+test("a tapped bus is found by its own predictions: the next stop it is due at, and where that stop is", async () => {
+  const { find } = require("../js/tfl-live-buses.js");
+  const asked = [];
+  const get = async (url) => {
+    asked.push(url);
+    const json = url.includes("/StopPoint/") ? { lon: 0.1, lat: 51.7 } : [
+      { vehicleId: "Z9", lineId: "66", naptanId: "B", stationName: "Later", timeToStation: 300 },
+      { vehicleId: "Z9", lineId: "66", naptanId: "A", stationName: "Next", timeToStation: 60 },
+      { vehicleId: "Z9", lineId: "70", naptanId: "C", stationName: "Another route", timeToStation: 10 },
+    ];
+    return { ok: true, json: async () => json };
+  };
+  const found = await find({ line: "66", id: "Z9" }, get);
+  assert.deepEqual(found.next, { name: "Next", seconds: 60 });
+  assert.deepEqual(found.geo, [0.1, 51.7]);
+  assert.equal(found.arrivals.length, 2);
+  assert.match(asked[1], /\/StopPoint\/A$/);
+});

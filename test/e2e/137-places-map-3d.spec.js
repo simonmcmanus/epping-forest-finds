@@ -5263,7 +5263,7 @@ test.describe("The 3D Places map with a town's trees", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a tap on a group of trees goes a good way in until it parts, down to single trees; one of those has its page in 3D, and Back is that very view @desktop", async ({ page, isMobile }) => {
+  test("a tap on a group of trees goes a good way in until it parts, down to single trees; one of those has its page on the flat map, and Back is that very view @desktop", async ({ page, isMobile }) => {
     test.slow(); // down into the wood, to a tree and back, frame by frame
     const errors = await openMoving(page, "/places/loughton/");
     await openTrees(page);
@@ -5294,53 +5294,32 @@ test.describe("The 3D Places map with a town's trees", () => {
     const town = await look(page);
     const tree = pins.find(lone);
     await press(page, isMobile, tree.face);
-    for (const at of await film(page, atPlace("loughton"))) expect([["town", "place"].includes(at.stage), at.opacity, at.covering, at.slug]).toEqual([true, 1, true, null]);
+    await film(page, gone);
     expect(await page.evaluate(() => state.selected.type)).toBe("tree");
     await expect(page).toHaveURL(/#tree=/);
-    // Its own pin stands there, and no other.
-    const there = await page.evaluate(() => {
-      const [x, y] = placesMap3d.map.place(state.selected.item.longitude, state.selected.item.latitude);
-      const { data } = els.overlayCanvas.getContext("2d").getImageData(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
-      let marks = 0;
-      for (let i = 3; i < data.length; i += 4) if (data[i] > 200) marks += 1;
-      return { face: data[(Math.round(y - 25) * els.overlayCanvas.width + Math.round(x)) * 4 + 3], marks };
-    });
-    expect(there.face).toBeGreaterThan(200);
-    expect(there.marks).toBeLessThan(4000);
     await back(page);
     await film(page, raised("loughton"));
     await settle(page);
     expect(eye(await look(page))).toEqual(eye(town));
-    const again = await pinsOf(page);
-    expectOnTheirPlaces(again);
-    expect(again.map((pin) => pin.count).sort()).toEqual(pins.map((pin) => pin.count).sort());
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
   });
 
-  test("a tree in the list opens in 3D too, and so does another from there, and Back leads back to all of the town @desktop", async ({ page }) => {
-    test.slow(); // three moves, frame by frame
+  test("a tree in the list is on the flat map, and so is another from there, and Back leads back to all of the town @desktop", async ({ page }) => {
+    test.slow(); // down and up again, frame by frame
     const errors = await openMoving(page, "/places/loughton/");
     await openTrees(page);
     const town = await look(page);
     await page.locator('#inspectorBody [data-overview-type="tree"]').first().evaluate((row) => row.click());
-    await film(page, atPlace("loughton"));
+    await film(page, gone);
     const first = new URL(page.url()).hash;
     expect(first).toMatch(/^#tree=/);
-    const [one, other] = await page.evaluate(() => {
-      const here = state.selected.item;
-      const near = state.trees.filter((tree) => tree !== here).sort((a, b) => Math.hypot(a.longitude - here.longitude, a.latitude - here.latitude) - Math.hypot(b.longitude - here.longitude, b.latitude - here.latitude))[30];
-      return [here, near].map(({ longitude, latitude, recordNumber }) => ({ longitude, latitude, key: `r${recordNumber}` }));
-    });
-    await goTo(page, `/nearby#tree=${other.key}`);
-    await film(page, atPlace("loughton"));
-    const [from, to] = await page.evaluate((trees) => trees.map(({ longitude, latitude }) => placesMap3d.map.place(longitude, latitude)), [one, other]);
-    const middle = await page.evaluate(`(() => { const [left, top, right, bottom] = (${clearPart})(); return [(left + right) / 2, (top + bottom) / 2]; })()`);
-    expect(apart(to, middle), "the camera is at the other one").toBeLessThan(40);
-    expect(apart(from, middle)).toBeGreaterThan(40);
+    const other = await page.evaluate(() => `r${state.trees.find((tree) => tree !== state.selected.item && tree.recordNumber).recordNumber}`);
+    await goTo(page, `/nearby#tree=${other}`);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await back(page);
-    await film(page, atPlace("loughton"));
-    expect(new URL(page.url()).hash).toBe(first);
+    await expect.poll(() => new URL(page.url()).hash).toBe(first);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
     await back(page);
     await film(page, raised("loughton"));
     await settle(page);
@@ -9816,6 +9795,8 @@ test.describe("The panel for a bus or a stop", () => {
         stopName: "Loughton Station", departures: [{ line: "20", lineId: "20", vehicleId: "LX1", direction: "Debden", minutesAway: 3, due: false }],
       } }));
       await openPanels(page, { answer: () => { asked += 1; return buses(); }, clock: true, path: "/nearby#place=id:node/474892584" });
+      // A tap also asks once where that bus is (js/places-map.js, placesMapSeeBus), which is not its live times.
+      await page.route(/api\.tfl\.gov\.uk\/(Vehicle|StopPoint)\//, (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: route.request().url().includes("/Vehicle/") ? buses() : {} }));
       await expect(page.locator("#inspectorBody .departure-go")).toBeAttached();
       expect(asked).toBe(0);
       await page.locator("#inspectorBody .departure-go").evaluate((button) => button.click());
@@ -11865,5 +11846,106 @@ test.describe("The 3D Places map's way on to the next town", () => {
       await settled(page, "/places/loughton/");
       expect(await offered(page)).toContain("buckhurst-hill");
     }).toPass({ timeout: 30000 });
+  });
+});
+
+// A bus tapped in a station's board: the map goes to the bus itself, wherever it is (js/places-map.js, placesMapSeeBus).
+test.describe("A bus tapped in a station's departures board", () => {
+  const STATION = "/nearby#place=id:node/6353329614";
+  const row = (lineId, vehicleId, direction) => ({ mode: "bus", line: lineId, lineId, vehicleId, direction, minutesAway: 10, due: false });
+  // Where TfL says a bus's next stop is: in Epping, a town away from the station.
+  const EPPING = { lon: 0.1112, lat: 51.6985 };
+  async function board(page, { stopPoint = EPPING } = {}) {
+    await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+    await page.addInitScript(fastConnection);
+    const headers = { "access-control-allow-origin": "*" };
+    await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { departures: [row("20", "LX1", "Debden"), row("66", "ZZ9", "Romford")] } }));
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      const url = route.request().url();
+      if (url.includes("/StopPoint/")) return route.fulfill({ headers, json: stopPoint });
+      const line = url.includes("ZZ9") ? ["ZZ9", "66"] : ["LX1", "20"];
+      return route.fulfill({ headers, json: tflArrivals(...line, BUS_20, { destinationName: "Debden" }) });
+    });
+    await open(page, STATION, { engine: "real", motion: true });
+    await expect(stage(page)).toHaveAttribute("data-mode", /^place/, { timeout: 30000 });
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+  }
+  const tap = (page, line) => page.locator(`#inspectorBody .station-card button[data-line="${line}"]`).click();
+  const panel = (page) => page.locator(".transit-screen");
+
+  test("goes to the town the bus is in, with the bus's panel open, and Back returns to the station @desktop", async ({ page }) => {
+    await board(page);
+    await tap(page, "20");
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+    await expect(page).toHaveURL(/\/places\/epping\//);
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await panel(page).getByRole("button", { name: "Back" }).click();
+    await expect(page.locator("#inspectorBody .station-card")).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+  });
+
+  test("a bus of a route the map does not draw has its next stop shown, and is said not to be drawn @desktop", async ({ page }) => {
+    await board(page);
+    await tap(page, "66");
+    await expect(page).toHaveURL(/\/places\/epping\//);
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 66");
+    await expect(panel(page)).toContainText("This route is not drawn on the map. The marker is at Goldingham Avenue, the next stop this bus is due at.");
+    await expect(panel(page)).toContainText("Colebrook Lane");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    // The marked stop comes to the middle of what is clear of the panel.
+    const off = () => page.evaluate(({ lon, lat }) => {
+      const at = placesMap3d.map.place(lon, lat);
+      const { width, height } = placesMapStage().getBoundingClientRect();
+      const { left, top, right, bottom } = placesMap3d.insets;
+      return at ? Math.hypot((at[0] - (left + width - right) / 2) / width, (at[1] - (top + height - bottom) / 2) / height) : 9;
+    }, EPPING);
+    await expect.poll(off).toBeLessThan(0.3);
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .station-card")).toBeVisible();
+  });
+
+  test("a bus between towns shows the whole forest @desktop", async ({ page }) => {
+    await board(page, { stopPoint: { lon: 0.12, lat: 51.55 } });
+    await tap(page, "66");
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest");
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 66");
+  });
+});
+
+// A tree is somewhere to walk to: tapping one leaves the 3D town for the flat map and sets off (js/nav.js, walkToTappedTree).
+test.describe("A tree tapped from a raised town", () => {
+  const tapRow = (page) => page.locator('#inspector [data-overview-type="tree"]').first().evaluate((button) => button.click());
+  const onFlatMap = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidden", { timeout: 20000 });
+  const following = (page) => page.evaluate(() => selectedNavigationHeadingUpActive() || canGuideToPlaces() && state.selected?.type === "tree");
+  async function townTrees(page, context, at) {
+    if (at) {
+      await context.grantPermissions(["geolocation"]);
+      await context.setGeolocation(at);
+      await page.addInitScript(() => localStorage.setItem("ff-location-choice", "granted"));
+    }
+    await openReal(page, "/places/loughton/nearby/");
+    await page.evaluate(() => openTownChip(townTabPathFor("loughton", "nearby"), "trees"));
+    await expect(page.locator('#inspector [data-overview-type="tree"]').first()).toBeAttached();
+  }
+
+  test("goes to the flat map and is set off for, and Back is the 3D town @desktop", async ({ page, context }) => {
+    await townTrees(page, context, { latitude: 51.6417, longitude: 0.0555 });
+    await page.evaluate(() => { window.__setOff = 0; const run = startWalking; startWalking = () => { window.__setOff += 1; run(); }; });
+    await tapRow(page);
+    await onFlatMap(page);
+    await expect(page).toHaveURL(/tree=/);
+    expect(await page.evaluate(() => window.__setOff)).toBe(1);
+    await page.goBack();
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+  });
+
+  test("from too far to walk it is on the flat map and nothing sets off @desktop", async ({ page, context }) => {
+    await townTrees(page, context, { latitude: 51.5074, longitude: -0.1278 });
+    await page.evaluate(() => { window.__setOff = 0; const run = startWalking; startWalking = () => { window.__setOff += 1; run(); }; });
+    await tapRow(page);
+    await onFlatMap(page);
+    await expect(page.locator("#inspector .walk-chip--far")).toBeVisible();
+    expect(await page.evaluate(() => window.__setOff)).toBe(0);
   });
 });

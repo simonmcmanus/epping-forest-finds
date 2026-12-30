@@ -967,7 +967,7 @@ test("a tree navigated to has its town up, with its own pin, whether it is of th
 
 test("a place, a tree or a cow opened from the 2D map is looked at in 3D, and stays on the 2D map once set off for", async () => {
   const item = { id: "inn", findSlug: "inn", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
-  for (const [from, type] of [["/nearby", "landmark"], ["/places/loughton/walks/", "landmark"], ["/nearby", "tree"], ["/places/loughton/walks/", "tree"], ["/places/loughton/walks/", "cow"]]) {
+  for (const [from, type] of [["/nearby", "landmark"], ["/places/loughton/walks/", "landmark"], ["/places/loughton/walks/", "cow"]]) {
     const app = harness();
     await app.show(from);
     await app.land();
@@ -979,6 +979,19 @@ test("a place, a tree or a cow opened from the 2D map is looked at in 3D, and st
     app.context.history.state = { ffWalk: true };
     await app.settle();
     assert.equal(app.run("placesMapScreen()"), "none", `${type} from ${from}, set off`);
+  }
+});
+
+test("a tree opened from the 2D map stays on the 2D map: it has no 3D look", async () => {
+  const item = { id: "oak", longitude: 1, latitude: 2, point: { x: 1, y: 2 } };
+  for (const [from, type] of [["/nearby", "tree"], ["/places/loughton/walks/", "town-tree"], ["/places/loughton/", "addedtree"]]) {
+    const app = harness();
+    await app.show(from);
+    await app.land();
+    app.context.goTo("/find/inn/");
+    app.context.state.selected = { type, item };
+    await app.settle();
+    assert.equal(app.run("placesMapScreen()"), "none", `${type} from ${from}`);
   }
 });
 
