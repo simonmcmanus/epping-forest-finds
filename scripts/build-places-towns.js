@@ -83,6 +83,32 @@ const ELBOW = 3 * METRE;
 // real trees outside the woods are there from far off only with this much room, which keeps the look of a town from there
 const FAR = 0.5;
 
+/* what of the line `p` lies outside every one of `rings`: its pieces, cut to within a few metres of their edges */
+function outside(p, rings) {
+  const pieces = [];
+  let piece = [], last = null;
+  const on = (q) => rings.some((ring) => inPoly(...q, ring));
+  const done = () => {
+    if (last && piece[piece.length - 1] !== last) piece.push(last);
+    if (piece.length > 1) pieces.push(piece);
+    [piece, last] = [[], null];
+  };
+  for (let i = 0; i < p.length; i++) {
+    const [a, b] = [p[Math.max(0, i - 1)], p[i]];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.04));
+    for (let k = i ? 1 : n; k <= n; k++) {
+      const q = k === n ? b : [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+      if (on(q)) done();
+      else {
+        if (!piece.length || k === n) piece.push(q);
+        last = q;
+      }
+    }
+  }
+  done();
+  return pieces;
+}
+
 // ---- shapes ----
 const rnd = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
 const boxOf = (p) => p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
@@ -577,6 +603,14 @@ async function town(slug) {
 
   /* nor a pitch or a car park on a yard */
   for (let i = fields.length - 1; i >= 0; i--) if ((isPitch(fields[i].kind) || fields[i].kind === AREAS.parking) && onSidings(fields[i].p)) fields.splice(i, 1);
+
+  /* no street or path but a main road runs through a yard: it ends at its edge, and goes on past it */
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const w = lines[i];
+    if (w.kind <= WAYS.tertiary || w.kind === WAYS.stream || !onSidings(w.p)) continue;
+    const pieces = outside(w.p, sidings);
+    lines.splice(i, 1, ...pieces.map((p) => ({ ...w, p })));
+  }
 
   // ---- its trees ----
   const wood = new Mask(reach);

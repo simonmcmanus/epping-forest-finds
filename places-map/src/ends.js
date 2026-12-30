@@ -17,12 +17,13 @@ const MOST = 12;
 
 /* A line that begins on the land at its last station (Epping, Chingford) has its trains turn round there in sight. A train comes in on its own
    track and stands `stand` along the line, beside its platform; it leaves on that same track and goes over to the other on a crossover
-   just outside the platforms, `from` to `to` (rails.js draws it, trains.js takes it). OpenStreetMap has Chingford's some 200 to 450 m
-   out from the station; it maps none at Epping, whose is put as far out. Null for a line with no such end */
+   just outside the platforms, `from` to `to` (rails.js draws it, trains.js takes it). OpenStreetMap has Epping's points some 110 to
+   270 m out from the station and Chingford's 200 to 450 m; a train is drawn so much longer than life that they can be no nearer than
+   just past where one stands. Null for a line with no such end */
 export function crossover(r) {
   if (!r.trains || r.startOpen) return null;
-  const stand = r.stops[0] + 2.8;
-  return { stand, from: stand + 3, to: stand + 7 };
+  const stand = r.stops[0] + 2.4;
+  return { stand, from: stand + 2.5, to: stand + 5.5 };
 }
 /* which track is under `d` on the way out over that crossover: -1 the one it came in on, 1 the other, and between them on the way over */
 export const laneAt = ({ from, to }, d) => 2 * smooth(from, to, d) - 1;

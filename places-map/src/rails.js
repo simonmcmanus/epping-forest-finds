@@ -184,12 +184,12 @@ function road(W, r, side, way, lane, [from, to]) {
     mid.push(q);
     p.push([q[0] + ((b[1] - a[1]) / l) * out, q[1] - ((b[0] - a[0]) / l) * out]);
   }
-  const wide = 0.84;
+  const wide = 0.72;
   const g = strip(p, wide, 0.085, from, PER, mid);
   const { uv } = g.attributes;
   for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (lane + (uv.getX(i) - 0.5) * wide) / WIDE);
   const [end, back] = [p[n], p[n - 1]];
-  const stop = new T.BoxGeometry(0.7, 0.3, 0.16);
+  const stop = new T.BoxGeometry(0.6, 0.3, 0.16);
   stop.rotateY(Math.atan2(end[0] - back[0], end[1] - back[1]));
   stop.translate(end[0], 0.15, end[1]);
   return [g, plain(stop, '#8a3a2c', mid[n])];

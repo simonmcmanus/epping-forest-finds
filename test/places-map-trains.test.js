@@ -93,6 +93,16 @@ test("real trains take the crossover too when they turn, one at a time at the en
   }, 4);
 });
 
+test("a real train that turns where there is no crossover goes from sight and comes on the other track, never sliding", async () => {
+  const map = await running();
+  const train = (dir, d) => [{ id: "a", line: "main", dir, d }];
+  // It goes down the line, then turns back half way along it.
+  watch(map, 30, (frame) => {
+    const t = frame * DT;
+    map.fleet.steer(train(t < 10 ? -1 : 1, t < 10 ? 60 : 80));
+  }, 4);
+});
+
 test("a train at the end of its line stands beside the platform", async () => {
   const { W, ends, CAR, P } = await running();
   for (const id of ["station-epping", "station-chingford"])

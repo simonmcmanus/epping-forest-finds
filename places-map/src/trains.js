@@ -17,6 +17,8 @@ const CARS = 3;
 /* seconds a train is out of sight at the edge of a town that stands alone */
 const AWAY = 1.6;
 const LENGTH = CARS * CAR.S;
+/* how much of it goes or comes in a second */
+const FADE = 3;
 /* how much a carriage shines by day */
 const DAY = 0.42;
 
@@ -54,7 +56,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
      not to be tapped */
   const stabled = [];
   for (const { r, side, roads } of yards(W))
-    for (const way of roads.filter((w, k) => !(k % 2) && Math.abs(w.to - w.from) >= LENGTH * 0.45 + 2)) {
+    for (const way of roads.filter((w, k) => !(k % 2) && Math.abs(w.to - w.from) >= LENGTH * 0.45 + 1)) {
       const units = Array.from({ length: CARS }, (_, k) => {
         const kind = `${r.k === 'central'}-${k === 0 || k === CARS - 1}`;
         return { kind, r, stabled: true, slot: cars[kind]++, x: 0, y: 0, z: 0, dx: 0, dz: 1, long: 0, wide: 0, high: 0, visible: false };
@@ -165,7 +167,11 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const half = LENGTH / 2;
       if (only && !f.span) continue;
       cross(f);
-      if (!f.turn) f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
+      /* one that turns where there is no crossover, as a real one may, goes from sight and comes again on the other track */
+      if (!f.turn && f.lane !== f.dir) {
+        f.fade = Math.max(0, (f.fade ?? 1) - dt * FADE);
+        if (!f.fade) f.lane = f.dir;
+      } else if (f.fade < 1) f.fade = Math.min(1, f.fade + dt * FADE);
       /* one that is a real train goes where that is, and stops when it does */
       if (typeof f.live === 'number') {
         f.v = f.dwell = 0;
@@ -302,7 +308,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         /* one left in a yard is not there over another town's land while a town stands alone */
         if (only && c.stabled && over(f.r, d) !== only) z = 0;
         /* past the edge of the land it has faded away */
-        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1);
+        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1) * (f.fade ?? 1);
         kinds[c.kind].there.setX(c.slot, there);
         if (!there) z = 0;
         /* all of it in the tunnel, or its middle: then it cannot be met */
