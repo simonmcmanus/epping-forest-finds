@@ -1220,6 +1220,38 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => !!(await lookedAt(page))?.tagged);
   });
 
+  for (const [width, height] of [[390, 844], [1280, 800]]) {
+    test(`at ${width}x${height} the roundel on the train's line is whole, with nothing that cuts it off, at every station it stands at`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      /* the roundel's own box as it is drawn, and by how much whatever cuts off what is outside of it comes inside of that */
+      const cutOff = (name) => stop(page, name).evaluate((el) => {
+        const card = el.closest(".turns-card") || el;
+        const on = card.querySelector(".line .train-at") || card.querySelector(".rail-line .soon i");
+        const box = on.getBoundingClientRect();
+        const own = on.matches(".train-at") ? getComputedStyle(on, "::after") : null;
+        const wide = own ? parseFloat(own.width) : box.width;
+        const mid = (box.left + box.right) / 2;
+        const top = box.top + (own ? parseFloat(own.top) : 0);
+        const it = { left: mid - wide / 2, right: mid + wide / 2, top, bottom: top + (own ? parseFloat(own.height) : box.height) };
+        const cuts = [];
+        for (let at = on.parentElement; at !== document.body; at = at.parentElement) {
+          const { overflowX, overflowY, clipPath, contain } = getComputedStyle(at);
+          if (overflowX === "visible" && overflowY === "visible" && clipPath === "none" && !/paint|strict|content/.test(contain)) continue;
+          const room = at.getBoundingClientRect();
+          const over = Math.max(room.left - it.left, room.top - it.top, it.right - room.right, it.bottom - room.bottom);
+          if (over > 0) cuts.push(`${at.className}: ${over.toFixed(1)}px`);
+        }
+        return cuts;
+      });
+      for (const name of ["train", "leytonstone", "woodford", "loughton"]) {
+        await scrollToBeat(page, name);
+        await waitForFrames(page, 3);
+        await expect.poll(() => cutOff(name), name).toEqual([]);
+      }
+    });
+  }
+
   /* what is to be seen of the line across the journey's card: its stations from left to right, where the roundel is among them and the name that is set in heavier letters */
   const lineOf = (page) => page.locator(".line").evaluate((el) => {
     const room = el.querySelector(".line-window").getBoundingClientRect();

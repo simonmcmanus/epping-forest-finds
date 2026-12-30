@@ -366,6 +366,10 @@ the next beat is reached, so that no card covers the forest while the camera
 moves; a card still to come is never hidden. A beat is reached in the same way
 before the 3D has started and after it has failed, only without the camera.
 
+**The roundel on the train's line is whole** at every station it stands at. “The London Underground logo for
+Leytonstone is getting cut off slightly at the top” (the owner, 30 Dec 2026): it stands a little higher than the
+stations' own marks, and the window that the line goes along in has room over them for it.
+
 **The land makes way first.** "The map should move up first before the panel
 scrolls over it. We don't want the panel scrolling over it." (the owner,
 30 Dec 2026). Where the cards come up under the forest, the land goes up, and to
