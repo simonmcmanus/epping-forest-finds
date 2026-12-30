@@ -256,7 +256,7 @@ async function byLine() {
     const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id) || {};
     const real = [x + east * METRE, y - north * METRE];
-    const grown = (z) => (stature.landmark(z, 0.4, 1) / stature.landmark(1, 0.4, 1)) * (stature.fullSize(m, z, 1) / stature.fullSize(m, 1, 1));
+    const grown = (z) => frontage.grown(m, z);
     const size = (z) => (frontage.townSize(m, m.scale ?? 1) * grown(z) * (m.outline.shape?.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE;
     const foot = (z) => {
       const at = m.hold ? [0, 1].map((k) => m.p[k] + m.hold.by[k] * (size(z) - m.hold.at)) : m.p;

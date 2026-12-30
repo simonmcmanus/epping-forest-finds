@@ -73,11 +73,16 @@ function searchFieldRank(field, needle) {
 // ("1234" is the whole of that field) without its species name diluting it. A multi-word
 // query that no single field answers falls back to "every word appears somewhere", which is
 // what makes "oak 1234" find tree 1234 and "epping station" find the station.
+let _treeQuery = { raw: null, needle: "", tokens: [] };
 function searchEntryRank(entry, needle, tokens) {
   // A tree answers to its tag as printed on it, leading zeros and all.
   if (entry.type === "tree") {
-    needle = stripLeadingZeros(needle);
-    tokens = tokens.map(stripLeadingZeros);
+    // Once per query, not once per tree: there are tens of thousands of trees in a full scan.
+    if (needle !== _treeQuery.raw) {
+      _treeQuery = { raw: needle, needle: stripLeadingZeros(needle), tokens: tokens.map(stripLeadingZeros) };
+    }
+    needle = _treeQuery.needle;
+    tokens = _treeQuery.tokens;
   }
   let best = null;
   for (const field of entry.fields) {
@@ -103,6 +108,8 @@ let _searchIndex = null;
 // rebuilds that segment alone. A dataset landing therefore never re-indexes the ones that did not change (Search open
 // while the map loads used to rebuild every source, ~7,000 landmarks each with their ~35 filter labels, per arrival).
 let _searchIndexSegments = null;
+// The entries that the last single-word query matched, so the next query that extends it scans only those (searchMapFeatures).
+let _searchNarrow = null;
 
 // The index follows a source array being replaced or having grown -- which is what a chunked load, a data refresh and a
 // test fixture all look like. Both the array identity and its length are compared, so neither swapping an array for a
@@ -356,9 +363,20 @@ function searchMapFeatures(query) {
     matches.push({ type, item, key, rank, metres: searchResultDistance(type, item) });
   };
 
-  for (const entry of ensureSearchIndex()) {
-    consider(entry.type, entry.item, searchEntryRank(entry, needle, tokens));
+  // Typing one more letter only narrows the last query, so a single word scans just the entries that matched the one before
+  // (every field that holds the longer word holds the shorter one, and a tree's leading zeros are not in play). Otherwise the whole index.
+  const index = ensureSearchIndex();
+  const prior = _searchNarrow;
+  const narrows = Boolean(prior) && prior.index === index && !needle.includes(" ") && !prior.needle.includes(" ")
+    && !needle.startsWith("0") && needle.startsWith(prior.needle);
+  const hits = [];
+  for (const entry of narrows ? prior.entries : index) {
+    const rank = searchEntryRank(entry, needle, tokens);
+    if (rank === null) continue;
+    hits.push(entry);
+    consider(entry.type, entry.item, rank);
   }
+  _searchNarrow = !needle.includes(" ") && !needle.startsWith("0") ? { index, needle, entries: hits } : null;
   for (const cow of state.cows || []) {
     const entry = searchIndexEntry("cow", cow, ["cow", cow.serialNo]);
     if (entry) consider("cow", cow, searchEntryRank(entry, needle, tokens));
@@ -550,10 +568,20 @@ function searchResultsHtml(query) {
     return `${noticeHtml}${loadingHtml}<p class="empty">Keep typing — search needs at least ${SEARCH_MIN_QUERY_LENGTH} characters.</p>`;
   }
 
+  // Walks have their own tab, so the places and trees list is not pushed down by walk cards (which are costly to draw).
+  const walks = searchWalkHits(needle);
+  const tabsHtml = searchTabsHtml(walks.length);
+  if (searchResultsTab === "walks") {
+    updateSearchHighlight([]);
+    const list = walks.length ? `<ul class="walk-list search-walks">${walks.map((walk) => walkCardTileHtml(walk)).join("")}</ul>` : `<p class="empty">No walks match “${escapeHtml(query.trim())}”.</p>`;
+    return `${noticeHtml}${loadingHtml}${tabsHtml}${list}`;
+  }
+
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
-  const townsHtml = searchTownsHtml(needle) + searchWalksHtml(needle);
-  if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
+  const townsHtml = searchTownsHtml(needle);
+  if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}${tabsHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
+  if (!results.length && walks.length) return `${noticeHtml}${loadingHtml}${tabsHtml}<p class="empty">No places or trees match “${escapeHtml(query.trim())}”. Walks do.</p>`;
   if (!results.length) {
     if (loading || failed) return `${noticeHtml}${loadingHtml}`;
     return uiEmptyStateHtml({ title: "No matches", hintHtml: `Nothing on the map matches “${escapeHtml(query.trim())}”.`, actionsClass: "search-browse-towns", actionsHtml: '<a href="/places/" data-explore-forest data-browse-towns>Browse by town</a>' });
@@ -564,7 +592,26 @@ function searchResultsHtml(query) {
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `${tooFarToWalk() ? "First" : "Closest"} ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${noticeHtml}${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div>${walkFarNoteHtml()}<ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${noticeHtml}${loadingHtml}${tabsHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div>${walkFarNoteHtml()}<ul class="nearest-list">${itemsHtml}</ul>`;
+}
+
+// Which of the search results is showing: the places and trees (the default) or the walks whose titles match.
+let searchResultsTab = "places";
+function setSearchResultsTab(tab) {
+  if (tab !== "places" && tab !== "walks") return;
+  if (searchResultsTab === tab) return;
+  searchResultsTab = tab;
+  renderSearchResults();
+  const chosen = document.querySelector(`#mapSearchResults [data-search-tab="${tab}"]`);
+  if (chosen) chosen.focus();
+}
+// The two tabs above the results, in the shared strip's look (css/inspector.css .town-tab). Walks shows how many match.
+function searchTabsHtml(walkCount) {
+  const tab = (key, label, count) => {
+    const on = searchResultsTab === key;
+    return `<button type="button" class="town-tab${on ? " is-on" : ""}" data-search-tab="${key}" aria-pressed="${on ? "true" : "false"}">${escapeHtml(label)}${count ? ` <span class="search-tab-count">${count}</span>` : ""}</button>`;
+  };
+  return `<nav class="town-tabs search-tabs" aria-label="Search results">${tab("places", "Places and trees", 0)}${tab("walks", "Walks", walkCount)}</nav>`;
 }
 
 // Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
@@ -583,12 +630,11 @@ function searchTownsHtml(needle) {
 
 // Walks whose title contains the query (case- and punctuation-insensitive), each the standard walk tile the walks list shows
 // (walkCardTileHtml, js/app.js); tapping it opens the walk like any walk card (js/nav.js). Nothing until walks.json has arrived.
-function searchWalksHtml(needle) {
+// The walks whose titles contain the query. Only the titles are read here: a walk's card is drawn when its tab is showing.
+function searchWalkHits(needle) {
   const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
-  if (!walks) return "";
-  const hits = walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
-  if (!hits.length) return "";
-  return `<ul class="walk-list search-walks">${hits.map((walk) => walkCardTileHtml(walk)).join("")}</ul>`;
+  if (!walks) return [];
+  return walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the
@@ -655,6 +701,7 @@ function openSearchScreen() {
   // Building the index here rather than on the first keystroke keeps the hitch off the
   // moment the user is typing into the field.
   ensureSearchIndex();
+  searchResultsTab = "places";
   setInspectorSelectionChrome({ emoji: searchIconHtml(), showBack: false, preserveNavHighlight: true });
   state.searchScreenOpen = true;
   if (els.nearbyToggle) els.nearbyToggle.hidden = false;

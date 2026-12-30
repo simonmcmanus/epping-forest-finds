@@ -28,7 +28,7 @@ export const CLOSE_AT = 12;
 /* how tall its shape is, or its painting's as much of one, with its town in view: what its foot goes by, and what map.js draws it as */
 const townTall = (m) => (townSize(m, m.scale ?? 1) * ((!m.flat && m.outline.shape?.size) || SHAPE_SIZE)) / SHAPE_SIZE;
 /* and `z` times nearer than that, as a share of it */
-export const grown = (m, z) => (landmark(z, 0.4, 1, m.life, m.small) / landmark(1, 0.4, 1, 1, m.small)) * (fullSize(m, z, 1) / fullSize(m, 1, 1));
+export const grown = (m, z) => m.fixedRealWidth && !m.flat && m.outline?.shape ? 1 : (landmark(z, 0.4, 1, m.life, m.small) / landmark(1, 0.4, 1, 1, m.small)) * (fullSize(m, z, 1) / fullSize(m, 1, 1));
 export const tallAt = (m, z) => townTall(m) * grown(m, z);
 
 /* A building is not drawn about its middle but about a point of its foot by its road (`hold`, scripts/settle-places-map.js), which

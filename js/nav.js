@@ -2107,6 +2107,11 @@ function setupSearchAndNavHandlers() {
       if (field) field.focus();
       return;
     }
+    const searchTab = event.target.closest("[data-search-tab]");
+    if (searchTab) {
+      setSearchResultsTab(searchTab.dataset.searchTab);
+      return;
+    }
     const searchExample = event.target.closest("[data-search-example]");
     if (searchExample) {
       const input = document.getElementById("mapSearchInput");

@@ -11,6 +11,7 @@ import { BED, CAR, GH, GW, PAD } from './constants.js';
 import { box, chaikin, clamp, distLine, fine, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
 import { FLOOR, REACH, deepAt, halfAt, cut } from './cutting.js';
+import { stationFootbridge, stationBridgeFaces, stationBridgeDimensions } from './station-footbridges.js';
 
 /* half the width of the line's bed and how long a ramp is, at a line's full width. A train is 1.66 high with its wheels and
    roof (carriages.js) and its outer side is 0.87 of the way to the edge of the bed. A road's deck is `THICK`, and the crown of
@@ -165,7 +166,7 @@ function fit(town, c) {
   c.room = undefined;
   c.flat = false;
   c.none = !town || c.buried || (c.how !== 'over' && !inner([c.x, c.y], CLEAR[c.how] ?? 0));
-  if (c.how === 'foot') c.none ||= (c.deep || 0) < SUNK || onRoad(c);
+  if (c.how === 'foot' && !stationFootbridge(c)) c.none ||= (c.deep || 0) < SUNK || onRoad(c);
   if (c.how !== 'over' || c.none) return;
   const { at, ends } = along(c),
     wide = halfRoad(c.kind, 20) + OUTER;
@@ -783,6 +784,14 @@ export function bridgeShape(W, list, cuts = []) {
         /* a flat footbridge from bank to bank: its deck, a parapet to each side and a solid flight of stairs down from each end */
         const g = 1 - smooth(0.25, 0.42, slim);
         if (g < 0.02 || up < 0.02) continue;
+        // The two source-verified Theydon Bois bridges have real open iron
+        // or blue steel rails, and different flights from the generic stairs.
+        const model = stationFootbridge(c);
+        if (model) {
+          const dims = stationBridgeDimensions(model.kind, { slim, big, deep: c.deep || 0, open, bed: BED, roof: ROOF });
+          for (const { pts, col, shade } of stationBridgeFaces(model.kind, dims)) quad(pts, col, g * up, shade);
+          continue;
+        }
         const { h, over, w, run } = footSize(c, slim, big, up, g),
           wall = 0.2 * big * up,
           deep = -(c.deep || 0) * open;
