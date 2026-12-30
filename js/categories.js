@@ -459,6 +459,8 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/walthamstow-pumphouse-museum": ["historic-walthamstow-pumphouse-museum"],
   "/nearby#place=id:node/10005579286": ["historic-gilwell-baden-powell-statue"],
   "/nearby#place=id:node/992820949": ["historic-gilwell-buffalo-statue"],
+  "/nearby#place=id:way/303395706": ["historic-chingford-visitor-centre"],
+  "/nearby#place=id:manual/gilwell-white-house": ["historic-gilwell-white-house"],
 };
 // </place-paintings>
 

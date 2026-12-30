@@ -170,7 +170,8 @@ async function main() {
     const page = await browser.newPage();
     fs.mkdirSync(OUT, { recursive: true });
     for (const id of ids) {
-      const sources = Object.fromEntries(VIEWS.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
+      const views = VIEWS.concat(measures.pubs[id]?.extraViews || []);
+      const sources = Object.fromEntries(views.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
       const read = await page.evaluate(look, sources);
       const m = measures.pubs[id];
       if (!m && /^(church|station)-/.test(id)) throw new Error(`${id}: measure it in scripts/pub-shapes.json first`);
@@ -180,13 +181,13 @@ async function main() {
       }
       const plan = {};
       let x = 0;
-      for (const view of VIEWS) {
+      for (const view of views) {
         const { box } = read[view];
         const scale = Math.min(1, (measures.pubs[id].fine ?? FINE) / (box[3] - box[1]));
         plan[view] = { box, at: [x, 0], scale };
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }
-      const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
+      const size = [x - GAP, Math.max(...views.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
       const { kind, bytes } = measures.pubs[id];
       const hard = kind !== "church";
       const made = await page.evaluate(pack, { sources, plan, size, most: bytes ?? (kind === "station" ? STATION_BYTES : hard ? PUB_BYTES : maxFileBytes), hard });

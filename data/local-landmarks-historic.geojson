@@ -5061,6 +5061,46 @@
         "distanceToForestBoundaryMetres": 733.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/gilwell-white-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.00269708,
+          51.65022405
+        ]
+      },
+      "properties": {
+        "id": "manual/gilwell-white-house",
+        "osmType": "manual",
+        "osmId": 84657141,
+        "name": "The White House, Gilwell Park",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "Grade II",
+        "website": "https://www.scouts.org.uk/about-us/our-history/gilwell-park/",
+        "description": "Grade II listed house with a 16th- or early 17th-century core and later wings. The Scouts acquired Gilwell Park in 1919; the White House is a landmark on the Gilwell Park Heritage Trail.",
+        "phone": null,
+        "address": "Gilwell Lane, Gilwell Park, E4",
+        "distanceToForestBoundaryMetres": 142.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Historic England dates the central block to the sixteenth or early seventeenth century, not an exact year.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124125",
+          "verifiedOn": "2026-12-30"
+        }
+      }
     }
   ]
 }

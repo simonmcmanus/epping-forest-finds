@@ -228,5 +228,7 @@
  {"id":"historic-vestry-house-museum","t":"walthamstow","n":"Vestry House Museum","x":-0.01284421,"y":51.58407804,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/vestry-house-museum","a":1.774},
  {"id":"historic-walthamstow-pumphouse-museum","t":"walthamstow","n":"Walthamstow Pumphouse Museum","x":-0.03442923,"y":51.57672136,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/walthamstow-pumphouse-museum","a":1.925},
  {"id":"historic-gilwell-baden-powell-statue","t":"high-beach","n":"Baden-Powell Statue","x":0.003158,"y":51.650394,"k":"memorial","high":1.9,"link":"/nearby#place=id:node/10005579286","a":0.349},
- {"id":"historic-gilwell-buffalo-statue","t":"high-beach","n":"Buffalo Statue","x":0.002338,"y":51.650303,"k":"memorial","high":1.5,"link":"/nearby#place=id:node/992820949","a":0.794}
+ {"id":"historic-gilwell-buffalo-statue","t":"high-beach","n":"Buffalo Statue","x":0.002338,"y":51.650303,"k":"memorial","high":1.5,"link":"/nearby#place=id:node/992820949","a":0.794},
+ {"id":"historic-chingford-visitor-centre","t":"chingford","n":"Epping Forest Visitor Centre","x":0.01714505,"y":51.63450898,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:way/303395706","a":1.482},
+ {"id":"historic-gilwell-white-house","t":"high-beach","n":"The White House, Gilwell Park","x":0.00269708,"y":51.65022405,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/gilwell-white-house","a":1.948}
 ]
