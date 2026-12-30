@@ -242,5 +242,9 @@
  {"id":"pub-angel-waltham-abbey","t":"waltham-abbey","n":"The Angel","x":0.000543,"y":51.6868204,"k":"pub","link":"/find/the-angel/","a":1.596},
  {"id":"pub-sultan-waltham-abbey","t":"waltham-abbey","n":"The Sultan","x":0.0013394108,"y":51.68458602495,"k":"pub","link":"/find/the-sultan-waltham-abbey/","a":1.615,"replaceFootprint":true},
  {"id":"historic-waltham-abbey-town-hall","t":"waltham-abbey","n":"Waltham Abbey Town Hall","x":-0.0044819834,"y":51.68733795336,"k":"pub","link":"/nearby#place=id:way/541373925","a":1.76,"replaceFootprint":true},
- {"id":"historic-waltham-abbey-war-memorial","t":"waltham-abbey","n":"Waltham Abbey War Memorial","x":0.00927,"y":51.687054,"k":"memorial","link":"/nearby#place=id:manual/waltham-abbey-war-memorial","a":1.844,"high":1.5}
+ {"id":"historic-waltham-abbey-war-memorial","t":"waltham-abbey","n":"Waltham Abbey War Memorial","x":0.00927,"y":51.687054,"k":"memorial","link":"/nearby#place=id:manual/waltham-abbey-war-memorial","a":1.844,"high":1.5},
+ {"id":"historic-leyton-public-library","t":"leyton","n":"Leyton Public Library","x":-0.0073248,"y":51.5585226,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/leyton-public-library","a":1.134},
+ {"id":"historic-walthamstow-central-library","t":"walthamstow","n":"Walthamstow Central Library","x":-0.0210823,"y":51.5842576,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/walthamstow-central-library","a":1.238},
+ {"id":"historic-lea-bridge-library","t":"leyton","n":"Lea Bridge Carnegie Library","x":-0.0235624,"y":51.5707268,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/lea-bridge-library","a":1.715},
+ {"id":"historic-soho-theatre-walthamstow","t":"walthamstow","n":"Soho Theatre Walthamstow (former Granada Cinema)","x":-0.0204373,"y":51.5859579,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/soho-theatre-walthamstow","a":1.395}
 ]

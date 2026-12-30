@@ -473,6 +473,10 @@ const PLACE_PAINTINGS = {
   "/find/the-sultan-waltham-abbey/": ["pub-sultan-waltham-abbey"],
   "/nearby#place=id:way/541373925": ["historic-waltham-abbey-town-hall"],
   "/nearby#place=id:manual/waltham-abbey-war-memorial": ["historic-waltham-abbey-war-memorial"],
+  "/nearby#place=id:manual/leyton-public-library": ["historic-leyton-public-library"],
+  "/nearby#place=id:manual/walthamstow-central-library": ["historic-walthamstow-central-library"],
+  "/nearby#place=id:manual/lea-bridge-library": ["historic-lea-bridge-library"],
+  "/nearby#place=id:manual/soho-theatre-walthamstow": ["historic-soho-theatre-walthamstow"],
 };
 // </place-paintings>
 
