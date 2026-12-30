@@ -285,6 +285,16 @@ load, the walks card is that list too. Until `story.js` has run, a card that sto
 shows the first of them, and the walks card the list of all five. An error while it starts leaves
 the plain page, with a card for every stop.
 
+**On a slow line** (owner, 30 Dec 2026) the 3D is waited for only so long: 8 seconds from when the page is
+there (`SLOW_LINE_MS` in `story.js`). Not every browser tells of its connection (Safari does not), so the
+head's check alone does not find them all. Only the time counts in which the forest's script or one of the pictures that it cannot stand
+without is still on its way (`onItsWay()`, `keepTime()`), so a slow device that has all of them and is still
+drawing gets its forest. After that nothing more of it is fetched, what is under way is stopped, and the page is
+the homepage of a device without the 3D, element for element (`doWithout()`): the still map, a card for every stop one under another, no tabs,
+no Play and none of the journey's buttons. What the reader has before them stays where it is on the screen, at the top or
+at a card that the address led to as well. The 3D does not come any more on that visit. A browser that
+says its connection is slower than 4g, or that data saving is on, gets that page from the start.
+
 **The still before the 3D.** The page opens on the whole forest, standing, on
 every device: the same picture where the 3D is going to come. As it arrives it
 grows up from its foot with a light spring in about half a second (CSS only, not

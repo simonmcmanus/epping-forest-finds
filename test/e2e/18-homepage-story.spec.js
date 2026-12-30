@@ -492,6 +492,100 @@ test.describe("the homepage story", () => {
     });
   }
 
+  /* a line on which what the forest needs does not come: its script, or the script and none of its pictures. `come` lets all of it through */
+  const PAINTED = STAND_IN.replace("prepare: async () => true,", "prepare: async () => { await host.ahead(\"/data/places-map/trees.webp\"); await host.ahead(\"/data/places-map/hunting-lodge.webp\"); return true; },");
+  async function slowLine(page, what, address = "/") {
+    await page.clock.install();
+    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    const answers = (route) => route.fulfill({ contentType: "text/javascript", body: PAINTED });
+    let come;
+    if (what === "script") come = await holdBack(page, "**/assets/home/forest-3d.js", answers);
+    else {
+      await page.route("**/assets/home/forest-3d.js", answers);
+      come = await holdBack(page, "**/data/places-map/*.webp");
+    }
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto(address, { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".pilot")).toHaveCount(1);
+    return come;
+  }
+  /* where each stop's card and what is in it is on the page, whichever of them is on the screen */
+  const laidOut = (page) => page.locator(".stop").evaluateAll((stops) => stops.map((el) => {
+    const card = el.querySelector(".stop-card, .hero-intro, .ending") || el;
+    const { top, height } = card.getBoundingClientRect();
+    return [el.dataset.stop, Math.round(top + scrollY), Math.round(height), getComputedStyle(el).opacity];
+  }));
+  const chromeOf = (page) => page.locator(".story :is(.pilot, .play, .turn-tabs, canvas, .story-forest, .exhibits)");
+  const gaveUp = (page) => expect(chromeOf(page)).toHaveCount(0);
+
+  for (const what of ["script", "pictures"]) {
+    test(`on a slow line, with the forest's ${what} still to come after 8 seconds, the page is the ordinary homepage from then on, and stays where the reader has it`, async ({ page, browser, baseURL }) => {
+      const come = await slowLine(page, what);
+      await scrollToBeat(page, "train");
+      const title = stop(page, "train").getByRole("heading");
+      const at = (await box(title)).top;
+      await page.clock.runFor(6000);
+      await expect(page.locator(".pilot"), "it is waited for so long").toHaveCount(1);
+      await page.clock.runFor(3000);
+      await gaveUp(page);
+      expect(Math.abs((await box(title)).top - at), "what is being read stays in its place").toBeLessThanOrEqual(1);
+      /* a card for every stop, one under another, and all of them as on a device that has no 3D */
+      const without = await browser.newPage({ baseURL, viewport: page.viewportSize() });
+      try {
+        await without.goto("/");
+        const cards = await laidOut(without);
+        expect(cards.every(([, top], i) => !i || top >= cards[i - 1][1] + cards[i - 1][2])).toBe(true);
+        await expect.poll(() => laidOut(page)).toEqual(cards);
+      } finally {
+        await without.close();
+      }
+      /* it does not come later either, once the line has let everything through */
+      const later = [];
+      page.on("request", (request) => { if (/\/(data\/places-map|assets\/home\/story\/.*\.json)/.test(request.url())) later.push(request.url()); });
+      come();
+      await page.waitForLoadState("networkidle");
+      await page.clock.runFor(10_000);
+      await gaveUp(page);
+      expect(later).toEqual([]);
+      const way = stop(page, "history").getByRole("link", { name: "See history on the map" });
+      await way.click();
+      await expect(page).toHaveURL(/\/nearby\/history\/$/);
+    });
+  }
+  test("on a slow line a page that is opened at the cows has their card before the reader, and still has once it does without the forest", async ({ page }) => {
+    await slowLine(page, "script", "/#cows");
+    const title = stop(page, "cows").getByRole("heading");
+    await expect(title).toBeInViewport();
+    const at = (await box(title)).top;
+    await page.clock.runFor(9000);
+    await gaveUp(page);
+    expect(Math.abs((await box(title)).top - at)).toBeLessThanOrEqual(1);
+    await expect(stop(page, "cows").getByRole("link", { name: "See the cows on the map" })).toBeInViewport();
+    /* and an address of another stop goes there, as on any page */
+    await page.evaluate(() => { location.hash = "#loughton"; });
+    await expect(stop(page, "loughton").getByRole("heading")).toBeInViewport();
+  });
+  test("a page that has done without the forest for its slow line leaves a reader at the top there, with the way on as a link", async ({ page }) => {
+    await slowLine(page, "script");
+    await page.clock.runFor(9000);
+    await gaveUp(page);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await page.locator(".cue").click();
+    await expect(stop(page, "nature").getByRole("heading", { level: 2 })).toBeInViewport();
+  });
+  test("a slow device that has all of the forest, and is still drawing it after 8 seconds, is not taken for a slow line", async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(() => { window.__homeForest3dForce = true; });
+    await page.route("**/assets/home/forest-3d.js", (route) => route.fulfill({ contentType: "text/javascript", body: STAND_IN.replace("prepare: async () => true,", "prepare: () => new Promise((done) => { setTimeout(() => done(true), 20000); }),") }));
+    await page.route("**/api/cows**", (route) => route.abort());
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await page.clock.runFor(15_000);
+    await expect(page.locator(".story")).not.toHaveClass(/\bis-(live|plain)\b/);
+    await page.clock.runFor(6000);
+    await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
+  });
+
   test("has no sideways scroll, gives every control a 44px target, and keeps its headings in order", async ({ page }) => {
     await page.goto("/");
     for (const width of [320, 390, 768, 1440]) {
@@ -4348,7 +4442,7 @@ test.describe("the homepage story", () => {
 
   test("where the forest comes after the record has been filled in, that stays whole, and the check is made with its celebration once the camera is at the tagged tree, and pays once", async ({ page }) => {
     const come = await openedEarly(page, "tag", "no-preference", WITH_TAGS);
-    await page.clock.runFor(8000);
+    await page.clock.runFor(6500);
     const whole = { typed: "1056", whole: true, says: "Check it’s there, win a coin" };
     await expect.poll(() => recordAt(page)).toEqual(whole);
     come();
@@ -4375,7 +4469,7 @@ test.describe("the homepage story", () => {
 
   test("a page that is opened at the veteran trees or at the walks has nothing checked or paid while the forest is late, and the trees pay one after another", async ({ page }) => {
     let come = await openedEarly(page, "trees", "no-preference", WITH_TAGS);
-    await page.clock.runFor(8000);
+    await page.clock.runFor(6500);
     expect(await drawnCheck(treeCheck(page))).toEqual({ says: "Check it’s there, win a coin", tick: false, coin: false });
     await expect(scoreOf(page)).toBeHidden();
     come();
@@ -4387,7 +4481,7 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__forest.cheered)).toEqual([0]);
     await page.goto("about:blank");
     come = await openedEarly(page, "walks", "no-preference", STAND_IN);
-    await page.clock.runFor(8000);
+    await page.clock.runFor(6500);
     await expect(scoreOf(page)).toBeHidden();
     come();
     await covered(page);
@@ -4417,7 +4511,7 @@ test.describe("the homepage story", () => {
 
   test("snapshot: homepage story, the tagged tree's card on a page that is opened there, with its record whole and its check to be made while the forest is late", async ({ page }) => {
     await openedEarly(page, "tag");
-    await page.clock.runFor(8000);
+    await page.clock.runFor(6500);
     await expect.poll(() => recordAt(page)).toEqual({ typed: "1056", whole: true, says: "Check it’s there, win a coin" });
     await expect(page.locator(".story-still img")).toHaveClass(/\bhere\b/);
     await picturesIn(stop(page, "tag"));
