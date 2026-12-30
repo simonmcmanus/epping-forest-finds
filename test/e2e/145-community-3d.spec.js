@@ -4,7 +4,7 @@
 // shows and asks of it); the framing and the snapshots use the real one, which headless Chromium draws in software, so these
 // set window.__placesMap3dForce.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, settleMapIconsAndDraw, steadyConnection } = require("./helpers");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
 const NOW = new Date("2026-06-15T10:00:00Z");
@@ -105,6 +105,8 @@ async function open(page, path, { engine = "fake", history = ["visits", "check"]
 const pins = (page) => page.evaluate(() => (placesMapPinned() ? placesMap3d.painted.flatMap((marker) => marker.items.map((mark) => mark.kind)).sort() : []));
 const framed = (page) => page.evaluate(() => window.__fake3d.own.at(-1));
 const has = (places, at) => places.some(([lon, lat]) => Math.abs(lon - at.lon) < 1e-6 && Math.abs(lat - at.lat) < 1e-6);
+// The 3D map is only used on a good connection (helpers.js, steadyConnection).
+test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
 
 test.describe("Community on the 3D map", () => {
   test("Community shows the forest with a pin for each place visited or checked, and frames those on the forest @desktop", async ({ page }) => {

@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const webpSize = require("../../scripts/lib/webp-size.js");
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, waitForFrames, settleMapIconsAndDraw, steadyConnection, slowedConnection: slowConnection } = require("./helpers");
 
 const ENGINE = /\/js\/places-map-3d\.js/;
 
@@ -67,9 +67,6 @@ const leaveOutDrawing = () => {
   }
 };
 const startDrawing = (page) => page.evaluate(() => { window.__drawing = true; });
-
-// A browser that says its connection is slow.
-const slowConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "3g", addEventListener: () => {} }) }); };
 
 // One that says 4G. Left alone, Chromium guesses from how long requests take, and on a busy machine guesses lower, when buses are not asked for.
 const fastConnection = () => { Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "4g", addEventListener: () => {} }) }); };
@@ -134,6 +131,8 @@ async function placesList(page) {
   if (await page.locator("#inspector.minimized").count()) await page.locator("#inspectorDragHandle").click();
   await expect(page.locator("[data-forest-panel]")).toBeVisible();
 }
+// The 3D map is only used on a good connection (helpers.js, steadyConnection).
+test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
 
 test.describe("The 3D Places map", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
@@ -339,6 +338,37 @@ test.describe("The 3D Places map", () => {
       await expect(page.locator("#inspectorTitle")).toHaveText(await townName(page, "loughton"));
       if (options.force === false) expect(asked).toEqual([]);
       expect(errors).toEqual([]);
+    });
+  }
+});
+
+// The engine comes on top of the 2D map only where the connection and the device are good enough for it.
+test.describe("The 3D Places map, only where it can be afforded", () => {
+  const profiles = [
+    ["a slow connection", false, () => Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "3g", addEventListener: () => {} }) })],
+    ["a phone with little memory", false, () => Object.defineProperty(Navigator.prototype, "deviceMemory", { get: () => 2 })],
+    ["a fast connection and a capable phone", true, () => {
+      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, effectiveType: "4g", addEventListener: () => {} }) });
+      Object.defineProperty(Navigator.prototype, "deviceMemory", { get: () => 8 });
+    }],
+  ];
+  for (const [who, threeD, profile] of profiles) {
+    test(`/places/ on ${who} ${threeD ? "loads the 3D forest" : "stays the 2D towns map, and the 3D engine is not asked for"}`, async ({ page }) => {
+      let asked = 0;
+      page.on("request", (request) => { if (ENGINE.test(request.url())) asked += 1; });
+      await page.addInitScript(profile);
+      await open(page, "/places/");
+      await placesList(page);
+      if (threeD) {
+        await expect(stage(page)).toHaveAttribute("data-mode", "forest");
+        expect(asked).toBeGreaterThan(0);
+        return;
+      }
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      await expect(page.locator(".places-map-still")).toHaveCount(0);
+      await expect(page.locator("#mapCanvas")).toBeVisible();
+      await waitForUiToSettle(page);
+      expect(asked).toBe(0);
     });
   }
 });
@@ -9998,10 +10028,8 @@ test.describe("The panel for a bus or a stop", () => {
   }
 
   test("on a connection slower than 4G an opened panel has live times, and the map still has no moving buses @desktop", async ({ page }) => {
-    await page.addInitScript(() => {
-      window.__ffLiveBusesOn = true;
-      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ effectiveType: "3g", saveData: false, addEventListener: () => {} }) });
-    });
+    await page.addInitScript(slowConnection);
+    await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
     await page.route("https://api.tfl.gov.uk/**", (route) => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: buses() }));
     await open(page, "/places/", { motion: true });
     await expectForest(page);
@@ -10214,7 +10242,7 @@ test.describe("The 3D Places map's making ahead, asked again with nobody touchin
   test("towns are made ready once a slow connection has turned good", async ({ page, isMobile }) => {
     await page.addInitScript(() => {
       window.__net = "3g";
-      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, get effectiveType() { return window.__net; }, addEventListener: () => {} }) });
+      Object.defineProperty(Navigator.prototype, "connection", { get: () => ({ saveData: false, get effectiveType() { return typeof placesMap3d !== "undefined" && placesMap3d.supported !== null ? window.__net : "4g"; }, addEventListener: () => {} }) });
     });
     await openReal(page, "/places/");
     // Well past the time that the forest has to rest before anything is made.

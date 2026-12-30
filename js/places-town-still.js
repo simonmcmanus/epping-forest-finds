@@ -33,9 +33,22 @@ const PLACES_TOWN_STILL_PHONE = { under: 600, fills: [1.14, 1.45], painted: [0.9
 const PLACES_TOWN_STILL_PINS = [43, 0.17];
 const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render/i;
 
-// WebGL2 on real hardware, and a reader who has not asked to save data.
+// Why the flat map is kept on a device that could otherwise draw the 3D one, for Settings to say: "save-data", "slow-connection",
+// "low-memory", "no-webgl", or "" where nothing holds it back.
+let placesMapHeldBack = "";
+// The 3D map comes on top of the flat one, only on a connection and a device that are good enough for it. What a browser does not
+// say counts as good enough.
+function placesMapAffordable() {
+  const { connection, deviceMemory } = navigator;
+  if (connection && connection.saveData) placesMapHeldBack = "save-data";
+  else if (connection && connection.effectiveType && connection.effectiveType !== "4g") placesMapHeldBack = "slow-connection";
+  else placesMapHeldBack = deviceMemory < 4 ? "low-memory" : "";
+  return !placesMapHeldBack;
+}
+
+// Affordable, and WebGL2 on real hardware.
 function placesMapCanDraw() {
-  if (navigator.connection && navigator.connection.saveData) return false;
+  if (!placesMapAffordable()) return false;
   if (window.__placesMap3dForce === true) return true;
   try {
     const gl = document.createElement("canvas").getContext("webgl2");
@@ -43,8 +56,12 @@ function placesMapCanDraw() {
     const ok = Boolean(gl) && !PLACES_MAP_SOFTWARE_RENDERER.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     const lose = gl && gl.getExtension("WEBGL_lose_context");
     if (lose) lose.loseContext();
+    if (!ok) placesMapHeldBack = "no-webgl";
     return ok;
-  } catch { return false; }
+  } catch {
+    placesMapHeldBack = "no-webgl";
+    return false;
+  }
 }
 // The town that an address is a page of, if that has it raised: not for its walks or trails, which are lines on the 2D map.
 function placesTownStillAddress(pathname) {
@@ -204,7 +221,7 @@ function placesTownStillUp(slug, sharp) {
   };
   // The homepage had its own 3D forest up, so there is nothing to find out about the device. Otherwise that takes a moment, which the first
   // paint does not wait for.
-  if (forest && !(navigator.connection && navigator.connection.saveData)) {
+  if (forest && placesMapAffordable()) {
     placesArrivalWait();
     begin();
   }

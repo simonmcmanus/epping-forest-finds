@@ -2,7 +2,7 @@
 // The Christmas robin: between 24 December and 5 January a robin lands on the Nearby panel while snow falls once.
 // The app leaves it out under browser automation (the rest of the suite runs on real dates), so these specs opt in.
 const { test, expect } = require("@playwright/test");
-const { goNearbyOpen, mockCowApi, settleMapIconsAndDraw, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
+const { goNearbyOpen, mockCowApi, settleMapIconsAndDraw, setup, skipOnboarding, waitForUiToSettle, steadyConnection } = require("./helpers");
 const { openPlacesList } = require("./helpers");
 
 const IN_SEASON = new Date("2026-12-28T12:00:00Z");
@@ -149,6 +149,8 @@ async function restartVisitSchedule(page) {
     christmasRobinSchedule(CHRISTMAS_ROBIN_FIRST_VISIT_MS);
   });
 }
+// The 3D map is only used on a good connection (helpers.js, steadyConnection).
+test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
 
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
