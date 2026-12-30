@@ -5646,11 +5646,15 @@ test.describe("the homepage story", () => {
         expect((await forestRoom(page)).bottom, `the forest at ${name}`).toBeLessThanOrEqual(asked.top);
       }
       await scrollToStop(page, "cows");
-      const before = { card: await box(card(page, "cows")), stop: await box(stop(page, "cows")), forest: await forestRoom(page) };
+      /* to the px of its place, which is where the page holds whoever an address has brought to it, and not the two further that the scrolling here goes */
+      await scrollPage(page, await page.evaluate(() => scrollY) - 2);
+      /* what the page has scrolled past, and not the stop itself, which is one of the turns on the journey's card and goes down with that */
+      const section = page.locator(".story-stops > *").filter({ has: stop(page, "cows") });
+      const before = { card: await box(card(page, "cows")), section: await box(section), forest: await forestRoom(page) };
       await banner(page).getByRole("button", { name: "Decline" }).click();
       await expect.poll(async () => (await box(card(page, "cows"))).bottom).toBeGreaterThan(before.card.bottom);
       await expect.poll(async () => (await forestRoom(page)).bottom).toBeGreaterThan(before.forest.bottom);
-      expect(Math.abs((await box(stop(page, "cows"))).top - before.stop.top), "the page itself stays where it is").toBeLessThan(1);
+      expect(Math.abs((await box(section)).top - before.section.top), "the page itself stays where it is").toBeLessThan(1);
       expect(await reach(page, "cows")).toBe(true);
     });
   }
