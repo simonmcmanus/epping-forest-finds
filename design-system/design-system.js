@@ -743,10 +743,10 @@
       .replace(/(<div class="station-board" data-station-board>)[\s\S]*?(<\/div><p class="station-card-note">)/, `$1${board}$2`);
     demo("sheets-modals", {
       title: "Station card",
-      html: frame(`${stationCard}<div class="station-card-next">${StationCard.lineHtml("Debden")}</div><div class="station-card-next">${StationCard.lineHtml("Wood Street")}</div>`),
-      classes: [".station-card", ".station-next", ".station-line", ".station-line--overground", ".station-line.is-end", ".station-board", ".station-board-live", ".departure-line--bus", ".departure-mode", ".station-card-map"],
-      source: "js/station-card.js; js/station-lines.js; css/inspector.css",
-      note: "A station's page. The line is an ordered list in its line's colour (<code>--line-central</code>, <code>--line-overground</code>) that runs off the card's edge, or stops with the line (<code>.is-end</code>). The board marks a bus with <code>--bus-red</code>, and says Live, with a dot, only while its answer is fresh.",
+      html: frame(stationCard),
+      classes: [".station-card", ".station-board", ".station-board-live", ".departure-line--bus", ".departure-mode", ".station-card-map"],
+      source: "js/station-card.js; css/inspector.css",
+      note: "A station's page. The board marks a bus with <code>--bus-red</code>, and says Live, with a dot, only while its answer is fresh.",
     });
     // The age and girth sheet, drawn open in place; in the app it is a modal dialog (top layer) opened by the info button.
     demo("sheets-modals", {

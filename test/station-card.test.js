@@ -1,5 +1,5 @@
 "use strict";
-// The live board and the line on a station's page (js/station-card.js).
+// The live board on a station's page (js/station-card.js).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -29,10 +29,11 @@ test("the board says why there are no times", () => {
   assert.match(text(board(null, { offline: true })), /Live times need a connection/);
 });
 
-test("the line names the next stop and lists the stations in order", () => {
-  const said = text(card().lineHtml("Leytonstone", [{ lineId: "central", direction: "Epping" }]));
-  assert.equal(said, "Next stop: Snaresbrook Leytonstone Snaresbrook South Woodford Woodford");
-  assert.equal(card().lineHtml("Forest Gate"), "");
+test("the card starts with the live board: no next stop and no line of stations", () => {
+  const html = card().cardHtml("Leytonstone");
+  assert.match(text(html), /^Real buses and trains /);
+  assert.doesNotMatch(text(html), /Next stop|Snaresbrook/);
+  assert.doesNotMatch(html, /<ol/);
 });
 
 test("at the end of a line the board does not claim there are no trains", () => {

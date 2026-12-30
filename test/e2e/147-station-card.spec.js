@@ -1,5 +1,5 @@
 // @ts-check
-// The card on a station's page (js/station-card.js): the next stop, live trains and buses, and the way to them on the map.
+// The card on a station's page (js/station-card.js): live trains and buses, and the way to them on the map.
 const { test, expect } = require("@playwright/test");
 const { useSourcePlaces, setup } = require("./helpers");
 
@@ -24,11 +24,12 @@ async function openStation(page) {
   return board;
 }
 
-test("a station page shows the next stop and live trains and buses, counted down and refreshed", async ({ page }) => {
+test("a station page shows live trains and buses, counted down and refreshed", async ({ page }) => {
   const board = await openStation(page);
   const card = page.locator("#inspectorBody .station-card");
-  await expect(card.locator(".station-next")).toContainText("Next stop: Snaresbrook");
-  await expect(card.getByRole("list", { name: /Central line/ }).getByRole("listitem")).toHaveText(["Leytonstone", "Snaresbrook", "South Woodford", "Woodford"]);
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Next stop");
+  await expect(card.getByRole("list", { name: /Central line/ })).toHaveCount(0);
   await expect(card.getByRole("heading", { name: "Real buses and trains" })).toBeVisible();
   await expect(card.locator(".departure-direction")).toHaveText(["Epping", "Dagenham"]);
   await expect(card.locator(".station-board-live")).toHaveText("Live");
@@ -37,7 +38,6 @@ test("a station page shows the next stop and live trains and buses, counted down
   board.answer = { departures: [{ mode: "tube", line: "Central", lineId: "central", direction: "West Ruislip", minutesAway: 2 }] };
   await page.clock.fastForward(65000);
   await expect(card.locator(".departure-direction")).toHaveText(["West Ruislip"]);
-  await expect(card.locator(".station-next")).toContainText("Next stop: Leyton");
 
   board.answer = null;
   await page.clock.fastForward(65000);
