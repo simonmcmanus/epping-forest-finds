@@ -1121,6 +1121,9 @@ function renderTownsIndexPage(appHtml, context) {
   const titleTag = `Places around Epping Forest | ${SITE_NAME}`;
   const description = fitDescription(`${towns.length} places around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places and history.`, `${towns.length} places around Epping Forest. Pick one to see its places and history.`);
   const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
+  // The section tabs the app's Places panel has (forestSectionTabsHtml, js/app.js), so the folded sheet holds them from the
+  // first paint and keeps its height when the app takes over. Walks is a live-only beta feature.
+  const tabs = sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Epping Forest sections", scope: "forest", walks: false, escape: escapeHtml });
   const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a place</h2><ul class="towns-index-list">${towns.map((town) =>
     `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
   let html = withoutShellNoscript(appHtml);
@@ -1131,7 +1134,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
-  html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
+  html = replaceOnce(html, APP_EMPTY_STATE, tabs + list, "initial inspector empty-state paragraph");
   html = forestHeadingHtml(html, rules, "Places");
   return titleAsH1(html);
 }
