@@ -46,7 +46,7 @@ import { held as heldOff, middle as drawnMiddle, roadPosition } from './frontage
 import { TOWN_POP, SHAPE_SIZE } from './stature.js';
 import { shore } from './shore.js';
 import SHAPES from 'places-map:shapes';
-import { atMost, clamp, cnv, distLine, ease, inHull, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
+import { KX, atMost, clamp, cnv, distLine, ease, inHull, inPoly, lerp, lonLat, noise, rnd, shift, smooth, texture, xy } from './util.js';
 import { inView as drawnWithin } from './cutouts.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
@@ -2360,6 +2360,23 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       least = Math.min(least, up.shore.share(visit.view.x + Math.sin(visit.view.yaw) * by, visit.view.z + Math.cos(visit.view.yaw) * by, wide, deep));
     }
     up.shore.inland(out, wide, deep, least);
+  }
+  /* one smooth move to [x, z] on the land of the town `t`, or of the forest (null). False while it is not what shows */
+  function goesTo(at, t) {
+    if (!live() || (up && (up !== t || staging))) return false;
+    grip.clear();
+    if (visit) visit.free = true;
+    const [a, m, high] = [area(), middle(), t ? heightOf(t) : ground0()];
+    const dist = clamp(Math.min(view.dist, room * 0.4), nearest0, room);
+    const v = { ...view, dist, pitch: leans(dist, view.pitch - leans(view.dist, 0)) };
+    const q = floor(a.x + a.w / 2, a.y + a.h / 2, v, [0, 0], m, high);
+    v.x += at[0] - q[0];
+    v.z += at[1] - q[1];
+    const { x, z } = bounds(v, { x: 0, z: 0 });
+    Object.assign(to, v, { x, z });
+    fly(NEARER);
+    changed();
+    return true;
   }
   /* the nearest place to `v` that it may rest over: on the land or not far from it, and with all of it in view in the middle */
   function bounds(v, out) {
@@ -4827,21 +4844,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the camera goes over to a stop of a town's land, [x, z] (stopsOf, buses.js), which is ringed. False while that town is not what shows */
     toStop(at, slug) {
       const t = townBy(slug);
-      if (!t || !live() || (up && (up !== t || staging))) return false;
-      grip.clear();
-      if (visit) visit.free = true;
+      if (!t || !goesTo(at, t)) return false;
       kit.buses.mark(at, slug);
-      const [a, m, high] = [area(), middle(), heightOf(t)];
-      const dist = clamp(Math.min(view.dist, room * 0.4), nearest0, room);
-      const v = { ...view, dist, pitch: leans(dist, view.pitch - leans(view.dist, 0)) };
-      const q = floor(a.x + a.w / 2, a.y + a.h / 2, v, [0, 0], m, high);
-      v.x += at[0] - q[0];
-      v.z += at[1] - q[1];
-      const { x, z } = bounds(v, { x: 0, z: 0 });
-      Object.assign(to, v, { x, z });
-      fly(NEARER);
-      changed();
       return true;
+    },
+    /* the camera goes over to the bus `key`, or, where it is not on the map, to `geo` [lon, lat]; outside the land, to its edge. `slug`: the town that has to
+       be what shows, '' for the whole forest */
+    toBus(key, geo, slug) {
+      const t = townBy(slug);
+      return (t || !up) && goesTo(kit?.buses.spot(key) || xy(geo[0], geo[1]), t);
     },
     /* a row of the app's list of towns is pointed at, or null: none is any more */
     point(slug) {

@@ -312,6 +312,11 @@ export function busfleet({ scene, W, groups, aniso, night, heightOf }) {
       tell();
     },
     place,
+    /* [x, y] where the bus `key` is on its way, or null where there is none, or it is off the land */
+    spot: (key) => {
+      const bus = fleet.get(key);
+      return (bus && where(bus.route, bus.d)?.slice(0, 2)) || null;
+    },
     /* how far along its way the bus `key` is, or undefined where there is no such bus */
     reached: (key) => fleet.get(key)?.d,
     /* the bus a point of the screen is on (`busAt`, buses.js), or null; `screen(x, y, z)` is where a point of the scene is */

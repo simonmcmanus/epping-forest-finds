@@ -201,7 +201,9 @@
   // A bus on the map is drawn where TfL's arrival times put it, not where it is (places-map/src/buses.js). Said at the top
   // of its panel, whatever the panel has of its times.
   const ESTIMATE = "Bus position estimated from TfL arrival times at about 18 km/h, not GPS. It can lag.";
-  const estimate = (kind) => (kind === "bus" ? `<p class="departures-note departures-note--lead">${ESTIMATE}</p>` : "");
+  // A bus of a route the map has no line for is not drawn: its next stop is marked instead.
+  const NOT_DRAWN = "This route is not drawn on the map.";
+  const leadNote = (what) => (what.kind !== "bus" ? "" : `<p class="departures-note departures-note--lead">${!what.own ? ESTIMATE : escape(what.near ? `${NOT_DRAWN} The marker is at ${what.near}, the next stop this bus is due at.` : NOT_DRAWN)}</p>`);
 
   const time = (row) => `<span class="departure-time${row.due ? " due" : ""}">${escape(timeText(row))}</span>`;
   // A row that leads somewhere is a button across the whole of it. `key` is which one it is, whatever place it has in the list.
@@ -239,12 +241,13 @@
   function viewOf(what) {
     const now = Date.now();
     const kind = what.kind === "train" ? "train" : "bus";
-    const arrivals = host.arrivals(kind);
+    // One of a route the map does not ask about has its own answer (js/places-map.js).
+    const arrivals = what.own ? what.arrivals : host.arrivals(kind);
     const view = what.kind === "train" ? trainView(arrivals, what, now)
       : what.kind === "stop" ? stopView(arrivals, what, now)
         : busView(arrivals, what, host.route(what), now, host.reached?.(what));
     // A feed that has failed, or an answer too old to go by, is not one with nothing in it.
-    if (host.lost?.(kind) || tooOld(arrivals, now)) view.state = "unavailable";
+    if ((!what.own && host.lost?.(kind)) || tooOld(arrivals, now)) view.state = "unavailable";
     return view;
   }
 
@@ -267,9 +270,9 @@
     const html = `<div class="inspector-title-section panel-header">
         <span class="inspector-title-emoji" aria-hidden="true">${root.appIconHtml ? root.appIconHtml(icon) : ""}</span>
         <div class="inspector-title-copy"><h2 class="transit-title" tabindex="-1">${escape(shown.title)}</h2><p class="type">${escape(shown.sub)}</p></div>
-        <span class="inspector-header-action"><button class="button button-ghost button-small transit-close" type="button">${views.length > 1 ? "Back" : "Close"}</button></span>
+        <span class="inspector-header-action"><button class="button button-ghost button-small transit-close" type="button">${views.length > 1 || views[0].back ? "Back" : "Close"}</button></span>
       </div>
-      <div class="inspector-body"><div class="departures-section transit-board">${estimate(what.kind)}${bodyHtml(what.kind, shown)}</div></div>`;
+      <div class="inspector-body"><div class="departures-section transit-board">${leadNote(what)}${bodyHtml(what.kind, shown)}</div></div>`;
     // Only when it says something new: a button under a finger is left where it is.
     if (html === drawnHtml) return;
     drawnHtml = html;
@@ -355,7 +358,8 @@
   // Where the screen under the panel was scrolled to, and at which address.
   let under = null;
   function back() {
-    if (views.length < 2) { close(); return; }
+    // A bus that the map went to from a departures board goes back to that board (js/places-map.js).
+    if (views.length < 2) { const leave = views[0]?.back; close(); leave?.(); return; }
     views.pop();
     show();
     // A view that is returned to is where it was left, with the keyboard on the row that was followed.

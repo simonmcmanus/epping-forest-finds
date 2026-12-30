@@ -13,7 +13,7 @@ const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
 test("the board shows the soonest six trains and buses together, counted down, and says it is live", () => {
   const rows = [bus(), ...Array.from({ length: 7 }, (_, i) => train({ vehicleId: `T${i}`, minutesAway: 3 + i }))];
   const said = text(card().boardHtml("Leytonstone", { departures: rows, fetchedAt: NOW - 60000 }, { now: NOW }));
-  assert.match(said, /^Leytonstone station Live Bus 145 Dagenham 1 min Central line Epping 2 min/);
+  assert.match(said, /^Leytonstone station Live Bus 145 Dagenham 1 min › Central line Epping 2 min/);
   assert.equal(said.match(/Epping/g).length, 5);
 });
 

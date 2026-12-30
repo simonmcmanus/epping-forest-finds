@@ -11853,3 +11853,67 @@ test.describe("The 3D Places map's way on to the next town", () => {
     }).toPass({ timeout: 30000 });
   });
 });
+
+// A bus tapped in a station's board: the map goes to the bus itself, wherever it is (js/places-map.js, placesMapSeeBus).
+test.describe("A bus tapped in a station's departures board", () => {
+  const STATION = "/nearby#place=id:node/6353329614";
+  const row = (lineId, vehicleId, direction) => ({ mode: "bus", line: lineId, lineId, vehicleId, direction, minutesAway: 10, due: false });
+  // Where TfL says a bus's next stop is: in Epping, a town away from the station.
+  const EPPING = { lon: 0.1112, lat: 51.6985 };
+  async function board(page, { stopPoint = EPPING } = {}) {
+    await page.addInitScript(() => { window.__ffLiveBusesOn = true; });
+    await page.addInitScript(fastConnection);
+    const headers = { "access-control-allow-origin": "*" };
+    await page.route("**/.netlify/functions/transport-departures?**", (route) => route.fulfill({ json: { departures: [row("20", "LX1", "Debden"), row("66", "ZZ9", "Romford")] } }));
+    await page.route("https://api.tfl.gov.uk/**", (route) => {
+      const url = route.request().url();
+      if (url.includes("/StopPoint/")) return route.fulfill({ headers, json: stopPoint });
+      const line = url.includes("ZZ9") ? ["ZZ9", "66"] : ["LX1", "20"];
+      return route.fulfill({ headers, json: tflArrivals(...line, BUS_20, { destinationName: "Debden" }) });
+    });
+    await open(page, STATION, { engine: "real", motion: true });
+    await expect(stage(page)).toHaveAttribute("data-mode", /^place/, { timeout: 30000 });
+    await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+  }
+  const tap = (page, line) => page.locator(`#inspectorBody .station-card button[data-line="${line}"]`).click();
+  const panel = (page) => page.locator(".transit-screen");
+
+  test("goes to the town the bus is in, with the bus's panel open, and Back returns to the station @desktop", async ({ page }) => {
+    await board(page);
+    await tap(page, "20");
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 20");
+    await expect(page).toHaveURL(/\/places\/epping\//);
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    await panel(page).getByRole("button", { name: "Back" }).click();
+    await expect(page.locator("#inspectorBody .station-card")).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+  });
+
+  test("a bus of a route the map does not draw has its next stop shown, and is said not to be drawn @desktop", async ({ page }) => {
+    await board(page);
+    await tap(page, "66");
+    await expect(page).toHaveURL(/\/places\/epping\//);
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 66");
+    await expect(panel(page)).toContainText("This route is not drawn on the map. The marker is at Goldingham Avenue, the next stop this bus is due at.");
+    await expect(panel(page)).toContainText("Colebrook Lane");
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+    // The marked stop comes to the middle of what is clear of the panel.
+    const off = () => page.evaluate(({ lon, lat }) => {
+      const at = placesMap3d.map.place(lon, lat);
+      const { width, height } = placesMapStage().getBoundingClientRect();
+      const { left, top, right, bottom } = placesMap3d.insets;
+      return at ? Math.hypot((at[0] - (left + width - right) / 2) / width, (at[1] - (top + height - bottom) / 2) / height) : 9;
+    }, EPPING);
+    await expect.poll(off).toBeLessThan(0.3);
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .station-card")).toBeVisible();
+  });
+
+  test("a bus between towns shows the whole forest @desktop", async ({ page }) => {
+    await board(page, { stopPoint: { lon: 0.12, lat: 51.55 } });
+    await tap(page, "66");
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(stage(page)).toHaveAttribute("data-mode", "forest");
+    await expect(panel(page).locator(".transit-title")).toHaveText("Bus 66");
+  });
+});

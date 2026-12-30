@@ -38,11 +38,31 @@
     return [...next.values()];
   }
 
+  // One bus tapped in a departures board, of any route: its own predictions, the stop it is due at next, and where that
+  // stop is ([lon, lat], or null where TfL does not say). { arrivals, next: { name, seconds } | null, geo }.
+  async function find({ line, id }, get = (url) => root.fetch(url, { signal: root.AbortSignal?.timeout(12000) })) {
+    const read = async (url) => {
+      const response = await get(url);
+      if (!response.ok) throw new Error(`TfL ${response.status}`);
+      return response.json();
+    };
+    const all = await read(`https://api.tfl.gov.uk/Vehicle/${encodeURIComponent(id)}/Arrivals`);
+    const arrivals = (Array.isArray(all) ? all : []).filter((item) => item?.lineId === line && item.vehicleId === id);
+    const [next] = arrivals.filter((item) => typeof item.naptanId === "string" && item.timeToStation >= -OVERDUE_S).sort((a, b) => a.timeToStation - b.timeToStation);
+    if (!next) return { arrivals, next: null, geo: null };
+    let geo = null;
+    try {
+      const { lon, lat } = await read(`https://api.tfl.gov.uk/StopPoint/${encodeURIComponent(next.naptanId)}`);
+      if (Number.isFinite(lon) && Number.isFinite(lat)) geo = [lon, lat];
+    } catch { /* its times are still worth showing */ }
+    return { arrivals, next: { name: next.stationName || "", seconds: next.timeToStation }, geo };
+  }
+
   function poller({ onBuses, ...world }) {
     return trains().poller({ ...world, onTrains: onBuses, url: URL_BUSES, read: estimate, every: EVERY_MS, flag: "__ffLiveBusesOn", good, holds: true });
   }
 
-  const api = { ROUTES, estimate, poller };
+  const api = { ROUTES, estimate, find, poller };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TflLiveBuses = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -46,7 +46,7 @@
         ? `<span class="departure-line departure-line--bus"><span class="sr-only">Bus </span>${escape(d.line)}</span>`
         : `<span class="departure-mode">${roundel(d.lineId, d.mode)}<span class="sr-only">${escape(LINE_NAMES[d.lineId] || d.line)}</span></span>`;
       const cells = `${badge}<span class="departure-direction">${escape(d.direction)}</span><span class="departure-time${d.due ? " due" : ""}">${escape(d.time)}</span>`;
-      return isBus && d.vehicleId && root.TflLiveBuses?.ROUTES.includes(d.lineId)
+      return isBus && d.vehicleId
         ? `<li class="departure-item has-go"><button class="departure-go" type="button" data-line="${escape(d.lineId)}" data-bus="${escape(d.vehicleId)}">${cells}<span class="town-row-chevron" aria-hidden="true">›</span></button></li>`
         : `<li class="departure-item">${cells}</li>`;
     };

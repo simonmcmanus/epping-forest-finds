@@ -1611,6 +1611,61 @@ function placesMapPick(view) {
   s.picking = true;
   try { return Boolean(s.map?.pickBus?.(`${view.line}:${view.id}`)); } finally { s.picking = false; }
 }
+// A bus tapped in a departures board (js/app.js): its panel, and the map goes to it, wherever it is, in one move. TfL is
+// asked for the stop it is due at next, which says the town. A bus of a route the map draws is gone to where it is drawn;
+// any other is not drawn, and that stop is marked instead.
+async function placesMapSeeBus(view, trigger) {
+  const s = placesMap3d;
+  const drawn = Boolean(window.TflLiveBuses?.ROUTES.includes(view.line));
+  const bus = drawn ? { ...view } : { ...view, own: true };
+  const from = window.location.href;
+  window.Transit?.open(bus, { trigger });
+  let found = null;
+  try { found = await window.TflLiveBuses.find(view); } catch { found = null; }
+  if (window.Transit?.current() !== bus) return;
+  if (!drawn) Object.assign(bus, { arrivals: found?.arrivals ?? null, near: found?.next?.name || "" });
+  window.Transit.draw();
+  const towns = loadedTowns();
+  if (!found?.geo || !towns) return;
+  const town = townForPoint(towns, ...found.geo)?.slug || "";
+  const mode = town ? `town:${town}` : "forest";
+  if (isBottomSheetLayout()) {
+    if (state.townChoosing) placesMapSetSheet({ minimized: true, height: null });
+    else springInspectorBack({ reframe: false });
+    s.measuredAt = 0;
+    placesMapMeasure();
+  }
+  const key = `${view.line}:${view.id}`;
+  let tries = 0;
+  // A bus that is drawn is waited for a moment, as its town and its place on it may still be coming.
+  const there = () => {
+    if (s.mode !== mode || !s.map) return false;
+    const here = s.map.busReached?.(key) !== undefined;
+    if (drawn && !here && !prefersReducedMotion() && tries < 25) return false;
+    placesMapMarkStop(here ? null : found.geo);
+    placesMapPick(bus);
+    return Boolean(s.map.toBus?.(key, found.geo, town));
+  };
+  s.going = true;
+  // Back, on the panel and in the browser, returns to the board.
+  if (s.mode !== mode || !s.map) {
+    if (town) placesMapOpenTown(town);
+    else navigateInApp("/places/");
+    if (window.location.href !== from) bus.back = () => window.history.back();
+    window.Transit.draw();
+  }
+  if (!s.map) placesMapMarkStop(found.geo);
+  const wait = () => {
+    if (window.Transit.current() !== bus || there() || (tries += 1) > 60) {
+      s.going = false;
+      s.panelHref = window.location.href;
+      return;
+    }
+    setTimeout(wait, 200);
+  };
+  s.panelHref = window.location.href;
+  wait();
+}
 // The stops of the way a bus is on. Kept, as the answer it came from goes.
 function placesMapBusStops({ line, id }) {
   const s = placesMap3d;

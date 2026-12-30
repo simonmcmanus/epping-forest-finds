@@ -12627,13 +12627,11 @@ function keepDeparturesLive(section, place, type, first, render = (latest, now, 
     (row || section).focus({ preventScroll: true });
   };
   draw();
-  // A bus of a route the 3D map follows opens its way, stops and times.
+  // A bus opens its way, stops and times, and the map goes to it.
   section.addEventListener?.("click", (event) => {
     const button = event.target.closest("button[data-bus]");
     if (!button) return;
-    const bus = { kind: "bus", line: button.dataset.line, id: button.dataset.bus };
-    window.Transit?.open(bus, { trigger: button });
-    placesMapPick(bus);
+    placesMapSeeBus({ kind: "bus", line: button.dataset.line, id: button.dataset.bus }, button);
   });
   window.Transit?.countdown({
     draw,
@@ -12673,7 +12671,7 @@ function departuresBoardHtml(data, type, now, failed = false) {
   return `<h3 class="detail-section-heading departures-heading">Next departures</h3>${stopLabel}${stopDirection}
     <ul class="departures-list">
       ${rows.map((d) => {
-        const goes = type === "bus" && d.vehicleId && window.TflLiveBuses?.ROUTES.includes(d.lineId);
+        const goes = type === "bus" && d.vehicleId;
         // At a bus stop the time of day the bus is expected goes before the minutes (js/transit.js).
         const time = type === "bus" && d.clock ? window.Transit.timeText(d) : d.time ?? (d.due ? "Due" : `${d.minutesAway} min`);
         const cells = `
