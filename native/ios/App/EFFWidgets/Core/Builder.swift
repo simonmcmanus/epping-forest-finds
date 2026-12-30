@@ -76,8 +76,9 @@ struct Builder {
     private func model(_ kind: Model.Kind, large: Model.Large, medium: Model.Medium, small: Model.Small, lock: Model.LockScreen,
                        refreshAfter minutes: Double, notLaterThan: [Double] = [], url: String? = nil) -> Model {
         let next = notLaterThan.filter { $0 > now }.reduce(now + minutes * 60_000, min)
+        let wallet = signedIn ? state?.wallet.map { Model.Wallet(coins: $0.coins, level: $0.level) } : nil
         return Model(kind: kind, signedIn: signedIn, url: url ?? home, large: large, medium: medium, small: small,
-                     lockScreen: lock, nextRefresh: next)
+                     lockScreen: lock, nextRefresh: next, wallet: wallet)
     }
 
     // MARK: No location
@@ -169,6 +170,12 @@ struct Builder {
         return here.first { $0.item.kind != "tree" } ?? here.first
     }
 
+    /// The header reads "You're in <town>" (or "You're at High Beach") rather than "You're in the Forest".
+    private func inTownHeader(_ town: WidgetData.Town?, toForest: Double) -> Bool {
+        guard let town = town else { return false }
+        return toForest > 0 || town.slug == "high-beach"
+    }
+
     private func placeTitle(town: WidgetData.Town?, toForest: Double, checked: Bool) -> String {
         if town?.slug == "high-beach" { return "You're at High Beach" }
         if let town = town, checked || toForest > 0 { return "You're in \(town.name)" }
@@ -247,7 +254,8 @@ struct Builder {
     /// One line: the name, a coin chip, the distance. A tree at the person's feet offers Verify.
     private func line(_ pick: Near, canVerify: Bool) -> Model.Row {
         let here = canVerify && pick.metres <= AroundYou.visitRadius
-        var line = row(pick, detail: here ? "Here" : Format.distance(pick.metres), walker: false, coin: earnsCoin(pick.item))
+        // "43 m · 9 min" with the walking figure, as the rest of the app writes a walk's distance and time.
+        var line = row(pick, detail: Format.travel(pick.metres, here: here), walker: true, coin: earnsCoin(pick.item))
         if here, line.coin { line.button = Model.Button(title: "Verify", url: line.url) }
         return line
     }
@@ -333,7 +341,9 @@ struct Builder {
                 head = header(icon, title, "✓ Checked in at \(Format.name(checked.item))", asOf: asOf, strong: true,
                               stamp: stamp(count), url: url)
             } else {
-                let subtitle = headline.map(away)
+                // Under "You're in <town>" the header names the town's one line; the nearest things are in the list below it.
+                // Elsewhere (the Forest between places) it names the nearest place, as before.
+                let subtitle = inTownHeader(town, toForest: toForest) ? town?.tagline.flatMap { $0.isEmpty ? nil : $0 } : headline.map(away)
                 head = header(icon, title, subtitle, asOf: asOf, chevron: true, url: url)
             }
             for pick in picks {
