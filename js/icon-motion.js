@@ -34,7 +34,7 @@ const IconMotion = (() => {
     science: "liquid",
     "landmark-archaeological": "sweep",
     literature: "books",
-    history: "unfurl",
+    history: "archive",
     "social-history": "unfurl",
     theatre: "tilt",
     "landmark-bench": "sweep",
@@ -795,6 +795,10 @@ const IconMotion = (() => {
         break;
       case "breathe":
         part(ctx, img, 128, 128, 0, 1 + .045 * wave, 1 + .045 * wave);
+        break;
+      case "archive":
+        // Shift focus gently across the stack of vintage photographs.
+        atRest(); fieldSweep(ctx, a, p, .32);
         break;
       case "unfurl":
         part(ctx, img, 128, 128, 0, 1, 1 - .06 * wave);

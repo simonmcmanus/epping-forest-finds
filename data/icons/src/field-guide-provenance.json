@@ -1,5 +1,5 @@
 {
-  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration.",
+  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration. History was subsequently approved as the archive-photographs alternative (H3).",
   "tool": "built-in image generation",
   "assets": [
     {
@@ -158,10 +158,10 @@
     },
     {
       "asset": "history",
-      "concept_board": 3,
+      "concept_board": 5,
       "row": 1,
-      "column": 1,
-      "sha256": "cc34e64410bc1f5d127d2a73861f06735863f5e5f323be0744477b213b933623"
+      "column": 3,
+      "sha256": "ce5205f479d31339483a43d27180ed50296af83419bc53c3d4c1084f336fc678"
     },
     {
       "asset": "social-history",
