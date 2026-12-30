@@ -509,7 +509,7 @@ function figures(root, data, towns) {
 const REIGNS = [{ from: 1837, to: 1901, monarch: "Queen Victoria" }];
 
 /** The tagged tree's record, in the words the card shows and in the sentence a screen reader gets, and how far it is on foot from the station (`metres`). */
-function tagRecord({ tagged, taggedAge }, year, metres) {
+function tagRecord({ tagged, taggedAge }, year) {
   const TAG = tagged.tagNumber;
   const rooted = Math.round((year - taggedAge) / 10) * 10;
   const reign = REIGNS.find((r) => year - taggedAge >= r.from && year - taggedAge <= r.to);
@@ -525,7 +525,6 @@ function tagRecord({ tagged, taggedAge }, year, metres) {
     "tag-reign": `${reign.monarch} was on the throne when this tree took root`,
     "tag-rooted": `Around ${rooted}, going by its girth.`,
     "tag-older": older,
-    "tag-here": `This one is ${/^(8|11|18)\b/.test(onFoot(metres).takes) ? "an" : "a"} ${Number.parseInt(onFoot(metres).takes, 10)}-minute walk from ${LOUGHTON.name}.`,
     "tag-spoken": `Tag ${TAG} is an ${species}, a ${tagged.treeForm.toLowerCase()}, ${tagged.status.toLowerCase()}. It is ${Number(tagged.girthMetres).toFixed(2)} metres round and about ${taggedAge} years old. By its girth it took root around ${rooted}, when ${reign.monarch} was on the throne. ${older}`.trim(),
   };
 }
@@ -649,7 +648,7 @@ function updatePage(html, { text, bars, walks, lit, veterans, round }) {
   out = out.replace(/(data-bar="([\w-]+)" style="--h:)\d+%/g, (whole, open, key) => `${open}${bars[key]}%`);
   out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks, veterans, round)}${end}`);
   out = out.replace(/(<!-- story:veterans:start -->)[\s\S]*?(\n[ \t]*<!-- story:veterans:end -->)/, (whole, start, end) => `${start}${meetList(veterans, round)}${end}`);
-  return out.replace(/(<section class="stop" data-stop="loughton" data-lit=")[^"]*/, (whole, open) => `${open}${lit.join(" ")}`);
+  return out.replace(/(<section class="stop" data-stop="tag" data-lit=")[^"]*/, (whole, open) => `${open}${lit.join(" ")}`);
 }
 
 /** The app's own numbers of the towns' still pictures. Its script does nothing more where there is no page. */
@@ -663,9 +662,8 @@ function build(root = ROOT, year = new Date().getFullYear()) {
   const sights = buildSights(root);
   const round = buildRound(root);
   const top = Math.max(...AGES.map(([k]) => data.counts[k]));
-  const { metres } = wayFrom(LOUGHTON, spotOf(data.tagged), loadNetwork(root));
   const page = {
-    text: { ...figures(root, data, towns), ...tagRecord(data, year, metres), ...sightWords(sights) },
+    text: { ...figures(root, data, towns), ...tagRecord(data, year), ...sightWords(sights) },
     bars: Object.fromEntries(AGES.map(([k]) => [k, Math.max(6, Math.round((100 * data.counts[k]) / top))])),
     walks,
     veterans: data.veterans,

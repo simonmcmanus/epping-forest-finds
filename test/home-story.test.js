@@ -97,9 +97,9 @@ test("ages are the app's own estimate, and move on only with the year they are r
   assert.equal(story.ageEstimator(2026)({ latinName: "Quercus robur", girthMetres: 0 }), null);
 });
 
-test("the oak that is looked up at Loughton is the same tree on the card, on the map and in the register, a living veteran with a tag that no other tree has, and the walk there takes as long as is said", async () => {
+test("the oak that is looked up beside the herd is the same tree on the card, on the map and in the register, a living veteran with a tag that no other tree has, near the station", async () => {
   const { TAGGED } = await import("../places-map/src/constants.js");
-  const card = stop("loughton");
+  const card = stop("tag");
   assert.match(card, new RegExp(`data-fig="tag-number">${TAGGED.number}<`));
   const found = json("data/trees/index.json").chunks.flatMap(({ url }) => json(url.replace(/^\//, "")).trees).filter((tree) => tree.tagNumber === TAGGED.number);
   assert.equal(found.length, 1);
@@ -110,7 +110,6 @@ test("the oak that is looked up at Loughton is the same tree on the card, on the
   const network = loadNetwork(ROOT);
   const { route } = routeWalk({ stops: [{ lon: 0.0555, lat: 51.6413 }, { lon: longitude, lat: latitude }] }, network);
   const metres = route.slice(1).reduce((sum, [x, y], i) => sum + network.distanceMetresFn(route[i][1], route[i][0], y, x), 0);
-  assert.match(text(card), new RegExp(`This one is an? ${Math.round(metres / (5000 / 60))}-minute walk from Loughton station\\.`));
   assert.ok(metres < 2500, `it is ${metres} m from the station`);
 });
 
@@ -118,13 +117,13 @@ test("the card says how many trees have a tag to look up, by the app's own rule 
   const app = read("js/normalize.js");
   const isTagged = new Function(`${["treeTagLabel", "treeIsTagged"].map((name) => app.slice(app.indexOf(`function ${name}(`), app.indexOf("\n}", app.indexOf(`function ${name}(`)) + 2)).join("\n")}\nreturn treeIsTagged;`)();
   const tagged = register().filter(isTagged).length;
-  const said = Number(/<span data-fig="tagged-trees">([\d,]+)<\/span> trees all over the forest have a tag\./.exec(stop("loughton"))[1].replace(",", ""));
+  const said = Number(/<span data-fig="tagged-trees">([\d,]+)<\/span> trees all over the forest have a tag\./.exec(stop("tag"))[1].replace(",", ""));
   assert.ok(said % 1000 === 0 && said <= tagged && tagged < said + 1000, `${said} of ${tagged}`);
   assert.ok(tagged < readCounts(ROOT).veteranTrees);
 });
 
-test("the trees that light up with it at Loughton are in the register too, alive and with tags of their own", () => {
-  const lit = /data-lit="([^"]+)"/.exec(stop("loughton"))[1].split(" ");
+test("the trees round Loughton that the forest is given with it are in the register too, alive and with tags of their own", () => {
+  const lit = /data-lit="([^"]+)"/.exec(stop("tag"))[1].split(" ");
   const trees = register();
   const times = new Map();
   for (const { tagNumber } of trees) times.set(tagNumber, (times.get(tagNumber) || 0) + 1);
@@ -132,16 +131,20 @@ test("the trees that light up with it at Loughton are in the register too, alive
     .map(({ tagNumber, location: { wgs84: { longitude, latitude } } }) => [[longitude, latitude].map((n) => Number(n.toFixed(5))).join(), tagNumber]));
   assert.ok(lit.length >= 5, `${lit.length} trees`);
   assert.deepEqual(lit.filter((at) => !own.has(at)), []);
-  assert.equal(own.get(lit[0]), /data-fig="tag-number">(\d+)</.exec(stop("loughton"))[1], "the first is the one that is looked up");
+  assert.equal(own.get(lit[0]), /data-fig="tag-number">(\d+)</.exec(stop("tag"))[1], "the first is the one that is looked up");
 });
 
-test("Loughton is the one stop after Woodford, and the addresses of the two that it has the place of lead there", () => {
-  const names = [...page().matchAll(/<section class="stop[^"]*" data-stop="([\w-]+)"/g)].map(([, name]) => name);
-  assert.deepEqual(names.slice(names.indexOf("woodford")), ["woodford", "loughton", "cows", "walks", "trees", "filters", "news"]);
-  for (const id of ["tag", "buckhurst"]) assert.match(stop("loughton"), new RegExp(` id="${id}"`));
-  const card = text(stop("loughton"));
-  assert.doesNotMatch(card, /Knighton|Buckhurst/);
-  assert.match(card, /Find a tree, earn a coin/);
+test("the train comes to Loughton for the cows, then come the tree beside them and the walks, each once, and every address that they have had leads to its own part", () => {
+  const html = page();
+  const names = [...html.matchAll(/<section class="stop[^"]*" data-stop="([\w-]+)"/g)].map(([, name]) => name);
+  assert.deepEqual(names.slice(names.indexOf("woodford")), ["woodford", "cows", "tag", "walks", "trees", "filters", "news"]);
+  for (const [name, ids] of [["cows", ["loughton", "cows"]], ["tag", ["tag", "buckhurst"]], ["walks", ["walks"]]]) for (const id of ids) assert.match(stop(name), new RegExp(` id="${id}"`), `#${id}`);
+  const [cows, tree] = ["cows", "tag"].map((name) => text(stop(name)));
+  assert.match(cows, /Want to find the cows\?/);
+  assert.match(cows, /Go into Loughton/);
+  assert.match(tree, /Find a tree, earn a coin/);
+  assert.doesNotMatch(tree, /Knighton|Buckhurst|Go into Loughton/);
+  assert.doesNotMatch(cows + tree, /-minute walk|\blive\b|right now/i, "the way is on the cows' rows, and they are not said to be live");
 });
 
 test("a page that is built in a later year agrees with itself about how old the trees are", () => {
