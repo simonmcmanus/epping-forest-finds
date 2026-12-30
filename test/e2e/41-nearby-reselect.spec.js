@@ -571,34 +571,37 @@ test.describe("A re-tap keeps the view the reader set up", () => {
   });
 });
 
-test.describe("A Nearby tap on the minimised sheet", () => {
-  test("reopens the sheet and refits, keeping the rail pick and the expanded cluster", async ({ page }) => {
+test.describe("An Explore tap on the folded sheet", () => {
+  test("leaves it folded, keeps the rail pick, leaves the expanded cluster and refits the walking ring", async ({ page }) => {
     await setup(page, "/nearby");
     // Food is picked off, which leaves the trees on the map, so a group is still there to expand.
     await railTurnGroupOff(page, "food");
     const picked = await page.evaluate(() => [...state.overviewFilters].sort().join(","));
+    const radius = await page.evaluate(() => state.walkingDistanceMinutes);
+    const ringCamera = await readCamera(page);
     await page.evaluate(() => {
       const lookup = activeIconLookup();
       const clusters = buildMapMarkers(lookup, worldToScreen);
       focusNearbyOnClusterGroup(clusters.find((candidate) => candidate.items.length >= 2));
     });
     await expect.poll(() => page.evaluate(() => Boolean(state.clusterExpanded))).toBe(true);
-    const fitCamera = await readCamera(page);
+    await waitForUiToSettle(page);
+    const clusterCamera = await readCamera(page);
 
     await page.evaluate(() => setInspectorMinimized(true));
     await expect(page.locator("#inspector")).toHaveClass(/minimized/);
-    // The map is zoomed out while the sheet is away, so the tap has a refit to make.
-    await page.evaluate(() => {
-      state.viewport.scale *= 0.5;
-      requestDraw();
-    });
 
     await nearbyButton(page).click();
     await waitForUiToSettle(page);
 
-    await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+    await expect(page.locator("#inspector")).toHaveClass(/minimized/);
     expect(await page.evaluate(() => [...state.overviewFilters].sort().join(","))).toBe(picked);
-    expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(true);
-    expectSameCamera(await readCamera(page), fitCamera, "camera after reopening the sheet");
+    expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radius);
+    // Out from the group to the ring again, framed in the room that the folded sheet leaves.
+    const refitted = await readCamera(page);
+    expect(refitted.scale).toBeLessThan(clusterCamera.scale);
+    // (the ring is as wide as the map either way, to within a rounding)
+    expect(refitted.scale / ringCamera.scale).toBeCloseTo(1, 3);
   });
 });
