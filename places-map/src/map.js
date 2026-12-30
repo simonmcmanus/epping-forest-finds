@@ -713,6 +713,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return nextClose;
   }
   /* what they are never over: the way-back pill, the robin and the app's controls. With what each costs to be over: "You" and the town's buildings */
+  /* the least that a finger can be sure of, in pixels */
+  const SMALLEST_TAP = 24;
   function takenNow() {
     const boxes = [];
     for (const o of [host.pill?.(), host.robin?.()]) if (o) boxes.push([o.x, o.y, o.w, o.h]);
@@ -726,7 +728,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.town !== up || !m.mesh?.visible) continue;
       const foot = pr(m.q[0], heightOf(up), m.q[1]);
       const tall = foot[1] - crown(m.q, heightOf(up), m.H * m.size)[1];
-      boxes.push([foot[0] - (tall * m.W) / m.H / 2, foot[1] - tall, (tall * m.W) / m.H, tall, 200]);
+      /* a building is what the reader taps: they keep off it as off You, and off a finger's room round a small one */
+      const [bw, bh] = [Math.max(SMALLEST_TAP, (tall * m.W) / m.H), Math.max(SMALLEST_TAP, tall)];
+      boxes.push([foot[0] - bw / 2, foot[1] - tall / 2 - bh / 2, bw, bh, 5000]);
     }
     return boxes;
   }
@@ -741,7 +745,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const { w, h } = size();
     const night1 = host.dark();
-    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
+    /* and as its buildings come up, or grow: one placed before them would be left over one */
+    let built = 0;
+    for (const m of every) if (m.town === up && m.mesh?.visible) built += Math.round(m.H * m.size * 100) + 1;
+    const seen = `${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
     /* no room at all under a sheet at its tallest */

@@ -690,6 +690,8 @@ test.describe("Explore and the panel's fold button on a phone", () => {
   });
 });
 
+const SPOTS = require("../../places-map/data/spots.json");
+
 // How many towns the app has, all of them with land.
 const TOWNS = 12;
 // `key` of the map's state once it has stood unchanged through so many frames. They are counted and not timed, so that a device that draws slowly
@@ -750,6 +752,17 @@ const clickShown = async (page, id) => {
     }
   }
   throw new Error(`nothing of ${id} can be clicked`);
+};
+// Zooms in about a building that the town's own view holds back, until it stands there.
+const comeToSee = async (page, id) => {
+  const spot = () => page.evaluate((wanted) => placesMap3d.map.spots().find((one) => one.id === wanted), id);
+  await expect.poll(async () => (await spot()).veiled).toBe(true);
+  for (let turn = 0; turn < 40 && (await spot()).veiled; turn++) {
+    await page.mouse.move(...(await spot()).at);
+    await page.mouse.wheel(0, -200);
+    await waitForFrames(page, 6);
+  }
+  await expect.poll(async () => { const now = await spot(); return !now.veiled && now.pop > 0.95; }).toBe(true);
 };
 const chooseReal = async (page, slug) => {
   await page.evaluate((town) => chooseTown(town), slug);
@@ -1484,6 +1497,8 @@ test.describe("The 3D Places map, real engine", () => {
       await openReal(page, `/places/${town}/`);
       await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
       const { link } = await church();
+      // One on its real place by a line is held back until the town is near enough for it to be clear of the line as that is drawn.
+      if (SPOTS[id]?.[3] > 0) await comeToSee(page, id);
       await clickShown(page, id);
       await expect(page).toHaveURL(new RegExp(link));
     });
