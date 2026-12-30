@@ -156,7 +156,9 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
       for (const extra of W.locals.filter((mark) => mark.k !== "station" && mark.k !== "memorial")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
-        const visibleShare = extra.id === "pub-walthamstow-cricket-and-lawntennis-club" ? share * Math.sqrt(extra.W / extra.H) : share;
+        // Low, wide architectural ranges read through their whole frontage, not just their height.
+        const lowWide = extra.id === "pub-walthamstow-cricket-and-lawntennis-club" || extra.id.startsWith("historic-woodford-broadway-");
+        const visibleShare = lowWide ? share * Math.sqrt(extra.W / extra.H) : share;
         assert.ok(visibleShare > 0.4 && share < 0.75, `${extra.id} at ${times} times a town: ${share.toFixed(2)} of ${usual.id}`);
         for (const main of W.marks.filter((mark) => mark.k === extra.k && mark.t === extra.t))
           // by what each takes of the screen: a wide low one is lower than it is large
