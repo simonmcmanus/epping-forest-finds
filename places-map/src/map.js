@@ -66,13 +66,15 @@ const REST = 33;
 const SETTLED = 1500;
 /* ms between frames while only the live buses move: the rest of the map is asleep */
 const DRIVEN = 500;
-/* and for this long after it fell asleep, in ms: then nothing is drawn until the reader is back */
-const DRIVING = 600000;
+/* for this long after the last sign of the reader, in ms: then nothing is drawn until the reader is back */
+const DRIVING = 720000;
 /* the longest step a train takes at once, in s */
 const STEP = 0.12;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
-   seconds, and nothing is drawn. Not while a bus is picked and the page is in view: that one is being watched */
-const AWAKE = 120000;
+   seconds, and nothing is drawn. Not while a bus is picked and the page is in view: that one is being watched. Nor while the reader has
+   a hand on the map. The homepage's story, which is read more than it is touched, has longer (STORY_AWAKE) */
+const AWAKE = 10000;
+const STORY_AWAKE = 120000;
 const DOZE = 0.5;
 /* with no more than this many pixels of it showing, it stands still */
 const STRIP = 40;
@@ -296,7 +298,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let life = 1;
   const rouse = () => (lastSeen = performance.now());
   const watching = () => !!kit?.buses.picked && document.visibilityState === 'visible';
-  const asleep = () => !watching() && performance.now() - lastSeen > AWAKE;
+  const asleep = () => !watching() && !grip.busy && performance.now() - lastSeen > (tale.on ? STORY_AWAKE : AWAKE);
   /* the clock of the waves, which stands still while the scenery sleeps */
   let beat = 0;
   const changed = () => {
@@ -3836,7 +3838,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway() || night.value !== (host.dark() ? 1 : 0)) return REST;
       if (told || !life) attendWay();
       /* the real buses go on while the rest sleeps, drawn now and then: while one in view moves, and not for ever */
-      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && performance.now() - lastSeen < AWAKE + DRIVING && kit?.buses.moved ? DRIVEN : null;
+      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && performance.now() - lastSeen < DRIVING && kit?.buses.moved ? DRIVEN : null;
     }
     /* stopped, no longer than what was on its way takes to get there */
     if (host.stopped?.() && !settling && rested > SETTLED) return null;

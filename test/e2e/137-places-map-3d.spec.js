@@ -11008,6 +11008,34 @@ test.describe("The 3D Places map, asleep with buses on it", () => {
   });
 });
 
+test.describe("The 3D Places map, left alone", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("the scenery rests ten seconds after the last touch, and a touch wakes it at once", async ({ page }) => {
+    await openMoving(page, "/places/");
+    // In the steps in which time goes: a frame at most comes of each.
+    const pass = async (ms) => { for (let i = 0; i < ms / 100; i += 1) await page.clock.fastForward(100); };
+    const at = () => page.evaluate(() => ({ frames: placesMap3d.map.state.frames, trains: JSON.stringify(placesMap3d.map.state.carriages) }));
+    const over = async (ms) => {
+      const was = await at();
+      await pass(ms);
+      const is = await at();
+      return { frames: is.frames - was.frames, trainsMoved: is.trains !== was.trains };
+    };
+    await page.keyboard.press("Shift");
+    await pass(5000);
+    expect((await over(2000)).frames, "still alive seven seconds after a touch").toBeGreaterThan(10);
+    await pass(5000);
+    const resting = await over(5000);
+    expect(resting.frames, "frames drawn in 5 s, from 12 s after the touch").toBeLessThan(5);
+    expect(resting.trainsMoved, "the trains are at rest").toBe(false);
+    await page.keyboard.press("Shift");
+    const woken = await over(1000);
+    expect(woken.frames, "frames drawn in the second after a touch").toBeGreaterThan(5);
+    expect(woken.trainsMoved, "the trains are off again").toBe(true);
+  });
+});
+
 test.describe("The 3D Places map, back from a flat page", () => {
   test.use({ deviceScaleFactor: 1 });
   const PLACE = "/find/st-john-the-baptist-ig10/";
