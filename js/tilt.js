@@ -266,11 +266,15 @@ function tiltFitZoomFraction() {
   return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t, false) / TILT_ROTATEX_MAX;
 }
 
+// How far a phone pitched at `beta` degrees is lifted, on the camera's curve: 0 flat (up to the threshold) to 1 at the angle
+// the tilt reaches its cap. The 2D tilt goes by it, and so does the 3D Places map (js/places-map-sway.js).
+function tiltLiftShare(beta) {
+  return tiltEaseIntoLimit(Math.min(1, (beta - TILT_BETA_THRESHOLD) / (tiltBetaMaxDeg() - TILT_BETA_THRESHOLD)));
+}
+
 function tiltRotateXDeg() {
   if (!tiltActive()) return 0;
-  const betaMax = tiltBetaMaxDeg();
-  const t = Math.min(1, (state.tiltBetaSmoothed - TILT_BETA_THRESHOLD) / (betaMax - TILT_BETA_THRESHOLD));
-  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltEaseIntoLimit(t)
+  return (state.map3dEnabled ? TILT_ROTATEX_MAX : tiltGentleRotateXMax()) * tiltLiftShare(state.tiltBetaSmoothed)
     + tiltLimitBounceDeg();
 }
 
