@@ -4822,7 +4822,12 @@
         "address": "2 Church Hill",
         "distanceToForestBoundaryMetres": 452.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "description": "Locally listed Edwardian former King\u2019s Head public house, designed by Horace White around 1908; later The Fox and Zizzi."
+        "description": "Locally listed Edwardian former King\u2019s Head public house, designed by Horace White around 1908; later The Fox and Zizzi.",
+        "era": {
+          "year": null,
+          "reason": "Designed only around 1908, by the local list entry, which gives no year of building.",
+          "verifiedOn": "2026-12-30"
+        }
       }
     },
     {
@@ -4938,7 +4943,12 @@
         "address": null,
         "description": "Memorial tablets from the former War Memorial Hospital are preserved in a small park beside Cobbins Brook. Location indicates the garden; the precise wall position is unverified.",
         "distanceToForestBoundaryMetres": 533.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No source gives a year for the memorial; 1921 dates the War Memorial Hospital, not the memorial.",
+          "verifiedOn": "2026-12-30"
+        }
       }
     },
     {

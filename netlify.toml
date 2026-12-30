@@ -1056,6 +1056,7 @@
   status = 301
 
 # KRZ Evolutions was an FSA company listing for Warren Wood Public House, not a separate venue.
+# was manual/krz-evolutions at 51.633038,0.028884
 [[redirects]]
   from = "/find/krz-evolutions/"
   to = "/find/the-warren-wood/"
