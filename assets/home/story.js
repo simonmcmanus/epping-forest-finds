@@ -2752,14 +2752,18 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     }
     asItWas = [];
   }
-  /* What the reader has before them stays where it is, and the 3D does not come any more on this visit */
+  /* What the reader has before them stays where it is, and the 3D does not come any more on this visit. Who is on the way to a stop is at its heading, as with any link:
+     the page's own way there ends here, with all that was to come after it, or it would go on over the plain page and make it the story's again */
   function doWithout() {
+    const going = bound;
+    bound = null;
     clearInterval(beating);
     noLonger.abort();
     $('link[href$="forest-3d.js"]', document)?.remove();
-    const stop = beats[step].stops[beats[step].on] || beats[step].el;
+    const stop = going ? stages[going.i].el : beats[step].stops[beats[step].on] || beats[step].el;
     const had = document.activeElement;
-    const texts = scrollY > 0 ? [...$$("h1, h2, h3, p, li, a", stop), ...$$(".home-rest :is(h2, h3, p, summary, a)", document)] : [];
+    const along = !!going && going.from.contains(had);
+    const texts = scrollY > 0 && !going ? [...$$("h1, h2, h3, p, li, a", stop), ...$$(".home-rest :is(h2, h3, p, summary, a)", document)] : [];
     const inSight = texts.map((el) => [el, el.getBoundingClientRect()])
       .filter(([el, { top, bottom, height }]) => height > 2 && top >= 0 && bottom <= innerHeight && getComputedStyle(el).visibility === "visible");
     fail(new Error("The 3D forest is too slow to come"));
@@ -2773,8 +2777,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     history.scrollRestoration = "auto";
     settle();
     const [el, was] = inSight.find(([one]) => one.getBoundingClientRect().height > 2) || [];
-    if (el) scrollBy({ top: el.getBoundingClientRect().top - was.top, behavior: "instant" });
-    if (had !== document.body && document.activeElement !== had) focusOn(had.getClientRects().length ? had : titleOf(stop));
+    if (going) stop.scrollIntoView({ behavior: "instant" });
+    else if (el) scrollBy({ top: el.getBoundingClientRect().top - was.top, behavior: "instant" });
+    if (along) focusOn(titleOf(stop));
+    else if (going) say(spoken(titleOf(stop)));
+    else if (had !== document.body && document.activeElement !== had) focusOn(had.getClientRects().length ? had : titleOf(stop));
   }
   const script = (src) => new Promise((resolve, reject) => {
     const el = document.createElement("script");
