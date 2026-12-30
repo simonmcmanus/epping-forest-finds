@@ -7835,6 +7835,7 @@
           "verifiedOn": "2026-12-30"
         }
       }
-    }
+    },
+    {"type":"Feature","id":"manual/tamar-square-tower","geometry":{"type":"Point","coordinates":[0.03208793,51.60683715]},"properties":{"id":"manual/tamar-square-tower","osmType":"manual","osmId":null,"name":"Tamar Square tower","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.redbridge.gov.uk/media/10519/lbr-2753-redbridge-characterisation-study-june-14-pt3.pdf","phone":null,"address":"Tamar Square, Woodford Green","description":"A distinctive late-twentieth-century residential tower rising above the Tamar Square estate near Woodford station. Private homes, not a visitor attraction.","access":"private"}}
   ]
 }

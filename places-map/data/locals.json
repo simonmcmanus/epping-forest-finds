@@ -257,5 +257,6 @@
  {"id":"broadmead-liston-way","t":"woodford","n":"Liston Way (Broadmead flats)","x":0.0383122,"y":51.6015863,"k":"tower","high":2.15,"link":"/nearby#place=id:manual/broadmead-liston-way","a":1.033,"replaceFootprint":true},
  {"id":"broadmead-elizabeth-court","t":"woodford","n":"Elizabeth Court (Broadmead flats)","x":0.03989799,"y":51.60131847,"k":"tower","high":2.15,"link":"/nearby#place=id:manual/broadmead-elizabeth-court","a":0.562,"replaceFootprint":true},
  {"id":"broadmead-lambourne-court","t":"woodford","n":"Lambourne Court (Broadmead flats)","x":0.03938193,"y":51.60011238,"k":"tower","high":2.15,"link":"/nearby#place=id:manual/broadmead-lambourne-court","a":0.576,"replaceFootprint":true},
- {"id":"broadmead-coopersale-close","t":"woodford","n":"Coopersale Close (Broadmead flats)","x":0.03905804,"y":51.60110554,"k":"tower","high":2.15,"link":"/nearby#place=id:manual/broadmead-coopersale-close","a":1.035,"replaceFootprint":true}
+ {"id":"broadmead-coopersale-close","t":"woodford","n":"Coopersale Close (Broadmead flats)","x":0.03905804,"y":51.60110554,"k":"tower","high":2.15,"link":"/nearby#place=id:manual/broadmead-coopersale-close","a":1.035,"replaceFootprint":true},
+ {"id":"tamar-square-tower","t":"woodford","n":"Tamar Square tower","x":0.03208793,"y":51.60683715,"k":"tower","high":2.15,"link":"/nearby#place=id:manual/tamar-square-tower","a":0.565,"replaceFootprint":true,"shapeClose":true}
 ]

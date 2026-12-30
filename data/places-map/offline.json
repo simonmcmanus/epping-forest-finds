@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1652724
+  "js/places-map-3d.js": 1653140
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 71138,
+  "data/places-map/buildings.json": 71407,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -298,6 +298,7 @@
   "data/places-map/close/local/station-wanstead.webp": 9620,
   "data/places-map/close/local/station-wood-street.webp": 10184,
   "data/places-map/close/local/station-woodford.webp": 13766,
+  "data/places-map/close/local/tamar-square-tower.webp": 8004,
   "data/places-map/close/lopping-hall.webp": 79354,
   "data/places-map/close/obelisk.webp": 36846,
   "data/places-map/close/pub-kings-oak.webp": 96412,
@@ -569,6 +570,7 @@
   "data/places-map/local/station-wanstead.webp": 2804,
   "data/places-map/local/station-wood-street.webp": 2916,
   "data/places-map/local/station-woodford.webp": 3600,
+  "data/places-map/local/tamar-square-tower.webp": 2272,
   "data/places-map/london.webp": 73142,
   "data/places-map/lopping-hall.webp": 13270,
   "data/places-map/obelisk.webp": 21260,
@@ -871,6 +873,7 @@
   "data/places-map/shaped/station-wanstead.webp": 43068,
   "data/places-map/shaped/station-wood-street.webp": 54336,
   "data/places-map/shaped/station-woodford.webp": 64142,
+  "data/places-map/shaped/tamar-square-tower.webp": 5186,
   "data/places-map/shaped/temple.webp": 51520,
   "data/places-map/shaped/theydon-hall.webp": 77492,
   "data/places-map/shaped/walthamstow-town-hall.webp": 36440,
@@ -887,7 +890,7 @@
   "data/places-map/shapes/waltham-abbey.json": 107609,
   "data/places-map/shapes/walthamstow.json": 416510,
   "data/places-map/shapes/wanstead.json": 138577,
-  "data/places-map/shapes/woodford.json": 387140,
+  "data/places-map/shapes/woodford.json": 407111,
   "data/places-map/snaresbrook-crown-court.webp": 11368,
   "data/places-map/station-loughton.webp": 63558,
   "data/places-map/still/forest-phone-dark.webp": 50780,
@@ -963,7 +966,7 @@
   "data/places-map/towns/waltham-abbey.bin": 196418,
   "data/places-map/towns/walthamstow.bin": 329911,
   "data/places-map/towns/wanstead.bin": 154161,
-  "data/places-map/towns/woodford.bin": 143514,
+  "data/places-map/towns/woodford.bin": 143503,
   "data/places-map/trees.webp": 137436,
   "data/places-map/walthamstow-town-hall.webp": 26102,
   "data/places-map/wanstead-grotto.webp": 9000,
@@ -1345,7 +1348,8 @@
    "data/places-map/shaped/station-woodford.webp",
    "data/places-map/shaped/churchill.webp",
    "data/places-map/shaped/historic-odeon-south-woodford.webp",
-   "data/places-map/shaped/historic-woodford-green-library.webp"
+   "data/places-map/shaped/historic-woodford-green-library.webp",
+   "data/places-map/shaped/tamar-square-tower.webp"
   ]
  },
  "route": [

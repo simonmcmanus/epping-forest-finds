@@ -311,6 +311,7 @@
     {"id":"broadmead-liston-way","name":"Liston Way (Broadmead flats)","scale":1,"eastMetres":0,"northMetres":0,"settled":0.45,"realWidthMetres":51.7,"sizes":{"zoomedOut":0.85,"closeUp":1.15,"pointed":1.05},"bounce":0.45,"surveyedSpot":[2.0551,38.4137,0.45,0,0,0,0.323741,-0.188,0.464,1]},
     {"id":"broadmead-elizabeth-court","name":"Elizabeth Court (Broadmead flats)","scale":1,"eastMetres":0,"northMetres":0,"settled":0.45,"realWidthMetres":28.657,"sizes":{"zoomedOut":0.85,"closeUp":1.15,"pointed":1.05},"bounce":0.45,"surveyedSpot":[3.039025,38.68153,0.45,0,0,0,0.323741,-0.188,0.464,1]},
     {"id":"broadmead-lambourne-court","name":"Lambourne Court (Broadmead flats)","scale":1,"eastMetres":0,"northMetres":0,"settled":0.45,"realWidthMetres":29.204,"sizes":{"zoomedOut":0.85,"closeUp":1.15,"pointed":1.05},"bounce":0.45,"surveyedSpot":[2.718828,39.88762,0.45,0,-0.278,0.416,0.323741,-0.556,0.831,4]},
-    {"id":"broadmead-coopersale-close","name":"Coopersale Close (Broadmead flats)","scale":1,"eastMetres":0,"northMetres":0,"settled":0.45,"realWidthMetres":51.112,"sizes":{"zoomedOut":0.85,"closeUp":1.15,"pointed":1.05},"bounce":0.45,"surveyedSpot":[2.517866,38.89446,0.45,0,0,0,0.323741]}
+    {"id":"broadmead-coopersale-close","name":"Coopersale Close (Broadmead flats)","scale":1,"eastMetres":0,"northMetres":0,"settled":0.45,"realWidthMetres":51.112,"sizes":{"zoomedOut":0.85,"closeUp":1.15,"pointed":1.05},"bounce":0.45,"surveyedSpot":[2.517866,38.89446,0.45,0,0,0,0.323741]},
+    {"id":"tamar-square-tower","name":"Tamar Square tower","scale":1,"eastMetres":0,"northMetres":0,"settled":0.45,"realWidthMetres":19.373,"sizes":{"zoomedOut":0.85,"closeUp":1.15,"pointed":1.05},"bounce":0.45,"surveyedSpot":[-1.806834,33.16285,0.45,0,0,0,0.350719]}
   ]
 }
