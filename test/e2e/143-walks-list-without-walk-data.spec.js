@@ -107,7 +107,7 @@ test.describe("the walks list when the walk data is not there", () => {
     await waitForUiToSettle(page);
     const trail = trails[0];
     const address = new RegExp(`/walks/${trail.id}$`);
-    // The page's own card is a link: without the walk's data the browser follows it.
+    // The page's own card is a link: without the walk's data the app takes its address and keeps the list.
     await card(page, trail.id).click();
     await page.waitForURL(address);
     await page.waitForFunction(() => typeof walksRegistry === "object" && walksRegistry.settled && state.dataLoaded);
@@ -247,6 +247,11 @@ test.describe("the walks list when the walk data is not there", () => {
       await page.clock.setFixedTime(FROZEN);
       // The slow and retrying states last only until the loader gives up on the read.
       await holdBootReadsOpen(page);
+      // The same for the Retry button's own read (8s, retryWalksNow).
+      await page.addInitScript(() => {
+        const real = window.setTimeout;
+        window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 8000 ? 60000 : ms, ...rest);
+      });
       await prepare(page, { beta: true });
       let retried = false;
       let reads = 0;

@@ -683,7 +683,7 @@ function applyRouteFromUrlNow() {
 // new history entry in the same shape, then run it through applyRouteFromUrl -- the same entry
 // point the back/forward buttons and a hand-edited hash already use -- so an intercepted link
 // behaves exactly like landing on that URL any other way.
-function navigateInApp(href, direction = "forward") {
+function navigateInApp(href, direction = "forward", { keepScroll = false } = {}) {
   // Every href this reaches is already a root-relative internal path (every generator above
   // builds one, never a full URL), so this is plain string splitting -- same approach
   // searchStringForPath/urlPartsForRouteValue already use -- rather than the URL class.
@@ -708,7 +708,7 @@ function navigateInApp(href, direction = "forward") {
   // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
   // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
   // Back/forward go through the popstate path instead, which restores where the reader was.
-  resetInspectorScrollPosition();
+  if (!keepScroll) resetInspectorScrollPosition();
 }
 
 // Applies the route named in the URL at load time. Unlike applyRouteFromUrl this leaves an

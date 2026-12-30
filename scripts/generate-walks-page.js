@@ -23,6 +23,16 @@ const { checkpointsFor } = require("../js/walk-checkpoints.js");
 
 const WALKS_PAGE_FILE_NAME = "walks-index.html";
 
+// Search results and link previews name the walks, not Nearby. The <title> stays the shell's: the running app titles /walks as
+// it does Nearby (updateDocumentTitle, js/app.js), so the tab title does not change as it starts.
+const WALKS_PAGE_DESCRIPTION = "Walks in Epping Forest, town by town, each with its route, length and stops.";
+const WALKS_PAGE_META = {
+  "name=\"description\"": WALKS_PAGE_DESCRIPTION,
+  "property=\"og:title\"": "Walks in Epping Forest — Epping Forest Finds",
+  "property=\"og:description\"": WALKS_PAGE_DESCRIPTION,
+  "property=\"og:url\"": "https://www.eppingforestfinds.uk/walks",
+};
+
 function readJson(siteRoot, file) {
   return JSON.parse(fs.readFileSync(path.join(siteRoot, "data", file), "utf8"));
 }
@@ -62,6 +72,11 @@ function renderWalksPage(appHtml, { walks, towns, checkpoints, rules }) {
 
   let html = forestHeadingHtml(appHtml, rules, "Walks");
   html = replaceOnce(html, '<link rel="canonical" href="https://www.eppingforestfinds.uk/nearby">', '<link rel="canonical" href="https://www.eppingforestfinds.uk/walks">\n  <meta name="robots" content="noindex">', "canonical link");
+  for (const [attribute, value] of Object.entries(WALKS_PAGE_META)) {
+    const tag = appHtml.match(new RegExp(`<meta ${attribute} content="[^"]*">`));
+    if (!tag) throw new Error(`[generate-walks-page] app.html has no <meta ${attribute}>`);
+    html = replaceOnce(html, tag[0], `<meta ${attribute} content="${escapeHtml(value)}">`, `${attribute} meta`);
+  }
   // After the shell's own placeholder, which the app removes when this list is shown.
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', `<div id="inspectorBody" class="inspector-body">${content}`, "inspector body");
   return html;
@@ -72,7 +87,8 @@ function generate(siteRoot = path.join(__dirname, "..")) {
   const walks = listedWalks(siteRoot);
   const html = renderWalksPage(appHtml, { walks, towns: readJson(siteRoot, "towns.json").towns, checkpoints: readJson(siteRoot, "walk-checkpoints.json"), rules: loadAppRules() });
   fs.writeFileSync(path.join(siteRoot, WALKS_PAGE_FILE_NAME), stampAssetUrls(html, readReleaseVersion(siteRoot)), "utf8");
-  return walks.length;
+  // The start markers are loaded but not listed.
+  return walks.filter((walk) => !walkRules.isStartOnlyWalk(walk)).length;
 }
 
 module.exports = { generate, renderWalksPage, WALKS_PAGE_FILE_NAME };

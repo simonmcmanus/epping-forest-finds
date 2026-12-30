@@ -624,6 +624,7 @@ async function loadMapData() {
     if (loadedWalks() || walksRetryPending) return;
     walksRetryPending = true;
     walksRegistry.settled = false;
+    walksRegistry.retrying = true;
     notifyInteractiveDataChange();
     fetchWalks(8000).then((later) => {
       walksRetryPending = false;

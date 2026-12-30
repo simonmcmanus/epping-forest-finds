@@ -5,7 +5,7 @@
 // No DOM, no network, no app state: distance and pace come in as arguments.
 
 // The walks the app has loaded (data/walks.json), or null until the file arrives (or when it could not be read).
-const walksRegistry = { walks: null, settled: false, trailsMissing: false };
+const walksRegistry = { walks: null, settled: false, trailsMissing: false, retrying: false };
 
 /** True while a walk could still be on its way: neither file is in, or the trail walks' file is not. */
 function walksIncomplete() {
@@ -36,6 +36,7 @@ function isUsableWalk(walk) {
 
 function setLoadedWalks(doc) {
   walksRegistry.settled = true;
+  walksRegistry.retrying = false;
   walksRegistry.trailsMissing = Boolean(doc && doc.trailsMissing);
   const list = doc && Array.isArray(doc.walks) ? doc.walks.filter(isUsableWalk) : null;
   walksRegistry.walks = list && list.length ? list : null;
@@ -1360,6 +1361,11 @@ function walksUnavailableHtml() {
     return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
   }
   return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button></div>`;
+}
+
+// The status line over /walks' kept list while Retry looks again (the list stays, so there are no loading cards to say it).
+function walksFindingHtml() {
+  return `<div class="town-notice" role="status"><p>Finding walks\u2026</p></div>`;
 }
 
 // Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; a faint trail draws itself over each map

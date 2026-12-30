@@ -2086,10 +2086,16 @@ function setupSearchAndNavHandlers() {
     if (walkRow) { if (walkRow.tagName === "A") { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); } openWalk(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
     if (walkCard) {
-      // /walks' own HTML has its cards as links: without the walk's data yet (or on a modified click) the browser follows them.
+      // /walks' own HTML has its cards as links: before the app has started, or on a modified click, the browser follows them.
       if (walkCard.tagName === "A") {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !loadedWalkById(walkCard.dataset.walkId)) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
+        // Without the walk's data yet, the app takes the walk's address itself: following the link would load a page with no
+        // list. The router opens the walk when it lands; while it is on its way the list stays where the reader had it.
+        if (!loadedWalkById(walkCard.dataset.walkId)) {
+          navigateInApp(walkCard.getAttribute("href"), "forward", { keepScroll: !walksRegistry.settled });
+          return;
+        }
       }
       openWalk(walkCard.dataset.walkId);
       return;

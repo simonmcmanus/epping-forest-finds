@@ -5374,6 +5374,11 @@ function watchWalkEntrances() {
     .observe(els.inspector, { attributes: true, attributeFilter: ["class"] });
 }
 
+// A walk's card as a list item the entrance can find.
+function walkCardItemHtml(walk, listKey, attributes = "") {
+  return walkCardTileHtml(walk).replace(/^<li>/, `<li data-walk-enter="${escapeHtml(`${listKey}/${walk.id}`)}"${attributes}>`);
+}
+
 // `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
 function walkCardsHtml(entries, pulseFrom = 0) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
@@ -5382,7 +5387,7 @@ function walkCardsHtml(entries, pulseFrom = 0) {
   const listKey = state.townSlug || "walks";
   const pulse = state.walksPage && !townEntered.pulse.has("walks");
   watchWalkEntrances();
-  const cards = real.length ? `<ul class="walk-list${pulse ? " walk-list--pulse" : ""}">${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li data-walk-enter="${escapeHtml(`${listKey}/${walk.id}`)}"${pulse ? ` style="--walk-pulse:${Math.min(pulseFrom + index, 8)}"` : ""}>`)).join("")}</ul>` : "";
+  const cards = real.length ? `<ul class="walk-list${pulse ? " walk-list--pulse" : ""}">${real.map(({ walk }, index) => walkCardItemHtml(walk, listKey, pulse ? ` style="--walk-pulse:${Math.min(pulseFrom + index, 8)}"` : "")).join("")}</ul>` : "";
   return cards;
 }
 
@@ -5427,10 +5432,11 @@ function walksSectionHtml() {
   // /walks is grouped by town, so it also waits for the towns read to settle (read, or failed): drawing a flat list first
   // would move the first map up, then down again under its town heading.
   const awaitingTowns = state.walksPage && !loadedTowns() && !townsRegistry.failed;
-  // /walks keeps the list its own HTML carried (a beta member only) until both walk files are in, so no trail walk drops out of
-  // it; the couldn't-load notice goes above it where it is seen.
-  if (state.walksPage && _serverWalksListHtml && (!walks || awaitingTowns || walksRegistry.trailsMissing)) {
-    return wrap(`${!walks && walksRegistry.settled ? walksUnavailableHtml() : ""}${_serverWalksListHtml}`);
+  // /walks keeps the list its own HTML carried (a beta member only) until the walks are in; the couldn't-load notice, or
+  // Retry's "Finding walks…", goes above it where it is seen.
+  if (state.walksPage && _serverWalksListHtml && (!walks || awaitingTowns)) {
+    const status = walks ? "" : walksRegistry.settled ? walksUnavailableHtml() : walksRegistry.retrying ? walksFindingHtml() : "";
+    return wrap(`${status}${_serverWalksListHtml}`);
   }
   if (!walks || awaitingTowns) {
     const status = !walks && walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml({ heading: state.walksPage });
@@ -5439,7 +5445,9 @@ function walksSectionHtml() {
     return wrap(`${kept}${status}`);
   }
   if (state.walksPage) settleSeenServerWalkCards();
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
+  // While the trail walks' file is missing their cards stay as the page wrote them, so no trail walk drops out of the list.
+  const groups = () => (_serverWalksListHtml && walksRegistry.trailsMissing ? walksWithPageTrailsHtml() : walksPageGroupsHtml(walks));
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${groups()}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const hooks = { className: "walks-empty", titleClass: "empty", hintClass: "walks-empty-hint", actionsClass: "walks-empty-links" };
@@ -5452,6 +5460,18 @@ function walksSectionHtml() {
 
 function walksCountText(count) {
   return `${count} ${count === 1 ? "walk" : "walks"}`;
+}
+
+// The /walks page's own list with the app's card (progress, coins) in place of each walk that has loaded.
+function walksWithPageTrailsHtml() {
+  watchWalkEntrances();
+  const list = document.createElement("template");
+  list.innerHTML = _serverWalksListHtml;
+  for (const link of list.content.querySelectorAll("a.walk-card[data-walk-id]")) {
+    const walk = loadedWalkById(link.dataset.walkId);
+    if (walk) link.closest("li").outerHTML = walkCardItemHtml(walk, "walks");
+  }
+  return list.innerHTML;
 }
 
 // The /walks page: every walk, under each town it passes through (so a walk through three towns is listed three times).
