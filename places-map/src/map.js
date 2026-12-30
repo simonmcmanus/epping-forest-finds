@@ -36,7 +36,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
-import { nextMarkers } from './next.js';
+import { nextMarkers, NEXT_GONE, NEXT_BACK } from './next.js';
 import { grown, pushed, sides, turned, away, wider } from './beside.js';
 import * as spots from './spots.js';
 import { METRE } from './plan.js';
@@ -644,12 +644,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       height: heightOf,
       tops: TREETOP,
       depth: DEPTH,
-      size,
-      area,
+      area: nextClear,
       taken: takenNow,
       covered: (x, y) => !!host.pin?.(x, y),
-      tag: (t, side, hot) => label.tag(t, side, hot, size().sharp),
-      wide: () => !phone(),
+      tag: (t, side, hot) => label.tag(t, side, hot, size().sharp, true),
       /* its file comes while there is time, on a good connection */
       shown: (t) => void Promise.resolve(host.spare?.(`towns/${t.slug}.bin`)).then((spare) => spare && !down && close1.load(t)).catch(ignore),
       go(t, keyed) {
@@ -668,21 +666,39 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* on to the next town from the raised one (next.js), made with the names */
   let nextOn = null;
   let nextSeen = '';
-  /* what they keep clear of besides the land and the pins: "You", the way-back pill, the robin, the app's controls and the town's buildings */
+  /* the clear part of the map for them: above the sheet where that is pulled up over the land too */
+  function nextClear() {
+    const a = area();
+    const up2 = (host.foot?.() || 0) - (host.insets()?.bottom || 0);
+    if (up2 > 0) a.h = Math.max(0, a.h - up2);
+    return a;
+  }
+  /* from close to the reader is looking at streets: how much nearer than the town's own view that is, and whether they have gone */
+  let nextRest = null;
+  let nextRestAt = '';
+  let nextClose = false;
+  function closeTo() {
+    const a = area();
+    const key = `${up.slug},${a.w},${a.h}`;
+    if (key !== nextRestAt) [nextRestAt, nextRest] = [key, whole(up).dist];
+    nextClose = nextRest / view.dist > (nextClose ? NEXT_BACK : NEXT_GONE);
+    return nextClose;
+  }
+  /* what they are never over: the way-back pill, the robin and the app's controls. With what each costs to be over: "You" and the town's buildings */
   function takenNow() {
     const boxes = [];
     for (const o of [host.pill?.(), host.robin?.()]) if (o) boxes.push([o.x, o.y, o.w, o.h]);
     for (const o of host.controls?.() || []) boxes.push(o);
     const you = kit.you.spot();
     if (you) {
-      boxes.push([you.foot[0] - 22, you.foot[1] - 30, 44, 44]);
-      if (you.bubble) boxes.push(you.bubble);
+      boxes.push([you.foot[0] - 22, you.foot[1] - 30, 44, 44, 5000]);
+      if (you.bubble) boxes.push([...you.bubble, 5000]);
     }
     for (const m of every) {
       if (m.town !== up || !m.mesh?.visible) continue;
       const foot = pr(m.q[0], heightOf(up), m.q[1]);
       const tall = foot[1] - crown(m.q, heightOf(up), m.H * m.size)[1];
-      boxes.push([foot[0] - (tall * m.W) / m.H / 2, foot[1] - tall, (tall * m.W) / m.H, tall]);
+      boxes.push([foot[0] - (tall * m.W) / m.H / 2, foot[1] - tall, (tall * m.W) / m.H, tall, 200]);
     }
     return boxes;
   }
@@ -697,10 +713,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const { w, h } = size();
     const night1 = host.dark();
-    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted}`;
+    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
-    nextOn.update(up, night1);
+    /* no room at all under a sheet at its tallest */
+    if (closeTo() || nextClear().h < 44) nextOn.hide();
+    else nextOn.update(up, night1);
   }
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
   /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */

@@ -622,10 +622,10 @@ export function names({ g, W, london = null, cam, probe, aim, pr, ground, to, vi
 
   /* one town's name as it is painted over the forest, for the way on to it from the next town (next.js): the canvas, its size and the room
      round it. `sd`: the end its station's sign is on */
-  function tag(t, sd, hot, dpr) {
+  function tag(t, sd, hot, dpr, line = false) {
     const fs = phone() ? 12 : 15;
     g.font = font(fs);
-    const lines = phone() && t.name.length > 11 ? t.name.split(' ') : [t.name];
+    const lines = !line && phone() && t.name.length > 11 ? t.name.split(' ') : [t.name];
     const w = Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width)) + (t.station ? wing() * 2 + (phone() ? 14 : 18) : 20));
     const h = Math.max(t.station ? Math.ceil(badgeR() * 2 + 3) : 0, Math.ceil(lines.length * fs * 1.2 + 11));
     const painting = sprite({ t, w, h, fs, lines }, sd, hot, dpr);
