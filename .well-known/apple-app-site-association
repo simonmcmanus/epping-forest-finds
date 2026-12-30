@@ -128,6 +128,7 @@
           { "/": "/find/london-academy-of-sustainable-development-construction-college-2/", "exclude": true },
           { "/": "/find/the-coriander-epping/", "exclude": true },
           { "/": "/find/village-indiya-e18/", "exclude": true },
+          { "/": "/find/odeon-cinema/", "exclude": true },
           { "/": "/find/?*/" },
           { "/": "/plaques/?*/" },
           { "/": "/walks/?*" },

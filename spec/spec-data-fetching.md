@@ -493,6 +493,10 @@ Normalized via `normalizeCowApiData(payload)` into:
 - `cows`: Array of cow objects with `latitude`, `longitude`, `point`, `type` and `serialNo` (often absent from the live feed, so nothing may depend on it: see "Cow Details" in `spec-data-rendering.md`), etc.
 - `pastures`: Array of pasture polygon definitions.
 
+Cow names are deterministic per collar ID (`js/cow-names.js`): the same `serialNo` always resolves
+to the same human-friendly name on every device and after every refresh. The display name is a
+presentation field; `serialNo` remains the technical identity and is retained in the cached data.
+
 Caching:
 - Persisted to `localStorage` under key `forest-finds-cow-data-v1`
 - On boot (localhost mode): attempt to restore from cache before live fetch
@@ -612,7 +616,8 @@ interface FeatureLayer {
 }
 
 interface Cow {
-  serial: string;
+  serialNo: string;
+  displayName: string;
   type: string;
   latitude: number;
   longitude: number;

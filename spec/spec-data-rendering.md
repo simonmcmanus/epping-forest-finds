@@ -1212,10 +1212,11 @@ The public-realm and protected trees of the six beta tree towns (data and loadin
 #### Cow Details
 
 - Opens with one warm line above the facts, "The Forest's longhorns are grazing here." (`COW_WARM_LINE`, `js/inspector.js`; `.cow-warm-line`, a `.details-description` paragraph under the distance and map-link row). It is the same for every cow: the Nofence data names no breed (its `type` is just "cattle"), so the line makes no per-animal claim.
-- A cow's name, in its title, its Nearby and Search rows, the browser title and the map link, is "Cow", or "Cow <serial>" when its collar has a serial number (`cowName`, `js/app.js`). A title never says a field is "Not recorded".
-- Serial number (left out when there is none), type, direction (values without field names, in the same white details block and panel rhythm as a place, `.place-detail`)
+- A stable human-friendly cow name appears in its title, Nearby and Search rows, browser title,
+  map link and watch destination, resolved from the collar ID (`js/cow-names.js`).
+- The details block explicitly says "Collar serial number: …" with the record icon (or "Collar serial number not provided"), alongside type and direction (values without separate field names, in the same white block as a place, `.place-detail`). A note explains that Finds assigns the name from the collar serial number, not a confirmed animal name; where the collar serial is absent, the note explains that the temporary name is based on the reported position.
 - Identity (`cowKey`): the serial number, else the position to five decimals (`#cow=cow%3A%40lat%2Clon`). A position refresh keeps the open cow, and such a link finds its cow, by the nearest cow within 150 m (`COW_SAME_ANIMAL_METRES`)
-- Last update timestamp
+- The last successful feed check is labelled "Position last checked …" with the existing clock detail icon (`hours-v1.png`). The same wording updates in place when the timer or the feed refreshes; if there is no recorded check time it says "Position last checked: not recorded". It is not a last-fix timestamp reported by the collar.
 - Source attribution
 - Inspector title icon: `cow.png`
 - Live distance + walking time
@@ -2515,6 +2516,8 @@ by default. It is offered to beta members (`communityEnabled()`), on local serve
   waiting), "3D map showing" and "Flat map". A 3D map that cannot be had is told by its alert alone.
 - **With no signal.** Once saved (below), the 3D map opens cold with no signal in any town, for a way to a place, a walk's
   start and High Beach alike.
+- **The trees make way** (`places-map/src/wayside.js`, the trees' and bushes' shader in `cutouts.js`). While the way is shown, the trees and bushes round "You", between them and the camera (3.5 reaches) and beside the next 3 reaches of the way are drawn at 0.38 of their size, graded with distance, and grow back once passed; the reach is 30 to 70 m, by how far off the camera is. It eases in and out (at once with reduced motion), moves with "You" from two uniforms, and leaves buildings and the places themselves (old and tagged trees among them) as they are. Outside navigation, and on the homepage, every tree is its full size.
+- **What is drawn.** At most about 30 frames a second, unless the reader's hand is on the map. Once the walker has not moved about 3 m, the phone has not turned about 4 degrees or tipped, and the map has not been touched for 4 seconds, its trains, cows, water, wind and "You" stop and no frames are drawn; a step, a turn, a tip or a touch starts them again (`worthDrawing`, `gap` in `map.js`).
 
 #### The 3D map saved for offline
 

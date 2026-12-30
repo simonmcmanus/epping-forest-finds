@@ -518,7 +518,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.click("#searchToggle");
       await page.fill("#mapSearchInput", "cow");
       await page.locator('#mapSearchResults [data-search-type="cow"]').click();
-      await expect(page.locator("#inspectorTitle")).toHaveText("Cow");
+      await expect(page.locator("#inspectorTitle")).toHaveText("Lottie");
       await expect.poll(() => page.evaluate(() => selectedRouteMetres(selectedCompassTarget()))).toBeGreaterThan(100);
     });
   });

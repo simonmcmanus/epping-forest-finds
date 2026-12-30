@@ -378,7 +378,7 @@ function searchMapFeatures(query) {
   }
   _searchNarrow = !needle.includes(" ") && !needle.startsWith("0") ? { index, needle, entries: hits } : null;
   for (const cow of state.cows || []) {
-    const entry = searchIndexEntry("cow", cow, ["cow", cow.serialNo]);
+    const entry = searchIndexEntry("cow", cow, ["cow", cowName(cow), cow.serialNo]);
     if (entry) consider("cow", cow, searchEntryRank(entry, needle, tokens));
   }
 

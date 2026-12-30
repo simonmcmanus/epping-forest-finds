@@ -501,7 +501,7 @@ const ASKED = 130;
 const FADE = 450;
 const RETRY = 10000;
 
-export function details({ art, groups, locals = [], routes, base, night, dusk, turn, changed, wet, yard }) {
+export function details({ art, groups, locals = [], routes, base, night, dusk, turn, changed, wet, yard, wayside }) {
   const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
   let [sent, since] = [false, 0];
   function comeCloser(px, breeze) {
@@ -602,7 +602,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0 });
       if (i % 250 === 249) await turn();
     }
-    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t), open });
+    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t), open, wayside });
     const near = w.near ?? w.n;
     const trees = cut(items.slice(0, near));
     trees.renderOrder = 2;
