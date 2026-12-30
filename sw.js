@@ -559,6 +559,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/walking.png",
   "./data/icons/walking-small.png",
   "./data/icons/walking-large.png",
+  "./data/icons/walking-detail.png",
   "./data/icons/walks-walking.png",
   "./data/icons/walk-start-large.png",
   "./data/icons/walk-start.png",

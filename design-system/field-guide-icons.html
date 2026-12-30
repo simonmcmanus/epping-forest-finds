@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Field guide icon motion · Forest Finds</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.45 system-ui, sans-serif; --paper: #faf7ed; --card: #fffdf7; --ink: #284830; --muted: #536754; --border: #d4dacf; --active: #5f8a55; }
+    @media (prefers-color-scheme: dark) { :root { --paper: #172b22; --card: #243b2e; --ink: #edf2e4; --muted: #bed0b7; --border: #46634d; --active: #a5c291; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    main { max-width: 70rem; margin: 0 auto; padding: 1.25rem; }
+    h1 { font-size: clamp(1.65rem, 4vw, 2.5rem); line-height: 1.15; margin: .5rem 0; }
+    h2 { font-size: 1.2rem; margin: 1.5rem 0 .6rem; }
+    p { color: var(--muted); max-width: 45rem; margin: 0 0 1rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: .75rem; padding: .6rem .8rem; cursor: pointer; min-height: 44px; }
+    button:focus-visible { outline: 3px solid var(--active); outline-offset: 2px; }
+    button:disabled { opacity: .65; cursor: default; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; }
+    .icon { display: grid; justify-items: center; grid-template-rows: 84px auto 30px auto; gap: .35rem; padding: .8rem .5rem; }
+    .icon[aria-pressed="true"] { border: 2px solid var(--active); padding: calc(.8rem - 1px) calc(.5rem - 1px); }
+    .art { width: 84px; height: 84px; object-fit: contain; }
+    .small { width: 28px; height: 28px; object-fit: contain; }
+    .caption { font-size: .74rem; color: var(--muted); }
+    [hidden] { display: none !important; }
+  </style>
+  <script src="../js/shared.js"></script>
+  <script src="../js/categories.js"></script>
+  <script src="../js/icon-motion.js"></script>
+</head>
+<body>
+<main>
+  <p>Forest Finds · design review</p>
+  <h1>Field guide icons</h1>
+  <p>All 35 approved illustrations, in the app's actual sizes. Choose an icon to see its motion. Only one plays at a time. The walking figure retains its original compact glyph at 28px.</p>
+  <div class="controls">
+    <button type="button" id="play">Play through all icons</button>
+    <button type="button" id="stop" disabled>Stop motion</button>
+    <span id="status" role="status" aria-live="polite"></span>
+  </div>
+  <div id="groups"></div>
+</main>
+<script>
+  const sets = [
+    ["Wayfinding", [["walking-detail", "Walking", "walking-large"], ["landmark-parking", "Parking"], ["landmark-bicycle-parking", "Bicycle parking"], ["pin", "Locations"], ["waymarked", "Waymarked walks"], ["nearby", "Nearby"], ["loading", "Loading"]]],
+    ["Heritage & folklore", [["stories", "Stories"], ["ghost", "Legends & folklore"], ["historic", "Historic sites"], ["blue-plaques", "Blue plaques"], ["wwII", "WWII sites"], ["landmark-archaeological", "Archaeology"], ["history", "History"]]],
+    ["Culture & learning", [["literature", "Literature"], ["social-history", "Social history"], ["art", "Art"], ["theatre", "Theatre"], ["science", "Science"], ["education", "Education"], ["crown", "Royal"]]],
+    ["Facilities", [["landmark-museum", "Museums & courts"], ["gate", "Field gate"], ["landmark-drinking-water", "Drinking water"], ["landmark-bench", "Bench"], ["landmark-picnic", "Picnic"], ["landmark-toilets", "Toilets"], ["landmark-viewpoint", "Viewpoint"]]],
+    ["Nature & everyday", [["tree-common-beech", "Beech leaf"], ["tree-hornbeam", "Hornbeam leaf"], ["shop", "Shops"], ["beer", "Pubs & beer"], ["event", "Events"], ["medicine", "Medical sites"], ["tick", "Completion"]]],
+  ];
+  const cards = [], preference = matchMedia("(prefers-reduced-motion: reduce)");
+  const status = document.getElementById("status"), play = document.getElementById("play"), stop = document.getElementById("stop");
+  const image = (slug, className) => {
+    const img = document.createElement("img"); img.src = "../" + iconPath(slug);
+    img.alt = ""; img.className = className; img.width = img.height = 256; return img;
+  };
+  const canvas = className => {
+    const c = document.createElement("canvas"); c.className = className;
+    c.width = c.height = 256; c.hidden = true; c.setAttribute("aria-hidden", "true"); return c;
+  };
+  for (const [group, entries] of sets) {
+    const heading = document.createElement("h2"); heading.textContent = group;
+    const grid = document.createElement("div"); grid.className = "grid";
+    for (const [slug, name, smallSlug = slug] of entries) {
+      const button = document.createElement("button"); button.type = "button"; button.className = "icon";
+      button.setAttribute("aria-pressed", "false");
+      const big = image(slug, "art"), little = image(smallSlug, "small");
+      const bigMotion = canvas("art"), littleMotion = canvas("small");
+      const label = document.createElement("strong"); label.textContent = name;
+      const caption = document.createElement("span"); caption.className = "caption"; caption.textContent = "28 px";
+      button.append(big, bigMotion, label, little, littleMotion, caption);
+      const card = { slug, name, smallSlug, button, big, little, bigMotion, littleMotion };
+      button.addEventListener("click", () => active === card ? finish() : begin(card, false));
+      cards.push(card); grid.append(button);
+    }
+    document.getElementById("groups").append(heading, grid);
+  }
+  let active = null, raf = 0, start = 0, last = -1, sequence = false;
+  function finish() {
+    cancelAnimationFrame(raf); raf = 0; sequence = false;
+    if (active) {
+      active.button.setAttribute("aria-pressed", "false");
+      active.big.hidden = active.little.hidden = false;
+      active.bigMotion.hidden = active.littleMotion.hidden = true;
+    }
+    active = null; stop.disabled = true;
+    status.textContent = preference.matches ? "Reduce Motion is enabled; the icons will stay still." : "";
+  }
+  function begin(card, through) {
+    if (preference.matches || document.visibilityState === "hidden") { finish(); return; }
+    finish(); sequence = through; active = card; start = performance.now(); last = -1;
+    card.button.setAttribute("aria-pressed", "true"); stop.disabled = false;
+    status.textContent = "Playing " + card.name;
+    raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    if (!active || preference.matches || document.visibilityState === "hidden") { finish(); return; }
+    const t = (now - start) / 1000;
+    if (sequence && t >= 3) {
+      const next = cards[cards.indexOf(active) + 1];
+      if (next) begin(next, true); else finish();
+      return;
+    }
+    const n = Math.floor(t * 15);
+    if (n !== last) {
+      for (const [img, c, slug] of [[active.big, active.bigMotion, active.slug], [active.little, active.littleMotion, active.smallSlug]]) {
+        const ctx = c.getContext("2d"); ctx.clearRect(0, 0, 256, 256);
+        if (img.complete && img.naturalWidth && IconMotion.draw(ctx, img, slug, 0, 0, 256, t)) {
+          img.hidden = true; c.hidden = false;
+        }
+      }
+      last = n;
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  play.addEventListener("click", () => begin(cards[0], true));
+  stop.addEventListener("click", finish);
+  preference.addEventListener("change", () => { play.disabled = preference.matches; finish(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") finish(); });
+  window.addEventListener("pagehide", () => { finish(); IconMotion.clear(); });
+  play.disabled = preference.matches;
+  finish();
+</script>
+</body>
+</html>

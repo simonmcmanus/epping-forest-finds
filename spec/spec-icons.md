@@ -14,7 +14,7 @@ filter-locations
 A map pin
 
 filter-stories
-An open cream storybook with a terracotta cover and a star on its page
+An open cream field-guide book with a forest-green binding and simple page lines
 
 filter-trees
 A veteran ancient oak tree with a broad canopy
@@ -77,7 +77,7 @@ filter-medicine
 A medical cross
 
 filter-literature
-A single open book, without a map pin
+Two stacked bound books with a visible bookmark, distinct from the open Stories icon
 
 filter-theatre
 Comedy and tragedy masks
@@ -92,7 +92,7 @@ filter-church
 A church with a steeple
 
 filter-legends
-A friendly cream ghost with a wavy hem, sage shading on one side and a small tan sparkle (the map pin for legend places; the Stories group keeps the open storybook)
+An old hand lantern with a warm flame and matte bronze/forest-green body (the map pin for legend places; the existing ghost filename remains stable; the Stories group keeps the open book)
 
 filter-film-tv
 A film clapperboard
@@ -477,7 +477,27 @@ its original image as the fallback and uses an equally sized canvas during
 animation. Waymarked trail details also animate their title artwork.
 Other surfaces can opt in through the same interface. Ordinary pins
 remain stationary; reduced motion, hidden pages and cleared selections stop
-the animation. Neither the PNG nor its registry entry is rewritten.
+the animation. Neither the PNG nor its registry entry is rewritten at runtime.
+
+The 35 approved field-guide treatments use the exact reviewed artwork from the
+three 30 December 2026 concept sheets. The new masters have transparent
+RGBA backgrounds and the normal fitted and optimised PNGs are the canonical
+served assets. The previous compact walkers (`walking`, `walking-small`,
+`walking-large`, `walks-walking`) are byte-for-byte unchanged:
+walking-time chips, map pins and compact rows keep their existing simple
+glyph. The approved earlier illustrated person (`walking-detail`) is only
+used on larger title, panel and walk-card icon surfaces, not as a scaled-down
+glyph. The new two-tone walker explored in the mockup is not shipped.
+
+The new images have bounded, subject-specific motion in the same selected
+destination renderer: light moving over stone or metal, narrow leaf sway,
+a lantern glow, a water droplet falling, bubbles in the flask/pint, restrained
+stationary-symbol emphasis, short vehicle movement, a small stride on the
+illustrated walker, a loader rotation and a one-shot completion mark reveal.
+There are no downloaded animated GIFs, ambient animations on all pins, or
+new per-icon timers. The existing selection/visibility/reduced-motion scheduler
+still governs motion. The loading step uses the existing spinner and the
+completion mark reveals once, both disabled for reduced motion.
 
 ## Fitting the original artwork
 

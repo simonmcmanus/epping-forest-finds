@@ -1,7 +1,52 @@
 // Subject-specific artwork motion. No application state or scheduling lives here.
 // Callers opt in via draw(); ordinary icons continue to use their original PNG.
 const IconMotion = (() => {
+  // Approved field-guide artwork, using whole-art transforms or masks measured from
+  // these new masters. Never apply the legacy clip coordinates to replaced art.
+  const fieldGuideEffects = Object.freeze({
+    stories: "page",
+    ghost: "lantern",
+    historic: "sweep",
+    "blue-plaques": "sweep",
+    "landmark-parking": "roll",
+    "walking-detail": "stride",
+    event: "date",
+    "landmark-museum": "sweep",
+    gate: "lift",
+    "landmark-drinking-water": "drop",
+    nearby: "signal",
+    tick: "check",
+    pin: "settle",
+    wwII: "sweep",
+    "tree-common-beech": "sway",
+    "tree-hornbeam": "sway",
+    "landmark-bicycle-parking": "roll",
+    waymarked: "arrow",
+    "walks-waymarked": "arrow",
+    medicine: "breathe",
+    art: "sweep",
+    science: "liquid",
+    "landmark-archaeological": "sweep",
+    literature: "books",
+    history: "unfurl",
+    "social-history": "unfurl",
+    theatre: "tilt",
+    "landmark-bench": "sweep",
+    "landmark-picnic": "sweep",
+    "landmark-toilets": "sweep",
+    "landmark-viewpoint": "lens",
+    shop: "roll",
+    crown: "sweep",
+    education: "tilt",
+    beer: "liquid",
+    loading: "spin",
+    // Keep the original small icon images. Only their active motion is shared.
+    "walking-large": "small-walker",
+    "walking-small": "small-walker",
+    "walks-walking": "small-walker",
+  });
   const supported = new Set([
+    ...Object.keys(fieldGuideEffects),
     "bus",
     "pin",
     "walking",
@@ -651,8 +696,145 @@ const IconMotion = (() => {
       ctx.restore();
     }
   }
+  function prepareFieldGuide(a) {
+    const frame = canvas();
+    frame.getContext("2d").drawImage(a.image, 0, 0, 256, 256);
+    const parts = [];
+    if (a.id === "landmark-drinking-water") {
+      // The new tap's droplet is a separate shape, clear of the bronze spout.
+      parts.push(rect(175, 175, 41, 59));
+    } else if (a.id === "walking-detail") {
+      // Keep the head, arms, rucksack and jacket intact. Split only the two
+      // trouser legs below the hip; a small stride moves them around the joint.
+      parts.push([[98, 147], [126, 147], [127, 159], [112, 177], [99, 201],
+        [100, 217], [108, 250], [47, 250], [47, 207], [83, 159]]);
+      parts.push([[126, 147], [154, 147], [193, 218], [209, 250],
+        [143, 250], [131, 209], [115, 166]]);
+    }
+    if (!parts.length) return { image: frame, base: frame, parts: [] };
+    const base = canvas(), ctx = base.getContext("2d");
+    ctx.drawImage(frame, 0, 0);
+    ctx.globalCompositeOperation = "destination-out";
+    for (const points of parts) { polygon(ctx, points); ctx.fill(); }
+    return { image: frame, base, parts: parts.map(points => layer(a, points)) };
+  }
+
+  // A short, matte light pass on the painted object only, never a floating sparkle.
+  function fieldSweep(ctx, a, p, amount = .24) {
+    const c = effectCanvas(), x = c.getContext("2d");
+    x.drawImage(a.image, 0, 0, 256, 256);
+    x.globalCompositeOperation = "source-in";
+    const v = -70 + 400 * p;
+    const g = x.createLinearGradient(v - 35, 0, v + 35, 0);
+    g.addColorStop(0, "rgba(255,239,190,0)");
+    g.addColorStop(.5, "rgba(255,239,190,1)");
+    g.addColorStop(1, "rgba(255,239,190,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    ctx.save(); ctx.globalAlpha = amount * Math.sin(PI * p) ** 2;
+    ctx.drawImage(c, 0, 0); ctx.restore();
+  }
+  function fieldBubbles(ctx, a, p) {
+    const science = a.id === "science";
+    const c = effectCanvas(), x = c.getContext("2d");
+    for (let i = 0; i < 3; i++) {
+      const age = (p + i / 3) % 1;
+      const cx = 109 + i * 17 + Math.sin(age * 2 * PI) * 3;
+      const cy = (science ? 210 : 207) - age * (science ? 56 : 119);
+      x.globalAlpha = .65 * Math.sin(age * PI);
+      x.strokeStyle = "#fff1c6";
+      x.lineWidth = 2.2;
+      x.beginPath(); x.arc(cx, cy, 2.5 + age * 1.7, 0, 2 * PI); x.stroke();
+    }
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "destination-in";
+    x.drawImage(a.image, 0, 0, 256, 256);
+    ctx.drawImage(c, 0, 0);
+  }
+  function drawFieldGuide(ctx, a, t) {
+    const L = a.field, img = L.image;
+    const p = phase(t, 3);
+    const wave = (1 - Math.cos(2 * PI * p)) / 2;
+    const swing = Math.sin(2 * PI * p);
+    // All motion remains inside the artwork box; static pins never call this path.
+    const atRest = () => ctx.drawImage(img, 0, 0);
+    switch (fieldGuideEffects[a.id]) {
+      case "spin":
+        part(ctx, img, 128, 128, phase(t, 1.1) * 2 * PI);
+        break;
+      case "check": {
+        const q = Math.min(1, p / .24);
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 256 * q, 256); ctx.clip();
+        atRest(); ctx.restore();
+        break;
+      }
+      case "roll":
+        part(ctx, img, 128, 128, 0, 1, 1, 8 * swing);
+        break;
+      case "settle":
+        part(ctx, img, 128, 128, 0, 1, 1, 0, -8 * wave);
+        break;
+      case "sway":
+        part(ctx, img, 128, 128, swing * .09);
+        break;
+      case "tilt":
+        part(ctx, img, 128, 128, swing * .065);
+        break;
+      case "lift":
+      case "small-walker":
+        part(ctx, img, 128, 128, 0, 1 + .025 * wave, 1 + .025 * wave, 0, -3.5 * wave);
+        break;
+      case "breathe":
+        part(ctx, img, 128, 128, 0, 1 + .045 * wave, 1 + .045 * wave);
+        break;
+      case "unfurl":
+        part(ctx, img, 128, 128, 0, 1, 1 - .06 * wave);
+        break;
+      case "books":
+        part(ctx, img, 128, 128, 0, 1, 1, 2.5 * swing, -3 * wave);
+        break;
+      case "drop":
+        ctx.drawImage(L.base, 0, 0);
+        part(ctx, L.parts[0], 195, 175, 0, 1, 1, 0, 8 * wave);
+        break;
+      case "stride": {
+        // Small alternating stride of the approved full figure. The compact
+        // walker is still its untouched PNG, not a downsampled full figure.
+        const step = Math.sin(2 * PI * phase(t, 1.35));
+        ctx.drawImage(L.base, 0, 0);
+        part(ctx, L.parts[0], 116, 146, step * .13);
+        part(ctx, L.parts[1], 136, 146, -step * .13);
+        break;
+      }
+      case "lantern":
+        atRest(); glow(ctx, a, 128, 165, 48, .7 * wave);
+        break;
+      case "arrow":
+        atRest(); glow(ctx, a, 145, 119, 47, .52 * wave);
+        break;
+      case "date":
+        atRest(); glow(ctx, a, 157, 149, 22, .72 * wave);
+        break;
+      case "lens":
+        atRest(); glow(ctx, a, 197, 55, 32, .5 * wave);
+        break;
+      case "signal":
+        atRest(); glow(ctx, a, 175, 53, 70, .55 * wave);
+        break;
+      case "liquid":
+        atRest(); fieldBubbles(ctx, a, p);
+        break;
+      case "page":
+      case "sweep":
+        atRest(); fieldSweep(ctx, a, p);
+        break;
+      default:
+        atRest();
+    }
+  }
+
   function draw(ctx, a, t, active = true) {
     ctx.clearRect(0, 0, 256, 256);
+    if (active && a.field) { drawFieldGuide(ctx, a, t); return; }
     if (!active || !a.layers) {
       ctx.drawImage(a.image, 0, 0, 256, 256);
       return;
@@ -959,7 +1141,8 @@ const IconMotion = (() => {
       let entry = cache.get(image);
       if (!entry || entry.id !== slug) {
         entry = { id: slug, image, frame: canvas() };
-        entry.layers = masks(entry);
+        if (Object.hasOwn(fieldGuideEffects, slug)) entry.field = prepareFieldGuide(entry);
+        else entry.layers = masks(entry);
         cache.set(image, entry);
         if (cache.size > 8) cache.delete(cache.keys().next().value);
       }

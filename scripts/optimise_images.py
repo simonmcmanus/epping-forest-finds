@@ -75,7 +75,7 @@ def may_be_own_copy(data, original):
     return scale < 1 and abs(full_width * scale - width) <= 1 and abs(full_height * scale - height) <= 1
 
 
-def shrink(data, limit):
+def shrink(data, limit, *, max_colors=256, dithering_level=1.0):
     """The PNG bytes resized to fit the limit (if larger) and quantised to a palette."""
     import imagequant  # imported here so that a run with nothing to rewrite needs neither library
     from PIL import Image
@@ -86,7 +86,7 @@ def shrink(data, limit):
         scale = limit / max(image.size)
         size = tuple(max(1, round(side * scale)) for side in image.size)
         image = image.resize(size, Image.LANCZOS)  # Pillow premultiplies alpha, so no dark fringe
-    quantised = imagequant.quantize_pil_image(image, dithering_level=1.0, max_colors=256)
+    quantised = imagequant.quantize_pil_image(image, dithering_level=dithering_level, max_colors=max_colors)
     out = io.BytesIO()
     quantised.save(out, "PNG", optimize=True, compress_level=9)
     return out.getvalue()
@@ -118,7 +118,11 @@ def optimise(rel, manifest):
 
     # Our own output that is now too big (a lowered rule) is redone from the full-size original.
     source = original.read_bytes() if not new_art and original.exists() else data
-    out = shrink(source, limit)
+    palette_override = next((entry for entry in BUDGETS.get("paletteOverrides", [])
+                             if re.search(entry["match"], rel)), None)
+    out = (shrink(source, limit, max_colors=palette_override["maxColors"],
+                  dithering_level=palette_override["dithering"])
+           if palette_override else shrink(source, limit))
     if not oversize and len(out) >= len(data):
         if original.exists():
             keep_original(rel)

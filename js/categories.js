@@ -236,6 +236,7 @@ const ICON_PATHS = {
   walking: "data/icons/walking.png",
   "walking-small": "data/icons/walking-small.png",
   "walking-large": "data/icons/walking-large.png",
+  "walking-detail": "data/icons/walking-detail.png",
   "walk-start-large": "data/icons/walk-start-large.png",
 
   // Place types
@@ -840,8 +841,14 @@ function iconImgHtml(src, className, eager) {
   return `<img class="${className}" src="${image.src}" alt=""${size}${srcset} ${load}>`;
 }
 
+// The approved full figure is for a generous icon box, not 16–32px map/list/walk-time glyphs.
+const COMPACT_WALKING_ICONS = new Set(["walking", "walking-small", "walking-large", "walks-walking"]);
+function displayIconSlug(name, className = "") {
+  const large = /(?:^|\s)(?:title-icon|walk-title-icon|walk-panel-icon|walk-card-app-icon|walk-next-icon)(?:\s|$)/.test(className);
+  return large && COMPACT_WALKING_ICONS.has(name) ? "walking-detail" : name;
+}
 function appIconHtml(name, className = "app-icon", options = {}) {
-  const src = iconPath(name);
+  const src = iconPath(displayIconSlug(name, className));
   if (!src) return "";
   return iconImgHtml(src, className, Boolean(options.eager));
 }

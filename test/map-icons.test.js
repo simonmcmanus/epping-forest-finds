@@ -29,6 +29,26 @@ function renderIcon(name, className) {
 const iconRegistry = loadIconRegistry();
 const mapIcons = mapIconEntries(iconRegistry);
 
+test("the natural walker is reserved for large icon boxes; all compact walker files are unchanged", () => {
+  for (const slug of ["walking", "walking-small", "walking-large", "walks-walking"]) {
+    assert.match(renderIcon(slug, "app-icon title-icon"), /src="data\/icons\/walking-detail\.png"/);
+    assert.match(renderIcon(slug, "app-icon walk-panel-icon"), /src="data\/icons\/walking-detail\.png"/);
+    assert.ok(renderIcon(slug, "app-icon walk-icon").includes(`src="data/icons/${slug}.png"`));
+    assert.ok(renderIcon(slug, "app-icon").includes(`src="data/icons/${slug}.png"`));
+  }
+  const crypto = require("node:crypto");
+  const approvedCompact = {
+    "walking.png": "457076680aa920aa38d269a89baefa47a789f50da7d5f2a0d9055f9dc9d3c90e",
+    "walking-small.png": "2af1d112d3d857712fb0ce5b9a383e1fc1e6479d09f0694a478ba05cad944aed",
+    "walking-large.png": "dd7daca501ef56bcf55f382ac5b30ecabe97d263e1854dc0c9b1650cba3aa57b",
+    "walks-walking.png": "457076680aa920aa38d269a89baefa47a789f50da7d5f2a0d9055f9dc9d3c90e",
+  };
+  for (const [file, hash] of Object.entries(approvedCompact)) {
+    assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(APP_ROOT, "data/icons", file))).digest("hex"), hash, file);
+  }
+  assert.notEqual(fs.readFileSync(path.join(APP_ROOT, "data/icons/walking-detail.png")).length, fs.readFileSync(path.join(APP_ROOT, "data/icons/walking-large.png")).length);
+});
+
 test("walk badges render three responsive image sizes", () => {
   const html = renderIcon("walk-badge-save-the-forest", "app-icon walk-card-app-icon");
   assert.match(html, /src="data\/icons\/walk-badges\/save-the-forest-96\.png"/);

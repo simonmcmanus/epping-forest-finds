@@ -99,6 +99,69 @@ test.describe("Selected destination icon motion", () => {
     await expect(page.locator("#inspectorTitleEmoji img")).toBeVisible();
   });
 
+  test("the field-guide review page plays the actual icons and preserves the small walker", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/design-system/field-guide-icons.html");
+    await expect(page.locator(".icon")).toHaveCount(35);
+    const walker = page.getByRole("button", { name: "Walking 28 px" });
+    await expect(walker.locator("img.art")).toHaveAttribute("src", /walking-detail\.png$/);
+    await expect(walker.locator("img.small")).toHaveAttribute("src", /walking-large\.png$/);
+    await walker.click();
+    await expect(walker.locator("canvas.art")).toBeVisible();
+    const frame = await walker.locator("canvas.art").evaluate(c => c.toDataURL());
+    await expect.poll(() => walker.locator("canvas.art").evaluate(c => c.toDataURL())).not.toBe(frame);
+    await expect(page.locator(".icon[aria-pressed=true]")).toHaveCount(1);
+    await page.getByRole("button", { name: "Stop motion" }).click();
+    await expect(walker.locator("img.art")).toBeVisible();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.getByRole("button", { name: "Play through all icons" })).toBeDisabled();
+    await walker.click();
+    await expect(walker.locator("canvas.art")).toBeHidden();
+  });
+
+  test("all 35 approved field-guide icons animate at 28px and keep within their artwork bounds", async ({ page }) => {
+    await setup(page);
+    const result = await page.evaluate(async () => {
+      const slugs = [
+        "stories", "ghost", "historic", "blue-plaques", "landmark-parking", "walking-detail",
+        "event", "landmark-museum", "gate", "landmark-drinking-water", "nearby", "tick", "pin",
+        "wwII", "tree-common-beech", "tree-hornbeam", "landmark-bicycle-parking", "waymarked",
+        "medicine", "art", "science", "landmark-archaeological", "literature", "history",
+        "social-history", "theatre", "landmark-bench", "landmark-picnic", "landmark-toilets",
+        "landmark-viewpoint", "shop", "crown", "education", "beer", "loading",
+      ];
+      const failures = [];
+      for (const slug of slugs) {
+        const image = new Image(); image.src = ICON_PATHS[slug]; await image.decode();
+        const canvas = document.createElement("canvas"); canvas.width = canvas.height = 256;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        const small = document.createElement("canvas"); small.width = small.height = 28;
+        const smallCtx = small.getContext("2d");
+        const frames = new Set();
+        for (const elapsed of [0, .35, .7, 1.1, 1.6, 2.1, 2.6]) {
+          ctx.clearRect(0, 0, 256, 256);
+          if (!IconMotion.draw(ctx, image, slug, 0, 0, 256, elapsed)) failures.push(`${slug}: missing motion`);
+          smallCtx.clearRect(0, 0, 28, 28); smallCtx.drawImage(canvas, 0, 0, 28, 28);
+          frames.add(small.toDataURL());
+          const pixels = ctx.getImageData(0, 0, 256, 256).data;
+          let radius = 0;
+          for (let i = 3; i < pixels.length; i += 4) {
+            if (pixels[i] >= 32) {
+              const index = (i - 3) / 4;
+              radius = Math.max(radius, Math.hypot(index % 256 - 127.5, Math.floor(index / 256) - 127.5) / 256);
+            }
+          }
+          if (radius > 1 / 1.85) failures.push(`${slug}: frame overflows pin at ${elapsed}s (${radius.toFixed(3)})`);
+        }
+        if (frames.size < 2) failures.push(`${slug}: stationary at small size`);
+        if (image.getAttribute("src") !== ICON_PATHS[slug]) failures.push(`${slug}: source changed`);
+      }
+      return { count: slugs.length, failures };
+    });
+    expect(result.count).toBe(35);
+    expect(result.failures).toEqual([]);
+  });
+
   test("every supported PNG artwork renders changing frames", async ({ page }) => {
     await setup(page);
     const result = await page.evaluate(async () => {

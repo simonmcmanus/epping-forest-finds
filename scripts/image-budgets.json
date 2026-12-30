@@ -9,6 +9,9 @@
     "^data/icons/walk-stops/stop-\\d+\\.png$"
   ],
   "budget": { "bytesPerPixel": 0.85, "overheadBytes": 2048, "paletteRequiredAboveBytes": 8192 },
+  "paletteOverrides": [
+    {"match": "^data/icons/(?:art|beer|blue\\-plaques|crown|education|event|gate|ghost|historic|historic|history|landmark\\-archaeological|landmark\\-bench|landmark\\-bicycle\\-parking|landmark\\-drinking\\-water|landmark\\-museum|landmark\\-parking|landmark\\-picnic|landmark\\-toilets|literature|loading|medicine|nearby|pin|science|shop|social\\-history|stories|theatre|tick|trees/beach|trees/hornbeam|walking\\-detail|walks\\-waymarked|waymarked|wwII)\\.png$", "maxColors": 128, "dithering": 0.1, "why": "approved matte field-guide art: preserve the previous icon download budget"}
+  ],
   "rules": [
     { "match": "^data/icons/town-[^/]*-badge-96\\.png$", "max": 168, "why": "town badge: width in the name, up to 1.75x as tall" },
     { "match": "^data/icons/town-[^/]*-badge-192\\.png$", "max": 336, "why": "town badge: width in the name, up to 1.75x as tall" },
