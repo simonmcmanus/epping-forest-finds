@@ -222,7 +222,7 @@ test.describe("installing", () => {
     assert.deepEqual(sw.requested.filter((r) => /places-map\/(close\/)?local\//.test(r.url)).map((r) => r.url), []);
   });
 
-  test("the lazily loaded buildings file is part of the data shell, cached by the first sync so buildings work offline", async () => {
+  test("the lazily loaded buildings file is cached by the first sync so buildings work offline", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");
     await sw.dispatchLifecycle("activate");
@@ -266,6 +266,41 @@ test.describe("installing", () => {
     for (const file of [...appShell.slice(1), ...dataShell.slice(1)]) {
       assert.ok(!shellFetches.includes(absolute(file)), `${file} was already cached and must not be re-downloaded`);
     }
+  });
+
+  test("an update is ready without waiting for the flat map's big files, which arrive behind it", async () => {
+    // A visitor who has only used the 3D Places map has none of them yet.
+    const big = ["local-paths", "local-environment", "local-environment-buildings"].map((name) => `${ORIGIN}/data/${name}.geojson`);
+    const held = [];
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => big.includes(url)
+        ? new Promise((resolve) => held.push(() => resolve(new Response("late"))))
+        : new Response("new"),
+    });
+
+    let installed = false;
+    const install = sw.dispatchLifecycle("install").then(() => { installed = true; });
+    await until(() => installed);
+    await install;
+
+    await until(() => held.length === big.length);
+    held.forEach((release) => release());
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await until(async () => (await Promise.all(big.map((url) => dataCache.match(url)))).every(Boolean));
+  });
+
+  test("an update keeps the flat map's big files already saved, without downloading them again", async () => {
+    const big = ["local-roads", "local-paths", "local-environment", "local-environment-buildings"].map((name) => `./data/${name}.geojson`);
+    const sw = loadServiceWorker({ update: true });
+    const older = await sw.cacheStorage.open("forest-finds-data-v1");
+    for (const url of big) await older.put(url, new Response(`saved ${url}`));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    for (const url of big) assert.equal(await (await dataCache.match(url)).text(), `saved ${url}`);
+    assert.deepEqual(sw.requested.filter(({ url }) => big.map(absolute).includes(url)), []);
   });
 
   test("a data cache version bump keeps the previous data usable and schedules a background refresh", async () => {

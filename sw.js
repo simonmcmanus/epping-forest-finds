@@ -163,9 +163,6 @@ const DATA_SHELL = [
   "./data/named-trees.json",
   "./data/towns.json",
   "./data/events.json",
-  "./data/local-paths.geojson",
-  "./data/local-environment.geojson",
-  "./data/local-environment-buildings.geojson",
 ];
 
 // Species guide photos (js/tree-guide.js), 21 small WebP files. Fetched ahead of everything else when missing (see syncData).
@@ -250,8 +247,12 @@ const DATA_CACHE_OPPORTUNISTIC = [
   // offline an unsaved one is answered with tree.png. Field Maple is listed because veteran trees use it too.
   "./data/icons/trees/field-maple.png",
 
-  // Large GeoJSON data
+  // The flat map's big files. The page downloads them when it wants them (/places/ in 3D not until something does), so an
+  // update does not wait for them: one not cached yet arrives behind the install, or with the next data sync.
   "./data/local-roads.geojson",
+  "./data/local-paths.geojson",
+  "./data/local-environment.geojson",
+  "./data/local-environment-buildings.geojson",
 
   // Tree data chunks
   "./data/trees/chunk-lat0_lon0.json",
