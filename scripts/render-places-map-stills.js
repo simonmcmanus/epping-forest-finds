@@ -146,7 +146,13 @@ async function settle(page, name, far, narrow) {
   if (Math.abs(now / far - 1) >= 0.0005) throw new Error(`${name} cannot be seen from as far off as its screen: ${now}, not ${far}`);
 }
 
-const shot = async (page) => (await page.locator(".places-map-3d-scene").screenshot({ type: "png" })).toString("base64");
+// The map is already settled before a capture. Take exactly its bounds directly, without waiting for
+// Playwright's element-stability check (a slow software WebGL renderer can keep a frame busy for seconds).
+const shot = async (page) => {
+  const clip = await page.locator(".places-map-3d-scene").boundingBox({ timeout: 120000 });
+  if (!clip) throw new Error("the 3D scene is not visible");
+  return (await page.screenshot({ type: "png", clip, timeout: 120000 })).toString("base64");
+};
 // What is on the screen now, or the `crop` of it (shares), with the country round it running into one tone. `lower`: what is seen `by` so
 // much of the height further down, and the first picture that much further up.
 // `soft`: towards all four sides at once, with no corners to it.
@@ -228,7 +234,7 @@ async function draw(page, of, name, theme) {
 async function towns(browser, shape, slugs) {
   const { like, touch, larger, wider, fine, round, by } = TOWNS[shape];
   const from = `/places/${slugs[0]}/`;
-  const enter = (page, slug) => page.evaluate(async (slug) => { await placesMap3d.map.prepare(`town:${slug}`); placesMap3d.map.enter({ slug, animate: false }); }, slug);
+  const enter = (page, slug) => page.evaluate(async (slug) => { await placesMap3d.map.prepare(`town:${slug}`); await placesMap3d.map.enter({ slug, animate: false }); }, slug);
   const model = await open(browser, { viewport: like, touch, theme: "light", path: from });
   const far = {};
   // How the town leans as that screen itself sees it: its depth and its tallest building, for its width. There the camera looks past the
@@ -316,7 +322,7 @@ async function leans(browser, hand, slugs) {
       made[slug].push(await page.evaluate(async (slug) => {
         const { map } = placesMap3d;
         await map.prepare(`town:${slug}`);
-        map.enter({ slug, animate: false });
+        await map.enter({ slug, animate: false });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const { town: [x0, top, x1, y1, land] } = map.lies([]);
         return [(x1 - x0) / placesMapStage().clientHeight, (y1 - land) / (x1 - x0), (land - top) / (x1 - x0)].map((v) => Math.round(v * 1e4) / 1e4);
