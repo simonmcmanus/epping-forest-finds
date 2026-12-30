@@ -778,8 +778,6 @@ let compassRequestInFlight = false;
 const townRoyalPlays = new Map(); // town slug -> when the play the reader saw began, on the document timeline
 let townRoyalObserver = null;
 let townRoyalFrame = 0; // the frame that will start the observer
-// Declared ahead of boot(), which marks the generated /walks cards as already entered (takeServerWalksList).
-const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing, order }, or "done"
 
 boot();
 
@@ -893,12 +891,6 @@ function takeServerWalksList() {
   if (list.hidden) { list.remove(); return; }
   _serverWalksListHtml = [...list.querySelectorAll(".nearby-walks > :not(.nearby-walks-head)")].map((node) => node.outerHTML).join("");
   document.querySelector("#inspectorBody > p.empty")?.remove();
-  // Already on screen: the app's own cards replace them without playing the card entrance again.
-  for (const card of list.querySelectorAll(".walk-card[data-walk-id]")) {
-    walkEntrances.set(`walks/${card.dataset.walkId}`, "done");
-    const town = card.closest(".walks-town-group")?.dataset.walksTown;
-    if (town) walkEntrances.set(`heading/${town}`, "done");
-  }
 }
 
 async function boot() {
@@ -5262,6 +5254,7 @@ function walkCardTileHtml(walk) {
 // holds one back, so without it (or under reduced motion) every card is simply readable. A re-render mid-entrance carries on from
 // where it was rather than starting again.
 const WALK_ENTRANCE_MS = 4000; // longer than the whole entrance, the last of the staggered cards included
+const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing, order }, or "done"
 let walkEntranceMutations = null;
 let walkEntranceObserver = null;
 
@@ -5410,6 +5403,21 @@ function townNoticeHtml() {
   return `<div class="town-notice" role="status"><p>We don't have a place called that. Showing the whole forest.</p></div>`;
 }
 
+// The page's own /walks cards (links) the reader has had on screen are not put through the card entrance again when the app's
+// cards take their place. Those further down have not been seen, so they still play it when scrolled to.
+function settleSeenServerWalkCards() {
+  const cards = els.inspectorBody ? els.inspectorBody.querySelectorAll("a.walk-card[data-walk-id]") : [];
+  if (!cards.length) return;
+  const panel = els.inspectorBody.closest(".inspector-scroll");
+  const bottom = Math.min(window.innerHeight, panel ? panel.getBoundingClientRect().bottom : window.innerHeight);
+  for (const card of cards) {
+    if (card.getBoundingClientRect().top >= bottom) continue;
+    walkEntrances.set(`walks/${card.dataset.walkId}`, "done");
+    const town = card.closest(".walks-town-group")?.dataset.walksTown;
+    if (town) walkEntrances.set(`heading/${town}`, "done");
+  }
+}
+
 function walksSectionHtml() {
   const sheet = townCategoryContext();
   const walks = loadedWalks();
@@ -5427,6 +5435,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
+  if (state.walksPage) settleSeenServerWalkCards();
   if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {

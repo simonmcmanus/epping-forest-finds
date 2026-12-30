@@ -40,6 +40,17 @@ async function openWalks(page, path = "/walks") {
   await expect(page.locator(cards).first()).toBeVisible();
 }
 
+// The Walks tab reached from Nearby. A direct load of /walks already shows its cards from the page's own HTML, so they are not
+// put through the entrance again (143-walks-list-without-walk-data.spec.js).
+async function openWalksTab(page) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby");
+  await page.waitForFunction(() => loadedWalks() && loadedTowns());
+  await page.locator("#inspectorBody [data-all-walks]").first().click();
+  await expect(page.locator(cards).first()).toBeVisible();
+}
+
 async function holdWalks(page) {
   await skipOnboarding(page);
   await mockCowApi(page);
@@ -95,7 +106,7 @@ test.describe("with motion", () => {
         }
       }, true);
     });
-    await openWalks(page);
+    await openWalksTab(page);
     const first = page.locator(cards).first();
     await expect.poll(() => page.evaluate(() => window.__drawn.length)).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.__drawn[0]), "starts with none of the route drawn").toBeGreaterThanOrEqual(1);
@@ -231,7 +242,7 @@ test.describe("with motion", () => {
       window.__headings = [];
       document.addEventListener("animationstart", (event) => { if (event.animationName === "walk-heading-in") window.__headings.push(event.target.textContent); }, true);
     });
-    await openWalks(page);
+    await openWalksTab(page);
     const headings = page.locator("#inspectorBody .walks-town-group > h3");
     await expect.poll(() => page.evaluate(() => window.__headings.length)).toBeGreaterThan(0);
     await expect(headings.first()).toHaveCSS("opacity", "1");
@@ -462,7 +473,8 @@ test.describe("with motion", () => {
     const release = await holdWalks(page);
     await page.goto("/walks");
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
-    const map = page.locator(".walks-skeleton .walk-skel-map").first();
+    // The page's own cards stand in until walks.json: no loading cards.
+    const map = page.locator(`${cards} a.walk-card .walk-card-map`).first();
     await expect(map).toBeVisible();
     await waitForUiToSettle(page);
     const before = await map.boundingBox();
@@ -473,7 +485,7 @@ test.describe("with motion", () => {
     for (const side of ["x", "y", "width", "height"]) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
   });
 
-  test("on /walks the loading cards stay until the towns land, so the first map does not move", async ({ page }) => {
+  test("on /walks the page's own cards stay until the towns land, so the first map does not move", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await holdBootReadsOpen(page);
@@ -483,12 +495,12 @@ test.describe("with motion", () => {
     await page.goto("/walks");
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks() && state.dataLoaded);
     await waitForUiToSettle(page);
-    const map = page.locator(".walks-skeleton .walk-skel-map").first();
+    const map = page.locator(`${cards} a.walk-card .walk-card-map`).first();
     await expect(map).toBeVisible();
-    await expect(page.locator(cards)).toHaveCount(0);
+    await expect(page.locator(`${cards} button.walk-card`)).toHaveCount(0);
     const before = await map.boundingBox();
     release();
-    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await expect(page.locator(`${cards} button.walk-card`).first()).toBeVisible();
     await waitForUiToSettle(page);
     const after = await page.locator(`${cards} .walk-card-map`).first().boundingBox();
     for (const side of ["x", "y", "width", "height"]) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);

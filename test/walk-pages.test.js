@@ -1,6 +1,7 @@
 "use strict";
 // Walks are a beta feature: no public static page carries a walk. The build writes no /walks/<id>/ page, removes any an earlier build
-// left, lists none in the sitemap, and no generated public page links to /walks. spec/spec-alpha-access.md, spec/spec-marketing.md.
+// left, lists none in the sitemap, and no generated public page links to /walks. The one page that carries the list, /walks, is
+// alpha-gated and keeps it hidden from anyone without the beta. spec/spec-alpha-access.md, spec/spec-marketing.md.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
