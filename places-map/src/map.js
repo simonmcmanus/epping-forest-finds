@@ -2768,7 +2768,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const big = tale.train(stature.train(ppu, far, framed));
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
     fleet.place(() => out, stands, slim, big, stature.mapped(ppu, far, framed) < 0.8);
-    bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
+    bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight, (t, x, z) => sees(x, heightOf(t), z) !== false);
     buses.place(out, stands, tale.bus(big), slim, ppu, stationed(), tale.calls(sees), rails.bus, tale.kerb, rails.deck);
     rails.fade(there);
     /* the level crossing's arms fall for a train and rise after it. Nothing is worked out where they are not to be seen */

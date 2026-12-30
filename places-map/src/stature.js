@@ -64,6 +64,7 @@ export function measuredSize(m, usual, ppu, scale = m.scale ?? 1) {
   const shape = !m.flat && m.outline?.shape;
   if (!shape || !m.realWidthMetres || !shape.wide || !m.H) return usual;
   const real = (m.realWidthMetres * METRE) / (m.H * scale * TOWN_POP * shape.wide * (shape.size ?? SHAPE_SIZE));
+  if (m.fixedRealWidth) return real; // a tightly grouped surveyed station must not swallow its bridge
   const near = smooth(60, 200, ppu);
   return lerp(Math.max(usual, real * lerp(2.25, 1, near)), real, near);
 }
