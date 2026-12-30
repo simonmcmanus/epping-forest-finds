@@ -6281,10 +6281,8 @@ test.describe("the homepage story", () => {
   // The search on its way: the word is being typed in, the herds are found, and then the way to the nearest is there and the camera comes in with it.
   for (const [what, name, typed, known, is] of [["while its search is typed in", "typing", /^co?$/, false, () => /^co?$/.test(document.querySelector('[data-stop="cows"] .typed').textContent)], ["with the herds found and none picked", "herds", "cow", true, () => window.__forest.look.mix[0][0].hunt?.known], ["on the way to the herd", "way", "cow", true, () => window.__forest.look.mix[0][0].along > 0.4]]) {
     test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
-      await withMotion(page);
+      await atTheStation(page);
       await herdsAre(page, [1912, 7080]);
-      await pause(page);
-      await scrollToStop(page, "cows");
       await windUntil(page, () => page.evaluate(is));
       await page.clock.runFor(100);
       await expect(cowCard(page)).toHaveClass(/\basked\b/);
@@ -6461,10 +6459,8 @@ test.describe("the homepage story", () => {
   for (const colorScheme of ["light", "dark"]) {
     test(`snapshot: homepage story, the cows card once the herd has been walked to, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
-      await withMotion(page);
+      await atTheStation(page);
       await madeUp(page);
-      await pause(page);
-      await scrollToStop(page, "cows");
       await windUntil(page, async () => (await lookedAt(page))?.along === 1);
       await stopTurns(page).click();
       await page.mouse.move(1, 1);
