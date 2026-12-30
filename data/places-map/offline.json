@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1653140
+  "js/places-map-3d.js": 1654140
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -320,8 +320,8 @@
   "data/places-map/edge/cliff.webp": 111370,
   "data/places-map/engine-house.webp": 18020,
   "data/places-map/epping-forest-district-museum.webp": 19952,
-  "data/places-map/ground/phone.webp": 355176,
-  "data/places-map/ground/wide.webp": 585278,
+  "data/places-map/ground/phone.webp": 354910,
+  "data/places-map/ground/wide.webp": 584948,
   "data/places-map/gunpowder-mills.webp": 73866,
   "data/places-map/historic-bancrofts-school.webp": 12500,
   "data/places-map/hunting-lodge.webp": 44870,
