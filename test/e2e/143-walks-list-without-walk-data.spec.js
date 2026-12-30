@@ -95,6 +95,61 @@ test.describe("the walks list when the walk data is not there", () => {
     for (const walk of [...walks, ...trails]) await expect(card(page, walk.id)).toContainText(walk.title);
   });
 
+  test("a trail walk tapped while the trail walk data is missing keeps its address on the walks page", async ({ page }) => {
+    await prepare(page, { beta: true });
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/walks-trails.json", async (route) => { await gate; await route.continue().catch(() => {}); });
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => loadedWalks() && loadedTowns());
+    await waitForUiToSettle(page);
+    const trail = trails[0];
+    const address = new RegExp(`/walks/${trail.id}$`);
+    // The page's own card is a link: without the walk's data the browser follows it.
+    await card(page, trail.id).click();
+    await page.waitForURL(address);
+    await page.waitForFunction(() => typeof walksRegistry === "object" && walksRegistry.settled && state.dataLoaded);
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(address);
+    await expect(card(page, WALK.id)).toBeVisible();
+    release();
+    // The walk the reader asked for opens once its file lands, and no other.
+    await expect(page.locator("#inspectorTitle")).toContainText(trail.title);
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page).toHaveURL(address);
+  });
+
+  // The first read gets neither file, then walks.json lands on a retry without the trail walks.
+  for (const via of ["the background retry", "the Retry button"]) {
+    test(`trail walks still arrive when ${via} gets the other walks without them`, async ({ page }) => {
+      await prepare(page, { beta: true });
+      let walksUp = false;
+      let walkReads = 0;
+      let dropped = false;
+      await page.route("**/data/walks.json", (route) => {
+        walkReads += 1;
+        if (via === "the background retry" ? walkReads > 1 : walksUp) return route.continue();
+        return route.abort();
+      });
+      // The read that brings the other walks fails for the trail walks too; only a later one answers.
+      await page.route("**/data/walks-trails.json", (route) => {
+        if (dropped) return route.continue();
+        dropped = via === "the background retry" ? walkReads === 2 : walksUp;
+        return route.abort();
+      });
+      await gotoAndWaitForMap(page, "/walks");
+      if (via === "the Retry button") {
+        await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+        await expect.poll(() => walkReads).toBe(2);
+        await waitForUiToSettle(page);
+        walksUp = true;
+        await page.getByRole("button", { name: "Retry" }).click();
+      }
+      // Without going offline and back: nothing but the app's own next read brings them.
+      await expect(page.locator(`#inspectorBody button.walk-card[data-walk-id="${trails[0].id}"]`).first()).toBeVisible({ timeout: 20000 });
+    });
+  }
+
   test("the walk names are readable and linked before the app has started", async ({ page }) => {
     await prepare(page, { beta: true });
     await page.route(/\/js\/app\.js(\?.*)?$/, (route) => route.abort());

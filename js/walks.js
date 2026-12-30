@@ -7,6 +7,11 @@
 // The walks the app has loaded (data/walks.json), or null until the file arrives (or when it could not be read).
 const walksRegistry = { walks: null, settled: false, trailsMissing: false };
 
+/** True while a walk could still be on its way: neither file is in, or the trail walks' file is not. */
+function walksIncomplete() {
+  return !walksRegistry.walks || walksRegistry.trailsMissing;
+}
+
 // `settled` is true once a first attempt has come back (with the file or without it), so the list can say "not available"
 // instead of "finding walks" for ever when the file is unreadable offline.
 function validLonLat(lon, lat) {

@@ -473,8 +473,9 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
     // A walk link still waiting (to hear whether walks are on, or for the walks) is dropped by a reader who goes back to Nearby.
     const { pathname } = window.location;
     if (walkIdFromPath(pathname)) {
-      if (!communityFeaturesKnown() || (routerBooting && !loadedWalks())) readerLeftLaunchScreen = true;
-      if (!loadedWalks()) leftWalkLinkPath = pathname;
+      const unloaded = !loadedWalkById(walkIdFromPath(pathname));
+      if (!communityFeaturesKnown() || (routerBooting && unloaded)) readerLeftLaunchScreen = true;
+      if (unloaded) leftWalkLinkPath = pathname;
     }
     if (!heldTownTreeLink) return;
     if (window.location.hash === heldTownTreeLink) replaceHashInPlace("");
@@ -507,9 +508,9 @@ function setHashFromSelection(value, { force = false } = {}) {
   // The same while a first visit's link still waits to hear whether walks are on at all (scheduleWalkLinkFallback bounds that wait).
   if (!force && !value && !communityFeaturesKnown() && walkIdFromPath(window.location.pathname) && launchRouteStillToApply()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
-  // Once the walks download has given up, the Walks page stands in for a /walks/<id> link (applyRouteToScreen) under the walk's
-  // own address: its redraws must not write /walks, or the retry has no walk left to open.
-  if (!force && !value && pathname === WALKS_PAGE_PATH && walkIdFromPath(window.location.pathname) && !loadedWalks()) return;
+  // Once the walks download (or the trail walks' file alone) has given up, the Walks page stands in for a /walks/<id> link
+  // (applyRouteToScreen) under the walk's own address: its redraws must not write /walks, or the retry has no walk left to open.
+  if (!force && !value && pathname === WALKS_PAGE_PATH && walkIdFromPath(window.location.pathname) && walksIncomplete()) return;
   if (!force && !value && heldTownTreeLink && window.location.hash === heldTownTreeLink && window.location.pathname === pathname) return;
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -1048,9 +1049,10 @@ function applyRouteToScreen(raw, announceMissing) {
       return true;
     }
     if (walksEnabled() && !walksRegistry.settled) return true;
-    // Walks are on but could not be loaded (offline, a failed fetch): the shared link keeps its address and the walks page shows the
-    // couldn't-load notice with Retry; a successful retry re-applies this route and opens the walk.
-    if (walksEnabled() && !loadedWalks()) {
+    // Walks are on but could not be loaded (offline, a failed fetch), or the walk may be in the trail file that could not: the link
+    // keeps its address and the walks page stands in (with the couldn't-load notice and Retry when there are no walks at all); a
+    // successful retry re-applies this route and opens the walk.
+    if (walksEnabled() && walksIncomplete()) {
       openWalksPage({ keepUrl: true });
       return true;
     }

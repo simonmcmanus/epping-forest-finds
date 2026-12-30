@@ -605,13 +605,17 @@ async function loadMapData() {
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
   // A read with the quest walks but no trail file is retried the same way.
   let walksRetryPending = false;
-  const walksIncomplete = () => !loadedWalks() || walksRegistry.trailsMissing;
   const retryWalks = (timeoutMs) => {
     if (!walksEnabled() || !walksIncomplete() || walksRetryPending) return;
     walksRetryPending = true;
     fetchWalks(timeoutMs).then((later) => {
       walksRetryPending = false;
-      if (later && (!loadedWalks() || (walksRegistry.trailsMissing && !later.trailsMissing))) applyWalks(later);
+      if (!later) return;
+      const firstWalks = !loadedWalks();
+      if (!firstWalks && later.trailsMissing) return;
+      applyWalks(later);
+      // The first walks came without the trails: read for those once more. Only on this transition, so it cannot loop.
+      if (firstWalks && later.trailsMissing) retryWalks(timeoutMs);
     });
   };
   // The unavailable message's Retry button: look again now, saying "Finding walks…" while it does.
@@ -622,8 +626,9 @@ async function loadMapData() {
     notifyInteractiveDataChange();
     fetchWalks(8000).then((later) => {
       walksRetryPending = false;
-      if (later) applyWalks(later);
-      else { setLoadedWalks(null); notifyInteractiveDataChange(); }
+      if (!later) { setLoadedWalks(null); notifyInteractiveDataChange(); return; }
+      applyWalks(later);
+      if (later.trailsMissing) retryWalksInBackground();
     });
   };
   let walksStarted = false;
