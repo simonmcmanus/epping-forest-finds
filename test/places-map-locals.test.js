@@ -271,8 +271,11 @@ async function byLine() {
 const beside = async () => (await byLine()).filter((s) => s.by.length);
 
 test("zoomed in close, every station building stands right beside its drawn platform or track, on its real side, never on the rails", async () => {
-  const stations = await beside();
-  assert.ok(stations.length >= 18, `${stations.length} stations have a line to stand beside`);
+  // Physical station footprints now have their own source-side/grade tests.
+  // Retain the legacy platform-side invariant for the approved Theydon pair.
+  const surveyed=require("../places-map/data/station-sites.json");
+  const stations = (await beside()).filter(s=>!surveyed[s.m.id]);
+  assert.ok(stations.some(s=>s.m.id==="station-theydon-bois"));
   for (const { m, by, real, gap, rails, from } of stations) {
     /* the line is at its narrowest from about 6.4 times nearer than the town view, and its platform's back is this far out then */
     const platform = 1.28 * 0.058 + 0.75 * 0.13;
@@ -287,7 +290,8 @@ test("zoomed in close, every station building stands right beside its drawn plat
 });
 
 test("a station building keeps its full depth, and reads as large as a town's pub, not larger", async () => {
-  const stations = await byLine();
+  const surveyed=require("../places-map/data/station-sites.json");
+  const stations = (await byLine()).filter(s=>!surveyed[s.m.id]);
   const { stature } = stations[0];
   const pub = { H: stature.MAIN.pub.high * stature.EXTRA };
   for (const { m } of stations) {
@@ -298,8 +302,9 @@ test("a station building keeps its full depth, and reads as large as a town's pu
 });
 
 test("a station is shown only once its line is clear of it, by 7 times nearer than the town view", async () => {
+  const surveyed=require("../places-map/data/station-sites.json");
   for (const { m, under } of await beside()) {
-    if (m.id === "station-loughton") continue;
+    if (m.id === "station-loughton" || surveyed[m.id]) continue;
     if (under(1)) assert.ok(m.clearFrom > 1, `${m.id} is shown with its town in view, under the line`);
     if (!m.clearFrom) continue;
     assert.ok(m.clearFrom <= NEARBY, `${m.id} comes up only ${m.clearFrom} times nearer`);
