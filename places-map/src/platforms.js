@@ -1,5 +1,5 @@
 /* The stations' platforms as 3D shapes (scripts/build-platforms.js): each stands along its line at its station, its front to the
-   track, on both sides of it. They are part of the railway, not places: nothing is picked
+   track, on both sides of it. A platform bends as its line does there, at whatever width that is drawn. They are part of the railway, not places: nothing is picked
    there. A town's are drawn while it is raised, in place of the plain platform they stand on, and given back once it is not. */
 import * as T from 'three';
 import SHEETS from '../data/platforms.json';
@@ -26,15 +26,17 @@ const OWN = 0.6;
    (scripts/lib/platform-shape.js), both with the line at its full width */
 export const TRAINS = CAR.lane + (CAR.W * CAR.K) / 2;
 export const NEAR = 1.28;
+/* and its coping, which overhangs that: the gap to the rails is measured to it */
+export const LIP = 1.22;
 /* how far out the middle of its deck is, and its back */
 const DECK = 1.65;
 const FAR = 2.03;
 
 export const sheet = (id) => `platforms/${id}`;
 
-/* where each platform stands: `at`, the middle of the line there, `[tx, ty]` the way along it that is rightwards as seen from the
-   track, `[nx, ny]` out from the line to the platform's side, `s` how far along the line `r` that is, and `half` how much of the line
-   it takes either way. Each station has one on the side away from the camera, where it hides no train, and one across the line from
+/* where each platform stands: `at` (and `on`), the middle of the line there, `[tx, ty]` the way along it that is rightwards as seen
+   from the track, `[nx, ny]` out from the line to the platform's side, `s` how far along the line `r` that is, `way` 1 where `t` is the
+   way the line's distances grow and -1 where it is against it, and `half` how much of the line it takes either way. Each station has one on the side away from the camera, where it hides no train, and one across the line from
    it (`near`), which may. `spots`: where the stations' buildings stand (spots.json), by which each is moved */
 export function sites(W, spots = SPOTS) {
   return Object.entries(SHEETS).flatMap(([id, shape]) => {
@@ -124,24 +126,9 @@ function beside(W, { r, s, town }, half, near = false) {
   let [nx, ny] = [-(c[1] - a[1]) / long, (c[0] - a[0]) / long];
   /* away from the camera: up the picture */
   if (nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0 !== near) [nx, ny] = [-nx, -ny];
-  /* out by as much as the line bends towards its side, so that it is nowhere on the rails. It narrows about `on`, a point of the
-     line itself, so that from near it is still beside them */
-  let out = 0.01;
-  /* on the inner side of a bend the line reaches the platform's ends from further along than its own length */
-  const reach = near ? 10 : 8;
-  for (let k = -reach; k <= reach; k++) {
-    const [x, y] = W.where(r, s + (half * k) / 8);
-    out = Math.max(out, (x - b[0]) * nx + (y - b[1]) * ny);
-  }
-  const at = [b[0] + nx * out, b[1] + ny * out];
-  /* as long as it stays from close to, it is straight where the line still bends: its front is eased out by as much more as that takes */
-  let bend = 0;
-  for (let k = -8; k <= 8; k++) {
-    const [x, y] = W.where(r, s + ((half / SHOWN) * BIG * k) / 8);
-    bend = Math.max(bend, (x - b[0]) * nx + (y - b[1]) * ny);
-  }
-  const more = Math.max(0, bend + 0.01 - (out * CLOSE) / SHOWN);
-  const site = { r, s, at, on: b, t: [-ny, nx], n: [nx, ny], ease: [nx * more, ny * more], town };
+  const [before, after] = [W.where(r, s - 0.35), W.where(r, s + 0.35)];
+  const way = Math.sign((after[1] - before[1]) * -nx + (after[0] - before[0]) * ny) || 1;
+  const site = { W, r, s, at: b, on: b, t: [-ny, nx], n: [nx, ny], way, town };
   return { clear: free(W, site, half), fit: { r, s, town }, site };
 }
 
@@ -170,15 +157,23 @@ export function off(route, [x, y]) {
   return least;
 }
 
-/* from the point of its line a platform narrows about, to the middle of its front, with the line at its full width */
-const front = ({ at, on, n }) => [0, 1].map((k) => (at[k] - on[k]) / SHOWN + n[k] * NEAR);
-/* how far its front is eased out, 0 to 1 (`ease`), and how large it is drawn, with the line `slim` of its full width. The shader
-   (rails.js) does the same */
-export const eased = (slim) => Math.max(0, Math.min(1, (BIG - slim) / (BIG - CLOSE)));
-/* where the point `x` along it and `d` out from the line, in its shape's own measures, is drawn on the land */
-export function drawn(site, x, d, slim) {
-  const [big, ease, f] = [Math.max(slim, BIG), eased(slim), front(site)];
-  return [0, 1].map((k) => site.on[k] + f[k] * slim + site.ease[k] * ease + (site.t[k] * x + site.n[k] * (d - NEAR)) * big);
+/* Where the point `x` along it and `d` out from the line, in its shape's own measures, is drawn on the land, with the line `slim` of
+   its full width: so far out from where the line runs, as far along it, that it keeps one gap to the rails all along a bend. Written
+   into `out`, which is given back */
+export function drawn(site, x, d, slim, out = [0, 0]) {
+  const { W, r, way } = site;
+  const big = Math.max(slim, BIG);
+  const along = site.s + way * x * big;
+  const [a, p, b] = [W.where(r, along - 0.35), W.where(r, along), W.where(r, along + 0.35)];
+  const l = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * way;
+  /* out from the line to the platform's side */
+  let nx = -(b[1] - a[1]) / l,
+    ny = (b[0] - a[0]) / l;
+  if (nx * site.n[0] + ny * site.n[1] < 0) [nx, ny] = [-nx, -ny];
+  const far = LIP * slim + (d - LIP) * big;
+  out[0] = p[0] + nx * far;
+  out[1] = p[1] + ny * far;
+  return out;
 }
 
 /* the two ends of the middle of its deck as it is drawn */
@@ -186,36 +181,47 @@ export function ends(site, slim) {
   return [-0.5, 0.5].map((end) => drawn(site, end * site.shape.long, DECK, slim));
 }
 
-/* one platform's faces as a mesh's geometry. `up`: how high the line is there (rails.js): it goes up and down with it */
+/* the length that a face is cut into along the line, in its shape's measures, so that it can bend */
+const PIECE = 0.75;
+
+/* one platform's faces as a mesh's geometry, each cut into pieces along the line: `bend` lays them along it. `up`: how high the line is
+   there (rails.js): it goes up and down with it */
 export function geometry(site, up) {
-  const { shape, at, on, t, n, ease } = site;
-  const about = [...front(site), ...ease];
-  const fronts = [];
-  /* the shader draws it SHOWN of this about `on`, with a town in view: its middle is then at `at` */
-  const [mx, my] = [on[0] + (at[0] - on[0]) / SHOWN, on[1] + (at[1] - on[1]) / SHOWN];
+  const { shape, on } = site;
   const position = [],
     uv = [],
     colour = [],
     mid = [],
-    index = [];
+    index = [],
+    spots = [];
   for (const [tone, ...corners] of shape.faces) {
+    /* four corners of [x, y, d, u, v]: from the first to the second along the line, and from the fourth to the third */
+    const at = (i) => corners.slice(i * 5, i * 5 + 5);
+    const [a, b, c, e] = [at(0), at(1), at(2), at(3)];
+    const pieces = Math.max(1, Math.ceil(Math.abs(b[0] - a[0]) / PIECE));
     const first = position.length / 3;
-    for (let i = 0; i < corners.length; i += 5) {
-      const [x, y, d, u, v] = corners.slice(i, i + 5);
-      position.push(mx + t[0] * x + n[0] * d, y, my + t[1] * x + n[1] * d);
-      uv.push(u, v);
-      colour.push(tone, tone, tone);
-      mid.push(on[0], on[1], up);
-      fronts.push(...about);
+    for (let k = 0; k <= pieces; k++)
+      for (const [from, to] of [
+        [a, b],
+        [e, c],
+      ]) {
+        const [x, y, d, u, v] = from.map((q, i) => q + ((to[i] - q) * k) / pieces);
+        spots.push(x, d);
+        position.push(0, y, 0);
+        uv.push(u, v);
+        colour.push(tone, tone, tone);
+        mid.push(on[0], on[1], up);
+      }
+    for (let k = 0; k < pieces; k++) {
+      const i = first + k * 2;
+      index.push(i, i + 3, i + 2, i, i + 1, i + 3);
     }
-    index.push(first, first + 2, first + 1, first, first + 3, first + 2);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(colour, 3));
   g.setAttribute('mid', new T.Float32BufferAttribute(mid, 3));
-  g.setAttribute('front', new T.Float32BufferAttribute(fronts, 4));
   /* lit as the ground is, whichever way a face is turned: its own tone shades it */
   g.setAttribute(
     'normal',
@@ -225,5 +231,20 @@ export function geometry(site, up) {
     ),
   );
   g.setIndex(index);
+  g.userData.spots = new Float32Array(spots);
+  return g;
+}
+
+/* lays the pieces along the line as it is drawn, `slim` of its full width */
+const laid = [0, 0];
+export function bend(g, site, slim) {
+  const { position } = g.attributes;
+  const { spots } = g.userData;
+  for (let i = 0; i < position.count; i++) {
+    drawn(site, spots[i * 2], spots[i * 2 + 1], slim, laid);
+    position.setX(i, laid[0]);
+    position.setZ(i, laid[1]);
+  }
+  position.needsUpdate = true;
   return g;
 }

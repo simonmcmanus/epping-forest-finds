@@ -4,7 +4,8 @@
 import * as T from 'three';
 import { carModel } from './carriages.js';
 import { follow, pair } from './live.js';
-import { fading, thereOf } from './ends.js';
+import { yards } from './sidings.js';
+import { crossover, fading, laneAt, thereOf } from './ends.js';
 import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE, SHARED } from './constants.js';
 import { lifted } from './rails.js';
@@ -16,6 +17,8 @@ const CARS = 3;
 /* seconds a train is out of sight at the edge of a town that stands alone */
 const AWAY = 1.6;
 const LENGTH = CARS * CAR.S;
+/* how much of it goes or comes in a second */
+const FADE = 3;
 /* how much a carriage shines by day */
 const DAY = 0.42;
 
@@ -49,6 +52,19 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       fleet.push({ r, cars: units, d, dir, lane: dir, dwell: 0, v: 0 });
     }
   }
+  /* and those left standing in the yards (sidings.js), on every other track, where one is long enough: they never move, and are
+     not to be tapped */
+  const stabled = [];
+  for (const { r, side, roads } of yards(W))
+    for (const way of roads.filter((w, k) => !(k % 2) && Math.abs(w.to - w.from) >= LENGTH * 0.45 + 1)) {
+      const units = Array.from({ length: CARS }, (_, k) => {
+        const kind = `${r.k === 'central'}-${k === 0 || k === CARS - 1}`;
+        return { kind, r, stabled: true, slot: cars[kind]++, x: 0, y: 0, z: 0, dx: 0, dz: 1, long: 0, wide: 0, high: 0, visible: false };
+      });
+      /* past its points, where it is straight, towards its buffers. `lane`: how far out, as a train's is counted */
+      const d = (way.from + way.to) / 2 + Math.sign(way.to - way.from) * 0.8;
+      stabled.push({ r, cars: units, d, dir: 1, lane: (side * way.out) / CAR.lane });
+    }
   const kinds = {};
   const dark = new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   for (const kind of Object.keys(cars)) {
@@ -76,6 +92,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     return own.length ? [Math.min(...own.map((s) => s.a)), Math.max(...own.map((s) => s.b))] : null;
   };
   const OFF = LENGTH / 2 + 0.6;
+  const everywhere = [...fleet, ...stabled];
   let only = null;
   const over = (r, d) => {
     for (const s of r.runs) if (d >= s.a && d <= s.b) return s.t;
@@ -111,6 +128,29 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     });
   }
 
+  /* The lines whose trains turn round in sight (`crossover`, ends.js) */
+  const turns = new Map(W.routes.map((r) => [r, crossover(r)]).filter(([, x]) => x));
+  /* where one coming in to such an end waits while another is at it, short of the crossover; or null. One train at a time is in there */
+  function hold(f) {
+    const x = turns.get(f.r);
+    if (!x || f.dir > 0 || f.turn) return null;
+    const at = x.to + LENGTH / 2 + 1;
+    if (f.d < at) return null;
+    for (const o of fleet) if (o !== f && o.r === f.r && (o.turn || o.d < at - 0.01)) return at;
+    return null;
+  }
+  /* whether `f` is on its way out over its crossover (`turn`): then each carriage goes by where it is itself, and follows the curve */
+  function cross(f) {
+    const x = turns.get(f.r);
+    if (!x) return;
+    /* from its middle to the far end of an end carriage */
+    const reach = 1.5 * CAR.S * big;
+    if (f.turn) {
+      if (f.d - reach >= x.to) [f.turn, f.lane] = [false, 1];
+      else if (f.dir < 0 && f.d + reach <= x.from) f.turn = false;
+    } else if (f.dir > 0 && f.lane < 0 && f.d <= x.from) f.turn = true;
+  }
+
   /* `slim`: how wide the line is that they run on, and `big` how large they are themselves (stature.js). They go that much
      slower over the ground */
   let slim = 1;
@@ -126,11 +166,18 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const { r } = f;
       const half = LENGTH / 2;
       if (only && !f.span) continue;
-      f.lane += clamp(f.dir - f.lane, -dt * 1.6, dt * 1.6);
+      cross(f);
+      /* one that turns where there is no crossover, as a real one may, goes from sight and comes again on the other track */
+      if (!f.turn && f.lane !== f.dir) {
+        f.fade = Math.max(0, (f.fade ?? 1) - dt * FADE);
+        if (!f.fade) f.lane = f.dir;
+      } else if (f.fade < 1) f.fade = Math.min(1, f.fade + dt * FADE);
       /* one that is a real train goes where that is, and stops when it does */
       if (typeof f.live === 'number') {
         f.v = f.dwell = 0;
-        follow(f, 2 * S.trainSpeed * dt * Math.max(slim, 0.12));
+        const x = turns.get(r);
+        /* no further in than where one stands at the end of its line */
+        follow(f, 2 * S.trainSpeed * dt * Math.max(slim, 0.12), Math.max(x?.stand ?? 0, hold(f) ?? 0));
         continue;
       }
       advance(f, dt);
@@ -148,7 +195,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     }
     /* a line that begins on the land has its last stop there, and a train does not go past that */
     const stays = !r.startOpen && !(f.span?.[0] > 0);
-    const lo = stays ? half + 0.4 : f.span ? f.span[0] - OFF : -half - 2;
+    const x = stays ? turns.get(r) : null;
+    const lo = stays ? (x ? x.stand : half + 0.4) : f.span ? f.span[0] - OFF : -half - 2;
     const hi = f.span ? f.span[1] + OFF : r.len + half + 2;
     let next = 99;
     /* past where the followed one stands it goes without a stop (story/) */
@@ -156,6 +204,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const far = (s - f.d) * f.dir;
       if (far > 0.05 && far < next) next = far;
     }
+    /* it slows for the end of its line, and for where it waits to be let in there */
+    const wait = ahead ? null : hold(f);
+    if (x && f.dir < 0) next = Math.min(next, Math.max(0, f.d - (wait ?? lo)));
     const stop = !ahead && close(f);
     const want = stop ? 0 : Math.min(S.trainSpeed, 1.1 + next * 1.5);
     f.v += clamp(want - f.v, -26 * dt, S.trainPull * dt);
@@ -163,7 +214,10 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     const was = f.d;
     f.d += f.dir * f.v * dt * Math.max(slim, 0.12);
     const at = r.stops.find((s) => (s - was) * f.dir > 0.0001 && (s - f.d) * f.dir <= 0.02);
-    if (at !== undefined && at > lo && at < hi) {
+    if (wait !== null && f.d < wait) {
+      f.d = wait;
+      f.v = 0;
+    } else if (at !== undefined && at > lo && at < hi) {
       f.d = at;
       f.dwell = S.trainStop;
     } else if (f.d >= hi) {
@@ -171,7 +225,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     } else if (f.d <= lo && (!stays || f.dir < 0)) {
       /* one that the story has left right at the end of its line goes on from there */
       Object.assign(f, { d: stays ? f.d : lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
+      /* at the end of its line it stays on the track it came in on, until the crossover */
       if (!stays) f.lane = 1;
+      else if (x) f.turn = true;
     }
   }
 
@@ -235,7 +291,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       const n = share.get(f.r) || 0;
       share.set(f.r, n + 1);
       const dir = f.d < a ? 1 : -1;
-      Object.assign(f, { d: dir > 0 ? a - OFF : b + OFF, dir, lane: dir, v: 0, dwell: 0.3 + n * 2.2 });
+      Object.assign(f, { turn: false, d: dir > 0 ? a - OFF : b + OFF, dir, lane: dir, v: 0, dwell: 0.3 + n * 2.2 });
     }
   }
 
@@ -244,13 +300,15 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   function place(grown, stands, wide = 1, large = wide) {
     let any = false;
     [slim, big] = [wide, large];
-    for (const f of fleet) {
+    for (const f of everywhere) {
       for (let k = 0; k < CARS; k++) {
         const c = f.cars[k];
         const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
         let z = grown(k) * stands(over(f.r, d));
+        /* one left in a yard is not there over another town's land while a town stands alone */
+        if (only && c.stabled && over(f.r, d) !== only) z = 0;
         /* past the edge of the land it has faded away */
-        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1);
+        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1) * (f.fade ?? 1);
         kinds[c.kind].there.setX(c.slot, there);
         if (!there) z = 0;
         /* all of it in the tunnel, or its middle: then it cannot be met */
@@ -266,8 +324,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
           mouth.setXYZ(c.slot, u, v, p[0] * u + p[1] * v);
         } else mouth.setXYZ(c.slot, 0, 0, 0);
         const q = CAR.L * CAR.K * 0.34 * big;
-        const a = onTrack(f.r, d + q, f.lane);
-        const b = onTrack(f.r, d - q, f.lane);
+        const x = f.turn && turns.get(f.r);
+        const a = onTrack(f.r, d + q, x ? laneAt(x, d + q) : f.lane);
+        const b = onTrack(f.r, d - q, x ? laneAt(x, d - q) : f.lane);
         /* one that keeps to a town rides at its height, also where its line runs out over the edge */
         const y = c.visible && f.span ? heightOf(only) : c.visible ? (liftAt(W.where(f.r, d + q)) + liftAt(W.where(f.r, d - q))) / 2 : 0;
         c.x = (a[0] + b[0]) / 2;
@@ -320,6 +379,10 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     /* the carriages there are to see */
     get running() {
       return fleet.flatMap((f) => f.cars.filter((c) => c.visible && !c.inside));
+    },
+    /* those of the trains in the yards, for a test to read */
+    get standing() {
+      return stabled.flatMap((f) => f.cars.filter((c) => c.visible));
     },
     /* where the real ones are (live.js) */
     steer(targets) {

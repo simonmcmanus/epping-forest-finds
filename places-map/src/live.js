@@ -114,7 +114,8 @@ export function pair(fleet, targets) {
   });
 }
 
-/* on towards where the real one is, no further than `max` at once */
-export function follow(f, max) {
-  f.d += clamp(f.live - f.d, -max, max);
+/* on towards where the real one is, no further than `max` at once, and coming down the line no nearer its start than `least` */
+export function follow(f, max, least = 0) {
+  const to = f.live < f.d ? Math.max(f.live, Math.min(least, f.d)) : f.live;
+  f.d += clamp(to - f.d, -max, max);
 }

@@ -83,6 +83,32 @@ const ELBOW = 3 * METRE;
 // real trees outside the woods are there from far off only with this much room, which keeps the look of a town from there
 const FAR = 0.5;
 
+/* what of the line `p` lies outside every one of `rings`: its pieces, cut to within a few metres of their edges */
+function outside(p, rings) {
+  const pieces = [];
+  let piece = [], last = null;
+  const on = (q) => rings.some((ring) => inPoly(...q, ring));
+  const done = () => {
+    if (last && piece[piece.length - 1] !== last) piece.push(last);
+    if (piece.length > 1) pieces.push(piece);
+    [piece, last] = [[], null];
+  };
+  for (let i = 0; i < p.length; i++) {
+    const [a, b] = [p[Math.max(0, i - 1)], p[i]];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.04));
+    for (let k = i ? 1 : n; k <= n; k++) {
+      const q = k === n ? b : [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+      if (on(q)) done();
+      else {
+        if (!piece.length || k === n) piece.push(q);
+        last = q;
+      }
+    }
+  }
+  done();
+  return pieces;
+}
+
 // ---- shapes ----
 const rnd = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
 const boxOf = (p) => p.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
@@ -506,6 +532,11 @@ async function town(slug) {
   });
   const line = new Mask(reach);
   for (const p of rails) line.line(p, 0.1);
+  /* and the land that the yards beside it take (sidings.js): no house, larger building, tree or pitch stands on one */
+  const { buildWorld } = await engine("world.js");
+  const sidings = (await engine("sidings.js")).footprints(buildWorld());
+  for (const ring of sidings) line.fill(ring);
+  const onSidings = (p) => sidings.some((ring) => p.some((q) => inPoly(...q, ring)) || ring.some((q) => inPoly(...q, p)));
 
   // its buildings: a box with a pitched roof for a house or a terrace, the real outline for one that is large and no box
   const marks = map.spots.filter((p) => inPoly(...p, poly));
@@ -524,7 +555,7 @@ async function town(slug) {
     const full = size / (r.size / METRE ** 2);
     const kind = KIND[b.kind] ?? ([...shops.by(...c, Math.hypot(r.long, r.short) / 2 + 0.01)].some((p) => inPoly(...p, b.p)) ? KIND.shop : size > 900 ? KIND.works : KIND.house);
     if (size > 420 && (full < 0.8 || size > 1500)) {
-      shapes.push({ kind, levels: b.levels, p: simplerRing(b.p, 0.012), c });
+      if (!onSidings(b.p)) shapes.push({ kind, levels: b.levels, p: simplerRing(b.p, 0.012), c });
       continue;
     }
     // an L or a T keeps its area, not its reach
@@ -557,7 +588,7 @@ async function town(slug) {
     }
   }
   const order = [...joined(homes), ...drawnUp].map((h) => [h.size > 260 ? 0 : 1, rnd(h.x, h.y), h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((v) => v[2]);
-  const spaced = spread(order);
+  const spaced = spread(order).filter((h) => !onSidings([[h.x, h.y]]));
   for (const h of spaced) {
     const s = street(h.x, h.y, 0.55);
     h.from = s ? Math.atan2(h.y - s.q[1], h.x - s.q[0]) : 0;
@@ -570,6 +601,17 @@ async function town(slug) {
   const rank = (a) => (a.ground ? 1.5 : a.kind >= AREAS.parking ? 2 : a.kind === AREAS.wood ? 1 : 0);
   fields.sort((a, b) => rank(a) - rank(b) || b.size - a.size);
 
+  /* nor a pitch or a car park on a yard */
+  for (let i = fields.length - 1; i >= 0; i--) if ((isPitch(fields[i].kind) || fields[i].kind === AREAS.parking) && onSidings(fields[i].p)) fields.splice(i, 1);
+
+  /* no street or path but a main road runs through a yard: it ends at its edge, and goes on past it */
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const w = lines[i];
+    if (w.kind <= WAYS.tertiary || w.kind === WAYS.stream || !onSidings(w.p)) continue;
+    const pieces = outside(w.p, sidings);
+    lines.splice(i, 1, ...pieces.map((p) => ({ ...w, p })));
+  }
+
   // ---- its trees ----
   const wood = new Mask(reach);
   for (const r of map.forest) { const p = []; for (let k = 0; k < r.length; k += 2) p.push([r[k], r[k + 1]]); if (meets(boxOf(p))) wood.fill(p); }
@@ -579,6 +621,7 @@ async function town(slug) {
   for (const w of lines) if (w.kind < 6) taken.line(w.p, [0.17, 0.12, 0.1, 0.09, 0.075, 0.045][w.kind]);
   for (const w of lines) if (w.kind === WAYS.path) taken.line(w.p, 0.03);
   for (const p of rails) taken.line(p, 0.16);
+  for (const ring of sidings) taken.fill(ring);
   /* of a whole cricket ground, only its square and what is round that: trees stand along its edge */
   for (const a of fields) if (isPitch(a.kind) || a.kind === AREAS.parking || a.kind === AREAS.allotments) taken.fill(a.ground ? drawnTo(a.p, 0.4) : a.p);
   for (const v of map.water) taken.fill(v);
@@ -795,10 +838,12 @@ async function town(slug) {
     if (s && s.kind > 0) q.gap = Math.min(q.gap, Math.max(q.wood ? 0.3 : 0.6, (s.d * (q.wood ? 1 : 2)) / (q.y > s.q[1] ? 1.9 : 1.1)));
   }
   all.push(...rowed);
+  for (let i = all.length - 1; i >= 0; i--) if (onSidings([[all[i].x, all[i].y]])) all.splice(i, 1);
   all.sort((a, b) => b.gap * (b.wood ? 2 : 1) - a.gap * (a.wood ? 2 : 1));
   /* and the real ones that there is no room for from further off, which are there from close to: a block of their own at the end of the file */
   const there = new Set(all);
-  const close = dried.filter((q) => !there.has(q));
+  /* but none on a yard's tracks, which are drawn wider than they are */
+  const close = dried.filter((q) => !there.has(q) && !onSidings([[q.x, q.y]]));
   return { slug, i, box: reach, homes: spaced, shapes, ways: lines, areas: fields, trees: all, close, lost, soak, real: dried.length + rowed.length };
 }
 

@@ -83,6 +83,21 @@ test("in a raised town no painted building stands on the rails, under a train or
   assert.deepEqual(over, [], "RAILS_ONLY=1 npm run settle:places-map");
 });
 
+test("in a raised town no painted building, a station's neither, stands on a siding, however near it is seen from", async () => {
+  const [{ W, all, frontage, stature }, { footprints }, { inPoly }] = [await raised(), await engine("sidings.js"), await engine("util.js")];
+  const over = new Set();
+  for (const z of [1, 1.5, 2, 3, 5, 7, 12, 20, 40]) {
+    const rings = footprints(W, stature.line(z, 0.4, 1, 0.3), true);
+    for (const m of all) {
+      const at = m.k === "station" ? m.p : frontage.middle(m, m.p, z);
+      const foot = frontage.footprint({ ...m, raise: (m.raise || 1) * frontage.grown(m, z) }, at);
+      const points = [at, ...foot];
+      if (rings.some((ring) => points.some((q) => inPoly(...q, ring)) || ring.some((q) => inPoly(...q, foot)))) over.add(m.id);
+    }
+  }
+  assert.deepEqual([...over], [], "RAILS_ONLY=1 npm run settle:places-map");
+});
+
 /* the United Free Church is half on the land at its own size: its middle is a metre or two past the edge */
 test("in a raised town no building floats beyond the edge of the land, its middle past it", async () => {
   const [{ all, drawn }, { inPoly }] = [await raised(), await engine("util.js")];
