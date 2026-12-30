@@ -9,14 +9,14 @@ import { BEFORE, COVER, reach } from './frontage.js';
 import { distLine, inPoly, smooth, xy } from './util.js';
 
 /* how many a town can have: as many as a mark has room to tell apart (`SPOT`, two spots each) */
-export const PLOTS = 31;
+export const PLOTS = 39;
 /* and one spot more, for the yards beside the line (sidings.js): what stands there is as large as the line is wide (detail.js) */
 export const YARD = 2 * PLOTS + 1;
 /* A thing's mark is one whole number for each of two spots that can take it: the spot (from 1, two for each pub: town in view,
    then from near) and `SPOT` times how large the pub has to be there, in 1 to `STEPS` of its size at rest. The one with the town
    in view, and `REAL` times the one from near. 0 is none */
-export const SPOT = 64;
-export const STEPS = 63;
+export const SPOT = 80;
+export const STEPS = 50;
 export const REAL = SPOT * (STEPS + 1);
 /* a thing sinks as the pub over it grows from this much of the size that covers it */
 export const SOFT = 0.8;

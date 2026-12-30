@@ -13,7 +13,7 @@ import { closeTree } from './stature.js';
 import { OPENING } from './settings.js';
 import { lerp, smooth } from './util.js';
 /* `taken()` for a shader: how much of a thing with this mark (`gone`, plots.js, whose `cleared` it is) has made way, 0 to 1 */
-export const GONE_DECL = `attribute float gone;uniform float stood[${2 * PLOTS + 1}];float hidden(float c){if(c<.5)return 0.;float need=floor(c/${SPOT}.)/${STEPS}.;return smoothstep(need*${SOFT},need,stood[int(mod(c,${SPOT}.)+.5)-1]);}float taken(){return max(hidden(mod(gone,${REAL}.)),hidden(floor(gone/${REAL}.)));}`;
+export const GONE_DECL = `attribute float gone;uniform float stood[${2 * PLOTS + 1}];float hidden(float c){if(c<.5)return 0.;float need=floor(c/${SPOT}.)/${STEPS}.;return smoothstep(need*${SOFT},need,stood[int(mod(c,${SPOT}.)+.5)-1]);}float taken(){float far=floor(gone/${REAL}.),near=gone-far*${REAL}.;if(near<0.){far-=1.;near+=${REAL}.;}else if(near>=${REAL}.){far+=1.;near-=${REAL}.;}return max(hidden(near),hidden(far));}`;
 /* What stands between the camera and the building of the place that is open sinks while it is, or a tree or a house would hide the front that the
    camera has turned to (map.js `unblock`). `openAt`: the middle of its front on the land, and the way out of the front to the camera. `openBy`: half its
    width, how far the building goes back from its front, how far in front a thing hides it for each unit of the thing's height (from the camera's

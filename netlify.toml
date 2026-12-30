@@ -571,6 +571,13 @@
   to = "/nearby/"
   status = 301
 
+# A second record of a place that has no page of its own under its remaining record: its old address goes to Nearby.
+# was manual/odeon-cinema at 51.593371,0.022655
+[[redirects]]
+  from = "/find/odeon-cinema/"
+  to = "/nearby/"
+  status = 301
+
 # Places merged as duplicates or renamed: their old /find/<slug>/ pages move to the
 # record's current page. Permanent, so search results and bookmarks follow the record.
 # Each block names the old record (id and position) so test/find-redirects.test.js can check
