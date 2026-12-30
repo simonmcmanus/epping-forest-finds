@@ -9,7 +9,7 @@ const IconMotion = (() => {
     historic: "historic-light",
     church: "church-light",
     cafe: "steam",
-    ponds: "ripples",
+    ponds: "mallard",
     restaurant: "sweep",
     "landmark-monument": "stone",
     "landmark-memorial": "stone",
@@ -834,20 +834,27 @@ const IconMotion = (() => {
       case "signal":
         atRest(); glow(ctx, a, 175, 53, 70, .55 * wave);
         break;
-      case "ripples": {
-        atRest();
+      case "mallard": {
+        // A slow lateral glide and a barely perceptible bob preserve the
+        // painted silhouette. The wake stays within the water below the duck.
+        const dx = 5.5 * swing, dy = -3 * wave;
+        part(ctx, img, 128, 128, 0, 1, 1, dx, dy);
         ctx.save();
-        // Restrict ripples to the visible pond, not the oak, reeds or bank.
-        polygon(ctx, [[78, 148], [116, 140], [188, 145], [209, 158],
-          [221, 172], [205, 190], [174, 204], [105, 200], [77, 181]]);
+        ctx.translate(dx, dy);
+        polygon(ctx, [[25, 162], [46, 157], [202, 158], [231, 162],
+          [222, 175], [193, 182], [171, 198], [103, 196], [64, 184], [42, 175]]);
         ctx.clip();
-        ctx.strokeStyle = "#e3d8aa";
-        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = "#c8d2ce";
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
         for (let i = 0; i < 2; i++) {
-          const age = (p * 1.5 + i * .5) % 1;
+          const age = (p + i * .5) % 1;
           ctx.globalAlpha = .46 * Math.sin(PI * age);
+          const x = 79 - 25 * age, y = 164 + 15 * age;
           ctx.beginPath();
-          ctx.ellipse(148, 174, 13 + age * 31, 3 + age * 8, 0, 0, 2 * PI);
+          ctx.moveTo(x, y);
+          ctx.quadraticCurveTo(x + 19 + 9 * age, y + 6 + 3 * age,
+            x + 41 + 17 * age, y + 1.5);
           ctx.stroke();
         }
         ctx.restore();

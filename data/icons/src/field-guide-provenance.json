@@ -1,5 +1,5 @@
 {
-  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration. History was subsequently approved as the archive-photographs alternative (H3).",
+  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration. History was subsequently approved as the archive-photographs alternative (H3). Pond category was subsequently approved as the naturalistic side-profile mallard on water.",
   "tool": "built-in image generation",
   "assets": [
     {
@@ -235,10 +235,10 @@
     },
     {
       "asset": "ponds",
-      "concept_board": 4,
+      "concept_board": 6,
       "row": 1,
       "column": 1,
-      "sha256": "8cc7b9919d90100719bcd67f73c7f98621df516cc3d2e5eee14f78a8c67e9f67"
+      "sha256": "fc7117e4f5b8a88b76309949db178848d92574fe1f5f32612ea217e3fab4d6e0"
     },
     {
       "asset": "church",
