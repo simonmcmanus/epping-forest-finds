@@ -2515,6 +2515,8 @@ by default. It is offered to beta members (`communityEnabled()`), on local serve
   waiting), "3D map showing" and "Flat map". A 3D map that cannot be had is told by its alert alone.
 - **With no signal.** Once saved (below), the 3D map opens cold with no signal in any town, for a way to a place, a walk's
   start and High Beach alike.
+- **The trees make way** (`places-map/src/wayside.js`, the trees' and bushes' shader in `cutouts.js`). While the way is shown, the trees and bushes round "You", between them and the camera (3.5 reaches) and beside the next 3 reaches of the way are drawn at 0.38 of their size, graded with distance, and grow back once passed; the reach is 30 to 70 m, by how far off the camera is. It eases in and out (at once with reduced motion), moves with "You" from two uniforms, and leaves buildings and the places themselves (old and tagged trees among them) as they are. Outside navigation, and on the homepage, every tree is its full size.
+- **What is drawn.** At most about 30 frames a second, unless the reader's hand is on the map. Once the walker has not moved about 3 m, the phone has not turned about 4 degrees or tipped, and the map has not been touched for 4 seconds, its trains, cows, water, wind and "You" stop and no frames are drawn; a step, a turn, a tip or a touch starts them again (`worthDrawing`, `gap` in `map.js`).
 
 #### The 3D map saved for offline
 

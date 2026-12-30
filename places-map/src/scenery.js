@@ -349,9 +349,9 @@ export function footing(towns, groups, cam) {
   return all;
 }
 /* one town's trees and buildings, which stand on its own page too */
-export function standing(t, { W, art, sizes, group, night }) {
+export function standing(t, { W, art, sizes, group, night, wayside }) {
   t.sprouts = { value: new T.Vector3(...t.c, 99) };
-  t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night, sprouts: t.sprouts });
+  t.trees = cutouts(art.texture('trees'), t.wood, { sway: S.sway, night, sprouts: t.sprouts, wayside });
   t.trees.renderOrder = 2;
   t.trees.visible = false;
   /* so that those of a town that is out of sight are not drawn */
@@ -361,7 +361,7 @@ export function standing(t, { W, art, sizes, group, night }) {
   t.uniforms = [t.trees.material.uniforms];
   t.marks = W.marks.filter((m) => m.t === t.slug);
   for (const m of t.marks) {
-    building(m, { art, sizes, group, night, wind: t.trees.material.uniforms, inWater: W.inWater });
+    building(m, { art, sizes, group, night, wind: t.trees.material.uniforms, inWater: W.inWater, wayside });
     /* standing, unless the first frame has it not there at all (map.js `growing`) */
     Object.assign(m, { pop: 1, fresh: true });
     t.uniforms.push(m.mesh.material.uniforms);
@@ -369,7 +369,7 @@ export function standing(t, { W, art, sizes, group, night }) {
   (t.shod ||= { value: 0 }).value = t.marks.length;
 }
 /* one painted building, with its bushes, not yet to be seen */
-export function building(m, { art, sizes, group, night, wind, inWater }) {
+export function building(m, { art, sizes, group, night, wind, inWater, wayside }) {
   /* a fountain has no painting (fountains.js): what carries its shape is as wide as that */
   const [w, h] = m.fountain ? [m.shape, 1] : sizes[m.pic];
   m.W = (m.H * w) / h;
@@ -378,11 +378,11 @@ export function building(m, { art, sizes, group, night, wind, inWater }) {
   m.mesh.visible = false;
   m.speed = 0;
   group.add(m.mesh);
-  if (!m.fountain && m.k !== "memorial") bushed(m, { art, night, wind, inWater });
+  if (!m.fountain && m.k !== "memorial") bushed(m, { art, night, wind, inWater, wayside });
 }
 /* What shares a building's size, bounce, ripple and light with it: its bushes grow and go as it does. The wind is the trees' */
 const WITH = ['dim', 'grow', 'away', 'keep', 'kick', 'amp', 'from', 'rip', 'lean', 'pop', 'give', 'heading'];
-function bushed(m, { art, night, wind, inWater }) {
+function bushed(m, { art, night, wind, inWater, wayside }) {
   /* one that would stand in a pond or a lake beside its building, along the camera's right, is left out */
   const list = bushesOf(m).filter((b) => !inWater(m.stand[0] + Math.cos(YAW) * b.x * m.W, m.stand[1] - Math.sin(YAW) * b.x * m.W, 0.03));
   if (!list.length) return;
@@ -391,7 +391,7 @@ function bushed(m, { art, night, wind, inWater }) {
     const square = (b.h * m.H) / SHAPES[b.kind].tall;
     return { x: m.q[0], y: m.q[1], h: square, w: square, tone: 1.02, flip: b.flip, cell: [b.kind / 3, 0, 1 / 3, 1], off: [b.x * m.W, b.y * m.H - FOOT * square, (b.back ? -0.02 : 0.04) * m.H] };
   });
-  m.bushes = cutouts(art.texture('bushes'), items, { night, about: { ...about, time: wind.time, sway: wind.sway } });
+  m.bushes = cutouts(art.texture('bushes'), items, { night, wayside, about: { ...about, time: wind.time, sway: wind.sway } });
   /* they are its child, so they are there only while it is, and go up with its bounce */
   m.bushes.renderOrder = 4;
   m.bushes.geometry.boundingSphere = m.mesh.geometry.boundingSphere = new T.Sphere();

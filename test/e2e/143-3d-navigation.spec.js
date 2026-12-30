@@ -705,3 +705,55 @@ test.describe("3D navigation screens", () => {
     await expect(page).toHaveScreenshot("3d-nav-walk-reached.png");
   });
 });
+
+// Software drawing is stubbed out: what is counted is how often the map asks to be drawn.
+test.describe("what 3D navigation costs, and the trees round the walker", () => {
+  const frames = (page, ms) => page.evaluate((time) => new Promise((done) => {
+    let [drawn, frame] = [0, false];
+    const names = ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"];
+    const was = names.map((name) => WebGL2RenderingContext.prototype[name]);
+    names.forEach((name) => { WebGL2RenderingContext.prototype[name] = () => { frame = true; }; });
+    const from = performance.now();
+    const tick = () => {
+      if (frame) drawn += 1;
+      frame = false;
+      if (performance.now() - from < time) return requestAnimationFrame(tick);
+      names.forEach((name, i) => { WebGL2RenderingContext.prototype[name] = was[i]; });
+      done((drawn * 1000) / (performance.now() - from));
+    };
+    requestAnimationFrame(tick);
+  }), ms);
+  const wayside = (page) => page.evaluate(() => placesMap3d.map.state.wayside);
+
+  test("the trees round the walker make way while the way is shown in 3D, and no longer once it ends", async ({ page }) => {
+    await openPub(page, { engine: "real" });
+    expect((await wayside(page))?.[2] ?? 0, "none before navigating").toBe(0);
+    await offer(page).click();
+    await rested(page);
+    await expect.poll(async () => (await wayside(page))[2], { timeout: 30_000 }).toBe(1);
+    const [x, z] = await wayside(page);
+    const stands = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), [HERE.latitude, HERE.longitude]);
+    expect(stands, "sanity: the walker is on the map").toBeTruthy();
+    expect(Number.isFinite(x) && Number.isFinite(z)).toBe(true);
+    await flat(page).click();
+    await isFlat(page);
+    await expect.poll(async () => (await wayside(page))[2], { timeout: 30_000 }).toBe(0);
+  });
+
+  test("navigating draws at most about thirty frames a second, rests when the walker is still, and starts again as they walk on", async ({ page, context }) => {
+    test.slow();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openPub(page, { engine: "real" });
+    await offer(page).click();
+    await rested(page);
+    await expect.poll(() => frames(page, 2000), { timeout: 40_000, message: "nothing is drawn while all is still" }).toBe(0);
+    const walking = frames(page, 3000);
+    for (let i = 1; i <= 3; i += 1) {
+      await page.waitForTimeout(800);
+      await context.setGeolocation(at(HERE.latitude + i * 0.00006, HERE.longitude + i * 0.0001));
+    }
+    const rate = await walking;
+    expect(rate, "it is drawn as they walk").toBeGreaterThan(5);
+    expect(rate, "and no oftener than about thirty times a second").toBeLessThan(36);
+  });
+});
