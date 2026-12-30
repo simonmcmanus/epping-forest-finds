@@ -469,6 +469,55 @@ test.describe("with motion", () => {
     expect(result.carriedOn).toEqual([result.playing]);
   });
 
+  test("on a direct load of /walks, cards already on screen are not played again, and those further down still are", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__entered = [];
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName !== "walk-unfold") return;
+        window.__entered.push(event.target.closest("li")?.querySelector("[data-walk-id]")?.dataset.walkId);
+      }, true);
+    });
+    const release = await holdWalks(page);
+    await page.goto("/walks");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    await expect(page.locator(`${cards} a.walk-card`).first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const { seen, unseen } = await page.locator(`${cards} a.walk-card`).evaluateAll((all) => {
+      const bottom = Math.min(window.innerHeight, all[0].closest(".inspector-scroll").getBoundingClientRect().bottom);
+      const ids = (list) => list.map((card) => card.dataset.walkId);
+      const seen = ids(all.filter((card) => card.getBoundingClientRect().top < bottom));
+      return { seen, unseen: ids(all).filter((id) => !seen.includes(id)) };
+    });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(unseen.length).toBeGreaterThan(0);
+    release();
+    await expect(page.locator(`${cards} button.walk-card`).first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const first = page.locator(cards).first();
+    await expect.poll(() => look(first)).toEqual(COMPLETE);
+    expect((await page.evaluate(() => window.__entered)).filter((id) => seen.includes(id))).toEqual([]);
+    const below = unseen.at(-1);
+    await page.locator(`${cards}:has([data-walk-id="${below}"])`).last().scrollIntoViewIfNeeded();
+    await expect.poll(() => page.evaluate(() => window.__entered)).toContain(below);
+  });
+
+  test("on /walks reached from Nearby, the first map does not move when the cards take the loading cards' place", async ({ page }) => {
+    const release = await holdWalks(page);
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.waitForFunction(() => loadedTowns());
+    await page.locator('#inspectorBody a[href="/walks"]').first().click();
+    const map = page.locator(".walks-skeleton .walk-skel-map").first();
+    await expect(page.locator(".walks-skeleton .walk-skel-heading")).toBeVisible();
+    await expect(map).toBeVisible();
+    await waitForUiToSettle(page);
+    const before = await map.boundingBox();
+    release();
+    await expect(page.locator(cards).first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const after = await page.locator(`${cards} .walk-card-map`).first().boundingBox();
+    for (const side of ["x", "y", "width", "height"]) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
+  });
+
   test("on /walks the first map does not move when the cards land", async ({ page }) => {
     const release = await holdWalks(page);
     await page.goto("/walks");

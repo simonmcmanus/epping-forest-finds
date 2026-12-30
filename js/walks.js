@@ -5,7 +5,7 @@
 // No DOM, no network, no app state: distance and pace come in as arguments.
 
 // The walks the app has loaded (data/walks.json), or null until the file arrives (or when it could not be read).
-const walksRegistry = { walks: null, settled: false };
+const walksRegistry = { walks: null, settled: false, trailsMissing: false };
 
 // `settled` is true once a first attempt has come back (with the file or without it), so the list can say "not available"
 // instead of "finding walks" for ever when the file is unreadable offline.
@@ -31,6 +31,7 @@ function isUsableWalk(walk) {
 
 function setLoadedWalks(doc) {
   walksRegistry.settled = true;
+  walksRegistry.trailsMissing = Boolean(doc && doc.trailsMissing);
   const list = doc && Array.isArray(doc.walks) ? doc.walks.filter(isUsableWalk) : null;
   walksRegistry.walks = list && list.length ? list : null;
 }

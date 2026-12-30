@@ -5427,9 +5427,12 @@ function walksSectionHtml() {
   // /walks is grouped by town, so it also waits for the towns read to settle (read, or failed): drawing a flat list first
   // would move the first map up, then down again under its town heading.
   const awaitingTowns = state.walksPage && !loadedTowns() && !townsRegistry.failed;
+  // /walks keeps the list its own HTML carried (a beta member only) until both walk files are in, so no trail walk drops out of
+  // it; the couldn't-load notice goes above it where it is seen.
+  if (state.walksPage && _serverWalksListHtml && (!walks || awaitingTowns || walksRegistry.trailsMissing)) {
+    return wrap(`${!walks && walksRegistry.settled ? walksUnavailableHtml() : ""}${_serverWalksListHtml}`);
+  }
   if (!walks || awaitingTowns) {
-    // /walks keeps the list its own HTML carried (a beta member only), with the couldn't-load notice above it where it is seen.
-    if (state.walksPage && _serverWalksListHtml) return wrap(`${!walks && walksRegistry.settled ? walksUnavailableHtml() : ""}${_serverWalksListHtml}`);
     const status = !walks && walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml({ heading: state.walksPage });
     // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";

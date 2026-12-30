@@ -96,6 +96,13 @@ test("walk text in the walks page is escaped", () => {
   assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;friends&quot;"));
 });
 
+test("walk text holding replacement patterns reaches the walks page exactly as written", () => {
+  const title = "Pay $$5 $& then $' and $` done";
+  const { html } = generateWalksPage({ title });
+  const titles = [...html.matchAll(/class="walk-card-title">([^<]*)</g)].map((match) => decode(match[1]));
+  assert.ok(titles.includes(title), `the title is listed exactly, got ${titles.find((entry) => entry.startsWith("Pay"))}`);
+});
+
 test("the walks page's list is revealed only for a device that has a saved yes to the beta", () => {
   const script = fs.readFileSync(path.join(ROOT, "js", "walks-static.js"), "utf8");
   const revealed = (saved) => {
@@ -119,5 +126,5 @@ test("the walks page is not listed in the sitemap and /walks serves it, behind t
   const toml = fs.readFileSync(path.join(ROOT, "netlify.toml"), "utf8");
   assert.match(toml, /from = "\/walks"\s+to = "\/walks-index\.html"\s+status = 200/);
   const gate = await import(require("node:url").pathToFileURL(path.join(ROOT, "netlify", "edge-functions", "alpha-gate.js")).href);
-  for (const route of ["/walks", "/walks/", "/walks-index.html", "/walks-index"]) assert.ok(gate.config.path.includes(route), `${route} is gated`);
+  for (const route of ["/walks", "/walks/", "/walks-index.html", "/walks-index", "/walks-index/"]) assert.ok(gate.config.path.includes(route), `${route} is gated`);
 });

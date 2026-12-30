@@ -6,6 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, waitForUiToSettle, gotoAndWaitForMap } = require("./helpers");
 const walks = require("../../data/walks.json").walks;
+const trails = require("../../data/walks-trails.json").walks.filter((walk) => walk.routeKind !== "start-only");
 
 const WALK = walks.find((walk) => walk.id === "save-the-forest");
 
@@ -75,6 +76,23 @@ test.describe("the walks list when the walk data is not there", () => {
     await card(page, WALK.id).click();
     await expect(page).toHaveURL(new RegExp(`/walks/${WALK.id}$`));
     await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+  });
+
+  test("a beta member keeps the trail walks while only the trail walk data is missing", async ({ page }) => {
+    await prepare(page, { beta: true });
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    // The first read gives up on the held file; the background retry is still waiting on it when it is released.
+    await page.route("**/data/walks-trails.json", async (route) => { await gate; await route.continue().catch(() => {}); });
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => loadedWalks() && loadedTowns());
+    await waitForUiToSettle(page);
+    expect(trails.length).toBeGreaterThan(0);
+    for (const walk of [...walks, ...trails]) await expect(card(page, walk.id)).toContainText(walk.title);
+    release();
+    // Then the app's own cards take over, trails among them.
+    await expect(page.locator(`#inspectorBody button.walk-card[data-walk-id="${trails[0].id}"]`).first()).toBeVisible();
+    for (const walk of [...walks, ...trails]) await expect(card(page, walk.id)).toContainText(walk.title);
   });
 
   test("the walk names are readable and linked before the app has started", async ({ page }) => {

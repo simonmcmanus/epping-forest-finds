@@ -578,7 +578,7 @@ async function loadMapData() {
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
   const fetchWalks = (timeoutMs) => Promise.all([fetchJson(WALKS_URL, timeoutMs), fetchJson(WALK_TRAILS_URL, timeoutMs)])
-    .then(([main, trails]) => (main ? { ...main, walks: [...(main.walks || []), ...((trails && trails.walks) || [])] } : null));
+    .then(([main, trails]) => (main ? { ...main, walks: [...(main.walks || []), ...((trails && trails.walks) || [])], trailsMissing: !trails } : null));
   // Walks arriving (or the beta answer) change only walks surfaces: Nearby and its rows are patched in place, never rebuilt
   // (a rebuild flickers the row under a finger), unless a walks surface or a walk link is waiting on them.
   const notifyWalksChange = () => {
@@ -603,13 +603,15 @@ async function loadMapData() {
   };
   // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
+  // A read with the quest walks but no trail file is retried the same way.
   let walksRetryPending = false;
+  const walksIncomplete = () => !loadedWalks() || walksRegistry.trailsMissing;
   const retryWalks = (timeoutMs) => {
-    if (!walksEnabled() || loadedWalks() || walksRetryPending) return;
+    if (!walksEnabled() || !walksIncomplete() || walksRetryPending) return;
     walksRetryPending = true;
     fetchWalks(timeoutMs).then((later) => {
       walksRetryPending = false;
-      if (later && !loadedWalks()) applyWalks(later);
+      if (later && (!loadedWalks() || (walksRegistry.trailsMissing && !later.trailsMissing))) applyWalks(later);
     });
   };
   // The unavailable message's Retry button: look again now, saying "Finding walks…" while it does.
@@ -626,12 +628,21 @@ async function loadMapData() {
   };
   let walksStarted = false;
   let walksOnlineListening = false;
+  const retryWalksInBackground = () => {
+    retryWalks(60000);
+    // Once, however many times the gate reopens and the first attempt fails again.
+    if (!walksOnlineListening) {
+      walksOnlineListening = true;
+      window.addEventListener("online", () => retryWalks(60000));
+    }
+  };
   const startWalks = () => {
     if (walksStarted || !walksEnabled()) return;
     walksStarted = true;
     fetchWalks(4000).then((doc) => {
       if (doc) {
         applyWalks(doc);
+        if (doc.trailsMissing) retryWalksInBackground();
         return;
       }
       const linkWaiting = walkLinkWaiting();
@@ -640,12 +651,7 @@ async function loadMapData() {
       // As when the walks arrive: the waiting link takes its couldn't-load notice now, not on the batched refresh.
       if (linkWaiting) applySelectionFromHash(false);
       notifyInteractiveDataChange();
-      retryWalks(60000);
-      // Once, however many times the gate reopens and the first attempt fails again.
-      if (!walksOnlineListening) {
-        walksOnlineListening = true;
-        window.addEventListener("online", () => retryWalks(60000));
-      }
+      retryWalksInBackground();
     });
   };
   // The feature answer (js/community.js) can arrive after boot: it starts the walks then, and a walks list already on screen is

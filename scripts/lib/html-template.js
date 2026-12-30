@@ -21,7 +21,8 @@ function replaceOnce(html, needle, replacement, label) {
         "the source file changed in a way the generator's template no longer matches."
     );
   }
-  return html.replace(needle, replacement);
+  // A function, so "$&" or "$$" in the replacement's text is written as it is.
+  return html.replace(needle, () => replacement);
 }
 
 // Search results cut descriptions at about 160 characters; the title rule lives in js/shared.js, which the app runs too

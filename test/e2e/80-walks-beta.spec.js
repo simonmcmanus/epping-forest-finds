@@ -1025,6 +1025,8 @@ test.describe("the /walks page", () => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    // /walks' own HTML carries the list, which stands in for the skeleton. The app.html fallback (offline, the native app) has none.
+    await page.route(/\/walks$/, async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
     await gotoAndWaitForMap(page, "/walks");
     await page.waitForFunction(() => loadedWalks() && state.dataLoaded && !loadedTowns());
     await expect(page.locator("#inspectorBody .walks-skeleton .walk-skel-heading")).toBeVisible();
