@@ -9,6 +9,16 @@ import { clamp, smooth } from './util.js';
    near it has nothing go to and fro. And the same against a raised town, for the pubs and churches that only that has */
 export const TURNS = [1.4, 1.6];
 export const LOCAL_TURNS = [1.8, 2.1];
+/* The further off it is seen from, the larger a building is drawn for the land, and one beside a railway stands further off from that then. So that it is not seen to be pushed over the
+   land, that point is where a building is no more than so many map units from its real place, and for no building nearer than so many times */
+const PUSHED = 2;
+const NEAREST = 4;
+/* `push(near)`: how far from its real place it stands clear of the railways, seen from `near` times nearer */
+export function turns(push) {
+  let out = TURNS[0];
+  while (out < NEAREST && push(out) > PUSHED) out = Math.min(NEAREST, out * 1.06);
+  return out === TURNS[0] ? TURNS : [out, (out * TURNS[1]) / TURNS[0]];
+}
 /* less than this share of its drawn width apart it eases over */
 const SMALL = 0.2;
 /* It is down in so many seconds, and comes up with this spring: stiffness, and bounce as a percentage. It is up in a third of a second */

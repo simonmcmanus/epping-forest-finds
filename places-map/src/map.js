@@ -35,7 +35,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
-import { grown, sides, turned, away, wider } from './beside.js';
+import { grown, pushed, sides, turned, away, wider } from './beside.js';
 import * as spots from './spots.js';
 import { METRE } from './plan.js';
 import { details } from './detail.js';
@@ -3010,6 +3010,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
      large it is (beside.js). Most of them face us, `yaw` being which way we look */
   for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
+  /* where a main building changes places, by how far the railways beside it push it, from whichever side it is seen. The same for as long as the map has its size */
+  function turnsOf(m) {
+    /* (a station is beside its line wherever it is) */
+    if (!m.rails.near.length || m.k === 'station') return spots.TURNS;
+    const key = `${far},${framed}`;
+    if (m.turns?.key === key && m.turns.rails === m.rails) return m.turns.at;
+    const push = (near) => {
+      const px = near * far;
+      const size = tale.on ? stature.landmark(px, far, framed, m.life, m.small) : stature.sized(m, px, far, framed);
+      return pushed(m.rails.near, m.p, (m.W * m.scale * size) / 2, slimOf(px), stature.train(px, far, framed));
+    };
+    m.turns = { key, rails: m.rails, at: spots.turns(push) };
+    return m.turns.at;
+  }
   /* On which of its two places a building is to be (spots.js), and how it gets there: true while it does. It goes by how near all of it is seen from
      now, and not if the camera's way ends where it is on its place already. On a flight, which is short, they go at once, and so are there when it is.
      A raised town's are on their real places */
@@ -3020,7 +3034,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* one that goes into the ground, with its town or on the way into the app's map, stays where it is until it has gone */
     const goes = m.side !== undefined && (falls || (up && up !== m.town && m.pop > 0.003));
     const [now1, end] = m.local ? near.local : near.mark;
-    const turns = m.local ? spots.LOCAL_TURNS : spots.TURNS;
+    const turns = m.local ? spots.LOCAL_TURNS : apart ? turnsOf(m) : spots.TURNS;
     const own = up === m.town && !m.local;
     const last = own ? 1 : spots.turn(m.side, end, turns);
     const side = goes ? m.side : own || flight || last === m.side || m.pop <= 0.003 ? last : spots.turn(m.side, now1, turns);

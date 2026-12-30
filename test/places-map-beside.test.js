@@ -85,9 +85,16 @@ test("no train runs into a building on either of its places as it goes from one 
   const all = await map();
   for (const [screen, view] of Object.entries(SCREENS)) {
     // From where the way out has it back in its clearing to where the way in has it on its real place.
-    for (const times of all.spots.TURNS) {
-      const step = Math.log(times) / Math.log(view[1] / view[0]);
+    const at = (times) => Math.log(times) / Math.log(view[1] / view[0]);
+    for (const i of [0, 1]) {
       for (const mark of all.W.marks) {
+        // One that a railway pushes far does it from nearer (map.js).
+        const pushes = await Promise.all(Array.from({ length: 24 }, (_, k) => all.spots.TURNS[0] * 1.06 ** k).map(async (near) => {
+          const { half, slim, big } = await stood(mark, view, at(near), REST, 1);
+          return [near, all.beside.pushed(mark.rails.near, mark.p, half, slim, big)];
+        }));
+        const times = (mark.k === "station" ? all.spots.TURNS : all.spots.turns((near) => pushes.findLast(([v]) => v <= near + 1e-6)[1]))[i];
+        const step = at(times);
         for (const side of [0, 1]) {
           const { q, foot, half, slim, big } = await stood(mark, view, step, REST, side);
           assert.ok(gap(all, q, foot, half) - 0.6 * slim - 0.57 * big > 0.5 * big, `${mark.id} on a ${screen}, ${times} times nearer, ${side ? "on its real place" : "in its clearing"}`);
