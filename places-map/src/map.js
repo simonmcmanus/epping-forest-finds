@@ -2137,8 +2137,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (shot) room = Math.max(room, shot.dist);
     Object.assign(to, visit ? visit.view : near || shot || rests);
   }
-  /* One place of the raised town that the camera has gone down to: { p, m, town, yaw, view, before, due }. `m` is its landmark, if it has one,
-     `view` how it is seen, `before` where the reader was when they opened it (null for all of the town), and `due` that the landmark
+  /* One place of the raised town that the camera has gone down to: { p, m, town, yaw, view, due }. `m` is its landmark, if it has one,
+     `view` how it is seen, and `due` that the landmark
      has yet to hop. While the way there comes from outside the town the whole forest stands round it, and no town is `up` (`widen`) */
   let visit = null;
   /* What stands before the open building sinks while it is open and no directions are given, and comes back once it is not (cutouts.js
@@ -2401,8 +2401,6 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* the view a place was opened from, seen from close to: Back goes there */
   let resume = null;
-  /* a raised town's view that was left for a tree on the flat map (`drop` with `keep`): coming back is to it */
-  let treeFrom = null;
   /* the way back up that was set off last ends in that view */
   let resumed = false;
   const homeward = () => {
@@ -4487,12 +4485,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* from a place back to where the reader was in the town */
   function unvisit() {
-    const { before } = visit;
     reset();
     grip.clear();
     visit = null;
     frame();
-    if (before) Object.assign(to, before, { dist: clamp(before.dist, nearest0, room) });
     fly(VISIT);
     if (flight) flight.low = true;
     return landing();
@@ -4680,12 +4676,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       land.wanted ||= all;
       if (shown && !dive.on) {
         const hit = x === undefined ? null : onLand(t, x, y);
-        /* back from one of its places, seen with the whole forest round it, to where the reader was in the town */
+        /* back from one of its places, seen with the whole forest round it, to all of the town */
         const from = visit?.town === t ? visit : null;
         stage(t);
         shove(t, hit ? x : undefined, y, S.trees, S.kick, true);
         frame();
-        if (from?.before) Object.assign(to, from.before, { dist: clamp(from.before.dist, nearest0, room) });
         fly(from ? VISIT : INTO);
         if (from && flight) Object.assign(flight, { low: true, high: [0, S.lift] });
         shown = fade = 1;
@@ -4714,20 +4709,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       fade = 1;
       if (dive.clear) buried(t.c);
       dive.home(true);
-      if (treeFrom?.slug === slug) Object.assign(to, treeFrom.view);
-      treeFrom = null;
       return landing();
     },
     /* Into the app's map: the raised town falls, or from the forest `slug` does. `link` is a page being opened: its building shrinks towards
        its pin and goes */
-    drop({ slug, link, keep = false } = {}) {
+    drop({ slug, link } = {}) {
       const t = (dive.on && townBy(dive.slug)) || up || visit?.town || townBy(slug);
       if (!t || !shown || (slug && t.slug !== slug) || dive.clear) return Promise.resolve(false);
       reset();
       glass(true);
       const mark = (link && every.find((m) => m.town === t && m.link === link)) || null;
       if (!up && !dive.on) resume = strayed && !visit ? { ...view } : null;
-      treeFrom = keep && up && !visit && !dive.on ? { slug: up.slug, view: { ...view } } : null;
       visit = null;
       if (!dive.on) dive.go({ slug: t.slug, mark });
       else {
@@ -4832,14 +4824,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       return landing();
     },
     /* Down to one place in the raised town, in one move from wherever the reader has got to, or along the ground from the last one. `links`:
-       its addresses, by which a landmark of the town is known. `enter` goes back to where the reader was before the first of them. When the way
+       its addresses, by which a landmark of the town is known. `enter` goes back to all of the town. When the way
        there comes from outside the town (`host.guide().wide`) the other towns come up round it on the way */
     visit({ lon, lat, links = [], cow = null }) {
       if ((!up && !visit) || !shown) return Promise.resolve(false);
       if (dive.on) return next(() => api.visit({ lon, lat, links, cow }));
       const town = up || visit.town;
       const m = builtFor(town, links);
-      const wanders = to.dist !== rests.dist || PARTS.some((k) => to[k] !== rests[k]);
       const from = visit;
       /* a cow is where she is drawn, a little way from her collar */
       const beast = cow === null ? null : cowOf(cow, town);
@@ -4847,7 +4838,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       grip.clear();
       /* with no way there to show, it is turned as the town is seen, however the reader had turned it */
       const way = host.guide?.();
-      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), real: xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: way ? view.yaw : facing(m) ?? YAW, look: !way, view: null, before: from ? from.before : wanders ? { ...to } : null, due: !!m, free: false, held: false, bend: 0 };
+      visit = { p: beast ? [...beast.c.q] : m ? m.p : xy(lon, lat), real: xy(lon, lat), cow, links, stands: !!beast, m, town, yaw: way ? view.yaw : facing(m) ?? YAW, look: !way, view: null, due: !!m, free: false, held: false, bend: 0 };
       /* one whose way there is not as the last one's was: out of the town or into it */
       if (way && !!way.wide === !!up) {
         widen(way.wide);

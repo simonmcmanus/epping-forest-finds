@@ -791,7 +791,7 @@ function placesMapDrop(tap) {
   placesMapShow("falling");
   placesMapPaintLanding();
   const move = s.move + 1;
-  const landed = s.map.drop({ ...from, link: tap ? tap.link : undefined, ...(TREE_SELECTIONS.has(state.selected?.type) && { keep: true }) });
+  const landed = s.map.drop({ ...from, link: tap ? tap.link : undefined });
   placesMapMove(landed);
   const gone = () => {
     if (move !== s.move || s.mode !== "falling") return;
