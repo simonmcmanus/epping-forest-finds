@@ -1,4 +1,4 @@
-// 3D navigation, a beta switch in Settings (spec/spec-data-rendering.md "3D navigation (beta)"). Maps are flat, a place's page
+// 3D navigation, on for everyone unless switched off in Settings (spec/spec-data-rendering.md "3D navigation"). Maps are flat, a place's page
 // included; while the reader has navigation on, the 3D Places map (js/places-map.js) shows them the way to what is open instead. This
 // file is the switch, the one flag and what the pointer button (js/nav.js) is for it. Loaded after places-map.js, before app.js.
 const NAV_3D_KEY = "ff-3d-nav-v1";
@@ -12,7 +12,7 @@ let _nav3dPreference = null;
 
 function nav3dPreferenceOn() {
   if (_nav3dPreference === null) {
-    try { _nav3dPreference = localStorage.getItem(NAV_3D_KEY) === "1"; } catch { return false; }
+    try { _nav3dPreference = localStorage.getItem(NAV_3D_KEY) !== "0"; } catch { return true; }
   }
   return _nav3dPreference;
 }
@@ -23,19 +23,16 @@ function setNav3dPreference(on) {
   if (!on) nav3dStop();
 }
 
-// Beta members, and anyone on a deploy preview or a local server. Both have the flag the dev tools go by (scripts/strip-dev-tools.js),
-// but only on the app's own two pages: a preview's generated pages (/find/, /places/) are known by its host name.
-const NAV_3D_PREVIEW_HOST = /^deploy-preview-\d+--[a-z0-9-]+\.netlify\.app$/;
-function nav3dAllowed() {
-  return (typeof communityEnabled === "function" && communityEnabled()) || window.__FF_DEV_TOOLS_ALLOWED__ === true
-    || NAV_3D_PREVIEW_HOST.test(window.location.hostname);
+// Whether the switch has been turned on by hand, which alone has the whole 3D map saved for offline (js/places-map-offline.js).
+function nav3dChosen() {
+  try { return localStorage.getItem(NAV_3D_KEY) === "1"; } catch { return false; }
 }
-function nav3dEnabled() { return nav3dPreferenceOn() && nav3dAllowed() && placesMapShows(); }
+function nav3dEnabled() { return nav3dPreferenceOn() && placesMapShows(); }
 
 // Under 3D view in Settings. Hidden with 3D view off.
 function nav3dSettingHtml() {
-  if (!nav3dAllowed() || !placesMapSupported()) return "";
-  return `<div id="settingsNav3dRow"${map3dPreferenceOn() ? "" : " hidden"}><label class="settings-switch"><span><strong>3D navigation <span class="community-pill">Beta</span></strong><span class="settings-description">A 3D button on the map when you're heading somewhere. Starting a walk turns it on.</span></span><input type="checkbox" id="settingsNav3dToggle"${nav3dPreferenceOn() ? " checked" : ""}></label>${typeof offline3dSettingHtml === "function" ? offline3dSettingHtml() : ""}</div>`;
+  if (!placesMapSupported()) return "";
+  return `<div id="settingsNav3dRow"${map3dPreferenceOn() ? "" : " hidden"}><label class="settings-switch"><span><strong>3D navigation</strong><span class="settings-description">Show the way on the 3D map when you set off. A slower phone or connection gets the flat map.</span></span><input type="checkbox" id="settingsNav3dToggle"${nav3dPreferenceOn() ? " checked" : ""}></label>${typeof offline3dSettingHtml === "function" ? offline3dSettingHtml() : ""}</div>`;
 }
 
 // The name the flag is kept under: a walk is one for all of its stops. "" for anything that cannot be navigated to in 3D.

@@ -608,7 +608,7 @@ The page of a place on a town's land keeps or raises the 3D town with the camera
 
 - **Looking at a place, and setting off** (`placesMapPlace`, `placesMapSetOff`, `js/places-map.js`; `startWalking`, `js/nav.js`). The camera glides down in one move, from the forest, a town or (with the town's still picture while that is made) the 2D map or a fresh load, turned as the town is seen (north as on the town, however the reader had turned it). The place stands in the middle of the clear part above the panel: its painted building keeps the size it has among the others, so that it is no more over the road beside it than they are: the camera comes nearer instead (`LOOKED`, `places-map/src/map.js`), up to 1.8 times on a phone and 3 on a wider screen, for it to take about a third of that part's height and no more than 0.7 of its width; a tree is come nearer to (0.75 map units, about 85 m, across a phone), and one with no painted building keeps its pin. The location button is not there, and 3D navigation is not offered. The walking chip is a button ("Start walking there, 12 minutes"). Tapping it pushes a history entry marked `ffWalk` at the same address (the chip that asks for the reader's location does too, but only once it brings a position close enough to walk from: not on a refusal or from too far). With no walking route the chip reads "No walking route" and is a button here ("No walking route. Show on the flat map"). Setting off, and the flat map takes over with the route, the following and the turning (the town falls into it). Back from it looks at the place again, and turns off 3D navigation that was turned on there. A page opened from outside the app (Siri, Shortcuts, Spotlight, the lock screen; `handleOpenPath`) has set off already, including the one a `?nearest=1` link picks later and the tree of a `#towntree=` link whose data is still on its way. Arrival, the visit log and the walking figure work on both. Nothing more is drawn once the camera has come to rest than on the town.
 
-The way there described below is drawn only while 3D navigation is on ("3D navigation (beta)"), or in a test that sets `window.__placesMap3dNavigate`.
+The way there described below is drawn only while 3D navigation is on ("3D navigation"), or in a test that sets `window.__placesMap3dNavigate`.
 
 - **What a tap does first** (`placesMapGoes`, `js/places-map.js`; `openOnRaisedTown`, `js/router.js`). The answer to a tap is the camera. When a place or a tree is opened on a raised town (by its pin, its row, its building or a link), the tap itself does no more than write the address, put the sheet at the height it is going to have and send the camera off. The rest follows in pieces, each behind a frame: first the page on the panel (the page before stays as it is until then, where it was scrolled to and with no direction arrow in its title), then the camera of the 2D map underneath, then the nearby sections further down the page (`data-live-nearby`). If another screen is drawn first (Settings, say) what is left of the page is done before it, and nothing more is drawn of a place that has been left again. Data that is loaded in between and brings the same place again changes nothing: its page still comes, from the new data. Everywhere else a page is drawn in one go, as ever.
 - **A tree is walked to** (`walkToTappedTree`, `js/nav.js`). A tree of the Forest's register, a town's or one that the community has added has no 3D look. Its page is on the flat map: from a raised town the camera goes down into the flat map in the one move, and Back is the town as it was. A tree that the reader taps (its pin on either map, its row in a list, a Search result) is set off for at once, as by its walking chip. With no location its page has **Use my location**, and navigation starts once a position comes. From too far to walk the page says so and nothing sets off. A tree's own address opened directly sets off nothing. 3D navigation, where the reader has it on, works for a tree as before.
@@ -2483,12 +2483,12 @@ does, with no `aria-pressed`:
 A moved flat map has the button as without navigation: one tap follows again. While navigating, the way-back pill does not
 also show.
 
-### 3D navigation (beta)
+### 3D navigation
 
-A switch in Settings, under "3D view" (`js/nav-3d.js`, key `ff-3d-nav-v1`), labelled "3D navigation" with a Beta tag and off
-by default. It is offered to beta members (`communityEnabled()`), on local servers (the developer flag) and on Netlify deploy previews
-(the flag, or the host name `deploy-preview-<n>--<site>.netlify.app`, which a preview's generated pages need), and only where the
-3D map can be drawn; with 3D view off it is hidden. With the switch off nothing changes.
+A switch in Settings, under "3D view" (`js/nav-3d.js`, key `ff-3d-nav-v1`), labelled "3D navigation" and **on for everyone**
+unless switched off (only a stored `0` keeps it off). It is there only where the 3D map can be drawn (`placesMapSupported`: a
+connection that is not slow or saving data, enough memory, WebGL2); elsewhere it is hidden and the flat map is used, with nothing
+said. With 3D view off it is hidden too. With the switch off navigation is on the flat map.
 
 - **What can be navigated to.** A place, tree or real cow on a town's land, or the unreached walk stop that is open, while the
   reader is given directions (`canGuideToPlaces`).
@@ -2516,13 +2516,23 @@ by default. It is offered to beta members (`communityEnabled()`), on local serve
   waiting), "3D map showing" and "Flat map". A 3D map that cannot be had is told by its alert alone.
 - **With no signal.** Once saved (below), the 3D map opens cold with no signal in any town, for a way to a place, a walk's
   start and High Beach alike.
-- **The trees make way** (`places-map/src/wayside.js`, the trees' and bushes' shader in `cutouts.js`). While the way is shown, the trees and bushes round "You", between them and the camera (3.5 reaches) and beside the next 3 reaches of the way are drawn at 0.38 of their size, graded with distance, and grow back once passed; the reach is 30 to 70 m, by how far off the camera is. It eases in and out (at once with reduced motion), moves with "You" from two uniforms, and leaves buildings and the places themselves (old and tagged trees among them) as they are. Outside navigation, and on the homepage, every tree is its full size.
+- **The forest's trees give way** (`places-map/src/wayside.js`, the trees' shader in `cutouts.js`; the app's map only, never
+  the homepage's). On a raised town, the woods' trees are as ever with the town at rest, start to go once the view is 1.5 times
+  nearer and are all gone 3.4 times nearer, with the hand and back again; while directions are being given they are all gone,
+  eased over as those begin and end. They shrink to dots of the canopy's green and then to nothing, each on its own. The ground
+  under them is plain woodland green, with no trees' shadows, and its paths are a little wider with a dark edge; streams and ponds
+  show. Recorded trees, which are places, stay; trees of streets, gardens and the open land are only up to 30% smaller. One
+  uniform does it, nothing is rewritten tree by tree, blocks of wood trees that are all gone are not drawn, and a tree that is
+  gone hides nothing from a tap. On a deploy preview or a local server `?trees=sink`, `?trees=shrink` or `?trees=low` (read as
+  the page loads) tries the other ways: sinking into the ground from the middle of the view outwards, or flattening into low
+  crowns painted under the paths.
 - **What is drawn.** At most about 30 frames a second, unless the reader's hand is on the map. Once the walker has not moved about 3 m, the phone has not turned about 4 degrees or tipped, and the map has not been touched for 4 seconds, its trains, cows, water, wind and "You" stop and no frames are drawn; a step, a turn, a tip or a touch starts them again (`worthDrawing`, `gap` in `map.js`).
 
 #### The 3D map saved for offline
 
-`js/places-map-offline.js`. The 3D map is saved on the phone in the background, in one of two sets. While 3D navigation is
-offered, switched on and 3D view is on and supported (`nav3dEnabled`), it is all of the map. Otherwise, and also where all of
+`js/places-map-offline.js`. The 3D map is saved on the phone in the background, in one of two sets. Where 3D navigation has been
+switched on by hand (a stored `1`, also written by Save now) and 3D view is on and supported (`nav3dChosen`, `nav3dEnabled`), it is all of the map. It
+being on for everyone does not by itself save all of it. Otherwise, and also where all of
 it does not fit on the phone, wherever the 3D map is what the device shows (`placesMapShows`: 3D view on, supported, not
 failed), it is the **base set**, so that moving about the map does not wait for the signal.
 
@@ -2537,7 +2547,7 @@ failed), it is the **base set**, so that moving about the map does not wait for 
   forest's first pictures) is stopped and saved afterwards; what the page is fetching ahead is waited for; it does not ask for
   persistent storage; it leaves no mark on the engine; and Settings says nothing of it. Once it is found complete it is not
   looked for again until another worker takes over, 3D view has been off or the ground's other width is wanted; once there is
-  no room for it, it is not tried again in that visit. Switching 3D navigation on goes on from there to all of the map; 3D
+  no room for it, it is not tried again in that visit. Switching 3D navigation on by hand, or Save now, goes on from there to all of the map; 3D
   view switched off stops it, what is on its way included. The iPhone app has the files in it and saves nothing.
 
 - **What.** `data/places-map/offline.json`, written by `npm run build:places-map` (never by hand; a unit test fails when it is out

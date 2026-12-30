@@ -78,7 +78,7 @@ function page({ native = false, nav = true, failed = false, connection = { effec
     DATA_CACHE_VERSION: "v3",
     Native: { isNative: native },
     nav3dEnabled: () => nav && !failed && view3d,
-    nav3dAllowed: () => true,
+    nav3dChosen: () => nav,
     nav3dPreferenceOn: () => nav,
     map3dPreferenceOn: () => view3d,
     placesMapSupported: () => true,

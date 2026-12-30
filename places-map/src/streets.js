@@ -337,8 +337,8 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
   await draw([4], EDGE, Math.max(0.018, 1.1 / fine) * (1 - calm * 0.3));
   g.globalAlpha = 1;
   /* with the trees of the woods gone, a path is a little wider and has a dark edge, to be seen at a glance on their green */
-  if (bare) await draw([5], `rgba(34,58,26,${0.55 * bare})`, 0.03 * bare);
-  await draw([5], tone, 0.01 * bare);
+  if (bare) await draw([5], `rgba(34,58,26,${0.55 * bare})`, 0.042 * bare);
+  await draw([5], tone, 0.018 * bare);
   await draw([4], tone, 0);
   await draw([3, 2, 1, 0], spaced ? '#8f7f50' : EDGE, rim);
   await draw([3, 2, 1, 0], ROAD, 0);

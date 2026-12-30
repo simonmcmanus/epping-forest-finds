@@ -1,7 +1,7 @@
 // The 3D map saved on this phone (spec/spec-data-rendering.md "The 3D map saved for offline"), in two sets listed in
 // data/places-map/offline.json. The base set, so that moving about the map does not wait for the signal, is saved for everyone
-// whose 3D view is on, and says nothing. The whole map, so that 3D navigation works with no signal, is saved while navigation is
-// switched on, and Settings says how far that has got. What the caches lack is asked of the service worker, a few files at a
+// whose 3D view is on, and says nothing. The whole map, so that 3D navigation works with no signal, is saved for those who have
+// switched navigation on by hand or asked for it with Save now (it is on for everyone without that), and Settings says how far that has got. What the caches lack is asked of the service worker, a few files at a
 // time. What is in the caches is the state: there is no flag that could say a file is here when it is not. Loaded after nav-3d.js,
 // before app.js.
 const OFFLINE_3D_LIST = "./data/places-map/offline.json";
@@ -25,11 +25,11 @@ const OFFLINE_3D_HOLD_MS = 15000;
 const offline3d = { phase: "", have: 0, total: 0, running: false, saving: false, asked: false, timer: 0, look: 0, basing: false, coming: new Map(), baseDone: "", baseFull: false, unsure: false, held: false, movedAt: -Infinity };
 let offline3dSaid = null;
 
-// By itself, only where 3D navigation is on and the 3D map works. Asked for with the button, also after the map has failed
+// By itself, only where 3D navigation has been switched on by hand and the 3D map works. Asked for with the button, also after the map has failed
 // in this visit: what it lacked may be what is saved now.
 function offline3dWanted() {
   if (Native.isNative || typeof nav3dEnabled !== "function") return false;
-  return offline3d.asked ? nav3dPreferenceOn() && nav3dAllowed() && map3dPreferenceOn() && placesMapSupported() : nav3dEnabled();
+  return offline3d.asked ? nav3dPreferenceOn() && map3dPreferenceOn() && placesMapSupported() : nav3dChosen() && nav3dEnabled();
 }
 
 // The base set: wherever the 3D map is what this device shows and the whole of it is not being saved, or does not fit.
@@ -335,6 +335,8 @@ function bindOffline3dSetting() {
   offline3dSaid = null;
   button.addEventListener("click", () => {
     offline3d.asked = true;
+    // A choice of the whole map, which is kept: what a later release changes of it is saved too.
+    setNav3dPreference(true);
     offline3d.phase = "missing";
     offline3dRun();
   });
