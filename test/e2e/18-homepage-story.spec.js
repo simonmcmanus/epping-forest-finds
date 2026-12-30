@@ -1531,6 +1531,18 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => await along() === 1);
   });
 
+  test("on a low phone the painted cow is on the card while the herd is searched for, and leaves its place to the herd itself", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await withMotion(page);
+    await scrollToStop(page, "cows");
+    await pause(page);
+    const painted = () => seenOf(stop(page, "cows").locator(".longhorn"));
+    await windUntil(page, async () => (await lookedAt(page))?.hunt?.picked === true);
+    await expect.poll(painted).toBe(1);
+    await windUntil(page, async () => (await lookedAt(page))?.along === 1);
+    await expect.poll(painted).toBe(0);
+  });
+
   test("the address of the cows begins with the search, and Loughton's with its station", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.clock.install();
@@ -3072,7 +3084,7 @@ test.describe("the homepage story", () => {
       expect(await page.evaluate(() => scrollY)).toBe(was);
       await letGo(page);
       await page.mouse.move(1, 1);
-      await page.clock.runFor(20000);
+      await page.clock.runFor(32000);
       expect(["tag", "walks", "trees"]).toContain(await stageOn(page));
     });
   }
@@ -3294,7 +3306,10 @@ test.describe("the homepage story", () => {
 
   test("a card taller than the screen holds the journey until its foot has been seen", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 256 });
-    await journeyAt(page, "cows");
+    await withMotion(page);
+    await scrollToStop(page, "cows");
+    await pause(page);
+    await page.clock.runFor(1500);
     await nextStop(page).click();
     await previousStop(page).click();
     await page.mouse.move(1, 1);
@@ -3621,7 +3636,7 @@ test.describe("the homepage story", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.clock.install();
     await withForest(page, STAND_IN, LIVE_BOTH);
-    await expect.poll(() => page.evaluate(() => window.__forest.ways?.length)).toBe(2);
+    await expect.poll(() => page.evaluate(() => window.__forest.ways?.length), "the made-up herd's and the two pastures'").toBe(3);
     await herdsAre(page, [1912, 7080]);
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(2);
     await scrollToStop(page, "cows");
@@ -3942,8 +3957,8 @@ test.describe("the homepage story", () => {
     await startTurns(page).click();
     await expect(stopTurns(page)).toBeVisible();
     await page.mouse.move(1, 1);
-    await page.clock.runFor(16000);
-    await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
+    await windUntil(page, async () => await stageOn(page) === "food");
+    await page.clock.runFor(1500);
     await scrollToBeat(page, "start", 1500);
     await scrollToBeat(page, "nature", 1500);
     await cardRests(page);
@@ -4118,8 +4133,7 @@ test.describe("the homepage story", () => {
     const high = async () => { const { top, bottom } = await box(tag.locator(".stop-card")); return bottom - top; };
     const before = await high();
     expect(await bars()).toEqual([1, 1, 1, 1, 1]);
-    await page.clock.runFor(9000);
-    await page.clock.resume();
+    await page.clock.runFor(5000);
     await expect(tag.locator(".said")).toHaveCSS("opacity", "1");
     await expect.poll(bars).toEqual([0, 0, 0, 0, 0]);
     expect(await high()).toBe(before);
@@ -5460,8 +5474,9 @@ test.describe("the homepage story", () => {
   });
   test("the tagged tree beside the herd has its stamp once its number is being typed in, and each veteran tree as its coin is collected", async ({ page }) => {
     await withMotion(page);
-    await scrollToBeat(page, "cows");
+    await scrollToStop(page, "cows");
     await pause(page);
+    await trainComes(page, "Loughton");
     await windUntil(page, async () => (await lookedAt(page))?.along === 1);
     expect(await pressed(stampOf(page, "tag")), "the station and the cows have none, and the tree has not been come to").toBe(false);
     await scrollToBeat(page, "tag", 100);

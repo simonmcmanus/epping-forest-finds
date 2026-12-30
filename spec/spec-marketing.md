@@ -560,7 +560,7 @@ hidden sentence says “In this example the nearest are 1.8km from Loughton stat
 
 From the top the card is a picture, the train's line, its title, the search, what that finds and the two ways on, and nothing else.
 The picture is a painted longhorn (`stand-cows.webp`, one of the map's own) that stands whole on the card's edge, as the church does at Woodford,
-and takes no height. The photograph (§7) is there without the 3D. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+and takes no height. On a phone under 700 pixels high it goes as the camera comes to the herd, which it would stand before. The photograph (§7) is there without the 3D. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
 finds is once in the card's visually hidden sentence too, as soon as it is known: “The nearest are 1.9km from Loughton
 station, 23 min on foot. Others are 7.1km from there, 1h 25min on foot.”, or “Their nearest pasture is …” where no collar has said that they are there. It is not announced.
 

@@ -626,6 +626,8 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .story-3d .story:not(.is-plain) .hunt { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
   .story-3d .story:not(.is-plain) .longhorns { display: none; }
   .story-3d .story:not(.is-plain) .stand.longhorn { --stand-high: 72px; display: block; }
+  /* on a low phone she would stand before the herd itself, and goes as the camera comes there */
+  @media (max-width: 639px) and (max-height: 699px) { .story-3d .stop.here .nears .stand.longhorn { transform: translateY(14px) scale(.82); opacity: 0; } }
 }
 .hunt .ask svg { stroke-width: 2; }
 .ask:is(.some, .pressed) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tree) 22%, transparent); }

@@ -810,7 +810,10 @@
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
     if (live && now() === STOPS.tag && (blank || unchecked())) lookup(visit());
-    if (live && now() === STOPS.cows) hunt(riding() ? Number(stopped) : trod() < 1 ? searched() : 1);
+    if (live && now() === STOPS.cows) {
+      hunt(riding() ? Number(stopped) : trod() < 1 ? searched() : 1);
+      cowCard.classList.toggle("nears", !riding() && trod() > 0.5);
+    }
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
@@ -2821,7 +2824,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     treeCard.classList.remove("is-met");
     treeWalk.classList.remove("is-whole");
     marks(treeCheck, 0, eachTree);
-    cowCard.classList.remove("is-driven", "asked", "known", "picked", "found");
+    cowCard.classList.remove("is-driven", "asked", "known", "picked", "found", "nears");
     herdSaid.textContent = "";
     $(".typed", tagCard).textContent = TAG;
     $(".ask", tagCard).classList.add("some");
