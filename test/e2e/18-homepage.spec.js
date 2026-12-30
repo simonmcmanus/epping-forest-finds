@@ -608,7 +608,9 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#signupConsent")).toHaveText("By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.");
     const ledger = page.getByRole("checkbox", { name: "Would you like to receive ledger updates?" });
     await expect(ledger).not.toBeChecked();
-    await expect(page.locator("#ledgerConsent")).toBeHidden();
+    // The line says what ticking does, so it shows before the box is ticked.
+    await expect(page.locator("#ledgerConsent")).toBeVisible();
+    await expect(page.locator("#ledgerConsent")).toHaveText("Tick this to also get the weekly Epping Forest Ledger and news about the app by email. You can untick it or unsubscribe at any time.");
     await page.getByText("Would you like to receive ledger updates?").click();
     await expect(ledger).toBeChecked();
     await expect(page.locator("#ledgerConsent")).toBeVisible();
@@ -616,7 +618,7 @@ test.describe("the marketing homepage", () => {
 
   test("highlights the map inventory then the Ledger before signup", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("#ledgerConsent")).toContainText("weekly Epping Forest Ledger updates.");
+    await expect(page.locator("#ledgerConsent")).toContainText("Tick this to also get the weekly Epping Forest Ledger");
     await expect(page.locator(".hero + .counts + .ledger + .signup")).toHaveCount(1);
     await expect(page.locator(".signup .card-icon")).toHaveAttribute("src", "assets/home/mail.png");
     await expect(page.locator(".ledger .card-icon")).toHaveAttribute("src", "assets/home/ledger.png");

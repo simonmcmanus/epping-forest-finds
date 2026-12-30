@@ -1255,7 +1255,8 @@ which addresses are on the list is an enumeration oracle.
   nearby consent statement explains the sender and mailing scope, and is associated with the button via
   aria-describedby. Only submitting the form sends the affirmative consent flag to the endpoint.
 - The Ledger list is a separate choice: a checkbox labelled “Would you like to receive ledger updates?”, unchecked by
-  default. While it is ticked, the Ledger consent statement shows beneath it (CSS only, so it works without JavaScript).
+  default. The Ledger consent statement always shows beneath it, ticked or not, because it says what ticking does; its
+  wording is recorded only for a ticked sign-up.
 - Single opt-in. A visitor who submits the form is added straight away; no confirmation email is sent. The endpoint
   makes one Brevo create-contact call with `listIds` (the beta list, plus the Ledger list when ticked), each list's
   consent attributes and `updateEnabled: false`, so the create call never overwrites an existing contact's consent
@@ -1302,7 +1303,7 @@ which addresses are on the list is an enumeration oracle.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly.
   Beta waiting list: “By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.”
-  Ledger list: “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
+  Ledger list: “Tick this to also get the weekly Epping Forest Ledger and news about the app by email. You can untick it or unsubscribe at any time.”
   Nothing else is sent to either list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)

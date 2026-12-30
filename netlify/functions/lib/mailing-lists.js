@@ -16,7 +16,7 @@ const API_BASE = "https://api.brevo.com/v3";
 const BETA_CONSENT_WORDING =
   "By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.";
 const CONSENT_WORDING =
-  "By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.";
+  "Tick this to also get the weekly Epping Forest Ledger and news about the app by email. You can untick it or unsubscribe at any time.";
 
 // The two lists, each with the attributes its consent is recorded in.
 const betaList = (id) => ({ id: Number(id), wordingKey: "BETA_CONSENT_WORDING", atKey: "BETA_CONSENT_AT", wording: BETA_CONSENT_WORDING });

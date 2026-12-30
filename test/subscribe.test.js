@@ -63,7 +63,7 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
 
 test("the consent wording is recorded so it survives later copy changes, and is what the form shows", () => {
   assert.match(subscribe.BETA_CONSENT_WORDING, /^By signing up, you’re on the beta waiting list, and we’ll email you about the beta\. Unsubscribe from any email\.$/);
-  assert.match(subscribe.CONSENT_WORDING, /you agree to receive emails .*news about the app, and weekly Epping Forest Ledger updates\./);
+  assert.strictEqual(subscribe.CONSENT_WORDING, "Tick this to also get the weekly Epping Forest Ledger and news about the app by email. You can untick it or unsubscribe at any time.");
   for (const wording of [subscribe.BETA_CONSENT_WORDING, subscribe.CONSENT_WORDING]) {
     assert.doesNotMatch(wording, /waitlist|launch news|early tester|when they launch/i);
   }
