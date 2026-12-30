@@ -594,10 +594,16 @@ async function loadMapData() {
   const walkLinkStoodIn = () => Boolean(walkIdFromPath(window.location.pathname)) && !walkScreen() && walkLinkCanApply();
   const applyWalks = (doc) => {
     const linkWaiting = walkLinkWaiting() || walkLinkStoodIn();
+    const fromStatus = Boolean(document.activeElement?.closest?.("[data-walks-status]"));
     setLoadedWalks(doc);
     // A waiting /walks/<id> opens now, not on the batched refresh: once the walk is loaded nothing holds its address,
     // and a Nearby render in between (a location fix, the cattle) would write /nearby over it.
     if (linkWaiting) applySelectionFromHash(false);
+    // Retry (or its status line) had the focus and the walk asked for has opened: its title takes it, not the page.
+    if (linkWaiting && fromStatus && walkScreen()) {
+      els.inspectorTitle.setAttribute("tabindex", "-1");
+      els.inspectorTitle.focus({ preventScroll: true });
+    }
     notifyWalksChange();
     if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   };

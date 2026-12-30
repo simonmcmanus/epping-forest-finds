@@ -685,7 +685,8 @@ function applyRouteFromUrlNow() {
 // behaves exactly like landing on that URL any other way.
 // `apply: false` takes the address and leaves the screen as it is: a walk tapped before its data is in, which the pending
 // walk link opens when it lands (applyWalks, js/loader.js). Routing it now would leave the walks page.
-function navigateInApp(href, direction = "forward", { apply = true } = {}) {
+// `replace: true` takes over the current history entry instead of adding one.
+function navigateInApp(href, direction = "forward", { apply = true, replace = false } = {}) {
   // Every href this reaches is already a root-relative internal path (every generator above
   // builds one, never a full URL), so this is plain string splitting -- same approach
   // searchStringForPath/urlPartsForRouteValue already use -- rather than the URL class.
@@ -700,8 +701,8 @@ function navigateInApp(href, direction = "forward", { apply = true } = {}) {
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (targetUrl === currentUrl) return;
   writeHistoryEntry(
-    "pushState",
-    { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
+    replace ? "replaceState" : "pushState",
+    { [NAV_DEPTH_KEY]: navDepth() + (replace ? 0 : 1), [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
     targetUrl
   );
   // Moving to another Nearby view (a town's sibling category) leaves the page's own server-rendered list behind.

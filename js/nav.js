@@ -2086,6 +2086,9 @@ function setupSearchAndNavHandlers() {
     if (walkRow) { if (walkRow.tagName === "A") { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); } openWalk(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
     if (walkCard) {
+      // The walks list standing in under an earlier tapped walk's address: the next walk takes that entry, so one Back still
+      // leaves it rather than stepping through addresses that all show the list.
+      const standingIn = Boolean(state.walksPage && !walkScreen() && walkIdFromPath(window.location.pathname));
       // /walks' own HTML has its cards as links: before the app has started, or on a modified click, the browser follows them.
       if (walkCard.tagName === "A") {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -2095,10 +2098,12 @@ function setupSearchAndNavHandlers() {
         // stays where the reader had it.
         if (!loadedWalkById(walkCard.dataset.walkId)) {
           if (typeof retryWalksNow === "function") retryWalksNow({ tapped: true });
-          navigateInApp(walkCard.getAttribute("href"), "forward", { apply: !walksIncomplete() });
+          navigateInApp(walkCard.getAttribute("href"), "forward", { apply: !walksIncomplete(), replace: standingIn });
           return;
         }
       }
+      // openWalk then finds the address already written and adds no entry.
+      if (standingIn) writeHistoryEntry("replaceState", window.history.state, walkPagePathFor(walkCard.dataset.walkId));
       openWalk(walkCard.dataset.walkId);
       return;
     }

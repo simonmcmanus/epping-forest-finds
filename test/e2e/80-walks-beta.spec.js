@@ -85,7 +85,7 @@ test.describe("walks beta guard", () => {
     await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
     await page.route("**/data/walks.json", (route) => route.abort());
     await gotoAndWaitForMap(page, "/walks/save-the-forest");
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page.locator("#inspectorBody").getByText("Walks couldn't be loaded.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
@@ -104,7 +104,7 @@ test.describe("walks beta guard", () => {
       requestAnimationFrame(tick);
     });
     failWalks();
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page.locator("#inspectorBody").getByText("Walks couldn't be loaded.")).toBeVisible();
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
@@ -115,7 +115,7 @@ test.describe("walks beta guard", () => {
     let arrived = false;
     await page.route("**/data/walks.json", (route) => (arrived ? route.continue() : route.abort()));
     await gotoAndWaitForMap(page, "/walks/save-the-forest");
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page.locator("#inspectorBody").getByText("Walks couldn't be loaded.")).toBeVisible();
     // Boot is over, so a later redraw that changes the list (a location fix on its way in) is free to write the address.
     await page.waitForFunction(() => !routerBooting);
     await page.evaluate(() => { invalidateOverviewListKey(); selectOverview(); });
@@ -137,7 +137,7 @@ test.describe("walks beta guard", () => {
       else return route.abort();
     });
     await gotoAndWaitForMap(page, "/walks/save-the-forest");
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page.locator("#inspectorBody").getByText("Walks couldn't be loaded.")).toBeVisible();
     await page.waitForFunction(() => !routerBooting);
     holding = true;
     await page.getByRole("button", { name: "Retry" }).click();
@@ -184,7 +184,7 @@ test.describe("walks beta guard", () => {
     let arrived = false;
     await page.route("**/data/walks.json", (route) => (arrived ? route.continue() : route.abort()));
     await gotoAndWaitForMap(page, "/walks/save-the-forest");
-    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page.locator("#inspectorBody").getByText("Walks couldn't be loaded.")).toBeVisible();
     await page.waitForFunction(() => !routerBooting);
     // A location fix or the cattle can redraw the list the moment the walks land, before the batched refresh.
     await page.evaluate(() => {

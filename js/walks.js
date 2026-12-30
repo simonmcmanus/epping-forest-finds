@@ -1355,20 +1355,25 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary, jou
     `<p class="walk-share-by">${iconHtml || ""}<span>${escape(townName)} · Epping Forest Finds</span></p></div></div>`;
 }
 
-// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
-// same .town-notice surface the towns pages use for their own errors.
+// The couldn't-load notice with a Retry button when online; the offline wording only when the device is offline. Both sit on the
+// same .town-notice surface the towns pages use for their own errors. `kept` names what is still on screen with it: "list" (the
+// walk cards, with no walk data) or "trails" (only the trail walks' data is missing, so it speaks of the one walk tapped).
+// The notice is not a live region itself (one inserted with its words is often not read out): announceWalksStatus (js/app.js)
+// says it, and data-walks-status marks it for that and for the focus (holdWalksListPlace).
 // `pinned` keeps a notice in sight wherever the reader has scrolled to in the list (they tapped a card part-way down). It keeps
 // its own room in the list, so scrolling to the top uncovers everything; holdWalksListPlace (js/app.js) keeps the cards still.
 function walksNoticeHtml(body, pinned) {
-  const notice = `<div class="town-notice" role="status">${body}</div>`;
+  const notice = `<div class="town-notice" data-walks-status tabindex="-1">${body}</div>`;
   return pinned ? `<div class="walks-pinned">${notice}</div>` : notice;
 }
 
-function walksUnavailableHtml({ pinned = false } = {}) {
+function walksUnavailableHtml({ pinned = false, kept = "" } = {}) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return walksNoticeHtml("<p>Walks aren't available offline. They come back when you're online.</p>", pinned);
+    const offline = kept === "trails" ? "This walk opens when you're back online."
+      : kept === "list" ? "Walk details load when you're back online." : "";
+    return walksNoticeHtml(`<p>${offline ? `You're offline. ${offline}` : "Walks aren't available offline. They come back when you're online."}</p>`, pinned);
   }
-  return walksNoticeHtml(`<p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button>`, pinned);
+  return walksNoticeHtml(`<p>${kept === "trails" ? "That walk" : "Walks"} couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button>`, pinned);
 }
 
 // The status line over /walks' kept list while Retry looks again (the list stays, so there are no loading cards to say it).
@@ -1377,11 +1382,12 @@ function walksFindingHtml({ pinned = false } = {}) {
 }
 
 // Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; a faint trail draws itself over each map
-// block. `heading` holds the place of the /walks page's first town heading. The one status line is for assistive technology.
+// block. `heading` holds the place of the /walks page's first town heading. The one status line is for assistive technology
+// (said by announceWalksStatus, js/app.js).
 function walksSkeletonHtml({ heading = false } = {}) {
   const trail = `<svg class="walk-skel-trail" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" aria-hidden="true" focusable="false"><path d="M36 112C78 118 92 62 134 66S178 118 218 96S244 34 284 40" pathLength="1" fill="none"/></svg>`;
   const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line skel">${trail}</span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line skel"></span><span class="walk-skel-lines"><span class="nearby-skel-line skel" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></span></div></li>`;
-  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span>${heading ? '<h3 class="detail-section-heading" aria-hidden="true"><span class="walk-skel-heading nearby-skel-line skel"></span></h3>' : ""}<ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
+  return `<div class="walks-skeleton" data-walks-status tabindex="-1"><span class="sr-only">Finding walks\u2026</span>${heading ? '<h3 class="detail-section-heading" aria-hidden="true"><span class="walk-skel-heading nearby-skel-line skel"></span></h3>' : ""}<ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {

@@ -5438,20 +5438,20 @@ function walksSectionHtml() {
   // Retry's "Finding walks…", goes above it where it is seen.
   if (state.walksPage && _serverWalksListHtml && (!walks || awaitingTowns)) {
     const pinned = { pinned: walksRegistry.tapped };
-    const status = walks ? "" : walksRegistry.retrying ? walksFindingHtml(pinned) : walksRegistry.settled ? walksUnavailableHtml(pinned) : "";
+    const status = walks ? "" : walksRegistry.retrying ? walksFindingHtml(pinned) : walksRegistry.settled ? walksUnavailableHtml({ ...pinned, kept: "list" }) : "";
     return wrap(`${status}${_serverWalksListHtml}`);
   }
   if (!walks || awaitingTowns) {
-    const status = !walks && walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml({ heading: state.walksPage });
     // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
+    const status = !walks && walksRegistry.settled ? walksUnavailableHtml({ kept: kept ? "list" : "" }) : walksSkeletonHtml({ heading: state.walksPage });
     return wrap(`${kept}${status}`);
   }
   if (state.walksPage) settleSeenServerWalkCards();
   // While the trail walks' file is missing their cards stay as the page wrote them, so no trail walk drops out of the list.
   const groups = () => (_serverWalksListHtml && walksRegistry.trailsMissing ? walksWithPageTrailsHtml() : walksPageGroupsHtml(walks));
   // While the trail file is missing: the read going on for it, and once the reader has tapped one of its walks, how it went.
-  const trailStatus = !walksRegistry.trailsMissing ? "" : walksRegistry.retrying ? walksFindingHtml({ pinned: walksRegistry.tapped }) : walksRegistry.tapped ? walksUnavailableHtml({ pinned: true }) : "";
+  const trailStatus = !walksRegistry.trailsMissing ? "" : walksRegistry.retrying ? walksFindingHtml({ pinned: walksRegistry.tapped }) : walksRegistry.tapped ? walksUnavailableHtml({ pinned: true, kept: "trails" }) : "";
   if (state.walksPage) return wrap(`${trailStatus}${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${groups()}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
@@ -5463,33 +5463,58 @@ function walksSectionHtml() {
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
 }
 
-// A redraw of /walks under the reader (a tapped walk's "Finding walks…", then how the read went) replaces the list. Call before
-// it; the returned function gives the focus back to the same walk card and, after a tap, keeps the cards where they were: the
-// status never gets shorter than the one it replaces, and what it adds is taken up by the scroll. Null off /walks.
+// A redraw of a walks list under the reader (a tapped walk's or Retry's "Finding walks…", then how the read went) replaces the
+// list. Call before it; the returned function gives the focus back to the same walk card, and from Retry or the status line to
+// the status line while looking, then the new Retry, or the first walk card once the walks are in. On /walks, after a tap or
+// once the list is scrolled, it also keeps the cards where they were: a tapped walk's status never gets shorter than the one it
+// replaces, and what is added above is taken up by the scroll. Null off the walks lists.
 function holdWalksListPlace() {
   const body = els.inspectorBody;
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
-  if (!state.walksPage || !body || !scroll) return null;
+  if (!walksPageShowing() || !body || !scroll) return null;
   const cards = () => [...body.querySelectorAll(".walk-card[data-walk-id]")];
   // A walk through several towns is listed several times: which of its cards this one is.
   const placeOf = (card) => card && { id: card.dataset.walkId, nth: cards().filter((other) => other.dataset.walkId === card.dataset.walkId).indexOf(card) };
   const find = (place) => cards().filter((card) => card.dataset.walkId === place.id)[place.nth];
-  const held = body.contains(document.activeElement) ? document.activeElement.closest(".walk-card[data-walk-id]") : null;
+  const active = body.contains(document.activeElement) ? document.activeElement : null;
+  const held = active && active.closest(".walk-card[data-walk-id]");
+  const heldStatus = Boolean(active && active.closest("[data-walks-status]"));
   const focus = placeOf(held);
-  const focusVisible = Boolean(held && held.matches(":focus-visible"));
+  const focusVisible = Boolean(active && active.matches(":focus-visible"));
   const top = scroll.getBoundingClientRect().top;
-  const anchor = walksRegistry.tapped ? cards().find((card) => card.getBoundingClientRect().top >= top) : null;
+  const holdPlace = state.walksPage && (walksRegistry.tapped || scroll.scrollTop > 0);
+  const anchor = holdPlace ? cards().find((card) => card.getBoundingClientRect().top >= top) : null;
   const place = placeOf(anchor);
   const before = anchor && anchor.getBoundingClientRect().top;
   const height = walksRegistry.tapped ? body.querySelector(".nearby-walks .town-notice")?.offsetHeight : 0;
   return () => {
     const again = focus && find(focus);
     if (again && document.activeElement === document.body) again.focus({ preventScroll: true, focusVisible });
+    if (heldStatus && (document.activeElement === document.body || document.activeElement.closest("[data-walks-status]"))) {
+      const next = body.querySelector("[data-walks-retry]") || body.querySelector("[data-walks-status]") || cards()[0];
+      next?.focus({ preventScroll: true, focusVisible });
+    }
     const notice = height ? body.querySelector(".nearby-walks .town-notice") : null;
     if (notice) notice.style.minHeight = `${height}px`;
     const card = place && find(place);
     if (card) scroll.scrollTop += card.getBoundingClientRect().top - before;
   };
+}
+
+// The words of the walks list's status (looking, couldn't load, offline), or "" without one.
+function walksStatusText() {
+  return els.inspectorBody?.querySelector?.("[data-walks-status] :is(p, .sr-only)")?.textContent.trim() || "";
+}
+
+// Says a changed walks status through the panel's standing live region (#inspectorStatus, announceLoadingStatus). `before` is
+// walksStatusText() from before the list was redrawn: an unchanged state is not said again.
+function announceWalksStatus(before) {
+  const text = walksStatusText();
+  if (text === before) return;
+  if (before) clearLoadingStatus(before);
+  if (!text) return;
+  clearLoadingStatus(text);
+  announceLoadingStatus(text, "[data-walks-status]");
 }
 
 function walksCountText(count) {
