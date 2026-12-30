@@ -403,6 +403,32 @@ test.describe("3D navigation on the real 3D map", () => {
   const yaw = (page) => page.evaluate(() => placesMap3d.map.state.yaw);
   const around = (angle) => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
   const onRoute = (page) => page.evaluate(() => { const box = els.recentreMapButton.getBoundingClientRect(); const stageBox = els.mapStage.getBoundingClientRect(); return routeDrawnUnder({ left: box.left - stageBox.left, right: box.right - stageBox.left, top: box.top - stageBox.top, bottom: box.bottom - stageBox.top }); });
+  test("laid flat it looks straight down on the way, and lifted it leans back, as the Nearby map does", async ({ page }) => {
+    await openPub(page, { engine: "real" });
+    await offer(page).click();
+    await rested(page);
+    const held = async (beta) => {
+      await page.evaluate((value) => {
+        clearInterval(window.__sensor);
+        window.__sensor = setInterval(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: null, beta: value, gamma: 0 })), 50);
+      }, beta);
+      let was = NaN;
+      await expect.poll(async () => {
+        const now = await page.evaluate(() => [placesMap3d.map.lens.lean, tiltRotateXDeg()]);
+        const still = Math.abs(now[0] - was[0]) < 0.001 && Math.abs(now[1] - was[1]) < 0.1;
+        was = now;
+        return still;
+      }, { intervals: [500], timeout: 20_000 }).toBe(true);
+      return was;
+    };
+    const [flatDepth, flatNearby] = await held(2);
+    const [liftedDepth, liftedNearby] = await held(60);
+    // The Nearby map leans further back as the phone is lifted; the 3D way does the same.
+    expect(liftedNearby).toBeGreaterThan(flatNearby + 30);
+    expect(flatDepth).toBeGreaterThan(0.95);
+    expect(liftedDepth).toBeLessThan(flatDepth - 0.2);
+  });
+
   test("follows the walker and the phone, comes back to the route after a drag, and leaves the flat map following with no jump @desktop", async ({ page, context, isMobile }) => {
     await openPub(page, { engine: "real" });
     await face(page, 90);
