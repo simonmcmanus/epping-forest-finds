@@ -8,6 +8,7 @@ import { FOUNTAINS } from './fountains.js';
 export const LANDMARKS = [
   {
     id: 'churchill',
+    shapeClose: true,
     t: 'woodford',
     n: 'Statue of Winston Churchill',
     x: 0.01919,
