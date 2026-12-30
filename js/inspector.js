@@ -1134,6 +1134,8 @@ function staticNearbyIndexFiltersAreDefault() {
 let _serverRenderedTownPage = null;
 // The generated page's walk cards (see boot in js/app.js): they stand in for the walks panel until walks.json arrives.
 let _serverWalkCardsHtml = "";
+// Likewise /walks' own list, for a beta member (takeServerWalksList, js/app.js).
+let _serverWalksListHtml = "";
 function townSheetReadyToRender() {
   const townsKnown = Boolean(loadedTowns()) || townsRegistry.failed;
   const placesKnown = typeof townPlacesPending === "function" ? !townPlacesPending() : true;

@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const DEV_ONLY_FILES = ["dev/fake-tree.js"];
-const INJECTED_PAGES = ["app.html", "nearby-index.html"];
+const INJECTED_PAGES = ["app.html", "nearby-index.html", "walks-index.html"];
 const KEEP_CONTEXTS = ["deploy-preview", "branch-deploy"];
 // The release version may follow the file name (scripts/release-version.js).
 const NATIVE_SCRIPT_PATTERN = /<script src="js\/native\.js(?:\?[^"]*)?"><\/script>/;

@@ -42,6 +42,7 @@ const launchOptions = chromiumExecutablePath
 const mobileTestMatch = [
   "**/0[12345]-*.spec.js",
   "**/142-map-like-google.spec.js",
+  "**/143-walks-list-without-walk-data.spec.js",
   "**/130-open-from-siri.spec.js",
   "**/93-design-system.spec.js",
   "**/139-veteran-tree-walk.spec.js",

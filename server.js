@@ -177,7 +177,7 @@ function handleStatic(req, res, url) {
     return;
   }
 
-  if (requested === "/app.html" || requested === "/nearby-index.html") {
+  if (requested === "/app.html" || requested === "/nearby-index.html" || requested === "/walks-index.html") {
     sendAppHtml(res, resolved);
     return;
   }
@@ -359,7 +359,16 @@ function handleRequest(req, res) {
     return;
   }
 
-  if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community", "/walks", "/walks/"].includes(url.pathname)) {
+  // Mirrors netlify.toml's /walks -> the generated page with the walk list, falling back to app.html until it is built.
+  if (url.pathname === "/walks" || url.pathname === "/walks/") {
+    const walksFile = path.join(ROOT, "walks-index.html");
+    const file = fs.existsSync(walksFile) ? walksFile : path.join(ROOT, "app.html");
+    if (!fs.existsSync(file)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, file);
+    return;
+  }
+
+  if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community"].includes(url.pathname)) {
     const appFile = path.join(ROOT, "app.html");
     if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
     sendAppHtml(res, appFile);

@@ -2085,7 +2085,15 @@ function setupSearchAndNavHandlers() {
     const walkRow = event.target.closest("[data-walk-open]");
     if (walkRow) { if (walkRow.tagName === "A") { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); } openWalk(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
-    if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
+    if (walkCard) {
+      // /walks' own HTML has its cards as links: without the walk's data yet (or on a modified click) the browser follows them.
+      if (walkCard.tagName === "A") {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !loadedWalkById(walkCard.dataset.walkId)) return;
+        event.preventDefault();
+      }
+      openWalk(walkCard.dataset.walkId);
+      return;
+    }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
     if (event.target.closest("[data-nearby-show-everything]")) { showEverythingFromNearbyList(); return; }
     const widen = event.target.closest("[data-nearby-widen-radius]");

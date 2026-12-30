@@ -194,10 +194,11 @@
   to = "/app.html"
   status = 200
 
-# /walks is the app page itself, the list of every walk (a beta feature: without it the app shows Nearby).
+# /walks is the app page with the list of every walk in its HTML (scripts/generate-walks-page.js), hidden except to beta members
+# (a beta feature: without it the app shows Nearby). Gated like the app.
 [[redirects]]
   from = "/walks"
-  to = "/app.html"
+  to = "/walks-index.html"
   status = 200
 
 # /walks/<id>/ is the app page itself: walks are a beta feature, so no static page is generated and none is public. Without the beta
@@ -502,6 +503,11 @@
 # The walks list, a walk's own URL and a town's walks tab are the app shell: never indexed, in step with robots.txt's Disallow lines.
 [[headers]]
   for = "/walks"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/walks-index.html"
   [headers.values]
     X-Robots-Tag = "noindex"
 

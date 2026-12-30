@@ -113,6 +113,27 @@ function walksByStartDistance(walks, origin, distanceMetres, townSlug) {
     .sort((a, b) => (a.metres - b.metres) || a.walk.title.localeCompare(b.walk.title));
 }
 
+/** The /walks list's section: its heading (screen readers only) over `inner`. Shared with the generated page. */
+function walksSectionMarkup(heading, inner, escape) {
+  return `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading" class="sr-only">${escape(heading)}</h3></div>${inner}</section>`;
+}
+
+/**
+ * The /walks page's town headings, each over `listHtml(walks, before)` (`before` is how many walks the groups above hold), or ""
+ * when no walk falls under a town. Shared with the generated page.
+ */
+function walksTownGroupsMarkup(walks, towns, escape, listHtml) {
+  let before = 0;
+  return walksGroupedByTown(walks, towns).map(({ town, walks: all }) => {
+    const inTown = all.filter((walk) => !isStartOnlyWalk(walk));
+    if (!inTown.length) return "";
+    const html = `<section class="walks-town-group" data-walks-town="${escape(town.slug)}" aria-label="${escape(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escape(town.name)}</h3>` +
+      `${listHtml(inTown, before)}</section>`;
+    before += inTown.length;
+    return html;
+  }).join("");
+}
+
 // One colour per walk: a fixed palette handed out by the walk's place in the walks file (routes only), so a walk is the same colour on
 // its card and on the map. Light is for the light theme, dark a lifted tone for the dark map.
 const WALK_COLOURS = [
@@ -614,6 +635,9 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const chips = (walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "") +
     (extra.coinIconHtml ? walkCoinChipHtml({ total: coinTotal, earned: extra.coinsEarned, coinIconHtml: extra.coinIconHtml, className: "walk-card-coin-total" }) : "");
   const coinLine = coinTotal > 0 && walkCardCoinLine(extra.coinsEarned, coinTotal) ? `<span class="walk-card-meta walk-card-coin-line">${escape(walkCardCoinLine(extra.coinsEarned, coinTotal))}</span>` : "";
+  // The generated /walks page prints no coins: it holds the chip row's place, so the app's own card is no taller.
+  const chipRow = chips ? `<span class="walk-card-chips">${chips}</span>`
+    : extra.reserveChips ? `<span class="walk-card-chips is-reserved" aria-hidden="true"><span class="walk-chip walk-chip--ready"><span class="walk-chip-values">&nbsp;</span></span></span>` : "";
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   const indexAttr = Number.isInteger(extra.index) ? ` style="--walk-index:${extra.index}"` : "";
@@ -623,7 +647,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
     `<span class="walk-card-foot">` +
     `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
-    `<span class="walk-card-meta">${walkSummaryMarkup(summary, escape)}</span>${coinLine}${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
+    `<span class="walk-card-meta">${walkSummaryMarkup(summary, escape)}</span>${coinLine}${chipRow}</span></span></button></li>`;
 }
 
 // The overview rebuilds its walk cards on every render and every GPS fix, and each card's route preview is an SVG built from
@@ -1359,6 +1383,8 @@ if (typeof module !== "undefined" && module.exports) {
     walksStartingInTown,
     walksForTown,
     walksGroupedByTown,
+    walksSectionMarkup,
+    walksTownGroupsMarkup,
     walksByStartDistance,
     walkStopLabel,
     walkRoutePoints,

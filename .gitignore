@@ -44,6 +44,9 @@ robots.txt
 # never claims the directory's own clean URL. Served by the /nearby rewrite (netlify.toml, server.js).
 /nearby-index.html
 
+# The /walks page with the walk list in it (scripts/generate-walks-page.js) -- never hand-edit
+/walks-index.html
+
 # Generated at build time by scripts/generate-business-pages.js -- never hand-edit. Note
 # data/business-slugs.json is NOT here: that index is committed (scripts/regenerate-business-slugs.js),
 # since the live app and the Ledger renderer need it without running a build.

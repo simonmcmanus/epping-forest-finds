@@ -1215,6 +1215,7 @@ module.exports = {
   renderTownHubPage,
   listTownPagePaths,
   removeStaleWalkPages,
+  forestHeadingHtml,
   jsonLdText,
   renderTownCategoryPage,
   townCategoryEntries,

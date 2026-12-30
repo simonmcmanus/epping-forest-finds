@@ -778,6 +778,9 @@ let compassRequestInFlight = false;
 const townRoyalPlays = new Map(); // town slug -> when the play the reader saw began, on the document timeline
 let townRoyalObserver = null;
 let townRoyalFrame = 0; // the frame that will start the observer
+// Declared ahead of boot(), which marks the generated /walks cards as already entered (takeServerWalksList).
+const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing, order }, or "done"
+
 boot();
 
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
@@ -882,6 +885,22 @@ function nukeIfRequested() {
   return true;
 }
 
+// The list in /walks' own HTML (scripts/generate-walks-page.js). js/walks-static.js has already shown it to a beta member: it
+// stands until walks.json arrives (walksSectionHtml). Still hidden, it is nobody's to read here, so it leaves the page.
+function takeServerWalksList() {
+  const list = document.querySelector("[data-server-rendered-walks]");
+  if (!list) return;
+  if (list.hidden) { list.remove(); return; }
+  _serverWalksListHtml = [...list.querySelectorAll(".nearby-walks > :not(.nearby-walks-head)")].map((node) => node.outerHTML).join("");
+  document.querySelector("#inspectorBody > p.empty")?.remove();
+  // Already on screen: the app's own cards replace them without playing the card entrance again.
+  for (const card of list.querySelectorAll(".walk-card[data-walk-id]")) {
+    walkEntrances.set(`walks/${card.dataset.walkId}`, "done");
+    const town = card.closest(".walks-town-group")?.dataset.walksTown;
+    if (town) walkEntrances.set(`heading/${town}`, "done");
+  }
+}
+
 async function boot() {
   if (nukeIfRequested()) return;
   // app.html ships its placeholder hidden: without this script nothing on the map is shown, so it must not say so.
@@ -899,6 +918,7 @@ async function boot() {
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
   if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage);
+  takeServerWalksList();
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
@@ -920,7 +940,7 @@ async function boot() {
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
   if (_landingStaticListEmpty) beginNearbySkeleton("skeleton");
-  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage && !_serverRenderedTownsIndex) {
+  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage && !_serverRenderedTownsIndex && !_serverWalksListHtml) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
@@ -5241,7 +5261,6 @@ function walkCardTileHtml(walk) {
 // card is first scrolled into view; a town heading on /walks slides in the same way. Cards are drawn complete; only this script
 // holds one back, so without it (or under reduced motion) every card is simply readable. A re-render mid-entrance carries on from
 // where it was rather than starting again.
-const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing, order }, or "done"
 const WALK_ENTRANCE_MS = 4000; // longer than the whole entrance, the last of the staggered cards included
 let walkEntranceMutations = null;
 let walkEntranceObserver = null;
@@ -5396,11 +5415,13 @@ function walksSectionHtml() {
   const walks = loadedWalks();
   const heading = state.walksPage ? "Walks in Epping Forest" : sheet ? `Walks in ${sheet.town.name}` : "Walks";
   // The heading is for screen readers on both walks pages: a town's Walks tab and /walks show the walks themselves, with no title or total.
-  const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading" class="sr-only">${escapeHtml(heading)}</h3></div>${inner}</section>`;
+  const wrap = (inner) => walksSectionMarkup(heading, inner, escapeHtml);
   // /walks is grouped by town, so it also waits for the towns read to settle (read, or failed): drawing a flat list first
   // would move the first map up, then down again under its town heading.
   const awaitingTowns = state.walksPage && !loadedTowns() && !townsRegistry.failed;
   if (!walks || awaitingTowns) {
+    // /walks keeps the list its own HTML carried (a beta member only), with the couldn't-load notice above it where it is seen.
+    if (state.walksPage && _serverWalksListHtml) return wrap(`${!walks && walksRegistry.settled ? walksUnavailableHtml() : ""}${_serverWalksListHtml}`);
     const status = !walks && walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml({ heading: state.walksPage });
     // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
@@ -5424,16 +5445,8 @@ function walksCountText(count) {
 // The /walks page: every walk, under each town it passes through (so a walk through three towns is listed three times).
 function walksPageGroupsHtml(walks) {
   const towns = loadedTowns();
-  const groups = towns ? walksGroupedByTown(walks, towns) : [];
-  const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
-  if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
-  let before = 0;
-  return realGroups.map(({ town, walks: inTown }) => {
-    const html = `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
-      `${walkCardsHtml(inTown.map((walk) => ({ walk })), before)}</section>`;
-    before += inTown.length;
-    return html;
-  }).join("");
+  const grouped = towns ? walksTownGroupsMarkup(walks, towns, escapeHtml, (inTown, before) => walkCardsHtml(inTown.map((walk) => ({ walk })), before)) : "";
+  return grouped || walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
 }
 
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
