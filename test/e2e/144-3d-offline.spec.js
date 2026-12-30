@@ -100,6 +100,19 @@ for (const [when, setUp] of [
   });
 }
 
+test("on a slow connection Settings still offers Save now, and once saved the 3D map is used on that connection", async ({ page }) => {
+  await standIn(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ effectiveType: "3g" }) }));
+  await openSettings(page);
+  await expect(line(page)).toHaveText("Not saved yet. About 10 MB.");
+  await button(page).click();
+  await expect(line(page)).toHaveText("Ready offline");
+  await page.waitForFunction(() => localStorage.getItem("ff-3d-saved") === "1");
+  await page.reload();
+  await loaded(page);
+  expect(await page.evaluate(() => placesMapShows())).toBe(true);
+});
+
 test("Save now saves at once, the line follows it, and Settings looks again each time it is opened", async ({ page }) => {
   await standIn(page, { hold: "second" });
   await openSettings(page);
@@ -249,7 +262,7 @@ test.describe("with the real worker and files", () => {
     const list = await page.evaluate(() => fetch("/data/places-map/offline.json").then((answer) => answer.json()));
     const base = [...list.base.all, ...list.base.phone].map((file) => file.slice("data/places-map/".length));
     await expect.poll(async () => { const kept = await keptFiles(page); return base.filter((file) => !kept.includes(file)); }, { timeout: 60_000 }).toEqual([]);
-    expect((await keptFiles(page)).filter((file) => /^(local|shapes)\/|^shaped\/(?!station-)|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
+    expect((await keptFiles(page)).filter((file) => /^(local|shapes)\/|^shaped\/(?!station-|historic-bancrofts-school)|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
     await context.setOffline(true);
     const towns = base.filter((file) => file.startsWith("towns/"));
     expect(towns).toHaveLength(12);

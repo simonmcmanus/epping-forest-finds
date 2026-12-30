@@ -2,8 +2,8 @@
 // data/places-map/offline.json. The base set, so that moving about the map does not wait for the signal, is saved for everyone
 // whose 3D view is on, and says nothing. The whole map, so that 3D navigation works with no signal, is saved while navigation is
 // switched on, and Settings says how far that has got. What the caches lack is asked of the service worker, a few files at a
-// time. What is in the caches is the state: there is no flag that could say a file is here when it is not. Loaded after nav-3d.js,
-// before app.js.
+// time. What is in the caches is the state. A mark in localStorage (PLACES_MAP_SAVED_KEY, js/places-town-still.js) repeats what was
+// last found there, for the page's first moments, when the caches cannot be asked. Loaded after nav-3d.js, before app.js.
 const OFFLINE_3D_LIST = "./data/places-map/offline.json";
 const OFFLINE_3D_WAIT_MS = 5000;
 const OFFLINE_3D_AT_ONCE = 3;
@@ -29,7 +29,7 @@ let offline3dSaid = null;
 // in this visit: what it lacked may be what is saved now.
 function offline3dWanted() {
   if (Native.isNative || typeof nav3dEnabled !== "function") return false;
-  return offline3d.asked ? nav3dPreferenceOn() && nav3dAllowed() && map3dPreferenceOn() && placesMapSupported() : nav3dEnabled();
+  return offline3d.asked ? nav3dPreferenceOn() && nav3dAllowed() && map3dPreferenceOn() && placesMapCouldSave() : nav3dEnabled();
 }
 
 // The base set: wherever the 3D map is what this device shows and the whole of it is not being saved, or does not fit.
@@ -90,6 +90,31 @@ async function offline3dCheck() {
   offline3d.total = files.reduce((sum, { bytes }) => sum + bytes, 0);
   offline3d.have = offline3d.total - missing.reduce((sum, { bytes }) => sum + bytes, 0);
   return missing;
+}
+
+// Marks the device as having the 3D map, so that a slow connection does not switch it off, while the base set (all of which the
+// whole map has too) is in this release's caches. A copy that an update marked as old counts: it is what is used on a slow
+// connection and with none.
+async function offline3dMark() {
+  if (Native.isNative) return;
+  let here = false;
+  try {
+    const answer = await fetch(OFFLINE_3D_LIST);
+    const list = await answer.json();
+    const paths = [...list.base.all, ...list.base[placesMapLandWidth()]];
+    const files = [...offline3dEngine(list), ...paths.map((path) => ({ url: offline3dUrl(path) }))];
+    const held = await Promise.all(files.map(async ({ url, code }) => {
+      const cacheName = await offline3dCacheName(code ? "app" : "data", code ? APP_CACHE_VERSION : DATA_CACHE_VERSION);
+      return Boolean(cacheName && await caches.match(url, { cacheName }));
+    }));
+    here = map3dPreferenceOn() && held.every(Boolean);
+  } catch {
+    // With no list, nothing is known to be here.
+  }
+  try {
+    if (here) localStorage.setItem(PLACES_MAP_SAVED_KEY, APP_CACHE_VERSION);
+    else localStorage.removeItem(PLACES_MAP_SAVED_KEY);
+  } catch {}
 }
 
 // Settings is looked at: what is true now.
@@ -285,7 +310,7 @@ function offline3dSoon() {
   offline3d.timer = setTimeout(() => {
     offline3d.timer = 0;
     if (!state.dataLoaded || placesMapBusy() || offline3dOpening()) offline3dSoon();
-    else offline3dRun();
+    else offline3dRun().then(offline3dMark);
   }, OFFLINE_3D_WAIT_MS);
 }
 
@@ -336,7 +361,7 @@ function bindOffline3dSetting() {
   button.addEventListener("click", () => {
     offline3d.asked = true;
     offline3d.phase = "missing";
-    offline3dRun();
+    offline3dRun().then(offline3dMark);
   });
   offline3dShow();
   if (nav3dPreferenceOn()) offline3dLook();
@@ -359,6 +384,7 @@ function offline3dStop() {
   offline3d.asked = false;
   offline3d.baseDone = "";
   offline3dAbort();
+  try { localStorage.removeItem(PLACES_MAP_SAVED_KEY); } catch {}
 }
 
 // An update is about to take over. The worker it replaces stays for as long as it is fetching a file, so what is being saved

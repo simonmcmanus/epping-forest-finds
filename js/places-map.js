@@ -155,6 +155,13 @@ function placesMapSupported() {
   return placesMap3d.supported;
 }
 
+// Whether this device could draw it once it is saved, whatever the connection is now: for what saves it (js/places-map-offline.js).
+function placesMapCouldSave() {
+  if (placesMapSupported()) return true;
+  if (placesMap3d.couldSave === undefined) placesMap3d.couldSave = typeof placesMapCanDraw === "function" && placesMapCanDraw(true);
+  return placesMap3d.couldSave;
+}
+
 // Whether the 3D map is what this device shows: switched on, not failed and supported.
 function placesMapShows() { return map3dPreferenceOn() && !placesMap3d.failed && placesMapSupported(); }
 // The Explore tab then leads to the forest (js/nav.js), and its address says where it leads, for a new tab. Not while the
