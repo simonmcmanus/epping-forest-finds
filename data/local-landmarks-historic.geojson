@@ -4991,6 +4991,76 @@
           "verifiedOn": "2026-12-29"
         }
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-broadway-west",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03328342,
+          51.60790316
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-broadway-west",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Woodford Broadway (west parade)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.redbridge.gov.uk/media/fzsft3qd/woodford-broadway-character-appraisal.pdf",
+        "description": "This curved Edwardian shopping parade dates from the early twentieth century. Its brick upper floors, ornate plasterwork, cornices and oriel windows are part of the Woodford Broadway Conservation Area.",
+        "phone": null,
+        "address": "The Broadway, Woodford Green",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 694.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-broadway-east",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03389323,
+          51.60802685
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-broadway-east",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Woodford Broadway (east parade)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.redbridge.gov.uk/media/fzsft3qd/woodford-broadway-character-appraisal.pdf",
+        "description": "This curved Edwardian shopping parade dates from the early twentieth century. Its brick upper floors, ornate plasterwork, cornices and oriel windows are part of the Woodford Broadway Conservation Area.",
+        "phone": null,
+        "address": "The Broadway, Woodford Green",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 733.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

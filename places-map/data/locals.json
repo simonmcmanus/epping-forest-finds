@@ -215,5 +215,7 @@
  {"id":"historic-leytonstone-war-memorial","t":"leytonstone","n":"Leytonstone War Memorial","x":0.0071543,"y":51.5581094,"k":"memorial","high":2.5,"link":"/nearby#place=id:node/279150459","a":0.557},
  {"id":"historic-essex-regiment-war-memorial","t":"leytonstone","n":"Essex Regiment War Memorial","x":0.0007154,"y":51.5813409,"k":"memorial","high":2.2,"link":"/nearby#place=id:node/3397702892","a":0.56},
  {"id":"historic-emmanuel-leyton-war-memorial","t":"leyton","n":"Emmanuel Church War Memorial","x":-0.0290302,"y":51.569023,"k":"memorial","high":2.0,"link":"/nearby#place=id:node/9590887537","a":0.583},
- {"id":"historic-epping-water-tower","t":"epping","n":"Epping Water Tower","x":0.10642,"y":51.69624,"k":"church","link":"/nearby#place=id:way/1393043075","a":0.375}
+ {"id":"historic-epping-water-tower","t":"epping","n":"Epping Water Tower","x":0.10642,"y":51.69624,"k":"church","link":"/nearby#place=id:way/1393043075","a":0.375},
+ {"id":"historic-woodford-broadway-west","t":"woodford","n":"Woodford Broadway (west parade)","x":0.03328342,"y":51.60790316,"k":"pub","replaceFootprint":true,"replaceAlso":[[0.03338382,51.60766832],[0.03326796,51.60762458],[0.03324664,51.60761419],[0.03323916,51.60759836],[0.03313679,51.60757491],[0.03309929,51.6075353],[0.03295854,51.6075562]],"link":"/nearby#place=id:manual/woodford-broadway-west","a":3.429},
+ {"id":"historic-woodford-broadway-east","t":"woodford","n":"Woodford Broadway (east parade)","x":0.03389323,"y":51.60802685,"k":"pub","replaceFootprint":true,"replaceAlso":[[0.03419698,51.60774796]],"link":"/nearby#place=id:manual/woodford-broadway-east","a":1.627}
 ]

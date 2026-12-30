@@ -446,6 +446,8 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:node/3397702892": ["historic-essex-regiment-war-memorial"],
   "/nearby#place=id:node/9590887537": ["historic-emmanuel-leyton-war-memorial"],
   "/nearby#place=id:way/1393043075": ["historic-epping-water-tower"],
+  "/nearby#place=id:manual/woodford-broadway-west": ["historic-woodford-broadway-west"],
+  "/nearby#place=id:manual/woodford-broadway-east": ["historic-woodford-broadway-east"],
 };
 // </place-paintings>
 

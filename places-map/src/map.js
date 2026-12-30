@@ -3216,9 +3216,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const large = usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests)));
       const normal = lerp(small, tale.on ? large : stature.measuredSize(m, large, ppu), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
-      /* a town's station is not shown while its line, drawn wider the further off it is seen from, is over its place, and never
-         where its place is past the edge of its town's land: it is not moved on to it */
-      const veiled = m.k === 'station' && m.local && !(tale.on && tale.holds(faceOf(m))) && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
+      /* A station is not shown while its exaggerated railway is over its
+         place. A nearby landmark can explicitly opt into the same clearance
+         threshold rather than move to a false site: its ordinary Nearby pin
+         remains independent of this 3D artwork. */
+      const waitsForRail = m.k === 'station' || m.clearFrom > 0;
+      const veiled = waitsForRail && m.local && !(tale.on && tale.holds(faceOf(m))) && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
       if (veiled !== m.veiled) {
         const turns = veiled !== !!m.veiled;
         m.veiled = veiled;
