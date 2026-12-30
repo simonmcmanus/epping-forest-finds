@@ -9043,20 +9043,32 @@ test.describe("The 3D Places map as the phone is tilted", () => {
     expect(Math.max(...now.map((at, i) => apart(at, stopped[i]))), "the trains stayed asleep").toBeLessThan(1);
   });
 
-  for (const [name, set] of [
-    ["motion access has not been given", (page) => access(page, "unknown")],
-    ["motion is to be reduced", (page) => page.emulateMedia({ reducedMotion: "reduce" })],
-  ]) {
-    test(`stays put where ${name}`, async ({ page }) => {
-      await town(page);
-      await set(page);
-      await second(page);
-      const before = await where(page);
-      await tilt(page, 20);
-      await second(page);
-      expect(furthest(before, await where(page))).toBeLessThan(0.5);
+  test("stays put where motion is to be reduced", async ({ page }) => {
+    await town(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await second(page);
+    const before = await where(page);
+    await tilt(page, 20);
+    await second(page);
+    expect(furthest(before, await where(page))).toBeLessThan(0.5);
+  });
+
+  // A browser that has to be asked sends no readings until it has been, so there is nothing for the map to hold back.
+  test("follows a phone that sends readings without being asked, and asks for nothing", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__asked = 0;
+      DeviceOrientationEvent.requestPermission = () => { window.__asked += 1; return Promise.resolve("granted"); };
     });
-  }
+    await openMoving(page, "/places/loughton/");
+    await access(page, "unknown");
+    await tilt(page, 0);
+    await second(page);
+    const before = await where(page);
+    await tilt(page, 20);
+    await second(page);
+    expect(parted(before, await where(page))).toBeGreaterThan(8);
+    expect(await page.evaluate(() => window.__asked)).toBe(0);
+  });
 
   test("does not move under a finger that is dragging it", async ({ page }) => {
     await town(page);
