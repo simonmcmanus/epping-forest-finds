@@ -1,54 +1,50 @@
-/* 3D navigation: the trees that would hide the walker make way for them, as those by the walk do on the homepage (story.js `dress`). Those near
-   the walker, between them and the camera, and beside the way just ahead are drawn at a little over a third, graded with distance. It is the
-   shader that does it (cutouts.js), from two small uniforms, so it follows "You" with nothing rewritten tree by tree.
-   `youAt`: where the walker is on the land, how much of it there is (0 none, 1 all, eased) and how far round them it reaches.
-   `youTo`: the far ends of the two stretches from the walker that it reaches along: towards the camera, and along the way. */
-export const SMALLEST = 0.38;
-/* all the way small within this share of the reach, and as it was beyond the whole of it */
-const CORE = 0.45;
-/* how far, in reaches, towards the camera and along the way */
-const BACK = 3.5;
-const AHEAD = 3;
+/* The forest's trees give way as it is come nearer to, so that its paths, streams and ponds can be seen: on the app's map only, never the
+   homepage's. It is the shader that does it (cutouts.js), from one uniform that all the trees share, so it follows the hand with nothing
+   rewritten tree by tree. `thin`: how much of that is so (0 none, 1 all), where the middle of the view is on the land, and how far round
+   it the view reaches. A tree's `wild`: 1 one of a wood, which goes, TOWN one of a street, a garden or the open land, which is only a
+   little smaller, 0 a recorded tree, which is a place and stays. */
+import { clamp, lerp, smooth } from './util.js';
 
-export const GLSL = `uniform vec4 youAt,youTo;float byYou(vec2 p,vec2 b){vec2 a=youAt.xy,s=b-a;return distance(p,a+s*clamp(dot(p-a,s)/max(dot(s,s),1e-9),0.,1.));}
-float wayside(vec2 p){return youAt.z<=0.?1.:1.-${1 - SMALLEST}*youAt.z*(1.-smoothstep(youAt.w*${CORE},youAt.w,min(byYou(p,youTo.xy),byYou(p,youTo.zw))));}`;
+export const WAYS = ['sink', 'shrink', 'low'];
+/* the way that applies where the address asks for none */
+export const WAY = 'shrink';
+export const TOWN = 0.5;
+/* a tree of a town is this much smaller when those of the woods are gone */
+const LESS = 0.3;
+/* nothing changes until the view is this many times nearer than the town at rest, and all of them are gone this many times nearer */
+export const FROM = 1.5;
+export const GONE_BY = 3.4;
+/* how much of them has made way for a view `times` nearer than the town at rest */
+export const nearness = (times) => smooth(Math.log(FROM), Math.log(GONE_BY), Math.log(Math.max(times, 1e-6)));
 
-/* the same sum as the shader's, of how large a tree at `p` is drawn */
-export function sizeBy([x, y], [ax, ay, much, reach], [bx, by, cx, cy]) {
-  if (much <= 0) return 1;
-  const off = (ex, ey) => {
-    const [sx, sy] = [ex - ax, ey - ay];
-    const k = Math.min(1, Math.max(0, ((x - ax) * sx + (y - ay) * sy) / Math.max(sx * sx + sy * sy, 1e-9)));
-    return Math.hypot(x - ax - sx * k, y - ay - sy * k);
-  };
-  const t = Math.min(1, Math.max(0, (Math.min(off(bx, by), off(cx, cy)) - reach * CORE) / (reach * (1 - CORE))));
-  return 1 - (1 - SMALLEST) * much * (1 - t * t * (3 - 2 * t));
+/* where a tree at [x, z] is in that: 0 as it was, 1 gone. Sinking goes from the middle of the view outwards, and the other two
+   take the trees in no order, each on its own */
+function gone(way, x, z, [much, cx, cz, reach]) {
+  if (much <= 0) return 0;
+  const later = way === 'sink' ? Math.min(1, Math.hypot(x - cx, z - cz) / reach) : fract(Math.sin(x * 12.9 + z * 78.2) * 43758.5);
+  return clamp(much * 1.6 - 0.6 * later, 0, 1);
+}
+const fract = (v) => v - Math.floor(v);
+/* how tall a tree is drawn against its own height, the same sum as the shader's */
+export function thinned(x, z, wild, thin, way = WAY) {
+  if (wild === 0) return 1;
+  if (wild < 0.75) return 1 - LESS * thin[0];
+  const q = gone(way, x, z, thin);
+  if (way === 'sink') return 1 - q;
+  if (way === 'shrink') return lerp(1, 0.3, smooth(0, 0.65, q)) * (1 - smooth(0.7, 1, q));
+  return lerp(1, 0.16, smooth(0, 0.7, q)) * (1 - smooth(0.85, 1, q));
 }
 
-/* The far ends of the two stretches, from where the walker is (`you`), where the camera stands over the land (`eye`) and the way
-   (`way`, points on the land, in order; none with no way) */
-export function ends(you, eye, way, reach) {
-  const [dx, dy] = [eye[0] - you[0], eye[1] - you[1]];
-  const k = Math.min(1, (reach * BACK) / (Math.hypot(dx, dy) || 1));
-  const back = [you[0] + dx * k, you[1] + dy * k];
-  /* the nearest of the way to the walker, and so far along it from there */
-  let [best, from, on] = [Infinity, 0, you];
-  for (let i = 0; i + 1 < way.length; i++) {
-    const [a, b] = [way[i], way[i + 1]];
-    const [sx, sy] = [b[0] - a[0], b[1] - a[1]];
-    const s = Math.min(1, Math.max(0, ((you[0] - a[0]) * sx + (you[1] - a[1]) * sy) / Math.max(sx * sx + sy * sy, 1e-9)));
-    const q = [a[0] + sx * s, a[1] + sy * s];
-    const d = Math.hypot(q[0] - you[0], q[1] - you[1]);
-    if (d < best) [best, from, on] = [d, i, q];
-  }
-  let [left, at] = [reach * AHEAD, on];
-  for (let i = from + 1; i < way.length && left > 0; i++) {
-    const d = Math.hypot(way[i][0] - at[0], way[i][1] - at[1]);
-    at = d <= left ? way[i] : [at[0] + ((way[i][0] - at[0]) * left) / d, at[1] + ((way[i][1] - at[1]) * left) / d];
-    left -= d;
-  }
-  return [...back, at[0], at[1]];
-}
+const G = (n) => n.toFixed(4);
+/* `q`: how far this tree has gone. `tg`: what its size is times. `sk`: how much of its foot is in the ground. `fl`: how much of
+   the colour of the canopy it has, and `lie` of how flat it lies */
+export const GLSL = (way) => `uniform vec4 thin;attribute float wild;varying float fl;
+float thinq(vec2 p){if(thin.x<=0.||wild<.75)return 0.;float l=${way === 'sink' ? 'min(1.,distance(p,thin.yz)/thin.w)' : 'fract(sin(p.x*12.9+p.y*78.2)*43758.5)'};return clamp(thin.x*1.6-.6*l,0.,1.);}
+float thinsize(float q){if(wild<=0.)return 1.;if(wild<.75)return 1.-${G(LESS)}*thin.x;${
+  way === 'sink' ? 'return step(q,.999);' : way === 'shrink' ? 'return mix(1.,.3,smoothstep(0.,.65,q))*(1.-smoothstep(.7,1.,q));' : 'return mix(1.,.16,smoothstep(0.,.7,q))*(1.-smoothstep(.85,1.,q));'
+}}`;
+/* what a tree that is going takes of the canopy's one colour */
+export const CANOPY = 'vec3(.19,.34,.17)';
 
 /* Whether what the app says of the way is different enough to be drawn for: a sensor's and a fix's small wanderings are not. In map
    units (111 m), radians of `lean` share and degrees of heading */

@@ -133,6 +133,8 @@ async function placesList(page) {
 }
 // The 3D map is only used on a good connection (helpers.js, steadyConnection).
 test.beforeEach(({ page }) => page.addInitScript(steadyConnection));
+// These are of the 3D map with 3D navigation switched off; it is on by default (143-3d-navigation.spec.js).
+test.beforeEach(({ page }) => page.addInitScript(() => { if (localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", "0"); }));
 
 test.describe("The 3D Places map", () => {
   test.beforeEach(({ page }) => page.addInitScript(navigateIn3d));
@@ -690,6 +692,8 @@ test.describe("Explore and the panel's fold button on a phone", () => {
   });
 });
 
+const SPOTS = require("../../places-map/data/spots.json");
+
 // How many towns the app has, all of them with land.
 const TOWNS = 12;
 // `key` of the map's state once it has stood unchanged through so many frames. They are counted and not timed, so that a device that draws slowly
@@ -750,6 +754,17 @@ const clickShown = async (page, id) => {
     }
   }
   throw new Error(`nothing of ${id} can be clicked`);
+};
+// Zooms in about a building that the town's own view holds back, until it stands there.
+const comeToSee = async (page, id) => {
+  const spot = () => page.evaluate((wanted) => placesMap3d.map.spots().find((one) => one.id === wanted), id);
+  await expect.poll(async () => (await spot()).veiled).toBe(true);
+  for (let turn = 0; turn < 40 && (await spot()).veiled; turn++) {
+    await page.mouse.move(...(await spot()).at);
+    await page.mouse.wheel(0, -200);
+    await waitForFrames(page, 6);
+  }
+  await expect.poll(async () => { const now = await spot(); return !now.veiled && now.pop > 0.95; }).toBe(true);
 };
 const chooseReal = async (page, slug) => {
   await page.evaluate((town) => chooseTown(town), slug);
@@ -1169,7 +1184,9 @@ test.describe("The 3D Places map, real engine", () => {
       const [left, top, right, bottom] = (${clearPart})();
       for (let y = top; y < bottom; y += 7) for (let x = left; x < right; x += 7) {
         // All round it too, so that a tap is not on an edge.
-        if ([[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dy]) => (placesMap3d.map.hit(x + dx, y + dy) || {}).kind === "${kind}")) return { x, y, link: placesMap3d.map.hit(x, y).link };
+        const box = placesMapStage().getBoundingClientRect();
+        // And not under one of the buttons over the map.
+        if ([[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dy]) => (placesMap3d.map.hit(x + dx, y + dy) || {}).kind === "${kind}" && !document.elementFromPoint(box.left + x + dx, box.top + y + dy)?.closest("button"))) return { x, y, link: placesMap3d.map.hit(x, y).link };
       }
       return null;
     })()`);
@@ -1304,19 +1321,19 @@ test.describe("The 3D Places map, real engine", () => {
   test("a pub with pictures of its front, side and back stands as a shape turned to its road, and as its painting where those do not come", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const bull = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-bull-cm16"));
-    const there = () => expect.poll(async () => { const spot = await bull(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
-    const turnedBy = (turnDegrees) => page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees }] } }));
+    const oak = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-theydon-oak"));
+    const there = () => expect.poll(async () => { const spot = await oak(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
+    const turnedBy = (turnDegrees) => page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-theydon-oak", turnDegrees }] } }));
     await turnedBy(0);
     await openReal(page, "/places/theydon-bois/");
     await there();
-    const { shape } = await bull();
+    const { shape } = await oak();
     expect(shape, "drawn as a shape").not.toBeNull();
     // Turned by the owner's line, it stands that much further round, and a tap on it still opens its page.
     await turnedBy(90);
     await openReal(page, "/places/theydon-bois/");
     await there();
-    const turned = await bull();
+    const turned = await oak();
     expect((shape.heading - turned.shape.heading + 360) % 360).toBe(90);
     await page.mouse.click((turned.at[0] + turned.top[0]) / 2, (turned.at[1] + turned.top[1]) / 2);
     await expect(page).toHaveURL(new RegExp(turned.link));
@@ -1324,27 +1341,27 @@ test.describe("The 3D Places map, real engine", () => {
     await page.route("**/places-map/shaped/*.webp*", (route) => route.abort());
     await openReal(page, "/places/theydon-bois/");
     await there();
-    expect((await bull()).shape).toBeNull();
+    expect((await oak()).shape).toBeNull();
     expect(errors).toEqual([]);
   });
 
   test("a town whose shapes' file does not come keeps the paintings, with no error, and its buildings stand as shapes once it is asked for again", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const bull = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-bull-cm16"));
-    const there = () => expect.poll(async () => { const spot = await bull(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
+    const oak = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-theydon-oak"));
+    const there = () => expect.poll(async () => { const spot = await oak(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
     const asked = [];
     page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
     await page.route("**/places-map/shapes/*.json", (route) => route.abort());
     await openReal(page, "/places/theydon-bois/");
     await there();
-    expect((await bull()).shape, "the painting").toBeNull();
+    expect((await oak()).shape, "the painting").toBeNull();
     expect([...new Set(asked)]).toEqual(["/data/places-map/shapes/theydon-bois.json"]);
     await page.unroute("**/places-map/shapes/*.json");
     await page.evaluate(() => navigateInApp("/places/"));
-    await expect.poll(async () => Boolean(await bull()), { timeout: 20_000 }).toBe(false);
+    await expect.poll(async () => Boolean(await oak()), { timeout: 20_000 }).toBe(false);
     await page.evaluate(() => navigateInApp("/places/theydon-bois/"));
-    await expect.poll(async () => Boolean((await bull())?.shape), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => Boolean((await oak())?.shape), { timeout: 30_000 }).toBe(true);
     expect(errors).toEqual([]);
   });
 
@@ -1357,15 +1374,19 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("on a place's own page its building keeps the size it has among the others, and the camera comes nearer, so that it does not spread over the road", async ({ page }) => {
+    const spot = () => page.evaluate(() => ({ ...placesMap3d.map.spots().find((one) => one.id === "pub-plume-of-feathers"), moving: placesMap3d.map.state.moving }));
+    // How tall it is with its town in view.
     await openReal(page, "/places/loughton/");
+    await expect.poll(async () => (await spot()).pop).toBeGreaterThan(1);
+    const among = await spot();
     await goTo(page, "/find/the-plume-of-feathers/");
     await expect(stage(page)).toHaveAttribute("data-mode", "place");
-    const spot = () => page.evaluate(() => ({ ...placesMap3d.map.spots().find((one) => one.id === "pub-plume-of-feathers"), moving: placesMap3d.map.state.moving }));
     await expect.poll(async () => { const now = await spot(); return !now.moving && now.pop > 1; }).toBe(true);
     const { pop, at, top } = await spot();
     // 1.12 is its size in any raised town, and a quarter more while a mouse is on it: never more than that for being the place that is open.
     expect(pop, "no larger on the land than the others").toBeLessThan(1.12 * 1.25 + 0.01);
-    expect(at[1] - top[1], "and near enough to be looked at").toBeGreaterThan(80);
+    // The owner sizes each building (buildings.json): what the page does is come nearer, up to 1.8 times on a phone.
+    expect((at[1] - top[1]) / (among.at[1] - among.top[1]), "and nearer, to be looked at").toBeGreaterThan(1.4);
   });
 
   test("on a place's own page the roads round its building are drawn as wide as for that view, not as wide as they were on the way there", async ({ page }) => {
@@ -1484,22 +1505,24 @@ test.describe("The 3D Places map, real engine", () => {
       await openReal(page, `/places/${town}/`);
       await expect.poll(async () => Boolean((await church())?.shape)).toBe(true);
       const { link } = await church();
+      // One on its real place by a line is held back until the town is near enough for it to be clear of the line as that is drawn.
+      if (SPOTS[id]?.[3] > 0) await comeToSee(page, id);
       await clickShown(page, id);
       await expect(page).toHaveURL(new RegExp(link));
     });
   }
 
   test("a building springs and squashes as it comes up by its bounce in data/places-map/buildings.json, and holds still at 0", async ({ page }) => {
-    // How far past its size The Bull springs as its town comes up, and how far from its shape it is squashed or stretched.
+    // How far past its size the Theydon Oak springs as its town comes up, and how far from its shape it is squashed or stretched.
     const comesUp = async (bounce) => {
       await page.unroute("**/places-map/buildings.json");
-      await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", bounce }] } }));
+      await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-theydon-oak", bounce }] } }));
       await open(page, "/places/", { engine: "real", motion: true });
       await settled(page, "/places/");
       await page.evaluate(() => {
-        const seen = (window.__bull = { most: 0, squash: 0, rest: 0 });
+        const seen = (window.__oak = { most: 0, squash: 0, rest: 0 });
         const look = () => {
-          const spot = placesMap3d.map.spots().find((s) => s.id === "pub-the-bull-cm16");
+          const spot = placesMap3d.map.spots().find((s) => s.id === "pub-theydon-oak");
           if (spot?.shape) Object.assign(seen, { most: Math.max(seen.most, spot.pop), squash: Math.max(seen.squash, Math.abs(spot.stretch - 1)), rest: spot.pop });
           requestAnimationFrame(look);
         };
@@ -1507,8 +1530,8 @@ test.describe("The 3D Places map, real engine", () => {
         chooseTown("theydon-bois");
       });
       // At rest with its town in view it is 1.12 of its size.
-      await page.waitForFunction(() => window.__bull.rest === 1.12);
-      return page.evaluate(() => window.__bull);
+      await page.waitForFunction(() => window.__oak.rest === 1.12);
+      return page.evaluate(() => window.__oak);
     };
     const lively = await comesUp(1);
     expect(lively.most, "past its size and back").toBeGreaterThan(1.2);
@@ -1536,12 +1559,12 @@ test.describe("The 3D Places map, real engine", () => {
 
   test("a pub whose line in data/places-map/buildings.json says shape false is drawn as its painting, and its sheet is not asked for", async ({ page }) => {
     const sheets = [];
-    page.on("request", (request) => { if (request.url().includes("/places-map/shaped/pub-the-bull-cm16")) sheets.push(request.url()); });
-    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", shape: false }] } }));
+    page.on("request", (request) => { if (request.url().includes("/places-map/shaped/pub-theydon-oak")) sheets.push(request.url()); });
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-theydon-oak", shape: false }] } }));
     await openReal(page, "/places/theydon-bois/");
-    const bull = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-bull-cm16"));
-    await expect.poll(async () => { const spot = await bull(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
-    const spot = await bull();
+    const oak = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-theydon-oak"));
+    await expect.poll(async () => { const spot = await oak(); return Boolean(spot && spot.seen && spot.pop > 0.95); }).toBe(true);
+    const spot = await oak();
     expect(spot.shape, "drawn flat").toBeNull();
     expect(sheets).toEqual([]);
     await page.mouse.click((spot.at[0] + spot.top[0]) / 2, (spot.at[1] + spot.top[1]) / 2);
@@ -1551,7 +1574,7 @@ test.describe("The 3D Places map, real engine", () => {
   test("a pub with a 3D shape keeps the point of its foot by its road on the same ground with its town in view and from close to, and grows about it", async ({ page }) => {
     await openReal(page, "/places/woodford/");
     // Beside the railway, which pushes a painted pub about as it is come nearer to.
-    const pub = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-railway-bell"));
+    const pub = () => page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "pub-the-george"));
         await expect.poll(async () => (await pub())?.pop || 0).toBeGreaterThan(0.95);
     const far = await pub();
     for (let i = 0; i < 5; i++) {
@@ -1596,7 +1619,7 @@ test.describe("The 3D Places map, real engine", () => {
   // Where the engine draws them: the point of its foot that each grows about, and the school's front, which keeps to its road.
   test("a town's churches and pubs grow about the same point of the land, and Bancroft's School's front stays by its road", async ({ page }) => {
     await openReal(page, "/places/woodford/");
-    const ids = ["pub-the-castle-woodford", "pub-railway-bell", "historic-bancrofts-school"];
+    const ids = ["pub-the-castle-woodford", "pub-the-george", "historic-bancrofts-school"];
     const drawn = () => page.evaluate((wanted) => wanted.map((id) => placesMap3d.map.spots().find((spot) => spot.id === id)), ids);
     await expect.poll(async () => (await drawn()).every((spot) => spot && spot.pop > 0.95)).toBe(true);
     const far = await drawn();
@@ -1619,16 +1642,16 @@ test.describe("The 3D Places map, real engine", () => {
   });
 
   test("a raised town's pubs are as large as data/places-map/buildings.json says at rest and from close to, and larger again when pointed at @desktop", async ({ page }) => {
-    const id = "pub-the-bull-cm16";
-    const bull = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
+    const id = "pub-theydon-oak";
+    const oak = () => page.evaluate((wanted) => placesMap3d.map.spots().find((spot) => spot.id === wanted), id);
     const still = () => expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
-    const tall = async () => { const spot = await bull(); return spot.at[1] - spot.top[1]; };
+    const tall = async () => { const spot = await oak(); return spot.at[1] - spot.top[1]; };
     const sizes = async (own) => {
       await page.unroute("**/places-map/buildings.json");
       await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { sizes: own, buildings: [] } }));
       await openReal(page, "/places/theydon-bois/");
       // Up, and grown to what it rests at.
-      await expect.poll(async () => (await bull())?.pop || 0).toBeCloseTo(1.12, 2);
+      await expect.poll(async () => (await oak())?.pop || 0).toBeCloseTo(1.12, 2);
       await still();
       const rest = await tall();
       // On it, clear of the pub next door.
@@ -1647,7 +1670,7 @@ test.describe("The 3D Places map, real engine", () => {
       const pointed = await tall();
       await page.mouse.move(2, 2);
       for (let i = 0; i < 9; i++) {
-        const spot = await bull();
+        const spot = await oak();
         await page.mouse.move(spot.at[0], spot.at[1] - 5);
         await page.mouse.wheel(0, -200);
         await waitForFrames(page, 20);
@@ -1699,8 +1722,8 @@ test.describe("The 3D Places map, real engine", () => {
       placesMap3d.marks = before;
       return left !== 0;
     }).map(({ id, link }) => `${id} ${link}`));
-    // St Mary's in Woodford has no page of its own, nor has Bancroft's School, the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
-    expect(unmatched.sort()).toEqual(["church-woodford /places/woodford/", "fountain-loughton /places/loughton/", "historic-bancrofts-school /places/woodford/", "historic-loughton-cricket-pavilion /places/loughton/"]);
+    // Bancroft's School has no page of its own, nor has the fountain by Lopping Hall or Loughton's cricket pavilion: each opens its town.
+    expect(unmatched.sort()).toEqual(["fountain-loughton /places/loughton/", "historic-bancrofts-school /places/woodford/", "historic-loughton-cricket-pavilion /places/loughton/"]);
     // Close up, where the church would have a pin to itself.
     await page.evaluate(() => {
       const { longitude, latitude } = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
@@ -7554,7 +7577,9 @@ test.describe("A town's page when the app takes it over", () => {
     const same = (a, b) => a.says === b.says && Math.abs(a.opacity - b.opacity) < 0.02 && a.at.every((v, i) => Math.abs(v - b.at[i]) <= 1);
     const each = () => {
       requestAnimationFrame(each);
-      if (!document.querySelector(".app + *")) return;
+      // A town's served page settles its own content in, once (spec-data-rendering.md, "Places panel entrance"). What is
+      // compared is the page as that leaves it: an entrance that began again would still be a change.
+      if (!document.querySelector(".app + *") || (!page.frames && document.documentElement.dataset.entrance === "places")) return;
       page.frames += 1;
       for (const [name, find] of Object.entries(things)) {
         const el = find();
@@ -8674,7 +8699,7 @@ test.describe("A town chosen in the homepage's forest", () => {
         const shows = Boolean(img) && img.complete && img.naturalWidth > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         const box = (el) => { const { left, top, width, height } = el.getBoundingClientRect(); return [left, top, width, height].map(Math.round); };
         window.__frames.push({
-          painted, parsed: document.readyState !== "loading", town: painted && shows ? box(img) : null, left: shows && img.src.startsWith("data:"),
+          painted, parsed: document.readyState !== "loading", entering: document.documentElement.dataset.entrance === "places", town: painted && shows ? box(img) : null, left: shows && img.src.startsWith("data:"),
           panel: box(panel), nav: box(document.querySelector(".inspector-actions")),
           text: [...panel.querySelectorAll(".inspector-title-section, .inspector-tools, .inspector-scroll")].map((el) => el.innerText.replace(/\s+/g, " ").trim()).join(" | "),
           faded: [...panel.querySelectorAll(".town-tabs, .town-about, .town-stats-list > li, .town-sheet-icon")].filter((el) => !el.checkVisibility({ opacityProperty: true }) || Number(getComputedStyle(el).opacity) < 1).length,
@@ -8752,10 +8777,14 @@ test.describe("A town chosen in the homepage's forest", () => {
       const release = await arrive(page, { slug: "chingford", note, data: note });
       await expect.poll(async () => (await painted(page)).length).toBeGreaterThan(0);
       release();
+      // An arrival from the homepage has no entrance of the panel's content; a load by address has the one.
       await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
       // Past the longest of the entrances.
       await page.waitForTimeout(2500);
-      expect((await painted(page)).filter((at) => at.faded), "nothing of it fades in again").toEqual([]);
+      const seen = await painted(page);
+      const settledIn = note ? 0 : seen.findLastIndex((at) => at.entering) + 1;
+      expect(seen.slice(settledIn).length).toBeGreaterThan(0);
+      expect(seen.slice(settledIn).filter((at) => at.faded), "nothing of it fades in again").toEqual([]);
       // From the first frame with all of the page in it.
       const texts = (await painted(page)).filter((at) => at.parsed).map((at) => at.text);
       expect([...new Set(texts)]).toEqual([texts[0]]);
@@ -11146,13 +11175,13 @@ test.describe("The 3D Places map on a poor connection", () => {
     const bushes = await holdBack(page, "**/places-map/bushes.webp*");
     const shapes = await holdBack(page, "**/places-map/shaped/*.webp*");
     await openReal(page, "/places/theydon-bois/");
-    await expect.poll(() => up(page, "pub-the-bull-cm16"), { timeout: 8000 }).toBe(true);
-    expect((await spot(page, "pub-the-bull-cm16")).bushes).toEqual([]);
-    expect((await spot(page, "pub-the-bull-cm16")).shape).toBeNull();
+    await expect.poll(() => up(page, "pub-theydon-oak"), { timeout: 8000 }).toBe(true);
+    expect((await spot(page, "pub-theydon-oak")).bushes).toEqual([]);
+    expect((await spot(page, "pub-theydon-oak")).shape).toBeNull();
     bushes();
     shapes();
-    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).bushes.length).toBeGreaterThan(0);
-    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).shape).not.toBeNull();
+    await expect.poll(async () => (await spot(page, "pub-theydon-oak")).bushes.length).toBeGreaterThan(0);
+    await expect.poll(async () => (await spot(page, "pub-theydon-oak")).shape).not.toBeNull();
   });
 
   test("a station under the wide line with its town in view comes up on zooming in, where it is marked", async ({ page }) => {
@@ -11175,18 +11204,25 @@ test.describe("The 3D Places map on a poor connection", () => {
   });
 
   test("a station whose place is past the edge of its town's land is not stood in the air beside it", async ({ page }) => {
+    const file = JSON.parse(fs.readFileSync(path.join(__dirname, "../../data/places-map/buildings.json"), "utf8"));
+    const unmarked = file.buildings.map((line) => (line.id === "station-redbridge" ? { ...line, exteriorSite: false } : line));
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: { ...file, buildings: unmarked } }));
     await openReal(page, "/places/wanstead/");
     await expect.poll(async () => (await spot(page, "station-wanstead"))?.pop ?? 0, { timeout: 20_000 }).toBeGreaterThan(0.9);
     expect((await spot(page, "station-redbridge")).pop).toBeLessThan(0.01);
+    // One that the owner has seen to be a public site there (exteriorSite) stands, on the ground beyond the raised land.
+    await page.unroute("**/places-map/buildings.json");
+    await openReal(page, "/places/wanstead/");
+    await expect.poll(async () => (await spot(page, "station-redbridge"))?.pop ?? 0, { timeout: 20_000 }).toBeGreaterThan(0.9);
   });
 
   test("a buildings.json that comes late turns a pub shape that already stands", async ({ page }) => {
-    const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", turnDegrees: 90 }] } }));
+    const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-theydon-oak", turnDegrees: 90 }] } }));
     await openReal(page, "/places/theydon-bois/");
-    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16"))?.shape ?? null).not.toBeNull();
-    const before = (await spot(page, "pub-the-bull-cm16")).shape.heading;
+    await expect.poll(async () => (await spot(page, "pub-theydon-oak"))?.shape ?? null).not.toBeNull();
+    const before = (await spot(page, "pub-theydon-oak")).shape.heading;
     send();
-    await expect.poll(async () => (before - (await spot(page, "pub-the-bull-cm16")).shape.heading + 360) % 360).toBe(90);
+    await expect.poll(async () => (before - (await spot(page, "pub-theydon-oak")).shape.heading + 360) % 360).toBe(90);
   });
 
   test("a buildings.json that comes late and says shape false turns a standing pub into its painting and gives its sheet back", async ({ page }) => {
@@ -11201,14 +11237,14 @@ test.describe("The 3D Places map on a poor connection", () => {
       proto.texStorage2D = function (...what) { sizes.set(bound, `${what[3]}x${what[4]}`); texStorage2D.apply(this, what); };
       proto.deleteTexture = function (texture) { window.__gone.push(sizes.get(texture)); deleteTexture.call(this, texture); };
     });
-    const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-the-bull-cm16", shape: false }] } }));
+    const send = await holdBack(page, "**/places-map/buildings.json", (route) => route.fulfill({ json: { buildings: [{ id: "pub-theydon-oak", shape: false }] } }));
     await openReal(page, "/places/theydon-bois/");
-    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16"))?.shape ?? null).not.toBeNull();
-    const { width, height } = webpSize(fs.readFileSync(path.join(__dirname, "../../data/places-map/shaped/pub-the-bull-cm16.webp")));
+    await expect.poll(async () => (await spot(page, "pub-theydon-oak"))?.shape ?? null).not.toBeNull();
+    const { width, height } = webpSize(fs.readFileSync(path.join(__dirname, "../../data/places-map/shaped/pub-theydon-oak.webp")));
     const given = () => page.evaluate((size) => window.__gone.filter((one) => one === size).length, `${width}x${height}`);
     expect(await given()).toBe(0);
     send();
-    await expect.poll(async () => (await spot(page, "pub-the-bull-cm16")).shape).toBeNull();
+    await expect.poll(async () => (await spot(page, "pub-theydon-oak")).shape).toBeNull();
     await expect.poll(given).toBe(1);
   });
 
@@ -12108,6 +12144,26 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await expect.poll(async () => (await seen()).wide, "the town is drawn larger").toBeGreaterThan(before.wide * 1.1);
     expect((await seen()).frames).toBeGreaterThan(before.frames);
     await settled(page, "/places/loughton/");
+  });
+
+  test("a drag with the mouse that begins at the edge of a neighbour's name moves the map and goes nowhere @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the mouse");
+    await openReal(page, "/places/loughton/");
+    await expect(markers(page).first()).toBeVisible();
+    await settled(page, "/places/loughton/");
+    const middle = () => page.evaluate(() => {
+      const land = placesMap3d.map.state.land[0];
+      return land.reduce((sum, at) => sum + at[0], 0) / land.length;
+    });
+    const before = await middle();
+    const box = await markers(page).first().boundingBox();
+    // Just inside its left edge, and off it at the first move.
+    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 118, box.y + box.height / 2, { steps: 3 });
+    await page.mouse.up();
+    await expect.poll(async () => before - (await middle()), "the town goes with the mouse").toBeGreaterThan(40);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
   });
 
   // Which of the neighbours' buttons is not wholly in the clear part of the map, under 44px, over another or cannot be pressed.

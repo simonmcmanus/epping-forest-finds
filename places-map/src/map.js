@@ -35,7 +35,7 @@ import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
-import { ends as waysideEnds, worthDrawing } from './wayside.js';
+import { WAY, WAYS, nearness as givenWay, thinned, worthDrawing } from './wayside.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
@@ -291,8 +291,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
   const night = { value: host.dark() ? 1 : 0 };
   const cutNight = { value: night.value };
-  /* the trees that make way for the walker in 3D navigation (wayside.js): only where the app can give directions (not the homepage) */
-  const wayside = host.guide ? { youAt: { value: new T.Vector4() }, youTo: { value: new T.Vector4() } } : undefined;
+  /* the forest's trees give way as it is come nearer to (wayside.js): on the app's map only (not the homepage) */
+  const woodsWay = host.guide ? { thin: { value: new T.Vector4(0, 0, 0, 1) }, way: WAYS.includes(host.trees) ? host.trees : WAY } : undefined;
   const townBy = (slug) => W.towns.find((t) => t.slug === slug) || null;
   for (const t of W.towns) Object.assign(t, { plan: null, fine: null, arrive: 0, near: 0 });
 
@@ -360,7 +360,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const [near, fore] = [patch(), patch()];
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wayside, wet: W.inWater, yard: yardsUnder(W) });
+  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, thin: woodsWay, wet: W.inWater, yard: yardsUnder(W) });
   /* back online: what could not be had is asked for again at once */
   window.addEventListener('online', close1.again);
 
@@ -480,7 +480,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [ax, ay] = [Math.sin(YAW) / Math.tan(like().pitch), Math.cos(YAW) / Math.tan(like().pitch)];
     const over = (q, v) => q.x > v.box[0] - 4 && q.x < v.box[2] + 4 && q.y > v.box[1] - 1 && q.y < v.box[3] + 5 && [0.3, 0.6, 0.9].some((k) => distLine(q.x - ax * q.h * k, q.y - ay * q.h * k, v.p) < q.w * 0.42);
     t.wood = t.wood.filter((q) => q.flat || !main.some((v) => over(q, v)));
-    standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight, wayside });
+    standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight, thin: woodsWay });
     tale.dress(t.trees);
     windy.push(t.uniforms[0].time);
     /* a building with bushes waits for their one picture (`wanted`), so that none of them comes after it */
@@ -713,6 +713,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     return nextClose;
   }
   /* what they are never over: the way-back pill, the robin and the app's controls. With what each costs to be over: "You" and the town's buildings */
+  /* the least that a finger can be sure of, in pixels */
+  const SMALLEST_TAP = 24;
   function takenNow() {
     const boxes = [];
     for (const o of [host.pill?.(), host.robin?.()]) if (o) boxes.push([o.x, o.y, o.w, o.h]);
@@ -726,7 +728,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.town !== up || !m.mesh?.visible) continue;
       const foot = pr(m.q[0], heightOf(up), m.q[1]);
       const tall = foot[1] - crown(m.q, heightOf(up), m.H * m.size)[1];
-      boxes.push([foot[0] - (tall * m.W) / m.H / 2, foot[1] - tall, (tall * m.W) / m.H, tall, 200]);
+      /* a building is what the reader taps: they keep off it as off You, and off a finger's room round a small one */
+      const [bw, bh] = [Math.max(SMALLEST_TAP, (tall * m.W) / m.H), Math.max(SMALLEST_TAP, tall)];
+      boxes.push([foot[0] - bw / 2, foot[1] - tall / 2 - bh / 2, bw, bh, 5000]);
     }
     return boxes;
   }
@@ -741,7 +745,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const { w, h } = size();
     const night1 = host.dark();
-    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
+    /* and as its buildings come up, or grow: one placed before them would be left over one */
+    let built = 0;
+    for (const m of every) if (m.town === up && m.mesh?.visible) built += Math.round(m.H * m.size * 100) + 1;
+    const seen = `${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
     /* no room at all under a sheet at its tallest */
@@ -959,7 +966,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* what can stand in front of "You" */
   const things = () => [
-    ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near), w: () => q.w * q.up * (1 - t.near), lift: () => heightOf(t) }))),
+    ...W.towns.flatMap((t) => t.wood.filter((q) => !q.flat).map((q) => ({ x: q.x, z: q.y, h: () => q.h * q.up * (1 - t.near) * woodLeft(q.x, q.y, q.wild), w: () => q.w * q.up * (1 - t.near) * woodLeft(q.x, q.y, q.wild), lift: () => heightOf(t) }))),
     ...W.towns.flatMap((t) => Array.from(t.sketch.trees.x, (x, i) => ({ x, z: t.sketch.trees.y[i], h: () => crownOf(t, i), w: () => crownOf(t, i) * 0.75, lift: () => heightOf(t) }))),
     ...every.filter((m) => m.mesh).map((m) => ({
       /* where it is drawn, which on its raised town is its real place */
@@ -973,9 +980,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
 
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
+  /* how much of the trees of the woods are gone in a painting for this many pixels of the page to a map unit */
+  const bareAt = (at) => (woodsWay && up && at < 1e8 ? nearer(at / restPpu(up)) : 0);
   const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim, wrap, room } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu) }, put), { turn: on, wrap, room });
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu), bare: bareAt(ppu), low: woodsWay?.way === 'low' }, put), { turn: on, wrap, room });
   };
   /* `at`: from the bottom left of the texture */
   function upload(t, strip, at) {
@@ -1385,7 +1394,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       changed();
       for (const { rect, window } of steps) {
         const deepest = Math.max(64, Math.ceil((moved() ? PIECE / 3 : PIECE) / (rect[2] - rect[0])));
-        await ground(W, { area: landOf(rect, o.scale), scale: o.scale, brush, turn: watch, ppu: o.ppu, rim: o.rim, slim: slimOf(o.ppu), deepest }, put(rect));
+        await ground(W, { area: landOf(rect, o.scale), scale: o.scale, brush, turn: watch, ppu: o.ppu, rim: o.rim, slim: slimOf(o.ppu), deepest, bare: bareAt(o.ppu), low: woodsWay?.way === 'low' }, put(rect));
         await watch(true);
         mipmap(map);
         painted1(o, window);
@@ -1903,19 +1912,21 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     });
   };
   /* all that is painted on a raised town, to be kept in sight on a phone: its buildings, and the pubs, churches and the like that come up once
-     it stands, known before they do (locals.js), but for one whose place is past the edge of the land, which is not shown */
+     it stands, known before they do (locals.js), but for one whose place is past the edge of the land, which is not shown. A public site out there (`exteriorSite`) is shown, on
+     the unraised ground */
+  const standingAt = (m, yaw) => {
+    const spot = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
+    /* as at the size it is without the owner's file, so that the view of a town is the same whatever that says of sizes */
+    const at = m.k === 'station' ? spot : drawnMiddle({ ...m, scale: 1 }, spot);
+    const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
+    /* its foot as well as its roof: the foot is what goes behind the panel */
+    const shape = SHAPES[m.id];
+    const front = shape ? (Math.max(shape.wide, shape.deep) * high) / 2 : 0;
+    return [-0.4, 0.4].flatMap((k) => [[0, front], [high, 0]].map(([up, near]) => [at[0] + k * m.shape * high * Math.cos(yaw) + near * Math.sin(yaw), (m.exteriorSite ? 0 : S.lift) + up, at[1] - k * m.shape * high * Math.sin(yaw) + near * Math.cos(yaw)]));
+  };
   const keptInSight = (t, yaw) => [
     ...buildings(t, yaw),
-    ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !inPoly(...m.p, t.poly))).flatMap((m) => {
-      const spot = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
-      /* as at the size it is without the owner's file, so that the view of a town is the same whatever that says of sizes */
-      const at = m.k === 'station' ? spot : drawnMiddle({ ...m, scale: 1 }, spot);
-      const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
-      /* its foot as well as its roof: the foot is what goes behind the panel */
-      const shape = SHAPES[m.id];
-      const front = shape ? (Math.max(shape.wide, shape.deep) * high) / 2 : 0;
-      return [-0.4, 0.4].flatMap((k) => [[0, front], [high, 0]].map(([up, near]) => [at[0] + k * m.shape * high * Math.cos(yaw) + near * Math.sin(yaw), S.lift + up, at[1] - k * m.shape * high * Math.sin(yaw) + near * Math.cos(yaw)]));
-    }),
+    ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !m.exteriorSite && !inPoly(...m.p, t.poly))).flatMap((m) => standingAt(m, yaw)),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings */
   const outline = (t, yaw) => {
@@ -1933,7 +1944,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const townView = (t, pitch = TOWN_TILT) =>
     size().w < PHONE_TOWN.under
       ? fit(outline(t, YAW), YAW, pitch, PHONE_TOWN.fills, keptInSight(t, YAW))
-      : fit(outline(t, YAW), YAW, pitch, TOWN_FILLS);
+      /* a wide screen has room for the rest among the land, but not for a public site off it */
+      : fit([...outline(t, YAW), ...W.locals.filter((m) => m.town === t && m.exteriorSite).flatMap((m) => standingAt(m, YAW))], YAW, pitch, TOWN_FILLS);
   /* a view of the raised town as the app's pins are grouped by it (`lensOf`), whatever the camera does */
   function lensAt(v) {
     const m = middle();
@@ -2933,24 +2945,32 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const townDamp = damp(S.townStiff, S.townBounce);
   const landDamp = damp(S.townStiff, 0);
   const outDamp = damp(S.outStiff, S.outBounce);
-  /* The trees make way for "You" as they are given directions, and stand up again as those end: eased, and following the walker */
+  /* The forest's trees give way as a raised town is come nearer to, with the hand, and all of them while directions are given, which
+     is eased as those begin and end */
   let easing = false;
-  let routed = { from: null, way: [] };
-  function makeRoom(dt) {
-    if (!wayside) return;
-    const { youAt, youTo } = wayside;
-    const want = told?.you && !dive.on ? 1 : 0;
-    const much = calm() ? want : toward(youAt.value.z, want, dt);
-    easing = much !== want;
-    youAt.value.z = much;
-    if (!want) return;
-    if (routed.from !== told.way) routed = { from: told.way, way: told.way.map((q) => xy(...q)) };
-    const you = xy(...told.you);
-    /* as far round as the camera is off, between 30 m and 70 m on the land */
-    const reach = clamp(view.dist * 0.035, 0.27, 0.63);
-    youAt.value.set(you[0], you[1], much, reach);
-    youTo.value.set(...waysideEnds(you, [cam.position.x, cam.position.z], routed.way, reach));
+  let guiding = 0;
+  const nearer = (times) => Math.max(guiding, givenWay(times));
+  /* pixels to a map unit with this town at rest, asked for in every frame and worked out once for each size of the screen */
+  let restSeen = {};
+  function restPpu(t) {
+    const { w, h } = size();
+    if (restSeen.t !== t || restSeen.w !== w || restSeen.h !== h) restSeen = { t, w, h, ppu: landing1(t) };
+    return restSeen.ppu;
   }
+  function makeRoom(dt) {
+    if (!woodsWay) return;
+    const want = told?.you && !dive.on ? 1 : 0;
+    guiding = calm() ? want : toward(guiding, want, dt);
+    easing = guiding !== want;
+  }
+  /* for the view as it is drawn */
+  function giveWay() {
+    if (!woodsWay) return;
+    const ppuHere = ppuNow();
+    woodsWay.thin.value.set(up && !dive.on ? nearer(ppuHere / restPpu(up)) : 0, view.x, view.z, Math.max(0.5, Math.hypot(size().w, size().h) / 2 / ppuHere));
+  }
+  /* how much of a wood's tree at [x, z] is left, for what stands before "You" and what is tapped */
+  const woodLeft = (x, z, wild = 1) => (woodsWay ? thinned(x, z, wild, woodsWay.thin.value.toArray(), woodsWay.way) : 1);
 
   /* how lively the liveliest thing on the land still is */
   let stir = 0;
@@ -3070,7 +3090,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function furnish(t, locals = unmade(t)) {
     for (const m of locals) {
       seat(W, m);
-      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms, inWater: W.inWater, wayside });
+      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms, inWater: W.inWater });
       m.rails = sides(W, m.p, m.stand);
       Object.assign(m, { order: t.marks.length, pop: 0, over: undefined, out: false });
       t.marks.push(m);
@@ -3722,7 +3742,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       finish(true);
       masked = false;
       /* the next that it shows is not this walk */
-      if (wayside) wayside.youAt.value.z = 0;
+      guiding = 0;
+      woodsWay?.thin.value.setX(0);
       return false;
     }
     opacity(canvas, fade);
@@ -3899,6 +3920,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     shadows = footing(W.towns, groups, cam);
     const under = whole && shown === 1 && fade === 1 && !dive.on && !opening && (grip.busy || gliding || !!flight);
     masked = blind.cover((under && host.hides?.()) || null, size().w, size().h);
+    giveWay();
     R.render(scene, cam);
     blind.done();
   };
@@ -5242,8 +5264,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* the way to it is in view and goes with the reader (`led`), as `leader` says, or a hand has taken the view (`free`) */
         led: !!told && !visit.free,
         guide: told ? leader.state : null,
-        /* the trees that make way for "You" (wayside.js): [x, z, how much, how far round] and the far ends */
-        wayside: wayside ? [...wayside.youAt.value.toArray(), ...wayside.youTo.value.toArray()] : null,
+        /* how much the forest's trees have given way (wayside.js), by which way, and pixels to a map unit against the town at rest */
+        trees: woodsWay ? { thin: woodsWay.thin.value.x, way: woodsWay.way, times: up ? ppuNow() / restPpu(up) : null } : null,
         /* "You": its foot, its bubble's box and its cone on the screen */
         you: api.you(),
         /* the signs of the herds that the homepage's search has found: { text, box } (story/story.js) */

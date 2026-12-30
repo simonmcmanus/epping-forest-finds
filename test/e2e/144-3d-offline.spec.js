@@ -21,7 +21,7 @@ async function prepare(page, { on = true } = {}) {
   await mockCowApi(page);
   await page.addInitScript((switchedOn) => {
     window.__placesMap3dForce = true;
-    if (switchedOn && localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", "1");
+    if (switchedOn !== null && localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", switchedOn ? "1" : "0");
     // Software drawing takes nearly all of a 3D frame, and nothing here looks at the picture.
     for (const name of ["drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[name] = () => {};
   }, on);
@@ -70,6 +70,16 @@ test("saving starts by itself once the app is at rest, with 3D navigation on", a
   await expect.poll(() => asked(page), { timeout: 20_000 }).toEqual(["/data/places-map/first.webp", "/data/places-map/second.webp"]);
 });
 
+test("navigation on by default does not by itself save the whole map", async ({ page }) => {
+  await standIn(page, { on: null });
+  await page.clock.install();
+  await openSettings(page);
+  await page.clock.runFor(20_000);
+  await expect.poll(() => asked(page)).toEqual(["/data/places-map/first.webp"]);
+  await expect(toggle(page)).toBeChecked();
+  await expect(button(page)).toHaveText("Save now");
+});
+
 test("with 3D view on and 3D navigation off, only the base set is saved, and the rest once navigation is switched on", async ({ page }) => {
   await standIn(page, { on: false });
   await page.clock.install();
@@ -99,6 +109,19 @@ for (const [when, setUp] of [
     expect(await asked(page)).toEqual([]);
   });
 }
+
+test("on a slow connection Settings still offers Save now, and once saved the 3D map is used on that connection", async ({ page }) => {
+  await standIn(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ effectiveType: "3g" }) }));
+  await openSettings(page);
+  await expect(line(page)).toHaveText("Not saved yet. About 10 MB.");
+  await button(page).click();
+  await expect(line(page)).toHaveText("Ready offline");
+  await page.waitForFunction(() => localStorage.getItem("ff-3d-saved"));
+  await page.reload();
+  await loaded(page);
+  expect(await page.evaluate(() => placesMapShows())).toBe(true);
+});
 
 test("Save now saves at once, the line follows it, and Settings looks again each time it is opened", async ({ page }) => {
   await standIn(page, { hold: "second" });
@@ -249,7 +272,7 @@ test.describe("with the real worker and files", () => {
     const list = await page.evaluate(() => fetch("/data/places-map/offline.json").then((answer) => answer.json()));
     const base = [...list.base.all, ...list.base.phone].map((file) => file.slice("data/places-map/".length));
     await expect.poll(async () => { const kept = await keptFiles(page); return base.filter((file) => !kept.includes(file)); }, { timeout: 60_000 }).toEqual([]);
-    expect((await keptFiles(page)).filter((file) => /^(local|shapes)\/|^shaped\/(?!station-)|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
+    expect((await keptFiles(page)).filter((file) => /^(local|shapes)\/|^shaped\/(?!station-|historic-bancrofts-school)|^close\/(?!fronts)|^ground\/wide/.test(file))).toEqual([]);
     await context.setOffline(true);
     const towns = base.filter((file) => file.startsWith("towns/"));
     expect(towns).toHaveLength(12);

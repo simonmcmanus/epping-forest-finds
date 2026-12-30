@@ -688,7 +688,8 @@ function renderSearchResults() {
   announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
 }
 
-function openSearchScreen() {
+// `keepTab`: the address has brought the reader here, as Back does, so the results keep the tab they were on.
+function openSearchScreen({ keepTab = false } = {}) {
   if (typeof dismissOnboarding === "function") dismissOnboarding();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Search");
   // See the matching comment in openFiltersScreen.
@@ -701,7 +702,7 @@ function openSearchScreen() {
   // Building the index here rather than on the first keystroke keeps the hitch off the
   // moment the user is typing into the field.
   ensureSearchIndex();
-  searchResultsTab = "places";
+  if (!keepTab) searchResultsTab = "places";
   setInspectorSelectionChrome({ emoji: searchIconHtml(), showBack: false, preserveNavHighlight: true });
   state.searchScreenOpen = true;
   if (els.nearbyToggle) els.nearbyToggle.hidden = false;
