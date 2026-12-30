@@ -1912,18 +1912,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* all that is painted on a raised town, to be kept in sight on a phone: its buildings, and the pubs, churches and the like that come up once
      it stands, known before they do (locals.js), but for one whose place is past the edge of the land, which is not shown. A public site out there (`exteriorSite`) is shown, on
      the unraised ground */
+  const standingAt = (m, yaw) => {
+    const spot = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
+    /* as at the size it is without the owner's file, so that the view of a town is the same whatever that says of sizes */
+    const at = m.k === 'station' ? spot : drawnMiddle({ ...m, scale: 1 }, spot);
+    const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
+    /* its foot as well as its roof: the foot is what goes behind the panel */
+    const shape = SHAPES[m.id];
+    const front = shape ? (Math.max(shape.wide, shape.deep) * high) / 2 : 0;
+    return [-0.4, 0.4].flatMap((k) => [[0, front], [high, 0]].map(([up, near]) => [at[0] + k * m.shape * high * Math.cos(yaw) + near * Math.sin(yaw), (m.exteriorSite ? 0 : S.lift) + up, at[1] - k * m.shape * high * Math.sin(yaw) + near * Math.cos(yaw)]));
+  };
   const keptInSight = (t, yaw) => [
     ...buildings(t, yaw),
-    ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !m.exteriorSite && !inPoly(...m.p, t.poly))).flatMap((m) => {
-      const spot = m.spot || m.real || (m.front || (m.along && m.k !== 'station') ? m.stand : m.p);
-      /* as at the size it is without the owner's file, so that the view of a town is the same whatever that says of sizes */
-      const at = m.k === 'station' ? spot : drawnMiddle({ ...m, scale: 1 }, spot);
-      const high = TOWN_POP * m.H * 0.55 * (always() ? 1 : S.townOne);
-      /* its foot as well as its roof: the foot is what goes behind the panel */
-      const shape = SHAPES[m.id];
-      const front = shape ? (Math.max(shape.wide, shape.deep) * high) / 2 : 0;
-      return [-0.4, 0.4].flatMap((k) => [[0, front], [high, 0]].map(([up, near]) => [at[0] + k * m.shape * high * Math.cos(yaw) + near * Math.sin(yaw), (m.exteriorSite ? 0 : S.lift) + up, at[1] - k * m.shape * high * Math.sin(yaw) + near * Math.cos(yaw)]));
-    }),
+    ...W.locals.filter((m) => m.town === t && !(m.k === 'station' && !m.exteriorSite && !inPoly(...m.p, t.poly))).flatMap((m) => standingAt(m, yaw)),
   ];
   /* one town where it stands raised, down to the foot of its land, with its buildings */
   const outline = (t, yaw) => {
@@ -1941,7 +1942,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const townView = (t, pitch = TOWN_TILT) =>
     size().w < PHONE_TOWN.under
       ? fit(outline(t, YAW), YAW, pitch, PHONE_TOWN.fills, keptInSight(t, YAW))
-      : fit(outline(t, YAW), YAW, pitch, TOWN_FILLS);
+      /* a wide screen has room for the rest among the land, but not for a public site off it */
+      : fit([...outline(t, YAW), ...W.locals.filter((m) => m.town === t && m.exteriorSite).flatMap((m) => standingAt(m, YAW))], YAW, pitch, TOWN_FILLS);
   /* a view of the raised town as the app's pins are grouped by it (`lensOf`), whatever the camera does */
   function lensAt(v) {
     const m = middle();
