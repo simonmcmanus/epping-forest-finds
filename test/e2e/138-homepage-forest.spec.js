@@ -1013,7 +1013,9 @@ test.describe("the homepage's 3D forest", () => {
       })();
     }), look);
     // At rest each is in its clearing, on whichever side of a railway that is. The 3D shapes that stand there, Loughton Station and Bancroft's School, grow about their side by the line or the road, as in the app, so their middle moves.
-    const rests = await page.evaluate(() => window.api.spots().filter(({ shape }) => !shape).map(({ id, on, clearing }) => [id, Math.hypot(on[0] - clearing[0], on[1] - clearing[1])]));
+    // A surveyed exterior site (`exteriorSite`, data/places-map/buildings.json), All Saints Old Church among them, has no clearing to go to: it is on its real place at every zoom, as in the app.
+    const surveyed = require("../../data/places-map/buildings.json").buildings.filter((b) => b.exteriorSite).map((b) => b.id);
+    const rests = await page.evaluate((surveyed) => window.api.spots().filter(({ shape }) => !shape).map(({ id, on, clearing, true: real }) => { const at = surveyed.includes(id) ? real : clearing; return [id, Math.hypot(on[0] - at[0], on[1] - at[1])]; }), surveyed);
     expect(rests.filter(([, off]) => off > 1.5)).toEqual([]);
     for (const [look, end] of [[{ herd: true, yaw: -0.25, pitch: 0.8, dist: 60 }, 1], [{}, 0]]) {
       const seen = await way(look);
