@@ -455,6 +455,14 @@ function placesMapSchedule() {
   Promise.resolve().then(placesMapSync);
 }
 
+// The flat map's big files are held back on /places/ (js/loader.js) until anything but the 3D forest of Places is wanted:
+// the flat map, a town or a place, a walk, Search and the like. Asked on every draw and sync.
+function placesMapWantsLayers() {
+  if (typeof flatLayersHeld !== "function" || !flatLayersHeld() || !state.dataLoaded || routerBooting) return;
+  if (placesMapShows() && !placesMapNoEngine() && !placesMap3d.lost && state.townChoosing && isOverviewScreenActive() && !state.walksPage) return;
+  releaseFlatLayers();
+}
+
 // Puts the 3D map where the screen says it should be. Safe to run at any time, any number of times.
 function placesMapSync({ rising = false } = {}) {
   const s = placesMap3d;
@@ -463,6 +471,7 @@ function placesMapSync({ rising = false } = {}) {
   s.tap = null;
   if (typeof nav3dSync === "function") nav3dSync();
   placesMapExploreLink();
+  placesMapWantsLayers();
   if (!map3dPreferenceOn()) { placesMapAwake(); placesMapStillOff("forest"); placesMapRemove(); return; }
   const screen = placesMapScreen();
   // A town raised on Community is kept behind what is opened over it and through a place's page, and dropped on any other screen.
@@ -2147,6 +2156,7 @@ async function placesMapBuild() {
   s.loading = false;
   if (typeof offline3dSignal === "function") offline3dSignal();
   placesMapExploreLink();
+  placesMapWantsLayers();
   if (s.map || s.still) placesMapSync();
   // 3D navigation is waiting for it, and hears of a failure with the next paint.
   else if (typeof nav3d === "object" && nav3d.key) requestDraw();
