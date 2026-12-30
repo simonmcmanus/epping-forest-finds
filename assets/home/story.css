@@ -256,6 +256,10 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 .stop-card h3 { margin: var(--space-4) 0 var(--space-2); font: 700 .88rem/1.3 "Public Sans", system-ui, sans-serif; }
 :is(.stop-card, .rest-card) p { margin: var(--space-2) 0 0; color: var(--muted); line-height: 1.45; text-wrap: pretty; }
 .stop-card .lead { color: var(--muted); font-size: 1rem; }
+/* a town has its own logo before its name, as the app's panel of it has: a little higher than the name and the line under it, and it goes over the card's padding for that. It is 131 wide to 192 high */
+.town-logo { --logo: calc(1.15 * var(--card-title) + 2 * var(--space-4)); position: absolute; width: auto; height: var(--logo); margin-top: calc(-1 * var(--space-2)); }
+.town-logo ~ :is(h2, .lead) { margin-left: calc(131 / 192 * (1.15 * var(--card-title) + 2 * var(--space-4)) + var(--space-2)); }
+.stop-card > .town-logo ~ .lead { font-size: .88rem; letter-spacing: -.01em; }
 .lead strong { color: var(--tree-deep); font-weight: 800; }
 .stop-card .fine { font-size: .8rem; line-height: 1.35; }
 /* words that go to the next line as a whole where the line has no room for them */
@@ -730,14 +734,6 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   /* `--larger`: 0 with letters of the usual size, and all that a stamp needs as soon as the reader has them larger, for the lines are then higher and reach further than its places were made for */
   .story-3d .story:not(.is-plain) { --stamp: 56px; --larger: clamp(0px, (1rem - 16px) * 100, var(--stamp) - var(--space-2)); }
   .story .visit-stamp-slot { --visit-stamp-size: var(--stamp); position: absolute; width: var(--stamp); height: var(--stamp); pointer-events: none; }
-  /* A town's is beside its title and, by its round foot, the first line under that, which leaves it the room (`::before`) */
-  .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot) { position: relative; letter-spacing: -.01em; }
-  .lead > .visit-stamp-slot { right: calc(-1 * var(--space-3)); bottom: calc(100% - 1.4em + 2 * var(--hairline)); }
-  .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot)::before { float: right; width: calc(var(--stamp) - var(--space-5)); height: 1.2em; content: ""; }
-  /* and with larger letters the end of the title leaves it room too, together with its last word */
-  .story-3d .story:not(.is-plain) h2:has(+ .lead > .visit-stamp-slot)::after { padding-right: var(--larger); content: "\2060"; content: "\2060" / ""; }
-  /* which is a little smaller where it would else go on to another line */
-  @media (max-width: 389px), (max-height: 559px) { .story-3d .story:not(.is-plain) .lead:has(> .visit-stamp-slot) { font-size: .85rem; } }
   /* the tagged tree's is beside the field that its number is in */
   .ask:has(> .visit-stamp-slot) { position: relative; }
   .story-3d .story:not(.is-plain) .ask:has(> .visit-stamp-slot) { margin-right: var(--stamp); }

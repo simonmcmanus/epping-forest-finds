@@ -1076,10 +1076,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     says.append(words);
     stamps.set(key, { marks, words, count: 0, stay: 0 });
   }
-  /* the stop with the real buses and trains tells of no place to visit, so it has none */
-  for (const name of ["woodford", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
-  /* that card is headed by what there is to do, so this says where the visit was */
-  stamps.get("loughton").of = "Loughton station. ";
+  /* a town or a station has none: only a place in it that there is to visit */
   stamped("tag", $("p.visually-hidden", stopOf("loughton")), $(".ask", stopOf("loughton")));
   const SEEN_THERE = $$("[data-sight]").map((item) => item.dataset.sight);
   for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), item, captions.get(item.dataset.sight));
@@ -1092,7 +1089,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (!one || one.stay === stay || (one.count && !still)) return;
     one.stay = stay;
     one.count += 1;
-    one.words.textContent = ` ${one.of || ""}${visitStampText(one.count).spoken}`;
+    one.words.textContent = ` ${visitStampText(one.count).spoken}`;
     for (const mark of one.marks) mark.innerHTML = visitStampHtml(one.count, null, calm.matches || stopped ? {} : { from: one.count - 1, arrival: true });
   }
   function arrivals() {
@@ -1102,7 +1099,6 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (still) [stayed, stays] = [at, stay];
     const s = now();
     if (s === STOPS.trees) for (let i = checked(); i >= 0; i--) stamp(`tree ${i}`, stay);
-    else stamp(at.dataset.stop, stay);
     if (s === STOPS.loughton && !alights()) stamp("tag", stay);
     if (s !== STOPS.woodford) return;
     /* The walk comes to a landmark before the camera does, and its caption after that. The stamp waits for the caption, so that it is seen to land, and where the card alone has the landmark it
