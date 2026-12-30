@@ -1598,6 +1598,35 @@ test("with no way to any herd the camera stays over all of the forest", async ()
   assert.equal(at(1).search.picked, false);
 });
 
+test("until the ways have come the herds are found all the same, the forest's own first and with no distance, and none has a sign with nothing on it", async (t) => {
+  const land = await forest();
+  const { madeHerd } = await engine("story/hunt.js");
+  const herds = [{ ...madeHerd(land), scale: 1 }, ...(await herdsAt([])).map((herd) => ({ ...herd, scale: 1 }))];
+  const screen = SCREENS[4];
+  const { tale, scene, seen } = await telling(t, Object.assign(Object.create(land), { herds }), screen, false, { herdSign: (metres) => ({ icon: "cow.png", text: metres === null ? "" : `${metres} m` }) });
+  tale.ready({ fleet: [] });
+  const search = [{ herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: false } }, 0.2, screen[2]];
+  const signs = async () => {
+    const to = {};
+    tale.look({ mix: [search, search, 0], names: 0 });
+    tale.aim(to);
+    seen.aim(to);
+    for (let i = 0; i < 20; i++) { tale.step(0.1, 1, to.dist); await new Promise((done) => setTimeout(done, 1)); }
+    let up = 0;
+    scene.traverse((o) => { if (o.isSprite && o.visible) up++; });
+    return up;
+  };
+  assert.equal(await signs(), 0);
+  const [first, ...others] = tale.herds();
+  assert.deepEqual([first.metres, first.seen, first.cows.map(({ serial, metres }) => [serial, metres])], [null, true, [0, 1, 2, 3, 4].map((i) => [`made-${i}`, null])]);
+  assert.deepEqual(others.map(({ metres, seen: reported, cows }) => [metres, reported, cows.length]), herds.slice(1).map(() => [null, false, 0]));
+  assert.equal(tale.herds()[0], first, "the same for as long as nothing changes");
+  tale.ways(COW_WAYS);
+  assert.ok(await signs() >= 2, "each has its sign once there is a way to it");
+  const [near] = tale.herds();
+  assert.ok(near.metres > 1000 && near.cows.every(({ metres }) => metres === near.metres), `${near.metres} m`);
+});
+
 test("a herd's sign lies to the right of it, moves aside for the edge of the screen, and is lifted clear of the one below", async () => {
   const { leans, lifts } = await engine("story/signs.js");
   /* how much of a card 400 of its own pixels wide, 0.4 of the screen's to each, is to the right of its pointer */

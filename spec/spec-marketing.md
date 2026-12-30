@@ -527,7 +527,7 @@ finds each cow by that word, and not by “cows”. The rows are the cows of `/a
 app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a phone and on a screen
 under 700 pixels high, so that the herd and the tree have their room over the card. There are never more rows than cows, and the only made-up ones are those of the herd by the tagged tree (below). The number of matches is
 how many cows that list has, before it is cut to the rows there is room for: those on the map's pastures, or all that the feed
-has where there is no way to any of them. While it is pastures that are found, it is how many of those are listed. On the map the collars of each pasture spring up one herd after another, each under a sign with a
+has where there is no way to any of them, and the five made-up ones before them. While it is pastures that are found, it is those that count. On the map the collars of each pasture spring up one herd after another, each under a sign with a
 cow and the distance and time of its nearest. All are measured from the one station, so that they
 can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
 
@@ -548,7 +548,8 @@ the map goes to the one that is drawn nearest to the nearest collar. A herd whos
 another field, and is as far as the way to its own pasture is long (`metres`). One that there is no way to has no
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
 collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is “The
-longhorns’ pasture” that is found.
+longhorns’ pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “7 matches”.
+Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, and no herd has a sign.
 
 **The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
 cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/constants.js`), off its paths and clear of the tree and its tag, whatever the collars say. They are of the homepage only: the app has none.
@@ -556,7 +557,7 @@ cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/const
 `made-0` to `made-4`, each as far as that way is long. After the search the camera goes along the way to them, by one number from 0 to 1 that the page hands over (`{ herd: true, along }`, `walked_to` in `stops.js`):
 from where the search ended to a view with the herd and the tree together in the clear part of the screen.
 On the card they are “Cow 1” to “Cow 5” (`madeUp`, `story.js`), as they have no collar to be called by, and their distance is the one on their sign. No word on the card says that they are live or were reported, and the
-hidden sentence says “In this example the nearest are 1.8km from Loughton station, 21 min on foot.” The herds that were reported come after them in the count, and on the map while it is searched. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
+hidden sentence says “In this example the nearest are 1.8km from Loughton station, 21 min on foot.”, then “Others are …”, or “The longhorns’ own pasture is …” where no collar has said that they are there. The herds that were reported come after them in the count, and on the map while it is searched. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
 
 From the top the card is a picture, the train's line, its title, the search, what that finds and the two ways on, and nothing else.
 The picture is a painted longhorn (`stand-cows.webp`, one of the map's own) that stands whole on the card's edge, as the church does at Woodford,
