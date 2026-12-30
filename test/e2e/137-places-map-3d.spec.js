@@ -694,6 +694,7 @@ test.describe("Explore and the panel's fold button on a phone", () => {
 
 const SPOTS = require("../../places-map/data/spots.json");
 
+const CALMER = new Set(require("../../data/places-map/buildings.json").buildings.filter((b) => b.bounce < 1).map((b) => b.id));
 // How many towns the app has, all of them with land.
 const TOWNS = 12;
 // `key` of the map's state once it has stood unchanged through so many frames. They are counted and not timed, so that a device that draws slowly
@@ -3171,7 +3172,8 @@ test.describe("The 3D Places map's opening", () => {
       const after = seconds(pops.findIndex((pop) => pop > 0) - frames.findIndex((at) => at.there[town] > 0));
       expect(after, id).toBeGreaterThanOrEqual(0.15);
       expect(after, id).toBeLessThan(0.6);
-      expect(Math.max(...pops), id).toBeGreaterThan(1.12);
+      // A few buildings are given little bounce (data/places-map/buildings.json), and hardly go past their size.
+      expect(Math.max(...pops), id).toBeGreaterThan(CALMER.has(id) ? 1 : 1.12);
       expect(pops.at(-1), id).toBeCloseTo(1, 2);
     }
     // Trains when every town is up, and the names after everything else.
