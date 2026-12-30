@@ -73,14 +73,24 @@ test.describe("walks as quests", () => {
     await expect(page.locator(".walk-stop-panel .walk-stop-title")).toHaveText(third);
   });
 
-  test("the stop's Did you know box is a labelled, keyboard-focusable group so its scrolled text can be reached", async ({ page }) => {
+  test("a long Did you know fact is shown whole: the box grows with it, and the panel scrolls to its last line @desktop", async ({ page }) => {
     await openForestWalk(page);
+    const ending = "and this is where the fact ends.";
+    await page.evaluate(([walkId, fact]) => { loadedWalkById(walkId).stops[0].fact = fact; }, [FOREST, `${"The forest keeps a long memory of the people who walked here. ".repeat(12)}${ending}`]);
     await page.getByRole("button", { name: "Start the walk" }).click();
-    const fact = page.locator(".walk-stop-panel .walk-fact");
-    await expect(fact).toHaveAttribute("tabindex", "0");
-    await expect(page.locator(".walk-stop-panel").getByRole("group", { name: "Did you know" })).toBeVisible();
-    await fact.focus();
-    await expect(fact).toBeFocused();
+    const panel = page.locator(".walk-stop-panel");
+    const fact = panel.locator(".walk-fact");
+    await expect(fact).toContainText(ending);
+    await expect.poll(() => fact.evaluate((el) => el.scrollHeight - el.clientHeight), { message: "nothing is left to scroll inside the box" }).toBeLessThanOrEqual(1);
+    await expect.poll(() => fact.evaluate((el) => el.querySelector(".walk-fact-text").getBoundingClientRect().bottom - el.getBoundingClientRect().bottom), { message: "the text stays inside the box" }).toBeLessThanOrEqual(0);
+    // Everything under the box can still be reached by scrolling the panel.
+    const last = panel.locator(".walk-stop-body > :last-child");
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    await standAtStop(page);
+    const here = panel.getByRole("button", { name: /I'm here/ });
+    await here.scrollIntoViewIfNeeded();
+    await expect(here).toBeInViewport({ ratio: 1 });
   });
 
   test("a coarse fix at the stop shows no I'm here, only a wait for a clearer fix, and a stale fix likewise", async ({ page }) => {

@@ -343,6 +343,7 @@ const ICON_PATHS = {
   "walk-badge-haunted-forest": "data/icons/walk-badges/haunted-forest.png",
   "walk-badge-boudica-and-the-hillforts": "data/icons/walk-badges/boudica-and-the-hillforts.png",
   "walk-badge-forest-at-war": "data/icons/walk-badges/forest-at-war.png",
+  "walk-badge-churchill-in-woodford": "data/icons/walk-badges/churchill-in-woodford.png",
   "walk-badge-loughton-pub-crawl": "data/icons/walk-badges/loughton-pub-crawl.png",
   "walk-badge-epping-pub-crawl": "data/icons/walk-badges/epping-pub-crawl.png",
   "walk-badge-buckhurst-hill-pub-crawl": "data/icons/walk-badges/buckhurst-hill-pub-crawl.png",
