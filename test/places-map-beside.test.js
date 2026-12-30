@@ -226,7 +226,7 @@ test("close to, a building comes down evenly with the zoom to its size among the
 });
 
 test("in a raised town the stations' platforms lie along their line, beside the rails and on both sides of them", async () => {
-  const [{ buildWorld }, { sites, geometry, SHOWN, BIG, eased }, { CAR, YAW }] = await Promise.all(["world.js", "platforms.js", "constants.js"].map(engine));
+  const [{ buildWorld }, { sites, geometry, bend, drawn, SHOWN, BIG, LIP }, { CAR, YAW }] = await Promise.all(["world.js", "platforms.js", "constants.js"].map(engine));
   const W = buildWorld();
   const shaped = sites(W);
   // Every station with a drawn open line by it has one. Wanstead and Redbridge are in tunnel; by Roding Valley and Leyton none is drawn with their own town.
@@ -250,14 +250,16 @@ test("in a raised town the stations' platforms lie along their line, beside the 
     // with its town in view, and from as near as the line gets
     for (const slim of [SHOWN, 0.2, 0.13, 0.09, 0.058]) {
       let along = [];
+      bend(g, site, slim);
       for (let i = 0; i < position.length; i += 3) {
-        /* as the shader draws it (platforms.js `drawn`) */
-        const [fx, fy, ex, ey] = g.attributes.front.array.slice((i / 3) * 4, (i / 3) * 4 + 4);
-        const big = Math.max(slim, BIG);
-        const q = [mid[i] + fx * slim + ex * eased(slim) + (position[i] - mid[i] - fx) * big, mid[i + 1] + fy * slim + ey * eased(slim) + (position[i + 2] - mid[i + 1] - fy) * big];
+        const q = [position[i], position[i + 2]];
         for (const route of W.routes) assert.ok(off(route, q) >= trains * slim, `${site.id} is in the way of the ${route.n} line's trains: ${off(route, q) / slim}`);
         along.push((q[0] - site.at[0]) * site.t[0] + (q[1] - site.at[1]) * site.t[1]);
       }
+      // bent as its line is: its front is as far from the line's middle at its ends as in the middle
+      const front = Array.from({ length: 25 }, (_, k) => off(site.r, drawn(site, (k / 24 - 0.5) * site.shape.long, LIP, slim)));
+      assert.ok(Math.max(...front) - Math.min(...front) < 0.02 * Math.max(slim, BIG) + 0.01 * slim, `${site.id} has an uneven gap at ${slim}: ${Math.min(...front) / slim} to ${Math.max(...front) / slim}`);
+      assert.ok(Math.abs(Math.min(...front) - LIP * slim) < 0.05 * slim, `${site.id} stands ${Math.min(...front) / slim} from its line at ${slim}`);
       const long = Math.max(...along) - Math.min(...along);
       assert.ok(long > 2 * trains * slim, `${site.id} is long along its line: ${long / slim}`);
       // from close to it is still long enough to be made out beside its station
