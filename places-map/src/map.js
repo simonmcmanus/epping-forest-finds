@@ -2,6 +2,7 @@
    It shows the whole forest, or one town raised by itself (`up`), and from either can go down into the app's own map
    (dive.js). Each is made when a screen asks for it, in
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
+import STATION_SITES from '../data/station-sites.json';
 import * as T from 'three';
 import { GUARD, extension, landOf, shownOf, windowOf, wrapped } from './patch.js';
 import SIZES from 'places-map:pictures';
@@ -37,7 +38,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
-import { nextMarkers } from './next.js';
+import { nextMarkers, NEXT_GONE, NEXT_BACK, NEXT_GONE_PINS, NEXT_BACK_PINS } from './next.js';
 import { grown, pushed, sides, turned, away, wider } from './beside.js';
 import * as spots from './spots.js';
 import { METRE } from './plan.js';
@@ -327,6 +328,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* a town that is still being made has yet to come up, and so has what is between them */
   const awaited = (t) => !all && !t?.made;
   const heightOf = (t) => groups[t.i].position.y;
+  /* A specifically surveyed public landmark outside the raised boundary stays
+     on the unraised ground, not several map units above it. Other marks keep
+     the group elevation. Use this same plane for drawing, labels and hit tests. */
+  const markHeight = (m) => m.exteriorSite ? Math.min(0, heightOf(m.town)) : heightOf(m.town);
   /* the same of the viaducts between them, and how high they are */
   const bridge = { stand: 1, wait: 0, y: 0 };
   const risen = (stand) => smooth(0, 0.75, stand);
@@ -645,12 +650,24 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       height: heightOf,
       tops: TREETOP,
       depth: DEPTH,
-      size,
-      area,
+      area: nextClear,
       taken: takenNow,
       covered: (x, y) => !!host.pin?.(x, y),
-      tag: (t, side, hot) => label.tag(t, side, hot, size().sharp),
-      wide: () => !phone(),
+      /* the wheel and a trackpad's pinch over a button are the map's */
+      wheel(e) {
+        const box = canvas.getBoundingClientRect();
+        hear('wheel', { preventDefault: () => e.preventDefault(), offsetX: e.clientX - box.left, offsetY: e.clientY - box.top, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey });
+      },
+      /* a hand that started on a button, at (x, y): the map's from now, when it has moved or another is on the map already */
+      grab(e, x, y, moved) {
+        if (!moved && !grip.size) return false;
+        const box = canvas.getBoundingClientRect();
+        const of = (cx, cy) => ({ pointerId: e.pointerId, pointerType: e.pointerType, button: 0, shiftKey: e.shiftKey, offsetX: cx - box.left, offsetY: cy - box.top });
+        hear('pointerdown', of(x, y));
+        if (moved) hear('pointermove', of(e.clientX, e.clientY));
+        return true;
+      },
+      tag: (t, side, hot) => label.tag(t, side, hot, size().sharp, true),
       /* its file comes while there is time, on a good connection */
       shown: (t) => void Promise.resolve(host.spare?.(`towns/${t.slug}.bin`)).then((spare) => spare && !down && close1.load(t)).catch(ignore),
       go(t, keyed) {
@@ -669,21 +686,40 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* on to the next town from the raised one (next.js), made with the names */
   let nextOn = null;
   let nextSeen = '';
-  /* what they keep clear of besides the land and the pins: "You", the way-back pill, the robin, the app's controls and the town's buildings */
+  /* the clear part of the map for them: above the sheet where that is pulled up over the land too */
+  function nextClear() {
+    const a = area();
+    const up2 = (host.foot?.() || 0) - (host.insets()?.bottom || 0);
+    if (up2 > 0) a.h = Math.max(0, a.h - up2);
+    return a;
+  }
+  /* from close to the reader is looking at streets, or at the app's pins, sooner: how much nearer than the town's own view that is, and whether they have gone */
+  let nextRest = null;
+  let nextRestAt = '';
+  let nextClose = false;
+  function closeTo() {
+    const a = area();
+    const key = `${up.slug},${a.w},${a.h}`;
+    if (key !== nextRestAt) [nextRestAt, nextRest] = [key, whole(up).dist];
+    const pins = !!host.pins?.();
+    nextClose = nextRest / view.dist > (nextClose ? (pins ? NEXT_BACK_PINS : NEXT_BACK) : pins ? NEXT_GONE_PINS : NEXT_GONE);
+    return nextClose;
+  }
+  /* what they are never over: the way-back pill, the robin and the app's controls. With what each costs to be over: "You" and the town's buildings */
   function takenNow() {
     const boxes = [];
     for (const o of [host.pill?.(), host.robin?.()]) if (o) boxes.push([o.x, o.y, o.w, o.h]);
     for (const o of host.controls?.() || []) boxes.push(o);
     const you = kit.you.spot();
     if (you) {
-      boxes.push([you.foot[0] - 22, you.foot[1] - 30, 44, 44]);
-      if (you.bubble) boxes.push(you.bubble);
+      boxes.push([you.foot[0] - 22, you.foot[1] - 30, 44, 44, 5000]);
+      if (you.bubble) boxes.push([...you.bubble, 5000]);
     }
     for (const m of every) {
       if (m.town !== up || !m.mesh?.visible) continue;
       const foot = pr(m.q[0], heightOf(up), m.q[1]);
       const tall = foot[1] - crown(m.q, heightOf(up), m.H * m.size)[1];
-      boxes.push([foot[0] - (tall * m.W) / m.H / 2, foot[1] - tall, (tall * m.W) / m.H, tall]);
+      boxes.push([foot[0] - (tall * m.W) / m.H / 2, foot[1] - tall, (tall * m.W) / m.H, tall, 200]);
     }
     return boxes;
   }
@@ -698,10 +734,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const { w, h } = size();
     const night1 = host.dark();
-    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted}`;
+    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
-    nextOn.update(up, night1);
+    /* no room at all under a sheet at its tallest */
+    if (closeTo() || nextClear().h < 44) nextOn.hide();
+    else nextOn.update(up, night1);
   }
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
   /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */
@@ -922,7 +960,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       get z() { return m.q[1]; },
       h: () => m.H * m.size * Math.max(m.pop, 0.01),
       w: () => m.W * m.size * Math.max(m.pop, 0.01) * 1.25,
-      lift: () => heightOf(m.town),
+      lift: () => markHeight(m),
     })),
   ];
 
@@ -1500,7 +1538,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const seen = every
       /* a fountain is modelled: it has no painting to draw large (fountains.js) */
       .filter((m) => !m.fountain && !(tale.on && m.solid?.on) && m.mesh?.visible && m.H * m.pop * m.size * k * (tale.on ? depthOf(m) : 1) > SIZES[m.pic][1] * 1.1)
-      .map((m) => ({ id: m.pic, at: pr(m.q[0], heightOf(m.town) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
+      .map((m) => ({ id: m.pic, at: pr(m.q[0], markHeight(m) + (m.H * m.size) / 2, m.q[1]), r: (m.H * m.size * k) / size().dpr }))
       .filter(({ at, r }) => at[0] > -r && at[0] < w + r && at[1] > -r && at[1] < h + r)
       .sort((a, b) => Math.hypot(a.at[0] - w / 2, a.at[1] - h / 2) - Math.hypot(b.at[0] - w / 2, b.at[1] - h / 2))
       .slice(0, LARGE)
@@ -1782,7 +1820,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     V.setFromMatrixColumn(cam.matrixWorld, 0);
     const r = [V.x * c + V.z * s, V.z * c - V.x * s];
     return Array.from({ length: at.count }, (_, i) =>
-      crown([m.q[0] + r[0] * off.getX(i) * size, m.q[1] + r[1] * off.getX(i) * size], dive.clear ? 0 : heightOf(m.town), (off.getY(i) + at.getW(i) * 0.3) * size));
+      crown([m.q[0] + r[0] * off.getX(i) * size, m.q[1] + r[1] * off.getX(i) * size], dive.clear ? 0 : markHeight(m), (off.getY(i) + at.getW(i) * 0.3) * size));
   }
   /* the ground, or the top of the land that is raised, under a point of the screen as `v` sees it */
   const ground0 = () => (up ? S.lift : hover ? heightOf(townBy(hover)) : 0);
@@ -2142,14 +2180,18 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* a tree, looked at: nearer than a hand can otherwise come */
     const tree = visit.look && !m && visit.cow === null;
     const at = (ppu, free = tree) => {
-      const dist = Math.max(free ? 0 : nearest0, high0() / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
+      const base = m?.exteriorSite ? 0 : high0();
+      // Keep the exterior camera clear of the model as it frames a ground-level site.
+      const shape = m?.outline?.shape;
+      const exteriorRoom = m?.exteriorSite ? Math.max(m.fountain ? 0.75 : 2.5, (m.realWidthMetres || 0) * 7 / 111.2 * (shape ? Math.max(shape.wide, shape.deep, shape.high) / shape.wide : 1)) : 0;
+      const dist = Math.max(m?.exteriorSite ? exteriorRoom : free ? 0 : nearest0, base / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
       /* where it is drawn from that near, which is not on its spot */
       const stood = m ? standsAt(ppu) : p;
-      const v = over0({ x: stood[0], z: stood[1], far: 0 }, yaw, leans(dist, 0));
+      const v = over0({ x: stood[0], z: stood[1], far: 0 }, yaw, leans(dist, 0), base);
       v.dist = dist;
       aim(probe, v, mid);
-      const foot = pr(stood[0], high0(), stood[1], probe);
-      const tall = m ? foot[1] - crown(stood, high0(), m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
+      const foot = pr(stood[0], base, stood[1], probe);
+      const tall = m ? foot[1] - crown(stood, base, m.H * m.scale * stature.landmark(ppuOf(v), far, area().w / TOWN_WIDE, m.life, m.small) * TOWN_POP, probe)[1] : PIN;
       return { v, tall, stood };
     };
     let ppu = a.w / (tree ? LOOKING_TREE : visit.look ? LOOKING : SPOT)[phone() ? 0 : 1];
@@ -2171,7 +2213,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const high = m && up ? tall * raisedFactor(v) : tall;
     if (tree || (m && visit.look)) nearest0 = Math.min(nearest0, v.dist);
     /* its foot goes half of its height below the middle */
-    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + high / 2, v, [0, 0], mid, high0());
+    const q = floor(a.x + a.w / 2, a.y + a.h / 2 + high / 2, v, [0, 0], mid, m?.exteriorSite ? 0 : high0());
     v.x += stood[0] - q[0];
     v.z += stood[1] - q[1];
     return v;
@@ -3135,7 +3177,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const side = goes ? m.side : own || flight || last === m.side || m.pop <= 0.003 ? last : spots.turn(m.side, now1, turns);
     if (!apart) return void Object.assign(m, { side, gone: side, hop: null });
     if (falls && m.hop) spots.put(m, m.side);
-    const seen = side === m.side || [m.stand, m.p].some((q) => inSight(pr(q[0], heightOf(m.town), q[1])));
+    const seen = side === m.side || [m.stand, m.p].some((q) => inSight(pr(q[0], markHeight(m), q[1])));
     if (spots.hop(m, side, { now, dt, still: calm() || !!growth || leapt || !seen, first: led?.m === m }, queue)) stir = Math.max(stir, 1);
   }
   /* is something that stands there, or its top, on the screen? */
@@ -3185,7 +3227,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function hop(m) {
     if (!art.ready(m.pic) || undressed(m)) m.born = Math.max(m.born, growth.t);
     const age = growth.t - m.born;
-    if (age > 0 && !m.pop) kit.label.burst(m, now, OPENING.leaves, heightOf(m.town));
+    if (age > 0 && !m.pop) kit.label.burst(m, now, OPENING.leaves, markHeight(m));
     const own = m.bounce === 1 ? MARK : spring(S.markStiff, lively(S.markBounce, m.bounce));
     m.pop = own.at(age);
     m.speed = own.speed(age);
@@ -3229,7 +3271,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
          threshold rather than move to a false site: its ordinary Nearby pin
          remains independent of this 3D artwork. */
       const waitsForRail = m.k === 'station' || m.clearFrom > 0;
-      const veiled = waitsForRail && m.local && !(tale.on && tale.holds(faceOf(m))) && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
+      const veiled = waitsForRail && (m.local || (m.clearFrom > 0 && m.k !== 'station' && up === m.town)) && !(tale.on && tale.holds(faceOf(m))) && (!stature.stationNear(m.veiled === false, ppu, framed * (m.clearFrom || 0)) || (!m.exteriorSite && !inPoly(...m.p, m.town.poly)));
       if (veiled !== m.veiled) {
         const turns = veiled !== !!m.veiled;
         m.veiled = veiled;
@@ -3300,7 +3342,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
          wherever there is room. A station's is beside its line there */
       if (m.full && !m.front && (!m.along || m.k === 'station')) [q, rest] = [q, rest].map((to) => [lerp(to[0], m.p[0], m.full), lerp(to[1], m.p[1], m.full)]);
       /* a pub with a 3D shape grows about its middle, which stays on its place */
-      if (m.front) [q, rest] = [[...m.p], [...m.p]];
+      if (m.front || m.exteriorSite) [q, rest] = [[...m.p], [...m.p]];
       const over = apart && !m.side ? 0 : e;
       m.rest = [lerp(rest[0], m.p[0], over), lerp(rest[1], m.p[1], over)];
       m.q[0] = lerp(q[0], m.p[0], over);
@@ -3352,17 +3394,19 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       /* out of the view it is not drawn. How large it is only shows on the graphics card, so three.js is told */
-      drawnWithin(m.mesh, m.q[0], (m.H * m.size * m.pop) / 2, m.q[1], (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
+      const skyline = stature.towerHeight(m, tale.on ? Infinity : ppu);
+      drawnWithin(m.mesh, m.q[0], (m.H * skyline * m.size * m.pop) / 2, m.q[1], (m.H * skyline * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
       /* over the app's map they are placed by its camera */
       if (dive.on) m.mesh.frustumCulled = false;
       if (m.bushes) {
         /* about its foot, so in the same ball */
         m.bushes.geometry.boundingSphere = m.mesh.geometry.boundingSphere;
         m.bushes.frustumCulled = m.mesh.frustumCulled;
+        if (m.exteriorSite) m.bushes.position.y = markHeight(m) - heightOf(m.town);
         /* without their picture, which is not asked for again, it stands bare */
         m.bushes.visible = art.ready('bushes');
       }
-      m.mesh.position.y = m.shown ? 0 : Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e);
+      m.mesh.position.y = (m.shown ? 0 : Math.max(0, m.pop - 1) * 1.1 * m.size * (1 - e)) + markHeight(m) - heightOf(m.town);
       const u = m.mesh.material.uniforms;
       u.pop.value = Math.max(0, m.pop) * m.size;
       u.heading.value.set(Math.cos(m.turn), Math.sin(m.turn));
@@ -3374,7 +3418,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm() || !m.bounce));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
-      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0));
+      // Some mapped station entrances are at road-bridge level (OSM layer 1).
+      // Stand on the existing bridge deck wherever the engine has one; the
+      // true station entrance is not pulled across or laid in the railway.
+      const deck = STATION_SITES[m.id]?.grade === 'over-track' && !dive.on ? Math.max(0, kit.rails.bus(...m.q) || 0) : 0;
+      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? detailAt(ppu / far) : ppu, m.full * (m.roadward || 0), deck);
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);
@@ -3517,7 +3565,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     let [best, near] = [null, phone() ? 30 : 22];
     for (const m of every) {
       if (!m.mesh?.visible) continue;
-      const [a, b] = [pr(m.q[0], heightOf(m.town), m.q[1]), crown(m.q, heightOf(m.town), m.H * m.size)];
+      const [a, b] = [pr(m.q[0], markHeight(m), m.q[1]), crown(m.q, markHeight(m), m.H * m.size)];
       const d = Math.hypot(x - a[0], y - clamp(y, b[1], a[1])) + Math.hypot(x - a[0], y - a[1]) * 0.3;
       if (d < near) [best, near] = [m, d];
     }
@@ -3526,7 +3574,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function along(end) {
     if (led === undefined) {
       const m = beside(...grip.at);
-      const foot = m && pr(m.q[0], heightOf(m.town), m.q[1]);
+      const foot = m && pr(m.q[0], markHeight(m), m.q[1]);
       const [a, b] = m ? [floor(...foot, view, [0, 0]), floor(...grip.at, view, [0, 0])] : [];
       /* how far its foot is from the pointer, on the ground, for how large it is */
       led = m && { m, way: m.way, x: (a[0] - b[0]) / giant, z: (a[1] - b[1]) / giant };
@@ -3672,7 +3720,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || tale.alone || (owns && !up) ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || visit?.m?.exteriorSite || tale.alone || (owns && !up) ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     nextTowns();
     return true;
@@ -3777,7 +3825,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* a 3D shape is where it is drawn: inside the outline of its box, not the square round that, whose empty corners would take
        a tap from a real cow or the pub beside it. A small one also has the room a finger is given at its foot */
     if (m.solid?.on) {
-      if (inHull(x, y, shapeBox(m).map(([cx, cy, cz]) => pr(cx, heightOf(m.town) + cy, cz)))) return true;
+      if (inHull(x, y, shapeBox(m).map(([cx, cy, cz]) => pr(cx, markHeight(m) + cy, cz)))) return true;
       return finger > 0 && inside(x, y, [a[0] - finger * 0.45, a[1] - finger, finger * 0.9, finger]);
     }
     const k = Math.cos(m.turn || 0);
@@ -3796,7 +3844,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     upright.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(a);
     upright.y += 1 - a;
     flank.setFromMatrixColumn(cam.matrixWorld, 0).cross(upright).normalize();
-    card.setFromNormalAndCoplanarPoint(flank, foot.set(m.q[0], heightOf(m.town), m.q[1]));
+    card.setFromNormalAndCoplanarPoint(flank, foot.set(m.q[0], markHeight(m), m.q[1]));
     const flat = ray.ray.intersectPlane(card, struck) ? struck.distanceTo(ray.ray.origin) : MISSED;
     /* where the box of a shape has no face of it, nothing of it is drawn: whatever is, is in front */
     return m.solid?.on ? MISSED + flat : flat;
@@ -3806,7 +3854,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* `room`: with the room that a finger is given round a small one */
   /* is a point on a building as it lies at rest, neither grown nor on a risen town? */
   function atRest(m, x, y) {
-    const yy = up ? heightOf(m.town) : 0;
+    const yy = up ? markHeight(m) : 0;
     const q = m.rest || m.q;
     const a = inFront(q[0], yy, q[1]);
     const h = a[1] - crown(q, yy, m.H * m.size * (up ? TOWN_POP : 1))[1];
@@ -3846,9 +3894,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* one that is asked about by itself counts at all the size it has grown to; the others do not, so that they are not in each other's way */
       const H = m.H * m.size * (only ? m.pop : Math.min(m.pop, 1.08 * (m.lift || 1)));
       if (H < 0.01 || (on && m.t !== dive.slug) || (up && m.town !== up)) continue;
-      const a = inFront(m.q[0], heightOf(m.town), m.q[1]);
+      const a = inFront(m.q[0], markHeight(m), m.q[1]);
       if (Number.isNaN(a[0])) continue;
-      const b = crown(m.q, heightOf(m.town), H);
+      const b = crown(m.q, markHeight(m), H);
       const raw = (a[1] - b[1]) * 1.02;
       /* never less than a finger needs once a tap is for the building */
       const least = room && (on || up || close()) ? (phone() ? 44 : 32) : 0;
@@ -4275,14 +4323,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const t = live() && settledIn() ? townAt(x, y) : null;
     if (t) choose(t, x, y);
   });
-  const hears = Object.entries(listeners).map(([n, f]) => [
-    n,
-    (e) => {
-      rouse();
-      f(e);
-      changed();
-    },
-  ]);
+  /* what the reader does to the map is heard this way, on the canvas or passed on from what stands over it */
+  const hear = (name, e) => {
+    rouse();
+    listeners[name](e);
+    changed();
+  };
+  const hears = Object.keys(listeners).map((n) => [n, (e) => hear(n, e)]);
   for (const [n, f] of hears) canvas.addEventListener(n, f, { passive: !/^(wheel|contextmenu|gesture)/.test(n) });
 
   const glass = (on) => {
@@ -5019,8 +5066,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         id: m.id,
         t: m.t,
         link: m.link,
-        at: pr(m.q[0], dive.clear ? 0 : heightOf(m.town), m.q[1]),
-        top: crown(m.q, dive.clear ? 0 : heightOf(m.town), m.H * m.size * m.pop),
+        at: pr(m.q[0], dive.clear ? 0 : markHeight(m), m.q[1]),
+        top: crown(m.q, dive.clear ? 0 : markHeight(m), m.H * m.size * m.pop),
         true: m.p,
         /* and where that is on the land, and the point that it grows about */
         on: [...m.q],

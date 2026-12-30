@@ -9,6 +9,7 @@ import { CAR, YAW } from './constants.js';
 import { LOCALS, MARKS } from './monuments.js';
 import { xy } from './util.js';
 import { THEYDON_PLATFORM_CENTRE } from './station-footbridges.js';
+import STATION_SITES from '../data/station-sites.json';
 
 /* how wide a line is drawn with a town in view (stature.js `line`), and so how long a platform is there: it narrows in proportion
    from nearer, and along the line too */
@@ -44,7 +45,14 @@ export function sites(W, spots = SPOTS) {
     const station = [...LOCALS, ...MARKS].find((m) => m.id === id);
     if (!station) return [];
     const real = xy(station.x, station.y);
-    const half = (shape.long * SHOWN) / 2;
+    const surveyedSite = STATION_SITES[id]?.platformCentre ? STATION_SITES[id] : null;
+    /* Platform location and deck length are separate from the entrance building.
+       Source lengths are physical, never expanded along track with a zoom. */
+    const dims = surveyedSite && {
+      alongScale: surveyedSite.platformLengthMetres / (111.2 * shape.long),
+      acrossScale: surveyedSite.platformWidthMetres / (111.2 * (FAR - LIP)),
+    };
+    const half = (shape.long * (dims?.alongScale || SHOWN)) / 2;
     /* all of it beside line that is drawn with the station's own town raised: the rest is hidden then, so a platform there would
        stand in the air. Where the stop is out of that stretch, or the line ends at the station, the platform is moved along into
        it, if that is not too far */
@@ -59,6 +67,13 @@ export function sites(W, spots = SPOTS) {
     );
     /* only a stop that is the station's: not one of another line that passes by */
     const nearest = Math.min(BY, ...stops.map((q) => q.far));
+    // The measured platform may cross a town border whose entrance is in
+    // another town. Lay only the source-platform span actually on each
+    // mapped railway run; never slide the whole structure along a cliff.
+    if (surveyedSite) {
+      const routes=[...new Set(stops.filter(q=>q.far<BY && q.far<=nearest+OWN).map(q=>q.r))];
+      return surveyedPlatforms(W,id,shape,routes,half,xy(...surveyedSite.platformCentre),dims);
+    }
     const fits = [];
     for (const { r, stop, far } of stops) {
       if (far >= BY || far > nearest + OWN) continue;
@@ -70,14 +85,18 @@ export function sites(W, spots = SPOTS) {
         if (moved < BY) fits.push({ r, s, town: run.t, cost: far + moved });
       }
     }
+    if (surveyedSite) {
+      const point = xy(...surveyedSite.platformCentre);
+      for (const fit of fits) fit.cost = Math.hypot(...W.where(fit.r, fit.s).map((v, i) => v - point[i]));
+    }
     fits.sort((p, q) => p.cost - q.cost);
     /* beside the first of its lines where no other line's trains run into it, where there is one */
-    const placed = fits.map((fit) => beside(W, fit, half));
+    const placed = fits.map((fit) => beside(W, fit, half, false, dims));
     /* or else as little along from the first of them as has it clear */
     const along = fits.length
       ? Array.from({ length: 24 }, (_, i) => fits[0].s + ((i % 2 ? -(i + 1) : i + 2) / 2) * 0.5)
           .filter((s) => fits[0].r.runs.some((run) => run.t === fits[0].town && s - half >= Math.max(run.a, fits[0].r.under) && s + half <= run.b))
-          .map((s) => beside(W, { ...fits[0], s }, half))
+          .map((s) => beside(W, { ...fits[0], s }, half, false, dims))
       : [];
     const best = [...placed, ...along].find((p) => p.clear) || placed[0];
     if (!best) return [];
@@ -86,19 +105,97 @@ export function sites(W, spots = SPOTS) {
     // platforms over a hundred metres south towards Abridge Road.
     // Anchor only this surveyed pair to the existing line, retaining
     // normal width, length, rail clearance, and the station's own building.
-    const anchored = id === 'station-theydon-bois' ? surveyed(W, best.fit, half, xy(...THEYDON_PLATFORM_CENTRE)) : null;
-    const far = anchored || clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading);
+    const point = surveyedSite?.platformCentre || (id === 'station-theydon-bois' ? THEYDON_PLATFORM_CENTRE : null);
+    const anchored = point ? surveyed(W, best.fit, half, xy(...point), dims) : null;
+    const far = anchored || (surveyedSite ? best.site : clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading));
     /* and across the line from it, unless another line's trains run there. Where it is moved past the end of the station's building
        that is past it for both */
-    const other = beside(W, { ...best.fit, s: far.s }, half, true);
+    const other = beside(W, { ...best.fit, s: far.s }, half, true, dims);
     return [{ id, half, shape, ...far }, ...(other.clear ? [{ id, half, shape, near: true, ...other.site }] : [])];
   });
 }
 
+/* Independently measured platforms are not shifted down the railway just
+   because the entrance or a second exaggerated railway obscures them. A
+   track junction may make a platform unsafe at wide map scales: defer
+   that side until the railway has narrowed, rather than move it 170m. */
+function alongAt(W,r,point) {
+  let best={distance:Infinity,s:0};
+  for(let i=1;i<r.p.length;i++){
+    if(r.cum[i]<=r.under)continue;
+    const [a,b]=[r.p[i-1],r.p[i]], dx=b[0]-a[0],dy=b[1]-a[1];
+    const t=Math.max(0,Math.min(1,((point[0]-a[0])*dx+(point[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+    const s=r.cum[i-1]+(r.cum[i]-r.cum[i-1])*t, p=W.where(r,s);
+    const distance=Math.hypot(p[0]-point[0],p[1]-point[1]);
+    if(distance<best.distance)best={distance,s};
+  }
+  return best;
+}
+function surveyedPlatforms(W, id, shape, routes, half, point, dims) {
+  const options=[];
+  for(const r of routes){
+    const {distance,s}=alongAt(W,r,point);
+    if(distance>0.65)continue; // no speculative alternative railway
+    const own=[];
+    for(const run of r.runs){
+      if(!run.t)continue; // flat context is not raised by a town; no floating deck
+      const from=Math.max(run.a,r.under,s-half),to=Math.min(run.b,s+half);
+      if(to-from<0.14)continue;
+      const visibleHalf=(to-from)/2, amid=(from+to)/2;
+      const clipped=visibleHalf<half-0.002;
+      const partial=dims;
+      for(const near of [false,true]){
+        const candidate=beside(W,{r,s:amid,town:run.t},visibleHalf,near,partial,false).site;
+        // In a multi-track throat, preserve the source longitudinal
+        // position and move an outer side by the minimum track clearance.
+        for(let shift=0;shift<=0.136;shift+=0.009){
+          candidate.sideShift=shift;
+          const maxSlim=platformClearance(W,candidate,visibleHalf);
+          if(!maxSlim)continue;
+          const limits=[(from-s)*candidate.way/dims.alongScale,(to-s)*candidate.way/dims.alongScale].sort((a,b)=>a-b);
+          const piece=clipped?clipSheet(shape,...limits):shape;
+          own.push({id,half:visibleHalf,shape:piece,...candidate,maxSlim,...(near&&{near:true}),
+            sourceAlong:s,sourceHalf:half,clipped});
+          break;
+        }
+      }
+    }
+    if(own.length)options.push({distance,own});
+  }
+  options.sort((a,b)=>Math.abs(a.distance-b.distance)<0.045?b.own.length-a.own.length:a.distance-b.distance);
+  return options[0]?.own || [];
+}
+/* Clip original platform roof/deck quads and their UVs at a mapped town
+   edge. Do not squash an entire canopy into a short boundary segment. */
+function clipSheet(shape,lo,hi) {
+  const center=(lo+hi)/2, faces=[];
+  for(const [tone,...values] of shape.faces){
+    const at=i=>values.slice(i*5,i*5+5), a=at(0),b=at(1),c=at(2),d=at(3);
+    const x0=a[0],x1=b[0],dx=x1-x0;
+    if(Math.abs(dx)<1e-8){
+      if(x0>=lo-1e-7&&x0<=hi+1e-7)
+        faces.push([tone,...[a,b,c,d].flatMap(q=>[q[0]-center,...q.slice(1)])]);
+      continue;
+    }
+    const k0=(lo-x0)/dx,k1=(hi-x0)/dx,from=Math.max(0,Math.min(k0,k1)),to=Math.min(1,Math.max(k0,k1));
+    if(to-from<1e-7)continue;
+    const point=(p,q,k)=>p.map((v,j)=>v+(q[j]-v)*k-(j===0?center:0));
+    faces.push([tone,...[point(a,b,from),point(a,b,to),point(d,c,to),point(d,c,from)].flat()]);
+  }
+  return {...shape,long:hi-lo,faces};
+}
+function platformClearance(W,site,half) {
+  let highest=0;
+  for(const slim of [CLOSE,.075,.09,.11,.13,.16,.2,.27,.35,SHOWN]){
+    if(!freeAt(W,site,half,slim))break;
+    highest=slim;
+  }
+  return highest;
+}
 /* Nearest point on the same mapped route to an independently surveyed
    platform centre. Keep the full platform inside its original drawn run and
    never replace the normal fit unless the result also clears both rails. */
-function surveyed(W, fit, half, point) {
+function surveyedPosition(W, fit, half, point) {
   const r=fit.r;
   const run=r.runs.find(q=>q.t===fit.town && fit.s>=q.a && fit.s<=q.b);
   if(!run)return null;
@@ -113,8 +210,12 @@ function surveyed(W, fit, half, point) {
     const d=Math.hypot(point[0]-p[0],point[1]-p[1]);
     if(d<best.d)best={d,s};
   }
-  const wanted={...fit,s:best.s};
-  const first=beside(W,wanted,half), second=beside(W,wanted,half,true);
+  return best.s;
+}
+function surveyed(W, fit, half, point, dims) {
+  const s=surveyedPosition(W,fit,half,point); if(s===null)return null;
+  const wanted={...fit,s};
+  const first=beside(W,wanted,half,false,dims), second=beside(W,wanted,half,true,dims);
   return first.clear&&second.clear?first.site:null;
 }
 
@@ -150,7 +251,7 @@ function clear(W, { fit, site }, half, spot, shape, heading) {
 }
 
 /* a platform beside the line `r` at `s`: see `sites`. `near`: on the camera's side of it */
-function beside(W, { r, s, town }, half, near = false) {
+function beside(W, { r, s, town }, half, near = false, dims = null, check = true) {
   const [a, b, c] = [W.where(r, s - half), W.where(r, s), W.where(r, s + half)];
   const long = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
   let [nx, ny] = [-(c[1] - a[1]) / long, (c[0] - a[0]) / long];
@@ -158,20 +259,21 @@ function beside(W, { r, s, town }, half, near = false) {
   if (nx * Math.sin(YAW) + ny * Math.cos(YAW) > 0 !== near) [nx, ny] = [-nx, -ny];
   const [before, after] = [W.where(r, s - 0.35), W.where(r, s + 0.35)];
   const way = Math.sign((after[1] - before[1]) * -nx + (after[0] - before[0]) * ny) || 1;
-  const site = { W, r, s, at: b, on: b, t: [-ny, nx], n: [nx, ny], way, town };
-  return { clear: free(W, site, half), fit: { r, s, town }, site };
+  const site = { W, r, s, at: b, on: b, t: [-ny, nx], n: [nx, ny], way, town, ...(dims || {}) };
+  return { clear: check ? free(W, site, half) : true, fit: { r, s, town }, site };
 }
 
 /* whether no line's trains run into a platform at `site`, front or back, at any width its line is drawn: from close to it stays
    long while the lines draw in, so a neighbouring line that passes clear of it with its town in view may not then */
 function free(W, site, half) {
-  return [SHOWN, 0.2, BIG, 0.09, CLOSE].every((slim) =>
-    Array.from({ length: 33 }, (_, k) => (half / SHOWN) * (k / 16 - 1)).every((x) =>
-      [NEAR, FAR].every((d) => {
-        const p = drawn(site, x, d, slim);
-        return W.routes.every((route) => off(route, p) >= TRAINS * slim);
-      }),
-    ),
+  return [SHOWN, 0.2, BIG, 0.09, CLOSE].every((slim) => freeAt(W,site,half,slim));
+}
+export function freeAt(W,site,half,slim) {
+  return Array.from({ length: 33 }, (_, k) => (half / (site.alongScale || SHOWN)) * (k / 16 - 1)).every((x) =>
+    [site.alongScale ? LIP : NEAR, FAR].every((d) => {
+      const p = drawn(site, x, d, slim);
+      return W.routes.every((route) => off(route, p) >= TRAINS * slim);
+    }),
   );
 }
 
@@ -193,14 +295,15 @@ export function off(route, [x, y]) {
 export function drawn(site, x, d, slim, out = [0, 0]) {
   const { W, r, way } = site;
   const big = Math.max(slim, BIG);
-  const along = site.s + way * x * big;
+  const along = site.s + way * x * (site.alongScale || big);
   const [a, p, b] = [W.where(r, along - 0.35), W.where(r, along), W.where(r, along + 0.35)];
   const l = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * way;
   /* out from the line to the platform's side */
   let nx = -(b[1] - a[1]) / l,
     ny = (b[0] - a[0]) / l;
   if (nx * site.n[0] + ny * site.n[1] < 0) [nx, ny] = [-nx, -ny];
-  const far = LIP * slim + (d - LIP) * big;
+  const across = site.acrossScale ? site.acrossScale * (1 + Math.max(0, Math.min(1, (slim - CLOSE) / (SHOWN - CLOSE)))) : big;
+  const far = LIP * slim + (d - LIP) * across + (site.sideShift || 0);
   out[0] = p[0] + nx * far;
   out[1] = p[1] + ny * far;
   return out;

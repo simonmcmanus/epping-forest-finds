@@ -1,15 +1,38 @@
-/* On to the next town, from a town raised by itself: its neighbour's name, as it is over the whole forest (names.js), stands just off the
-   land on the side that the neighbour is on, with a chevron that points the way, and is a button. One stands for a neighbour only while
-   the edge of the land that faces it is in view, and only where it covers no land, building, pin, "You" or control. */
+/* On to the next town, from a town raised by itself: its neighbour's name, as it is over the whole forest (names.js), with a chevron that
+   points the way, and is a button. Every neighbour has one, always in the clear part of the map. While the edge of the land that faces it
+   is in view it stands just off the land there; else it is held at the rim of the clear part, on the way to it. From close to they go. */
 
 /* how far a marker keeps from the land and from whatever else is there, in pixels */
 const GAP = 6;
 /* the chevron beside the name, and what a finger needs */
 const ARROW = 24;
 const FINGER = 44;
-/* how far from its edge one is looked for, and in what steps */
-const REACH = 240;
-const PACE = 12;
+/* the places that are looked at, this far apart, on a narrow clear part and on a wide one, and the cells that the land is counted in */
+const STEP = 8;
+const WIDE_STEP = 16;
+const CELL = 8;
+/* what a place costs besides its distance from where the button would be, in pixels of that distance */
+const OPPOSITE = 500;
+const ON_LAND = 300;
+const OVER_LAND = 80;
+const INLAND = 1.5;
+const MIDDLE = 1500;
+const MARKED = 5000;
+/* how far a press on one goes before it is the map that is held */
+const SLOP = 8;
+/* one keeps its place until another is this much better; nearer than HOLD it is the same place, and it slides */
+const SWAP = 60;
+const HOLD = 40;
+/* how much nearer than the town's own view they go, and how far back they come */
+export const NEXT_GONE = 2.6;
+export const NEXT_BACK = 2.3;
+/* and with the app's pins on the town, among which they are not to stand */
+export const NEXT_GONE_PINS = 1.25;
+export const NEXT_BACK_PINS = 1.15;
+/* what it costs one whose edge is out of view to stand anywhere but at the rim */
+const OFF_RIM = 1200;
+/* how far past a town's edge the way to its neighbour is aimed at */
+const REACH = 60;
 /* two towns share a border where this many points of their outlines are the very same */
 const SHARED = 3;
 
@@ -52,35 +75,153 @@ export function neighbours(towns, stations) {
   });
 }
 
-/* whether the line from (ax, ay) to (bx, by) has any of itself in the box */
-function cuts(ax, ay, bx, by, l, t, r, b) {
-  let from = 0;
-  let to = 1;
-  for (let side = 0; side < 4; side++) {
-    const p = side === 0 ? ax - bx : side === 1 ? bx - ax : side === 2 ? ay - by : by - ay;
-    const q = side === 0 ? ax - l : side === 1 ? r - ax : side === 2 ? ay - t : b - ay;
-    if (p === 0) {
-      if (q < 0) return false;
-      continue;
+/* Where the buttons go. `land(box, rings)` once for a view: `box` is the clear part of the map { x, y, w, h } and each of `rings` a shape of
+   the land on the screen, [x, y, x, y ...]. Then `seat(q, hard, placed, covered)` for each, in turn: q = { w, h, e: the point of the screen
+   where the way to its neighbour leaves the town, u: the way on from there, there: whether it stands, at q.x, q.y }. `hard`: boxes
+   [x, y, w, h] that it is never over, and with a fifth number, what it costs to be over one. `placed`: those that have theirs. `covered(x, y)`:
+   one of the app's pins is there. It sets q.x, q.y and q.out (its edge is out of view), and says whether there was any room. Nothing is made
+   for a view after the first of its size */
+export function seats() {
+  let box = null;
+  let cols = 0;
+  let rows = 0;
+  let land = new Uint8Array(0);
+  let sum = new Uint32Array(0);
+  let crosses = new Float32Array(64);
+  function paint(ring) {
+    for (let row = 0; row < rows; row++) {
+      const y = box.y + (row + 0.5) * CELL;
+      let n = 0;
+      for (let i = 0, k = ring.length - 2; i < ring.length; k = i, i += 2) {
+        const [ay, by] = [ring[k + 1], ring[i + 1]];
+        if (ay > y === by > y || n === crosses.length) continue;
+        const x = ring[k] + ((y - ay) / (by - ay)) * (ring[i] - ring[k]);
+        let at = n++;
+        for (; at > 0 && crosses[at - 1] > x; at--) crosses[at] = crosses[at - 1];
+        crosses[at] = x;
+      }
+      for (let i = 0; i + 1 < n; i += 2) {
+        const from = Math.max(0, Math.floor((crosses[i] - box.x) / CELL));
+        const to = Math.min(cols, Math.ceil((crosses[i + 1] - box.x) / CELL));
+        if (to > from) land.fill(1, row * cols + from, row * cols + to);
+      }
     }
-    const u = q / p;
-    if (p < 0) from = Math.max(from, u);
-    else to = Math.min(to, u);
-    if (from > to) return false;
   }
-  return true;
-}
-/* whether a box is on any of a shape on the screen, `ring`: [x, y, x, y ...] */
-function onShape(ring, l, t, r, b) {
-  let inside = false;
-  const x = (l + r) / 2;
-  const y = (t + b) / 2;
-  for (let i = 0, k = ring.length - 2; i < ring.length; k = i, i += 2) {
-    const [ax, ay, bx, by] = [ring[k], ring[k + 1], ring[i], ring[i + 1]];
-    if (cuts(ax, ay, bx, by, l, t, r, b)) return true;
-    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+  /* how much of a box is land, 0 to 1 */
+  function share(l, t, r, b) {
+    const x0 = Math.max(0, Math.floor((l - box.x) / CELL));
+    const y0 = Math.max(0, Math.floor((t - box.y) / CELL));
+    const x1 = Math.min(cols, Math.ceil((r - box.x) / CELL));
+    const y1 = Math.min(rows, Math.ceil((b - box.y) / CELL));
+    if (x1 <= x0 || y1 <= y0) return 0;
+    const w = cols + 1;
+    return (sum[y1 * w + x1] - sum[y0 * w + x1] - sum[y1 * w + x0] + sum[y0 * w + x0]) / ((x1 - x0) * (y1 - y0));
   }
-  return inside;
+  return {
+    land(clearBox, rings) {
+      box = clearBox;
+      cols = Math.ceil(box.w / CELL);
+      rows = Math.ceil(box.h / CELL);
+      if (land.length < cols * rows) land = new Uint8Array(cols * rows);
+      if (sum.length < (cols + 1) * (rows + 1)) sum = new Uint32Array((cols + 1) * (rows + 1));
+      land.fill(0);
+      for (const ring of rings) paint(ring);
+      sum.fill(0, 0, cols + 1);
+      for (let y = 0; y < rows; y++) {
+        let run = 0;
+        sum[(y + 1) * (cols + 1)] = 0;
+        for (let x = 0; x < cols; x++) {
+          run += land[y * cols + x];
+          sum[(y + 1) * (cols + 1) + x + 1] = sum[y * (cols + 1) + x + 1] + run;
+        }
+      }
+    },
+    seat(q, hard, placed, covered) {
+      const { w, h } = q;
+      /* where its middle may be */
+      const left = box.x + w / 2;
+      const top = box.y + h / 2;
+      const right = Math.max(left, box.x + box.w - w / 2);
+      const bottom = Math.max(top, box.y + box.h - h / 2);
+      const [mx, my] = [box.x + box.w / 2, box.y + box.h / 2];
+      const [ex, ey] = q.e;
+      const [ux, uy] = q.u;
+      q.out = !(ex >= box.x && ex <= box.x + box.w && ey >= box.y && ey <= box.y + box.h);
+      const tx = q.out ? ex + ux * REACH - mx : ex - mx + ux * REACH;
+      const ty = q.out ? ey + uy * REACH - my : ey - my + uy * REACH;
+      const long = Math.hypot(tx, ty) || 1;
+      let ix;
+      let iy;
+      if (q.out) {
+        /* where the way there leaves the rim */
+        const t = Math.min(1, tx ? (tx > 0 ? right - mx : left - mx) / tx : 1, ty ? (ty > 0 ? bottom - my : top - my) / ty : 1);
+        ix = mx + tx * t;
+        iy = my + ty * t;
+      } else {
+        const d = (Math.abs(ux) * w + Math.abs(uy) * h) / 2 + GAP;
+        ix = ex + ux * d;
+        iy = ey + uy * d;
+      }
+      ix = Math.min(right, Math.max(left, ix));
+      iy = Math.min(bottom, Math.max(top, iy));
+      const held = q.there;
+      const [px, py] = [q.x + w / 2, q.y + h / 2];
+      let best = Infinity;
+      let bx = 0;
+      let by = 0;
+      const weigh = (x, y) => {
+        const l = x - w / 2;
+        const t = y - h / 2;
+        const [r, b] = [l + w, t + h];
+        let cost = Math.hypot(x - ix, y - iy);
+        if (held && Math.hypot(x - px, y - py) > HOLD) cost += SWAP;
+        if (cost >= best) return;
+        for (const p of placed) if (l < p.x + p.w + GAP && p.x < r + GAP && t < p.y + p.h + GAP && p.y < b + GAP) return;
+        for (const o of hard) {
+          if (l < o[0] + o[2] + GAP && o[0] < r + GAP && t < o[1] + o[3] + GAP && o[1] < b + GAP) {
+            if (!o[4]) return;
+            /* what stands on the land is of less account to one that is held at the rim */
+            cost += q.out && o[4] < MARKED ? o[4] / 4 : o[4];
+          }
+        }
+        const away = Math.hypot(x - mx, y - my) || 1;
+        cost += (1 - ((x - mx) * tx + (y - my) * ty) / (away * long)) * OPPOSITE;
+        const on = share(l - GAP, t - GAP, r + GAP, b + GAP);
+        const depth = Math.min(x - left, right - x, y - top, bottom - y);
+        if (q.out) cost += on * OVER_LAND + (depth > 0.5 ? OFF_RIM + depth * INLAND : 0);
+        else if (on) cost += ON_LAND * (1 + on);
+        if (Math.abs(x - mx) < box.w / 6 && Math.abs(y - my) < box.h / 6) cost += MIDDLE;
+        if (cost >= best) return;
+        pins: for (let i = 0; i <= 2; i++) {
+          for (let k = 0; k <= 2; k++) {
+            if (covered(l + (w * i) / 2, t + (h * k) / 2)) {
+              cost += MARKED;
+              break pins;
+            }
+          }
+        }
+        if (cost >= best) return;
+        best = cost;
+        bx = x;
+        by = y;
+      };
+      weigh(ix, iy);
+      if (held) weigh(Math.min(right, Math.max(left, px)), Math.min(bottom, Math.max(top, py)));
+      const step = box.w > 600 ? WIDE_STEP : STEP;
+      /* the four rims, and in from them */
+      for (let y = top; ; y = Math.min(bottom, y + step)) {
+        for (let x = left; ; x = Math.min(right, x + step)) {
+          weigh(x, y);
+          if (x >= right) break;
+        }
+        if (y >= bottom) break;
+      }
+      if (best === Infinity) return false;
+      q.x = bx - w / 2;
+      q.y = by - h / 2;
+      return true;
+    },
+  };
 }
 
 const within = (a, x, y) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h;
@@ -88,7 +229,7 @@ const within = (a, x, y) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y +
 /* `into(ring, i, x, y, z)` puts a point of the land on the screen in ring[i], ring[i + 1]; `height(town)` is how high it stands; `tops`, how
    far what grows on it stands over it, and `depth` how deep its cut edge goes. `taken()` is what else is on the screen: [x, y, w, h] each.
    `covered(x, y)`: one of the app's pins is there. `tag(town, side, hot)`: its name as painted, { canvas, w, h, edge } */
-export function nextMarkers({ stage, towns, stations, into, height, tops, depth, size, area, taken, covered, tag, wide, shown, go }) {
+export function nextMarkers({ stage, towns, stations, into, height, tops, depth, area, taken, covered, tag, shown, go, grab, wheel }) {
   const near = neighbours(towns, stations.map((s) => ({ town: s.town ? s.town.i : null, dist: s.dist || {} })));
   const root = document.createElement('div');
   root.className = 'places-next';
@@ -97,7 +238,7 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
   let tags = [];
   const rings = [];
   const point = new Float32Array(4);
-  let others = [];
+  const finder = seats();
   const clear = () => {
     for (const q of tags) q.el.remove();
     tags = [];
@@ -116,10 +257,22 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       arrow.className = 'places-next-arrow';
       arrow.setAttribute('aria-hidden', 'true');
       el.append(arrow);
+      /* a finger or the mouse that moves from one has the map, as anywhere on it, and so has one that joins a hand already on it */
+      let start = null;
+      el.addEventListener('pointerdown', (e) => {
+        start = [e.clientX, e.clientY];
+        if (grab(e, ...start, false)) start = null;
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!start || !e.buttons || Math.hypot(e.clientX - start[0], e.clientY - start[1]) < SLOP) return;
+        grab(e, ...start, true);
+        start = null;
+      });
+      el.addEventListener('wheel', wheel, { passive: false });
       /* a click with no press of a pointer is the keyboard's */
       el.addEventListener('click', (event) => go(t, event.detail === 0));
       root.append(el);
-      return { n, t, el, arrow, there: false, looked: false, side: 0, art: '', w: 0, h: 0, x: 0, y: 0, e: [0, 0], u: [0, 0], rank: 0, box: [0, 0, 0, 0] };
+      return { n, t, el, arrow, there: false, looked: false, side: 0, art: '', w: 0, h: 0, x: 0, y: 0, out: false, e: [0, 0], u: [0, 0], rank: 0 };
     });
   }
   /* its name, with the station's sign on the side that the land is and the chevron on the other */
@@ -155,51 +308,11 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       for (let i = 0; i < town.poly.length; i++) into(rings[k], i * 2, town.poly[i][0], high + up, town.poly[i][1]);
     });
   }
-  function free(l, t, r, b, placed, offLand) {
-    for (const o of others) if (l < o[0] + o[2] + GAP && o[0] < r + GAP && t < o[1] + o[3] + GAP && o[1] < b + GAP) return false;
-    for (const q of placed) if (l < q.x + q.w + GAP && q.x < r + GAP && t < q.y + q.h + GAP && q.y < b + GAP) return false;
-    if (offLand) for (const ring of rings) if (onShape(ring, l - GAP, t - GAP, r + GAP, b + GAP)) return false;
-    for (let x = 0; x <= 2; x++) for (let y = 0; y <= 2; y++) if (covered(l + ((r - l) * x) / 2, t + ((b - t) * y) / 2)) return false;
-    return true;
-  }
-  /* out from its edge the way it lies, a little to either side of that. `whole`: all of the town is in view. Else one that has no room off the
-     land because that is past the clear part is held at its rim, though that is over the last of the land */
-  function seat(q, a, placed, whole) {
-    const [ux, uy] = q.u;
-    const first = (Math.abs(ux) * q.w + Math.abs(uy) * q.h) / 2 + GAP;
-    let past = false;
-    for (let d = first; d < first + REACH; d += PACE) {
-      for (let k = 0; k < 7; k++) {
-        const aside = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (q.h + GAP);
-        const at = [q.e[0] + ux * d - uy * aside - q.w / 2, q.e[1] + uy * d + ux * aside - q.h / 2];
-        const x = Math.min(a.x + a.w - q.w, Math.max(a.x, at[0]));
-        const y = Math.min(a.y + a.h - q.h, Math.max(a.y, at[1]));
-        past ||= !aside && (x !== at[0] || y !== at[1]);
-        if (!free(x, y, x + q.w, y + q.h, placed, true)) continue;
-        q.x = x;
-        q.y = y;
-        return true;
-      }
-    }
-    if (whole || !past) return false;
-    for (let d = first; d < first + REACH; d += PACE) {
-      const at = [q.e[0] + ux * d - q.w / 2, q.e[1] + uy * d - q.h / 2];
-      const x = Math.min(a.x + a.w - q.w, Math.max(a.x, at[0]));
-      const y = Math.min(a.y + a.h - q.h, Math.max(a.y, at[1]));
-      if (x === at[0] && y === at[1]) continue;
-      /* over the cut edge or the trees at the last of it, never with its middle on the land */
-      if (onShape(rings[0], x + q.w / 2, y + q.h / 2, x + q.w / 2, y + q.h / 2) || !free(x, y, x + q.w, y + q.h, placed, false)) return false;
-      q.x = x;
-      q.y = y;
-      return true;
-    }
-    return false;
-  }
   function show(q, on) {
-    if (q.there === on) return;
+    if (q.there !== on) q.el.classList.toggle('is-there', on);
     q.there = on;
-    q.el.classList.toggle('is-there', on);
-    if (on && !q.looked) {
+    /* its file is fetched when the reader can see that way */
+    if (on && !q.out && !q.looked) {
       q.looked = true;
       shown(q.t);
     }
@@ -218,11 +331,10 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       }
       const a = area();
       project(town);
-      others = taken();
+      finder.land(a, rings);
+      const hard = taken();
       const high = height(town);
       const [mx, my] = [a.x + a.w / 2, a.y + a.h / 2];
-      let whole = true;
-      for (let i = 0; i < rings[0].length; i += 2) if (!within(a, rings[0][i], rings[0][i + 1])) whole = false;
       /* the way out of the town there: the middle of the shared border, or where that is out of view the point of it nearest the middle of the view */
       const exit = (q) => {
         into(point, 0, q.n.at[0], high, q.n.at[1]);
@@ -235,7 +347,7 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
         }
         return best;
       };
-      const list = tags.filter((q) => {
+      for (const q of tags) {
         const [x, z] = exit(q);
         const long = Math.hypot(q.t.c[0] - town.c[0], q.t.c[1] - town.c[1]) || 1;
         into(point, 0, x, high, z);
@@ -245,22 +357,26 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
         q.e[1] = point[1];
         q.u[0] = (point[2] - point[0]) / far;
         q.u[1] = (point[3] - point[1]) / far;
-        /* those on a line come first, then the edge nearest the middle of the view; one that stands there keeps its place */
-        q.rank = Math.hypot(q.e[0] - mx, q.e[1] - my) - (q.n.line ? 80 : 0) - (q.there ? 40 : 0);
-        return within(a, q.e[0], q.e[1]);
-      });
-      list.sort((p, q) => p.rank - q.rank);
-      const most = wide() ? 3 : 2;
-      const placed = [];
-      for (const q of list) {
-        if (placed.length === most) break;
-        paint(q, q.u[0] < -0.05 ? -1 : 1, dark);
-        if (!seat(q, a, placed, whole)) continue;
-        placed.push(q);
-        q.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px)`;
-        q.arrow.style.transform = `rotate(${Math.round((Math.atan2(q.u[1], q.u[0]) * 180) / Math.PI)}deg)`;
+        /* those on a line have their places first, then the nearest; one that stands there keeps its turn */
+        q.rank = Math.hypot(q.e[0] - mx, q.e[1] - my) - (q.n.line ? 1e5 : 0) - (q.there ? 40 : 0);
+        if (!q.art) paint(q, q.u[0] < -0.05 ? -1 : 1, dark);
       }
-      for (const q of tags) show(q, placed.includes(q));
+      tags.sort((p, q) => p.rank - q.rank);
+      const placed = [];
+      for (const q of tags) {
+        const on = finder.seat(q, hard, placed, covered);
+        if (on) {
+          placed.push(q);
+          /* out of view the arrow points from the button to the way there */
+          const dx = q.out ? q.e[0] + q.u[0] * REACH - q.x - q.w / 2 : q.u[0];
+          const dy = q.out ? q.e[1] + q.u[1] * REACH - q.y - q.h / 2 : q.u[1];
+          const way = dx / (Math.hypot(dx, dy) || 1);
+          paint(q, way < -0.2 ? -1 : way > 0.2 ? 1 : q.side, dark);
+          q.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px)`;
+          q.arrow.style.transform = `rotate(${Math.round((Math.atan2(dy, dx) * 180) / Math.PI)}deg)`;
+        }
+        show(q, on);
+      }
     },
   };
 }

@@ -11782,7 +11782,8 @@ test.describe("The 3D Places map's way on to the next town", () => {
     const { boxes, land } = await laid(page);
     const [left, top, right, bottom] = await page.evaluate(`(${clearPart})()`);
     for (const [i, box] of boxes.entries()) {
-      expect(within([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], land)).toBe(false);
+      // Beside a wide map there is room off the land for all of them.
+      if (!test.info().project.use.isMobile) expect(within([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], land)).toBe(false);
       expect(box[0]).toBeGreaterThanOrEqual(left);
       expect(box[1]).toBeGreaterThanOrEqual(top);
       expect(box[2]).toBeLessThanOrEqual(right);
@@ -11834,23 +11835,97 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await expect(page.locator("#inspectorTitle")).toBeFocused();
   });
 
-  test("from close to none stands until the reader has moved to the edge that faces a neighbour @desktop", async ({ page, isMobile }) => {
-    await openReal(page, "/places/loughton/");
+  const zoom = async (page, by) => {
     const box = await stage(page).boundingBox();
-    const [x, y] = [box.x + box.width * (isMobile ? 0.5 : 0.3), box.y + (isMobile ? 150 : box.height / 2)];
-    await page.mouse.move(x, y);
-    await page.mouse.wheel(0, -900);
+    await page.mouse.move(box.x + box.width * (by.isMobile ? 0.5 : 0.3), box.y + (by.isMobile ? 120 : box.height / 2));
+    await page.mouse.wheel(0, by.delta);
     await settled(page, "/places/loughton/");
-    await expect.poll(() => offered(page)).not.toContain("buckhurst-hill");
-    // Dragged up the screen, south to the border with Buckhurst Hill.
-    await expect(async () => {
-      await page.mouse.move(x, y + 60);
+  };
+
+  test("from close to the names go, and back out they come again @desktop", async ({ page, isMobile }) => {
+    await openReal(page, "/places/loughton/");
+    await expect(markers(page).first()).toBeVisible();
+    await zoom(page, { isMobile, delta: -900 });
+    await expect.poll(() => offered(page)).toEqual([]);
+    await zoom(page, { isMobile, delta: 900 });
+    await expect.poll(async () => (await offered(page)).length).toBe(4);
+  });
+
+  test("a wheel over a neighbour's name, on a map at rest, brings the map nearer under it, and it comes to rest again @desktop", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    // The mouse is on the name before the map is at rest: what wheels after that is the only thing that happens.
+    await markers(page).first().hover();
+    await settled(page, "/places/loughton/");
+    await unchanged(page, "frames");
+    const seen = () => page.evaluate(() => {
+      const [xs, ys] = [0, 1].map((v) => placesMap3d.map.state.land[0].map((at) => at[v]));
+      return { wide: Math.max(...xs) - Math.min(...xs), frames: placesMap3d.map.state.frames };
+    });
+    const before = await seen();
+    await page.mouse.wheel(0, -200);
+    await expect.poll(async () => (await seen()).wide, "the town is drawn larger").toBeGreaterThan(before.wide * 1.1);
+    expect((await seen()).frames).toBeGreaterThan(before.frames);
+    await settled(page, "/places/loughton/");
+  });
+
+  // Which of the neighbours' buttons is not wholly in the clear part of the map, under 44px, over another or cannot be pressed.
+  const astray = (page) => page.evaluate(`(() => {
+    const [left, top, right, bottom] = (${clearPart})();
+    const stage = placesMapStage().getBoundingClientRect();
+    const all = [...document.querySelectorAll(".places-next-town")];
+    const boxes = all.map((el) => el.getBoundingClientRect());
+    if (!all.length) return ["none"];
+    return all.filter((el, i) => {
+      const r = boxes[i];
+      return !el.classList.contains("is-there") || r.height < 44 || r.left - stage.x < left - 1 || r.top - stage.y < top - 1
+        || r.right - stage.x > right + 1 || r.bottom - stage.y > bottom + 1
+        || boxes.some((o, k) => k !== i && r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom)
+        || !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).map((el) => el.dataset.town);
+  })()`);
+
+  test("on a phone, opened with pubs, no button is over the middle of the map, and Back to the town brings them all", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the phone's layout");
+    await openReal(page, "/places/loughton/nearby/?show=pubs");
+    const middle = () => page.evaluate(`(() => {
+      const [left, top, right, bottom] = (${clearPart})();
+      const stage = placesMapStage().getBoundingClientRect();
+      const [w, h] = [(right - left) / 3, (bottom - top) / 3];
+      return [...document.querySelectorAll(".places-next-town.is-there")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        const [x, y] = [r.x + r.width / 2 - stage.x - left, r.y + r.height / 2 - stage.y - top];
+        return x > w && x < 2 * w && y > h && y < 2 * h;
+      }).map((el) => el.dataset.town);
+    })()`);
+    await expect.poll(middle).toEqual([]);
+    const back = page.getByRole("button", { name: "Back to Loughton" });
+    await expect(back).toBeVisible();
+    await expect.poll(() => offered(page)).toEqual([]);
+    await back.click();
+    await expect.poll(() => offered(page), { timeout: 20000 }).toEqual(["buckhurst-hill", "chingford", "high-beach", "theydon-bois"]);
+    expect(await middle()).toEqual([]);
+  });
+
+  test("on a phone every neighbour of every town has its button on the screen, also after the map is dragged", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the phone's layout");
+    test.setTimeout(420000);
+    await openReal(page, "/places/loughton/");
+    const towns = ["loughton", "buckhurst-hill", "chingford", "epping", "high-beach", "leyton", "leytonstone", "theydon-bois", "waltham-abbey", "walthamstow", "wanstead", "woodford"];
+    const wrong = {};
+    for (const slug of towns) {
+      if (slug !== "loughton") await page.evaluate((path) => navigateInApp(path), `/places/${slug}/`);
+      await settled(page, `/places/${slug}/`);
+      await expect(page.locator(".places-next-town").first()).toBeAttached();
+      await expect.soft.poll(() => astray(page), { message: slug }).toEqual([]);
+      const box = await stage(page).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + 110);
       await page.mouse.down();
-      await page.mouse.move(x, y - 120, { steps: 6 });
+      await page.mouse.move(box.x + box.width / 2 + 90, box.y + 160, { steps: 6 });
       await page.mouse.up();
-      await settled(page, "/places/loughton/");
-      expect(await offered(page)).toContain("buckhurst-hill");
-    }).toPass({ timeout: 30000 });
+      await settled(page, `/places/${slug}/`);
+      wrong[slug] = await astray(page);
+    }
+    expect(wrong).toEqual(Object.fromEntries(towns.map((slug) => [slug, []])));
   });
 });
 

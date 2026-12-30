@@ -7632,6 +7632,210 @@
         "distanceToForestBoundaryMetres": 1201.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
-    }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/leyton-public-library",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0073248,
+          51.5585226
+        ]
+      },
+      "properties": {
+        "id": "manual/leyton-public-library",
+        "osmType": "manual",
+        "sourceOsmType": "way",
+        "sourceOsmId": 240678704,
+        "sourceUrl": "https://www.openstreetmap.org/way/240678704",
+        "osmId": 240678704,
+        "name": "Leyton Public Library",
+        "category": "library",
+        "categoryLabel": "Library",
+        "amenity": "library",
+        "historic": null,
+        "heritage": 2,
+        "website": "https://www.walthamforest.gov.uk/libraries/local-libraries/leyton-library",
+        "address": "High Road Leyton, London E10 5QH",
+        "description": "Grade II listed public library with a chamfered corner entrance, classical sash-window façades and a prominent slate-roofed clock tower. The library sits beside, not within, the red-brick former Leyton Town Hall.",
+        "distanceToForestBoundaryMetres": 983.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/walthamstow-central-library",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0210823,
+          51.5842576
+        ]
+      },
+      "properties": {
+        "id": "manual/walthamstow-central-library",
+        "osmType": "manual",
+        "sourceOsmType": "way",
+        "sourceOsmId": 158854148,
+        "sourceUrl": "https://www.openstreetmap.org/way/158854148",
+        "osmId": 158854148,
+        "name": "Walthamstow Central Library",
+        "category": "library",
+        "categoryLabel": "Library",
+        "amenity": "library",
+        "historic": null,
+        "heritage": 2,
+        "website": "https://www.walthamforest.gov.uk/libraries/local-libraries/walthamstow-library",
+        "address": "High Street, Walthamstow, London E17",
+        "description": "Grade II listed Edwardian library with red brick, carved cream stone, arched upper windows and a copper lantern cupola. The historic library now adjoins a modern glazed and terracotta entrance wing.",
+        "distanceToForestBoundaryMetres": 1151.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/lea-bridge-library",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0235624,
+          51.5707268
+        ]
+      },
+      "properties": {
+        "id": "manual/lea-bridge-library",
+        "osmType": "manual",
+        "sourceOsmType": "way",
+        "sourceOsmId": 582690478,
+        "sourceUrl": "https://www.openstreetmap.org/way/582690478",
+        "osmId": 582690478,
+        "name": "Lea Bridge Carnegie Library",
+        "category": "library",
+        "categoryLabel": "Library",
+        "amenity": "library",
+        "historic": null,
+        "heritage": 2,
+        "website": "https://www.walthamforest.gov.uk/libraries/local-libraries/lea-bridge-library",
+        "address": "382 Lea Bridge Road, London E10 7HU",
+        "description": "Grade II listed Carnegie Library opened in 1905, with a central arched window and PUBLIC CARNEGIE LIBRARY stone panels. Its contemporary rear extension overlooks Friendship Gardens.",
+        "distanceToForestBoundaryMetres": 1026.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/soho-theatre-walthamstow",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0204373,
+          51.5859579
+        ]
+      },
+      "properties": {
+        "id": "manual/soho-theatre-walthamstow",
+        "osmType": "manual",
+        "sourceOsmType": "way",
+        "sourceOsmId": 130410583,
+        "sourceUrl": "https://www.openstreetmap.org/way/130410583",
+        "osmId": 130410583,
+        "name": "Soho Theatre Walthamstow (former Granada Cinema)",
+        "category": "theatre",
+        "categoryLabel": "Theatre",
+        "amenity": "theatre",
+        "historic": "building",
+        "heritage": 2,
+        "website": "https://sohotheatre.com/walthamstow-about/",
+        "address": "186 Hoe Street, Walthamstow, London E17 4QH",
+        "description": "The Grade II* listed former Granada Cinema, opened in 1930, was restored and reopened as Soho Theatre Walthamstow in May 2025. Its Spanish Baroque street façade fronts a deep former cinema auditorium.",
+        "distanceToForestBoundaryMetres": 1224.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-green-library",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03240862,
+          51.60757888
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-green-library",
+        "osmType": "manual",
+        "osmId": 75125377,
+        "name": "Woodford Green Library & Gym",
+        "category": "library",
+        "categoryLabel": "Library",
+        "amenity": "library",
+        "address": "Snakes Lane West, Woodford Green, IG8 0DX",
+        "website": "https://visionrcl.org.uk/libraries/woodford-green-library-gym/",
+        "distanceToForestBoundaryMetres": 644.5,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "phone": null,
+        "openingHours": null,
+        "aliasIds": [
+          "way/75125377"
+        ]
+      }
+    },
+    {"type":"Feature","id":"manual/broadmead-blenheim-court","geometry":{"type":"Point","coordinates":[0.03860916,51.59995107]},"properties":{"id":"manual/broadmead-blenheim-court","osmType":"manual","osmId":null,"name":"Blenheim Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {"type":"Feature","id":"manual/broadmead-sunset-court","geometry":{"type":"Point","coordinates":[0.03952036,51.60059362]},"properties":{"id":"manual/broadmead-sunset-court","osmType":"manual","osmId":null,"name":"Sunset Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {"type":"Feature","id":"manual/broadmead-liston-way","geometry":{"type":"Point","coordinates":[0.0383122,51.6015863]},"properties":{"id":"manual/broadmead-liston-way","osmType":"manual","osmId":null,"name":"Liston Way (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {"type":"Feature","id":"manual/broadmead-elizabeth-court","geometry":{"type":"Point","coordinates":[0.03989799,51.60131847]},"properties":{"id":"manual/broadmead-elizabeth-court","osmType":"manual","osmId":null,"name":"Elizabeth Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {"type":"Feature","id":"manual/broadmead-lambourne-court","geometry":{"type":"Point","coordinates":[0.03938193,51.60011238]},"properties":{"id":"manual/broadmead-lambourne-court","osmType":"manual","osmId":null,"name":"Lambourne Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {"type":"Feature","id":"manual/broadmead-coopersale-close","geometry":{"type":"Point","coordinates":[0.03905804,51.60110554]},"properties":{"id":"manual/broadmead-coopersale-close","osmType":"manual","osmId":null,"name":"Coopersale Close (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {
+      "type": "Feature",
+      "id": "manual/st-marys-south-woodford",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.020152850681739914,
+          51.59792752602667
+        ]
+      },
+      "properties": {
+        "id": "manual/st-marys-south-woodford",
+        "osmType": "manual",
+        "osmId": 58960422,
+        "name": "St Mary’s Church, South Woodford",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://www.stmaryswoodford.org.uk/",
+        "description": "The Grade II-listed parish church retains its early eighteenth-century brick west tower. After a fire in 1969, the church was rebuilt with a modern entrance on the High Road.",
+        "phone": null,
+        "address": "207 High Road, South Woodford, London E18 2PA",
+        "openingHours": null,
+        "aliasIds": [
+          "way/58960422"
+        ],
+        "era": {
+          "year": 1817,
+          "basis": "Historic England dates the body of the church to the early nineteenth century (1817), with its earlier west tower and rebuilt post-1969 interior.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081032",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {"type":"Feature","id":"manual/tamar-square-tower","geometry":{"type":"Point","coordinates":[0.03208793,51.60683715]},"properties":{"id":"manual/tamar-square-tower","osmType":"manual","osmId":null,"name":"Tamar Square tower","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.redbridge.gov.uk/media/10519/lbr-2753-redbridge-characterisation-study-june-14-pt3.pdf","phone":null,"address":"Tamar Square, Woodford Green","description":"A distinctive late-twentieth-century residential tower rising above the Tamar Square estate near Woodford station. Private homes, not a visitor attraction.","access":"private"}}
   ]
 }

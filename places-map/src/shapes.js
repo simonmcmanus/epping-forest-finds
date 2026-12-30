@@ -2,6 +2,7 @@
    bundle is built (layout.js), because none of it changes while the map is running. */
 import TOWNS from 'places-map:towns';
 import D from '../data/woods-and-rails.json';
+import STATION_SITES from '../data/station-sites.json';
 import WATER from '../data/water.json';
 import RIVERS from '../data/rivers.json';
 import { MARKS, GREENS } from './monuments.js';
@@ -24,6 +25,24 @@ export function mend(runs) {
     const [a, s, b] = runs.slice(least - 1, least + 2);
     runs.splice(least - 1, 3, { t: a.t, a: a.a, b: b.b, p: [...a.p, ...s.p.slice(1), ...b.p.slice(1)] });
   }
+}
+function localTrack(points, anchor) {
+  let nearest = { d: Infinity, i: 1, t: 0, q: points[0] };
+  for (let i = 1; i < points.length; i++) {
+    const [a,b] = [points[i-1],points[i]], dx=b[0]-a[0],dy=b[1]-a[1];
+    const t=clamp(((anchor[0]-a[0])*dx+(anchor[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
+    const q=[a[0]+dx*t,a[1]+dy*t], d=Math.hypot(anchor[0]-q[0],anchor[1]-q[1]);
+    if(d<nearest.d) nearest={d,i,t,q};
+  }
+  const offset=anchor.map((v,k)=>v-nearest.q[k]);
+  if(nearest.d>0.75 || nearest.d<0.002) return points; // never a speculative route move
+  const out=[...points.slice(0,nearest.i),nearest.q,...points.slice(nearest.i)];
+  const along=[0]; for(let i=1;i<out.length;i++)along.push(along[i-1]+Math.hypot(out[i][0]-out[i-1][0],out[i][1]-out[i-1][1]));
+  const mid=along[nearest.i];
+  return out.map((q,i)=>{
+    const t=clamp(Math.abs(along[i]-mid)/2.6,0,1), k=1-t*t*(3-2*t);
+    return q.map((v,j)=>v+offset[j]*k);
+  }).filter((q,i,a)=>i===0||Math.hypot(q[0]-a[i-1][0],q[1]-a[i-1][1])>0.001);
 }
 export function shapes() {
   const outlines = borders(TOWNS.map((t) => t.border.map((p) => xy(...p))));
@@ -66,10 +85,10 @@ export function shapes() {
      and `up` is what of it is over the ground. Its trains run there all the same, unseen. OpenStreetMap has the Central line's tunnel from
      51.5710, 0.0111, where it still lies on the main line; the mouth is a little further on, where the two are apart on this map */
   const defs = [
-    { n: 'main', k: 'central', p: [...raw.main, ...south], trains: 2 },
+    { n: 'main', k: 'central', p: [STATION_SITES['station-epping'].terminalTrack.centre, ...raw.main, ...south], trains: 2 },
     { n: 'wanstead', k: 'central', p: [...[...raw.wanstead].reverse(), ...south], trains: 1, startOpen: 1, on: [0.0663, 51.5765], mouth: [0.0157, 51.57205] },
-    { n: 'roding', k: 'central', p: raw.roding, trains: 0 },
-    { n: 'chingford', k: 'over', p: [...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1 },
+    { n: 'roding', k: 'central', p: [...raw.roding, STATION_SITES['station-roding-valley'].terminalTrack.centre], trains: 0 },
+    { n: 'chingford', k: 'over', p: [STATION_SITES['station-chingford'].terminalTrack.centre, ...[...raw.chingford].reverse(), ...lines.chingford.slice(1)], trains: 1 },
     { n: 'barking', k: 'over', p: lines.barking, trains: 1, startOpen: 1, high: [[-0.0115, 51.5725], [0.0095, 51.5622]] },
   ];
   const routes = defs.map((r) => {
@@ -86,6 +105,13 @@ export function shapes() {
       12,
       false,
     );
+    // Keep the surveyed station corridors on their actual railway. The
+    // source is the centre of the mapped passenger tracks, not a station pin.
+    // Correct only the local lateral deviation of the smoothed line, fading it
+    // to zero on its existing approaches instead of shifting the whole route.
+    for (const { railAnchor } of Object.values(STATION_SITES)) if (railAnchor?.route === r.n) {
+      p = localTrack(p, xy(...railAnchor.centre));
+    }
     if (r.on) {
       const from = xy(...r.on);
       const n = Math.ceil(Math.hypot(from[0] - p[0][0], from[1] - p[0][1]) / 0.6);

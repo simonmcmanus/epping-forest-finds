@@ -67,21 +67,21 @@
     "root": "data/places-map/local",
     "maxHeight": 160,
     "maxFileBytes": 9216,
-    "maxTotalBytes": 921600,
+    "maxTotalBytes": 1191936,
     "why": "the other painted pubs and churches of a town of the 3D Places map that stands by itself: each is some 40 pixels tall there, and only the raised town's are downloaded; includes two Woodford Broadway shopping parades"
   },
   "places3dLocalClose": {
     "root": "data/places-map/close/local",
     "maxHeight": 384,
     "maxFileBytes": 28672,
-    "maxTotalBytes": 3153920,
+    "maxTotalBytes": 4009984,
     "why": "the same pubs and churches seen from near, smaller than the buildings of the whole forest: only those in view are downloaded; includes the Woodford Broadway parades"
   },
   "places3dShaped": {
     "root": "data/places-map/shaped",
     "maxHeight": 512,
     "maxFileBytes": 131072,
-    "maxTotalBytes": 15745024,
+    "maxTotalBytes": 16572416,
     "why": "the front, side and back of a painted pub or church (or of the Hunting Lodge) on one sheet, for its 3D shape on a raised town: only that town's are downloaded. Each is as fine as it was painted, up to 512 tall (a pub's packed with hard edges, within 100 KB, the first ones within 112 KB, a station's within 64 KB). Loughton Station's stands over the whole forest too; includes two compact Woodford Broadway sheets"
   },
   "places3dPlatforms": {
@@ -125,7 +125,7 @@
     "root": "data/icons/places",
     "maxSide": 192,
     "maxFileBytes": 8704,
-    "maxTotalBytes": 1703936,
+    "maxTotalBytes": 1912832,
     "why": "a painted landmark, pub or church of the 3D Places map as the icon of its place: 32px in a row, 84px in a page's header, and part of it about 40px tall in a pin, all at 3x"
   },
   "responsive": []
