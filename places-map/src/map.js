@@ -34,6 +34,7 @@ import { busfleet } from './busfleet.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { hands } from './hands.js';
+import { ends as waysideEnds, worthDrawing } from './wayside.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
@@ -72,6 +73,8 @@ const STEP = 0.12;
 /* With no sign of the reader for this long (ms) the scenery falls asleep: its trains, cows, wind and waves slow to a stop, over DOZE
    seconds, and nothing is drawn. Not while a bus is picked and the page is in view: that one is being watched */
 const AWAKE = 120000;
+/* with directions open it falls asleep so soon after the walker and the phone were last still moving (ms) */
+const HALTED = 4000;
 const DOZE = 0.5;
 /* with no more than this many pixels of it showing, it stands still */
 const STRIP = 40;
@@ -285,6 +288,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const aniso = Math.min(8, R.capabilities.getMaxAnisotropy());
   const night = { value: host.dark() ? 1 : 0 };
   const cutNight = { value: night.value };
+  /* the trees that make way for the walker in 3D navigation (wayside.js): only where the app can give directions (not the homepage) */
+  const wayside = host.guide ? { youAt: { value: new T.Vector4() }, youTo: { value: new T.Vector4() } } : undefined;
   const townBy = (slug) => W.towns.find((t) => t.slug === slug) || null;
   for (const t of W.towns) Object.assign(t, { plan: null, fine: null, arrive: 0, near: 0 });
 
@@ -295,7 +300,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let life = 1;
   const rouse = () => (lastSeen = performance.now());
   const watching = () => !!kit?.buses.picked && document.visibilityState === 'visible';
-  const asleep = () => !watching() && performance.now() - lastSeen > AWAKE;
+  const asleep = () => !watching() && performance.now() - lastSeen > (told ? HALTED : AWAKE);
   /* the clock of the waves, which stands still while the scenery sleeps */
   let beat = 0;
   const changed = () => {
@@ -352,7 +357,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const [near, fore] = [patch(), patch()];
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater, yard: yardsUnder(W) });
+  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wayside, wet: W.inWater, yard: yardsUnder(W) });
   /* back online: what could not be had is asked for again at once */
   window.addEventListener('online', close1.again);
 
@@ -472,7 +477,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const [ax, ay] = [Math.sin(YAW) / Math.tan(like().pitch), Math.cos(YAW) / Math.tan(like().pitch)];
     const over = (q, v) => q.x > v.box[0] - 4 && q.x < v.box[2] + 4 && q.y > v.box[1] - 1 && q.y < v.box[3] + 5 && [0.3, 0.6, 0.9].some((k) => distLine(q.x - ax * q.h * k, q.y - ay * q.h * k, v.p) < q.w * 0.42);
     t.wood = t.wood.filter((q) => q.flat || !main.some((v) => over(q, v)));
-    standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight });
+    standing(t, { W, art, sizes: SIZES, group: groups[t.i], night: cutNight, wayside });
     tale.dress(t.trees);
     windy.push(t.uniforms[0].time);
     /* a building with bushes waits for their one picture (`wanted`), so that none of them comes after it */
@@ -2217,6 +2222,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const leader = guide();
   /* what the app says of it for this frame (`host.guide`): { you, way, heading, wide }, or null with no directions to give */
   let told = null;
+  /* what it said when the walker or the phone last moved enough to count */
+  let noted = null;
   /* the names of the towns are not there while the way crosses them: 1 is none of them */
   let hush = 0;
   /* The reader has gone out of the town whose place is open, or has come back into it: the others come up round it, or go, and it settles, while
@@ -2266,8 +2273,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       else return widen(told.wide);
     }
     if (!told) {
+      noted = null;
       if (before) leader.forget();
       return;
+    }
+    if (worthDrawing(noted, told, xy)) {
+      noted = told;
+      rouse();
     }
     const wide = !up;
     const here = told.you ? xy(...told.you) : null;
@@ -2914,6 +2926,25 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const townDamp = damp(S.townStiff, S.townBounce);
   const landDamp = damp(S.townStiff, 0);
   const outDamp = damp(S.outStiff, S.outBounce);
+  /* The trees make way for "You" as they are given directions, and stand up again as those end: eased, and following the walker */
+  let easing = false;
+  let routed = { from: null, way: [] };
+  function makeRoom(dt) {
+    if (!wayside) return;
+    const { youAt, youTo } = wayside;
+    const want = told?.you && !dive.on ? 1 : 0;
+    const much = calm() ? want : toward(youAt.value.z, want, dt);
+    easing = much !== want;
+    youAt.value.z = much;
+    if (!want) return;
+    if (routed.from !== told.way) routed = { from: told.way, way: told.way.map((q) => xy(...q)) };
+    const you = xy(...told.you);
+    /* as far round as the camera is off, between 30 m and 70 m on the land */
+    const reach = clamp(view.dist * 0.035, 0.27, 0.63);
+    youAt.value.set(you[0], you[1], much, reach);
+    youTo.value.set(...waysideEnds(you, [cam.position.x, cam.position.z], routed.way, reach));
+  }
+
   /* how lively the liveliest thing on the land still is */
   let stir = 0;
   /* and the bushes, which are not counted in that, or street painting would wait for them: they are drawn as the rest is (REST) */
@@ -3032,7 +3063,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function furnish(t, locals = unmade(t)) {
     for (const m of locals) {
       seat(W, m);
-      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms, inWater: W.inWater });
+      building(m, { art, sizes: SIZES, group: groups[t.i], night: cutNight, wind: t.trees.material.uniforms, inWater: W.inWater, wayside });
       m.rails = sides(W, m.p, m.stand);
       Object.assign(m, { order: t.marks.length, pop: 0, over: undefined, out: false });
       t.marks.push(m);
@@ -3680,6 +3711,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       dive.stop();
       finish(true);
       masked = false;
+      /* the next that it shows is not this walk */
+      if (wayside) wayside.youAt.value.z = 0;
       return false;
     }
     opacity(canvas, fade);
@@ -3700,6 +3733,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     graze(dt, living, k);
     const seenFrom = swayedView();
     aim(cam, seenFrom, off);
+    makeRoom(real);
     if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist, halted)) stir = Math.max(stir, 0.03);
     const { share } = land.sharp;
     const finer = (q, over = SHARPEN) => {
@@ -3796,7 +3830,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   };
   /* With no movement wanted and directions open it rests as well, until the app says something else of the way. It says so itself (`fresh`), and is
      asked now and then for what it does not know of, such as a compass that has gone quiet */
-  const turnedAway = () => !!visit && shown === 1 && !dive.on && otherWay(told, host.guide?.() || null);
+  const turnedAway = () => !!visit && shown === 1 && !dive.on && (told && asleep() ? worthDrawing(noted, host.guide?.() || null, xy) : otherWay(told, host.guide?.() || null));
   let asking = 0;
   /* At rest nothing is drawn, so what the app would be asked in a frame is asked here: where "You" is by now, which way the phone
      faces, the way there, and the theme */
@@ -3815,11 +3849,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function gap() {
     /* another follows one that is not whole, at once */
     if (masked) return 0;
-    if (moving() || (!dive.clear && (london.lively(now) || (kit?.you.lively && !calm())))) return 0;
+    /* with directions open no more than half the display's frames are drawn, unless the reader's own hand is on the map; and once the
+       walker and the phone are still, none for what only moves for its own sake */
+    const guided = !!told && !dive.on;
+    const dozing = guided && !grip.busy && !life && asleep();
+    const pace = guided && !grip.busy ? REST : 0;
+    if (moving() || (!dive.clear && !dozing && (london.lively(now) || (kit?.you.lively && !calm())))) return pace;
     if (covered()) return null;
-    if (tilting) return 0;
+    if (tilting && !dozing) return pace;
     const settling =
       bridging ||
+      easing ||
       W.towns.some((t) => t.changing) ||
       W.herds.some((h) => h.there !== (h.going ? 0 : 1)) ||
       (!dive.clear && ((!!land.full && land.sharp.share.value < 1) || W.towns.some((t) => (t.fine && t.own.full && t.arrive < 1) || (t === up && t.own?.full && t.own.share.value < 1)) || [near, fore].some((o) => o.at && o.come.value < 1)));
@@ -3828,7 +3868,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (settling || !rested || (!dive.clear && kit.label.lively) || turnedAway() || night.value !== (host.dark() ? 1 : 0)) return REST;
       if (told || !life) attendWay();
       /* the real buses go on while the rest sleeps, drawn now and then: while one in view moves, and not for ever */
-      return !calm() && !host.stopped?.() && document.visibilityState === 'visible' && performance.now() - lastSeen < AWAKE + DRIVING && kit?.buses.moved ? DRIVEN : null;
+      return !told && !calm() && !host.stopped?.() && document.visibilityState === 'visible' && performance.now() - lastSeen < AWAKE + DRIVING && kit?.buses.moved ? DRIVEN : null;
     }
     /* stopped, no longer than what was on its way takes to get there */
     if (host.stopped?.() && !settling && rested > SETTLED) return null;
@@ -5190,6 +5230,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* the way to it is in view and goes with the reader (`led`), as `leader` says, or a hand has taken the view (`free`) */
         led: !!told && !visit.free,
         guide: told ? leader.state : null,
+        /* the trees that make way for "You" (wayside.js): [x, z, how much, how far round] and the far ends */
+        wayside: wayside ? [...wayside.youAt.value.toArray(), ...wayside.youTo.value.toArray()] : null,
         /* "You": its foot, its bubble's box and its cone on the screen */
         you: api.you(),
         /* the signs of the herds that the homepage's search has found: { text, box } (story/story.js) */
