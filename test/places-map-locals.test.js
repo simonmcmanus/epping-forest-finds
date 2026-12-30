@@ -48,8 +48,7 @@ test("in a raised town every painted pub, church and landmark stands within 15 m
 /* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
 /* and a station whose place is by its line at the edge of the land; Redbridge's is past it, and is not drawn (137-places-map-3d) */
 const OVER_EDGE = [
-  /* between the rails and the road at the edge of its town's land */
-  "pub-holly-tree","station-leyton", "station-redbridge", "station-roding-valley", "station-woodford", "church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club", "fountain-fry", "fountain-leytonstone",
+"station-leyton", "station-redbridge", "station-roding-valley", "station-woodford", "church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club", "fountain-fry", "fountain-leytonstone",
   /* a station by its line, right at the edge of Leyton's land */
   "station-leyton-midland-road",
   /* a wide, low restaurant at the very edge of High Beach's land, over it at any size */
@@ -96,6 +95,16 @@ test("in a raised town no painted building, a station's neither, stands on a sid
     }
   }
   assert.deepEqual([...over], [], "RAILS_ONLY=1 npm run settle:places-map");
+});
+
+/* (a station's own stands along its line, spot by spot with its platform) */
+test("in no raised town does a painted building's foot hang mostly off the land, its town in view", async () => {
+  const [{ all, frontage, drawn }, { inPoly }] = [await raised(), await engine("util.js")];
+  const hung = all.filter((m) => !byItsLine(m)).map((m) => {
+    const foot = frontage.footprint(m, drawn(m));
+    return [m.id, foot.filter(([x, y]) => !inPoly(x, y, m.town.poly)).length / foot.length];
+  }).filter(([, share]) => share > 0.25).map(([id, share]) => `${id} ${Math.round(share * 100)}%`);
+  assert.deepEqual(hung, [], "RAILS_ONLY=1 npm run settle:places-map");
 });
 
 /* the United Free Church is half on the land at its own size: its middle is a metre or two past the edge */
@@ -317,10 +326,12 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   // In Loughton's crowded centre the owner wants the club to have ordinary
   // building proportions at the overview, rather than compete with the landmarks.
   const modest = new Set(["pub-the-loughton-club", "historic-bosworth-house-loughton"]);
+  /* and two drawn small to stand on the land at the edge of their towns, clear of the rails and the roads */
+  const atEdge = new Map([["pub-holly-tree", 0.25], ["pub-prince-of-wales-leyton", 0.35]]);
   // The cricket clubhouse is very low and wide; its footprint, not a pub-like height, makes it recognisable.
   const clubhouse = pubs.find((m) => m.id === "pub-walthamstow-cricket-and-lawntennis-club");
   assert.ok(tall(clubhouse) * Math.sqrt(clubhouse.outline.shape.wide) >= 0.55, clubhouse.id);
-  assert.deepEqual(pubs.filter((m) => m !== clubhouse && tall(m) < (modest.has(m.id) ? 0.4 : 0.55)).map((m) => m.id), []);
+  assert.deepEqual(pubs.filter((m) => m !== clubhouse && tall(m) < (atEdge.get(m.id) ?? (modest.has(m.id) ? 0.4 : 0.55))).map((m) => m.id), []);
   // Historic buildings, cafés and civic venues also use the pub-shaped
   // renderer; they are not pubs and should not drive its prominence baseline.
   const genuinePubs = pubs.filter((m) => m.id.startsWith("pub-"));
