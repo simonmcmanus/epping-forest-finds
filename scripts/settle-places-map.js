@@ -535,7 +535,7 @@ async function main() {
     const list = placed.filter((one) => !one.station).sort((a, b) => townSize(b.m, b.m.scale ?? 1) * b.k - townSize(a.m, a.m.scale ?? 1) * a.k);
     for (const one of list.filter((o) => !process.env.ONLY || process.env.ONLY.split(",").includes(o.m.id))) {
       const pieces = lines(W, one.at).flatMap((line) => line.pieces);
-      const hung = hangs(one);
+      const hung = hangs(one) || (process.env.ONTO || "").split(",").includes(one.m.id);
       if (!hung && (!pieces.length || over(one, pieces) === null)) continue;
       const close = pieces.filter((p) => from(p, one.at) < 4);
       const nearest = close.map((p) => [from(p, one.real), p]).sort((a, b) => a[0] - b[0])[0][1];
@@ -580,7 +580,7 @@ async function main() {
             for (const hold of holds) {
               const push = hold && (more ? [...hold.push, [rounded(away[0] * more), rounded(away[1] * more), 1]] : hold.push);
               Object.assign(one, { k, at, hold: hold && { ...hold, push, at: hold === was.hold ? hold.at : unit } });
-              if (hangs(one) || over(one, close) !== null || (!cross && across(one) > was.across) || onRoad(one) > Math.max(MOST_ON_ROAD, was.road) + road) continue;
+              if ((hung && !anywhere ? !fits(W, { ...on(one), raise: k }, stand(one)).land : hangs(one)) || over(one, close) !== null || (!cross && across(one) > was.across) || onRoad(one) > Math.max(MOST_ON_ROAD, was.road) + road) continue;
               if (crowds(one) > was.crowd + over_) continue;
               /* and it can still be seen past the nearer ones, and tapped */
               if (!anywhere && seenPast(one) < Math.min(SHOWS, was.seen) && !one.m.fountain) continue;

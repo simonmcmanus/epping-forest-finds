@@ -48,7 +48,7 @@ test("in a raised town every painted pub, church and landmark stands within 15 m
 /* a place just past the land has an owner's move onto it (data/places-map/buildings.json), and only its foot may reach the edge */
 /* and a station whose place is by its line at the edge of the land; Redbridge's is past it, and is not drawn (137-places-map-3d) */
 const OVER_EDGE = [
-"station-leyton", "station-redbridge", "station-roding-valley", "station-woodford", "church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club", "fountain-fry", "fountain-leytonstone",
+"station-leyton", "station-redbridge", "station-roding-valley", "station-woodford", "church-united-free", "church-sukkat-shalom-reform-synagogue", "pub-lokkum-of-woodford", "church-chingford", "copped-hall", "engine-house", "pub-break-lounge", "pub-gravity-well-taproom", "pub-king-william-iv", "pub-the-800-club", "fountain-fry", "fountain-leytonstone",
   /* a station by its line, right at the edge of Leyton's land */
   "station-leyton-midland-road",
   /* a wide, low restaurant at the very edge of High Beach's land, over it at any size */
@@ -327,7 +327,7 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   // building proportions at the overview, rather than compete with the landmarks.
   const modest = new Set(["pub-the-loughton-club", "historic-bosworth-house-loughton"]);
   /* and two drawn small to stand on the land at the edge of their towns, clear of the rails and the roads */
-  const atEdge = new Map([["pub-holly-tree", 0.25], ["pub-prince-of-wales-leyton", 0.45]]);
+  const atEdge = new Map([["pub-holly-tree", 0.25], ["pub-prince-of-wales-leyton", 0.35]]);
   // The cricket clubhouse is very low and wide; its footprint, not a pub-like height, makes it recognisable.
   const clubhouse = pubs.find((m) => m.id === "pub-walthamstow-cricket-and-lawntennis-club");
   assert.ok(tall(clubhouse) * Math.sqrt(clubhouse.outline.shape.wide) >= 0.55, clubhouse.id);
