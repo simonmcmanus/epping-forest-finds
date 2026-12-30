@@ -694,6 +694,7 @@ test.describe("Explore and the panel's fold button on a phone", () => {
 
 const SPOTS = require("../../places-map/data/spots.json");
 
+const CALMER = new Set(require("../../data/places-map/buildings.json").buildings.filter((b) => b.bounce < 1).map((b) => b.id));
 // How many towns the app has, all of them with land.
 const TOWNS = 12;
 // `key` of the map's state once it has stood unchanged through so many frames. They are counted and not timed, so that a device that draws slowly
@@ -3171,7 +3172,8 @@ test.describe("The 3D Places map's opening", () => {
       const after = seconds(pops.findIndex((pop) => pop > 0) - frames.findIndex((at) => at.there[town] > 0));
       expect(after, id).toBeGreaterThanOrEqual(0.15);
       expect(after, id).toBeLessThan(0.6);
-      expect(Math.max(...pops), id).toBeGreaterThan(1.12);
+      // A few buildings are given little bounce (data/places-map/buildings.json), and hardly go past their size.
+      expect(Math.max(...pops), id).toBeGreaterThan(CALMER.has(id) ? 1 : 1.12);
       expect(pops.at(-1), id).toBeCloseTo(1, 2);
     }
     // Trains when every town is up, and the names after everything else.
@@ -5374,7 +5376,8 @@ test.describe("The 3D town turns into the 2D map", () => {
     await film(page, gone, 3, 17);
     await second(page);
     await goTo(page, "/places/loughton/");
-    await film(page, raised("loughton"), 60);
+    // Its buildings come up one after another, 70 ms apart, and the last of Loughton's many rests some three seconds in.
+    await film(page, raised("loughton"), 100);
     expect(errors).toEqual([]);
   });
 });
@@ -12182,8 +12185,10 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await page.mouse.move(box.x + 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x - 118, box.y + box.height / 2, { steps: 3 });
-    await page.mouse.up();
+    // While it is held: all of a town is where it rests, so it gives way only part of the way and goes back when let go.
     await expect.poll(async () => before - (await middle()), "the town goes with the mouse").toBeGreaterThan(40);
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs(before - (await middle())), "and goes back to where it rests").toBeLessThan(2);
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
   });
 
