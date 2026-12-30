@@ -213,9 +213,11 @@ struct WalletLabel: View {
 
 /// The nearby list's header: its title, with the filters link on the same line.
 struct NearbyListHeading: View {
+    var title = "Nearby"
+
     var body: some View {
         HStack(spacing: Space.s1) {
-            Text("Nearby")
+            Text(title)
                 .font(Fonts.heading(16))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)

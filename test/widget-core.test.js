@@ -221,6 +221,12 @@ check("a member's coins and level show in every state; signed out, nothing", () 
   }
 });
 
+check("the nearby list is headed Nearby; other lists are not", () => {
+  assert.equal(models.hallPrecise.large.listHeading, "Nearby");
+  assert.equal(models.forest.large.listHeading, "Nearby");
+  assert.equal(models.away.large.listHeading ?? null, null);
+});
+
 check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   const m = models.checkedIn;
   assert.equal(m.kind, "inTownCheckedIn");

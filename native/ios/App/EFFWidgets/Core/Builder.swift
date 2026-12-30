@@ -396,7 +396,7 @@ struct Builder {
 
         let expiries = [fix.timestamp + AroundYou.oldFixAge] + (atTree != nil ? [fix.timestamp + AroundYou.verifyFixAge] : [])
         return model(kind, large: Model.Large(header: head, rows: rows, card: card, cardFirst: false, walk: walk, badges: nil,
-                                              compact: !nothing),
+                                              compact: !nothing, listHeading: nothing ? nil : "Nearby"),
                      medium: medium, small: small, lock: lock,
                      refreshAfter: 30, notLaterThan: expiries,
                      // The small and lock screen widgets have one link: to what they are showing.

@@ -112,6 +112,9 @@ public struct AroundYouModel: Codable, Equatable {
         /// Draw each row on one line.
         public var compact: Bool = false
         public var guide: Guide? = nil
+        /// The title of the rows as a list of nearby places, with the filters icon on its line. Nil where the rows are
+        /// something else (away, far away, no location): the icon then stays at the end of the header row.
+        public var listHeading: String? = nil
     }
     public struct Medium: Codable, Equatable {
         public var header: Header

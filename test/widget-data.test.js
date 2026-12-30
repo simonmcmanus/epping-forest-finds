@@ -73,7 +73,8 @@ test("towns and forest come with borders, and every picture referenced is in the
   assert.ok(loughton.polygons[0].length > 20);
   assert.ok(data.forest.polygons.length > 0 && data.forest.polygons[0][0].length === 2);
   const referenced = [...data.towns.map((t) => t.badge), ...data.items.map((i) => i.icon), ...trees.map((i) => i.icon), ...data.walks.map((w) => w.badge),
-    "icons/coin.png", "icons/walking-large.png", "icons/stories.png", "icons/walk-start.png"];
+    "icons/coin.png", "icons/walking-large.png", "icons/stories.png", "icons/walk-start.png",
+    ...["seedling", "sapling", "woodward", "warden", "verderer", "conservator", "master-of-the-forest"].map((id) => `icons/level-${id}.png`)];
   for (const file of new Set(referenced)) assert.ok(fs.statSync(path.join(out, file)).size > 0, file);
 });
 

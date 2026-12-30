@@ -109,11 +109,19 @@ struct LargeView: View {
             if let wallet = wallet {
                 HStack { Spacer(minLength: 0); WalletLabel(wallet: wallet) }
             }
-            HeaderView(header: large.header, compact: large.compact)
+            // The filters icon sits on the list's heading when there is one to show, else at the end of the header.
+            if large.listHeading == nil || large.rows.isEmpty || rows == 0 {
+                HStack(spacing: Space.s1) {
+                    HeaderView(header: large.header, compact: large.compact)
+                    FiltersLink(height: 44)
+                }
+            } else {
+                HeaderView(header: large.header, compact: large.compact)
+            }
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
             if !large.rows.isEmpty && rows > 0 {
                 Hairline()
-                NearbyListHeading()
+                if let heading = large.listHeading { NearbyListHeading(title: heading) }
                 if large.compact {
                     LineRows(rows: Array(large.rows.prefix(rows)), gap: gap)
                 } else {
@@ -203,11 +211,13 @@ struct SmallView: View {
                 Picture(path: small.icon)
                     .frame(width: small.caption == nil ? 72 : 36, height: small.caption == nil ? 72 : 36, alignment: .topLeading)
                 Spacer(minLength: 0)
-                if let wallet = wallet { WalletLabel(wallet: wallet, levelSize: 48, stacked: true) }
+                // A visit stamp or coin chip takes this corner; the wallet is shown where neither is (the width is 138 pt).
                 if let stamp = small.stamp {
                     VisitStamp(stamp: stamp, diameter: 48)
                 } else if small.coin {
                     CoinChip()
+                } else if let wallet = wallet {
+                    WalletLabel(wallet: wallet, levelSize: 48, stacked: true)
                 }
             }
             Spacer(minLength: Space.s1)
