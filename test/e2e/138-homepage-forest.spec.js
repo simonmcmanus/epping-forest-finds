@@ -965,14 +965,15 @@ test.describe("the homepage's 3D forest", () => {
     // The streets come up as the reader looks at them.
     await expect.poll(async () => (await state(page, "detailed"))[0], { timeout: 60_000 }).toBe(true);
     const [was] = await state(page, "near");
-    // The camera is on its way, and never still, until the ground is there. However slow this computer is, it is then only half way.
+    // The camera is on its way, and never still, until the ground is there. However slow this computer is, it is then only a little of the way, and it
+    // keeps so close to one place there that how far off it is when the ground arrives is not left to chance.
     const [early, moving, far] = await page.evaluate(([from, insets, was]) => new Promise((done) => {
       const w = /** @type {any} */ (window);
       const tag = { tagged: true, yaw: -0.3, pitch: 0.36, dist: 8, tall: 0.6 };
       const mix = (t, k) => w.api.look({ mix: [[from, 0, insets], [tag, k, insets], t], names: 0 });
       let n = 0;
       (function on() {
-        mix(0.5 + Math.sin(n++ / 12) * 0.2, 0);
+        mix(0.3 + Math.sin(n++ / 12) * 0.03, 0);
         const { near, moving, dist } = w.api.state;
         if (near < 400 || near === was) return requestAnimationFrame(on);
         done([near, moving, dist]);
