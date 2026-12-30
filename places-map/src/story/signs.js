@@ -120,6 +120,18 @@ export function spaced(kinds, { on, under, room }, tall) {
   }
 }
 
+/* Those of these places, first come first served, whose signs with an icon alone lie clear of one another in this view (`on`, as above) */
+export function apart(places, on, tall) {
+  const s = tall / TALL;
+  const half = (ICON - 16) / 2;
+  const put = [];
+  return places.filter((at) => {
+    const [x, y] = on(...at);
+    const box = [x - half * s, y - CARD[0] * s, x + half * s, y - CARD[1] * s];
+    return put.every((other) => !over(box, other, GAP)) && put.push(box);
+  });
+}
+
 const FONT = '700 40px "Roboto Slab", serif';
 /* the card and its writing, by day and by night */
 export const LOOK = [['#fffdf7', '#1b3a2a'], ['#22312b', '#f1f4e8']];

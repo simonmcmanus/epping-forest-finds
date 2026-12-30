@@ -8,7 +8,8 @@
    { towns: [slug] } or { box: [west, south, east, north] } or {}  those towns, that ground or all of it, fitted
    { app: slug }  that town as the app's own map begins with it, or with "" all of the forest as it does
    { veterans: true, lit }  all of the walk round the trees that the page introduces, from above, with every one of them. `lit`: the one that the card tells of, which has its tag up, or -1
-   { tagged: true, tall }  the tagged tree, from where it takes that share of the clear height. It has its tag up from when its number has been typed in. With `train` one waits for the reader meanwhile
+   { found: 'all' or 'one', train }  the station where that train waits with the tagged trees round it (`host.finds`), each under a sign, or only the one that has been looked up
+   { tagged: true, tall }  that tree, from where it takes that share of the clear height, with its tag up. With `train` one waits for the reader meanwhile
    { herd: true }  the nearest herd
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
@@ -29,11 +30,12 @@ import { HALF, HIGH } from '../london.js';
 import { AMONG, searched } from './hunt.js';
 import { LEAST, placesOf } from './veterans.js';
 import { TAKES } from './stop-pins.js';
+import { SIGNS } from './signs.js';
 import { PIN } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
 /* is all of the forest seen in this look? */
-const PLACES = ['rail', 'ride', 'mark', 'towns', 'box', 'app', 'veterans', 'tagged', 'herd', 'walk'];
+const PLACES = ['rail', 'ride', 'mark', 'towns', 'box', 'app', 'veterans', 'tagged', 'found', 'herd', 'walk'];
 export const overAll = (look) => !PLACES.some((key) => key in look);
 
 /* A herd is seen from near here, so its cows stand about over all of its field that is in view: no further than this from
@@ -149,10 +151,13 @@ const LOW = 150;
 /* Its ways to look are tried so far apart, and one that is so much further off is as good if it is a unit of turning nearer to the map's usual one */
 const TRIES = 0.2;
 const TURNED = 0.12;
-/* what the station takes there with its train, in pixels */
+/* the sign of a tagged tree stands so high over its foot, in map units */
+export const OVER_TREES = 1.2;
+/* what the station takes there with its train, in pixels, and at Loughton, where the trees round it are what there is to see, it has this share of that */
 const STATION = [44, 96];
+const BESIDE = 0.4;
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, traced = () => null, far = () => Infinity, shaped = () => null, tall: standing = () => 0, arrived, calm = () => false }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], finds = [], hunt = () => null, traced = () => null, far = () => Infinity, shaped = () => null, tall: standing = () => 0, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is: those round it are larger until its town's own have come */
   let ends = false;
@@ -219,10 +224,10 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   });
 
   /* and those of a landmark that is so many pixels tall, which leans back towards us as all of them do (`crown`, map.js) */
-  const painted = (yaw, pitch, unit) => (at, px) => {
+  const painted = (yaw, pitch, unit) => (at, px, over = 0) => {
     const l = Math.hypot(0.55 * Math.cos(pitch) + 0.45, 0.55 * Math.sin(pitch));
     const [up, back] = [(0.55 * Math.cos(pitch) + 0.45) / l, (0.55 * Math.sin(pitch)) / l];
-    return [0, px * unit].flatMap((tall) => [-0.4, 0.4].map((side) => {
+    return [0, px * unit + over].flatMap((tall) => [-0.4, 0.4].map((side) => {
       const right = side * px * unit;
       return [at[0] + Math.cos(yaw) * right - Math.sin(yaw) * back * tall, up * tall, at[1] - Math.sin(yaw) * right - Math.cos(yaw) * back * tall];
     }));
@@ -265,13 +270,16 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     if (v.star && share > 0 && !(own && u.star.m !== v.star.m)) return { ...v.star, share };
     return own ? { ...own, share: 1 } : null;
   }
+  /* the tagged trees in the same way, each as tall as its sign is over it, with a little room */
+  const found = finds.map((at) => ({ p: xy(...at), stand: xy(...at) }));
+  const signed = () => found.map((m) => ({ m, px: SIGNS[phone() ? 0 : 1] + 10, up: OVER_TREES }));
   /* the station where a train waits, with those */
   function halt(o, marks, yaw, pitch, share) {
     const { p } = line(o.train[0]).all.find((s) => s.n === o.train[1]);
     let v = { dist: 100 };
     for (let i = 0; i < 5; i++) {
       const [mark, tall] = [marker, painted].map((make) => make(yaw, pitch, v.dist * pixel()));
-      v = fit([...mark(p, STATION[0], [0, 0], STATION[1]), ...marks.flatMap(({ m, px }) => [m.p, m.stand].flatMap((at) => tall(at, px)))], yaw, pitch, share);
+      v = fit([...mark(p, STATION[0], [0, 0], STATION[1] * (o.found ? BESIDE : 1)), ...marks.flatMap(({ m, px, up }) => [m.p, m.stand].flatMap((at) => tall(at, px, up)))], yaw, pitch, share);
     }
     return v;
   }
@@ -449,8 +457,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     /* with none of it on the land, all of the forest */
     if ('walk' in o && !walked) return view({}, k, insets);
     const { w, h } = size();
-    const marks = raised(o, insets);
-    const key = JSON.stringify([{ ...o, lit: undefined }, !!o.veterans && !!walk(AMONG), insets, w, h]);
+    const marks = o.found ? signed() : raised(o, insets);
+    const key = JSON.stringify([{ ...o, lit: undefined, found: !!o.found },!!o.veterans && !!walk(AMONG), insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
       const found = within(insets, () => ('app' in o ? () => (o.app ? lowered(whole(o.app)) : whole('')) : walked ? (Array.isArray(o.yaw) ? nearest : round).bind(null, walked, marks) : o.veterans ? meets : marks.length ? halt.bind(null, o, marks) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
@@ -531,9 +539,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const v = t > 0 ? view(...b, (r) => (second = r), false) : u;
     const { rail, stand, near, ...way } = between(u, v, t);
     Object.assign(to, way);
-    /* From the station that is right beside the tagged tree the camera goes straight over to that: it comes in as it goes there, so that the tree comes to its place on the
+    /* From over the station and the trees round it the camera goes straight over to the tagged one: it comes in as it goes there, so that the tree comes to its place on the
        screen without a way round */
-    if (b[0].tagged && (a[0].box || 'walk' in a[0]) && u.dist > v.dist) {
+    if (b[0].tagged && a[0].found && u.dist > v.dist) {
       const s = (way.dist - v.dist) / (u.dist - v.dist);
       Object.assign(to, { x: lerp(v.x, u.x, s), z: lerp(v.z, u.z, s) });
     }
@@ -556,7 +564,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       /* the place of London, and whether it is there, from when the camera is well on its way to it until it leaves */
       london: (t < LEANS ? u.london : t > COMES_UP && v.london) || null,
       star: shown(u, v, t),
-      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].lit ?? -1, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? smooth(0.36, 0.44, a[1]) * (1 - smooth(0, 0.35, t)) : 0 },
+      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].lit ?? -1, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? 1 - smooth(0, 0.35, t) : b[0].tagged ? smooth(0.6, 0.9, t) : 0 },
+      /* the signs of the tagged trees come up once the camera is nearly there, and go as it leaves. `one`: only that which has been looked up */
+      finds: a[0].found ? { one: a[0].found === 'one', share: 1 - smooth(0.2, 0.55, t) } : b[0].found && t > 0.8 ? { one: b[0].found === 'one', share: 1 } : null,
     };
   }
   return { aim, at, herd, herds, last, rests, oakTall, view };

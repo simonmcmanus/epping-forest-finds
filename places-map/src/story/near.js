@@ -44,12 +44,12 @@ const PATIENCE = 4000;
 const KEPT = 6;
 
 /* what a look is, whatever goes on in it */
-const MOVES = new Set(['lit', 'trace', 'known', 'picked', 'all', 'names']);
+const MOVES = new Set(['lit', 'trace', 'found', 'known', 'picked', 'all', 'names']);
 export const named = (o) => JSON.stringify(o, (key, v) => (MOVES.has(key) ? undefined : key === 'train' ? v.slice(0, 2) : v));
 /* the name of the picture that it stands there with */
 export const pictureOf = (m) => shapeSheet(m) || m.pic;
 /* does it look at a town or a station from near, or at a walk that sets out there, with its train there? */
-const place = (o) => !!o.train && !!(o.box || o.towns || o.walk >= 0);
+const place = (o) => !!o.train && !!(o.box || o.towns || o.found || o.walk >= 0);
 
 export const overlap = ([l, t, r, b], [l2, t2, r2, b2]) => Math.max(0, Math.min(r, r2) - Math.max(l, l2)) * Math.max(0, Math.min(b, b2) - Math.max(t, t2));
 const area = ([l, t, r, b]) => Math.max(1, (r - l) * (b - t));

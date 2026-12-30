@@ -38,6 +38,6 @@ export const AGAINST = 0.42;
 export const SUN = [-70, 120, 55],
   LIT = [4, 0, 14],
   SLOPE = [(LIT[0] - SUN[0]) / SUN[1], (LIT[2] - SUN[2]) / SUN[1]];
-/* the homepage's tagged oak (story/): tag 1056, an English oak 3.3 m round in Knighton Wood, at Buckhurst Hill, and how tall
-   it is drawn against the usual height of the trees round it, which is a third taller than most of them */
-export const TAGGED = { number: '1056', lon: 0.0334433, lat: 51.6219167, over: 1.4 };
+/* the homepage's tagged oak (story/), which the rule in scripts/build-home-story.js finds and writes here, and how tall it is drawn against the
+   usual height of the trees round it, which is a third taller than most of them */
+export const TAGGED = { number: '18236', lon: 0.0544114, lat: 51.6532421, over: 1.4 };

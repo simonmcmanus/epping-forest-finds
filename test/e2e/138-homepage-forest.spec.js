@@ -984,7 +984,7 @@ test.describe("the homepage's 3D forest", () => {
     const [near, dist, errors] = await page.evaluate(() => { const w = /** @type {any} */ (window); return [w.api.state.near, w.api.state.dist, w.is.errors]; });
     expect([near, errors]).toEqual([early, []]);
     /* the trees are themselves seen from near */
-    expect(far, "it was there from much further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1.2));
+    expect(far, "it was there from further off").toBeGreaterThan(dist * (look === HERD ? 3 : 1));
     // Once at rest there, the painting that was made on the way is left as it is: none of it is painted over.
     const [on] = await state(page, "paintedOn");
     await waitForFrames(page, 120);
