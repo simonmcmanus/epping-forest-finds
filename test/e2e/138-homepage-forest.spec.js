@@ -1154,3 +1154,33 @@ for (const [on, network, memory, asked] of /** @type {const} */ ([
     await expect(page.locator(".story-still, .story picture img").first()).toBeVisible();
   });
 }
+
+/* The land as the reader sees it, and not only what the page asks of the forest (18-homepage-story.spec.js) */
+for (const [width, height] of [[390, 844], [768, 1024]]) {
+  test(`at ${width}x${height} the first card never comes up over the land`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.__api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.goto("/");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 45_000 });
+    const landAndCard = () => page.evaluate(() => {
+      const card = /** @type {HTMLElement} */ (document.querySelector(".stop-turns > .turns-card"));
+      const land = /** @type {any} */ (window).__api.state.foot.flat().map((at) => at[1] ?? at.y);
+      return [Math.max(...land), card.getBoundingClientRect().top + (parseFloat(card.style.getPropertyValue("--spare")) || 0)];
+    });
+    for (let i = 0; i <= 6; i++) {
+      await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), (height * 0.64 * i) / 6);
+      /* the camera is a few frames behind the page. The forest is drawn slowly here, and a finger has not gone on for as long */
+      await waitForFrames(page, 8);
+      const [foot, head] = await landAndCard();
+      expect(foot, `the land's foot is above the card, ${i} sixths of the way`).toBeLessThan(head);
+    }
+  });
+}

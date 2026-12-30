@@ -614,11 +614,21 @@
       const top = Math.min(wordsEnd(), h - 48);
       return { left: 0, right: 0, top, bottom: Math.max(0, Math.min(footed(), h - top - least(h))) };
     }
-    if (i === beats.length - 1) return { left: 0, right: 0, top: 8 + pilots, bottom: Math.max(h * 0.35, asked) };
+    /* the last card is as tall as the screen or taller, and the forest goes on up ahead of it and out at the top: getting smaller first, or with no movement wanted only as the page itself goes */
+    if (i === beats.length - 1) {
+      const bottom = Math.max(h * 0.35, asked, h + 16 - lastHead());
+      return { left: 0, right: 0, top: Math.min(8 + pilots, h - bottom - (calm.matches ? h * 0.65 - 8 - pilots : h * 0.22)), bottom };
+    }
     const on = now(beats[i], turn ?? beats[i].on);
     const top = pilots + (on.light ? 34 : on === STOPS.cows ? 46 : 8);
     const high = turn === null ? card.offsetHeight - (beats[i].spared || 0) : tallAt(beats[i], turn);
-    return { left: 0, right: 0, top, bottom: Math.min(high + 16 + asked, close(turn === null ? seen(i) : now(beats[i], turn).look) ? h * 0.72 : h - top - least(h)) };
+    return { left: 0, right: 0, top, bottom: Math.min(high + 16 + asked, close(turn === null ? seen(i) : now(beats[i], turn).look) ? h * 0.72 : h - top - (i === 1 ? h * 0.22 : least(h))) };
+  }
+  /* where the last card begins, with the pictures that stand on it */
+  function lastHead() {
+    const { card } = beats[beats.length - 1];
+    const tops = [card, ...$$(".join-art > *", card)].map((el) => el.getBoundingClientRect()).filter((box) => box.height).map((box) => box.top);
+    return Math.min(...tops) - back.getBoundingClientRect().top;
   }
   /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
      wherever the whole forest is seen. With nothing to point with all twelve are up, so they are only in the opening, and only
@@ -667,6 +677,53 @@
     const share = [(x1 - x0) / wide, (y1 - y0) / (2 * high - 16), ((x0 + x1) / 2 - left - 8) / wide - 0.5];
     return { mix: [{ share }, 0, { left, top: mid - high, right, bottom: stage.height - mid - high }], names: step ? 0 : named(0), still: true };
   }
+  /* ---------- Where the cards come up under the forest the land goes up ahead of the first of them, and no card goes over it. The page's own scrolling moves it, so it is just as far for a finger that goes back. From 0 in the
+     opening to 1 once that card is where the first stop has it. The land's foot has less far to go than the card's head in that time and sets out from higher up, so it is always ahead. With no movement wanted
+     it is up there at once, by the time that the card would touch it ---------- */
+  function risen(foot) {
+    if (!stacked) return 1;
+    const { el, spared = 0 } = beats[1];
+    const h = back.clientHeight;
+    const head = el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop) + (el.matches(".is-tall") ? 0 : spared);
+    if (calm.matches) return head - 16 < h - foot ? 1 : 0;
+    const rests = scrollY + head - (h - clear(1).bottom + 16);
+    const t = Math.min(1, Math.max(0, scrollY / Math.max(1, rests)));
+    /* a little ahead on the way, as the camera comes a frame or two after the page */
+    return t + 0.25 * t * (1 - t);
+  }
+  /* it was moved so just now, when that was, and since when, where that cut the camera's way from another stop short: that is not to end in a jump */
+  let rises = false;
+  let [rose, joined] = [-1e9, -1e9];
+  const closely = () => Math.min(30, 1.9 + 28 * ((performance.now() - joined) / 1200) ** 2);
+  /* the towns' names go as soon as the page sets out, and so does what there is to press at the opening's foot (story.css) */
+  const setOff = () => (stacked ? Math.min(1, Math.max(0, scrollY - 1) / 24) : 0);
+  function leaveOpening() {
+    story.classList.toggle("is-off", stacked && step < 2 && scrollY > 4);
+    /* the journey's buttons are there from when the words have made room for them */
+    story.classList.toggle("is-away", step > 0 || (stacked && step === 0 && hero.getBoundingClientRect().bottom < 56));
+  }
+  /* until the 3D is there the still picture does the same */
+  const stillRoom = $(".story-still");
+  function raiseStill() {
+    const shape = !grown && stacked && step >= 0 && /forest-(\w+)-/.exec(picture.currentSrc)?.[1];
+    stillRoom.style.removeProperty("transform");
+    if (!shape || !picture.offsetHeight) return;
+    const [stage, room] = [back.getBoundingClientRect(), stillRoom.getBoundingClientRect()];
+    /* as it lies, without the movement that it comes up with */
+    const [, y0, , y1] = LIES[shape][Number(mouse.matches)];
+    const middle = picture.offsetTop + (parseFloat(getComputedStyle(picture).translate.split(" ")[1]) / 100 || 0) * picture.offsetHeight;
+    const [head, foot] = [y0, y1].map((v) => room.top - stage.top + middle + v * picture.offsetHeight);
+    const { top, bottom } = clear(1);
+    const t = risen(stage.height - foot);
+    if (!t) return;
+    const by = Math.min(1, (stage.height - top - bottom - 16) / (foot - head)) ** t;
+    const mid = (head + foot) / 2;
+    let goes = (stage.height - bottom + top) / 2;
+    /* where it stays the picture it goes out at the top with the card, which is as long as all that it has to say */
+    if (story.matches(".is-plain") && t === 1) goes = Math.min(goes, beats[1].card.getBoundingClientRect().top - stage.top - 16 - (by * (foot - head)) / 2);
+    stillRoom.style.transformOrigin = `50% ${mid - (room.top - stage.top)}px`;
+    stillRoom.style.transform = `translateY(${((goes - mid) * t).toFixed(1)}px) scale(${by.toFixed(4)})`;
+  }
   const label = $(".next-stop strong");
   const trainLine = $(".rail-line", stopOf("train"));
   let marked = null;
@@ -675,9 +732,26 @@
     const here = view(step, done);
     let [a, b, t] = [here, here, 0];
     const next = beats[step + 1];
+    /* the forest makes way for two cards as the page goes: the first, and the last, which is the only other one that comes up over it */
+    const last = beats.length - 1;
+    const comes = step < 2 ? 1 : last;
+    const start = grown && stacked && (step < 2 || step >= last - 1) && (step === comes ? view(comes - 1, comes > 1 ? 1 : 0) : here);
+    const up = !start ? 0 : comes === 1 ? risen(start.mix[2].bottom) : calm.matches ? Number(step === last) : Math.min(1, Math.max(0, (innerHeight - beats[last].el.getBoundingClientRect().top) / (innerHeight - line())));
+    const goes = !!start && (up > 0 || step === comes) && (up < 1 || step !== 1);
     /* the whole forest comes first, wherever the page has been scrolled to meanwhile: as the opening has it, where the names get their
        places, and then as the still picture has it */
-    if (!grown) a = b = made ? asStill() : view(0, 0);
+    if (!grown) {
+      a = b = made ? asStill() : view(0, 0);
+      /* it lies where the picture has gone up to */
+      const gone = made && stacked && step >= 0 ? risen(a.mix[2].bottom) : 0;
+      if (gone) [b, t, rose] = [view(1, 0), gone, performance.now()];
+    }
+    else if (goes) {
+      if (flown < 1 && !rises) joined = performance.now();
+      flown = 1;
+      [a, b, t] = [start, view(comes, step === comes ? done : 0), up];
+      rose = performance.now();
+    }
     else if (flown < 1) {
       /* from the still picture's view the page has not leaned over yet */
       const lean = left.still ? 0 : leant;
@@ -689,6 +763,7 @@
       const near = (innerHeight - next.el.getBoundingClientRect().top) / (innerHeight - line());
       [b, t] = [view(step + 1, 0), LEAN * Math.min(1, Math.max(0, near)) ** 2];
     }
+    rises = goes;
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
     if (live && now() === STOPS.loughton && (blank || unchecked())) lookup(visit());
@@ -703,7 +778,7 @@
     /* and what the next walk of the rail stops at */
     const follows = railed() && walkBeat.on < LAST_WALK && walkLook(walkBeat.on + 1);
     /* the forest draws itself anew each time it is asked, so it is asked only for something else */
-    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), ...(follows && { next: [follows, 0, clear(step)] }), ...(shows && { shows }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
+    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), ...(follows && { next: [follows, 0, clear(step)] }), ...(shows && { shows }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) * (mouse.matches ? 1 : 1 - (step ? 0 : setOff())) };
     const key = JSON.stringify(look);
     if (live && key === looked) return;
     looked = key;
@@ -1667,7 +1742,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     read = null;
     off ||= grown && !first;
     hush();
-    story.classList.toggle("is-away", at > 0);
+    leaveOpening();
     /* in the opening the buttons for the stops are gone, and the keyboard is on the way down again, or at the title where there is no room for that */
     if (!at && pilot?.contains(document.activeElement) && document.activeElement !== pilot.halt) focusOn(story.classList.contains("no-cue") ? titleOf(steps[0]) : cue);
     /* a card that is scrolled down to begins with its first, and one that is scrolled up to with its last */
@@ -1708,6 +1783,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const moved = stirred;
     if (moved) {
       reach();
+      leaveOpening();
+      raiseStill();
       clean();
     }
     const stood = !moved && stands();
@@ -2347,7 +2424,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   }
   function byStage(by) {
     if (!bound) reach();
-    const to = towards(by);
+    /* on the way out of the opening the button back is there already */
+    const to = Math.max(0, towards(by));
     if (stages[to]) goTo(to);
   }
   /* What is pressed on a card that is still coming up is for its own stop, and not for the map of the one before: the page goes there, and `then` it counts */
@@ -2897,7 +2975,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       stopped: () => stopped,
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
          close to the train, and has come to rest by the time there is something to read. It is closer still on its way over to the tagged tree, which is a move of its own, and from walk to walk */
-      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : crosses() || (hops && railed()) ? 8 : beats[step] === journey ? 3.4 : 1.9),
+      follow: () => (story.classList.contains("is-leaving") ? hurry() : performance.now() - rose < 300 ? closely() : flown < 1 && left?.still ? 14 : crosses() || (hops && railed()) ? 8 : beats[step] === journey ? 3.4 : 1.9),
       onPoint: (slug) => {
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
@@ -2935,8 +3013,9 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     await opened;
     if (api !== forest) return;
     story.classList.add("is-covered");
-    const from = asStill();
+    const from = stacked && step > 0 && risen(0) === 1 ? view(1, 0) : asStill();
     grown = true;
+    raiseStill();
     arrive(from);
     stand();
     showPlace();
