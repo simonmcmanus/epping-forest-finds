@@ -337,6 +337,35 @@ test.describe("town sheet and walks", () => {
     return { release: () => { up = true; } };
   }
 
+  // Loughton has quest walks of its own, so without the trail file it still has cards to open.
+  async function openTownOfflineWithoutTrails(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false }));
+    await page.route("**/data/walks-trails.json", (route) => route.abort());
+    await gotoAndWaitForMap(page, "/places/loughton/walks/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+  }
+
+  const SOME_MISSING_OFFLINE = "You're offline. Some walks may be missing until you're back online.";
+
+  test("offline, a town's Walks tab with walks to open says some may be missing, not that walk details are waiting", async ({ page }) => {
+    await openTownOfflineWithoutTrails(page);
+    const body = page.locator("#inspectorBody");
+    await expect(body.getByText(SOME_MISSING_OFFLINE)).toBeVisible();
+    await expect(body).not.toContainText("Walk details load when you're back online.");
+    await expect(body.locator(".walk-card[data-walk-id]").first()).toBeVisible();
+  });
+
+  test("snapshot: town walks list offline with some walks missing", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openTownOfflineWithoutTrails(page);
+    await expect(page.locator("#inspectorBody").getByText(SOME_MISSING_OFFLINE)).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-list-town-offline-some-missing.png");
+  });
+
   test("a town served only by trail walks says some walks could not be loaded, not that there are none, and Retry brings them", async ({ page }) => {
     const data = await openTrailOnlyTown(page);
     const section = page.locator("#inspectorBody .nearby-walks");
