@@ -4277,7 +4277,8 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-stops")).toHaveCSS("opacity", "1");
     await expect.poll(() => lookedAt(page)).toMatchObject({ herd: true });
     await scrollToBeat(page, "walks", 2500);
-    await expect.poll(() => lookedAt(page)).toMatchObject({ box: expect.any(Array), share: [0.96, 0.94] });
+    /* one of the walks on the rail, by itself */
+    await expect.poll(() => lookedAt(page)).toMatchObject({ walk: expect.any(Number) });
   });
 
   test("a page that is opened at the sign-up ends on its form, with the cards joined and the forest there", async ({ page }) => {
