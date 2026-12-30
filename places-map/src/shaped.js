@@ -188,6 +188,19 @@ export function pose(m, on, ppu = Infinity, anchored = 0) {
     }
   }
   if (!on) return false;
+  // Opt-in exterior landmarks stand on a modest context plinth on the
+  // unraised ground, never a detached floating building. No road or terrain
+  // beyond the surveyed site is fabricated. It follows the shaped footprint.
+  if (m.exteriorSite && !m.solid.exteriorFloor) {
+    const floor = new T.Mesh(
+      new T.BoxGeometry(shape.wide + 0.06, 0.025, shape.deep + 0.06),
+      new T.MeshBasicMaterial({ color: 0x929575 })
+    );
+    floor.position.y = -0.012;
+    mesh.add(floor);
+    m.solid.exteriorFloor = floor;
+  }
+  if (m.solid.exteriorFloor) m.solid.exteriorFloor.visible = !!m.exteriorSite;
   const u = m.mesh.material.uniforms;
   const size = Math.max(u.pop.value, 0) * m.H * (shape.size ?? SHAPE_SIZE);
   const give = u.give.value;
@@ -233,7 +246,11 @@ export function pose(m, on, ppu = Infinity, anchored = 0) {
 /* the painting again for good, where a late buildings.json says it is to be flat: the shape goes (map.js) */
 export function unshape(m) {
   pose(m, false);
-  const { mesh } = m.solid;
+  const { mesh, exteriorFloor } = m.solid;
+  if (exteriorFloor) {
+    exteriorFloor.geometry.dispose();
+    exteriorFloor.material.dispose();
+  }
   m.mesh.remove(mesh);
   mesh.geometry.dispose();
   mesh.material.dispose();

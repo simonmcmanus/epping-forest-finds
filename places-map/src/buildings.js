@@ -52,6 +52,8 @@ export function parse(file) {
     scale: number(b.scale, 1) > 0 ? clamp(number(b.scale, 1), 0.2, 5) : 1,
     realWidthMetres: number(b.realWidthMetres, 0) > 0 ? clamp(b.realWidthMetres, 1, 2000) : null,
     fixedRealWidth: b.fixedRealWidth === true && number(b.realWidthMetres,0)>0,
+    latePhysicalWidth: b.latePhysicalWidth === true,
+    exteriorSite: b.exteriorSite === true,
     roadAnchor: roadAnchor(b.roadAnchor),
     east: clamp(number(b.eastMetres, 0), -2000, 2000),
     north: clamp(number(b.northMetres, 0), -2000, 2000),
@@ -112,11 +114,14 @@ export function adjust(W, by) {
   const [co, si] = [Math.cos(YAW), Math.sin(YAW)];
   const view = ([x, y]) => [x * co - y * si, x * si + y * co];
   for (const m of [...W.marks, ...W.locals]) {
-    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, realWidthMetres = null, fixedRealWidth = false, roadAnchor = null, sizes = by.sizes || SIZES } = by.get(m.id) || {};
+    const { scale = 1, east = 0, north = 0, turn = 0, bounce = 1, flat = false, realWidthMetres = null, fixedRealWidth = false, latePhysicalWidth = false, exteriorSite = false, roadAnchor = null, sizes = by.sizes || SIZES } = by.get(m.id) || {};
     m.outline = { shape: SHAPES[m.id], picture: PAINTED[m.pic || m.id] };
     m.sizes = sizes;
     m.realWidthMetres = realWidthMetres;
     m.fixedRealWidth = fixedRealWidth;
+    m.latePhysicalWidth = latePhysicalWidth;
+    /* Explicit public sites outside the raised town retain their true ground level. */
+    m.exteriorSite = exteriorSite;
     const marked = xy(m.x, m.y);
     m.roadAnchor = roadAnchor && Math.hypot(roadAnchor.at[0] - marked[0], roadAnchor.at[1] - marked[1]) <= 250 * METRE ? roadAnchor : null;
     m.scale = scale;

@@ -65,6 +65,9 @@ export function measuredSize(m, usual, ppu, scale = m.scale ?? 1) {
   if (!shape || !m.realWidthMetres || !shape.wide || !m.H) return usual;
   const real = (m.realWidthMetres * METRE) / (m.H * scale * TOWN_POP * shape.wide * (shape.size ?? SHAPE_SIZE));
   if (m.fixedRealWidth) return real; // a tightly grouped surveyed station must not swallow its bridge
+  /* A long measured low-rise hall or parade can prefer a small distant map footprint,
+     restoring physical width only when close, rather than enforcing the distant floor. */
+  if (m.latePhysicalWidth) return lerp(usual, real, smooth(60, 200, ppu));
   const near = smooth(60, 200, ppu);
   return lerp(Math.max(usual, real * lerp(2.25, 1, near)), real, near);
 }

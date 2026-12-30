@@ -788,3 +788,20 @@ test("an explicit surveyed spot is durable source data and malformed rows are re
   const spots = JSON.parse(read("places-map/data/spots.json"));
   for (const [id, row] of surveyedPlacements(actual)) assert.deepEqual(spots[id], row, `${id} must keep its surveyed row after settling`);
 });
+
+test("opt-in late measured width keeps the distant model size and restores real width only from close", async () => {
+  const [{ parse }, stature] = await Promise.all([engine("buildings.js"), engine("stature.js")]);
+  const lines = parse({ buildings: [{ id: "parade", realWidthMetres: 77, latePhysicalWidth: true, exteriorSite: true }, { id: "normal" }] });
+  assert.equal(lines.get("parade").latePhysicalWidth, true);
+  assert.equal(lines.get("parade").exteriorSite, true);
+  assert.equal(lines.get("normal").latePhysicalWidth, false);
+  assert.equal(lines.get("normal").exteriorSite, false);
+  const m = { H: 4, scale: 1, realWidthMetres: 77, outline: { shape: { wide: 2, size: 1 } }, latePhysicalWidth: true };
+  const usual = 0.02;
+  assert.equal(stature.measuredSize(m, usual, 8.5), usual);
+  assert.equal(stature.measuredSize(m, usual, 60), usual);
+  const real = stature.measuredSize(m, usual, 200);
+  assert.ok(real > usual);
+  assert.equal(stature.measuredSize(m, usual, 340), real);
+  assert.equal(stature.measuredSize({ ...m, fixedRealWidth: true }, usual, 8.5), real);
+});

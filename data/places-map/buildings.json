@@ -13,6 +13,8 @@
     "shape (add it to a line): for a pub drawn as a 3D shape, false draws its flat painting instead. true, or left out, keeps the shape.",
     "turnDegrees (add it to a line): for a pub drawn as a 3D shape, turns it further round than the road turns it, clockwise seen from above. 180 faces it the other way.",
     "Each building stands on its real place, stepped just off the road where that is on it. After changing a size, turn or move here, ask for npm run settle:places-map to be run: your moves are counted from the real place.",
+    "latePhysicalWidth: true (optional): for a long measured building, retain its carefully settled distant footprint and ease to realWidthMetres only at street-level zoom.",
+    "exteriorSite: true (optional): a verified public site just outside the raised boundary stays on its actual ground position with a small context plinth. It does not change the town membership or Nearby place.",
     "surveyedSpot (optional): a validated exact row in the generated spots.json format, using map x/y, settled share, optional clearFrom and hold/push fields. Use only for source-verified placements the normal settle search cannot preserve. The actual place pin is unchanged. npm run settle:places-map retains this explicit row.",
     "settled (add it to a line): the share of its full size that npm run settle:places-map gives that building, whatever is near it. 0.5 is half. Left out, the script chooses.",
     "A missing or mistyped entry is ignored, and the building stays where it was."
