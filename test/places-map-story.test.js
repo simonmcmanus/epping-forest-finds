@@ -1618,6 +1618,92 @@ test("the forest wakes once it covers the still picture: town after town hops fr
   }
 });
 
+/* the forest over its picture, with "You" at `at` from `known` seconds on, and what hops when. `until`: what the page says as long as "You" may still come, `is`: the reader's and the page's state */
+async function landing(t, { at = [0.0733, 51.6494], known = 0, until = () => true, is = {}, lasts = 6 } = {}) {
+  inPage(t);
+  const [W, { story }, { xy }] = await Promise.all([forest(), engine("story/story.js"), engine("util.js")]);
+  for (const m of W.marks) Object.assign(m, { speed: 0, pop: 1, bounce: m.bounce ?? 1 });
+  const { cam } = lens(SCREENS[0]);
+  const [x, y] = xy(...at);
+  cam.position.set(x, 200, y + 60);
+  cam.lookAt(x, 0, y);
+  cam.updateMatrixWorld();
+  const [hops, kicks, names] = [[], [], new Map()];
+  let [now, lands] = [0, null];
+  const tale = story({
+    W, london: noLondon(), host: { within: (_, work) => work(), onError() {}, insets: () => ({}), stirs: () => is.start ?? true, stopped: () => !!is.stopped }, canvas: { style: {} }, groups: W.towns.map(() => new T.Group()),
+    scene: new T.Scene(), night: { value: 0 }, changed() {}, cam, size: () => ({ w: 390, h: 664 }), phone: () => true, calm: () => !!is.calm, dive: { on: false }, covers: () => true, hop: (town, trees, jump, kick, from) => hops.push({ town, now, jump, from }),
+  });
+  tale.drop.turn("reader");
+  tale.wake(true, until && (() => until(now)));
+  const foot = new T.Vector3(x, 0, y);
+  while (now < lasts) {
+    now += 0.02;
+    is.at?.(now, is);
+    const before = W.marks.map((m) => m.speed);
+    tale.step(0.02, 1, 400);
+    W.marks.forEach((m, i) => { if (m.speed !== before[i]) kicks.push({ m, now }); });
+    const pose = now >= known ? tale.drop.step(0.02, foot, 8, 0.5, "0, 0, 0") : null;
+    if (lands === null && pose && !pose.waits && pose.hit >= 0) lands = now;
+    for (const town of W.towns) if (tale.called(town) && !names.has(town)) names.set(town, now);
+  }
+  return { W, hops, kicks, names, lands, from: [x, y], waking: tale.waking };
+}
+const byTime = (hops) => hops.map(({ town }) => town.slug);
+const southFirst = (W) => [...W.towns].sort((a, b) => b.c[1] - a.c[1]).map((town) => town.slug);
+
+test('where "You" comes down sets the forest off: the wave runs out from there over all of it in half a second to a second, the nearest first, and each name comes out as it has passed', async (t) => {
+  const { W, hops, kicks, names, lands, from, waking } = await landing(t);
+  assert.ok(lands < 1.4, `it lands after ${lands} s`);
+  assert.equal(new Set(byTime(hops)).size, W.towns.length);
+  assert.equal(hops.length, W.towns.length, "once each");
+  assert.ok(hops[0].now - lands < 0.05, "at once where it lands");
+  assert.deepEqual([hops[0].town.slug, hops[0].from], ["loughton", from]);
+  const last = hops.at(-1).now - lands;
+  assert.ok(last >= 0.5 && last <= 1, `it is ${last} s on its way`);
+  const nearest = (town) => (town.slug === "loughton" ? 0 : Math.min(...town.poly.map(([x, y]) => Math.hypot(x - from[0], y - from[1]))));
+  hops.slice(1).forEach(({ town }, i) => assert.ok(nearest(town) >= nearest(hops[i].town) - 1e-6, `${town.slug} is further off than ${hops[i].town.slug}`));
+  for (const { town, now } of hops) assert.ok(names.get(town) > now && names.get(town) < now + 0.3, `${town.slug}'s name`);
+  /* each landmark by itself, as the wave comes to it */
+  const first = new Map();
+  for (const { m, now } of kicks) if (!first.has(m)) first.set(m, now);
+  assert.equal(first.size, W.marks.filter((m) => m.bounce).length);
+  const far = (m) => Math.hypot(m.stand[0] - from[0], m.stand[1] - from[1]);
+  const [near, off] = [Math.min(...W.marks.map(far)), Math.max(...W.marks.map(far))];
+  assert.ok(first.get(W.marks.find((m) => far(m) === near)) - lands < 0.15);
+  assert.ok(first.get(W.marks.find((m) => far(m) === off)) - lands > 0.5);
+  assert.ok(!waking);
+});
+
+test('the forest waits no longer than about a second for a "You" that does not come, and not at all where none can, and wakes up from the south then', async (t) => {
+  for (const [how, from, to] of [
+    [{ until: null, known: 99 }, 0, 0.2],
+    [{ until: () => false, known: 99 }, 0, 0.2],
+    [{ known: 99 }, 1.2, 1.4],
+    [{ until: (now) => now < 0.5, known: 99 }, 0.5, 0.7],
+    [{ known: 99, is: { at: (now, is) => { is.stopped = now > 0.4; } } }, 0.4, 0.6],
+  ]) {
+    const { W, hops } = await landing(t, how);
+    assert.deepEqual(byTime(hops), southFirst(W));
+    assert.ok(hops[0].now >= from && hops[0].now <= to, `${JSON.stringify(how)} at ${hops[0].now}`);
+  }
+  const { hops } = await landing(t, { is: { calm: true } });
+  assert.equal(hops.length, 0, "with no movement wanted all stands");
+});
+
+test('a "You" that lands on a forest that is awake sets off one smaller wave from there, and none for a reader who has gone on', async (t) => {
+  const { W, hops, lands, names } = await landing(t, { known: 3, lasts: 9 });
+  const [woke, later] = [hops.slice(0, 12), hops.slice(12)];
+  assert.deepEqual(byTime(woke), southFirst(W));
+  assert.deepEqual([later.length, later[0].town.slug], [12, "loughton"]);
+  assert.ok(later[0].now >= lands && later.at(-1).now - lands <= 1);
+  assert.ok(later.every(({ jump }) => jump > 0 && jump < woke[0].jump * 0.6));
+  assert.ok(Math.max(...names.values()) < 3.2, "the names have been there since it woke up");
+  const gone = await landing(t, { known: 3, lasts: 9, is: { at: (now, is) => { is.start = now < 3.5; } } });
+  assert.ok(gone.lands > 3.5);
+  assert.equal(gone.hops.length, 12);
+});
+
 test("the tagged oak is asked for when it is first wanted, and again if it did not come, and the forest goes on without it and asks for no badges of the walks", async (t) => {
   const asked = [];
   let signal = false;

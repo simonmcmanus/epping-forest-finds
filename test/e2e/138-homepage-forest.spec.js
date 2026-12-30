@@ -44,25 +44,25 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     // With nothing drawn this browser stops giving out frames after a while, unless the page itself asks for them.
     (function frames() { requestAnimationFrame(frames); })();
     const w = /** @type {any} */ (window);
-    w.is = { unseen: false, stopped: false, calm: false, you: null, errors: [], ...is };
+    w.is = { unseen: false, until: false, stirs: false, watch: false, stopped: false, calm: false, you: null, errors: [], ...is };
     // Where You is in every frame, from the one in which the forest covers its picture: { ms, up: the lower edge of its bubble over its place, wide, high, foot, rise }
     w.seen = [];
     let fail = () => {};
     const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
       stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, london, calm: () => w.is.calm, busy: () => false, waiting: () => true,
-      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
+      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stirs: () => w.is.stirs, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
     w.go = (look, k = 0) => api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 });
     w.go({});
     await api.prepare("forest");
     // One that has failed is never there.
-    await Promise.race([api.open({ wakes }), failed]);
+    await Promise.race([api.open({ wakes, until: () => w.is.until }), failed]);
     const from = performance.now();
     (function look() {
       const you = api.state.you;
       const [, top, wide, high] = you?.bubble || [0, 0, 0, 0];
-      w.seen.push({ ms: performance.now() - from, you: !!you, bottom: top + high, wide, high, foot: you?.foot, rise: you?.rise });
+      w.seen.push({ ms: performance.now() - from, towns: w.is.watch ? api.state.towns.map(({ slug, y }) => [slug, y]) : [], names: w.is.watch ? api.state.names.length : 0, you: !!you, bottom: top + high, wide, high, foot: you?.foot, rise: you?.rise });
       requestAnimationFrame(look);
     })();
   }, /** @type {const} */ ([insets, drawn, london, VETERANS, is, wakes]));
@@ -521,6 +521,53 @@ test.describe("the homepage's 3D forest", () => {
     await forest(page, { quick: true, is: { you: LOUGHTON }, wakes: true });
     const seen = await comes(page);
     expect(seen.find((f) => f.high < f.wide * 0.5).ms).toBeLessThan(1600 + 1500);
+  });
+
+  /* when each town has hopped for the first time since `from`, in ms, the first of them first */
+  const hopped = (seen, from = 0) => {
+    const first = new Map();
+    for (const { ms, towns } of seen) for (const [slug, y] of towns) if (ms >= from && Math.abs(y) > 0.02 && !first.has(slug)) first.set(slug, ms);
+    return [...first].sort((a, b) => a[1] - b[1]);
+  };
+  const landsAt = (seen) => seen.find((f) => f.you && f.high < f.wide * 0.6)?.ms;
+  const all = (page) => page.evaluate(() => /** @type {any} */ (window).seen);
+
+  test("where You lands the forest's places start to shake, and that runs out from there over all of it, once, and never where it is not waited for", async ({ page }) => {
+    test.setTimeout(150_000);
+    await forest(page, { quick: true, is: { you: LOUGHTON, until: true, stirs: true, watch: true }, wakes: true });
+    await comes(page, { ms: 4200 });
+    const seen = await all(page);
+    const [lands, hops] = [landsAt(seen), hopped(seen)];
+    expect(lands, "it is not waited for long").toBeLessThan(1500);
+    expect(hops.length).toBe(12);
+    expect(hops[0][0]).toBe("loughton");
+    /* the bubble is seen to be squashed a frame or two after it has hit the ground */
+    expect(hops[0][1] - lands, "nothing shakes before that").toBeGreaterThan(-120);
+    expect(hops[0][1] - lands).toBeLessThan(120);
+    const took = hops.at(-1)[1] - hops[0][1];
+    expect(took > 500 && took < 1000, `it is ${took} ms on its way`).toBe(true);
+    expect(seen.filter((f) => f.ms < lands - 120).every((f) => !f.names), "the names come with it").toBe(true);
+    /* all is still again, where it was, and stays so */
+    const end = seen.filter((f) => f.ms > lands + 2400);
+    expect(end.length).toBeGreaterThan(3);
+    for (const f of end) for (const [slug, y] of f.towns) expect(y, slug).toBe(0);
+    expect(end.at(-1).names).toBeGreaterThan(5);
+
+    /* one that is known only later finds the forest awake, and shakes it a little */
+    await forest(page, { quick: true, is: { stirs: true, watch: true }, wakes: true });
+    await page.waitForFunction(() => /** @type {any} */ (window).seen.at(-1).ms > 4000, null, { timeout: 60_000 });
+    const woke = await all(page);
+    expect(hopped(woke)[0][0], "from the south as ever").toBe("leyton");
+    expect(hopped(woke)[0][1], "at once").toBeLessThan(300);
+    const most = (list) => Math.max(...list.flatMap((f) => f.towns.map(([, y]) => Math.abs(y))));
+    await hears(page);
+    await comes(page);
+    const later = await all(page);
+    expect(hopped(later)[0][0]).toBe("loughton");
+    expect(Math.abs(hopped(later)[0][1] - landsAt(later))).toBeLessThan(120);
+    expect(most(later)).toBeGreaterThan(0.05);
+    expect(most(later)).toBeLessThan(most(woke) * 0.7);
+    expect(Math.min(...later.map((f) => f.names)), "the names stay").toBeGreaterThan(5);
   });
 
   test("You comes too while the camera creeps on and never rests", async ({ page }) => {

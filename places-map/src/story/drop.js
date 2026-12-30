@@ -73,7 +73,8 @@ export const PUSHED = {
   glsl: `vec2 hd=at.xz-hit.xy;float hr=length(hd),hw=hit.z-hr/span*.16,hs=hw>0.?hit.w*exp(-1.1*hr/span)*exp(-3.6*hw)*sin(13.*hw):0.;vec3 hp=vec3(hd.x,0.,hd.y)/max(hr,.01)*hs*uv.y*uv.y*at.w*gr;`,
 };
 
-export function drop({ W, cam, size, host, calm, waking, night }) {
+/* `waking`: the forest is waking up, and nothing falls onto it. `soon`: it is waiting for this. `lands`: told where the reader's own has hit the ground */
+export function drop({ W, cam, size, host, calm, waking, soon = () => false, lands = () => {}, night }) {
   const hit = { value: new T.Vector4(0, 0, 99, 0) };
   const span = { value: 1 };
   const pose = { waits: false, busy: false, up: 0, wide: 1, high: 1, dot: 1, word: 0, shade: 0, hit: 0 };
@@ -162,7 +163,7 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
     /* how far inside of what is clear it is */
     const inside = Math.min(x - (i.left || 0), w - (i.right || 0) - x, y - (i.top || 0), h - (i.bottom || 0) - y);
     const awake = !waking() && dt > 0;
-    stood = awake && inside > 0 && moved < STILL * dt ? stood + dt : 0;
+    stood = awake && inside > 0 && moved < (soon() ? CREEPS : STILL) * dt ? stood + dt : 0;
     waited = awake && inside > -NEAR && x > 0 && x < w && y > 0 && y < h && moved < CREEPS * dt ? waited + dt : 0;
     return stood > HOLDS || waited > WAITS;
   }
@@ -181,6 +182,10 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
     /* has a "You" already come down in motion, so that from now on it is the dot alone (its wording has been shown and faded) */
     get spent() {
       return ran;
+    },
+    /* one is on its way down, or has just landed */
+    get falling() {
+      return !!how;
     },
     /* whose place it is that "You" stands on now: 'reader', 'cows', or null for one that is simply there. `late`: it is too late to begin */
     turn(who, late) {
@@ -216,7 +221,10 @@ export function drop({ W, cam, size, host, calm, waking, night }) {
         return null;
       }
       pose.busy = true;
-      if (pose.hit >= 0 && pose.hit < secs) struck(foot, reach);
+      if (pose.hit >= 0 && pose.hit < secs) {
+        struck(foot, reach);
+        if (whose === 'reader') lands([foot.x, foot.z]);
+      }
       if (pose.hit >= 0) {
         hit.value.z = pose.hit * how.quick;
         hit.value.w = PUSH * (1 - smooth(0.5, 1, pose.hit / how.settles));
