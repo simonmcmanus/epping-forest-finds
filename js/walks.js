@@ -1371,7 +1371,7 @@ function walksNoticeHtml(body, pinned) {
 function walksUnavailableHtml({ pinned = false, kept = "", partial = false } = {}) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     const offline = kept === "trails" ? "This walk opens when you're back online."
-      : kept === "list" ? "Walk details load when you're back online." : "";
+      : kept !== "list" ? "" : partial ? "Some walks may be missing until you're back online." : "Walk details load when you're back online.";
     return walksNoticeHtml(`<p>${offline ? `You're offline. ${offline}` : "Walks aren't available offline. They come back when you're online."}</p>`, pinned);
   }
   return walksNoticeHtml(`<p>${kept === "trails" ? "That walk" : partial ? "Some walks" : "Walks"} couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button>`, pinned);
