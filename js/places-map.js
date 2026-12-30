@@ -1806,6 +1806,8 @@ function placesMapHost() {
     // The Community screen stays: a town is not opened from under its pins.
     onTown: (slug, at) => { if (!placesMapMine()) placesMapOpenTown(slug, at); },
     onNext: placesMapNextTown,
+    // The town has the app's pins of a chosen kind on it.
+    pins: () => placesMap3d.pinned,
     controls: placesMapControls,
     onNear: placesMapNear,
     onMonuments: placesMapMonuments,

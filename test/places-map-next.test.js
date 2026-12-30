@@ -105,3 +105,14 @@ test("one keeps its place as the map moves a little, and slides along the rim af
     assert.ok(q.y >= before && q.y - before <= 12, "slides");
   }
 });
+
+test("one whose edge is out of view stands at the rim, not among what is on the map", async () => {
+  const { seats } = await import("../places-map/src/next.js");
+  const finder = seats();
+  const box = CLEAR["393x700 with the sheet half up"];
+  finder.land(box, []);
+  // Its way is off to the lower right, and a control takes the corner there.
+  const q = { w: 144, h: 44, e: [700, 500], u: [0.8, 0.6], there: false, x: 0, y: 0 };
+  assert.ok(finder.seat(q, [[box.x + box.w - 150, box.y + box.h - 60, 150, 60]], [], () => false));
+  assert.ok(q.x <= box.x + 1 || q.y <= box.y + 1 || q.x + q.w >= box.x + box.w - 1 || q.y + q.h >= box.y + box.h - 1);
+});
