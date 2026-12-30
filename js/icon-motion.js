@@ -709,6 +709,11 @@ const IconMotion = (() => {
     if (a.id === "landmark-drinking-water") {
       // The new tap's droplet is a separate shape, clear of the bronze spout.
       parts.push(rect(175, 175, 41, 59));
+    } else if (a.id === "ponds") {
+      // Trace the lower bill of the selected mallard master. All of the head,
+      // eye, upper bill, body and water remain in the original painted layer.
+      parts.push([[198, 84], [205, 83.5], [216, 86.5], [225, 88.5],
+        [233, 89], [237, 95], [200, 96]]);
     } else if (a.id === "cafe") {
       // The two steam wisps end at the top of the cup; keep the cup and
       // saucer stationary instead of animating the complete icon.
@@ -838,7 +843,23 @@ const IconMotion = (() => {
         // A slow lateral glide and a barely perceptible bob preserve the
         // painted silhouette. The wake stays within the water below the duck.
         const dx = 5.5 * swing, dy = -3 * wave;
-        part(ctx, img, 128, 128, 0, 1, 1, dx, dy);
+        // Two quick natural beak openings, followed by time to glide quietly.
+        // Opening is phase-driven only; it adds no new timers or sound.
+        const elapsed = p * 3;
+        const pulse = (start, duration) => {
+          const age = (elapsed - start) / duration;
+          return age > 0 && age < 1 ? Math.sin(PI * age) : 0;
+        };
+        const quack = Math.max(pulse(.55, .34), pulse(1.02, .30));
+        if (quack > .015) {
+          part(ctx, L.base, 128, 128, 0, 1, 1, dx, dy);
+          // Preserve the dark hinge; the visible gap is transparent rather
+          // than a cartoon speech bubble or a painted block.
+          const angle = .36 * quack;
+          part(ctx, L.parts[0], 201, 84, angle, 1, 1, dx, dy);
+        } else {
+          part(ctx, img, 128, 128, 0, 1, 1, dx, dy);
+        }
         ctx.save();
         ctx.translate(dx, dy);
         polygon(ctx, [[25, 162], [46, 157], [202, 158], [231, 162],

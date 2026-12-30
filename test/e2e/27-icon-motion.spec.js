@@ -163,6 +163,29 @@ test.describe("Selected destination icon motion", () => {
     expect(result.failures).toEqual([]);
   });
 
+  test("the mallard visibly quacks twice before returning to its closed bill", async ({ page }) => {
+    await setup(page);
+    const alpha = await page.evaluate(async () => {
+      const image = new Image(); image.src = ICON_PATHS.ponds; await image.decode();
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      // Measure below the lower bill after compensating for its normal glide.
+      // The original closed bill has no pixels here. An open lower bill does.
+      return [0, 11 / 15, 14 / 15, 18 / 15, 23 / 15].map(elapsed => {
+        ctx.clearRect(0, 0, 256, 256);
+        IconMotion.draw(ctx, image, "ponds", 0, 0, 256, elapsed);
+        const p = elapsed / 3, dx = 5.5 * Math.sin(2 * Math.PI * p),
+          dy = -3 * (1 - Math.cos(2 * Math.PI * p)) / 2;
+        return ctx.getImageData(Math.round(220 + dx), Math.round(97 + dy), 1, 1).data[3];
+      });
+    });
+    expect(alpha[0]).toBeLessThan(32);
+    expect(alpha[1]).toBeGreaterThan(120);
+    expect(alpha[2]).toBeLessThan(32);
+    expect(alpha[3]).toBeGreaterThan(120);
+    expect(alpha[4]).toBeLessThan(32);
+  });
+
   test("every supported PNG artwork renders changing frames", async ({ page }) => {
     await setup(page);
     const result = await page.evaluate(async () => {

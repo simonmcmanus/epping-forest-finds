@@ -498,7 +498,7 @@ glyph. The new two-tone walker explored in the mockup is not shipped.
 
 The new images have bounded, subject-specific motion in the same selected
 destination renderer: light moving over stone or metal, narrow leaf sway,
-a lantern glow, a subtle light sweep over archive photographs, a gently floating mallard with a moving wake, rising café steam, warm light on
+a lantern glow, a subtle light sweep over archive photographs, a gently floating mallard with a moving wake and occasional pair of silent beak-opening quacks, rising café steam, warm light on
 church stonework and historic windows, a water droplet falling, bubbles in the flask/pint, restrained
 stationary-symbol emphasis, short vehicle movement, a small stride on the
 illustrated walker, a loader rotation and a one-shot completion mark reveal.
