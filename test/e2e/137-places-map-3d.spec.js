@@ -11917,3 +11917,40 @@ test.describe("A bus tapped in a station's departures board", () => {
     await expect(panel(page).locator(".transit-title")).toHaveText("Bus 66");
   });
 });
+
+// A tree is somewhere to walk to: tapping one leaves the 3D town for the flat map and sets off (js/nav.js, walkToTappedTree).
+test.describe("A tree tapped from a raised town", () => {
+  const tapRow = (page) => page.locator('#inspector [data-overview-type="tree"]').first().evaluate((button) => button.click());
+  const onFlatMap = (page) => expect(stage(page)).toHaveAttribute("data-mode", "hidden", { timeout: 20000 });
+  const following = (page) => page.evaluate(() => selectedNavigationHeadingUpActive() || canGuideToPlaces() && state.selected?.type === "tree");
+  async function townTrees(page, context, at) {
+    if (at) {
+      await context.grantPermissions(["geolocation"]);
+      await context.setGeolocation(at);
+      await page.addInitScript(() => localStorage.setItem("ff-location-choice", "granted"));
+    }
+    await openReal(page, "/places/loughton/nearby/");
+    await page.evaluate(() => openTownChip(townTabPathFor("loughton", "nearby"), "trees"));
+    await expect(page.locator('#inspector [data-overview-type="tree"]').first()).toBeAttached();
+  }
+
+  test("goes to the flat map and is set off for, and Back is the 3D town @desktop", async ({ page, context }) => {
+    await townTrees(page, context, { latitude: 51.6417, longitude: 0.0555 });
+    await page.evaluate(() => { window.__setOff = 0; const run = startWalking; startWalking = () => { window.__setOff += 1; run(); }; });
+    await tapRow(page);
+    await onFlatMap(page);
+    await expect(page).toHaveURL(/tree=/);
+    expect(await page.evaluate(() => window.__setOff)).toBe(1);
+    await page.goBack();
+    await expect(stage(page)).toHaveAttribute("data-mode", "town");
+  });
+
+  test("from too far to walk it is on the flat map and nothing sets off @desktop", async ({ page, context }) => {
+    await townTrees(page, context, { latitude: 51.5074, longitude: -0.1278 });
+    await page.evaluate(() => { window.__setOff = 0; const run = startWalking; startWalking = () => { window.__setOff += 1; run(); }; });
+    await tapRow(page);
+    await onFlatMap(page);
+    await expect(page.locator("#inspector .walk-chip--far")).toBeVisible();
+    expect(await page.evaluate(() => window.__setOff)).toBe(0);
+  });
+});

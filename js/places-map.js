@@ -284,6 +284,8 @@ function placesMapAsOpen(run) {
 // is the flat map with the route, as it is wherever there is no 3D. Null for any other screen.
 // A cow that the town draws counts too: her pasture may reach over a border, and the collar with it.
 const PLACES_MAP_VISITS = new Set(["landmark", "tree", "town-tree", "addedtree", "cow"]);
+// A tree is somewhere to walk to, not to be looked at in 3D (walkToTappedTree, js/nav.js).
+const TREE_SELECTIONS = new Set(["tree", "town-tree", "addedtree"]);
 // The longest that a page waits for the frame before it (placesMapGoes).
 const PLACES_MAP_PIECE_MS = 120;
 // Whether the camera is down at such a page's place now.
@@ -297,7 +299,8 @@ function placesMapPlace(picked = state.selected) {
     const to = nav3dDestination();
     return to ? `place:${to.slug}:${to.id}` : null;
   }
-  if (!PLACES_MAP_VISITS.has(picked?.type) || secondaryScreenActive() || placesMapWalking() || !placesMapShows() || placesMapNoEngine()) return null;
+  // A tree has no 3D look: it is on the flat map, with the way to it.
+  if (!PLACES_MAP_VISITS.has(picked?.type) || TREE_SELECTIONS.has(picked.type) || secondaryScreenActive() || placesMapWalking() || !placesMapShows() || placesMapNoEngine()) return null;
   const { type, item } = picked;
   if (!item || !item.point || !loadedTowns()) return null;
   const { mode } = placesMap3d;
@@ -1879,7 +1882,10 @@ function placesMapOpen({ kind, link, serial, slug, at }) {
   // The town's trees, opened from Community, keep the town that was raised there.
   if (kind === "trees" && placesMapMine()) placesMap3d.ownTrees = true;
   if (kind === "trees") openTownChip(townTabPathFor(slug, "nearby"), "trees");
-  else navigateInApp(kind === "cow" ? `/nearby#cow=${encodeURIComponent(serial)}` : link);
+  else {
+    navigateInApp(kind === "cow" ? `/nearby#cow=${encodeURIComponent(serial)}` : link);
+    if (kind !== "cow" && typeof walkToTappedTree === "function") walkToTappedTree();
+  }
 }
 
 // The same release query as this script's own tag (scripts/release-version.js).

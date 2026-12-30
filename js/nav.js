@@ -1554,8 +1554,16 @@ function walkFromMyLocation() {
   // on a refusal, not from too far to walk, and not if the reader has gone elsewhere meanwhile.
   const item = state.selected?.item;
   locateUser({ initial: false, preserveSelection: true, onFix: () => {
-    if (item && state.selected?.item === item && !tooFarToWalk() && typeof placesMapSetOff === "function") placesMapSetOff();
+    if (!item || state.selected?.item !== item || tooFarToWalk()) return;
+    if (TREE_SELECTIONS.has(state.selected.type)) walkToTappedTree();
+    else if (typeof placesMapSetOff === "function") placesMapSetOff();
   } });
+}
+
+// A tree is somewhere to walk to: one that the reader taps, on the map, in a list or in Search, is set off for at once, as
+// by its walking chip. Not from too far, nor with no location, as its page says. A tree's own address does not come this way.
+function walkToTappedTree() {
+  if (TREE_SELECTIONS.has(state.selected?.type) && canGuideToPlaces() && !tooFarToWalk()) startWalking();
 }
 
 // The walking chip: to the place that is open. From the 3D look at it (js/places-map.js) the flat map takes over; on the flat
