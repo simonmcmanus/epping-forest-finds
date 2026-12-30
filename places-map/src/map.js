@@ -2145,7 +2145,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const base = m?.exteriorSite ? 0 : high0();
       // Keep the exterior camera clear of the model as it frames a ground-level site.
       const shape = m?.outline?.shape;
-      const exteriorRoom = m?.exteriorSite ? Math.max(2.5, (m.realWidthMetres || 0) * 7 / 111.2 * (shape ? Math.max(shape.wide, shape.deep, shape.high) / shape.wide : 1)) : 0;
+      const exteriorRoom = m?.exteriorSite ? Math.max(m.fountain ? 0.75 : 2.5, (m.realWidthMetres || 0) * 7 / 111.2 * (shape ? Math.max(shape.wide, shape.deep, shape.high) / shape.wide : 1)) : 0;
       const dist = Math.max(m?.exteriorSite ? exteriorRoom : free ? 0 : nearest0, base / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
       /* where it is drawn from that near, which is not on its spot */
       const stood = m ? standsAt(ppu) : p;
@@ -3678,7 +3678,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (where !== movedAt || (dive.on && whole) || kit?.you.lively) host.onMoved();
       movedAt = where;
     }
-    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || tale.alone || (owns && !up) ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
+    if (whole) kit.label.draw(now, { dpr: size().sharp, labels: dive.on || visit?.m?.exteriorSite || tale.alone || (owns && !up) ? 0 : veil * smooth(0, 1, 1 - alone) * (1 - hush), moving: gliding || stir > 0.3 || grip.busy, framed: !strayed && !flight && !opening && !tale.waking, loose: !!up || !!opening || tale.waking || (!!flight && !flight.home), far: dive.on || up ? 0 : smooth(0, 1, 1 - alone) * (1 - hush), grown: growth && !calm() ? growth.t : null, tilted: tilted[0] || tilted[1] ? `${tilted}` : '' });
     if (finished && shown && !flight && !staging && !dive.on && !growth && !after) arrived();
     nextTowns();
     return true;
