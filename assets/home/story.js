@@ -1362,7 +1362,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       go(el, frames, { duration: ms, delay: delay + i * 9 });
     }
   }
-  async function cheer(key, { how = BIG, row, asks, shakes, spot, after = 0 }) {
+  async function cheer(key, { how = BIG, row, asks, shakes, spot }) {
     const all = Object.assign(put("div"), { className: "cheer" });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const still = () => aloft.get(key) === all;
@@ -1374,7 +1374,6 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     aloft.set(key, all);
     keepScore();
     try {
-      if (after) await wait(after);
       /* the tag shows a moment after the camera gets here */
       let from = still() && spot();
       for (let i = 0; how.tin && !from && i < 25 && still(); i++) {

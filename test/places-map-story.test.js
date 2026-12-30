@@ -1681,11 +1681,17 @@ test('the forest waits no longer than about a second for a "You" that does not c
     [{ until: () => false, known: 99 }, 0, 0.2],
     [{ known: 99 }, 1.2, 1.4],
     [{ until: (now) => now < 0.5, known: 99 }, 0.5, 0.7],
-    [{ known: 99, is: { at: (now, is) => { is.stopped = now > 0.4; } } }, 0.4, 0.6],
   ]) {
     const { W, hops } = await landing(t, how);
     assert.deepEqual(byTime(hops), southFirst(W));
     assert.ok(hops[0].now >= from && hops[0].now <= to, `${JSON.stringify(how)} at ${hops[0].now}`);
+  }
+  /* the movement stopped, or the reader on the way on, while it is waited for or on its way down already */
+  for (const known of [99, 0]) for (const [what, state] of [["stopped", (is) => { is.stopped = true; }], ["gone on", (is) => { is.start = false; }]]) {
+    const is = { at: (now, is) => { if (now > 0.4) state(is); } };
+    const { W, hops, kicks, names, waking } = await landing(t, { known, is, until: () => is.start !== false });
+    assert.deepEqual([hops.length, kicks.length, waking], [0, 0, false], `${what}: nothing shakes`);
+    assert.ok(names.size === W.towns.length && Math.max(...names.values()) < 0.5, `${what}: all the names are there`);
   }
   const { hops } = await landing(t, { is: { calm: true } });
   assert.equal(hops.length, 0, "with no movement wanted all stands");

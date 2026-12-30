@@ -320,6 +320,7 @@ nearest town and landmark first, and is at the farthest 0.85 seconds later. All 
 | Has allowed their location before, and it may still come (`until`) | “You” landing, about 1.1 seconds after the forest is up. It is waited for no longer than 1.2 seconds, unless it is on its way down by then |
 | No location, not asked yet, a refusal, too far off, or no “You” within that time | Nothing: from the south to the north, as soon as the forest is up or that is known |
 | A “You” that lands on a forest that is awake, as after **Show me** | A smaller wave of its own (0.45 of the first) from there, with all names staying up |
+| Presses Pause or scrolls on while “You” is waited for, or is on its way down | Nothing: no shake any more, and all the names are there at once |
 | Has scrolled on, or is at another stop | “You” sets off nothing there (`stirs`), nor does the one at Loughton station for the cows |
 
 There is never more than one wave from “You”. On a wide

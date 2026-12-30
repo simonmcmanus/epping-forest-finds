@@ -2141,7 +2141,7 @@ test.describe("the homepage story", () => {
     const { look } = window.__forest;
     const [a, b, t] = look.mix;
     const { lit } = (t < 0.5 ? a : b)[0];
-    return { seen: [...el.querySelectorAll(".tree-stop")].filter((box) => getComputedStyle(box).opacity === "1").map((box) => box.querySelector(".its-tag").textContent.replace("Tag ", "")).join(), been: el.querySelectorAll(".walk-line .been").length, lit };
+    return { seen: [...el.querySelectorAll(".tree-stop")].filter((box) => getComputedStyle(box).opacity === "1").map((box) => box.querySelector(".its-tag").textContent.replace("Tag ", "")).join(), here: [...el.querySelectorAll(".tree-stop.here .its-tag")].map((tag) => tag.textContent.replace("Tag ", "")).join(), been: el.querySelectorAll(".walk-line .been").length, lit };
   });
   const isAt = (page, i) => windUntil(page, async () => { const { seen, lit } = await onRound(page); return seen === TREES[i].tag && lit === TREES[i].n; });
   /* so many of them have been checked */
@@ -2178,8 +2178,9 @@ test.describe("the homepage story", () => {
     expect(all.every(({ been }, i) => !i || (been >= all[i - 1].been && been <= all[i - 1].been + 1)), "they are checked one by one").toBe(true);
     expect(all.at(-1).been).toBe(8);
     for (const { tag, name, tells, n } of TREES) {
-      const told = all.filter(({ lit }) => lit === n);
-      expect(told.length * 200, `${tag} can be read, with its tag up on the map`).toBeGreaterThanOrEqual(3000);
+      const told = all.filter(({ here }) => here === tag);
+      expect(told.length * 200, `${tag} can be read`).toBeGreaterThanOrEqual(3000);
+      expect(told.every(({ lit }) => lit === n), "with its tag up on the map").toBe(true);
       /* the boxes give way to one another in their own time, which the page's clock runs ahead of */
       expect(told.filter(({ seen }) => seen === tag).length).toBeGreaterThan(0);
       expect(told.filter(({ seen }) => seen && seen !== tag).length, "none but the box of the one before it is still there for a moment").toBeLessThan(told.length / 2);

@@ -51,7 +51,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     const failed = new Promise((done) => { fail = () => done(null); });
     const api = (w.api = await w.HomeForest3d.create({
       stage: document.getElementById("stage"), assetBase: "/data/places-map/", insets: () => insets, pins: () => [], dark: () => false, london, calm: () => w.is.calm, busy: () => false, waiting: () => true,
-      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stirs: () => w.is.stirs, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
+      herdSign: (metres) => ({ text: `${metres} m`, icon: "/assets/home/cow.png" }), veterans, free: () => false, unseen: () => w.is.unseen, you: () => w.is.you, stirs: () => w.is.stirs, follow: () => w.is.follow, stopped: () => w.is.stopped, onError: (error) => { w.is.errors.push(String(error)); fail(); },
     }));
     w.go = (look, k = 0) => api.look({ mix: [[look, k, insets], [look, k, insets], 0], names: 0 });
     w.go({});
@@ -59,6 +59,13 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     // One that has failed is never there.
     await Promise.race([api.open({ wakes, until: () => w.is.until }), failed]);
     const from = performance.now();
+    // As the page has it on a wide screen: from the view of the still picture to that of the opening, which takes so long.
+    if (w.is.turns) (function turn() {
+      const { still, rests, ms } = w.is.turns;
+      const u = Math.min(1, (performance.now() - from) / ms);
+      api.look({ mix: [[still, 0, insets], [rests, 0, insets], u * u * (3 - 2 * u)], names: 1 });
+      if (u < 1) requestAnimationFrame(turn);
+    })();
     (function look() {
       const you = api.state.you;
       const [, top, wide, high] = you?.bubble || [0, 0, 0, 0];
@@ -569,6 +576,22 @@ test.describe("the homepage's 3D forest", () => {
     expect(most(later)).toBeLessThan(most(woke) * 0.7);
     expect(Math.min(...later.map((f) => f.names)), "the names stay").toBeGreaterThan(5);
   });
+
+  for (const [place, slug, you] of /** @type {const} */ ([["Loughton", "loughton", LOUGHTON], ["Epping, at the edge of the map", "epping", { lon: 0.1113, lat: 51.7005 }], ["Leyton, at the other", "leyton", { lon: -0.015, lat: 51.5555 }]])) {
+    test(`on a wide screen You lands at ${place}, and sets the forest off, while the camera still turns to where the opening rests`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const turns = { still: { share: [0.75, 0.88, -0.02] }, rests: { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] }, ms: 1500 };
+      await forest(page, { quick: true, size: [1404, 749], insets: { left: 476, right: 10, top: 16, bottom: 10 }, is: { you, until: true, stirs: true, watch: true, turns, follow: 14 }, wakes: true });
+      await comes(page);
+      const seen = await all(page);
+      const [lands, hops] = [landsAt(seen), hopped(seen)];
+      const moved = (from, to) => { const [a, b] = [from, to].map((ms) => seen.find((f) => f.foot && f.ms >= ms).foot); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+      expect(moved(lands - 700, lands), "the camera is on its way as it falls").toBeGreaterThan(5);
+      expect(lands, "it is not waited for long").toBeLessThan(1700);
+      expect([hops.length, hops[0][0]]).toEqual([12, slug]);
+      expect(Math.abs(hops[0][1] - lands)).toBeLessThan(120);
+    });
+  }
 
   test("You comes too while the camera creeps on and never rests", async ({ page }) => {
     test.setTimeout(120_000);
