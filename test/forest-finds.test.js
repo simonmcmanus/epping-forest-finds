@@ -10218,7 +10218,7 @@ test("cow details show the assigned name while retaining the collar ID", () => {
   assert.equal(app.els.inspectorTitle.textContent, "Hilda");
   assertShowsText(app.els.inspectorBody.innerHTML, "Hilda");
   assertShowsText(app.els.inspectorBody.innerHTML, "Collar serial number: E2E-001");
-  assertShowsText(app.els.inspectorBody.innerHTML, "Names are given out at random, so this name won't follow this cow around.");
+  assertShowsText(app.els.inspectorBody.innerHTML, "Names are given out at random and may change, so this name might not stay with this cow.");
   assertShowsText(app.els.inspectorBody.innerHTML, "Position last checked");
   assertHasElement(app.els.inspectorBody.innerHTML, 'img.detail-field-icon[src="data/icons/detail/hours-v1.png"]', "position clock icon");
   if (app.state.cowDetailTimerId != null) {
@@ -10227,7 +10227,7 @@ test("cow details show the assigned name while retaining the collar ID", () => {
   }
 });
 
-test("cow details say the name is random when no collar serial is supplied", () => {
+test("cow details say the name may change when no collar serial is supplied", () => {
   resetData(app);
   const cow = { type: "cattle", ...makePoint(app, 51.65, 0.05) };
   app.state.cows = [cow];
@@ -10236,7 +10236,7 @@ test("cow details say the name is random when no collar serial is supplied", () 
   app.showCowDetails(cow, null);
   const html = app.els.inspectorBody.innerHTML;
   assertShowsText(html, "Collar serial number not provided");
-  assertShowsText(html, "Names are given out at random, so this name won't follow this cow around.");
+  assertShowsText(html, "Names are given out at random and may change, so this name might not stay with this cow.");
   assertShowsText(html, "Position last checked: not recorded");
   assertHasElement(html, 'img.detail-field-icon[src="data/icons/detail/hours-v1.png"]', "position clock icon");
   if (app.state.cowDetailTimerId != null) {

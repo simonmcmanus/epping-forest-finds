@@ -911,7 +911,7 @@ function showCowDetails(cow, distance) {
   const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, cowName(cow));
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
   const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
-  const nameNoteHtml = detailNoteHtml("Names are given out at random, so this name won't follow this cow around.");
+  const nameNoteHtml = detailNoteHtml("Names are given out at random and may change, so this name might not stay with this cow.");
   const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: cowName(cow), subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
