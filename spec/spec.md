@@ -720,6 +720,11 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
   on-screen keyboard on a phone. <kbd>↓</kbd> from the field moves focus into the list instead,
   for stepping to a result other than the first — see "Keyboard navigation" above, which this
   shares with the Nearby list.
+- **Two tabs, "Places and trees" and "Walks".** Walks match by title and have their own tab, so that their cards do not push
+  the places and trees down; "Walks" shows how many match beside its name. Search starts on "Places and trees". Back to Search (from
+  a walk opened from the Walks tab, say) returns to the tab that was showing; opening Search afresh starts on the first again.
+  Where no place or tree matches and a walk does, the first tab says "No places or trees match “<query>”. Walks do." On the Walks
+  tab with no walk matching it says "No walks match “<query>”.".
 - **The map highlights the results, not just the list.** The top 10 matches (nearest first) are drawn with their ordinary map pins — no separate ring or highlight styling, and not dimmed or hidden by whatever category filters are active — while everything else in those categories is left off the map. Search offers no control of its own to clear those filters; the Filters icon next to the Nearby heading is one tap away instead. The camera fits itself to those matches plus the user's own position, after a short typing pause as the query changes, rather than showing the same fixed view as the Filter, Settings and Feedback screens. See "Search's camera and highlighting" in `spec/spec-data-rendering.md` for the mechanics.
 
 ## Walks beta
