@@ -68,7 +68,6 @@ const mobileTestMatch = [
   "**/108-nearby-outside-search-area.spec.js",
   "**/108-map-recentre-community-far.spec.js",
   "**/109-row-icons-top.spec.js",
-  "**/116-town-badge-name-gap.spec.js",
   "**/127-settings-ring-centred.spec.js",
   "**/128-nearby-ahead-view.spec.js",
   "**/129-nearby-ahead-hint.spec.js",
