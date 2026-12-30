@@ -5374,7 +5374,8 @@ test.describe("The 3D town turns into the 2D map", () => {
     await film(page, gone, 3, 17);
     await second(page);
     await goTo(page, "/places/loughton/");
-    await film(page, raised("loughton"), 60);
+    // Its buildings come up one after another, 70 ms apart, and the last of Loughton's many rests some three seconds in.
+    await film(page, raised("loughton"), 100);
     expect(errors).toEqual([]);
   });
 });
