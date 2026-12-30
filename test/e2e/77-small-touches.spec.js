@@ -41,7 +41,7 @@ test.describe("Cow card", () => {
     const factsBox = await card.locator("dl").first().boundingBox();
     expect(lineBox && factsBox && lineBox.y < factsBox.y).toBeTruthy();
     await expect(card).toContainText("Collar serial number: E2E-001");
-    await expect(card).toContainText("We've assigned this name based on the collar serial number.");
+    await expect(card).toContainText("Names are given out at random, so this name won't follow this cow around.");
     await expect(card).toContainText("Nofence open data");
     const checked = card.locator('[data-live-field="cow-updated"]');
     await expect(checked).toHaveText("Position last checked just now");
@@ -82,7 +82,7 @@ test.describe("Cow card", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Clara");
     const card = page.locator("#inspectorBody .place-detail--cow");
     await expect(card).toContainText("Collar serial number not provided");
-    await expect(card).toContainText("We've assigned this temporary name based on the reported position");
+    await expect(card).toContainText("Names are given out at random, so this name won't follow this cow around.");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("cow-panel-no-serial.png", { fullPage: true });
