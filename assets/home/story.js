@@ -614,11 +614,21 @@
       const top = Math.min(wordsEnd(), h - 48);
       return { left: 0, right: 0, top, bottom: Math.max(0, Math.min(footed(), h - top - least(h))) };
     }
-    if (i === beats.length - 1) return { left: 0, right: 0, top: 8 + pilots, bottom: Math.max(h * 0.35, asked) };
+    /* the last card is as tall as the screen or taller, and the forest goes on up ahead of it and out at the top: getting smaller first, or with no movement wanted only as the page itself goes */
+    if (i === beats.length - 1) {
+      const bottom = Math.max(h * 0.35, asked, h + 16 - lastHead());
+      return { left: 0, right: 0, top: Math.min(8 + pilots, h - bottom - (calm.matches ? h * 0.65 - 8 - pilots : h * 0.22)), bottom };
+    }
     const on = now(beats[i], turn ?? beats[i].on);
     const top = pilots + (on.light ? 34 : on === STOPS.cows ? 46 : 8);
     const high = turn === null ? card.offsetHeight - (beats[i].spared || 0) : tallAt(beats[i], turn);
     return { left: 0, right: 0, top, bottom: Math.min(high + 16 + asked, close(turn === null ? seen(i) : now(beats[i], turn).look) ? h * 0.72 : h - top - (i === 1 ? h * 0.22 : least(h))) };
+  }
+  /* where the last card begins, with the pictures that stand on it */
+  function lastHead() {
+    const { card } = beats[beats.length - 1];
+    const tops = [card, ...$$(".join-art > *", card)].map((el) => el.getBoundingClientRect()).filter((box) => box.height).map((box) => box.top);
+    return Math.min(...tops) - back.getBoundingClientRect().top;
   }
   /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
      wherever the whole forest is seen. With nothing to point with all twelve are up, so they are only in the opening, and only
@@ -677,7 +687,9 @@
     const head = el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop) + (el.matches(".is-tall") ? 0 : spared);
     if (calm.matches) return head - 16 < h - foot ? 1 : 0;
     const rests = scrollY + head - (h - clear(1).bottom + 16);
-    return Math.min(1, Math.max(0, scrollY / Math.max(1, rests)));
+    const t = Math.min(1, Math.max(0, scrollY / Math.max(1, rests)));
+    /* a little ahead on the way, as the camera comes a frame or two after the page */
+    return t + 0.25 * t * (1 - t);
   }
   /* it was moved so just now, when that was, and since when, where that cut the camera's way from another stop short: that is not to end in a jump */
   let rises = false;
@@ -720,9 +732,12 @@
     const here = view(step, done);
     let [a, b, t] = [here, here, 0];
     const next = beats[step + 1];
-    const start = grown && stacked && step < 2 && (step ? view(0, 0) : here);
-    const up = start ? risen(start.mix[2].bottom) : 0;
-    const goes = !!start && (up > 0 || step > 0) && (up < 1 || !step);
+    /* the forest makes way for two cards as the page goes: the first, and the last, which is the only other one that comes up over it */
+    const last = beats.length - 1;
+    const comes = step < 2 ? 1 : last;
+    const start = grown && stacked && (step < 2 || step >= last - 1) && (step === comes ? view(comes - 1, comes > 1 ? 1 : 0) : here);
+    const up = !start ? 0 : comes === 1 ? risen(start.mix[2].bottom) : calm.matches ? Number(step === last) : Math.min(1, Math.max(0, (innerHeight - beats[last].el.getBoundingClientRect().top) / (innerHeight - line())));
+    const goes = !!start && (up > 0 || step === comes) && (up < 1 || step !== 1);
     /* the whole forest comes first, wherever the page has been scrolled to meanwhile: as the opening has it, where the names get their
        places, and then as the still picture has it */
     if (!grown) {
@@ -734,7 +749,7 @@
     else if (goes) {
       if (flown < 1 && !rises) joined = performance.now();
       flown = 1;
-      [a, b, t] = [start, view(1, step ? done : 0), up];
+      [a, b, t] = [start, view(comes, step === comes ? done : 0), up];
       rose = performance.now();
     }
     else if (flown < 1) {

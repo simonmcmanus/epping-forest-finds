@@ -6858,3 +6858,123 @@ test.describe("the homepage story", () => {
     await expect(page).toHaveScreenshot("homepage-story-trees-first-visit.png", { caret: "hide" });
   });
 });
+
+/* "The map should move up first before the panel scrolls over it. We don't want the panel scrolling over it." (the owner, 30 Dec 2026) */
+test.describe("where the cards come up under the forest", () => {
+  /* once the page has drawn itself where it is now: how much of the screen's foot the coming card has, how much of it the camera leaves free, and what else there is to see */
+  const cameraAt = async (page, card) => {
+    await waitForFrames(page, 3);
+    return page.evaluate((card) => {
+      const el = document.querySelector(card);
+      const spared = parseFloat(el.style.getPropertyValue("--spare")) || 0;
+      const head = Math.min(...[el, ...el.querySelectorAll(".join-art > *")].map((one) => one.getBoundingClientRect()).filter(({ height }) => height).map(({ top }) => top)) + spared;
+      const { mix: [a, b, t], names } = window.__forest.look;
+      return { taken: Math.max(0, Math.round(innerHeight - head)), free: Math.round(a[2].bottom + (b[2].bottom - a[2].bottom) * t), names, step: Number(document.querySelector(".story").matches(".is-away")) };
+    }, card);
+  };
+  const NATURE = ".stop-turns > .turns-card";
+  const share = (all, n) => Array.from({ length: n + 1 }, (_, i) => Math.round((all * i) / n));
+
+  for (const [width, height] of [[390, 844], [390, 664], [360, 640], [768, 1024]]) {
+    test(`at ${width}x${height} the land goes up ahead of the first card, and comes down behind it, by the page's own scrolling`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withMotion(page);
+      await page.clock.runFor(3000);
+      const down = [];
+      for (const y of share(height * 0.8, 16)) {
+        await scrollPage(page, y);
+        const at = await cameraAt(page, NATURE);
+        expect(at.free, `the land's foot is clear of the card at ${y}`).toBeGreaterThanOrEqual(at.taken + (y ? 8 : 0));
+        if (down.length) expect(Math.abs(at.free - down.at(-1).free), `and there is no jump at ${y}`).toBeLessThan(height * 0.12);
+        down.push({ y, ...at });
+      }
+      expect(down.at(-1).taken, "the card is there").toBeGreaterThan(height * 0.3);
+      for (const { y, free } of [...down].reverse().slice(3)) {
+        await scrollPage(page, y);
+        expect(Math.abs((await cameraAt(page, NATURE)).free - free), `the land is where it was at ${y}`).toBeLessThanOrEqual(2);
+      }
+    });
+  }
+
+  test("the towns' names and what there is to press at the opening's foot go as the page sets out, and are back at the top", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withMotion(page);
+    await page.clock.runFor(3000);
+    const cue = page.locator(".set-off .cue");
+    expect((await cameraAt(page, NATURE)).names).toBe(1);
+    expect(await seenOf(cue)).toBe(1);
+    await scrollPage(page, 60);
+    await page.clock.runFor(600);
+    expect((await cameraAt(page, NATURE)).names).toBe(0);
+    await expect.poll(() => seenOf(cue)).toBe(0);
+    await scrollPage(page, 0);
+    await page.clock.runFor(600);
+    expect((await cameraAt(page, NATURE)).names).toBe(1);
+    await expect.poll(() => seenOf(cue)).toBe(1);
+  });
+
+  test("the journey's buttons are there once the headline has made room for them, and never over it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withMotion(page);
+    const pilot = page.locator(".pilot");
+    for (const y of share(400, 10)) {
+      await scrollPage(page, y);
+      await page.clock.runFor(1200);
+      const [words, buttons] = await Promise.all([page.locator(".hero-intro").boundingBox(), pilot.boundingBox()]);
+      if (y && words.y + words.height > buttons.y + buttons.height && words.y < buttons.y + buttons.height) expect(await seenOf(pilot), `at ${y}`).toBeLessThan(0.05);
+    }
+    expect(await seenOf(pilot), "Pause is there with the first card").toBe(1);
+  });
+
+  test("with reduced motion the land is up in its place by the time that the first card would touch it, and moves only once", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withForest(page);
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/);
+    const free = [];
+    for (const y of share(675, 16)) {
+      await scrollPage(page, y);
+      const at = await cameraAt(page, NATURE);
+      expect(at.free, `at ${y}`).toBeGreaterThanOrEqual(at.taken + (y ? 8 : 0));
+      free.push(at.free);
+    }
+    expect(new Set(free).size, "it is in the opening's place, and then in the first stop's").toBe(2);
+  });
+
+  test("the sign-up, which is taller than the screen, has the land go up and out ahead of it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withMotion(page);
+    await scrollToBeat(page, "filters", 3000);
+    const from = await page.evaluate(() => scrollY);
+    const to = await page.evaluate(() => document.querySelector('.stop[data-stop="news"]').closest(".story-stops > *").getBoundingClientRect().top + scrollY);
+    for (const y of share(to - from, 16)) {
+      await scrollPage(page, from + y);
+      const at = await cameraAt(page, '.stop[data-stop="news"] :has(> .join-art)');
+      expect(at.free, `at ${y}`).toBeGreaterThanOrEqual(at.taken + (at.taken ? 8 : 0));
+    }
+  });
+
+  for (const [when, route] of /** @type {const} */ ([["on its way", () => {}], ["not to come", (r) => r.abort()]])) {
+    test(`the still picture goes up ahead of the first card too while the 3D is ${when}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.addInitScript(() => { window.__homeForest3dForce = true; localStorage.setItem("ff-location-v1", "declined"); });
+      await page.route("**/assets/home/forest-3d.js", route);
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      const img = page.locator(".story-still img");
+      await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0 && el.getAnimations().every((a) => a.playState === "finished"))).toBe(true);
+      if (when === "not to come") await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
+      for (const y of share(675, 12)) {
+        await scrollPage(page, y);
+        await waitForFrames(page, 3);
+        const [foot, head] = await page.evaluate(([stills, card]) => {
+          const el = document.querySelector(".story-still img");
+          const [, shape] = /forest-(phone|tall|wide)/.exec(el.currentSrc);
+          const { top, height } = el.getBoundingClientRect();
+          const on = document.querySelector(card);
+          return [top + stills.forest[shape].boxes[0][3] * height, on.getBoundingClientRect().top + (parseFloat(on.style.getPropertyValue("--spare")) || 0)];
+        }, [STILLS, when === "not to come" ? '.stop[data-stop="nature"] .stop-card' : NATURE]);
+        expect(foot, `the land's foot is above the card at ${y}`).toBeLessThan(head);
+      }
+    });
+  }
+});
