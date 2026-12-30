@@ -771,3 +771,20 @@ test("Woodford Broadway keeps both curved shop parades in 3D and opens distinct 
   assert.ok(stature.stationNear(false, 1.5, models[0].clearFrom || 0), "west parade appears after a slight zoom from town view");
   assert.ok(!stature.stationNear(false, 1, models[1].clearFrom), "east parade waits only for its enlarged rail corridor");
 });
+
+test("an explicit surveyed spot is durable source data and malformed rows are refused", () => {
+  const { badSurveyedSpots, surveyedPlacements, validSurveyedSpot } = require("../scripts/settle-places-map.js");
+  const measured = [1.234, -5.678, 0.8, 0, 0.1, -0.2, 0.3, 0, 1, 4];
+  const valid = [[1, 2, 1], [1, 2, 0.5, 3], measured];
+  const bad = [null, [], [1, 2, 0], [1, 2, 1.1], [1, 2, 1, -1], [1, 2, 1, 0, 0], [1, 2, 1, 0, 0, 0, 0, 0, 0, 99], ["1", 2, 1]];
+  for (const row of valid) assert.equal(validSurveyedSpot(row), true);
+  for (const row of bad) assert.equal(validSurveyedSpot(row), false);
+  const file = { buildings: [{ id: "one", surveyedSpot: measured }, { id: "two" }] };
+  assert.deepEqual([...surveyedPlacements(file)], [["one", measured]]);
+  assert.notEqual(surveyedPlacements(file).get("one"), measured);
+  assert.equal(badSurveyedSpots({ buildings: [{ id: "broken", surveyedSpot: [] }] }).length, 1);
+  assert.throws(() => surveyedPlacements({ buildings: [{ id: "broken", surveyedSpot: [] }] }), /broken: surveyedSpot/);
+  const actual = JSON.parse(read("data/places-map/buildings.json"));
+  const spots = JSON.parse(read("places-map/data/spots.json"));
+  for (const [id, row] of surveyedPlacements(actual)) assert.deepEqual(spots[id], row, `${id} must keep its surveyed row after settling`);
+});
