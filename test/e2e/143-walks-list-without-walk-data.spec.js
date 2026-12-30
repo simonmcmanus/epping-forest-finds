@@ -378,6 +378,167 @@ test.describe("the walks list when the walk data is not there", () => {
     });
   }
 
+  /** Lets the first two reads of each walk file fail; any later one waits for answer("continue" | "fail"). */
+  async function loseWalkData(page) {
+    let answer;
+    const decision = new Promise((resolve) => { answer = resolve; });
+    const reads = {};
+    let settled = null;
+    await page.route(/\/data\/walks(-trails)?\.json$/, async (route) => {
+      const url = route.request().url();
+      reads[url] = (reads[url] || 0) + 1;
+      const verdict = reads[url] <= 2 ? "fail" : settled || await decision;
+      if (verdict === "fail") await route.abort().catch(() => {});
+      else await route.continue().catch(() => {});
+    });
+    const given = () => Object.values(reads).filter((count) => count >= 2).length;
+    return { given, answer: (verdict) => { settled = verdict; answer(verdict); } };
+  }
+
+  /** Opens /walks with no walk data at all, both reads given up, so the notice with Retry is above the list. */
+  async function walksFailed(page) {
+    await prepare(page, { beta: true });
+    await holdBootReadsOpen(page);
+    const data = await loseWalkData(page);
+    await gotoAndWaitForMap(page, "/walks");
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect.poll(data.given).toBe(2);
+    await waitForUiToSettle(page);
+    return data;
+  }
+
+  const firstCardId = (page) => page.locator("#inspectorBody .walk-card").first().getAttribute("data-walk-id");
+
+  for (const place of ["at the top of the list", "part way down the list"]) {
+    test(`a card tapped ${place} after the walk data failed does not move`, async ({ page }) => {
+      const data = await walksFailed(page);
+      const id = place === "at the top of the list" ? await firstCardId(page) : trails[trails.length - 1].id;
+      await card(page, id).scrollIntoViewIfNeeded();
+      await waitForUiToSettle(page);
+      const top = await cardTop(page, id);
+      await card(page, id).click();
+      await expect(finding(page)).toBeInViewport();
+      await waitForUiToSettle(page);
+      expect(Math.abs(await cardTop(page, id) - top)).toBeLessThanOrEqual(2);
+      data.answer("fail");
+      await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Retry" })).toBeInViewport();
+      await waitForUiToSettle(page);
+      expect(Math.abs(await cardTop(page, id) - top)).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test("the notice for a tapped walk can be scrolled off the top of the list", async ({ page }) => {
+    const { data, trail } = await scrolledToTrailWithoutItsData(page);
+    await card(page, trail.id).click();
+    data.answer("fail");
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+    await waitForUiToSettle(page);
+    await page.locator("#inspector .inspector-scroll").evaluate((node) => { node.scrollTop = 0; });
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+    // Nothing lies over the first thing in the list: the notice sits above it, in the flow.
+    const boxes = await page.evaluate(() => {
+      const status = document.querySelector("#inspectorBody .town-notice");
+      const next = (status.closest(".walks-pinned") || status).nextElementSibling;
+      return { notice: status.getBoundingClientRect().bottom, next: next.getBoundingClientRect().top };
+    });
+    expect(boxes.notice).toBeLessThanOrEqual(boxes.next + 1);
+  });
+
+  test("the notice for a tapped walk is gone after leaving the walks page and coming back", async ({ page }) => {
+    const { data, trail } = await scrolledToTrailWithoutItsData(page);
+    await card(page, trail.id).click();
+    await expect(finding(page)).toBeInViewport();
+    data.answer("fail");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await page.locator("#nearbyToggle").click();
+    await expect(page).toHaveURL(/\/nearby/);
+    await waitForUiToSettle(page);
+    await page.locator('#inspector [data-town-tab="walks"]').click();
+    await expect(page).toHaveURL(/\/walks$/);
+    await expect(card(page, WALK.id)).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(finding(page)).toHaveCount(0);
+    await expect(page.getByText("Walks couldn't be loaded.")).toHaveCount(0);
+  });
+
+  test("the Nearby tab on the walks page titles the tab Nearby", async ({ page }) => {
+    await prepare(page, { beta: true });
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => loadedWalks() && loadedTowns());
+    await waitForUiToSettle(page);
+    await expect(page).toHaveTitle("Walks near Epping Forest | Epping Forest Finds");
+    await page.locator("#nearbyToggle").click();
+    await expect(page).toHaveURL(/\/nearby/);
+    await waitForUiToSettle(page);
+    await expect(page).toHaveTitle("Nearby | Epping Forest Finds");
+  });
+
+  test("a walk card opened from the keyboard keeps focus while the walks page redraws", async ({ page }) => {
+    const data = await walksFailed(page);
+    const id = trails[trails.length - 1].id;
+    const focused = () => page.evaluate(() => document.activeElement?.matches(".walk-card") ? document.activeElement.dataset.walkId : document.activeElement?.tagName);
+    await card(page, id).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/walks/${id}$`));
+    await expect(finding(page)).toBeVisible();
+    expect(await focused()).toBe(id);
+    data.answer("fail");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    expect(await focused()).toBe(id);
+  });
+
+  for (const [name, file, state] of [
+    ["looking for a walk tapped on slow data", "walks-list-slow-tapped.png", "slow"],
+    ["after a tap on failed walk data", "walks-list-failed-data-tapped.png", "failed"],
+    ["after a trail walk tapped offline", "walks-list-tapped-offline.png", "offline"],
+  ]) {
+    test(`snapshot: walks list ${name}`, async ({ page, context }) => {
+      await page.clock.setFixedTime(FROZEN);
+      // The read the tap starts is held, as the Retry button's is below.
+      await page.addInitScript(() => {
+        const real = window.setTimeout;
+        window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 8000 ? 60000 : ms, ...rest);
+      });
+      let id;
+      if (state === "slow") {
+        await prepare(page, { beta: true });
+        await holdBootReadsOpen(page);
+        await holdWalkData(page);
+        await gotoAndWaitForMap(page, "/walks");
+        await waitForUiToSettle(page);
+        id = trails[trails.length - 1].id;
+        await card(page, id).scrollIntoViewIfNeeded();
+        await card(page, id).click();
+        await expect(finding(page)).toBeInViewport();
+      } else if (state === "failed") {
+        const data = await walksFailed(page);
+        id = trails[trails.length - 1].id;
+        await card(page, id).scrollIntoViewIfNeeded();
+        await waitForUiToSettle(page);
+        const top = await cardTop(page, id);
+        await card(page, id).click();
+        await expect(finding(page)).toBeInViewport();
+        data.answer("fail");
+        await expect(page.getByRole("button", { name: "Retry" })).toBeInViewport();
+        await waitForUiToSettle(page);
+        expect(Math.abs(await cardTop(page, id) - top)).toBeLessThanOrEqual(2);
+      } else {
+        const { data, trail } = await scrolledToTrailWithoutItsData(page);
+        id = trail.id;
+        await context.setOffline(true);
+        data.answer("fail");
+        await card(page, id).click();
+        await expect(page.getByText("Walks aren't available offline. They come back when you're online.")).toBeInViewport();
+      }
+      await expect(card(page, id)).toBeInViewport();
+      await settleMapIconsAndDraw(page);
+      await waitForUiToSettle(page);
+      // No mask: #mapCanvas fills the viewport, and a mask would paint over the panel with it.
+      await expect(page).toHaveScreenshot(file);
+    });
+  }
+
   const snapshots = [
     { name: "without walk data", file: "walks-list-without-walk-data.png", data: "fail", ready: (page) => expect(page.getByText("Walks couldn't be loaded.")).toBeVisible() },
     { name: "while the walk data is slow", file: "walks-list-slow-walk-data.png", data: "hold", ready: async (page) => {
