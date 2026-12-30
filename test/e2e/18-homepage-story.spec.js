@@ -5051,6 +5051,51 @@ test.describe("the homepage story", () => {
     await page.clock.runFor(4500);
     await expect.poll(() => countOn(marks.churchill)).toBe(2);
   });
+  /* what there is to be seen of each stamp from when it is put on a label: the label's own opacity, whether it moves, and for how long the label had stood there without it */
+  const watchLandings = (page, labels) => page.evaluate((labels) => {
+    window.__landed = [];
+    for (const label of document.querySelectorAll(labels)) {
+      const seen = () => {
+        let is = 1;
+        for (let el = label; el; el = el.parentElement) {
+          const { opacity, visibility, clipPath } = getComputedStyle(el);
+          is *= visibility === "hidden" || clipPath.startsWith("inset(50") ? 0 : Number(opacity);
+        }
+        return is;
+      };
+      const look = () => {
+        const ring = label.querySelector(".visit-stamp-ring");
+        if (!ring) return requestAnimationFrame(look);
+        window.__landed.push({ of: label.querySelector("strong").textContent, label: seen(), lands: ring.getAnimations().length > 0 });
+      };
+      look();
+    }
+  }, labels);
+  const landings = (page) => page.evaluate(() => window.__landed);
+  test("at Churchill's statue and at All Saints' Church the caption comes up first, and then the stamp is seen to land on it", async ({ page }) => {
+    await atWoodford(page);
+    await watchLandings(page, ".exhibit");
+    for (const [i, [name, ms]] of [["Sir Winston Churchill", 1600], ["All Saints’ Church", 6500]].entries()) {
+      /* the walk there, and then what comes after it as the reader sees it, for what moves goes by the real clock */
+      await page.clock.runFor(ms);
+      await page.clock.resume();
+      await expect(caption(page).locator("> strong")).toHaveText(name);
+      await expect(caption(page).locator(".visit-stamp"), "its name comes first").toHaveCount(0);
+      await expect(caption(page).locator(".visit-stamp")).toHaveCount(1);
+      await expect.poll(async () => (await landings(page))[i]).toEqual({ of: name, label: 1, lands: true });
+      await pause(page);
+    }
+    expect(await toldOf(page, "woodford")).toBe(3);
+  });
+  test("where the card has the two landmarks itself, for want of room on the map, the stamps are seen to land on its rows", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const come = await openedEarly(page, "woodford");
+    await expect(page.locator(".story")).toHaveClass(/\bis-told\b/);
+    await watchLandings(page, "[data-sight]");
+    come();
+    await expect.poll(() => landings(page), { timeout: 30_000 }).toEqual([{ of: "Sir Winston Churchill", label: 1, lands: true }, { of: "All Saints’ Church", label: 1, lands: true }]);
+    await expect(caption(page)).toHaveCount(0);
+  });
   test("the number on a stamp is how often the reader has come there: it goes up when they come back later, with the old number rolling out, and not while they stay, and the app's own log of visits is neither read nor written", async ({ page }) => {
     const LOG = JSON.stringify({ "id:1": { count: 7, firstAt: 1, lastAt: 1 } });
     await page.addInitScript((log) => {

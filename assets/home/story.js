@@ -175,7 +175,8 @@
   const strides = () => beats[step] === journey && journey.on === WOODFORD && !riding() && done > 0;
   /* the landmark that is shown beside the waiting train. With no movement wanted the card itself has them, and where it has kept them (`kept`)
      under the forest there is no room over it for a caption */
-  const sight = () => (live && beats[step] === journey && journey.on === WOODFORD && !riding() && !calm.matches && part === null && !(kept && stacked) && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
+  const captioned = () => !calm.matches && part === null && !(kept && stacked);
+  const sight = () => (live && beats[step] === journey && journey.on === WOODFORD && !riding() && captioned() && STOPS.woodford.sights.findLast(([from]) => done >= from)?.[1]) || null;
   /* its name and what there is to say of it stand under it on the map, as they are in the card's list */
   const exhibits = document.createElement("div");
   exhibits.className = "exhibits";
@@ -222,11 +223,19 @@
     }
     return { ...c, top, bottom: bottom + under };
   }
+  /* The caption that is on the map, and whether it is `up` yet, which takes it `--motion-leave` and then `--motion-entrance`. Its stamp lands on it only then */
+  const UP_MS = 1000;
+  let titled = { id: null, up: false, lands: 0 };
   function caption() {
     const id = sight();
     /* nor does the card's own church stand in its corner while the walk to the other one is on the map */
     story.classList.toggle("is-showing", !!id || (live && !calm.matches && !stopped && strides()));
-    for (const [name, el] of captions) el.classList.toggle("here", name === id && flown >= NEARLY);
+    const there = flown >= NEARLY ? id : null;
+    if (there !== titled.id) {
+      for (const [name, el] of captions) el.classList.toggle("here", name === there);
+      clearTimeout(titled.lands);
+      titled = { id: there, up: false, lands: there && setTimeout(() => { titled.up = true; arrivals(); }, UP_MS) };
+    }
     const up = plated();
     if (up && !plate.matches(".here")) signpost();
     plate.classList.toggle("here", up);
@@ -1018,7 +1027,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (s === STOPS.trees) for (let i = checked(); i >= 0; i--) stamp(`tree ${i}`, stay);
     else if (s !== STOPS.tag) stamp(at.dataset.stop, stay);
     else if (visit() > 0) stamp("tag", stay);
-    if (s === STOPS.woodford) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id, stay); });
+    if (s !== STOPS.woodford) return;
+    /* The walk comes to a landmark before the camera does, and its caption after that. The stamp waits for the caption, so that it is seen to land, and where the card alone has the landmark it
+       lands there with the walk */
+    const waits = !stopped && captioned() && !titled.up && (sight() || STOPS.woodford.sights.find(([from]) => done < from)?.[1]);
+    SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999 && id !== waits) stamp(id, stay); });
   }
   /* All of them are checked at once with no movement wanted, and for a reader who has stopped that before it set out */
   const wholly = () => calm.matches || (stopped && done === 0);
