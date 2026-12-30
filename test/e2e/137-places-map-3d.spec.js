@@ -10384,9 +10384,13 @@ test.describe("The 3D Places map's work for each frame", () => {
     // A breeze draws the view again and again.
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await chooseReal(page, "loughton");
-    // In on one of its buildings, so that some are on the screen whatever stands in the middle of the town.
-    const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
-    await comeIn(page, at, 8);
+    // In on one of its buildings, so that some are on the screen whatever stands in the middle of the town. A turn at a time, each at
+    // where it stands by then: it keeps its foot by its road, and its middle draws in to there as it is drawn smaller from nearer.
+    for (let turn = 0; turn < 8; turn += 1) {
+      const { at } = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall"));
+      await comeIn(page, at, 1);
+      await waitForFrames(page, 10);
+    }
     await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving), { timeout: 20000 }).toBe(false);
     const { there, onScreen } = await buildings(page);
     expect(onScreen, "Loughton's own buildings are on the screen").toBeGreaterThan(0);
