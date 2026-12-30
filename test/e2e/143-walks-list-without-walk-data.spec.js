@@ -462,6 +462,54 @@ test.describe("the walks list when the walk data is not there", () => {
     await expect(page.locator("#inspectorBody").getByText("That walk couldn't be loaded.")).toHaveCount(0);
   });
 
+  /** Opens a trail walk's own address, as from a shared link, while the trail walk file cannot be read until release(). */
+  async function openSharedTrailLink(page, { offline = false } = {}) {
+    await prepare(page, { beta: true });
+    if (offline) await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false }));
+    let up = false;
+    await page.route("**/data/walks-trails.json", (route) => (up ? route.continue() : route.abort()));
+    await gotoAndWaitForMap(page, `/walks/${trails[0].id}`);
+    await expect(card(page, WALK.id)).toBeVisible();
+    return { release: () => { up = true; } };
+  }
+
+  test("a shared link to a trail walk whose data does not come says so, and Retry opens it", async ({ page }) => {
+    const data = await openSharedTrailLink(page);
+    await expect(page.locator("#inspectorBody").getByText("That walk couldn't be loaded.")).toBeInViewport();
+    await expect(page).toHaveURL(new RegExp(`/walks/${trails[0].id}$`));
+    await waitForUiToSettle(page);
+    data.release();
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText(trails[0].title);
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+  });
+
+  test("a shared link to a trail walk opened offline says the walk opens when back online", async ({ page }) => {
+    await openSharedTrailLink(page, { offline: true });
+    await expect(page.locator("#inspectorBody").getByText("You're offline. This walk opens when you're back online.")).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  });
+
+  test("Back from a walk opened after a shared trail link failed returns to the walks list", async ({ page }) => {
+    await openSharedTrailLink(page);
+    await waitForUiToSettle(page);
+    await card(page, WALK.id).click();
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/walks/${trails[0].id}$`));
+    await expect(card(page, OTHER.id)).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-detail")).toHaveCount(0);
+  });
+
+  test("snapshot: walks list after a shared trail link does not come", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN);
+    await openSharedTrailLink(page);
+    await expect(page.locator("#inspectorBody").getByText("That walk couldn't be loaded.")).toBeInViewport();
+    await settleMapIconsAndDraw(page);
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("walks-list-shared-trail-link-failed.png");
+  });
+
   test("the Nearby tab on the walks page titles the tab Nearby", async ({ page }) => {
     await prepare(page, { beta: true });
     await gotoAndWaitForMap(page, "/walks");

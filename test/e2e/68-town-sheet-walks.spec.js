@@ -325,6 +325,57 @@ test.describe("town sheet and walks", () => {
     });
   });
 
+  // Woodford is served only by trail walks, so without their file it has none to list.
+  async function openTrailOnlyTown(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    let up = false;
+    await page.route("**/data/walks-trails.json", (route) => (up ? route.continue() : route.abort()));
+    await gotoAndWaitForMap(page, "/places/woodford/walks/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    return { release: () => { up = true; } };
+  }
+
+  test("a town served only by trail walks says some walks could not be loaded, not that there are none, and Retry brings them", async ({ page }) => {
+    const data = await openTrailOnlyTown(page);
+    const section = page.locator("#inspectorBody .nearby-walks");
+    await expect(section.getByText("Some walks couldn't be loaded.")).toBeVisible();
+    await expect(section).not.toContainText("No walks pass through");
+    data.release();
+    await section.getByRole("button", { name: "Retry" }).click();
+    await expect(section.locator(".walk-card").first()).toBeVisible();
+    await expect(section).not.toContainText("couldn't be loaded");
+  });
+
+  test("Retry on a town's Walks tab says it is looking, and says again that the walks could not be loaded", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    let reads = 0;
+    await page.route("**/data/walks.json", (route) => { reads += 1; return route.abort(); });
+    await gotoAndWaitForMap(page, "/places/loughton/walks/");
+    const spoken = page.locator("#inspectorStatus");
+    await expect(spoken).toHaveText("Walks couldn't be loaded.");
+    // The first read and the background one after it have both failed.
+    await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
+    await waitForUiToSettle(page);
+    await spoken.evaluate((node) => {
+      window.__spoken = [];
+      new MutationObserver(() => { const text = node.textContent.trim(); if (text && window.__spoken.at(-1) !== text) window.__spoken.push(text); })
+        .observe(node, { subtree: true, childList: true, characterData: true });
+    });
+    await page.locator("#inspectorBody").getByRole("button", { name: "Retry" }).click();
+    await expect.poll(() => page.evaluate(() => window.__spoken)).toEqual(["Finding walks\u2026", "Walks couldn't be loaded."]);
+  });
+
+  test("snapshot: town walks list with the trail walks missing, Woodford", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openTrailOnlyTown(page);
+    await expect(page.locator("#inspectorBody").getByText("Some walks couldn't be loaded.")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-list-trails-missing-woodford.png");
+  });
+
   test("a place inside a town links to the town page, and a walk stop links to its walk", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await openCarpenters(page);
