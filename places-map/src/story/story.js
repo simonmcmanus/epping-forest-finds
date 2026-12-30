@@ -343,15 +343,15 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* the top of a building as it is drawn right now */
   const roof = (m) => (m.mesh?.visible ? [m.q[0], Math.max(0, m.pop) * m.H * m.size * (m.solid?.on ? (m.solid.shape.size ?? SHAPE_SIZE) : 1), m.q[1]] : null);
   const strolls = walks({ W, scene, night, cam, size, phone, roof });
-  /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land */
+  /* The way to each herd, once the page has handed over the ways: worked out only once, until the herds have been laid out again. The one that is gone to is laid on the land.
+     Until the ways have come, or if they never do, the herds are told of all the same, with no distance: the camera goes to the forest's own then too, so it has to be the first of them */
   let ways = null;
   let found = new WeakMap();
   let laid = null;
   function wayOf(h) {
-    if (!ways) return null;
     if (!found.has(h)) {
-      const way = wayTo(ways, h);
-      found.set(h, { way, told: { from: way?.from ?? null, start: way?.line[0] ?? null, at: way?.line.at(-1) ?? null, metres: way?.metres ?? null, seen: !!h.made || h.serials.length > 0, cows: h.made && way ? h.spots.map(({ at }, i) => ({ serial: `made-${i}`, metres: way.metres, at: lonLat(...at) })) : way?.cows ?? [] } });
+      const way = ways && wayTo(ways, h);
+      found.set(h, { way, told: { from: way?.from ?? null, start: way?.line[0] ?? null, at: way?.line.at(-1) ?? null, metres: way?.metres ?? null, seen: !!h.made || h.serials.length > 0, cows: h.made ? h.spots.map(({ at }, i) => ({ serial: `made-${i}`, metres: way?.metres ?? null, at: lonLat(...at) })) : way?.cows ?? [] } });
     }
     return found.get(h);
   }
@@ -656,16 +656,16 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     return busy;
   }
 
-  /* ---------- the herds that the search has found, each under a sign with how far it is to walk, in the page's words (`host.herdSign`). They come up one after another, the nearest
+  /* ---------- the herds that the search has found, each under a sign with how far it is to walk, in the page's words (`host.herdSign`), and so not before the ways have come. They come up one after another, the nearest
      first, and that one turns to the colours of the other time of day once it has been picked. The others go as the camera comes in to that one ---------- */
   let marks = [];
   const foot = new T.Vector3();
   function marking(dt, there) {
     const dark = night.value > 0.5 ? 1 : 0;
-    const wanted = !search?.known || !fleet ? [] : view.herds()
+    const wanted = !search?.known || !fleet || !ways ? [] : view.herds()
       /* the made-up herd's sign speaks for the pasture of its own town too, which lies under it from here */
       .filter((h, i, all) => !i || !all[0].made || h.town !== all[0].town)
-      .map((h, i) => ({ h, i, look: search.picked && !i ? 1 - dark : dark, ...host.herdSign?.(wayOf(h)?.told.metres ?? null) }));
+      .map((h, i) => ({ h, i, look: search.picked && !i ? 1 - dark : dark, ...host.herdSign?.(wayOf(h).told.metres) }));
     const same = (a, b) => a.h === b.h && a.look === b.look && a.text === b.text;
     for (const m of marks) if (!m.going && !wanted.some((o) => same(o, m))) m.going = true;
     for (const o of wanted) {
@@ -987,7 +987,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (looking) reframe();
     },
     /* each is the same one for as long as neither the herds nor the ways change */
-    herds: () => (ways ? view.herds().map((h) => wayOf(h).told) : []),
+    herds: () => view.herds().map((h) => wayOf(h).told),
     /* how far { lon, lat } is from this land, in metres, and 0 on it or so near that "You" stands there (`standHere`, map.js) */
     far({ lon, lat }) {
       const p = xy(lon, lat);

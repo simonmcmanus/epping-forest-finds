@@ -240,9 +240,9 @@ html:not(.story-3d) :is(#stop-nature, #stop-food, #stop-history)::before { displ
 .set-off .cue { min-height: var(--press); }
 /* it goes where the words need its place */
 .no-cue :is(.cue, .play) { visibility: hidden; }
-/* where the land goes up ahead of the first card (story.js) they are not to lie over it: they go as soon as the page sets out, and are back at the top */
-.story-3d .is-off :is(.set-off, .hero-stop > .cue) { opacity: 0; pointer-events: none; transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
-.story.is-off.in-row:not(.is-away) .pilot { opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
+/* where the land goes up ahead of the first card (story.js) they are not to lie over it: they go as soon as the page sets out, unless the keyboard is on them, and are back at the top */
+.story-3d .is-off :is(.set-off, .hero-stop > .cue):not(:focus-visible, :has(:focus-visible)) { opacity: 0; pointer-events: none; transition: translate var(--motion-slow) var(--ease-out), opacity var(--motion-fast) var(--ease-out); }
+.story.is-off.in-row:not(.is-away) .pilot:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; transition: opacity var(--motion-fast) var(--ease-out); }
 
 /* a heading that the keyboard's focus has come to with its reader */
 .story :is(h1, h2):focus { outline: none; }
@@ -627,7 +627,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
   .story-3d .story:not(.is-plain) .longhorns { display: none; }
   .story-3d .story:not(.is-plain) .stand.longhorn { --stand-high: 72px; display: block; }
   /* on a low phone she would stand before the herd itself, and goes as the camera comes there */
-  @media (max-width: 639px) and (max-height: 699px) { .story-3d .stop.here .nears .stand.longhorn { transform: translateY(14px) scale(.82); opacity: 0; } }
+  @media (max-width: 639px) and (max-height: 699px) { .story-3d .stop.here .nears .stand.longhorn { transform: translateY(var(--space-3)) scale(.82); opacity: 0; } }
 }
 .hunt .ask svg { stroke-width: 2; }
 .ask:is(.some, .pressed) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tree) 22%, transparent); }

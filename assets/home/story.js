@@ -1272,23 +1272,30 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   function finds() {
     const herds = api?.herds?.() || [];
     if (result && result.cows === cows && result.herds.length === herds.length && herds.every((herd, i) => herd === result.herds[i])) return result;
-    /* A row for each cow that was reported, as the app has them and by its name for her, the nearest first: those on the map's pastures, or with no way to any of them all that there are.
-       With no answer of the collars, or before the forest has them, it is their pastures that are found */
-    const known = herds.flatMap(({ cows: own, ...herd }) => (own || []).map((cow) => ({ ...herd, ...cow })));
-    const real = known.length || (herds.length && !herds.some(({ seen }) => seen)) ? known : [...cows];
+    /* The made-up herd is there whatever the collars say, so its cows come first and say nothing of the others. Then a row for each cow that was reported, as the app has them and by its name
+       for her, the nearest first: those on the map's pastures, or with no way to any of them all that there are. With no answer of the collars it is their pastures that are found */
+    const isMade = (herd) => !!herd.cows?.some(madeUp);
+    const cowsOf = (list) => list.flatMap(({ cows: own, ...herd }) => (own || []).map((cow) => ({ ...herd, ...cow })));
+    const made = cowsOf(herds.filter(isMade));
+    const others = herds.filter((herd) => !isMade(herd));
+    const known = cowsOf(others);
+    const real = known.length || (others.length && !others.some(({ seen }) => seen)) ? known : [...cows];
     const near = ({ metres }) => (Number.isFinite(metres) ? metres : Infinity);
-    const all = real.length ? real : herds.length ? [...herds] : [{}];
-    all.sort((a, b) => (near(a) === near(b) ? 0 : near(a) - near(b)));
+    const rest = real.length ? real : herds.length ? others : [{}];
+    rest.sort((a, b) => (near(a) === near(b) ? 0 : near(a) - near(b)));
+    const all = [...made, ...rest];
     const rows = all.slice(0, ROWS.length).map(({ metres, ...cow }) => {
       const far = Number.isFinite(metres);
-      const name = real.length ? called.get(cow.serial) || madeUp(cow) || "Cow" : far ? "The longhorns’ pasture" : "English longhorns";
-      return { ...cow, far, name, says: far ? onFoot(metres) : real.length ? "Last reported near here" : "Grazing in the forest" };
+      const own = madeUp(cow);
+      const name = own || (real.length ? called.get(cow.serial) || "Cow" : far ? "The longhorns’ pasture" : "English longhorns");
+      return { ...cow, far, name, says: far ? onFoot(metres) : real.length && !own ? "Last reported near here" : "Grazing in the forest" };
     });
     /* each of those counts, as in the app, though the card has room for only so many */
-    const many = real.length || rows.length;
+    const many = all.length;
     const [one, next] = herds.filter(({ metres }) => Number.isFinite(metres)).map((herd) => [herd, ...onFoot(herd.metres).split(" · ")]);
-    herdSaid.textContent = (one ? ` ${one[0].cows?.some(madeUp) ? "In this example the nearest are" : one[0].seen ? "The nearest are" : "Their nearest pasture is"} ${one[1]} from ${one[0].from}, ${one[2]} on foot.` : "")
-      + (next ? ` ${next[0].seen ? "Others are" : "Another is"} ${next[1]} from there, ${next[2]} on foot.` : "");
+    const nearest = one && (isMade(one[0]) ? "In this example the nearest are" : one[0].seen ? "The nearest are" : "Their nearest pasture is");
+    const further = next && (next[0].seen ? "Others are" : isMade(one[0]) ? "The longhorns’ own pasture is" : "Another is");
+    herdSaid.textContent = (one ? ` ${nearest} ${one[1]} from ${one[0].from}, ${one[2]} on foot.` : "") + (next ? ` ${further} ${next[1]} from there, ${next[2]} on foot.` : "");
     return (result = { herds, cows, rows, tally: many === 1 ? "1 match" : `${many} matches` });
   }
   /* a row as the app has it: the distance and the time on foot with the walker beside them, and an arrow the way that it lies on the map */
@@ -3000,7 +3007,6 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       herdSign: (metres) => ({ icon: "/assets/home/cow.png", text: metres === null ? "" : onFoot(metres) }),
       veterans: VETERANS,
       /* the tagged trees that light up at Loughton, first the one that is looked up */
-      finds: { icon: ICONS + "tree.png", places: tagStop.dataset.lit.split(" ").map((at) => at.split(",").map(Number)) },
       /* those that Woodford's card tells of are there in 3D as soon as the stop is, as its pictures have them */
       told: SEEN_THERE,
       onTown: (slug) => leave(`/places/${slug}/`),

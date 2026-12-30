@@ -159,12 +159,13 @@ async function staysHere(page) {
   await stopTurns(page).click();
   await cardRests(page);
 }
-/* A card that still slides in is scrolled to by a click on it, which takes the page on to the next stop: so it has come to rest first */
+/* A card that still slides in is scrolled to by a click on it, which takes the page on to the next stop: so it has come to rest first, and one that only begins to slide in is hardly further
+   on from one look to the next */
 async function cardRests(page) {
   let was = "";
   await expect.poll(async () => {
-    const at = await page.evaluate(() => [...document.querySelectorAll(".stop.here :is(.stop-card, .rail-walk.here)")].flatMap((el) => { const { left, top } = el.getBoundingClientRect(); return [Math.round(left), Math.round(top)]; }).join());
-    const still = at === was;
+    const at = await page.evaluate(() => [...document.querySelectorAll(".stop.here :is(.stop-card, .rail-walk.here)")].flatMap((el) => { const { left, top } = el.getBoundingClientRect(); return [Math.round(left), Math.round(top), [el, el.closest(".stop")].flatMap((one) => one.getAnimations()).filter((a) => a.playState === "running" && a.effect.getComputedTiming().endTime < 1e5).length]; }).join());
+    const still = at === was && at.split(",").every((n, i) => i % 3 < 2 || n === "0");
     was = at;
     return still;
   }).toBe(true);
@@ -180,8 +181,8 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".story-still img")).toHaveJSProperty("complete", true);
       await expect(page.locator(".stop h2, .stop h1")).toHaveText([
         "Your guide to Epping Forest.No Signal Necessary.", "Looking for a bit of nature?", "Looking for something to eat?",
-        "Looking for a bit of history?", "21 minutes from London", "Real buses and trains", "Woodford", "Find a tree, earn a coin",
-        "Want to find the cows?", "How about a walk?", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
+        "Looking for a bit of history?", "21 minutes from London", "Real buses and trains", "Woodford", "Want to find the cows?",
+        "Find a tree, earn a coin", "How about a walk?", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
       ]);
       await expect(stop(page, "nature").getByRole("link", { name: /veteran trees/ })).toHaveAttribute("href", "/nearby/trees/");
       await expect(stop(page, "filters").getByRole("link", { name: /Food/ })).toHaveAttribute("href", "/nearby/food/");
@@ -2949,11 +2950,12 @@ test.describe("the homepage story", () => {
     await scrollToStop(page, "train");
     await page.clock.runFor(2500);
     expect(await lookedAt(page)).toMatchObject({ rail: "main" });
-    await scrollToStop(page, "cows");
+    /* the tree and not the cows before it: the camera rides to those with the train, and is longer on its way */
+    await scrollToStop(page, "tag");
     await page.clock.runFor(2500);
-    expect(await lookedAt(page)).toMatchObject({ herd: true });
-    await expect.poll(() => seenOf(card(page, "tag"))).toBe(0);
-    await expect(card(page, "cows")).toHaveCSS("opacity", "1");
+    expect(await lookedAt(page)).toMatchObject({ tagged: true });
+    await expect.poll(() => seenOf(card(page, "cows"))).toBe(0);
+    await expect(card(page, "tag")).toHaveCSS("opacity", "1");
     await expect(card(page, "walks"), "a card still to come is there").toHaveCSS("opacity", "1");
   });
 
@@ -3442,22 +3444,21 @@ test.describe("the homepage story", () => {
     });
   }
 
-  /* the herds that the forest has, as it gives them: how far each is, or each of its cows, the nearest first, and whether a collar has been reported there. `null`: one that has no way */
+  /* the herds that the forest has, as it gives them: how far each is, or each of its cows, the nearest first, and whether a collar has been reported there. `null`: one that has no way.
+     Before them comes the one by the tagged tree, five cows at one place, as it always does there, `made` metres off. `null`: the forest has no ways yet. `false`: the others alone, whose own rows
+     there is then room for */
+  const MADE = [0.05441, 51.65324];
   const PLACES = [[0.0757, 51.6398], [0.0641, 51.6931]];
-  const herdsAre = (page, far, seen = far.map(() => true)) => page.evaluate(([far, seen, places]) => {
+  const herdsAre = (page, far, seen = far.map(() => true), made = 1779) => page.evaluate(([far, seen, places, made, place]) => {
     let serial = 0;
-    window.__forest.herds = far.map((each, i) => {
+    const way = (metres, at) => ({ from: metres && "Loughton station", start: metres && [0.0555, 51.6413], at: metres && at, metres });
+    const own = { ...way(made, place), seen: true, cows: Array.from({ length: 5 }, (_, i) => ({ serial: `made-${i}`, metres: made, at: place })) };
+    window.__forest.herds = [...(made === false ? [] : [own]), ...far.map((each, i) => {
       const [metres] = [each].flat();
       const cows = metres && seen[i] ? [each].flat().map((metres) => ({ serial: ++serial, metres, at: places[i] })) : [];
-      return { from: metres && "Loughton station", start: metres && [0.0555, 51.6413], at: metres && places[i], metres, seen: seen[i], cows };
-    });
-  }, [far, seen, PLACES]);
-  /* the herd by the tagged tree as the forest gives it, before the real ones: five cows at one place */
-  const madeUp = (page) => page.evaluate(() => {
-    const way = { from: "Loughton station", start: [0.0555, 51.6413], seen: true };
-    const cow = (serial, metres, at) => ({ serial, metres, at });
-    window.__forest.herds = [{ ...way, at: [0.05441, 51.65324], metres: 1779, cows: Array.from({ length: 5 }, (_, i) => cow(`made-${i}`, 1779, [0.05441, 51.65324])) }, { ...way, at: [0.0757, 51.6398], metres: 1912, cows: [cow(12, 1912, [0.0757, 51.6398])] }];
-  });
+      return { ...way(metres, places[i]), seen: seen[i], cows };
+    })];
+  }, [far, seen, PLACES, made, MADE]);
   const cowCard = (page) => stop(page, "cows").locator(".stop-card");
   const shownIn = (page, words) => seenOf(cowCard(page).locator(words));
   /* the one that is gone to, the next, and all that there are */
@@ -3485,10 +3486,10 @@ test.describe("the homepage story", () => {
       await windUntil(page, async () => (await look()).hunt.known);
       await expect(typed).toHaveText("cow");
       expect((await look()).hunt, "the herds are on the map before one is picked").toMatchObject({ known: true, picked: false });
-      await expect(far).toHaveText("1.9km · 23 min");
-      await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
-      await expect(cowCard(page).locator("p.visually-hidden"), "a screen reader has it too").toHaveText("Search for them in the app and it plots a walking route to where they were last reported. The nearest are 1.9km from Loughton station, 23 min on foot. Others are 7.1km from there, 1h 25min on foot.");
-      await expect(page.locator("#storyStatus"), "and nothing is announced").not.toContainText("1.9km");
+      await expect(far).toHaveText("1.8km · 21 min");
+      await expect(cowCard(page).locator(".tally")).toHaveText("7 matches from Loughton station");
+      await expect(cowCard(page).locator("p.visually-hidden"), "a screen reader has it too").toHaveText("Search for them in the app and it plots a walking route to where they were last reported. In this example the nearest are 1.8km from Loughton station, 21 min on foot. Others are 1.9km from there, 23 min on foot.");
+      await expect(page.locator("#storyStatus"), "and nothing is announced").not.toContainText("1.8km");
       await page.clock.runFor(500);
       await expect.poll(() => shownIn(page, ".find:not(.other) .far")).toBe(1);
       await windUntil(page, async () => (await look()).hunt?.picked);
@@ -3504,7 +3505,7 @@ test.describe("the homepage story", () => {
 
   test("the herd by the tagged tree comes first with its own way, its cows are told apart, and the card does not say that it was reported or is live", async ({ page }) => {
     await withForest(page);
-    await madeUp(page);
+    await herdsAre(page, [1912]);
     await scrollToBeat(page, "cows");
     await expect.poll(async () => (await rows(page)).slice(0, 3)).toEqual(["Cow 1: 1.8km · 21 min", "Cow 2: 1.8km · 21 min", "Cow 3: 1.8km · 21 min"]);
     expect(await page.evaluate(() => window.__forest.host.herdSign(1779).text), "as its sign on the map").toBe("1.8km · 21 min");
@@ -3519,7 +3520,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     for (const metres of [50, 940, 999.6, 1912, 3000, 5020, 12400]) {
       await scrollToBeat(page, "walks");
-      await herdsAre(page, [metres]);
+      await herdsAre(page, [metres], [true], false);
       await scrollToBeat(page, "cows");
       await expect(found(page).locator(".far")).toHaveText(app(metres));
       expect(await page.evaluate((metres) => window.__forest.host.herdSign(metres).text, metres), "and its sign on the map says the same").toBe(app(metres));
@@ -3530,7 +3531,7 @@ test.describe("the homepage story", () => {
   test("a herd that there is no way to is given no distance, in its row or on its sign", async ({ page }) => {
     await withForest(page, STAND_IN, LIVE);
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(1);
-    await herdsAre(page, [null]);
+    await herdsAre(page, [null], [true], false);
     await scrollToBeat(page, "cows");
     await expect(found(page).locator(".far")).toHaveText("Last reported near here");
     await expect(cowCard(page)).not.toContainText("km");
@@ -3541,7 +3542,7 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "cows");
     await expect(found(page).locator(".far")).toHaveText("Grazing in the forest");
     await scrollToBeat(page, "walks");
-    await herdsAre(page, [1912, 7080], [false, false]);
+    await herdsAre(page, [1912, 7080], [false, false], false);
     await scrollToBeat(page, "cows");
     await expect(found(page).locator("strong")).toHaveText("The longhorns’ pasture");
     await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min");
@@ -3549,9 +3550,29 @@ test.describe("the homepage story", () => {
     await expect(cowCard(page).locator("p.visually-hidden")).toContainText("Their nearest pasture is 1.9km from Loughton station, 23 min on foot. Another is 7.1km from there, 1h 25min on foot.");
   });
 
+  const collared = (n) => (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: Array.from({ length: n }, (_, i) => ({ serialNo: i + 1, position: { coordinates: [0.0757, 51.6398] } })) }) });
+  /* the herd by the tagged tree is there whatever the collars say, and never stands for what they have or have not said of the others */
+  for (const [what, cows, far, seen, made, says, first, sentence] of [
+    ["with no answer from the collars", 0, [1912, 7080], [false, false], 1779, "7 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot. The longhorns’ own pasture is 1.9km from there, 23 min on foot."],
+    ["with collars that are in no pasture", 3, [1912, 7080], [false, false], 1779, "7 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot. The longhorns’ own pasture is 1.9km from there, 23 min on foot."],
+    ["with herds that have no way to them", 3, [null], [true], 1779, "8 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot."],
+    ["with no ways at all", 3, [null, null], [true, false], null, "8 matches", "Grazing in the forest", ""],
+    ["with neither ways nor an answer", 0, [null, null], [false, false], null, "7 matches", "Grazing in the forest", ""],
+  ]) {
+    test(`${what} the made-up herd comes first and the longhorns that are really there are still counted`, async ({ page }) => {
+      await withForest(page, STAND_IN, cows ? collared(cows) : undefined);
+      await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(cows);
+      await herdsAre(page, far, seen, made);
+      await scrollToBeat(page, "cows");
+      await expect(cowCard(page).locator(".tally")).toHaveText(says);
+      await expect.poll(async () => (await rows(page)).slice(0, 3)).toEqual([1, 2, 3].map((n) => `Cow ${n}: ${first}`));
+      await expect(cowCard(page).locator("p.visually-hidden")).toHaveText(`Search for them in the app and it plots a walking route to where they were last reported.${sentence && ` ${sentence}`}`);
+      expect(await rows(page).then((all) => all.join()), "nobody reported those").not.toMatch(/reported/);
+    });
+  }
+
   test("the cows card counts what it lists: the cows that it knows the way to, all that were reported where it knows none, and the pastures while it is those that it has found", async ({ page }) => {
-    const reported = (n) => (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: Array.from({ length: n }, (_, i) => ({ serialNo: i + 1, position: { coordinates: [0.0757, 51.6398] } })) }) });
-    await withForest(page, STAND_IN, reported(3));
+    await withForest(page, STAND_IN, collared(3));
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(3);
     const tally = cowCard(page).locator(".tally");
     for (const [far, seen, says, rowsAre] of [
@@ -3561,7 +3582,7 @@ test.describe("the homepage story", () => {
       [[[1912, 2100, 2200]], [true], "3 matches from Loughton station", ["Cow 1: 1.9km · 23 min", "Cow 2: 2.1km · 25 min", "Cow 3: 2.2km · 26 min"]],
     ]) {
       await scrollToBeat(page, "walks");
-      await herdsAre(page, far, seen);
+      await herdsAre(page, far, seen, false);
       await scrollToBeat(page, "cows");
       await expect(tally).toHaveText(says);
       await expect.poll(() => rows(page)).toEqual(rowsAre);
@@ -3637,7 +3658,7 @@ test.describe("the homepage story", () => {
     await page.clock.install();
     await withForest(page, STAND_IN, LIVE_BOTH);
     await expect.poll(() => page.evaluate(() => window.__forest.ways?.length), "the made-up herd's and the two pastures'").toBe(3);
-    await herdsAre(page, [1912, 7080]);
+    await herdsAre(page, [1912, 7080], [true, true], false);
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(2);
     await scrollToStop(page, "cows");
     await pause(page);
@@ -3696,7 +3717,7 @@ test.describe("the homepage story", () => {
   test("with two cows reported there are two rows", async ({ page }) => {
     await withForest(page, STAND_IN, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [1, 2].map((serialNo) => ({ serialNo, position: { coordinates: [0.0757, 51.6398] } })) }) }));
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(2);
-    await herdsAre(page, [[1912, 1990]]);
+    await herdsAre(page, [[1912, 1990]], [true], false);
     await scrollToBeat(page, "cows");
     await expect.poll(() => rows(page)).toEqual(["Cow 1: 1.9km · 23 min", "Cow 2: 2km · 24 min"]);
     await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
@@ -3809,7 +3830,7 @@ test.describe("the homepage story", () => {
       const whole = steps.reduce((all, by) => all + by, 0);
       expect(steps[0] / whole, "it sets out slowly").toBeLessThan(0.12);
       expect(steps[2] / whole, "and is fastest in the middle").toBeGreaterThan(0.2);
-      expect(await stageOn(page)).toBe("walks");
+      expect(await stageOn(page)).toBe("tag");
       await previousStop(page).click();
       await page.clock.runFor(400);
       await act(page);
@@ -3896,9 +3917,10 @@ test.describe("the homepage story", () => {
     await withForest(page);
     for (const name of Object.keys(TABS)) {
       await scrollToStop(page, name);
-      /* it is the first thing on its card. Leytonstone's has none, and is as open round its words */
-      await expect(stop(page, name).locator(".stop-card > .stand:first-child")).toHaveCount(name === "leytonstone" ? 0 : 1);
-      expect(await stop(page, name).locator(".stop-card > :first-child").evaluate((picture) => {
+      /* it is the first thing there is to be seen on its card (the cows' photograph is there only without the forest). Leytonstone's has none, and is as open round its words */
+      expect(await stop(page, name).locator(".stop-card").evaluate((card) => [...card.children].find((el) => el.getClientRects().length).matches(".stand")), name).toBe(name !== "leytonstone");
+      expect(await stop(page, name).locator(".stop-card").evaluate((card) => {
+        const picture = [...card.children].find((el) => el.getClientRects().length);
         const cuts = [];
         for (let el = picture.parentElement; !el.matches(".story"); el = el.parentElement) {
           const { overflowX, overflowY, clipPath, contain } = getComputedStyle(el);
@@ -3975,7 +3997,8 @@ test.describe("the homepage story", () => {
     await scrollToBeat(page, "start");
     await page.mouse.move(left + 60, top + 60);
     await scrollToBeat(page, "nature");
-    await page.clock.runFor(15500);
+    /* by themselves: nobody has pressed anything */
+    await windUntil(page, async () => await stageOn(page) !== "nature");
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     const { top: lower } = await box(card(page, "food"));
     for (let i = 0; i < 6; i++) {
@@ -3984,7 +4007,7 @@ test.describe("the homepage story", () => {
     }
     await expect(tab(page, "food")).toHaveAttribute("aria-pressed", "true");
     /* one that is left lying there counts for four seconds more */
-    await page.clock.runFor(8000);
+    await windUntil(page, async () => await stageOn(page) !== "food");
     await expect(tab(page, "history")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -4043,7 +4066,7 @@ test.describe("the homepage story", () => {
     await expect(tag.locator(".typed")).toHaveText("Tag number");
     await scrollToStop(page, "tag");
     await expect(tag.locator(".said")).toHaveCSS("opacity", "0");
-    await page.clock.runFor(9000);
+    await page.clock.runFor(5000);
     await expect(tag.locator(".typed")).toHaveText(TAG);
     await expect(tag.locator("dd").first()).toHaveCSS("opacity", "1");
     await expect(tag.locator(".said")).toHaveText("Verified. 1 coin for you");
@@ -4092,17 +4115,18 @@ test.describe("the homepage story", () => {
   test("a reader who goes back up while the number is typed in is not left with half of it, and the card is empty when it comes up again", async ({ page }) => {
     await withHalfTheNumber(page);
     const typed = stop(page, "tag").locator(".typed");
-    await scrollToBeat(page, "woodford");
+    /* far enough for the cows to be on again, with the tree's card still going down the screen */
+    await scrollNear(page, "tag", 0.75);
     await page.clock.runFor(50);
-    await expectOn(page, "woodford");
-    /* its words are still on their way out */
+    await expectOn(page, "cows");
+    await expect(typed).toBeInViewport();
     await expect(typed).toHaveText(TAG);
     await expect(stop(page, "tag").locator(".said")).toHaveText("Verified. 1 coin for you");
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
-    await page.clock.runFor(1500);
+    await scrollToBeat(page, "cows", 1500);
     await scrollToBeat(page, "tag", 200);
     await expect(typed, "it is still to be typed in").toHaveText("Tag number");
-    await page.clock.runFor(9000);
+    await page.clock.runFor(5000);
     await expect(typed).toHaveText(TAG);
   });
 
@@ -4444,6 +4468,7 @@ test.describe("the homepage story", () => {
   test("a reader whose page into the map does not come has the cards and the camera again after a few seconds", async ({ page }) => {
     await withMotion(page);
     await scrollToBeat(page, "cows");
+    await cardRests(page);
     await page.route("**/nearby/cows/", (route) => route.fulfill({ status: 204, body: "" }));
     await stop(page, "cows").getByRole("link", { name: "See the cows on the map" }).click();
     await expect(page.locator(".story")).toHaveClass(/\bis-leaving\b/);
@@ -4451,7 +4476,9 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-stops")).toHaveCSS("opacity", "0");
     await page.clock.runFor(5000);
     await expect(page.locator(".story-stops")).toHaveCSS("opacity", "1");
-    await expect.poll(() => lookedAt(page)).toMatchObject({ herd: true });
+    /* the camera was on its way there with the train, and goes on with that */
+    await windUntil(page, async () => !!(await lookedAt(page))?.herd);
+    expect(await stageOn(page)).toBe("cows");
     await scrollToBeat(page, "walks", 2500);
     /* one of the walks on the rail, by itself */
     await expect.poll(() => lookedAt(page)).toMatchObject({ walk: expect.any(Number) });
@@ -5627,11 +5654,15 @@ test.describe("the homepage story", () => {
         expect((await forestRoom(page)).bottom, `the forest at ${name}`).toBeLessThanOrEqual(asked.top);
       }
       await scrollToStop(page, "cows");
-      const before = { card: await box(card(page, "cows")), stop: await box(stop(page, "cows")), forest: await forestRoom(page) };
+      /* to the px of its place, which is where the page holds whoever an address has brought to it, and not the two further that the scrolling here goes */
+      await scrollPage(page, await page.evaluate(() => scrollY) - 2);
+      /* what the page has scrolled past, and not the stop itself, which is one of the turns on the journey's card and goes down with that */
+      const section = page.locator(".story-stops > *").filter({ has: stop(page, "cows") });
+      const before = { card: await box(card(page, "cows")), section: await box(section), forest: await forestRoom(page) };
       await banner(page).getByRole("button", { name: "Decline" }).click();
       await expect.poll(async () => (await box(card(page, "cows"))).bottom).toBeGreaterThan(before.card.bottom);
       await expect.poll(async () => (await forestRoom(page)).bottom).toBeGreaterThan(before.forest.bottom);
-      expect(Math.abs((await box(stop(page, "cows"))).top - before.stop.top), "the page itself stays where it is").toBeLessThan(1);
+      expect(Math.abs((await box(section)).top - before.section.top), "the page itself stays where it is").toBeLessThan(1);
       expect(await reach(page, "cows")).toBe(true);
     });
   }
@@ -6266,7 +6297,7 @@ test.describe("the homepage story", () => {
       await herdsAre(page, [[1912, 1990, 2140], [7080, 7200]]);
       await scrollToBeat(page, "cows");
       await page.mouse.move(1, 1);
-      await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min");
+      await expect(found(page).locator(".far")).toHaveText("1.8km · 21 min");
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-found-${colorScheme}.png`, { caret: "hide" });
     });
@@ -6293,11 +6324,12 @@ test.describe("the homepage story", () => {
       await expect(page).toHaveScreenshot(`homepage-story-cows-${name}.png`, { caret: "hide" });
     });
   }
-  // What it finds without a distance to a reported herd: no answer from the collars and no way to their pasture, that pasture, and a herd that is off the map.
+  // What it finds without a distance to a reported herd: no herds yet, a pasture, a herd that is off the map, and the forest's own herd before the ways have come.
   for (const [what, file, cows, way, name, far] of [
     ["with no answer from the collars", "unanswered", undefined, null, "English longhorns", "Grazing in the forest"],
-    ["with the pasture found in place of the herd", "pasture", undefined, [[1912, 7080], [false, false]], "The longhorns’ pasture", "1.9km · 23 min"],
-    ["with a herd that has no way", "off-map", LIVE, [[null]], "Cow 12", "Last reported near here"],
+    ["with the pasture found in place of the herd", "pasture", undefined, [[1912, 7080], [false, false], false], "The longhorns’ pasture", "1.9km · 23 min"],
+    ["with a herd that has no way", "off-map", LIVE, [[null], [true], false], "Cow 12", "Last reported near here"],
+    ["with no ways to the herds", "no-ways", undefined, [[null, null], [false, false], null], "Cow 1", "Grazing in the forest"],
   ]) {
     test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
       await withForest(page, STAND_IN, cows);
@@ -6460,7 +6492,7 @@ test.describe("the homepage story", () => {
     test(`snapshot: homepage story, the cows card once the herd has been walked to, ${colorScheme} colour scheme`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await atTheStation(page);
-      await madeUp(page);
+      await herdsAre(page, [1912]);
       await windUntil(page, async () => (await lookedAt(page))?.along === 1);
       await stopTurns(page).click();
       await page.mouse.move(1, 1);
@@ -7110,6 +7142,25 @@ test.describe("where the cards come up under the forest", () => {
     await page.clock.runFor(600);
     expect((await cameraAt(page, NATURE)).names).toBe(1);
     await expect.poll(() => seenOf(cue)).toBe(1);
+  });
+
+  test("what there is to press at the opening's foot can be seen for as long as the keyboard is on it, however far the page has set out", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withMotion(page);
+    await page.clock.runFor(3000);
+    await page.keyboard.press("Tab");
+    for (const [name, control] of [["Scroll to explore", page.locator(".set-off .cue")], ["the button beside it", page.locator(".pilot .halt")]]) {
+      await scrollPage(page, 60);
+      await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+      await page.clock.runFor(600);
+      await expect.poll(() => seenOf(control), name).toBe(0);
+      await control.evaluate((el) => el.focus({ preventScroll: true }));
+      await expect(control).toBeFocused();
+      await page.clock.runFor(600);
+      expect(await page.evaluate(() => scrollY)).toBe(60);
+      await expect.poll(() => seenOf(control), name).toBe(1);
+      expect(await control.evaluate((el) => getComputedStyle(el).pointerEvents), name).toBe("auto");
+    }
   });
 
   test("the journey's buttons are there once the headline has made room for them, and never over it", async ({ page }) => {

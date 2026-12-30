@@ -722,7 +722,8 @@ test.describe("the homepage's 3D forest", () => {
     test.setTimeout(90_000);
     await forest(page);
     const herds = () => page.evaluate(() => /** @type {any} */ (window).api.herds());
-    expect(await herds()).toEqual([]);
+    const [made, ...pastures] = (await herds()).map(({ metres, cows }) => [metres, cows.length]);
+    expect([made, pastures.map(String)], "before the ways have come they have no distance, the made-up herd first").toEqual([[null, 5], [",0", ",0"]]);
     await go(page, SEARCH);
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
     // With no collars it is the pastures that are found, the nearest first.

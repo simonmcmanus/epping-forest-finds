@@ -242,7 +242,7 @@ the story, and the map does the rest by itself.
 | Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its picture, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
 | Loughton | “Want to find the cows?”, a search for them, and one of the map's painted longhorns on the card's edge (below). Without the 3D the collared-longhorn photograph (§7) in place of both. Nothing else (owner, 28 Dec 2026). A visually hidden sentence says what the search does. The cows come before the tree (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. Maybe we should show the cows first”) | `/nearby/cows/`, and beside it `/places/loughton/` |
 | The tagged tree | “Find a tree, earn a coin”, then “15,000 trees all over the forest have a tag. Look one up by its number.”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`). A look-up of the tree that stands beside the herd: species, girth, estimated age, and a coin for checking it (Beta). How far it is from the station is not said again: the way there is on the cows' card. The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts, with the tag's number, are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
-| Walks (Beta) | “How about a walk?”, then “55 walks to explore. Here are five.” (owner, 30 Dec 2026: “How about a walk should be the top title”). A rail of cards, one for each: A royal hunting forest, the Loughton pub trail, Save the forest, Turpin's trail and the Veteran tree walk, each with its badge at the left, its own name and one line on what there is to see on it beside that, and its length, number of stops and what it earns below (owner, 30 Dec 2026: “In the box, that should be the name of the walk … A little description about it”). They ask nothing. The cards are 10.5rem high, so that the map has the rest of the screen. Only the last is told in full, at the next stop (owner, 28 and 29 Dec 2026). Without the forest: the five, one under another, with the same words | `#signup` (join the beta) |
+| Walks (Beta) | “How about a walk?”, then how many there are to explore, and “Here are five.” (owner, 30 Dec 2026: “How about a walk should be the top title”). A rail of cards, one for each: A royal hunting forest, the Loughton pub trail, Save the forest, Turpin's trail and the Veteran tree walk, each with its badge at the left, its own name and one line on what there is to see on it beside that, and its length, number of stops and what it earns below (owner, 30 Dec 2026: “In the box, that should be the name of the walk … A little description about it”). They ask nothing. The cards are 10.5rem high, so that the map has the rest of the screen. Only the last is told in full, at the next stop (owner, 28 and 29 Dec 2026). Without the forest: the five, one under another, with the same words | `#signup` (join the beta) |
 | Veteran trees | The app's own walk by eight veteran trees: its badge, “Veteran tree walk”, its length and that it is a round, how many trees, a coin for each, and Beta. Under it a line with a mark for each tree, and a box with one of three of them: its species, its tag, what is said of its girth, how far round it is and about how old. Under that the check of a tree with a coin for it. Then “Join the beta to walk it”, and beside a wide forest “See the trees on the map”. Without the forest, with no movement wanted, or once the movement is stopped, all eight are in a list with their facts | `#signup`, `/nearby/trees/` |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
 | Waiting list | The sign-up (§9, `id="signup"`), then “No need to wait for the map”, with a small link under its button, “Notice something wrong with the map?” | `/nearby`, `/feedback` |
@@ -376,7 +376,7 @@ scrolls over it. We don't want the panel scrolling over it." (the owner,
 its size, ahead of the first card. The page's own scrolling moves it, so it goes
 back down in the same way under a finger, and its foot is above the card at every
 place in between. The towns' names, the cue and Play go as soon as the page sets
-out and are back at the top, and the journey's buttons come once the headline
+out, unless the keyboard is on one of them, and are back at the top, and the journey's buttons come once the headline
 has gone. The sign-up, the only other card that rises over the forest, has the
 land go up ahead of it too, and out at the top. With reduced motion the land is
 up in its place in one step, before the first card would touch it. The still
@@ -480,7 +480,6 @@ Loughton station, at least 60 m inside the City of London's forest, so that no h
 either end of that. It is tag 18236, a veteran pollard 3.85 m round, 1.8 km from the station. The script writes the
 card's figures from the register, and its place as `TAGGED` in `places-map/src/constants.js`; the page's script reads the number
 from the card, and `test/home-story.test.js` holds them together. Its picture has a blank tag (`oak.webp`), and the forest draws the number on that, as on the veteran trees'. It is a little larger than the trees round it, which make way in front of it.
-The stop still has the places of seven other trees round the town (`litUp()`, `data-lit`), for the forest's own look that lights them up together. The story does not go there any more, since the cows come before the tree.
 
 **Meeting the veteran trees.** (Owner, 28 Dec 2026: the veteran tree walk is the one walk that is told in full. Owner, 29 Dec 2026: it is not walked round, but seen from above as the coins are collected.) They come straight after the walks, whose last card is this one. Eight real, living trees of the register,
 those of the app's own walk, stand in the forest where the register has them, each with the picture of its own kind (`places-map/src/story/veterans.js`). They are there from when the
@@ -504,7 +503,7 @@ The line of a walk is a quiet one (owner, 30 Dec 2026: “maybe the lines could 
 keep their dashes.
 
 **A walk that goes by** on the rail has one view of its own (`walkLook()`, `story.js`; `nearest()`, `stops.js`): its whole line and all of its stops, at the slant of the veteran tree walk's view, seen from
-whichever way between south-west and south-south-east (`yaw` of `near`) brings it nearest, so that it lies across a wide screen and up a tall one. The last card's is the veteran tree walk's own view. From one walk to the next the
+whichever way between south-west and south-south-east (`yaw` of `near`) brings it nearest, so that it lies across a wide screen and up a tall one, but not one that has a building of the walk end on and too narrow to be known (`NARROW`, `stops.js`), as Chingford's long station is from the south-west. The last card's is the veteran tree walk's own view. From one walk to the next the
 camera goes straight, in 1.1 seconds (`TO_WALK`), and never further off than the further of the two; it stands still from the first stop to the last. The time on the way is part of each walk's own, so the rail
 is no longer for it.
 The line and the sign of the walk before go within 0.25 seconds, and the next sets out after that. It is drawn from stop to stop (`calling()`, `walk-lines.js`): as it comes to one that stop's pin comes up, larger than the others for its turn, with its short name on a sign over it, one name at a time (`posts()`, `walks.js`; the sign is that of the towns and the herds,
@@ -527,7 +526,7 @@ finds each cow by that word, and not by “cows”. The rows are the cows of `/a
 app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a phone and on a screen
 under 700 pixels high, so that the herd and the tree have their room over the card. There are never more rows than cows, and the only made-up ones are those of the herd by the tagged tree (below). The number of matches is
 how many cows that list has, before it is cut to the rows there is room for: those on the map's pastures, or all that the feed
-has where there is no way to any of them. While it is pastures that are found, it is how many of those are listed. On the map the collars of each pasture spring up one herd after another, each under a sign with a
+has where there is no way to any of them, and the five made-up ones before them. While it is pastures that are found, it is those that count. On the map the collars of each pasture spring up one herd after another, each under a sign with a
 cow and the distance and time of its nearest. All are measured from the one station, so that they
 can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
 
@@ -548,7 +547,8 @@ the map goes to the one that is drawn nearest to the nearest collar. A herd whos
 another field, and is as far as the way to its own pasture is long (`metres`). One that there is no way to has no
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
 collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is “The
-longhorns’ pasture” that is found.
+longhorns’ pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “7 matches”.
+Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, no herd has a sign, and the camera stands at once where the walk to them ends.
 
 **The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
 cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/constants.js`), off its paths and clear of the tree and its tag, whatever the collars say. They are of the homepage only: the app has none.
@@ -556,7 +556,7 @@ cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/const
 `made-0` to `made-4`, each as far as that way is long. After the search the camera goes along the way to them, by one number from 0 to 1 that the page hands over (`{ herd: true, along }`, `walked_to` in `stops.js`):
 from where the search ended to a view with the herd and the tree together in the clear part of the screen.
 On the card they are “Cow 1” to “Cow 5” (`madeUp`, `story.js`), as they have no collar to be called by, and their distance is the one on their sign. No word on the card says that they are live or were reported, and the
-hidden sentence says “In this example the nearest are 1.8km from Loughton station, 21 min on foot.” The herds that were reported come after them in the count, and on the map while it is searched. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
+hidden sentence says “In this example the nearest are 1.8km from Loughton station, 21 min on foot.”, then “Others are …”, or “The longhorns’ own pasture is …” where no collar has said that they are there. The herds that were reported come after them in the count, and on the map while it is searched. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
 
 From the top the card is a picture, the train's line, its title, the search, what that finds and the two ways on, and nothing else.
 The picture is a painted longhorn (`stand-cows.webp`, one of the map's own) that stands whole on the card's edge, as the church does at Woodford,

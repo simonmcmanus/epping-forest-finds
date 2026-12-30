@@ -64,3 +64,36 @@ test('the measured platform source and station entrance are independent, even at
   assert.ok(all.filter(s=>s.id==='station-woodford').every(s=>s.clipped),'only mapped Woodford platform part is raised there');
   assert.ok(all.filter(s=>s.id==='station-leyton').every(s=>s.town.slug==='leytonstone'),'Leyton platform remains on actual Leytonstone rail run');
 });
+
+test('a second look at the platforms of one world gets the same placements without working them out again', async()=>{
+  const [W,{sites}] = await Promise.all([world(),engine('platforms.js')]);
+  const where=W.where;
+  let asked=0;
+  W.where=(...of)=>{ asked++; return where(...of); };
+  const first=sites(W);
+  assert.ok(asked>0);
+  const told=(all)=>all.map(({W:_,r,town,shape,...rest})=>({...rest,line:r.n,town:town.slug,shape}));
+  const wanted=structuredClone(told(first));
+  // What one caller hangs on a placement is its own.
+  first[0].mesh={};
+  asked=0;
+  const second=sites(W);
+  assert.equal(asked,0,'the line was asked about again');
+  assert.equal(second[0].mesh,undefined);
+  assert.deepEqual(told(second),wanted);
+});
+
+test('platforms keep the same clearance from the trains, however little of each line is measured', async()=>{
+  const [W,{off,keeps}] = await Promise.all([world(),engine('platforms.js')]);
+  let near=0, far=0;
+  for(const route of W.routes) for(const other of W.routes) for(let d=0; d<route.len; d+=route.len/97) {
+    const [x,y]=W.where(route,d);
+    for(const step of [0,0.02,0.1,0.4,1.5]) for(const gap of [0.01,0.06,0.3,1]) {
+      const point=[x+step,y-step];
+      const clear=off(other,point)>=gap;
+      assert.equal(keeps(other,point,gap),clear);
+      clear ? far++ : near++;
+    }
+  }
+  assert.ok(near && far);
+});

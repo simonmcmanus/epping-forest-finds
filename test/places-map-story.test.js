@@ -737,8 +737,8 @@ const LOOKS = {
 // The veteran trees as the page hands them over, from its own list of them, and the walk round them as the forest has it.
 const VETERANS = [...fs.readFileSync(path.join(ROOT, "index.html"), "utf8").matchAll(/<li data-tag="(\d+)" data-at="([^"]+)" data-kind="(\w+)"/g)].map(([, tag, at, kind]) => ({ tag, at: at.split(",").map(Number), kind }));
 const ROUND = { ...JSON.parse(fs.readFileSync(path.join(ROOT, "assets/home/story/veteran-walk.json"), "utf8")), colour: "#6a4220" };
-/* the tagged trees that light up at Loughton, as the page hands them over: the one that is looked up is the first */
-const FINDS = /data-lit="([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"))[1].split(" ").map((at) => at.split(",").map(Number));
+/* tagged trees round Loughton, for the look that lights them up together, which no page asks for now: the one that is looked up is the first */
+const FINDS = [[0.05441, 51.65324], [0.03038, 51.64684], [0.03111, 51.63461], [0.05933, 51.65742], [0.05247, 51.65955], [0.04561, 51.65243], [0.04192, 51.65753], [0.0375, 51.63509]];
 /* the line of the walk round them, as the forest has it once the page has handed it over */
 async function roundLine() {
   const [W, { laid }, { AMONG }] = await Promise.all([forest(), engine("story/walk-lines.js"), engine("story/hunt.js")]);
@@ -1434,13 +1434,14 @@ test("the reader walks from Loughton station to the homepage's own herd by the t
   for (const screen of [SCREENS[2], SCREENS[3]]) {
     const [w, h, insets] = screen;
     const { aim, pr, fit, clear } = lens(screen);
-    const view = stops({
+    const viewing = (more) => stops({
       W: Object.assign(Object.create(W), { herds: [made] }), size: () => ({ w, h }), phone: () => w < 800, cam: { fov: 24 }, tilt: () => 0.9, fit, within: (_, work) => work(), insets: () => insets, walk: () => null, arrived: () => 1,
-      everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), far: () => way.metres, hunt: () => ({ id: "cows", route, ...way }),
+      everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), ...more,
     });
-    const at = (look) => {
+    const view = viewing({ far: () => way.metres, hunt: () => ({ id: "cows", route, ...way }) });
+    const at = (look, view_ = view) => {
       const to = {};
-      const found = view.aim(to, [[look, 1, insets], [look, 1, insets], 0]);
+      const found = view_.aim(to, [[look, 1, insets], [look, 1, insets], 0]);
       return { to, ...found };
     };
     const searched = at({ herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } });
@@ -1448,6 +1449,10 @@ test("the reader walks from Loughton station to the homepage's own herd by the t
     for (const key of ["x", "z", "dist"]) assert.ok(Math.abs(sets.to[key] - searched.to[key]) < 1e-6, `the walk begins where the search ended: ${key}`);
     assert.ok(mid.to.dist < sets.to.dist && arrives.to.dist < mid.to.dist, "it comes nearer all the way");
     assert.equal(mid.trail.head, route.long);
+    /* who comes to the herd before its way has come, or never gets it, stands at the end of that all the same */
+    const waits = at({ herd: true, along: 1 }, viewing({ far: () => Infinity, hunt: () => null }));
+    for (const key of ["x", "z", "dist", "yaw", "pitch"]) assert.ok(Math.abs(waits.to[key] - arrives.to[key]) < 1e-9, `without the way ${key} is ${waits.to[key]}, and with it ${arrives.to[key]}`);
+    assert.equal(waits.trail, null);
     aim(arrives.to);
     for (const [x, y] of [tree, ...made.spots.map((s) => s.at)]) assert.ok(inside(pr(x, 0, y), clear), `${screen.slice(0, 2)}: ${[x, y]} is out of the picture, at ${pr(x, 0, y)}`);
   }
@@ -1596,6 +1601,35 @@ test("with no way to any herd the camera stays over all of the forest", async ()
   assert.deepEqual(at(1).to, at(0).to);
   assert.equal(at(1).trail, null);
   assert.equal(at(1).search.picked, false);
+});
+
+test("until the ways have come the herds are found all the same, the forest's own first and with no distance, and none has a sign with nothing on it", async (t) => {
+  const land = await forest();
+  const { madeHerd } = await engine("story/hunt.js");
+  const herds = [{ ...madeHerd(land), scale: 1 }, ...(await herdsAt([])).map((herd) => ({ ...herd, scale: 1 }))];
+  const screen = SCREENS[4];
+  const { tale, scene, seen } = await telling(t, Object.assign(Object.create(land), { herds }), screen, false, { herdSign: (metres) => ({ icon: "cow.png", text: metres === null ? "" : `${metres} m` }) });
+  tale.ready({ fleet: [] });
+  const search = [{ herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: false } }, 0.2, screen[2]];
+  const signs = async () => {
+    const to = {};
+    tale.look({ mix: [search, search, 0], names: 0 });
+    tale.aim(to);
+    seen.aim(to);
+    for (let i = 0; i < 20; i++) { tale.step(0.1, 1, to.dist); await new Promise((done) => setTimeout(done, 1)); }
+    let up = 0;
+    scene.traverse((o) => { if (o.isSprite && o.visible) up++; });
+    return up;
+  };
+  assert.equal(await signs(), 0);
+  const [first, ...others] = tale.herds();
+  assert.deepEqual([first.metres, first.seen, first.cows.map(({ serial, metres }) => [serial, metres])], [null, true, [0, 1, 2, 3, 4].map((i) => [`made-${i}`, null])]);
+  assert.deepEqual(others.map(({ metres, seen: reported, cows }) => [metres, reported, cows.length]), herds.slice(1).map(() => [null, false, 0]));
+  assert.equal(tale.herds()[0], first, "the same for as long as nothing changes");
+  tale.ways(COW_WAYS);
+  assert.ok(await signs() >= 2, "each has its sign once there is a way to it");
+  const [near] = tale.herds();
+  assert.ok(near.metres > 1000 && near.cows.every(({ metres }) => metres === near.metres), `${near.metres} m`);
 });
 
 test("a herd's sign lies to the right of it, moves aside for the edge of the screen, and is lifted clear of the one below", async () => {
