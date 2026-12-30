@@ -5024,7 +5024,12 @@
         "address": "The Broadway, Woodford Green",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 694.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The Redbridge character appraisal places the parade in the early twentieth century; no year is confirmed.",
+          "verifiedOn": "2026-12-30"
+        }
       }
     },
     {
@@ -5059,7 +5064,12 @@
         "address": "The Broadway, Woodford Green",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 733.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The Redbridge character appraisal places the parade in the early twentieth century; no year is confirmed.",
+          "verifiedOn": "2026-12-30"
+        }
       }
     },
     {
@@ -5215,7 +5225,13 @@
         "openingHours": null,
         "aliasIds": [
           "way/10604113"
-        ]
+        ],
+        "era": {
+          "year": 1937,
+          "basis": "The Waltham Forest blue plaque says the club moved to Brisbane Road in 1937.",
+          "source": "https://openplaques.org/plaques/9674",
+          "verifiedOn": "2026-12-30"
+        }
       }
     }
   ]
