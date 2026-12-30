@@ -12576,11 +12576,12 @@ async function loadTransportDepartures(place) {
 }
 
 // "See transport on the map": the station's own town with the transport chips on, or all of it where it is in no town.
+// Car parks are a transport chip too, but are left out: the list would open with them, ahead of the trains and buses.
 function stationTransportHref(place) {
   const towns = loadedTowns();
   const town = towns ? townForPoint(towns, Number(place.longitude), Number(place.latitude)) : null;
   if (!town) return "/nearby/transport/";
-  const chips = FILTER_GROUPS.find((group) => group.key === "transport").subfilters.map((chip) => chip.key);
+  const chips = FILTER_GROUPS.find((group) => group.key === "transport").subfilters.map((chip) => chip.key).filter((key) => key !== "parking");
   return `${townTabPathFor(town.slug, "nearby")}?show=${chips.join(",")}`;
 }
 

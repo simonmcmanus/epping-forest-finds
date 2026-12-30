@@ -3,7 +3,7 @@
    ever real ones: with nothing true to show there is no board and no bus */
 import live from '../../../js/tfl-live-trains.js';
 import buses from '../../../js/tfl-live-buses.js';
-import { SPEED, along, busTargets, where } from '../buses.js';
+import { BED, SPEED, along, busTargets, kerbs, where } from '../buses.js';
 import { clamp, smooth } from '../util.js';
 import STATION from '../../data/station-buses.json';
 
@@ -86,34 +86,11 @@ export function queued(list) {
   return out;
 }
 
-/* Where a bus at `at` drives that goes the way `on`, each [x, y], with the railway `slim` wide and the bus reaching `half` to its side. The line is drawn wider than life and
-   covers part of a street that runs along it, as Grove Green Road does: there the bus keeps to the edge of it, on its own side. The more it turns to cross the line
-   the less it is moved, so that nothing jumps */
-const BED = 1.6;
-const ALONG = [0.55, 0.85];
-export const kerbs = (lines) => (at, on, slim, half) => {
-  let [x, y] = at;
-  for (const line of lines) {
-    let near = null;
-    for (let i = 1; i < line.length; i++) {
-      const [[ax, ay], [bx, by]] = [line[i - 1], line[i]];
-      const [dx, dy] = [bx - ax, by - ay];
-      const u = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-      const off = [x - ax - dx * u, y - ay - dy * u];
-      const d = Math.hypot(...off);
-      if (!near || d < near.d) near = { d, off, along: Math.abs(dx * on[0] + dy * on[1]) / (Math.hypot(dx, dy) || 1) };
-    }
-    if (!near?.d) continue;
-    const by = (Math.max(0, BED * slim + half - near.d) * smooth(...ALONG, near.along)) / near.d;
-    [x, y] = [x + near.off[0] * by, y + near.off[1] * by];
-  }
-  return [x, y];
-};
-
 /* No bus is in the train that waits, on its platforms, hidden right behind it or in front of it: beside it the buses keep so far from the line, each on its own side, that all of both
    is seen. The train stands with its middle `at`, along `line`, reaching `half` each way and `tall`, on a railway `bed` wide, and is looked at from the side of `eye`, where what is one
    high covers `slant` of the ground behind it. `there`: how much of that there is. The bus reaches `side` to its side and `long` to its ends. The ground next to the train is drawn together
    for that, up to `SPREAD` times as far, so those that come up a street stay one behind the other, and past the ends of the train that fades out: nothing jumps */
+export { kerbs };
 const PAST = 0.7;
 const SPREAD = 2.4;
 const HIGH = 0.95;

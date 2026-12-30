@@ -372,7 +372,7 @@ test("no bus route is drawn over the map until a bus is picked, and then only th
   t.after(() => delete globalThis.document);
   const lines = [];
   const groups = towns.map(() => ({ add: (mesh) => lines.push(mesh) }));
-  const W = { towns: towns.map((town, i) => ({ ...town, i })) };
+  const W = { towns: towns.map((town, i) => ({ ...town, i })), routes: [] };
   const fleet = busfleet({ scene: { add() {} }, W, groups, aniso: 1, night: { value: 0 }, heightOf: () => 0 });
   const frame = () => fleet.place(1, () => 1, 1, 1, 10, []);
   const drawn = () => lines.filter((mesh) => mesh.visible && mesh.geometry.attributes.position?.count > 0);
@@ -415,7 +415,7 @@ async function drawing(t) {
   t.after(() => delete globalThis.document);
   const lines = [];
   const groups = towns.map(() => ({ add: (mesh) => lines.push(mesh) }));
-  const fleet = busfleet({ scene: { add() {} }, W: { towns: towns.map((town, i) => ({ ...town, i })) }, groups, aniso: 1, night: { value: 0 }, heightOf: () => 0 });
+  const fleet = busfleet({ scene: { add() {} }, W: { towns: towns.map((town, i) => ({ ...town, i })), routes: [] }, groups, aniso: 1, night: { value: 0 }, heightOf: () => 0 });
   const frame = () => { fleet.place(1, () => 1, 1, 1, 10, []); return fleet.running; };
   const run = (seconds) => { for (let i = 0; i < seconds * 10; i++) fleet.drive(0.1); return frame(); };
   return { m, fleet, frame, run, heard, lines };
