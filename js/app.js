@@ -2124,7 +2124,7 @@ function fitToBounds(announce = true, options = {}) {
   requestDraw();
 }
 
-// The pitch eases to flat on a walk and the towns map (tiltFlatScreenActive) rather than snapping, so the map is still drawn
+// The pitch eases to flat on the walks pages and the towns map (tiltFlatScreenActive) rather than snapping, so the map is still drawn
 // tilted for a few frames; a fit made on such a screen is solved for the flat map it will settle on (tiltFlatFitting).
 function fitToPoints(points, announce = true, options = {}) {
   if (!tiltFlatScreenActive()) return fitToPointsNow(points, announce, options);
@@ -2140,7 +2140,7 @@ function fitToPointsNow(points, announce = true, options = {}) {
     maxX: -Infinity,
     maxY: -Infinity,
   });
-  applyBoundsToViewport(bounds, options);
+  applyBoundsToViewport(bounds, options.lean ? { ...options, leanPoints: points } : options);
   if (announce) setStatus("Showing nearby trees and boundaries.");
   requestDraw();
 }
@@ -2213,9 +2213,18 @@ function applyBoundsToViewport(bounds, options = {}) {
     state.fitScale = Math.min(state.fitScale, baseFitScaleForCap * 220);
   }
 
-  const targetScale = state.fitScale;
-  const targetTx = focusRect.x + (viewportWidth - rangeX * targetScale) / 2 - bounds.minX * targetScale;
-  const targetTy = focusRect.y + padTop + (viewportHeight - padTop - padBottom - rangeY * targetScale) / 2 - bounds.minY * targetScale;
+  let targetScale = state.fitScale;
+  let targetTx = focusRect.x + (viewportWidth - rangeX * targetScale) / 2 - bounds.minX * targetScale;
+  let targetTy = focusRect.y + padTop + (viewportHeight - padTop - padBottom - rangeY * targetScale) / 2 - bounds.minY * targetScale;
+
+  // A leaned map (a walk's): the same room, filled as the lean draws the points rather than as they lie flat.
+  if (options.leanPoints && tiltActive()) {
+    const room = { x: focusRect.x + padding, y: focusRect.y + padTop, width: viewportWidth - padding * 2, height: Math.max(1, viewportHeight - padTop - padBottom) };
+    const view = tiltFitFlatPoints(options.leanPoints, room, tiltFixedLean(focusRect));
+    state.fitScale = targetScale = view.scale;
+    targetTx = view.tx;
+    targetTy = view.ty;
+  }
 
   // A refit of a view that is already framed (the routing graph finishing) has nothing to move: leave the
   // camera alone rather than glide a few pixels at the same scale. A real centre move still glides.
@@ -2532,7 +2541,7 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   // (the user, in heading-up). Its screen position is eased directly between where it sits now and
   // where the target puts it, so the pivot travels straight and never overshoots; the camera centre
   // is derived from it. Without it the centre is eased, which flings a user-pivoted marker.
-  const pivot = deliberateArc && options.pivotWorldPoint
+  const pivot = deliberateArc && options.pivotWorldPoint && !tiltPivotOffReader()
     && Number.isFinite(options.pivotWorldPoint.x) && Number.isFinite(options.pivotWorldPoint.y)
     ? options.pivotWorldPoint : null;
   // The pivot is eased where the user actually sees it (heading-up and tilted), in drawn screen space,
@@ -5707,8 +5716,8 @@ function walkBackToRoute() {
   frameWalk(walk, Number.isInteger(screen.stopIndex) ? screen.stopIndex : null, { animate: !prefersReducedMotion() });
 }
 
-// Screens whose map is always flat: a walk, the walks pages (/walks and a town's Walks tab), the forest-wide towns map and a town's own
-// page on any tab (and a place opened inside that town). The pitch eases to 0 there (the phone's own tilt is ignored) and the 3D view returns on leaving.
+// Screens whose map is always flat: the walks pages (/walks and a town's Walks tab), the forest-wide towns map and a town's own
+// page on any tab (and a place opened inside that town), and with reduced motion a walk. The pitch eases to 0 there (the phone's own tilt is ignored) and the 3D view returns on leaving.
 function walkStopNavigable(screen) {
   if (!Number.isInteger(screen.stopIndex) || screen.complete || !hasRealLocation()) return false;
   const walk = loadedWalkById(screen.walkId);
@@ -5719,10 +5728,11 @@ function tiltFlatScreenActive() {
   // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
   // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
   if (state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
-  // A walk screen is flat (route page, list of stops, reached stop, finish card) except an unreached stop with a location: the
-  // reader is being navigated to it, so it follows the phone's pitch. Mirrors selectedCompassTarget's navTarget condition without creating it.
+  // A walk leans back with the phone as Nearby does (its camera is still held on the walk: js/tilt.js tiltFitFlatPoints). With
+  // reduced motion it is flat, except an unreached stop with a location, which the reader is being navigated to like any place.
+  // Mirrors selectedCompassTarget's navTarget condition without creating it.
   const walkOpen = walkScreen();
-  if (walkOpen) return !walkStopNavigable(walkOpen);
+  if (walkOpen) return prefersReducedMotion() && !walkStopNavigable(walkOpen);
   // Read the selection's type, not selectedCompassTarget(), which can create a walk stop's navTarget as a side effect.
   const placeOpen = Boolean(state.selected) && state.selected.type !== "walk";
   return Boolean(townFrameScope()) && !placeOpen;
@@ -10891,6 +10901,7 @@ function prepareCanvasForDraw() {
   advanceSelectedBasis();
   reconcileFreePan();
   syncAheadView();
+  syncWalkLean();
   consumePendingHeadingUpEntryFit();
   // A browse-origin slide is driven from here rather than by moveCamera: the camera
   // is re-derived from the interpolated origin every frame (see nearbyRenderOriginPoint),

@@ -62,7 +62,7 @@ function tiltActive() {
   // still waiting for iOS permission or magnetometer calibration, and the map can safely stay
   // north-up while still responding to the phone being lifted. Once a heading is available the
   // same path becomes the full heading-up radar view.
-  // A walk and the forest-wide towns map are always flat: the pitch eases down to it, so the map is drawn tilted until it has
+  // The walks pages and the forest-wide towns map are always flat (and, with reduced motion, a walk): the pitch eases down to it, so the map is drawn tilted until it has
   // (no snap on opening), but a fit solved meanwhile (fitToPoints) is for the flat map.
   if (tiltFlatFitting) return false;
   // A radius-off survey (category landing, Nearby All) and a town's page are flat too, and ease down to it the same way;
@@ -665,7 +665,82 @@ function tiltUnprojectDy(yRel, sin, cos, perspectivePx) {
 // horizon and the perspective scale stay put while the ground slides beneath them. When free pan ends
 // the held pivot eases onto the camera origin's screen point (state.freePanPivotRelease) so the
 // projection never steps; the origin's point is the moving target, which keeps it continuous.
+// A walk's camera is held on the walk, not on the reader, who may be far off the map: its lean pivots on the middle of the
+// visible map. Going onto or off that pivot eases there as a free pan's release does.
+let _pivotWasFixed = false;
+let _pivotDrawn = null;
+function tiltFixedPivot(rect) {
+  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+}
+
+// Whether the lean is drawn about a walk's fixed pivot, or easing off it: a camera move then cannot take the reader for the
+// point the perspective leaves where it is.
+function tiltPivotOffReader() {
+  return tiltActive() && (_pivotWasFixed || Boolean(state.freePanPivotRelease && state.freePanPivotRelease.offReader));
+}
+
+// The lean's geometry about that pivot, for fitting a view (tiltFitFlatPoints).
+function tiltFixedLean(rect) {
+  const rad = toRadians(tiltRotateXDeg());
+  return { sin: Math.sin(rad), cos: Math.cos(rad), perspectivePx: tiltPerspectivePx(), dpr: pixelRatio(), pivot: tiltFixedPivot(rect) };
+}
+
+// The zoom and pan (canvas px: drawn flat at point * scale + t, then leaned) that show all of `points` (world) as large as they
+// go in `room`, centred in it.
+function tiltFitFlatPoints(points, room, lean) {
+  const { sin, cos, perspectivePx, dpr, pivot } = lean;
+  const draw = (scale, tx, ty) => {
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const point of points) {
+      const dy = (point.y * scale + ty - pivot.y) / dpr;
+      const s = tiltDepthScale(dy, sin, perspectivePx);
+      const x = pivot.x + (point.x * scale + tx - pivot.x) * s;
+      const y = pivot.y + dy * cos * s * dpr;
+      left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    return { left, right, top, bottom };
+  };
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const midY = (Math.min(...ys) + Math.max(...ys)) / 2;
+  // Both centres rise with the pan, so halving finds them. Depth first: it sets each point's width.
+  const solve = (centre, offCentre) => {
+    let low = centre - 1e6, high = centre + 1e6;
+    for (let i = 0; i < 40; i += 1) {
+      const mid = (low + high) / 2;
+      if (offCentre(mid) > 0) high = mid; else low = mid;
+    }
+    return (low + high) / 2;
+  };
+  const centred = (scale) => {
+    const ty = solve(pivot.y - midY * scale, (value) => { const box = draw(scale, 0, value); return box.top + box.bottom - 2 * room.y - room.height; });
+    const tx = solve(pivot.x - midX * scale, (value) => { const box = draw(scale, value, ty); return box.left + box.right - 2 * room.x - room.width; });
+    const box = draw(scale, tx, ty);
+    return { scale, tx, ty, fits: box.right - box.left <= room.width && box.bottom - box.top <= room.height };
+  };
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1e-4);
+  let small = Math.log(Math.min(room.width, room.height) / span / 100);
+  let large = Math.log((Math.max(room.width, room.height) / span) * 100);
+  for (let i = 0; i < 30; i += 1) {
+    const mid = (small + large) / 2;
+    if (centred(Math.exp(mid)).fits) small = mid; else large = mid;
+  }
+  const { scale, tx, ty } = centred(Math.exp(small));
+  return { scale, tx, ty };
+}
+
 function tiltPivotScreenPoint(worldPivot) {
+  const fixed = cameraHeldOffReader();
+  if (fixed !== _pivotWasFixed) {
+    _pivotWasFixed = fixed;
+    if (_pivotDrawn && !prefersReducedMotion()) state.freePanPivotRelease = { from: _pivotDrawn, startedAt: performance.now(), durationMs: DEFAULT_VIEWPORT_ANIMATION_MS, offReader: true };
+  }
+  _pivotDrawn = tiltPivotTarget(fixed ? tiltFixedPivot(bestVisibleCanvasRect()) : worldPivot);
+  return _pivotDrawn;
+}
+
+function tiltPivotTarget(worldPivot) {
   if (state.freePan) {
     if (!state.freePanPivot) state.freePanPivot = { x: worldPivot.x, y: worldPivot.y };
     return state.freePanPivot;
