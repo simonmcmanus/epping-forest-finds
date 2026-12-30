@@ -3117,8 +3117,6 @@ test.describe("the homepage story", () => {
         await waitForFrames(page, 10);
       }
       await isThere("the keys");
-      await page.keyboard.press("ArrowUp");
-      await expect(stop(page, "loughton")).toHaveClass(/\bhere\b/);
       for (let i = 0; i < 8 && await stageOn(page) !== "woodford"; i++) await page.keyboard.press("ArrowUp");
       await expect(stop(page, "woodford")).toHaveClass(/\bhere\b/);
       expect(await townsAt(page), "and up from its head is Woodford").toBe(head);
@@ -3618,8 +3616,8 @@ test.describe("the homepage story", () => {
     await withForest(page);
     for (const name of Object.keys(TABS)) {
       await scrollToStop(page, name);
-      /* it is the first thing on its card. The tagged tree's and Leytonstone's have none, and are as open round their words */
-      await expect(stop(page, name).locator(".stop-card > .stand:first-child")).toHaveCount(name === "leytonstone" ? 0 : 1);
+      /* it is the first thing on its card. Loughton's and Leytonstone's have none, and are as open round their words */
+      await expect(stop(page, name).locator(".stop-card > .stand:first-child")).toHaveCount(["leytonstone", "loughton"].includes(name) ? 0 : 1);
       expect(await stop(page, name).locator(".stop-card > :first-child").evaluate((picture) => {
         const cuts = [];
         for (let el = picture.parentElement; !el.matches(".story"); el = el.parentElement) {
@@ -4026,7 +4024,7 @@ test.describe("the homepage story", () => {
     await expect(stop(page, "nature").locator("h2")).toBeInViewport({ ratio: 1 });
     await expect.poll(() => reach(page, "nature"), "its button can be pressed").toBe(true);
     const seen = (what) => page.locator(what).evaluateAll((all) => all.map((el) => Number(getComputedStyle(el).opacity)));
-    expect(await seen(".turns-card > .stop")).toEqual([1, 0, 0, 1, 0, 0, 0, 0]);
+    expect(await seen(".turns-card > .stop")).toEqual([1, 0, 0, 1, 0, 0]);
     expect(await seen('[data-stop="walks"] .walk-ways > *')).toEqual([1, 1, 1, 1, 1]);
     come();
     await expect(tab(page, "nature")).toHaveAttribute("aria-pressed", "true");
@@ -4343,7 +4341,7 @@ test.describe("the homepage story", () => {
   }
   const recordAt = (page) => stop(page, "loughton").evaluate((el) => ({ typed: el.querySelector(".typed").textContent, whole: getComputedStyle(el.querySelector(".lookup dd")).opacity === "1", says: el.querySelector(".said").textContent }));
 
-  test("a page that is opened at the tagged tree has an empty search until the camera is there, and then the number is typed in", async ({ page }) => {
+  test("a page that is opened at the tagged tree has an empty search until the forest is there, and then the number is typed in and the camera goes to it", async ({ page }) => {
     const come = await openedEarly(page, "loughton");
     const empty = { typed: "Tag number", whole: false, says: "Check it’s there, win a coin" };
     await expect.poll(() => recordAt(page), "before the forest").toEqual(empty);
@@ -4352,8 +4350,9 @@ test.describe("the homepage story", () => {
     await pause(page);
     expect(await recordAt(page), "as the forest comes").toEqual(empty);
     await windUntil(page, async () => (await recordAt(page)).typed === TAG);
-    expect(await lookedAt(page), "the camera is at the tree by then").toMatchObject({ tagged: true });
+    expect((await recordAt(page)).whole, "its record waits for the camera").toBe(false);
     await windUntil(page, async () => (await recordAt(page)).says === "Verified. 1 coin for you");
+    expect(await lookedAt(page), "the camera is at the tree by then").toMatchObject({ tagged: true });
     expect((await recordAt(page)).whole).toBe(true);
   });
 
