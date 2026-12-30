@@ -427,6 +427,9 @@ test("every building with a 3D shape is a painted pub or church of a town, stand
     /* the obelisk is no building: a square shaft, far taller than it is wide */
     if (id === "obelisk") assert.ok(shape.wide === shape.deep && shape.wide > 0.2, `${id}: ${shape.wide} by ${shape.deep}`);
     else if (LOCALS.some((m) => m.id === id && m.k === "memorial") || id === "historic-epping-water-tower") assert.ok(Math.min(shape.wide, shape.deep) > 0.2, `${id}: narrow but solid model`);
+    // Surveyed residential towers are taller and narrower than most pubs; the
+    // footprint and height are independently checked by the tower tests.
+    else if (LOCALS.some((m) => m.id === id && m.k === "tower")) assert.ok(Math.min(shape.wide, shape.deep) > 0.3, `${id}: slender but solid tower`);
     else assert.ok(Math.max(shape.wide, shape.deep) > 0.5 && Math.min(shape.wide, shape.deep) > least, `${id}: ${shape.wide} by ${shape.deep}`);
   }
 });

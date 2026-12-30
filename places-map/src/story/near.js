@@ -90,7 +90,7 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
   const veiled = (m, ppu) => m.k === 'station' && (!stationNear(false, ppu, framed() * (m.clearFrom || 0)) || !inPoly(...m.p, m.town.poly));
 
   /* a platform from near: it is not as long as its line is wide (platforms.js) */
-  const long = (p) => p.shape.long * BIG;
+  const long = (p) => p.alongScale ? p.half * 2 : p.shape.long * BIG;
 
   const plans = new Map();
   function plan(o, insets) {
@@ -119,9 +119,13 @@ export function nearby({ W, art, aim, within, rests, size, phone, calm, cam, to,
           const tall = star?.m === m ? h : Math.max(at.tall, raised.find((v) => v.m === m)?.px || 0);
           if (overlap(at.box, field) > 0) see(m, id, tall, tells.has(m.id) ? 0 : by(LARGE));
         }
+        // Measured platforms can be shorter than the usual picture, or clipped
+        // by a town boundary. The station where this train waits is still what
+        // this stop is about: fetch its visible platform even when short.
+        const station = look.train && `station-${look.train[1].toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
         for (const p of stages) {
           const at = on(...p.at);
-          if (at && overlap([at[0] - 4, at[1] - 4, at[0] + 4, at[1] + 4], field) > 0) see(p, sheet(p.id), long(p) * at[2], by(LONG));
+          if (at && overlap([at[0] - 4, at[1] - 4, at[0] + 4, at[1] + 4], field) > 0) see(p, sheet(p.id), long(p) * at[2], p.id === station ? 0 : by(LONG));
         }
       }
       const others = views.filter(({ look }) => place(look)).flatMap((v) => pick(v));

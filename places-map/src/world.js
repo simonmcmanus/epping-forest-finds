@@ -14,6 +14,7 @@ import { banksOf } from './rivers.js';
 import { TREE_CELLS, YAW } from './constants.js';
 import { box, clamp, distLine, inland, inPoly, insideOf, xy } from './util.js';
 import { ASHORE } from './stature.js';
+import { crossover } from './ends.js';
 
 const points = (flat) => {
   const p = [];
@@ -69,6 +70,19 @@ export function buildWorld() {
       u = (d - r.cum[lo - 1]) / (r.cum[lo] - r.cum[lo - 1] || 1);
     return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
   };
+
+  // Both live TfL arrival estimates and the simulated journeys use the
+  // terminal's measured deck centre, not the station entrance's rounded stop.
+  for (const r of routes) {
+    const x = crossover(r);
+    if (!x || x.start === undefined) continue;
+    const first = stations.find((s) => s.dist?.[r.n] === r.stops[0]);
+    if (first) {
+      first.dist = { ...first.dist, [r.n]: x.stand };
+      first.p = where(r, x.stand);
+    }
+    r.stops = [x.stand, ...r.stops.slice(1)];
+  }
 
   const greens = LAYOUT.greens.map((rings) => ({ rings: rings.map(points) }));
   const water = [...WATER.map((v) => v.o), ...RIVERS.map(banksOf)].map((o) => ({ o, box: box(o) }));

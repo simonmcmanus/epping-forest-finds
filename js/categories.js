@@ -489,6 +489,7 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/broadmead-elizabeth-court": ["broadmead-elizabeth-court"],
   "/nearby#place=id:manual/broadmead-lambourne-court": ["broadmead-lambourne-court"],
   "/nearby#place=id:manual/broadmead-coopersale-close": ["broadmead-coopersale-close"],
+  "/nearby#place=id:manual/tamar-square-tower": ["tamar-square-tower"],
 };
 // </place-paintings>
 

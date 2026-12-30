@@ -19,7 +19,7 @@ test('Broadmead has all six true-footprint residential models on Woodford and op
   adjust(W, parse({buildings}));
   for (const m of W.locals) seat(W,m);
   assert.equal(marks.length,6);
-  const actual = W.locals.filter(m => m.k === 'tower');
+  const actual = W.locals.filter(m => m.k === 'tower' && m.id.startsWith('broadmead-'));
   assert.equal(actual.length,6);
   for (const m of actual) {
     const source=footprint.find(f=>f.id===m.id);
