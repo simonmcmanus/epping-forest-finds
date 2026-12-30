@@ -11936,6 +11936,17 @@ test.describe("A bus tapped in a station's departures board", () => {
     expect(answered).toBe(then);
   });
 
+  test("snapshot: the panel of a bus on a route the map does not draw", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-06-13T11:00:00Z") });
+    await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
+    await board(page, { flat: true });
+    await page.route(/api\.tfl\.gov\.uk\/Vehicle\//, (route) => route.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "date", date: "Sat, 13 Jun 2026 11:00:00 GMT" }, json: tflArrivals("ZZ9", "66", BUS_20, { destinationName: "Romford", timestamp: "2026-06-13T11:00:00Z" }) }));
+    await tap(page, "66");
+    await expect(panel(page)).toContainText("The marker is at Goldingham Avenue");
+    await waitForUiToSettle(page);
+    await expect(panel(page)).toHaveScreenshot("bus-panel-route-not-drawn.png");
+  });
+
   test("with 3D off a tapped bus keeps its panel, and nothing waits for a 3D map @desktop", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
     await board(page, { flat: true });
