@@ -1594,15 +1594,16 @@ test.describe("the homepage story", () => {
     await expect(tab(page, "loughton")).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("the church on Woodford's card is a picture of its 3D shape, and the forest is told which landmarks the card tells of, to have them so too", async ({ page }) => {
+  test("both landmarks on Woodford's card are pictures of their 3D shapes, and the forest is told which landmarks the card tells of, to have them so too", async ({ page }) => {
     const asked = [];
     page.on("request", (r) => asked.push(new URL(r.url()).pathname));
     await atWoodford(page);
-    const church = facts(page).filter({ hasText: "1874" }).locator("img");
-    await expect.poll(() => church.evaluate((img) => [new URL(img.currentSrc).pathname, img.naturalHeight])).toEqual(["/assets/home/story/sight-church-all-saints.webp", 192]);
+    for (const id of ["churchill", "church-all-saints"]) {
+      const image = facts(page).and(page.locator(`[data-sight="${id}"]`)).locator("img");
+      await expect.poll(() => image.evaluate((img) => [new URL(img.currentSrc).pathname, img.naturalHeight])).toEqual([`/assets/home/story/sight-${id}.webp`, 192]);
+      expect(asked).not.toContain(`/data/places-map/${id}.webp`);
+    }
     expect(await page.evaluate(() => window.__forest.host.told)).toEqual(["churchill", "church-all-saints"]);
-    expect(asked).not.toContain("/data/places-map/church-all-saints.webp");
-    expect(asked).toContain("/data/places-map/churchill.webp");
   });
 
   test("the walk at Woodford is drawn from the station to the statue, which is shown as it is reached, and then on to the church, and is gone before the train leaves", async ({ page }) => {

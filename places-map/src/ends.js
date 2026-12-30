@@ -1,8 +1,9 @@
 /* Where a line leaves the land: at the edge of the map, and of a town that stands raised by itself. A line is whole right to the edge and gone a
    very short piece past it, where it has nothing under it. A carriage or a bus fades as it crosses the edge, over about its own length */
 import * as T from 'three';
-import { clamp, inPoly, lerp, smooth } from './util.js';
-import { SHORT } from './constants.js';
+import { clamp, inPoly, lerp, smooth, xy } from './util.js';
+import { CAR, SHORT } from './constants.js';
+import STATION_SITES from '../data/station-sites.json';
 
 /* how far past the edge a line is gone, in map units: [from far off, from close to] */
 const PAST_EDGE = [0.6, 0.3];
@@ -15,15 +16,49 @@ const BEYOND = 14;
 /* as many ends as there can be at a time */
 const MOST = 12;
 
-/* A line that begins on the land at its last station (Epping, Chingford) has its trains turn round there in sight. A train comes in on its own
-   track and stands `stand` along the line, beside its platform; it leaves on that same track and goes over to the other on a crossover
-   just outside the platforms, `from` to `to` (rails.js draws it, trains.js takes it). OpenStreetMap has Epping's points some 110 to
-   270 m out from the station and Chingford's 200 to 450 m; a train is drawn so much longer than life that they can be no nearer than
-   just past where one stands. Null for a line with no such end */
+/* Terminal stops use the same surveyed railway projection and length as the
+   painted platform (platforms.js). The former extra 2.4 map units moved a
+   stopped train hundreds of metres beyond the newly measured platforms. */
+const TERMINALS = { main: 'station-epping', chingford: 'station-chingford' };
+const turnouts = new WeakMap();
 export function crossover(r) {
   if (!r.trains || r.startOpen) return null;
-  const stand = r.stops[0] + 2.4;
-  return { stand, from: stand + 2.5, to: stand + 5.5 };
+  if (turnouts.has(r)) return turnouts.get(r);
+  const surveyed = STATION_SITES[TERMINALS[r.n]];
+  if (!surveyed) {
+    const stand = r.stops[0] + 2.4;
+    const result = { stand, from: stand + 2.5, to: stand + 5.5 };
+    turnouts.set(r, result);
+    return result;
+  }
+  const point = xy(...surveyed.platformCentre);
+  let nearest = { distance: Infinity, s: 0 };
+  for (let i = 1; i < r.p.length; i++) {
+    const [a, b] = [r.p[i - 1], r.p[i]];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = clamp(((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    const distance = Math.hypot(a[0] + dx * t - point[0], a[1] + dy * t - point[1]);
+    if (distance < nearest.distance) nearest = { distance, s: lerp(r.cum[i - 1], r.cum[i], t) };
+  }
+  const half = surveyed.platformLengthMetres / 111.2 / 2;
+  const start = Math.max(0, nearest.s - half);
+  const end = Math.min(r.len, nearest.s + half);
+  const stand = (start + end) / 2;
+  // The visible platform stops at the buffer end; the schematic crossover is
+  // well outside its other end and has room for all three model carriages.
+  const from = Math.max(stand + 4.9, end + 2.5);
+  const result = { stand, from, to: from + 3, start, end };
+  turnouts.set(r, result);
+  return result;
+}
+/* The map enlarges moving trains at a distance. At a surveyed terminal that
+   would put most of a train beyond the buffers or the physical platform.
+   Reduce that exaggeration smoothly on the approach, keep the three cars in
+   proportion, then restore their usual size once out on the route. */
+export function terminalScale(x, d, usual) {
+  if (!x || x.start === undefined) return usual;
+  const fit = 0.96 * (x.end - x.start) / (3 * CAR.S);
+  return fit >= usual ? usual : lerp(fit, usual, smooth(x.end, x.to + 3, d));
 }
 /* which track is under `d` on the way out over that crossover: -1 the one it came in on, 1 the other, and between them on the way over */
 export const laneAt = ({ from, to }, d) => 2 * smooth(from, to, d) - 1;

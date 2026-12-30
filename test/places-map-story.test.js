@@ -2599,14 +2599,19 @@ test("a new 3D shape, a new pub and a new platform are there with nothing done f
   const fake = { ...plain, id: "pub-new", pic: "local/pub-new", H: plain.H * 2, p: [statue.p[0] + 6, statue.p[1]], mesh: null };
   const W = { ...world, locals: [...world.locals, fake] };
   const it = await standsAt(W, screen, { weights: { "shaped/pub-new": 50e3, "local/pub-new": 50e3 } });
+  // Churchill is now a real 3D landmark. Simulate the time before its
+  // sheet is added instead of relying on an out-of-date asset inventory.
+  const statueShape = it.SHAPES.churchill;
+  assert.ok(statueShape, "Churchill has its real shape");
+  delete it.SHAPES.churchill;
   it.over({});
   it.look({}, STAYS.Woodford, 0.5);
   await it.settle();
   assert.ok(!it.near.has("shaped/churchill"));
   assert.ok(it.near.has("local/pub-new"));
-  for (const id of ["churchill", "pub-new"]) it.SHAPES[id] = { wide: 1, deep: 1, high: 1, heading: 0 };
   const next = await standsAt(W, screen, { weights: { "shaped/pub-new": 50e3 } });
-  for (const id of ["churchill", "pub-new"]) next.SHAPES[id] = it.SHAPES[id];
+  next.SHAPES.churchill = statueShape;
+  next.SHAPES["pub-new"] = { wide: 1, deep: 1, high: 1, heading: 0 };
   next.over({});
   next.look({}, STAYS.Woodford, 0.5);
   await next.settle();
@@ -2647,24 +2652,31 @@ test("a painting turns into its shape only while the camera flies, one that come
 
 // `told`: the landmarks that the page's cards tell of.
 test("a landmark that a card tells of is its 3D shape from the stop's beginning on a phone: asked for before the forest covers its still picture and on a poor connection, and its painting is held back for it", async () => {
-  const W = await forest();
+  const world = await forest();
   const phone = [390, 844, { left: 0, right: 0, top: 60, bottom: 400 }];
-  const church = W.marks.find((m) => m.id === "church-all-saints");
-  const others = (it) => it.near.now.large.map((v) => v.id).filter((id) => id !== "shaped/church-all-saints");
-  const told = ["churchill", "church-all-saints"];
+  const church = world.marks.find((m) => m.id === "church-all-saints");
+  const statue = world.marks.find((m) => m.id === "churchill");
+  // Both landmarks now have shapes. Also give the story a painted-only
+  // landmark to exercise its fallback without assuming Churchill is flat.
+  const painted = { ...statue, id: "fixture-painted-sight", flat: true };
+  const W = { ...world, marks: [...world.marks, painted] };
+  const shaped = ["shaped/church-all-saints", "shaped/churchill"].sort();
+  const others = (it) => it.near.now.large.map((v) => v.id).filter((id) => !shaped.includes(id));
+  const told = ["churchill", "church-all-saints", painted.id];
   let come;
   const it = await standsAt(W, phone, { told, covers: () => false, spare: () => false, art: { soon: ([id]) => new Promise((is) => { (come ||= []).push([id, is]); }) } });
   it.over(STAYS.Woodford);
   it.look(STAYS.Woodford);
   it.near.step();
-  assert.deepEqual(come.map(([id]) => id), ["shaped/church-all-saints"], "and nothing else");
+  assert.deepEqual(come.map(([id]) => id).sort(), shaped, "both told shapes, and nothing else");
   assert.ok(others(it).length > 0);
   assert.ok(it.near.waits(church));
-  assert.ok(!it.near.waits(W.marks.find((m) => m.id === "churchill")), "one without a shape has its painting at once");
-  come[0][1]();
+  assert.ok(!it.near.waits(painted), "one without a shape has its painting at once");
+  come.forEach(([, is]) => is());
   await new Promise(setImmediate);
   it.near.step();
   assert.ok(it.near.has("shaped/church-all-saints"));
+  assert.ok(it.near.has("shaped/churchill"));
   assert.ok(!it.near.waits(church));
 
   // It comes while the reader looks on, with the map at rest: as nothing large has stood there, it may.

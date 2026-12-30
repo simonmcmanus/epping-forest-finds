@@ -1923,10 +1923,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     ];
   };
   /* the view a raised town rests at */
-  const townView = (t) =>
+  const townView = (t, pitch = TOWN_TILT) =>
     size().w < PHONE_TOWN.under
-      ? fit(outline(t, YAW), YAW, TOWN_TILT, PHONE_TOWN.fills, keptInSight(t, YAW))
-      : fit(outline(t, YAW), YAW, TOWN_TILT, TOWN_FILLS);
+      ? fit(outline(t, YAW), YAW, pitch, PHONE_TOWN.fills, keptInSight(t, YAW))
+      : fit(outline(t, YAW), YAW, pitch, TOWN_FILLS);
   /* a view of the raised town as the app's pins are grouped by it (`lensOf`), whatever the camera does */
   function lensAt(v) {
     const m = middle();
@@ -2025,17 +2025,17 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   };
   /* The whole forest. Where it is wide, or a phone's screen is short (an iPhone in its browser), it rests that much higher, for London under
      the end of the Central line (names.js) */
-  function forestView() {
+  function forestView(pitch = S.tilt + (phone() ? 0.08 : 0)) {
     const { w, h } = area();
     const wide = w >= 560 || !phone();
     const under = wide ? 16 + clamp(h * 0.13, 83, 125) : always() && w >= 330 && h >= 420 && h < 640 ? 20 : 0;
     const end = under && toLondon(W)?.[0];
     const [across, down, aside] = share();
     /* on a tall phone that room is added to the forest's share of the height, not taken out of it, or London would make the forest smaller */
-    return fit([...edges(), ...(end ? [[end[0], 0, end[1], 0, under]] : [])], YAW, S.tilt + (phone() ? 0.08 : 0), [across, wide || h <= 464 ? down : Math.min(0.94, down + under / h), aside]);
+    return fit([...edges(), ...(end ? [[end[0], 0, end[1], 0, under]] : [])], YAW, pitch, [across, wide || h <= 464 ? down : Math.min(0.94, down + under / h), aside]);
   }
   /* the view that town `t` rests in once it stands raised, or without one all of the forest */
-  const whole = (t) => (t ? townView(t) : forestView());
+  const whole = (t, pitch) => (t ? townView(t, pitch) : forestView(pitch));
   /* The app's own places on the forest (its Community screen), [lon, lat] each. While it has given them (`owns`, even none) the forest keeps
      still under its pins: no town rises or is chosen, and none is named, as a name would choose nothing. `shot` is how they are all seen, which the camera rests at and goes back to; the
      whole forest is still as far as it goes */
@@ -2065,7 +2065,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     nearAsked = eye;
     if (!up) {
       /* as it is first seen, only the town that has all of them */
-      const t = strayed ? W.townOf(anchored ? floor(grip.at[0], grip.at[1], view, [0, 0], middle(), 0) : [view.x, view.z]) : soleTown();
+      const t = strayed ? W.townOf(anchored ? floor(grip.at[0], grip.at[1], leaned(view), [0, 0], middle(), 0) : [view.x, view.z]) : soleTown();
       if (t && (!strayed || view.dist <= framedAt(t) * OWN_IN)) host.onNear((townAsked = t).slug);
       else if (townAsked && view.dist > framedAt(townAsked) * OWN_OUT) host.onNear((townAsked = null));
       return;
@@ -2507,7 +2507,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const n = nearness(dist);
     return clamp(lerp(rests.pitch, LEAN, n) + bend, lerp(...LOW, n), steep);
   };
-  const grip = hands({ view, edges: bounds, pitch: leans, ground: floor, size, tan: TAN, calm });
+  const grip = hands({ view, edges: bounds, pitch: leans, ground: (x, y, v, out) => floor(x, y, leaned(v), out), size, tan: TAN, calm });
   /* the reader has moved the camera from where it rests: the app has a way back on the screen for as long */
   let strayed = false;
   /* from the one place it had gone down to: as far as shows */
@@ -3503,23 +3503,74 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     kit.beyond.show(!clear);
   }
 
-  /* ---------- a trial: tilting the phone (js/places-map-sway.js) ---------- */
-  /* `tilts(dt, how)` says by how many degrees the picture is turned and leaned round the land in the middle. It is not part of the
-     view: the camera alone has it, so pins, names and taps go by it, and nothing has been moved */
+  /* ---------- tilting the phone (js/places-map-sway.js) ---------- */
+  /* `tilts(dt, how)` says by how many degrees the picture is turned round the land in the middle, and how far the phone is lifted: 0
+     lying flat, when the map is looked nearly straight down on, to 1, when it is seen as usual (null: no sensor, as usual). Neither is
+     part of the view: the camera alone has them, so pins, names and taps go by it, and nothing has been moved. While there are
+     directions the lean is theirs (`lead`) */
   let tilts = null;
   let tilted = [0, 0];
   let tilting = false;
-  function swayedView(dt) {
-    if (!tilts) return view;
-    const off = !shown || fade !== 1 || dive.on || flight || staging || after || growth || opening || visit || bound() || calm() || size().plain;
-    const [turn, lean, busy] = tilts(dt, off ? 'off' : grip.size || grip.busy ? 'hold' : 'on');
-    tilted = [turn, lean];
-    tilting = busy;
-    if (!turn && !lean) return view;
+  /* how far it lies flat (1 - lifted), how much of that is let at the camera just now, and both */
+  let prone = 0;
+  let leant = 0;
+  let lie = 0;
+  function tilt(dt) {
+    if (!tilts) return;
+    const moving = !shown || fade !== 1 || dive.on || !!growth || !!opening || calm();
+    const off = moving || !!flight || staging || !!after || !!visit || bound() || size().plain;
+    const [turn, lifted, busy] = tilts(dt, grip.size || grip.busy ? 'hold' : off ? 'off' : 'on');
+    if (lifted !== null) prone = 1 - lifted;
+    const want = lifted === null || moving || told ? 0 : 1;
+    leant = calm() ? want : lerp(leant, want, 1 - Math.exp(-8 * dt));
+    if (Math.abs(leant - want) < 0.004) leant = want;
+    lie = leant * prone;
+    tilted = [turn, lie];
+    tilting = busy || leant !== want;
+    easeSteep(dt);
+  }
+  /* From straight down the land is not foreshortened: how much further off it takes to have all of the forest, or the raised town, in
+     the clear part, and where its middle then is. Worked out once for a size, and eased from one to the other */
+  let steepFit = null;
+  const steepNow = { grow: 1, x: 0, z: 0 };
+  function easeSteep(dt) {
+    if (!lie) return;
+    const a = area();
+    const key = `${up?.slug},${size().w},${size().h},${a.x},${a.y},${a.w},${a.h}`;
+    const first = !steepFit;
+    if (steepFit?.key !== key) {
+      const high = up ? S.lift : 0;
+      const [from, to1] = [under0(whole(up), high), under0(whole(up, HIGH), high)];
+      steepFit = { key, grow: Math.max(1, to1.far / from.far), x: to1.x - from.x, z: to1.z - from.z };
+    }
+    for (const k of ['grow', 'x', 'z']) steepNow[k] = first || calm() ? steepFit[k] : lerp(steepNow[k], steepFit[k], 1 - Math.exp(-6 * dt));
+    if (Math.abs(steepNow.grow - steepFit.grow) + Math.abs(steepNow.x - steepFit.x) + Math.abs(steepNow.z - steepFit.z) > 0.01) tilting = true;
+    else Object.assign(steepNow, { grow: steepFit.grow, x: steepFit.x, z: steepFit.z });
+  }
+  /* view `v` as the camera has it with the phone held as it is: leaned towards straight down, by as much as a hand's own lean leaves */
+  function leaned(v) {
+    if (!lie) return v;
     const t = pinned();
     const high = t ? heightOf(t) : 0;
-    const pitch = Math.min(Math.PI / 2 - 0.01, view.pitch + (lean * Math.PI) / 180);
-    return { ...over0(under0(view, high), view.yaw + (turn * Math.PI) / 180, pitch, high), free: view.free };
+    const pitch = Math.max(v.pitch, Math.min(HIGH, v.pitch + lie * (HIGH - leans(v.dist, 0))));
+    let { x, z, far } = under0(v, high);
+    /* only as far as it is drawn back to all of it: from close to, what is in the middle stays there */
+    const k = visit ? 0 : lie * (1 - nearness(v.dist));
+    far *= steepNow.grow ** k;
+    x += steepNow.x * k;
+    z += steepNow.z * k;
+    return { ...over0({ x, z, far }, v.yaw, pitch, high), free: v.free };
+  }
+  /* what the camera has: that, turned a little to the side */
+  let camView = view;
+  function swayedView() {
+    camView = leaned(view);
+    const [turn] = tilted;
+    if (!turn) return camView;
+    const t = pinned();
+    const high = t ? heightOf(t) : 0;
+    camView = { ...over0(under0(camView, high), camView.yaw + (turn * Math.PI) / 180, camView.pitch, high), free: camView.free };
+    return camView;
   }
 
   /* ---------- one frame ---------- */
@@ -3575,7 +3626,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (led === undefined) {
       const m = beside(...grip.at);
       const foot = m && pr(m.q[0], markHeight(m), m.q[1]);
-      const [a, b] = m ? [floor(...foot, view, [0, 0]), floor(...grip.at, view, [0, 0])] : [];
+      const [a, b] = m ? [floor(...foot, leaned(view), [0, 0]), floor(...grip.at, leaned(view), [0, 0])] : [];
       /* how far its foot is from the pointer, on the ground, for how large it is */
       led = m && { m, way: m.way, x: (a[0] - b[0]) / giant, z: (a[1] - b[1]) / giant };
     }
@@ -3610,6 +3661,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (after && !dive.on) onward();
     if (growth) grow(real);
     lead(real);
+    tilt(real);
     if (flight) flying(dt);
     if (!visit?.held) Object.assign(was, view);
     if (flight || dive.on || opening) grip.wait();
@@ -3654,7 +3706,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       running(dt, living, lapse);
     } else opacity(over, 0);
     graze(dt, living, k);
-    aim(cam, swayedView(dt), off);
+    const seenFrom = swayedView();
+    aim(cam, seenFrom, off);
     if (whole && tale.step(dt, veil * (dive.on ? 1 - dive.gone : 1) * (up ? 1 - alone : 1), view.dist, halted)) stir = Math.max(stir, 0.03);
     const { share } = land.sharp;
     const finer = (q, over = SHARPEN) => {
@@ -3684,8 +3737,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     rested = still ? rested + real * 1000 : 0;
     lighting(dt);
     /* no thicker from close to than it is over the whole of it */
-    scene.fog.near = view.dist + Math.max(view.dist, room) * 0.12;
-    scene.fog.far = view.dist + Math.max(view.dist, room) * 0.75;
+    scene.fog.near = seenFrom.dist + Math.max(view.dist, room) * 0.12;
+    scene.fog.far = seenFrom.dist + Math.max(view.dist, room) * 0.75;
     stray();
     nearTown();
     if ((grip.busy || gliding) && seeks(now)) {
@@ -4124,7 +4177,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (hops) return hops;
       /* between the houses, trees or not, is open ground */
       if (visit && (what.kind === 'trees' || what.kind === 'land')) {
-        const [px, pz] = floor(x, y, view, [0, 0]);
+        const [px, pz] = floor(x, y, leaned(view), [0, 0]);
         return { act: () => host.onOpen({ kind: 'ground', at: lonLat(px, pz), slug }) };
       }
       /* the cow whose page is open: it is there already */
@@ -4150,7 +4203,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (close() && m && m.link !== `/places/${m.t}/`) return { now: true, act: () => host.onOpen({ kind: 'place', link: m.link, slug: m.t }) };
       const c = close() ? cowAt(x, y) : null;
       if (c) return { now: true, act: () => void (c.cow.serial !== visit.cow && host.onOpen({ kind: 'cow', serial: c.cow.serial, slug: c.herd.town.slug })) };
-      const p = floor(x, y, view, [0, 0]);
+      const p = floor(x, y, leaned(view), [0, 0]);
       const t = W.townOf(p);
       return t ? { act: () => host.onOpen({ kind: 'ground', at: lonLat(...p), slug: t.slug }) } : null;
     }
@@ -4992,7 +5045,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* how the raised town is seen now, whether the camera is on its way or in the reader's hand, and how it is going to be seen */
     get lens() {
       const t = pinned();
-      return { ...lensOf(view, off, cam, t ? heightOf(t) : 0), moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
+      return { ...lensOf(camView, off, cam, t ? heightOf(t) : 0), moving: grip.busy || !!flight || staging || gliding || eyeNow() !== eye || bound() };
     },
     get ahead() {
       return ahead();

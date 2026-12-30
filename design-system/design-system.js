@@ -375,7 +375,6 @@
     }
   }
 
-  /** The map's town label as a static rendition (the map draws the same shape on its canvas, js/renderer.js townLabelSprite). */
   function treeKinds() {
     const row = (kind, label) => `<p class="source-note"><span class="tree-kind-mark tree-kind-mark--${kind}" aria-hidden="true"></span>${label}</p>`;
     demo("tree-kind", {
@@ -386,15 +385,16 @@
     });
   }
 
+  /** The map's town name as a static rendition (the map draws the same shape on its canvas, js/renderer.js townLabelSprite). */
   function townLabels(towns) {
-    const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 2);
-    const label = (t, named) => `<span class="ds-town-label${named ? "" : " is-badge-only"}"><img class="ds-town-label-badge" src="data/icons/town-${esc(t.slug)}-badge-96.png" alt="">${named ? `<span class="ds-town-label-name">${esc(t.name)}</span>` : ""}</span>`;
-    const row = list.map((t) => label(t, true)).join("") + label(list[0], false);
+    const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 1);
+    const label = (name, sign) => `<span class="ds-town-label">${sign ? `<span class="${sign}" aria-hidden="true"></span>` : ""}<span class="ds-town-label-name">${esc(name)}</span></span>`;
+    const row = label(list[0].name, "roundel") + label("Chingford", "roundel roundel--overground") + label("High Beach", "");
     demo("town-label", {
-      title: "Badge pill: light and dark",
+      title: "Name and station sign: light and dark",
       html: `<div class="ds-town-label-panels"><div class="ds-town-label-panel is-light">${row}</div><div class="ds-town-label-panel is-dark">${row}</div></div>`,
-      classes: [".ds-town-label"], source: "js/renderer.js townLabelSprite(), placement in js/towns.js placeTownBadgePills()",
-      note: "Sizes: compact (phone), chip and plaque scale the whole label. The last label is the badge-only fallback.",
+      classes: [".ds-town-label", ".roundel", ".roundel--overground"], source: "js/renderer.js townLabelSprite(), placement in js/towns.js placeTownTags()",
+      note: "The 3D forest's names (places-map/src/names.js). Two sizes, phone and wider; a town with no station has no sign.",
     });
   }
 

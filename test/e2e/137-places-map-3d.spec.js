@@ -612,6 +612,67 @@ const seeAllRound = async (page) => {
   if (page.viewportSize().width < 600) await page.setViewportSize({ width: 600, height: 960 });
 };
 
+// The phone's sensor, saying over and over how it is held, as a phone's does. `window.__beta` null: it says nothing.
+async function holdPhone(page, beta) {
+  await page.evaluate((value) => {
+    window.__beta = value;
+    window.__sensor ||= setInterval(() => window.__beta !== null && window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: null, beta: window.__beta, gamma: 0 })), 50);
+  }, beta);
+}
+// How much of its depth the land keeps (1 is straight down on it), once the view has stopped going after the phone.
+async function looksDown(page) {
+  let was = NaN;
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => placesMap3d.map.lens.lean);
+    const still = Math.abs(now - was) < 0.001;
+    was = now;
+    return still;
+  }, { intervals: [400], timeout: 20_000 }).toBe(true);
+  return was;
+}
+// How far the raised town's painted buildings, or all the forest's land, go past the clear part, as a share of it.
+const pastClear = (page) => page.evaluate(`(() => {
+  const { land, up } = placesMap3d.map.state;
+  const all = up ? placesMap3d.map.spots().filter((spot) => spot.t === up).flatMap((spot) => [spot.at, spot.top]) : land.flat();
+  const [left, top, right, bottom] = (${clearPart})();
+  return Math.max(0, ...all.map(([x, y]) => Math.max((left - x) / (right - left), (x - right) / (right - left), (top - y) / (bottom - top), (y - bottom) / (bottom - top))));
+})()`);
+
+test.describe("The 3D Places map as the phone is tilted", () => {
+  test.use({ deviceScaleFactor: 1 });
+
+  test("laid flat the forest, a town and a place are looked straight down on, and lifted they lean back as they were", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "a desktop's mouse says it is no phone");
+    test.setTimeout(150_000);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openReal(page, "/places/");
+    const overThe = async (what) => {
+      const resting = await looksDown(page);
+      const past = await pastClear(page);
+      await holdPhone(page, 70);
+      // Held as a phone is held, nothing has changed.
+      expect(Math.abs((await looksDown(page)) - resting), `${what}, held up`).toBeLessThan(0.01);
+      await holdPhone(page, 0);
+      const flat = await looksDown(page);
+      expect(flat, `${what}, flat`).toBeGreaterThan(0.95);
+      expect(await pastClear(page), `${what}, still all in the clear part`).toBeLessThanOrEqual(past + 0.02);
+      await holdPhone(page, 30);
+      const between = await looksDown(page);
+      expect(between, `${what}, half lifted`).toBeLessThan(flat - 0.02);
+      expect(between, `${what}, half lifted`).toBeGreaterThan(resting + 0.02);
+      await holdPhone(page, 70);
+      expect(Math.abs((await looksDown(page)) - resting), `${what}, lifted again`).toBeLessThan(0.01);
+      await holdPhone(page, null);
+    };
+    await overThe("the forest");
+    await chooseReal(page, "loughton");
+    await overThe("a town");
+    await page.evaluate(() => navigateInApp(placePagePath(placesOf("loughton")[0])));
+    await expect(stage(page)).toHaveAttribute("data-mode", "place", { timeout: 30_000 });
+    await overThe("a place");
+  });
+});
+
 // One pixel to a CSS pixel here and wherever what is looked at is a place, a size or an address: the app's own 2D map is painted in software too. The
 // snapshots, day and night and the sharp displays have the device's own.
 test.describe("The 3D Places map, real engine", () => {

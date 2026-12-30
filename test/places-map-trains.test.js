@@ -65,7 +65,7 @@ function watch({ W, fleet, ends, CAR }, seconds, before = () => {}, settle = 0) 
     // one train at a time on the crossover: its three carriages at most, all of one line's train
     if (new Set(on.map((c) => c.r)).size < on.length / 3) wrong.push(`two trains on a crossover at frame ${frame}`);
     for (const a of fleet.running)
-      for (const b of fleet.running) if (a !== b && a.r === b.r && ends.crossover(a.r) && Math.hypot(a.x - b.x, a.z - b.z) < CAR.W * CAR.K * SLIM * 0.8) wrong.push(`${a.r.n}: two carriages in one place at frame ${frame}`);
+      for (const b of fleet.running) if (a !== b && a.r === b.r && ends.crossover(a.r) && Math.hypot(a.x - b.x, a.z - b.z) < (a.wide + b.wide) * 0.8) wrong.push(`${a.r.n}: two carriages in one place at frame ${frame}`);
   }
   wrong.splice(0, settled);
   assert.deepEqual(wrong.slice(0, 6), [], `${wrong.length} wrong`);
@@ -108,7 +108,47 @@ test("a train at the end of its line stands beside the platform", async () => {
   for (const id of ["station-epping", "station-chingford"])
     for (const site of P.sites(W).filter((s) => s.id === id)) {
       const x = ends.crossover(site.r);
-      assert.ok(Math.abs(site.s - x.stand) < 1.5 * CAR.S * SLIM, `${id}: platform at ${site.s}, train at ${x.stand}`);
+      assert.ok(Math.abs(site.s - x.stand) < 0.005, `${id}: platform at ${site.s}, train at ${x.stand}`);
       assert.ok(x.from > site.s + site.half, `${id}: the crossover is outside the platforms`);
     }
+});
+
+
+test("a terminal train's entire three-car consist fits the measured deck at town and close zoom", async () => {
+  const { W, fleet, ends, P } = await running();
+  const sites = P.sites(W);
+  const terminals = W.routes.filter((r) => ends.crossover(r));
+  const by = new Map(terminals.map((r) => [r, ends.crossover(r)]));
+  // Real arrival predictions locate both incoming trains at the measured stop,
+  // even when the camera's schematic train scale is much larger than life.
+  for (const r of terminals) assert.equal(r.stops[0], by.get(r).stand);
+  const targets = [
+    ...terminals.map((r) => ({ id: r.n, line: r.n, dir: -1, d: by.get(r).stand })),
+    { id: "other", line: "main", dir: 1, d: 80 },
+  ];
+  for (let i = 0; i < 6000; i++) {
+    if (i % 30 === 0) fleet.steer(targets);
+    fleet.drive(DT);
+    fleet.place(() => 1, () => 1, SLIM, SLIM);
+  }
+  for (const scale of [0.058, 0.13, SLIM, 1]) {
+    fleet.place(() => 1, () => 1, scale, scale);
+    for (const [r, x] of by) {
+      const site = sites.find((s) => s.r === r && ["station-epping", "station-chingford"].includes(s.id));
+      const cars = fleet.running.filter((c) => c.r === r)
+        .map((c) => ({ c, ...lie(W, r, [c.x, c.z], x.stand) }))
+        .filter(({ d }) => Math.abs(d - x.stand) < site.half + 0.1)
+        .sort((a, b) => a.d - b.d);
+      assert.equal(cars.length, 3, r.n + " three visible cars at scale " + scale);
+      assert.ok(Math.abs(cars[1].d - site.s) < 0.04, r.n + " stopped at the centre");
+      for (const { c, d } of cars) {
+        assert.ok(d - c.long >= site.s - site.half - 0.04, r.n + " no car beyond the buffers");
+        assert.ok(d + c.long <= site.s + site.half + 0.04, r.n + " no car beyond the platform");
+      }
+      for (let i = 1; i < cars.length; i++) {
+        const before = cars[i - 1], after = cars[i];
+        assert.ok(after.d - before.d >= before.c.long + after.c.long - 0.04, r.n + " no overlapping carriages");
+      }
+    }
+  }
 });
