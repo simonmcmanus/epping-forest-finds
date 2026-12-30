@@ -11,6 +11,7 @@
    { found: 'all' or 'one', train }  the station where that train waits with the tagged trees round it (`host.finds`), each under a sign, or only the one that has been looked up
    { tagged: true, tall }  that tree, from where it takes that share of the clear height, with its tag up. With `train` one waits for the reader meanwhile
    { herd: true }  the nearest herd
+   { herd: true, along: u }  the walk to it, from 0, where the search ended, to 1, at the herd with the tagged tree beside it. With `yaw` and `pitch` where it wants others for the end
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
    { walk: i }  that walk on the land, with its pin, fitted, but no nearer than shows what is round it. One that has `stops` is fitted closely with all of them, each building among those as large
@@ -24,7 +25,7 @@ import { measured, shapeSheet, spread } from '../shaped.js';
 import { FULL, view as lying } from '../field.js';
 import { held } from '../frontage.js';
 import { PAINTED, TREE, treeSize } from '../stature.js';
-import { lerp, smooth, xy } from '../util.js';
+import { clamp, lerp, smooth, xy } from '../util.js';
 import { toLondon } from '../ends.js';
 import { HALF, HIGH } from '../london.js';
 import { AMONG, searched } from './hunt.js';
@@ -93,6 +94,11 @@ export function overHerd(W, h, wanted) {
   return { x: at[0] - Math.sin(yaw) * over, z: at[1] - Math.cos(yaw) * over, yaw };
 }
 
+/* how tall the live trees are drawn from near, in map units, until a town has its own */
+const FAR_OFF = 0.66;
+/* The walk to the herd: the side and the tilt that it is seen from at its end, which are the tagged tree's, so that the move to that is a short one, how much of the clear part the herd and
+   the tree take there, and the search that it goes on from, as the page has that */
+const WALK = { yaw: -0.45, pitch: 0.4, tall: 0.55, room: 0.2, began: -0.25, search: { pitch: 0.75, share: [0.62, 0.56] } };
 /* how much of the height that is clear a landmark takes */
 const FILLS = 0.94;
 /* a ride leaves its first look over this much of the way, and comes to its second over this much */
@@ -162,6 +168,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   const grown = (town) => lerp(treeSize(PAINTED[phone() ? 0 : 1].trees), TREE, smooth(0, 1, ends ? 1 : arrived(town) || 0));
   const home = W.townOf(at);
   const oakTall = () => TAGGED.over * grown(home);
+  /* as it is drawn from near: until the town's own trees have come it is that much lower than `oakTall` has it. Where the reader has walked to it the camera is aimed by this, so
+     that all of its crown is in the picture, and no closer */
+  const stood = () => TAGGED.over * lerp(FAR_OFF, TREE, smooth(0, 1, ends ? 1 : arrived(home) || 0));
   /* from how far off a tree that is `H` tall takes `share` of the clear height, and how far behind its trunk the ground is that is then in the middle of that */
   function facing(H, share, pitch, insets) {
     const back = (H * 0.44) / Math.tan(pitch);
@@ -209,7 +218,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const there = W.herds;
     if (!grazing || grazing.length !== there.length || grazing.some(([h, going, off], i) => h !== there[i] || going !== !!h.going || off !== far(h))) {
       grazing = there.map((h) => [h, !!h.going, far(h)]);
-      sorted = there.filter((h) => !h.going).sort((a, b) => far(a) - far(b) || !!a.field?.at - !!b.field?.at || b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length);
+      sorted = there.filter((h) => !h.going).sort((a, b) => !!b.made - !!a.made || far(a) - far(b) || !!a.field?.at - !!b.field?.at || b.serials.length - a.serials.length || b.spots.length - a.spots.length || b.reach.length - a.reach.length);
     }
     return sorted;
   }
@@ -440,13 +449,17 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       return eye(p[0], p[1], { rail: 1, yaw: Array.isArray(o.yaw) ? lerp(o.yaw[0], o.yaw[1], k) : Math.atan2(-(q[0] - s[0]) / l, -(q[1] - s[1]) / l) * 0.75 + (o.yaw || 0) });
     }
     if (o.tagged) {
-      const { back, dist } = facing(oakTall(), o.tall, o.pitch, insets);
+      const { back, dist } = facing(herd()?.made ? stood() : oakTall(), o.tall, o.pitch, insets);
       return eye(at[0] - Math.sin(o.yaw) * back, at[1] - Math.cos(o.yaw) * back, { dist });
     }
     if (o.herd) {
       const h = herd();
       if (o.hunt) return hunted(o, k, insets, h, h && hunt(h));
       if (!h) return eye(...at);
+      if (o.along !== undefined) {
+        const found = hunt(h);
+        if (found) return walked_to(o, insets, h, found);
+      }
       const from = (h.from ||= overHerd(W, h, o.yaw));
       return eye(from.x, from.z, { yaw: from.yaw + lerp(-0.12, 0.12, k), near: 1 });
     }
@@ -471,6 +484,54 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const { dist } = fit(ground, yaw, pitch, share);
     const tall = LEAST[phone() ? 0 : 1] * dist * pixel();
     return fit([...ground, ...met.map(([x, y]) => [x, tall, y])], yaw, pitch, share);
+  }
+
+  /* The walk to the nearest herd, `h`, `along` of the way from 0 to 1. It begins as the search ended, with all of the way in view, comes in to where the way sets out and
+     goes along it, and ends with the herd and the tagged tree beside it in view */
+  function walked_to(o, insets, h, found) {
+    const u = clamp(o.along, 0, 1);
+    const yaw = o.yaw ?? WALK.yaw,
+      pitch = o.pitch ?? WALK.pitch;
+    const began = hunted({ yaw: WALK.began, hunt: { ...WALK.search, known: true, picked: true } }, 1, insets, h, found);
+    /* from twice as far off as the tree is then seen from, or a little more, and between the two */
+    /* aimed behind their feet, as at the tree, so that they stand in the middle of the clear part and not above it: and from far enough off that all of them are
+       within its sides */
+    const { back, dist } = facing(stood(), WALK.tall, pitch, insets);
+    const [right, ahead] = [[Math.cos(yaw), -Math.sin(yaw)], [Math.sin(yaw), Math.cos(yaw)]];
+    const across = [...h.spots.map((s) => s.at), at].map(([x, y]) => [x * right[0] + y * right[1], x * ahead[0] + y * ahead[1]]);
+    const [side, deep] = [0, 1].map((k) => (Math.min(...across.map((p) => p[k])) + Math.max(...across.map((p) => p[k]))) / 2);
+    const half = Math.max(...across.map((p) => Math.abs(p[0] - side))) + WALK.room;
+    const { w, h: high } = size();
+    const wide = w - (insets?.left || 0) - (insets?.right || 0);
+    const end = {
+      x: side * right[0] + (deep - back) * ahead[0],
+      z: side * right[1] + (deep - back) * ahead[1],
+      dist: Math.max(dist, (half * high) / (Math.tan((cam.fov * Math.PI) / 360) * wide)),
+    };
+    const line = found.route.runs.flat();
+    let left = found.route.long * smooth(0, 1, u);
+    let i = 1;
+    for (; i < line.length - 1; i++) {
+      const step = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+      if (step >= left) break;
+      left -= step;
+    }
+    const step = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) || 1;
+    const on = [0, 1].map((k) => lerp(line[i - 1][k], line[i][k], clamp(left / step, 0, 1)));
+    const [leaves, comes, turns] = [smooth(0, 0.3, u), smooth(0.7, 1, u), smooth(0, 0.5, u)];
+    return {
+      x: lerp(lerp(began.x, on[0], leaves), end.x, comes),
+      z: lerp(lerp(began.z, on[1], leaves), end.z, comes),
+      /* it comes in quickly at first, by equal shares of how far off it is */
+      dist: began.dist * (end.dist / began.dist) ** smooth(0, 1, u),
+      yaw: lerp(began.yaw, yaw, turns),
+      pitch: lerp(began.pitch ?? WALK.search.pitch, pitch, turns),
+      free: 1,
+      stand: 0,
+      near: 1,
+      search: { known: true, picked: true, near: 1 },
+      trail: { id: found.id, head: found.route.long },
+    };
   }
 
   /* The herds are searched for from over all of the forest. The way to the nearest, `h`, is drawn, and the camera comes in with it until it has all of that and the herd in view. With
@@ -561,7 +622,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       /* the place of London, and whether it is there, from when the camera is well on its way to it until it leaves */
       london: (t < LEANS ? u.london : t > COMES_UP && v.london) || null,
       star: shown(u, v, t),
-      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans')), met: here[0].veterans ? { on: here[0].lit ?? -1, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? 1 - smooth(0, 0.35, t) : b[0].tagged ? smooth(0.6, 0.9, t) : 0 },
+      part: { rail, stand, herd: near, glade: Math.max(share('tagged'), share('veterans'), (a[0].along === undefined ? 0 : 1 - t) + (b[0].along === undefined ? 0 : t)), met: here[0].veterans ? { on: here[0].lit ?? -1, share: smooth(0.5, 1, t < 0.5 ? 1 - t : t) } : null, tag: a[0].tagged ? 1 - smooth(0, 0.35, t) : b[0].tagged ? smooth(0.6, 0.9, t) : 0 },
       /* the signs of the tagged trees come up once the camera is nearly there, and go as it leaves. `one`: only that which has been looked up */
       finds: a[0].found ? { one: a[0].found === 'one', share: 1 - smooth(0.2, 0.55, t) } : b[0].found && t > 0.8 ? { one: b[0].found === 'one', share: 1 } : null,
     };

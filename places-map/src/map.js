@@ -417,6 +417,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         if (clearing(h)) placed.push(tale.apart(h));
         await turn();
       }
+      const own = tale.own();
+      if (own) placed.push(own);
       if (placed.length) await art.load(['cows']);
       for (const h of placed) {
         h.id = ++herdsMade;
@@ -2857,7 +2859,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const own = present(h.town);
       const e = own ? dive.settled : 0;
       const real = tale.cows(stature.cow(ppu, far, framed), h.H * h.size * ppu);
-      const scale = (own ? lerp(real * h.size, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * h.size * things3d(h.town)) * (plain ? 0 : h.there);
+      /* the homepage's own stand so tall from near, and are drawn larger only while they are what a search has found */
+      const scale = h.made ? Math.max(h.made / h.H, tale.found(h.H * ppu)) * things3d(h.town) * h.there : (own ? lerp(real * h.size, COW[phone() ? 0 : 1] / (h.H * k), e) * own : dive.clear ? 0 : real * h.size * things3d(h.town)) * (plain ? 0 : h.there);
       const on = scale > 0.01;
       show(h.mesh, on);
       show(h.shade, on);

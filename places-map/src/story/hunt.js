@@ -2,6 +2,24 @@
    Plain numbers, so node can run it. */
 import { METRE } from '../plan.js';
 import { clamp, lonLat, smooth, xy } from '../util.js';
+import { MADE_COW, MADE_HERD } from '../constants.js';
+import { view } from '../field.js';
+
+/* The made-up herd by the tagged tree, as the map takes a herd (cows.js, meadows.js). Its cows graze where they are put: none has anywhere to walk to. It has no collars, and no
+   pasture's trees go but those that would stand in front of it */
+export function madeHerd(W) {
+  const spots = MADE_HERD.map((ll) => ({ at: xy(...ll), v: view(...xy(...ll)), share: 1 }));
+  const q = [0, 1].map((k) => spots.reduce((sum, s) => sum + s.at[k], 0) / spots.length);
+  const town = W.townOf(q);
+  return {
+    made: MADE_COW,
+    ring: [q], cows: [], collars: [], serials: [], c: q, q, n: spots.length, few: spots.length, size: 1, town, spots,
+    field: { town: town.slug, x: q[0] - 1, y: q[1] - 1, cell: 1, w: 2, h: 2, room: new Uint8Array(4) },
+    reach: spots.map((s) => s.at),
+    ok: () => false,
+    sight: spots.map((s) => s.v),
+  };
+}
 
 /* it has this place among the walks (walks.js) */
 export const COWS = 'cows';

@@ -1335,6 +1335,39 @@ async function hunting(screen, seen, calm = false, all = false) {
 }
 const inside = ([x, y], [l, t, r, b], by = 0) => x > l - by && x < r + by && y > t - by && y < b + by;
 
+test("the reader walks from Loughton station to the homepage's own herd by the tagged tree, on from where the search ended, and has both in view", async () => {
+  const [{ stops }, { wayTo, madeHerd }, { laid }, { xy }, { TAGGED }, { METRE }, W] = await Promise.all([...["story/stops.js", "story/hunt.js", "story/walk-lines.js", "util.js", "constants.js", "plan.js"].map((name) => engine(name)), forest()]);
+  const made = madeHerd(W);
+  const tree = xy(TAGGED.lon, TAGGED.lat);
+  assert.ok(made.spots.length >= 4 && made.spots.length <= 6);
+  for (const { at } of made.spots) {
+    const metres = Math.hypot(at[0] - tree[0], at[1] - tree[1]) / METRE;
+    assert.ok(metres > 20 && metres < 65, `a cow is ${metres} m from the tree`);
+  }
+  const way = wayTo(COW_WAYS, made);
+  const route = laid(W, way);
+  for (const screen of [SCREENS[2], SCREENS[3]]) {
+    const [w, h, insets] = screen;
+    const { aim, pr, fit, clear } = lens(screen);
+    const view = stops({
+      W: Object.assign(Object.create(W), { herds: [made] }), size: () => ({ w, h }), phone: () => w < 800, cam: { fov: 24 }, tilt: () => 0.9, fit, within: (_, work) => work(), insets: () => insets, walk: () => null, arrived: () => 1,
+      everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), far: () => way.metres, hunt: () => ({ id: "cows", route, ...way }),
+    });
+    const at = (look) => {
+      const to = {};
+      const found = view.aim(to, [[look, 1, insets], [look, 1, insets], 0]);
+      return { to, ...found };
+    };
+    const searched = at({ herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } });
+    const [sets, mid, arrives] = [0, 0.5, 1].map((along) => at({ herd: true, along }));
+    for (const key of ["x", "z", "dist"]) assert.ok(Math.abs(sets.to[key] - searched.to[key]) < 1e-6, `the walk begins where the search ended: ${key}`);
+    assert.ok(mid.to.dist < sets.to.dist && arrives.to.dist < mid.to.dist, "it comes nearer all the way");
+    assert.equal(mid.trail.head, route.long);
+    aim(arrives.to);
+    for (const [x, y] of [tree, ...made.spots.map((s) => s.at)]) assert.ok(inside(pr(x, 0, y), clear), `${screen.slice(0, 2)}: ${[x, y]} is out of the picture, at ${pr(x, 0, y)}`);
+  }
+});
+
 test("there is a way on the land to every herd that the homepage's forest shows, to where its cows stand", async () => {
   for (const [name, seen] of [["no collars", []], ["loughton", collars("loughton", 3)], ["north", collars("north", 9)]]) {
     const { ways, W } = await hunting(SCREENS[2], seen);
@@ -1372,7 +1405,7 @@ test("the nearest herd is the one that is gone to, however many there are of ano
   assert.equal(cows[0].metres, metres);
   assert.deepEqual((await hunting(SCREENS[2], [])).way.cows, [], "no cow is made up where none was reported");
   const north = (await hunting(SCREENS[2], collars("north", 9))).herd;
-  const [, there] = COW_WAYS;
+  const [, , there] = COW_WAYS;
   assert.equal(wayTo(COW_WAYS, north).metres, there.metres, "one that the map shows on another field is as far as its own pasture is");
   assert.equal(wayTo([{ ...there, metres: undefined }], north).metres, null, "and has no distance where that is not known");
 });
@@ -1380,7 +1413,7 @@ test("the nearest herd is the one that is gone to, however many there are of ano
 test("each cow is as far as her own collar is, however few of them are drawn, and the way goes to the one that is drawn nearest to the nearest", async () => {
   const { xy, lonLat } = await engine("util.js");
   const { METRE } = await engine("plan.js");
-  const line = COW_WAYS[0].line.map((p) => xy(...p));
+  const line = COW_WAYS[1].line.map((p) => xy(...p));
   // as far along the way as to where it comes nearest to that place, looked for step by step, and then straight there
   const metres = ([x, y]) => {
     let [best, gone, long] = [Infinity, 0, 0];

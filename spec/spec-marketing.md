@@ -518,7 +518,7 @@ they are measured, and a row for each cow with her picture, name, distance and t
 (`formatDistance` and `walkTimeStr`), and an arrow the way that she lies on the map. “cow” is typed in: the app
 finds each cow by that word, and not by “cows”. The rows are the cows of `/api/cows`, the nearest first and by the
 app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a screen
-under 700 pixels high. There are never more rows than cows, and none is made up. The number of matches is
+under 700 pixels high. There are never more rows than cows, and the only made-up ones are those of the herd by the tagged tree (below). The number of matches is
 how many cows that list has, before it is cut to the rows there is room for: those on the map's pastures, or all that the feed
 has where there is no way to any of them. While it is pastures that are found, it is how many of those are listed. On the map the collars of each pasture spring up one herd after another, each under a sign with a
 cow and the distance and time of its nearest. All are measured from the one station, so that they
@@ -535,7 +535,7 @@ aside for the edge of the screen, and is lifted clear of one below it. The tiles
 
 The ways are made by the app's own routing (`js/routing.js` over the local paths and
 roads) when the page's data is made, and are in `assets/home/story/cow-routes.json`,
-one for each pasture that the 3D land has. Each cow is as far as it is
+one for each pasture that the 3D land has, after the one to the made-up herd. Each cow is as far as it is
 along that way and then over the grass to where her own collar was reported (`places-map/src/story/hunt.js`), and every
 one that was reported has a distance. A herd's cows are drawn where there is room for them, twelve at the most, so the line on
 the map goes to the one that is drawn nearest to the nearest collar. A herd whose pasture is just off this land is shown on
@@ -543,6 +543,12 @@ another field, and is as far as the way to its own pasture is long (`metres`). O
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
 collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is “The
 longhorns’ pasture” that is found.
+
+**The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
+cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/constants.js`), off its paths and clear of the tree and its tag, whatever the collars say. They are of the homepage only: the app has none.
+`buildCowRoutes()` writes the app's way from Loughton station to them first, so their herd comes first in `api.herds()`, is the nearest of the search and is the one the way is drawn to; its five cows are serials
+`made-0` to `made-4`, each as far as that way is long. After the search the camera goes along the way to them, by one number from 0 to 1 that the page hands over (`{ herd: true, along }`, `walked_to` in `stops.js`):
+from where the search ended to a view with the herd and the tree together in the clear part of the screen. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
 
 From the top the card is a picture, its title, the search, what that finds and the button, and nothing else.
 From 900 pixels wide and 700 high the photograph (§7) is a low banner at the card's head, lower still under 800 high. On a phone and

@@ -5,13 +5,13 @@ import * as T from 'three';
 import { cutouts, overLines } from '../cutouts.js';
 import { CAR, SHARED, TAGGED } from '../constants.js';
 import { METRE } from '../plan.js';
-import { clamp, distLine, lerp, smooth, xy } from '../util.js';
+import { lonLat, clamp, distLine, lerp, smooth, xy } from '../util.js';
 import KNOWN from 'places-map:fields';
 import { MORE } from '../meadows.js';
 import { shapeSheet, spread } from '../shaped.js';
 import { SHAPE_SIZE, TREE } from '../stature.js';
 import { grows } from './grows.js';
-import { AMONG, COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
+import { AMONG, COWS, ROUTE, SIGHTS, wayTo, madeHerd } from './hunt.js';
 import { SIGNS, apart as roomy, clear, gather, lifts, signs, spaced } from './signs.js';
 import { berth, kerbs, station } from './station.js';
 import { LEANS, OVER_TREES, apart, overAll, stops } from './stops.js';
@@ -30,8 +30,8 @@ const FEW = 0.4;
 /* the tagged oak's picture, on which a blank tag is painted */
 const OAK = { w: 460, h: 597 };
 /* its tag is this wide on the screen: [phone, wider], and no wider than this share of the tree's height */
-const TAG = [50, 70];
-const WIDEST = 0.3;
+const TAG = [60, 70];
+const WIDEST = 0.42;
 
 /* is this collar in one of the pastures that are shown, or beside it? In map units */
 const ASIDE = 2.7;
@@ -351,7 +351,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     if (!ways) return null;
     if (!found.has(h)) {
       const way = wayTo(ways, h);
-      found.set(h, { way, told: { from: way?.from ?? null, start: way?.line[0] ?? null, at: way?.line.at(-1) ?? null, metres: way?.metres ?? null, seen: h.serials.length > 0, cows: way?.cows ?? [] } });
+      found.set(h, { way, told: { from: way?.from ?? null, start: way?.line[0] ?? null, at: way?.line.at(-1) ?? null, metres: way?.metres ?? null, seen: !!h.made || h.serials.length > 0, cows: h.made && way ? h.spots.map(({ at }, i) => ({ serial: `made-${i}`, metres: way.metres, at: lonLat(...at) })) : way?.cows ?? [] } });
     }
     return found.get(h);
   }
@@ -880,6 +880,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     /* the trees of a town make way from the first frame, and need no other shader for it later */
     dress: (mesh) => dress(mesh, false, trod, glade, facing, met, falls),
     apart: (h) => apart(h),
+    /* the herd that is the homepage's own, beside the tagged tree (hunt.js) */
+    own: () => madeHerd(W),
+    /* and how large its cows are while they are what has been found, against all of their size: `px` is what that takes on the screen */
+    found: (px) => (part.herd * (phone() ? 22 : 34)) / px,
     /* a herd that the story has come to see is large enough to be looked at: `real` is its share of its full size, `px`
        what the whole of that takes on the screen. It does not draw in as it is come near to, and all of its cows are there */
     cows: (real, px) => (part.herd ? lerp(real, Math.max(0.2, (phone() ? 64 : 84) / px), part.herd) : real),

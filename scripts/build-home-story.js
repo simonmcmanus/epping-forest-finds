@@ -89,7 +89,8 @@ const MEET = [
  */
 const LOUGHTON = { name: "Loughton station", at: [0.0555, 51.6413] };
 const COWS_FROM = LOUGHTON;
-const COW_ROUTES = [{ to: [0.0757, 51.6398] }, { to: [0.0641, 51.6931], own: [0.0755, 51.69] }];
+/* first the made-up herd by the tagged tree (MADE_HERD, places-map/src/constants.js): the nearest, and the one that the reader walks to */
+const COW_ROUTES = [{ to: [0.05492, 51.65303] }, { to: [0.0757, 51.6398] }, { to: [0.0641, 51.6931], own: [0.0755, 51.69] }];
 /* The station that each walk is walked to from, by the walk's id. One with none here sets out from a station itself (test/home-story.test.js) */
 const WALK_WAYS = { "turpins-trail": LOUGHTON, "save-the-forest": LOUGHTON, [ROUND]: LOUGHTON };
 /* and the reader comes to that by train: `of` is what the page calls its line */
