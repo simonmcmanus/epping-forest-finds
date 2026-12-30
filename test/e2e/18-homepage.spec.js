@@ -251,7 +251,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".hero-stop").locator("a, button")).toHaveText(["Scroll to explore"]);
     await expect(page.locator(".site-head").getByRole("link", { name: "The Ledger" })).toHaveAttribute("href", "/reports/");
     for (const [stop, href] of [["nature", "/nearby/nature/"], ["food", "/nearby/food/"], ["history", "/nearby/history/"], ["train", "/nearby/underground/"], ["leytonstone", "/nearby/transport/"],
-      ["woodford", "/places/woodford/"], ["tag", "/nearby/search"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
+      ["woodford", "/places/woodford/"], ["loughton", "/nearby/search"], ["loughton", "/places/loughton/"], ["trees", "/nearby/trees/"], ["cows", "/nearby/cows/"], ["filters", "/nearby"], ["news", "/nearby"]]) {
       await expect(page.locator(`.stop[data-stop="${stop}"] a[href="${href}"]`).first(), stop).toBeVisible();
     }
   });
@@ -454,10 +454,11 @@ test.describe("the marketing homepage", () => {
 
   test("the button under the tagged tree opens the app's search, which finds that tree by its number", async ({ page }) => {
     await page.goto("/");
-    await page.locator('.stop[data-stop="tag"]').getByRole("link", { name: "Look up a tag number" }).click();
+    const number = await page.locator('.stop[data-stop="loughton"] .typed').textContent();
+    await page.locator('.stop[data-stop="loughton"]').getByRole("link", { name: "Look up a tag number" }).click();
     await expect(page).toHaveURL(/\/nearby\/search$/);
-    await page.locator("#mapSearchInput").fill("1056");
-    await expect(page.locator("#mapSearchResults")).toContainText(/English Oak[\s\S]*1056/);
+    await page.locator("#mapSearchInput").fill(number);
+    await expect(page.locator("#mapSearchResults")).toContainText(new RegExp(`English Oak[\\s\\S]*${number}`));
   });
 
   test("the towns' names in Find your way have room between them on every phone", async ({ page }) => {
