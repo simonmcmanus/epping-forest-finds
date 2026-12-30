@@ -482,6 +482,12 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/lea-bridge-station": ["station-lea-bridge"],
   "/nearby#place=id:manual/woodford-green-library": ["historic-woodford-green-library"],
   "/nearby#place=id:manual/leyton-orient-brisbane-road-stadium": ["historic-leyton-orient-stadium"],
+  "/nearby#place=id:manual/broadmead-blenheim-court": ["broadmead-blenheim-court"],
+  "/nearby#place=id:manual/broadmead-sunset-court": ["broadmead-sunset-court"],
+  "/nearby#place=id:manual/broadmead-liston-way": ["broadmead-liston-way"],
+  "/nearby#place=id:manual/broadmead-elizabeth-court": ["broadmead-elizabeth-court"],
+  "/nearby#place=id:manual/broadmead-lambourne-court": ["broadmead-lambourne-court"],
+  "/nearby#place=id:manual/broadmead-coopersale-close": ["broadmead-coopersale-close"],
 };
 // </place-paintings>
 

@@ -1,7 +1,7 @@
 /* How much of the land a building takes as it is drawn on its raised town. Where each stands is worked out ahead, by
    scripts/settle-places-map.js, and kept in places-map/data/spots.json. */
 import { lines } from './beside.js';
-import { SHAPE_SIZE, TOWN_POP, fullSize, landmark, measuredSize, kerb } from './stature.js';
+import { SHAPE_SIZE, TOWN_POP, fullSize, landmark, measuredSize, kerb, towerHeight } from './stature.js';
 import { CAR, YAW } from './constants.js';
 import { distLine, inPoly } from './util.js';
 /* how large its shape is with its town in view, for one of its own height */
@@ -29,7 +29,9 @@ export const CLOSE_AT = 12;
 const townTall = (m) => (townSize(m, m.scale ?? 1) * ((!m.flat && m.outline.shape?.size) || SHAPE_SIZE)) / SHAPE_SIZE;
 /* and `z` times nearer than that, as a share of it */
 export const grown = (m, z) => m.fixedRealWidth && !m.flat && m.outline?.shape ? 1 : (landmark(z, 0.4, 1, m.life, m.small) / landmark(1, 0.4, 1, 1, m.small)) * (fullSize(m, z, 1) / fullSize(m, 1, 1));
-export const tallAt = (m, z) => townTall(m) * grown(m, z);
+export const tallAt = (m, z) => m.k === 'tower'
+  ? m.H * measuredSize(m, 1, TOWN_PPU * z) * (m.scale ?? 1) * TOWN_POP * (m.outline.shape?.size ?? SHAPE_SIZE)
+  : townTall(m) * grown(m, z);
 
 /* A building is not drawn about its middle but about a point of its foot by its road (`hold`, scripts/settle-places-map.js), which
    so stays where it is as it grows with the zoom: `by`, how far the middle goes from it for each unit of its height, and `at`, the
@@ -194,7 +196,7 @@ export function pictured(m, at) {
     const [nx, ny] = m.front?.n || [Math.sin(turn), Math.cos(turn)];
     const [w, d] = [(shape.wide * size) / 2, (shape.deep * size) / 2];
     ground = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([a, b]) => onto([at[0] + a * ny + b * nx, at[1] - a * nx + b * ny]));
-    high = size * RISE;
+    high = size * RISE * towerHeight(m, TOWN_PPU);
   } else {
     const w = painted(m, m.scale ?? 1) / 2;
     ground = [[X - w, Y], [X + w, Y]];

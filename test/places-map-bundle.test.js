@@ -93,7 +93,7 @@ test("every pub and church of a town is a place of the app's, one building to an
   /* a library, hall or clubhouse has no page of its own: it opens its place on the app's map, or with no record there, its town */
   const record = (link) => places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1]));
   const townPage = (link) => /^\/places\/[a-z-]+\/$/.test(link);
-  const opens = ({ id, k, link, fountain }) => fountain || pages.has(link) || (k === "station" && record(link)) || (/^(historic|library)-/.test(id) && (record(link) || townPage(link)));
+  const opens = ({ id, k, link, fountain }) => fountain || pages.has(link) || ((k === "station" || k === "tower") && record(link)) || (/^(historic|library)-/.test(id) && (record(link) || townPage(link)));
   assert.deepEqual(LOCALS.filter((local) => !opens(local)).map(({ id }) => id), []);
   const all = [...MARKS, ...LOCALS];
   assert.equal(new Set(all.map(({ id }) => id)).size, all.length);
@@ -158,7 +158,7 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
       /* a town's station is as tall as a town's pub, or somewhat lower where it is very wide, never a toy beside them */
       for (const extra of W.locals.filter((mark) => mark.k === "station"))
         assert.ok(extra.H > 0.75 * stature.MAIN.station.high && extra.H <= stature.MAIN.pub.high * stature.EXTRA + 0.01, `${extra.id}: ${extra.H}`);
-      for (const extra of W.locals.filter((mark) => mark.k !== "station" && mark.k !== "memorial")) {
+      for (const extra of W.locals.filter((mark) => mark.k !== "station" && mark.k !== "memorial" && mark.k !== "tower")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
         // Low, wide architectural ranges read through their whole frontage, not just their height.

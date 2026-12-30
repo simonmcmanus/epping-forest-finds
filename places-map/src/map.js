@@ -3353,7 +3353,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       m.mesh.geometry.attributes.at.setXYZW(0, m.q[0], -m.H * m.size * 0.012 * (1 - e), m.q[1], m.H);
       m.mesh.geometry.attributes.at.needsUpdate = true;
       /* out of the view it is not drawn. How large it is only shows on the graphics card, so three.js is told */
-      drawnWithin(m.mesh, m.q[0], (m.H * m.size * m.pop) / 2, m.q[1], (m.H * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
+      const skyline = stature.towerHeight(m, tale.on ? Infinity : ppu);
+      drawnWithin(m.mesh, m.q[0], (m.H * skyline * m.size * m.pop) / 2, m.q[1], (m.H * skyline * 1.4 + m.W * 0.7) * m.size * Math.max(0, m.pop) + 0.5);
       /* over the app's map they are placed by its camera */
       if (dive.on) m.mesh.frustumCulled = false;
       if (m.bushes) {

@@ -11,7 +11,7 @@ import { LOCALS, MARKS } from './monuments.js';
 import { DUSK } from './cutouts.js';
 import { AHEAD, mesh as modelled } from './fountains.js';
 import { FOOT } from './bushes.js';
-import { SHAPE_SIZE } from './stature.js';
+import { SHAPE_SIZE, towerHeight } from './stature.js';
 import { GATEHOUSE, brickRoof, gatehouseFace, landmarkDetail, rangePosition } from './landmark-detail.js';
 
 /* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
@@ -226,7 +226,7 @@ export function pose(m, on, ppu = Infinity, anchored = 0, deck = 0) {
   mesh.position.set(x, deck - 0.004, z);
   m.solid.deck = deck;
   mesh.rotation.y = heading;
-  mesh.scale.set(size * (1 - give), size * (1 + give), size * (1 - give));
+  mesh.scale.set(size * (1 - give), size * (1 + give) * towerHeight(m, ppu), size * (1 - give));
   /* what its bushes were last put about: compared as numbers, as this is asked in every frame */
   const was = m.solid.put;
   if (m.bushes && !(was && was[0] === m.q[0] && was[1] === m.q[1] && was[2] === size)) {

@@ -18,7 +18,7 @@ function share(ppu, far, town, at, by, least, whole = 1) {
 export const landmark = (ppu, far, town, life = 1, small = 1) => share(ppu, far, town, 0.34, 0.66, 0.03) * (1 + (life - 1) * smooth(1.4, 3, ppu / town)) * (1 + (small - 1) * smooth(far, town, ppu));
 /* From a town at rest inwards, where a street or a place is what is looked at, a building comes down evenly with the zoom to its real
    size among the houses, so that it is not in the way. `wide`: how wide it is drawn at size 1, and `kind`: what it is. It is never narrower than `LEAST` pixels, or its painting is mush. NEAR times nearer than a town it has all come down */
-const TRUE_WIDE = { memorial: 0.045, fountain: 0.04, church: 0.32, hall: 0.4, station: 0.45, statue: 0.04, obelisk: 0.06 };
+const TRUE_WIDE = { tower: 0.32, memorial: 0.045, fountain: 0.04, church: 0.32, hall: 0.4, station: 0.45, statue: 0.04, obelisk: 0.06 };
 const [NEAR, LEAST] = [8, 44];
 export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
   const usual = landmark(ppu, far, town, life, small);
@@ -28,7 +28,7 @@ export function among(ppu, far, town, wide, kind, life = 1, small = 1) {
   return Math.min(usual, Math.max(even, LEAST / (wide * ppu)));
 }
 /* How tall a main pub, church, station or drinking fountain is, and how wide one of the usual shape: the King's Oak's, most churches' and Loughton Station's */
-export const MAIN = { memorial: { high: 2.4, wide: 1.2 }, fountain: { high: 2.5, wide: 1.2 }, pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 }, station: { high: 4.4, wide: 4.4 * 1.36 } };
+export const MAIN = { tower: { high: 2.15, wide: 2.15 }, memorial: { high: 2.4, wide: 1.2 }, fountain: { high: 2.5, wide: 1.2 }, pub: { high: 7, wide: 7 * 1.25 }, church: { high: 10.4, wide: 10.4 * 0.77 }, station: { high: 4.4, wide: 4.4 * 1.36 } };
 /* the pubs and churches that only a raised town has are this much of that, or the town is cluttered (locals.js) */
 export const EXTRA = 0.7;
 /* A town's station is as tall as one of its pubs, however small its own painting, but for a shape more than twice as wide as it
@@ -69,8 +69,15 @@ export function measuredSize(m, usual, ppu, scale = m.scale ?? 1) {
      restoring physical width only when close, rather than enforcing the distant floor. */
   if (m.latePhysicalWidth) return lerp(usual, real, smooth(60, 200, ppu));
   const near = smooth(60, 200, ppu);
+  // Keep the residential estate’s actual relative footprints.
+  if (m.k === 'tower') return real * lerp(1.25, 1, smooth(8.5, 36, ppu));
   return lerp(Math.max(usual, real * lerp(2.25, 1, near)), real, near);
 }
+
+/* The six towers should read as an estate skyline even when the town is
+   framed on a small phone. Only vertical model height is exaggerated; the
+   source footprint and the road-side hold remain measured dimensions. */
+export const towerHeight = (m, ppu) => m.k === 'tower' ? lerp(3, 1, smooth(24, 60, ppu)) : 1;
 
 /* How large a building `m` is drawn, against its own size. One of those extras goes as a main one of its kind does, whatever
    its own shape, so it is as much smaller than that at every distance */
