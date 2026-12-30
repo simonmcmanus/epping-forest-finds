@@ -20,10 +20,10 @@ struct AroundYouView: View {
         if let model = entry.model {
             Group {
                 switch family {
-                case .systemSmall: SmallView(small: model.small)
+                case .systemSmall: SmallView(small: model.small, wallet: model.wallet)
                 case .systemMedium: MediumView(medium: model.medium)
                 case .accessoryRectangular: LockScreenView(lock: model.lockScreen)
-                default: LargeView(large: model.large)
+                default: LargeView(large: model.large, wallet: model.wallet)
                 }
             }
             // Small and lock screen widgets have this one link; elsewhere it covers the space between links.
@@ -40,6 +40,7 @@ struct AroundYouView: View {
 
 struct LargeView: View {
     let large: AroundYouModel.Large
+    var wallet: AroundYouModel.Wallet? = nil
 
     var body: some View {
         // The first of these that fits.
@@ -53,6 +54,10 @@ struct LargeView: View {
             } else if large.compact {
                 // Rows go first; the walk is the last thing to give way.
                 ViewThatFits(in: .vertical) {
+                    layout(gap: Space.s1, rows: 8, extras: true, card: true)
+                    layout(gap: Space.s1, rows: 7, extras: true, card: true)
+                    // Seven rows without the town badges strip, when the badges leave no room for seven.
+                    layout(gap: Space.s1, rows: 7, badges: false, extras: true, card: true)
                     layout(gap: Space.s2, rows: 6, extras: true, card: true)
                     layout(gap: Space.s1, rows: 6, extras: true, card: true)
                     layout(gap: Space.s1, rows: 5, extras: true, card: true)
@@ -101,6 +106,9 @@ struct LargeView: View {
     /// Header, card (when first), rows, card, walk, badges. One-line rows put the walk at the foot.
     private func layout(gap: CGFloat, stops: Bool = false, rows: Int = 6, badges: Bool = true, extras: Bool, card: Bool) -> some View {
         VStack(spacing: gap) {
+            if let wallet = wallet {
+                HStack { Spacer(minLength: 0); WalletLabel(wallet: wallet) }
+            }
             HStack(spacing: Space.s1) {
                 HeaderView(header: large.header, compact: large.compact)
                 FiltersLink(height: 44)
@@ -189,13 +197,15 @@ struct MediumView: View {
 
 struct SmallView: View {
     let small: AroundYouModel.Small
+    var wallet: AroundYouModel.Wallet? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 Picture(path: small.icon)
-                    .frame(width: small.caption == nil ? 44 : 36, height: small.caption == nil ? 48 : 36, alignment: .topLeading)
+                    .frame(width: small.caption == nil ? 80 : 36, height: small.caption == nil ? 80 : 36, alignment: .topLeading)
                 Spacer(minLength: 0)
+                if let wallet = wallet { WalletLabel(wallet: wallet, stacked: true) }
                 if let stamp = small.stamp {
                     VisitStamp(stamp: stamp, diameter: 48)
                 } else if small.coin {

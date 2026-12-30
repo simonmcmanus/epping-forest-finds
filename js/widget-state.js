@@ -37,6 +37,15 @@ function widgetDestination() {
   return place ? { name: place.name, lat: place.latitude, lon: place.longitude, icon: place.icon, path: place.path, at: place.at } : null;
 }
 
+// The coins and level the widget shows at the top: the reader's points and the rank they are at (js/community.js). The account's,
+// so only for a member; signed out there is nothing to show.
+function widgetWallet() {
+  const score = widgetMember() && typeof communityReadScore === "function" ? communityReadScore() : null;
+  if (!score) return null;
+  const points = typeof pointsHudTotal === "function" ? pointsHudTotal() : score.points;
+  return { coins: Math.max(0, Math.round(Number(points) || 0)), level: communityRank(points, score.keptRank || 0).name };
+}
+
 function widgetState() {
   const member = widgetMember();
   const visits = {};
@@ -50,6 +59,7 @@ function widgetState() {
     activeWalk: member ? widgetActiveWalk() : null,
     verifiedTrees: member ? widgetVerifiedTrees() : [],
     destination: widgetDestination(),
+    wallet: widgetWallet(),
   };
 }
 

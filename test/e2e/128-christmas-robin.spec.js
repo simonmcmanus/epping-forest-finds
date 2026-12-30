@@ -658,7 +658,7 @@ test.describe("with motion", () => {
     expect(await page.evaluate(() => window.__robinMoves.filter((name) => name === "christmas-robin-leave"))).toEqual([]);
   });
 
-  test("a window narrowed to the bottom sheet does not bring out a hidden robin above the screen", { tag: "@desktop" }, async ({ page }) => {
+  test("a window narrowed to the bottom sheet brings a hidden robin out on the screen, never above it", { tag: "@desktop" }, async ({ page }) => {
     test.skip(!sideLayout(page), "starts beside the side panel");
     await openSettled(page);
     const { height } = page.viewportSize();
@@ -674,15 +674,16 @@ test.describe("with motion", () => {
     await expectAtRest(page);
     await recordMoves(page);
     await holdSheetSlide(page);
-    // What was in his way goes as the window narrows, so only the sheet's height keeps him in.
+    // What was in his way goes as the window narrows, and he stands under a full-height sheet's edge, not over it.
     await page.evaluate(() => window.addEventListener("resize", () => document.getElementById("inTheWay").remove(), { once: true }));
     await page.setViewportSize({ width: 390, height });
     await page.waitForFunction(() => window.__sheetSlide?.length);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await expect(page.locator(".christmas-robin")).toBeHidden();
-    expect(await page.evaluate(() => window.__robinMoves.filter((name) => name.startsWith("christmas-robin")))).toEqual([]);
+    await expect(robin(page)).toBeVisible();
+    expect((await robin(page).boundingBox()).y).toBeGreaterThanOrEqual(0);
     await page.evaluate(() => window.__sheetSlide.forEach((a) => a.play()));
     await expectPerched(page);
+    expect((await robin(page).boundingBox()).y).toBeGreaterThanOrEqual(0);
   });
 
   test("switching back and forth quickly leaves the robin perched, and it still visits the title", { tag: "@desktop" }, async ({ page }) => {

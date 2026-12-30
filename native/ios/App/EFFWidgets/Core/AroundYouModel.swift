@@ -151,4 +151,12 @@ public struct AroundYouModel: Codable, Equatable {
     public var lockScreen: LockScreen
     /// When the timeline should ask again, in ms.
     public var nextRefresh: Double
+    /// The reader's coins and level, at the top of the widget in every state. Nil when signed out.
+    public var wallet: Wallet? = nil
+
+    public struct Wallet: Codable, Equatable {
+        public var coins: Int
+        /// The rank's name: "Woodward".
+        public var level: String
+    }
 }

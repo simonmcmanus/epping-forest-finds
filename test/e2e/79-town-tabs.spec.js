@@ -203,7 +203,8 @@ test.describe("town sheet header", () => {
       await context.setGeolocation({ latitude: 51.5683, longitude: 0.0095, accuracy: 10 });
       await open(page, path);
       await expect(page.locator(".town-tab.is-on")).toHaveText(tab);
-      await expect(page.locator("#inspectorTitle")).toHaveText("Epping");
+      // The Nearby tab's heading says "Places in" to a screen reader alone, and shows the town's name.
+      await expect(page.locator("#inspectorTitle")).toHaveText(tab === "Nearby" ? "Places in Epping" : "Epping");
       await expect(page.locator(".inspector-title-section")).not.toContainText(/\bof you\b/);
     });
   }
@@ -981,6 +982,8 @@ test.describe("the forest-wide towns map", () => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
       await open(page, "/places/");
+      // A phone has Explore folded to its title and tabs until the reader opens it.
+      await openPlacesList(page);
       await expect(page.locator("#inspectorBody [data-forest-panel]")).toBeVisible();
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(`towns-forest-panel-${scheme}.png`);

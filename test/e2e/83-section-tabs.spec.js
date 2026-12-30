@@ -165,10 +165,12 @@ test.describe("the shared section tabs", () => {
     expect(position).not.toBe("sticky");
   });
 
-  test("the homepage has no section tabs and keeps the What's on the map counts", async ({ page }) => {
+  test("the homepage has no section tabs, and has its own story of what there is to find", async ({ page }) => {
     await page.goto("/");
+    // The page has to be there for the tabs' absence to mean anything.
+    await expect(page.getByRole("heading", { level: 1, name: /Your guide to Epping\sForest/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Looking for a bit of nature?" })).toBeAttached();
     await expect(page.getByRole("navigation", { name: "Epping Forest sections" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
   });
 
   for (const [name, path] of [["forest places page", "/places/"], ["Nearby page", "/nearby"], ["Walks page", "/walks"], ["town page", "/places/loughton/"]]) {
