@@ -15,6 +15,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { allShapes, bundle, engine, shapeFiles, OUTPUT, SHAPE_FILES } = require("../build-places-map.js");
+const { told } = require("./home-sights.js");
 
 const ROOT = path.join(__dirname, "../..");
 const PICTURES = path.join(ROOT, "data/places-map");
@@ -68,6 +69,7 @@ async function gather() {
     locals: STOOD.map(where),
     shapes: Object.fromEntries(Object.entries(HEADED).map(([id, shape]) => [id, hash({ ...shape, faces: faces[id].faces })])),
     pictures: Object.fromEntries(files.map((file) => [file, hash(fs.readFileSync(path.join(PICTURES, file)))])),
+    told: told(),
     platforms: data("platforms"), spots: data("spots"), panes: data("panes"), bushes: data("bushes"), crossings: data("rail-crossings"), water: data("water"), rivers: data("rivers"),
     owner: { sizes, buildings: Object.fromEntries(buildings.map(({ id, name, ...row }) => [id, row])) },
   };
@@ -110,6 +112,8 @@ function stampsOf(d) {
     for (const shape of SHAPES) for (const theme of THEMES) made[`town-${town.slug}-${shape}-${theme}`] = stamp;
     for (const hand of HANDS) made[`town-${town.slug}-${hand}`] = stamp;
   });
+  // The rows of the homepage's card have a picture of the 3D shape by itself (home-sights.js).
+  for (const id of d.told) if (shapes[id]) made[`sight-${id}`] = hash([shapes[id], pictures[`shaped/${id}.webp`]]);
   return made;
 }
 const stamps = async () => stampsOf(await gather());

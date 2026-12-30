@@ -739,5 +739,6 @@ function openSearchResult(type, key) {
     if (point) fitToPoints([point], false, { animate: true, focusVisibleArea: true, deliberate: true, assumeInspectorOpen: true });
   }
   trackSelectionClick(type, item, "search");
+  walkToTappedTree();
   requestDraw();
 }

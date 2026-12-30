@@ -1,9 +1,8 @@
-// Epping Forest Finds — the card on a station's page (spec/spec-data-rendering.md, "Station card"): the next stop and the
-// line, the live board of trains and buses, and the way on to transport on the map. Markup only: js/app.js asks for the
-// times and draws this again as they count down. A classic script loaded after js/station-lines.js and js/transit.js.
+// Epping Forest Finds — the card on a station's page (spec/spec-data-rendering.md, "Station card"): the live board of
+// trains and buses, and the way on to transport on the map. Markup only: js/app.js asks for the times and draws this
+// again as they count down. A classic script loaded after js/transit.js.
 (function (root) {
   const lib = (name, file) => root[name] || require(file);
-  const lines = () => lib("StationLines", "./station-lines.js");
   const transit = () => lib("Transit", "./transit.js");
 
   const SHOWN = 6;
@@ -24,17 +23,6 @@
   const roundel = (lineId, mode) => (lineId === "central" || mode === "tube" ? '<span class="roundel"></span>'
     : lineId === "weaver" || lineId === "suffragette" || mode === "overground" ? '<span class="roundel roundel--overground"></span>'
       : icon("national-rail"));
-
-  // What the line says: the next stop, then this station and up to three more. "" where there is nothing honest to say.
-  function lineHtml(name, departures = []) {
-    const next = lines().next(name, departures);
-    if (!next) return "";
-    const mark = roundel(next.line);
-    const stop = (label, here) => `<li class="station-line-stop${here ? " is-here" : ""}"><span class="station-line-mark" aria-hidden="true">${here ? mark : ""}</span><span class="station-line-name">${escape(label)}</span></li>`;
-    return `<p class="station-next">Next stop: <span aria-hidden="true">${mark}</span> <strong>${escape(next.stations[0])}</strong></p>`
-      + `<ol class="station-line station-line--${next.line === "central" ? "central" : "overground"}${next.ends ? " is-end" : ""}" aria-label="${LINE_NAMES[next.line]}: ${escape(name)} and the stations that come next">`
-      + stop(name, true) + next.stations.map((s) => stop(s, false)).join("") + "</ol>";
-  }
 
   const boardName = (name) => (/ station$/i.test(name) ? name : `${name} station`);
 
@@ -58,7 +46,7 @@
         ? `<span class="departure-line departure-line--bus"><span class="sr-only">Bus </span>${escape(d.line)}</span>`
         : `<span class="departure-mode">${roundel(d.lineId, d.mode)}<span class="sr-only">${escape(LINE_NAMES[d.lineId] || d.line)}</span></span>`;
       const cells = `${badge}<span class="departure-direction">${escape(d.direction)}</span><span class="departure-time${d.due ? " due" : ""}">${escape(d.time)}</span>`;
-      return isBus && d.vehicleId && root.TflLiveBuses?.ROUTES.includes(d.lineId)
+      return isBus && d.vehicleId
         ? `<li class="departure-item has-go"><button class="departure-go" type="button" data-line="${escape(d.lineId)}" data-bus="${escape(d.vehicleId)}">${cells}<span class="town-row-chevron" aria-hidden="true">›</span></button></li>`
         : `<li class="departure-item">${cells}</li>`;
     };
@@ -71,9 +59,7 @@
 
   // The card. `stampHtml` is the screen's one visit stamp slot (js/inspector.js).
   function cardHtml(name, { stampHtml = "", mapHref = "/nearby/transport/", offline = false } = {}) {
-    const line = lineHtml(name);
     return `<section class="station-card" aria-label="Trains and buses at ${escape(boardName(name))}">`
-      + `<div class="station-card-next" data-station-next${line ? "" : " hidden"}>${line}</div>`
       + `<div class="station-card-body">`
       + `<div class="station-card-title"><h3 class="detail-section-heading">Real buses and trains</h3>${stampHtml}</div>`
       + `<p class="station-card-lead">These trains and buses are real, live from TfL.</p>`
@@ -83,7 +69,7 @@
       + `</div></section>`;
   }
 
-  const api = { lineHtml, boardHtml, cardHtml, rows };
+  const api = { boardHtml, cardHtml, rows };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.StationCard = api;
 })(typeof window !== "undefined" ? window : globalThis);

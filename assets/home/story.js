@@ -97,11 +97,9 @@
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25 }, streets: ["high-beach", "loughton"] },
     /* the walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`). How long that takes goes by how many there are (`railCards`) */
     walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, streets: ["high-beach", "loughton", "buckhurst-hill"] },
-    /* The reader is walked round the app's own walk by the veteran trees (`rounds`). Its line sets out at `sets` of the way through this and is round again at `ends`. The camera goes along with it, and both
-       stand at three of the trees from here to there of the way through (`tells`), while the card tells of that one and it is checked (`prove`). The others are gone by, each with its coin. From the last
-       of the three the camera goes up, from here to there (`lifts`), until all of the walk is in view. `veterans`: how far round those three are, from the page */
-    trees: { ms: 21500, even: true, fly: 2400, sets: 0.3 / 21.5, tells: [[2.9 / 21.5, 6.1 / 21.5], [9.7 / 21.5, 12.7 / 21.5], [14.9 / 21.5, 18 / 21.5]], lifts: [18.2 / 21.5, 20.2 / 21.5], ends: 20.1 / 21.5,
-      look: { veterans: [], yaw: [-0.3, -0.46], pitch: 0.36, tall: [0.54, 0.46], whole: { yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] } }, streets: ["high-beach", "loughton", "theydon-bois", "epping"] },
+    /* All of the app's own walk by the veteran trees is seen from above, and stays: its line, which was picked at the walks, and its eight trees. One after another they are checked and pay their coins, the
+       first after `first` ms and then one in each `each` (`checked`), while the card tells of three of them for three seconds or more (`telling`) */
+    trees: { ms: 12000, even: true, first: 1900, each: 1050, look: { veterans: true, yaw: -0.9, pitch: 0.75, share: [0.9, 0.84] }, streets: ["high-beach", "loughton"] },
     /* `alone`: a reader who does nothing with the card has it for no longer than this, and one who does has the other from then on (`handle`) */
     filters: { free: true, more: 10000, alone: 4500 },
     news: { look: { yaw: 0.25, pitch: 0.62 } },
@@ -511,16 +509,17 @@
     const { train, yaw } = STOPS.buckhurst.look;
     STOPS.buckhurst.look = { walk: wood, train, yaw, pitch: 0.8, share: [0.72, 0.7] };
   }
-  /* the forest draws the walk that is on while the reader is at the walks, only its line for as long as they go by, and the way to the wood once the train has come there, and none anywhere else */
+  /* the forest draws the walk that is on while the reader is at the walks, only its line for as long as they go by, which stays with the last of them at the veteran trees, and the way to the wood once the train has come there, and none anywhere else */
   let drawn = -1;
   let bare = false;
-  const walkOn = () => (railed() ? numbers[walkBeat.on] : now() === STOPS.buckhurst && !riding() ? wood : -1);
+  const alone = () => railed() || now() === STOPS.trees;
+  const walkOn = () => (railed() ? numbers[walkBeat.on] : now() === STOPS.trees ? numbers[LAST_WALK] : now() === STOPS.buckhurst && !riding() ? wood : -1);
   function stroll() {
     const n = walkOn();
     if (n >= 0 && idled && !walks) wantWalks();
-    if (!handed || !api || (n === drawn && bare === railed())) return;
+    if (!handed || !api || (n === drawn && bare === alone())) return;
     drawn = n;
-    bare = railed();
+    bare = alone();
     api.stroll(n, bare ? { bare } : { quick: 0.6 });
   }
 
@@ -654,7 +653,7 @@
     if (i === step && alights()) return STOPS.buckhurst.look;
     if (!s.look && !stacked && !i && calm.matches) return { share: [...WIDE.share.slice(0, 2), 0] };
     if (s === STOPS.woodford) return { ...s.look, trace: i === step || calm.matches ? walked() : 0 };
-    if (s === STOPS.trees) return { ...s.look, ...(i === step ? { round: rounds(), on: passes(), lift: lifted() } : { round: 0, on: -1, lift: 0 }) };
+    if (s === STOPS.trees) return { ...s.look, lit: i === step && !wholly() ? AT_REST[telling()] : -1 };
     if (s === STOPS.cows) return { ...s.look, hunt: { ...s.look.hunt, out: stacked ? {} : WIDE, ...(i === step ? { known: done >= HUNT.known, picked: done >= HUNT.picked, all: !toured } : {}) } };
     return s.look || (stacked ? (i ? {} : { share: [0.98, 0.9, 0.015] }) : WIDE);
   }
@@ -711,8 +710,10 @@
     if (zoomed && !was) api.point(null);
     /* `next`: on the journey what the train comes to next is on this same card, and its buildings are fetched before it is there */
     const calling = journey.on + (riding() ? 0 : 1);
+    /* `shows`: and so is the large painting of the landmark that is shown next, from when the train sets off for Woodford */
+    const shows = beats[step] === journey && journey.on === WOODFORD && !calm.matches && part === null && !(kept && stacked) && STOPS.woodford.sights.find(([from, id]) => id && done < from)?.[1];
     /* the forest draws itself anew each time it is asked, so it is asked only for something else */
-    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
+    const look = { mix: [a.mix, b.mix, t], ...(beats[step] === journey && calling <= LAST && { next: [haltLook(calling), 0, clear(step, calling)] }), ...(shows && { shows }), names: Math.max(Math.min(a.names, b.names), t < 0.5 ? a.names * (1 - t * 2) : b.names * (t * 2 - 1)) };
     const key = JSON.stringify(look);
     if (live && key === looked) return;
     looked = key;
@@ -914,14 +915,13 @@
     $$("[data-sub]", natureCard).forEach((el) => el.classList.toggle("its", live && el === on && !beats[step].picked));
   }
 
-  /* ---------- the veteran trees, on a walk round them. Its line on the card has a mark for each, and the box tells of the one that the map stands at ---------- */
+  /* ---------- the veteran trees, on the walk round them. Its line on the card has a mark for each, and the box tells of one that has its tag up on the map ---------- */
   const treeCard = $(".stop-card", stopOf("trees"));
   const treeWalk = $(".tree-walk", treeCard);
   const veterans = $$(".veterans li", treeWalk);
-  const VETERANS = veterans.map(({ dataset: { at, tag, kind, along } }) => ({ at: at.split(",").map(Number), tag, kind, along: Number(along) }));
+  const VETERANS = veterans.map(({ dataset: { at, tag, kind } }) => ({ at: at.split(",").map(Number), tag, kind }));
   /* those that are told of */
   const AT_REST = veterans.flatMap((li, i) => ("told" in li.dataset ? [i] : []));
-  STOPS.trees.look.veterans = AT_REST.map((i) => VETERANS[i].along);
   const treeMarks = veterans.map(() => piece("i", "tree"));
   const treeLine = piece("div", "walk-line", ...treeMarks);
   treeLine.style.setProperty("--marks", veterans.length);
@@ -1014,40 +1014,23 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const stay = at === stayed ? stays : stays + 1;
     if (still) [stayed, stays] = [at, stay];
     const s = now();
-    if (s === STOPS.trees) for (let i = cameTo(); i >= 0; i--) stamp(`tree ${i}`, stay);
+    if (s === STOPS.trees) for (let i = checked(); i >= 0; i--) stamp(`tree ${i}`, stay);
     else if (s !== STOPS.tag) stamp(at.dataset.stop, stay);
     else if (visit() > 0) stamp("tag", stay);
     if (s === STOPS.woodford) SEEN_THERE.forEach((id, i) => { if (walked() > i + 0.999) stamp(id, stay); });
   }
-  /* How far round the walk its line is, from 0 to 1. All of it is there with no movement wanted, and for a reader who has stopped that before it set out */
-  const wholly = () => calm.matches || (stopped && done <= STOPS.trees.sets);
-  function rounds() {
-    if (wholly()) return 1;
-    const { sets, tells, ends, look: { veterans: at } } = STOPS.trees;
-    const halts = [[0, sets, 0], ...tells.map(([from, to], i) => [from, to, at[i]]), [ends, 1, 1]];
-    const n = halts.findLastIndex(([from]) => done >= from);
-    const [, leaves, here] = halts[n];
-    const [comes, , next] = halts[n + 1] || halts[n];
-    return done <= leaves || comes <= leaves ? here : here + (next - here) * ease((done - leaves) / (comes - leaves));
+  /* All of them are checked at once with no movement wanted, and for a reader who has stopped that before it set out */
+  const wholly = () => calm.matches || (stopped && done === 0);
+  /* the last tree that has been checked by now, or -1 before the first */
+  function checked() {
+    const { ms, first, each } = STOPS.trees;
+    return wholly() ? VETERANS.length - 1 : Math.min(VETERANS.length - 1, Math.floor((done * ms - first) / each));
   }
-  /* and how far up the camera is from there, to all of it */
-  function lifted() {
-    const [from, to] = STOPS.trees.lifts;
-    return wholly() ? 1 : ease(Math.min(1, Math.max(0, (done - from) / (to - from))));
-  }
-  /* The last tree that it has come to, or -1 before the first. `NEARBY`: it is there a little before the camera stands */
-  const NEARBY = 0.004;
-  const cameTo = () => { const k = rounds(); return VETERANS.findLastIndex(({ along }) => k >= along - NEARBY); };
-  /* that has its tag up until the line has gone on by so much, and none has as all of the walk comes into view */
-  const LEFT = 0.03;
-  function passes() {
-    const n = cameTo();
-    return n >= 0 && !lifted() && rounds() < VETERANS[n].along + LEFT ? n : -1;
-  }
-  /* which of the three is told of: from half way there until half way to the next */
+  /* which of the three is told of: each from a little before it is checked itself */
+  const BEFORE = 350;
   function telling() {
-    const { tells } = STOPS.trees;
-    return Math.max(0, tells.findLastIndex(([from], i) => !i || done > (tells[i - 1][1] + from) / 2));
+    const { ms, first, each } = STOPS.trees;
+    return Math.max(0, AT_REST.findLastIndex((i) => done * ms >= first + i * each - BEFORE));
   }
   let met = "";
   let fared = "";
@@ -1058,11 +1041,14 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     /* what has been told last stays for as long as any of it is to be seen */
     if (met && live && !here && (!moved || onScreen(treeWalk))) return;
     const n = here ? telling() : 0;
-    const at = here ? cameTo() : -1;
+    /* a mark is filled as the coin of its tree is in the score */
+    let at = here ? checked() : -1;
+    while (at >= 0 && aloft.has(treeKey(at))) at--;
     if (here) {
-      const [k, a, b] = [rounds(), at < 0 ? 0 : VETERANS[at].along, VETERANS[at + 1]?.along ?? 1];
-      const far = at < 0 ? 0 : Math.min(1, (at + Math.min(1, Math.max(0, (k - a) / (b - a)))) / (VETERANS.length - 1));
-      if (far.toFixed(3) !== fared) treeLine.style.setProperty("--far", fared = far.toFixed(3));
+      const { ms, first, each } = STOPS.trees;
+      const far = Math.min(wholly() ? 1 : (done * ms - first - SMALL.flies - SMALL.lands) / each / (VETERANS.length - 1), 1);
+      const says = Math.max(0, far).toFixed(3);
+      if (says !== fared) treeLine.style.setProperty("--far", fared = says);
     } else if (fared) treeLine.style.setProperty("--far", fared = "0");
     const key = [live, n, at, still].join();
     if (met === key) return;
@@ -1301,37 +1287,25 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const says = at > 1 ? thanks : asks;
     if ($(".said", row).textContent !== says) $(".said", row).textContent = says;
   }
-  /* The check of the veteran tree that is told of: so long after the camera has come to rest there, once its panel has been read. What a coin is for is said with the first that the reader
-     comes to, here or at the tagged tree (`lesson`). One that is gone by has a small coin come up from it as the line does */
-  const READ_MS = 1200;
+  /* The checks of the veteran trees, each with a coin that comes up from it. That of the one that is told of is pressed on the card as well. What a coin is for is said with the first that the reader
+     comes to, here or at the tagged tree (`lesson`). With the last all eight of them answer */
   const treeKey = (n) => `tree:${VETERANS[n].tag}`;
   let lesson = "";
   function prove() {
     if (!live || !grown || now() !== STOPS.trees) return;
-    const { ms, tells } = STOPS.trees;
-    const t = telling();
-    const n = AT_REST[t];
+    const n = AT_REST[telling()];
     lesson ||= earned.size + aloft.size ? "tag" : treeKey(n);
     const free = (i) => !earned.has(treeKey(i)) && !aloft.has(treeKey(i));
     const asks = () => (lesson === treeKey(n) ? SAYS.ask : SAYS.again);
-    for (let i = cameTo(); i >= 0; i--) {
+    for (let i = 0; i <= checked(); i++) {
       if (!free(i)) continue;
-      const nth = AT_REST.indexOf(i);
       if (calmly()) bank(treeKey(i));
-      /* the camera has gone on from it without that, as where a computer is slow: it pays as those do that are gone by */
-      else if (nth < 0 || nth < t) {
-        cheer(treeKey(i), { shakes: i, spot: () => {
-          const it = api?.met?.(i);
-          return it && { at: [it.foot[0], it.foot[1] + (it.top[1] - it.foot[1]) * 0.4], foot: it.foot, wide: 0 };
-        } });
-      } else if (done >= tells[t][0] + READ_MS / ms) {
-        cheer(treeKey(i), { row: treeCheck, asks: asks(), shakes: i, spot: () => {
-          const it = api?.met?.();
-          return it?.on === i && it.tag ? { ...it.tag, foot: it.foot } : null;
-        } });
-      }
+      else cheer(treeKey(i), { how: i === VETERANS.length - 1 ? FINAL : SMALL, ...(i === n && { row: treeCheck, asks: asks() }), shakes: i, spot: () => {
+        const it = api?.met?.(i);
+        return it && { at: [it.foot[0], it.foot[1] + (it.top[1] - it.foot[1]) * 0.6], foot: it.foot };
+      } });
     }
-    const all = VETERANS.every((_, i) => earned.has(treeKey(i))) && rounds() === 1;
+    const all = VETERANS.every((_, i) => earned.has(treeKey(i))) && checked() === VETERANS.length - 1;
     marks(treeCheck, all || earned.has(treeKey(n)) ? 2 : aloft.get(treeKey(n))?.pressed ? 1 : 0, asks(), all ? SAYS.all : SAYS.won);
   }
   function paid(yes) {
@@ -1361,9 +1335,10 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   }
   const go = (el, frames, options) => el.animate(frames, { fill: "both", easing: "linear", ...options }).finished.catch(() => {});
   /* No more than 36 pieces of the page for one. The beats of it, in milliseconds from the press: the tag spins round from `spins`, is a coin by `leaps`, which has thrown its leaves and sparks by `bursts` and flies off at `flies`, for `lands`
-     long. A small one has no tag */
-  const BIG = { spins: 260, leaps: 540, bursts: 760, flies: 1560, lands: 560, size: [84, 116], leaves: 10, sparks: 7, trail: 3, reach: [250, 330] };
-  const SMALL = { leaps: 0, bursts: 170, flies: 520, lands: 520, size: [44, 48], leaves: 3, sparks: 3, trail: 0, reach: [130, 150] };
+     long. A veteran tree's, which is seen from above, comes up out of its crown with no tag, and that of the last of them, which has nothing after it, takes its time */
+  const BIG = { tin: true, spins: 260, leaps: 540, bursts: 760, flies: 1560, lands: 560, size: [84, 116], leaves: 10, sparks: 7, trail: 3, reach: [250, 330], falls: [1500, 950] };
+  const SMALL = { leaps: 0, bursts: 170, flies: 640, lands: 520, size: [54, 70], leaves: 5, sparks: 4, trail: 1, reach: [140, 180], falls: [850, 640] };
+  const FINAL = { ...SMALL, flies: 1000, size: [72, 96], leaves: 10, sparks: 8, trail: 3, reach: [220, 300], falls: [1400, 950] };
   /* thrown out from a place, held back by the air and sinking in it, each turning as it goes. Where each goes is told by its number, so that it always looks the same */
   function strew(into, kind, n, [x, y], { reach, spread, sinks, ms, delay }) {
     const TONES = ["gold", "tree", "leaf"];
@@ -1387,7 +1362,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       go(el, frames, { duration: ms, delay: delay + i * 9 });
     }
   }
-  async function cheer(key, { row, asks, shakes, spot, after = 0 }) {
+  async function cheer(key, { how = BIG, row, asks, shakes, spot }) {
     const all = Object.assign(put("div"), { className: "cheer" });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const still = () => aloft.get(key) === all;
@@ -1399,25 +1374,25 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     aloft.set(key, all);
     keepScore();
     try {
-      if (after) await wait(after);
       /* the tag shows a moment after the camera gets here */
       let from = still() && spot();
-      for (let i = 0; row && !from && i < 25 && still(); i++) {
+      for (let i = 0; how.tin && !from && i < 25 && still(); i++) {
         await wait(120);
         from = still() && spot();
       }
       if (!still()) return;
       if (!from) return key === "tag" ? paid(true) : bank(key);
-      const how = row ? BIG : SMALL;
       const small = Math.min(innerWidth, innerHeight) < 600 ? 0 : 1;
       const [size, reach] = [how.size[small], how.reach[small]];
       const box = back.getBoundingClientRect();
       const [at, foot] = [from.at, from.foot || from.at].map(([x, y]) => [x + box.left, y + box.top]);
-      const up = [at[0], Math.max(size * 0.8, at[1] - size * (row ? 1.15 : 1.1))];
+      const up = [Math.min(innerWidth - size * 0.7, Math.max(size * 0.7, at[0])), Math.max(size * 0.8, at[1] - size * 1.12)];
       const chip = score.firstChild.getBoundingClientRect();
       const end = [chip.left + chip.width / 2, chip.top + chip.height / 2];
       purse.append(all);
-      if (!row && shakes !== undefined) api?.cheer?.(shakes);
+      if (!how.tin) api?.cheer?.(shakes);
+      /* from the last of them it goes round to all the others */
+      if (how === FINAL) VETERANS.forEach((_, i) => { if (i !== shakes) wait(how.bursts + i * 70).then(() => { if (still()) api?.cheer?.(i); }); });
       if (row) {
         all.pressed = true;
         marks(row, 1, asks);
@@ -1428,7 +1403,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       Object.assign(field.style, { left: `${box.left + left}px`, right: `${innerWidth - box.right + right}px`, bottom: `${innerHeight - box.bottom + Math.max(0, bottom - 12)}px` });
       const on = ([x, y]) => [x - box.left - left, y];
       const place = ([x, y], s = 1) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${typeof s === "number" ? s.toFixed(3) : s})`;
-      if (row) {
+      if (how.tin) {
         wait(how.spins).then(() => { if (still()) api?.cheer?.(shakes); });
         const tag = add(all, "tagcopy");
         tag.style.setProperty("--size", `${from.wide}px`);
@@ -1451,8 +1426,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       const ring = add(field, "ring");
       ring.style.setProperty("--size", `${size * 2.7}px`);
       go(ring, [{ transform: place(on(up), 0.25), opacity: 0 }, { transform: place(on(up), 0.4), opacity: 1, offset: 0.1 }, { transform: place(on(up)), opacity: 0 }], { duration: 640, delay: how.bursts, easing: "cubic-bezier(.2, .7, .2, 1)" });
-      strew(field, "leaf", how.leaves, on(up), { reach, spread: 5, sinks: 150, ms: row ? 1500 : 800, delay: how.bursts });
-      strew(field, "spark", how.sparks, on(up), { reach: reach * 0.86, spread: 5.6, sinks: 260, ms: row ? 950 : 620, delay: how.bursts });
+      strew(field, "leaf", how.leaves, on(up), { reach, spread: 5, sinks: 150, ms: how.falls[0], delay: how.bursts });
+      strew(field, "spark", how.sparks, on(up), { reach: reach * 0.86, spread: 5.6, sinks: 260, ms: how.falls[1], delay: how.bursts });
       /* All of the coin's way is one movement: it leaps up past its place, settles there, and goes in a bow to the score */
       const whole = how.flies + how.lands - how.leaps;
       const over = [up[0], up[1] - size * 0.24];
@@ -1467,10 +1442,10 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       const springs = "cubic-bezier(.2, .8, .3, 1)";
       const mover = add(all, "mover", `${COIN}<span class="shine"><i></i></span>`);
       mover.style.setProperty("--size", `${size}px`);
-      go(mover, [{ transform: place(at, 0), offset: 0 }, { transform: place(at, row ? 0.55 : 0.4), offset: 0.0001, easing: springs }, { transform: place(over, "1.06, 1.2"), offset: leap / whole, easing: "ease-in-out" }, { transform: place([up[0], up[1] + size * 0.06], "1.07, .94"), offset: hover / whole, easing: "ease-in-out" }, { transform: place(up), offset: (hover / whole + fly[0].offset) / 2 }, ...fly], { duration: whole, delay: how.leaps });
+      go(mover, [{ transform: place(at, 0), offset: 0 }, { transform: place(at, how.tin ? 0.55 : 0.4), offset: 0.0001, easing: springs }, { transform: place(over, "1.06, 1.2"), offset: leap / whole, easing: "ease-in-out" }, { transform: place([up[0], up[1] + size * 0.06], "1.07, .94"), offset: hover / whole, easing: "ease-in-out" }, { transform: place(up), offset: (hover / whole + fly[0].offset) / 2 }, ...fly], { duration: whole, delay: how.leaps });
       go(mover.firstChild, [{ transform: "rotateY(-90deg)", easing: "cubic-bezier(.2, .7, .3, 1)" }, { transform: "rotateY(720deg)", offset: hover / whole }, { transform: "rotateY(720deg)", offset: fly[0].offset }, { transform: "rotateY(1080deg)" }], { duration: whole, delay: how.leaps });
       go($(".shine i", mover), [{ transform: "translateX(-130%) rotate(20deg)" }, { transform: "translateX(130%) rotate(20deg)" }], { duration: 420, delay: how.leaps + hover - 60, easing: "ease-in-out" });
-      if (row) {
+      if (how.tin) {
         const plus = add(field, "plus", "+1");
         const by = on([up[0] + size * 0.82, up[1] - size * 0.3]);
         go(plus, [{ transform: place(on(up), 0.2), opacity: 0 }, { transform: place(by, 1.35), opacity: 1, offset: 0.22, easing: "ease-in-out" }, { transform: place(by, 0.94), offset: 0.36 }, { transform: place(by), offset: 0.46 }, { transform: place(by), opacity: 1, offset: 0.82 }, { transform: place([by[0], by[1] - 16], 0.9), opacity: 0 }], { duration: 1150, delay: how.bursts + 40, easing: springs });
@@ -1632,7 +1607,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     [left, leant] = [from, lean];
     spent = late = 0;
     handled = false;
-    /* a reader who has stopped the movement, or wants none, has all of the walk round the veteran trees, and has the train half out from behind London */
+    /* a reader who has stopped the movement, or wants none, has all of the veteran trees checked, and has the train half out from behind London */
     const rested = calm.matches || (!s.sights && rests(beat));
     /* and from Buckhurst Hill the camera sets out for the tagged tree at once */
     done = !s.ms || (!s.even && rested) ? 1 : (rested && s.look?.london) || (railed() ? railTime() : s === STOPS.tag && !riding() ? s.over : 0);
@@ -1810,7 +1785,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   function play(ms) {
     const beat = beats[step];
     const s = now();
-    flown = Math.min(1, flown + ms / (crosses() || s === STOPS.trees ? s.fly : FLY_MS));
+    flown = Math.min(1, flown + ms / (crosses() ? s.fly : FLY_MS));
     if (riding()) ride(ms / 1000);
     calls();
     /* a stop starts once the camera is nearly there, and those that share a card wait for a reader who is on it */
@@ -2634,6 +2609,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   /* The place, as soon as it is known, and it has been asked for: with leave given already that is while the forest is still on its way */
   let found = null;
   let sought = false;
+  /* it has been asked for and may still come: neither refused nor failed so far */
+  let maybe = false;
+  /* The reader is at the opening and is not on the way on. Only then does "You" have the forest shake as it lands, and only then does the forest wait for that before it wakes up */
+  const atStart = () => !step && !bound && performance.now() - scrolled > 300;
+  const mayLand = () => maybe && atStart() && !(found && api.far(found));
   const failed = () => story.matches(".is-plain");
   /* once the forest stands */
   function showPlace() {
@@ -2648,13 +2628,14 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   /* One place is enough. A slow or a failed answer, and one that is too rough, is asked for again, and of none of them is anything said. A refusal is the end of it */
   function locate(nth = 0, rough = false) {
     if (failed()) return;
-    sought = true;
+    sought = maybe = true;
     navigator.geolocation.getCurrentPosition(({ coords: { longitude: lon, latitude: lat, accuracy } }) => {
       if (failed()) return;
       if (accuracy > ROUGH) return void (rough || locate(nth, true));
       found = { lon, lat };
       showPlace();
     }, ({ code }) => {
+      maybe = false;
       if (code === 1) answered("declined");
       else if (nth + 1 < SLOW_MS.length) setTimeout(() => locate(nth + 1, rough), AGAIN_MS);
     }, { timeout: SLOW_MS[nth], maximumAge: rough ? 0 : KNOWN_MS });
@@ -2814,6 +2795,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       /* what the sign over a herd says, which is what its row says */
       herdSign: (metres) => ({ icon: "/assets/home/cow.png", text: metres === null ? "" : onFoot(metres) }),
       veterans: VETERANS,
+      /* those that Woodford's card tells of are there in 3D as soon as the stop is, as its pictures have them */
+      told: SEEN_THERE,
       onTown: (slug) => leave(`/places/${slug}/`),
       onOpen: () => {},
       onError: fail,
@@ -2821,10 +2804,11 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       rest: () => clear(0),
       /* no part of the story is on the screen, so nothing need be drawn */
       unseen: () => !inView,
+      stirs: atStart,
       stopped: () => stopped,
       /* closely while it turns from the still picture's view, so that it is at rest as soon as the forest is awake. On the journey it keeps
-         close to the train, and round the veteran trees to their line, and has come to rest by the time there is something to read. It is closer still on its way over to the tagged tree, which is a move of its own */
-      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : crosses() ? 8 : beats[step] === journey || now() === STOPS.trees ? 3.4 : 1.9),
+         close to the train, and has come to rest by the time there is something to read. It is closer still on its way over to the tagged tree, which is a move of its own */
+      follow: () => (story.classList.contains("is-leaving") ? hurry() : flown < 1 && left?.still ? 14 : crosses() ? 8 : beats[step] === journey ? 3.4 : 1.9),
       onPoint: (slug) => {
         if (slug) pictureAhead(slug);
         if (slug === over || !now().free) return;
@@ -2847,8 +2831,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (api !== forest) return;
     made = true;
     steer();
-    /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first */
-    const opened = forest.open({ wakes: !step && !calm.matches });
+    /* a reader who has scrolled on already is taken to where they are, with no wave going over the forest first. Where "You" may still come that sets the wave off as it lands */
+    const opened = forest.open({ wakes: !step && !calm.matches, until: mayLand });
     live = true;
     treeCard.classList.add("is-met");
     kept = story.matches(".is-told") && onScreen($(".sights"));

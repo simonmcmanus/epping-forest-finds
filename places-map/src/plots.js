@@ -32,13 +32,15 @@ const hidden = (code, stood) => {
 };
 export const cleared = (mark, stood) => Math.max(hidden(mark % REAL, stood), hidden(Math.floor(mark / REAL), stood));
 
-/* `locals`: those of one town. Returns `at(x, y)`: the mark of a tree at that place. `made(plan)`: the buildings that go, `homes` by
+/* `locals`: those of one town. `opened(m)`: that one's place is open, or null for none. The camera then turns to its front, so what is
+   straight in front of it from the town's own side is beside it: from near it takes only what is under its foot, and what covers its
+   front sinks by itself (cutouts.js `inFront`). True if that changed what is taken. Returns `at(x, y)`: the mark of a tree at that place. `made(plan)`: the buildings that go, `homes` by
    their place in the plan and `large` by their outline, each with its mark. A thing is of the pub that needs to be the least large to take it. `moved(m, near, to)`:
    that one is drawn at `to`, from near or not. True if that is off its spot, which then goes there */
 export function plotsOf(locals) {
   const drawn = new Map(locals.map((m) => [m, [m.stand, m.p]]));
   /* all of them with the town in view, and then all from near */
-  const spots = () => [0, 1].map((near) => locals.map((m) => ({ needs: reach(m, drawn.get(m)[near]), at: drawn.get(m)[near], source: m.replaceFootprint ? [[m.x, m.y], ...(m.replaceAlso || [])].map(([x, y]) => xy(x, y)) : [], spot: 2 * m.plot + near + 1 })));
+  const spots = () => [0, 1].map((near) => locals.map((m) => ({ needs: reach(m, drawn.get(m)[near]), at: drawn.get(m)[near], source: m.replaceFootprint ? [[m.x, m.y], ...(m.replaceAlso || [])].map(([x, y]) => xy(x, y)) : [], spot: 2 * m.plot + near + 1, open: near === 1 && m === open })));
   /* of each of the two, the one that takes it soonest */
   const mark = (lists, needs) => lists.reduce((sum, list, near) => {
     let [spot, least] = [0, Infinity];
@@ -50,7 +52,9 @@ export function plotsOf(locals) {
   }, 0);
   let known = new WeakMap();
   let trees = null;
-  const at = (x, y) => mark((trees ||= spots()), (q) => q.needs(x, y, BEFORE.tree, COVER.tree));
+  let open = null;
+  const cover = (q, kind) => (q.open ? undefined : COVER[kind]);
+  const at = (x, y) => mark((trees ||= spots()), (q) => q.needs(x, y, BEFORE.tree, cover(q, 'tree')));
   const made = (plan) => {
     if (!known.has(plan)) {
       const { homes: h, shapes } = plan;
@@ -62,7 +66,7 @@ export function plotsOf(locals) {
         const [dx, dy, co, si] = [x - h.x[i], y - h.y[i], Math.cos(h.an[i]), Math.sin(h.an[i])];
         return Math.abs(dx * co + dy * si) < h.long[i] / 2 + DOOR && Math.abs(dy * co - dx * si) < h.short[i] / 2 + DOOR;
       };
-      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => (site(i, q.at) || q.source.some((at) => site(i, at)) ? 0 : q.needs(h.x[i], h.y[i], BEFORE.house, COVER.house)));
+      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => (site(i, q.at) || q.source.some((at) => site(i, at)) ? 0 : q.needs(h.x[i], h.y[i], BEFORE.house, cover(q, 'house'))));
       const large = new Map();
       for (const o of shapes) {
         const middle = o.p.reduce(([x, y], c) => [x + c[0] / o.p.length, y + c[1] / o.p.length], [0, 0]);
@@ -74,7 +78,7 @@ export function plotsOf(locals) {
         });
         /* one that the pub stands on, or at the door of, goes however small it is drawn */
         const onSite = (at) => inPoly(...at, o.p) || distLine(...at, o.p, true) < DOOR;
-        const is = mark(lists, (q) => (onSite(q.at) || q.source.some(onSite) ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, COVER.large)))));
+        const is = mark(lists, (q) => (onSite(q.at) || q.source.some(onSite) ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, cover(q, 'large'))))));
         if (is) large.set(o.p, is);
       }
       known.set(plan, { homes, large });
@@ -89,5 +93,13 @@ export function plotsOf(locals) {
     trees = null;
     return true;
   };
-  return { at, made, moved };
+  const opened = (m) => {
+    const is = locals.includes(m) ? m : null;
+    if (is === open) return false;
+    open = is;
+    known = new WeakMap();
+    trees = null;
+    return true;
+  };
+  return { at, made, moved, opened };
 }

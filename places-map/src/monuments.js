@@ -185,6 +185,8 @@ export const LANDMARKS = [
     x: -0.05414,
     y: 51.58548,
     k: 'hall',
+    /* a single small building: no taller than this from far off, or it stands before the town hall and over its own railway */
+    high: 4,
     link: '/nearby#place=id:manual/walthamstow-wetlands-engine-house',
   },
   {

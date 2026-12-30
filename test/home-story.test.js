@@ -153,7 +153,7 @@ test("a page that is built in a later year agrees with itself about how old the 
 
 // The register as the generator reads it, and the trees that the page introduces from it.
 const register = () => json("data/trees/index.json").chunks.flatMap((chunk) => json(chunk.url).trees);
-const introduced = () => [...stop("trees").matchAll(/<li data-tag="(\d+)" data-at="([\d.]+),([\d.]+)" data-along="[\d.]+" data-kind="(\w+)" data-age="(\w+)"(?: data-told)?><strong>([^<]+)<\/strong> <span class="its-tag">([^<]+)<\/span><p>([^<]+)<\/p>/g)].map(([, tag, lon, lat, kind, band, name, label, tells]) => ({ tag, at: [Number(lon), Number(lat)], kind, band, name, label, tells }));
+const introduced = () => [...stop("trees").matchAll(/<li data-tag="(\d+)" data-at="([\d.]+),([\d.]+)" data-kind="(\w+)" data-age="(\w+)"(?: data-told)?><strong>([^<]+)<\/strong> <span class="its-tag">([^<]+)<\/span><p>([^<]+)<\/p>/g)].map(([, tag, lon, lat, kind, band, name, label, tells]) => ({ tag, at: [Number(lon), Number(lat)], kind, band, name, label, tells }));
 
 test("the eight veteran trees that the page introduces are those of the app's own walk round them, in its order, and are living, tagged trees of the register, each with its own species, place, girth, age and age group", () => {
   const trees = register();
@@ -214,9 +214,7 @@ test("the walk round the veteran trees is on the page as the app has it, with it
   assert.match(card, new RegExp(`<h3>${walk.title}</h3><p><span class="long">${walk.km.toFixed(1)} km round, 8 trees</span>[^\\n]*\\+8<`));
   const { line } = json("assets/home/story/veteran-walk.json");
   assert.deepEqual(line[0], line.at(-1), "it comes back to where it set out");
-  const along = [...card.matchAll(/data-along="([\d.]+)"/g)].map(([, share]) => Number(share));
-  assert.ok(along.every((share, i) => share > (along[i - 1] ?? 0) && share < 1), `${along}`);
-  /* the card tells of three, for longer than it takes to go by the others */
+  /* the card tells of three, and shows the coins of all */
   assert.equal([...card.matchAll(/ data-told>/g)].length, 3);
 });
 

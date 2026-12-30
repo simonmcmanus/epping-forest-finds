@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { YAW, DEPTH, GW, GH, LIT, PAD, SUN, EDGE } from './constants.js';
 import { bushesOf, FOOT, SHAPES, stirring } from './bushes.js';
-import { cutouts } from './cutouts.js';
+import { cutouts, overLines } from './cutouts.js';
 import { herdLife } from './cows.js';
 import { land } from './land.js';
 import { MARKS, STOOD } from './monuments.js';
@@ -438,7 +438,7 @@ export function pasture(h, { art, group, night }) {
   );
   h.shade = new T.InstancedMesh(blob, shade, h.life.cows.length || 1);
   h.shade.frustumCulled = false;
-  h.mesh.renderOrder = 4;
+  overLines(h.mesh);
   h.mesh.visible = h.shade.visible = false;
   group.add(h.shade, h.mesh);
 }

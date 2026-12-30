@@ -45,6 +45,18 @@ for (const [how, seconds] of [["slowly", 4], ["quickly", 0.4]]) {
   });
 }
 
+test("a building that a railway pushes aside as it is drawn larger from further off changes places before it is pushed far, and any other where they all do", async () => {
+  const { TURNS, turns } = await engine("spots.js");
+  assert.deepEqual(turns(() => 0), TURNS);
+  assert.deepEqual(turns(() => 2), TURNS);
+  // Leyton Town Hall's: twice as far off, more than twice as far from its real place.
+  const push = (near) => 6 / (near / 1.2);
+  const [out, into] = turns(push);
+  assert.ok(out > TURNS[0] && push(out) <= 2 && push(out) > 1.8, `it goes at ${out}`);
+  assert.ok(Math.abs(into / out - TURNS[1] / TURNS[0]) < 1e-9, "with as much room between the two for a camera that rests there");
+  assert.ok(turns(() => 9)[0] <= 4, "one that is always pushed has a clearing no nearer than that");
+});
+
 test("a camera that rests near where a building changes places leaves it alone", async () => {
   const { TURNS } = await engine("spots.js");
   const seen = only(await film([building()], (t) => (t < 1 ? 1 + t * 0.62 : TURNS[1] - 0.05 + Math.sin(t * 9) * 0.07), 6));
