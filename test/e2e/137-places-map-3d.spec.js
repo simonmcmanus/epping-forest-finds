@@ -7554,7 +7554,9 @@ test.describe("A town's page when the app takes it over", () => {
     const same = (a, b) => a.says === b.says && Math.abs(a.opacity - b.opacity) < 0.02 && a.at.every((v, i) => Math.abs(v - b.at[i]) <= 1);
     const each = () => {
       requestAnimationFrame(each);
-      if (!document.querySelector(".app + *")) return;
+      // A town's served page settles its own content in, once (spec-data-rendering.md, "Places panel entrance"). What is
+      // compared is the page as that leaves it: an entrance that began again would still be a change.
+      if (!document.querySelector(".app + *") || (!page.frames && document.documentElement.dataset.entrance === "places")) return;
       page.frames += 1;
       for (const [name, find] of Object.entries(things)) {
         const el = find();
@@ -8674,7 +8676,7 @@ test.describe("A town chosen in the homepage's forest", () => {
         const shows = Boolean(img) && img.complete && img.naturalWidth > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         const box = (el) => { const { left, top, width, height } = el.getBoundingClientRect(); return [left, top, width, height].map(Math.round); };
         window.__frames.push({
-          painted, parsed: document.readyState !== "loading", town: painted && shows ? box(img) : null, left: shows && img.src.startsWith("data:"),
+          painted, parsed: document.readyState !== "loading", entering: document.documentElement.dataset.entrance === "places", town: painted && shows ? box(img) : null, left: shows && img.src.startsWith("data:"),
           panel: box(panel), nav: box(document.querySelector(".inspector-actions")),
           text: [...panel.querySelectorAll(".inspector-title-section, .inspector-tools, .inspector-scroll")].map((el) => el.innerText.replace(/\s+/g, " ").trim()).join(" | "),
           faded: [...panel.querySelectorAll(".town-tabs, .town-about, .town-stats-list > li, .town-sheet-icon")].filter((el) => !el.checkVisibility({ opacityProperty: true }) || Number(getComputedStyle(el).opacity) < 1).length,
@@ -8752,10 +8754,14 @@ test.describe("A town chosen in the homepage's forest", () => {
       const release = await arrive(page, { slug: "chingford", note, data: note });
       await expect.poll(async () => (await painted(page)).length).toBeGreaterThan(0);
       release();
+      // An arrival from the homepage has no entrance of the panel's content; a load by address has the one.
       await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
       // Past the longest of the entrances.
       await page.waitForTimeout(2500);
-      expect((await painted(page)).filter((at) => at.faded), "nothing of it fades in again").toEqual([]);
+      const seen = await painted(page);
+      const settledIn = note ? 0 : seen.findLastIndex((at) => at.entering) + 1;
+      expect(seen.slice(settledIn).length).toBeGreaterThan(0);
+      expect(seen.slice(settledIn).filter((at) => at.faded), "nothing of it fades in again").toEqual([]);
       // From the first frame with all of the page in it.
       const texts = (await painted(page)).filter((at) => at.parsed).map((at) => at.text);
       expect([...new Set(texts)]).toEqual([texts[0]]);

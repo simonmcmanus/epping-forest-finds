@@ -6392,11 +6392,12 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 .walk-chip.walk-coin-chip.walk-coin-chip--bare { background: none; border: 0; padding: 0; min-height: 0; }
 .walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }
 
-/* A phone's header keeps clear of the fold button in the panel's corner (.panel-fold). */
+/* A phone's header keeps clear of the fold button in the panel's corner (.panel-fold), from the served page's first
+   frame: the button is hidden until the app wires it, and nothing in the header moves when it comes. */
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px), (max-width: 760px) {
-  .inspector:has(> .panel-fold:not([hidden])) .panel-header:not(:has(> .town-crumb, > .inspector-header-action:not([hidden]), > .community-signout:not([hidden]))) > .inspector-title-copy > :is(h1, .transit-title) { padding-right: calc(var(--tap-target) - var(--space-4)); }
-  .inspector:has(> .panel-fold:not([hidden])) .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]),
-  .inspector:has(> .panel-fold:not([hidden])) .panel-header[data-crumb="inline"] > .town-crumb { right: var(--tap-target); }
-  .inspector:has(> .panel-fold:not([hidden])) .panel-header:not([data-crumb="inline"]) > .town-crumb { margin-right: calc(var(--tap-target) - var(--space-4)); }
+  .inspector:has(> .panel-fold) .panel-header:not(:has(> .town-crumb, > .inspector-header-action:not([hidden]), > .community-signout:not([hidden]))) > .inspector-title-copy > :is(h1, .transit-title) { padding-right: calc(var(--tap-target) - var(--space-4)); }
+  .inspector:has(> .panel-fold) .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]),
+  .inspector:has(> .panel-fold) .panel-header[data-crumb="inline"] > .town-crumb { right: var(--tap-target); }
+  .inspector:has(> .panel-fold) .panel-header:not([data-crumb="inline"]) > .town-crumb { margin-right: calc(var(--tap-target) - var(--space-4)); }
   .inspector:has(> .panel-fold:not([hidden])) .title-compass-arrow { top: calc(var(--space-5) + var(--space-1)); }
 }
