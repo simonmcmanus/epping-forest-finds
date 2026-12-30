@@ -3969,6 +3969,27 @@ test.describe("the homepage story", () => {
     await expect(page.locator(".story-purse > *")).toHaveCount(0);
   });
 
+  test("a reader who stops the movement at Loughton's station sees the camera go over to the tagged tree in its own time, and is paid once it is there", async ({ page }) => {
+    await atTheStation(page, STAND_IN.replace("tag: () => null", "tag: () => ({ at: [120, 120], wide: 40 })"));
+    await page.clock.runFor(800);
+    expect(await seenAtTag(page), "the camera is still at the station").toMatchObject({ way: 0, found: "all" });
+    await stopTurns(page).click();
+    await page.mouse.move(1, 1);
+    const all = [];
+    for (let ms = 50; ms <= 3000; ms += 50) {
+      await page.clock.runFor(50);
+      all.push({ ms, ...(await seenAtTag(page)), paid: await scoreOf(page).isVisible() });
+    }
+    const ways = all.map(({ way }) => way);
+    expect(ways, "one move, and none back").toEqual([...ways].sort((a, b) => a - b));
+    const rests = all.find(({ way }) => way === 1)?.ms;
+    expect(rests, "as long as with the movement on").toBeGreaterThan(1500);
+    expect(rests).toBeLessThan(2400);
+    expect(all.filter(({ way, paid }) => paid && way < 0.85), "nothing is paid on the way").toEqual([]);
+    await expect(scoreOf(page)).toHaveText("1");
+    await expect(stop(page, "loughton").locator(".typed")).toHaveText(TAG);
+  });
+
   test("with reduced motion the score has the right number at once, and no coin flies", async ({ page }) => {
     await withForest(page, STAND_IN);
     await scrollToStop(page, "loughton");

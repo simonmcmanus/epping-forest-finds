@@ -1510,6 +1510,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       signs();
     }
     if (beat.picked && !stopped) return letOn(beat);
+    /* where the camera is, if it is still at Loughton's station: asked before all is stopped */
+    const station = alights() && view(step, done);
     stopped = !stopped;
     /* The page was going on by itself: before half of the way it goes back to the card that was being read, and after that it comes to the next and
        stays there. On the way back already it goes no further back */
@@ -1525,8 +1527,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (beat === journey) braked = stopped;
     if (stopped) {
       if (now() === STOPS.loughton && !riding()) {
-        /* from the station the camera still has its way to the tree */
-        if (alights()) [left, flown, leant] = [view(step, done), 0, 0];
+        /* from there it still has its way to the tree */
+        if (station) [left, flown, leant] = [station, 0, 0];
         done = 1;
       }
       hush();
