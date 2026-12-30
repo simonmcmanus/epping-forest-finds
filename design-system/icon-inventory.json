@@ -4390,6 +4390,7 @@
         "walk-badge-chigwell-country-walk",
         "walk-badge-chingford-cafe-stroll",
         "walk-badge-chingford-pub-crawl",
+        "walk-badge-churchill-in-woodford",
         "walk-badge-discovering-britain-chingford-plain-walk",
         "walk-badge-epping-forest-big-walk",
         "walk-badge-epping-pub-crawl",
@@ -4438,7 +4439,7 @@
         "256x234",
         "384x351"
       ],
-      "count": 220,
+      "count": 224,
       "gallery": true,
       "preview": "data/icons/walk-badges/abridge-country-walk-96.png",
       "usedIn": [
@@ -4779,6 +4780,30 @@
         {
           "file": "data/icons/walk-badges/chingford-pub-crawl.png",
           "slug": "walk-badge-chingford-pub-crawl",
+          "width": 256,
+          "height": 234
+        },
+        {
+          "file": "data/icons/walk-badges/churchill-in-woodford-192.png",
+          "slug": null,
+          "width": 192,
+          "height": 175
+        },
+        {
+          "file": "data/icons/walk-badges/churchill-in-woodford-384.png",
+          "slug": null,
+          "width": 384,
+          "height": 351
+        },
+        {
+          "file": "data/icons/walk-badges/churchill-in-woodford-96.png",
+          "slug": null,
+          "width": 96,
+          "height": 87
+        },
+        {
+          "file": "data/icons/walk-badges/churchill-in-woodford.png",
+          "slug": "walk-badge-churchill-in-woodford",
           "width": 256,
           "height": 234
         },
