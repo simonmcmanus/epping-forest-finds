@@ -156,7 +156,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   let slim = 1;
   let big = 1;
   /* on the homepage one of them is led (story/) */
-  const lead = leader(fleet);
+  const lead = leader(fleet, stabled);
   /* `halted`: only the one that is led moves */
   function drive(dt, halted = false) {
     lead.drive(dt, halted);

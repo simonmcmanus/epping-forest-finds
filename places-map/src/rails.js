@@ -2,7 +2,7 @@
    of a town. */
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CROSSINGS, bridgeMaterial, bridgeShape, onDeck, overBridge, posted, trainsUnder } from './bridges.js';
+import { CROSSINGS, bridgeMaterial, bridgeShape, onDeck, overBridge, posted, sinking, trainsUnder } from './bridges.js';
 import { MOUTH, deepAt, halfAt } from './cutting.js';
 import { crossover, laneAt, lineOf, thin } from './ends.js';
 import { TALL, bend, ends as platformEnds, geometry, sheet, sites } from './platforms.js';
@@ -15,8 +15,30 @@ const PER = 4.8,
 const HIGH = 1.7,
   SPAN = 2.1,
   CLIMB = 9;
+/* Where a line passes under it (`r.over`, cutting.js): how much higher it is there, how far each way it is so and by where it is down
+   again, half the width of the opening, and how deep the iron girder is over that */
+const LIFT = 0.75,
+  LEVELLY = 2,
+  DOWN = 7,
+  OPENING = 1.6,
+  GIRDER = 0.22;
+/* how high its underside is over a line that passes there, with the line as wide as `slim` */
+export const headroom = (slim) => (HIGH + LIFT - GIRDER) * slim;
+/* The stretches from `from` to `to` along a line that are not in an opening: each is how far along its points are, those of `d` and where the openings begin and end */
+export function unbroken(d, over) {
+  const edges = over.flatMap((o) => [o - OPENING, o + OPENING]).filter((v) => v > d[0] && v < d[d.length - 1]);
+  const pieces = [];
+  let piece = [];
+  for (const v of [...d, ...edges].sort((a, b) => a - b)) {
+    if (!over.some((o) => Math.abs(v - o) < OPENING - 1e-6)) piece.push(v);
+    else if (piece.length) pieces.push(piece.splice(0));
+  }
+  pieces.push(piece);
+  return pieces.filter((p) => p.length > 1);
+}
 /* how high a line is `d` along it, over the land it lies on */
-export const rise = (r, d) => (r.high ? HIGH * smooth(r.high[0] - CLIMB, r.high[0], d) * (1 - smooth(r.high[1], r.high[1] + CLIMB, d)) : 0) - (r.cut?.(d) || 0);
+const raisedBy = (r, d) => (r.over || []).reduce((most, o) => Math.max(most, LIFT * (1 - smooth(LEVELLY, DOWN, Math.abs(d - o)))), 0);
+export const rise = (r, d) => (r.high ? HIGH * smooth(r.high[0] - CLIMB, r.high[0], d) * (1 - smooth(r.high[1], r.high[1] + CLIMB, d)) + raisedBy(r, d) : 0) - (r.cut?.(d) || 0);
 /* the same as it is drawn: all of it as much narrower as the line is, and a cutting closes as the view gets like a map (`flat` 0) */
 export const lifted = (r, d, slim, flat = 1) => {
   const v = rise(r, d);
@@ -429,7 +451,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         if (r.under && s.b <= r.under) continue;
         const from0 = Math.max(s.a, r.under || 0);
         const open = from0 > s.a ? [W.where(r, from0), ...s.p.filter((_, i) => along(s)[i] > from0)] : s.p;
-        const line = r.dips?.length || r.under ? fine(open) : open;
+        const line = r.dips?.length || r.under || r.over?.length ? fine(open) : open;
         const at = along({ a: from0, p: line });
         const up = (r.high || r.dips?.length || r.under) && at.map((d) => rise(r, d));
         put('track', strip(line, WIDE, 0.09, from0, PER, line, up));
@@ -445,10 +467,39 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           const cut = (list) => list.slice(Math.max(0, first - 1), last + 2);
           const from = at[Math.max(0, first - 1)];
           const [mid, high] = [cut(line), cut(up)];
+          const far = cut(at),
+            over = (r.over || []).filter((o) => o > far[0] - OPENING && o < far[far.length - 1] + OPENING);
           for (const sd of [-w, w]) {
             const p = cut(shift(line, sd));
-            put('shut', wall(p, 0, 0, from, mid, high.map((v) => v + 0.24), SPAN));
+            /* the brick of its side, broken where a line goes under: an iron girder carries it over that */
+            for (const piece of unbroken(far, over)) {
+              /* `list` has something for each of `far`: what it has `d` along the line */
+              const at = (list, d) => {
+                const i = Math.max(1, far.findIndex((v) => v >= d));
+                const k = (d - far[i - 1]) / (far[i] - far[i - 1] || 1);
+                return [].concat(list[i - 1]).map((v, n) => v + ([].concat(list[i])[n] - v) * k);
+              };
+              put('shut', wall(piece.map((d) => at(p, d)), 0, 0, piece[0], piece.map((d) => at(mid, d)), piece.map((d) => at(high, d)[0] + 0.24), SPAN));
+            }
             put('plain', plain(strip(p, 0.26, 0.25, from, PER, mid, high), '#dccdae'));
+          }
+          for (const o of over) {
+            const spot = (d, sd) => {
+              const [a, c] = [W.where(r, d - 0.3), W.where(r, d + 0.3)];
+              const q = W.where(r, d),
+                l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
+              return [q[0] - ((c[1] - a[1]) / l) * sd, q[1] + ((c[0] - a[0]) / l) * sd];
+            };
+            /* a face of brick or of iron from `a` to `b`, from `low` under the deck (or from the ground) to a little over it */
+            const face = (a, b, mids, heights, low, colour) => {
+              const g = wall([a, b], 0, 0, 0, mids, heights.map((v) => v + 0.24), SPAN);
+              if (low !== null) [1, 3].forEach((i, k) => g.attributes.mid.setZ(i, heights[k] - low));
+              put('plain', plain(g, colour));
+            };
+            const ends = [o - OPENING, o + OPENING];
+            for (const d of ends) face(spot(d, -w), spot(d, w), [W.where(r, d), W.where(r, d)], [rise(r, d) - 0.24, rise(r, d) - 0.24], null, '#7d4d3a');
+            for (const sd of [-w, w])
+              face(spot(ends[0], sd), spot(ends[1], sd), ends.map((d) => W.where(r, d)), ends.map((d) => rise(r, d)), GIRDER, '#4d6355');
           }
           put('plain', plain(strip(mid, w * 2, 0.02, from, PER, mid, high), '#a89d8b'));
         }
@@ -714,6 +765,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       }
     },
     uses: (id) => shaped.some((p) => p.wanted && sheet(p.id) === id),
+    /* over the lines that trains run on, for a test to read: how many level bridges cut a train down, and how high the underside is where a line passes under another's arches */
+    overhead: () => ({ sinking: sinking(), clear: headroom(slim.value), openings: W.routes.reduce((n, r) => n + (r.over?.length || 0), 0) }),
     /* those that stand now, for a test to read */
     platforms: () => shaped.filter((p) => p.mesh?.visible).map((p) => ({ id: p.id, ends: platformEnds(p, slim.value), up: rise(p.r, p.s) * slim.value })),
   };

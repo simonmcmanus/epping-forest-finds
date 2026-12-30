@@ -98,6 +98,9 @@ const FILLS = 0.94;
 /* a ride leaves its first look over this much of the way, and comes to its second over this much */
 const LEAVES = [0, 0.32];
 const COMES = [0.56, 1];
+/* The followed train stops so much further up the line than the station's own place, in map units: else its last carriage would stand half behind the viaduct that it has just come
+   under. North along the line is less of its way */
+const PAST_ARCHES = { 'main Leytonstone': 2.3 };
 /* A landmark that is told of grows between these shares of the camera's way to it: the camera is a little behind that, so it is as large as it gets before the camera is there. And where the
    followed train comes to a station with some, between these shares of the train's way */
 const RISES = [0.05, 0.55];
@@ -186,6 +189,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
         const q = W.where(r, s.d);
         return Math.hypot(q[0] - s.p[0], q[1] - s.p[1]) < 1.5;
       })
+      .map((s) => ({ ...s, d: s.d - (PAST_ARCHES[`${r.n} ${s.n}`] || 0) }))
       .sort((a, b) => a.d - b.d);
   const lines = new Map();
   function line(n) {

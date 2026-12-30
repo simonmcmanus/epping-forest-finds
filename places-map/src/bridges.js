@@ -11,6 +11,7 @@ import { BED, CAR, GH, GW, PAD } from './constants.js';
 import { box, chaikin, clamp, distLine, fine, inPoly, smooth } from './util.js';
 import { PICTURE, wide } from './stature.js';
 import { FLOOR, REACH, deepAt, halfAt, cut } from './cutting.js';
+import { LEVEL_BRIDGES } from 'places-map:story';
 import { stationFootbridge, stationBridgeFaces, stationBridgeDimensions } from './station-footbridges.js';
 
 /* half the width of the line's bed and how long a ramp is, at a line's full width. A train is 1.66 high with its wheels and
@@ -89,6 +90,8 @@ export function cuttings(W) {
     W.routes.flatMap((r) => (r.dips || []).filter((m) => m.c.none && !r.dips.some((n) => !n.c.none && n.town === m.town && Math.abs(n.at - m.at) < REACH)).map((m) => m.c)),
   );
   if (bare.size) fitted(CROSSINGS.filter((c) => !bare.has(c)));
+  /* the homepage draws its train too large to go under a bridge with no room to rise: there the road is the painted one, and the train goes over it */
+  if (!LEVEL_BRIDGES) for (const c of CROSSINGS) if (c.flat) c.none = true;
   level = CROSSINGS.filter((c) => c.flat && !c.none).slice(0, MOST);
   for (const c of level) {
     /* the way across the road where the line meets it */
@@ -115,6 +118,8 @@ export function trainsUnder(slim, big, mapped) {
     return { c, half, sink, reach, wall, station: c.station };
   });
 }
+/* how many level bridges cut a train down as it goes through, for a test to read */
+export const sinking = () => level.length;
 /* Has these materials of the carriages and their shadows go under the level bridges: no new draw, a few numbers */
 export function goUnder(materials) {
   const head = `uniform vec4 decks[${MOST}],lines[${MOST}];uniform float reaches[${MOST}];varying vec2 onLand;`;

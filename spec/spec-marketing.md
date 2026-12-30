@@ -869,10 +869,18 @@ platform, pub or fountain is there once the bundle is built, with nothing done f
 stop: a real one could run into the one that the story follows. The page asks TfL for no train to put
 on the map. The others keep clear of the followed one (`leader` in `places-map/src/story/story.js`):
 one ahead of it that goes its way turns back, on either branch of the Central line where both run on the
-same tracks, and none comes to stand with it at a station. At Leytonstone, where the card says that this
-one alone is made up, it is the only train in the picture, the Overground's line included. From the stop
-before, a train that is out of the picture is put away, one that is in it drives on out of it without a
-stop (from over the whole forest, where it is only a mark on the land, it fades), and they are back only where nobody sees them come. With no movement wanted they are gone at once.
+same tracks, and none comes to stand with it at a station. From the first stop that the followed train is at to the last
+(owner, 30 Dec 2026: “Too many trains at Loughton. We don't need any in the sidings, just a single train that you're on.”) it
+is the only train in the picture, the Overground's line included, with none left in the yards by Woodford and Loughton (the
+app keeps those). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
+over the whole forest, where it is only a mark on the land, it fades; so does one in a yard, which cannot drive), and they
+are back only where nobody sees them come. With no movement wanted they are gone at once.
+
+**The train goes cleanly through** (owner, 30 Dec 2026: “The train bursts through the tunnel slightly as it goes through.”,
+“The train's getting cut off by the tunnel.”). The homepage draws its train large, so it has no level road bridge
+(`LEVEL_BRIDGES`, `story/story.js`): there the road is the painted one and the train goes over it. Before Leytonstone the
+Overground's arches are open over the Central line (`spec-data-rendering.md`), and the followed train stops a little past the
+station's own place, clear of them.
 
 **The real buses at Leytonstone station** (owner, 28 Dec 2026). `api.station({ onBoard, good })`
 (`places-map/src/story/station.js`) gives `start()` and `stop()`. While it is started it asks TfL

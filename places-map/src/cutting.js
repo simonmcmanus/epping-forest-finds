@@ -37,9 +37,33 @@ function onRoute(W, r, x, y) {
   return best;
 }
 
+/* Where another line passes under one that is up on its arches, as far along that one as it does: the arches make way there, and it rises a little (rails.js) */
+export function spans(W) {
+  for (const h of W.routes) {
+    if (!h.high) continue;
+    h.over = [];
+    for (const o of W.routes)
+      for (let j = 1; o !== h && j < h.p.length; j++) {
+        const [c, d] = [h.p[j - 1], h.p[j]];
+        for (let i = 1; i < o.p.length; i++) {
+          const [a, b] = [o.p[i - 1], o.p[i]];
+          const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
+          if (!den) continue;
+          const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den,
+            u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
+          if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          const at = h.cum[j - 1] + u * (h.cum[j] - h.cum[j - 1]);
+          /* only where it is all the way up, and once where two lines share their track */
+          if (at >= h.high[0] && at <= h.high[1] && !h.over.some((v) => Math.abs(v - at) < 1)) h.over.push(at);
+        }
+      }
+  }
+}
+
 /* Gives every route its `cut(d)`, the depth `d` along it, and `dips`, the crossings it goes down for. Each town gets
    `cuts`, the lines of its cuttings: points [x, z, to the side x, to the side z, depth] */
 export function cut(W, crossings) {
+  spans(W);
   for (const t of W.towns) t.cuts = [];
   for (const r of W.routes) {
     const meets = crossings.map((c) => ({ c, ...onRoute(W, r, c.x, c.y) })).filter((m) => m.d < 0.6 && m.at >= r.under);

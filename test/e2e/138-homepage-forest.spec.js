@@ -278,6 +278,32 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
+  test("the followed train goes cleanly under what crosses its line on the way into Leytonstone", async ({ page }) => {
+    test.setTimeout(120_000);
+    await forest(page, { quick: true });
+    await go(page, { rail: "main", between: ["Leyton", "Leytonstone"], pitch: 0.5, dist: 46 });
+    const over = () => page.evaluate(() => /** @type {any} */ (window).api.state.overhead);
+    await expect.poll(async () => (await over())?.tall, { timeout: 60_000 }).toBeGreaterThan(0.9);
+    const { sinking, openings, clear, tall } = await over();
+    expect(sinking, "level bridges that cut a train down").toBe(0);
+    expect(openings).toBeGreaterThan(0);
+    expect(clear - tall, "room over its roof under the arches").toBeGreaterThan(0.05);
+  });
+
+  test("the followed train is the only one to be seen at Woodford and at Loughton, with none left in their yards", async ({ page }) => {
+    test.setTimeout(240_000);
+    await forest(page, { quick: true });
+    const seen = () => page.evaluate(() => {
+      const { state } = /** @type {any} */ (window).api;
+      const inView = (all) => all.filter(([x, y]) => x > 0 && x < innerWidth && y > 0 && y < innerHeight).length;
+      return [inView(state.carriages), inView(state.yarded)];
+    });
+    for (const station of ["Woodford", "Loughton"]) {
+      await go(page, { found: "all", yaw: -0.2, pitch: 0.65, share: [0.94, 0.94], train: ["main", station] });
+      await expect.poll(seen, { timeout: 90_000 }).toEqual([3, 0]);
+    }
+  });
+
   test("the real buses at Leytonstone station are on their streets while the story stands there, drive on, and are gone once it leaves", async ({ page }) => {
     test.setTimeout(240_000);
     await page.addInitScript(() => { /** @type {any} */ (window).__ffLiveBusesOn = true; });

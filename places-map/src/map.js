@@ -5202,6 +5202,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* how far along the opening is, in seconds, or null once it is over or the reader has the camera */
         opening: opening ? growth.t : null,
         carriages: kit ? kit.fleet.running.map((c) => pr(c.x, c.y, c.z)) : [],
+        /* those left standing in the yards, and what is over the lines: with `tall`, how high the highest roof of a train that runs is over the ground it runs on */
+        yarded: kit ? kit.fleet.standing.map((c) => pr(c.x, c.y, c.z)) : [],
+        overhead: kit && { ...kit.rails.overhead(), tall: Math.max(0, ...kit.fleet.running.map((c) => BED + (c.high * (CAR.H + 0.47)) / CAR.H)) },
         /* each carriage as it is drawn: from one end to the other (`a`, `b`), half its width (`r`) and its line */
         drawnTrains: kit ? kit.fleet.running.map((c) => ({ ...shownAs({ ...c, key: 0, y: c.y0 }, pr), line: lineOf(c.r) })) : [],
         buses: kit ? kit.buses.running.map((b) => pr(b.x, b.y, b.z)) : [],

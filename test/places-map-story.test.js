@@ -2110,12 +2110,13 @@ async function cast(t, screen, { late = false, calm = false, fleet: plain, host 
 }
 const ALL = { yaw: -0.62, pitch: 0.7, share: [0.98, 0.88, -0.02] };
 
-test("the followed train has Leytonstone to itself: one in the picture drives on out of it without a stop, one out of it is put away, and they are back only out of the picture", async () => {
+test("the followed train has its journey to itself: one in the picture drives on out of it without a stop, one out of it is put away, and they are back only out of the picture", async () => {
   const { leader, alone } = await engine("story/story.js");
   const at = (look, next = look) => alone({ mix: [[look, 0], [next, 0], 0] });
   const waits = { box: [], train: ["main", "Leytonstone"] };
   assert.ok(at(waits) && at({ rail: "main", between: ["Leyton", "Leytonstone"] }, waits) && at({ ride: [waits, LOOKS.woodford], rail: "main", between: ["Leytonstone", "Woodford"] }));
-  assert.ok(!at(ALL) && !at(LOOKS.woodford) && !at(RIDE));
+  assert.ok(at(LOOKS.woodford) && at(RIDE) && at({ tagged: true, train: ["main", "Loughton"] }));
+  assert.ok(!at(ALL) && !at({ veterans: true }));
   const W = await forest();
   const [main, over] = ["main", "barking"].map((n) => W.routes.find((r) => r.n === n));
   const fleet = [[main, 149], [main, 40], [over, 30], [over, 60]].map(([r, d]) => ({ r, d, dir: 1, lane: 1, v: 0, dwell: 2, cars: [{ d }] }));
@@ -2154,6 +2155,41 @@ test("the followed train has Leytonstone to itself: one in the picture drives on
   lead.far = true;
   for (let i = 0; i < 10; i++) lead.drive(0.05);
   assert.deepEqual(all(), [1, 0, 0, 0]);
+});
+
+test("the trains left in a yard are not there while the followed one has the line to itself, and are back only out of the picture", async () => {
+  const { leader } = await engine("story/story.js");
+  const W = await forest();
+  const r = W.routes.find((v) => v.n === "main");
+  const stabled = [{ r, d: 70, cars: [{ stabled: true }] }, { r, d: 108, cars: [{ stabled: true }] }];
+  const lead = leader([], stabled);
+  const all = () => stabled.map((f) => f.here ?? 1);
+  lead.alone(true, () => false, false);
+  lead.drive(0.05);
+  assert.deepEqual(all(), [0, 0]);
+  lead.alone(false, () => true, false);
+  for (let i = 0; i < 20; i++) lead.drive(0.05);
+  assert.deepEqual(all(), [0, 0], "one would come up in the middle of the picture");
+  lead.alone(false, () => false, false);
+  for (let i = 0; i < 20; i++) lead.drive(0.05);
+  assert.deepEqual(all(), [1, 1]);
+});
+
+test("the followed train, drawn large, goes cleanly under what crosses its line: no level bridge cuts it down, and the Overground's arches are open and high enough for it", async () => {
+  const src = (names, file) => `export { ${names} } from './${file}';`;
+  const { buildWorld, cuttings, sinking, rise, headroom, unbroken, CAR, BED } = await engine([src("buildWorld", "world.js"), src("cuttings, sinking", "bridges.js"), src("rise, headroom, unbroken", "rails.js"), src("CAR, BED", "constants.js")].join(""), { home: true });
+  const W = buildWorld();
+  cuttings(W);
+  assert.equal(sinking(), 0);
+  const [over, main] = ["barking", "main"].map((n) => W.routes.find((r) => r.n === n));
+  const crossing = over.over.find((d) => Math.hypot(...W.where(over, d).map((v, i) => v - W.where(main, 154.6)[i])) < 0.5);
+  assert.ok(crossing !== undefined, "the Central line passes under the Overground just before Leytonstone");
+  /* the roof of a carriage with its boxes, drawn as large as on the homepage */
+  const roof = BED + CAR.K * 0.56 * (0.34 + CAR.H + 0.13);
+  assert.ok(headroom(0.56) + (rise(over, crossing) - 2.45) * 0.56 > roof + 0.1);
+  const pieces = unbroken([crossing - 4, crossing - 2, crossing, crossing + 2, crossing + 4], over.over);
+  assert.equal(pieces.length, 2, "the brick of the arches stops at each side of the line");
+  assert.ok(pieces.flat().every((d) => Math.abs(d - crossing) > 1.5));
 });
 
 test("the buses come up once the camera is nearly at Leytonstone, not while it is on its way over the land, and stay as it leaves", async (t) => {

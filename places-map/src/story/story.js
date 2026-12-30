@@ -140,13 +140,20 @@ const FADES = 0.3;
 const NEARLY_IN = 1.2;
 /* every look at all of the forest is from further off than this, in map units, and none at a train */
 const FAR = 240;
-/* The followed train has this station to itself, as its card says that it alone is made up: no other is in the picture there, on any line, from the stop before it on */
-const ITS_OWN = 'Leytonstone';
-export const alone = ({ mix }) => mix.slice(0, 2).some(([look]) => [...(look.ride || []), look].some((o) => o.between?.includes(ITS_OWN) || o.train?.includes(ITS_OWN)));
-export function leader(fleet) {
+/* A level bridge, on a road with no room to rise, would cut down through the followed train, which is drawn large: here there is none (bridges.js) */
+export const LEVEL_BRIDGES = false;
+/* The followed train has its whole journey to itself, as its card says that it alone is made up: no other is in the picture on any line, nor one left in a
+   yard, from the first stop that it is at to the last */
+export const alone = ({ mix }) => mix.slice(0, 2).some(([look]) => [...(look.ride || []), look].some((o) => o.between || o.train));
+/* the real buses are those of this station, and come up only there */
+const BUSES = 'Leytonstone';
+const atBuses = ({ mix }) => mix.slice(0, 2).some(([look]) => [...(look.ride || []), look].some((o) => o.between?.includes(BUSES) || o.train?.includes(BUSES)));
+/* `yarded`: the trains that stand in the yards, which never move */
+export function leader(fleet, yarded = []) {
   let led = null;
   let only = false;
   let sees = () => false;
+  const all = [...fleet, ...yarded];
   return {
     /* the camera is so far off that a train is only a mark on the land: one that is to go fades, and need not drive out of the picture first */
     far: false,
@@ -154,7 +161,7 @@ export function leader(fleet) {
        one put away or brought back. `at once`: with no movement wanted there is no way out to drive */
     alone(on, seen, atOnce) {
       [only, sees] = [on, seen];
-      if (atOnce) for (const o of fleet) o.here = (o.away = on && o !== led?.f) ? 0 : 1;
+      if (atOnce) for (const o of all) o.here = (o.away = on && o !== led?.f) ? 0 : 1;
     },
     has: (f) => f === led?.f,
     /* how far along its line the led one is going */
@@ -162,10 +169,11 @@ export function leader(fleet) {
     /* `halted`: the others stand still, so one that is in the picture cannot leave it and fades there */
     drive(dt, halted = false) {
       const fades = halted || this.far;
-      for (const o of fleet) {
+      for (const o of all) {
         const ours = o === led?.f;
         o.through = only && !ours;
-        if (!!o.away !== (only && !ours) && (ours || (fades && only) || !o.cars?.some(sees))) o.away = only && !ours;
+        /* one in a yard cannot leave the picture: should it be in it, it fades there */
+        if (!!o.away !== (only && !ours) && (ours || (only && (fades || o.cars?.[0]?.stabled)) || !o.cars?.some(sees))) o.away = only && !ours;
         if (o.away) {
           o.here = fades ? clamp((o.here ?? 1) - dt / FADES, 0, 1) : 0;
           continue;
@@ -888,7 +896,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     bus: (big) => lerp(big, big * BUS, part.stand),
     kerb,
     calls: (sees) => {
-      nearly = !!looking && alone(looking) && (nearly || arrived());
+      nearly = !!looking && atBuses(looking) && (nearly || arrived());
       return nearly ? sees : () => false;
     },
     /* How large landmark `m` is to be, which is `goal` for one that is not shown. From when it begins to grow until it is itself again it stays
