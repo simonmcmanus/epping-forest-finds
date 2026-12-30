@@ -27468,8 +27468,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.0032677,
-          51.7062026
+          -0.0024468,
+          51.7212054
         ]
       },
       "properties": {
@@ -27488,12 +27488,11 @@
         "barrier": null,
         "entrance": null,
         "heritage": null,
-        "website": null,
+        "website": "https://www.fishersgreensc.org.uk/",
         "phone": null,
-        "address": "Holyfield Road, Waltham Abbey, Essex, EN9 2EG",
+        "address": "Stubbins Hall Lane, Waltham Abbey, Essex, EN9 2EG",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 0.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceToForestBoundaryMetres": 1167.4
       }
     },
     {
@@ -33341,40 +33340,6 @@
         "address": "620 Chigwell Road, Woodford Green, IG8 8AA",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 75.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/odeon-cinema",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.022655,
-          51.593371
-        ]
-      },
-      "properties": {
-        "id": "manual/odeon-cinema",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Odeon Cinema",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "58-66 High Road, South Woodford, E18 2QL",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 172.5,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -43780,8 +43745,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.0011711,
-          51.6867109
+          -0.0011875,
+          51.6867557
         ]
       },
       "properties": {
@@ -43804,9 +43769,10 @@
         "phone": null,
         "address": "21 Sun Street, Waltham Abbey, EN9 1ER",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1178.3,
+        "distanceToForestBoundaryMetres": 1857.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
+        "ledgerUrl": null,
+        "description": "Grade II listed inn at 21 Sun Street. Its stucco frontage has pedimented Doric door surrounds and two gabled dormers."
       }
     },
     {
@@ -43815,8 +43781,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.002235,
-          51.686531
+          -0.0024554,
+          51.6864258
         ]
       },
       "properties": {
@@ -43839,9 +43805,10 @@
         "phone": null,
         "address": "13 Market Square, Waltham Abbey, EN9 1DP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1254.0,
+        "distanceToForestBoundaryMetres": 1927.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
+        "ledgerUrl": null,
+        "description": "Grade II listed timber-framed pub on Market Square, dating from the late 16th or early 17th century. Its later roughcast frontage has irregular sash windows and a steep tiled roof."
       }
     },
     {
@@ -43885,8 +43852,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -0.004629,
-          51.6876959
+          -0.0047199,
+          51.6876688
         ]
       },
       "properties": {
@@ -43909,9 +43876,10 @@
         "phone": null,
         "address": "Romeland, Waltham Abbey, EN9 1QZ",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 1375.1,
+        "distanceToForestBoundaryMetres": 1883.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
+        "ledgerUrl": null,
+        "description": "Grade II listed timber-framed pub in Romeland, dating from the 17th century or earlier, with later roughcast walls and an old tiled roof."
       }
     },
     {

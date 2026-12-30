@@ -39,7 +39,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { faces } = require("./lib/pub-shape.js");
 const { church } = require("./lib/church-shape.js");
-const { station } = require("./lib/station-shape.js");
+const { station, fittedStation } = require("./lib/station-shape.js");
+const STATION_SITES = require("../places-map/data/station-sites.json");
 
 const ROOT = path.join(__dirname, "..");
 const MEASURES = path.join(ROOT, "scripts/pub-shapes.json");
@@ -169,7 +170,20 @@ async function main() {
     const page = await browser.newPage();
     fs.mkdirSync(OUT, { recursive: true });
     for (const id of ids) {
-      const sources = Object.fromEntries(VIEWS.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
+      // The three new station entrance volumes have dedicated original
+      // procedural geometry. Their source PNGs are not generic extrusions.
+      // St Mary’s surveyed solid has bespoke authored textures and geometry,
+      // not a guessed generic extrusion of elevation PNGs.
+      if (id === 'church-woodford') {
+        console.log("church-woodford: retaining surveyed mesh; rebuild with docs/research/st-marys-woodford/build_st_marys.py");
+        continue;
+      }
+      if (!measures.pubs[id] && STATION_SITES[id]?.generator) {
+        console.log(`${id}: retaining custom source mesh; rebuild with ${STATION_SITES[id].generator}`);
+        continue;
+      }
+      const views = VIEWS.concat(measures.pubs[id]?.extraViews || []);
+      const sources = Object.fromEntries(views.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
       const read = await page.evaluate(look, sources);
       const m = measures.pubs[id];
       if (!m && /^(church|station)-/.test(id)) throw new Error(`${id}: measure it in scripts/pub-shapes.json first`);
@@ -179,18 +193,19 @@ async function main() {
       }
       const plan = {};
       let x = 0;
-      for (const view of VIEWS) {
+      for (const view of views) {
         const { box } = read[view];
         const scale = Math.min(1, (measures.pubs[id].fine ?? FINE) / (box[3] - box[1]));
         plan[view] = { box, at: [x, 0], scale };
         x += Math.ceil((box[2] - box[0]) * scale) + GAP;
       }
-      const size = [x - GAP, Math.max(...VIEWS.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
+      const size = [x - GAP, Math.max(...views.map((view) => Math.round((plan[view].box[3] - plan[view].box[1]) * plan[view].scale)))];
       const { kind, bytes } = measures.pubs[id];
       const hard = kind !== "church";
       const made = await page.evaluate(pack, { sources, plan, size, most: bytes ?? (kind === "station" ? STATION_BYTES : hard ? PUB_BYTES : maxFileBytes), hard });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
       shapes[id] = ({ church, station }[kind] || faces)(measures.pubs[id], plan, size);
+      if (kind === "station") shapes[id] = fittedStation(shapes[id], STATION_SITES[id]);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);
     }
   } finally {

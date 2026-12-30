@@ -88,7 +88,9 @@ test("a shaped pub is as sharp from close to as its pictures allow, up to 512px 
   // some were painted less than 512 tall, and none is scaled up to it, but every one is well over the 256 they were once cut down to
   // These buildings were painted low and wide, under 256 tall on a 512px picture, so that is all there is of them.
   const low = ["pub-gardeners-arms.webp", "pub-woodford-wells-club.webp", "pub-the-plough-e4.webp", "pub-leytonstone-tavern.webp", "pub-the-queen-s-head.webp", "pub-royal-oak-e4.webp", "pub-united-services-chingford-club.webp", "pub-oneills.webp", "pub-wanstead-house-community-assoc.webp", "pub-prince-of-wales-leyton.webp",
-    "pub-break-lounge.webp", "pub-fishers-green-sailing-club.webp", "pub-the-800-club.webp", "pub-walthamstow-cricket-and-lawntennis-club.webp"];
+    "pub-break-lounge.webp", "pub-fishers-green-sailing-club.webp", "pub-the-800-club.webp", "pub-walthamstow-cricket-and-lawntennis-club.webp",
+    // The six Waltham Abbey artworks were painted on 512px source sheets with compact low-resolution UV crops.
+    "pub-angel-waltham-abbey.webp", "pub-crown-waltham-abbey.webp", "pub-queens-arms-waltham-abbey.webp", "pub-sultan-waltham-abbey.webp", "pub-sun-inn-waltham-abbey.webp", "pub-welsh-harp.webp"];
   assert.deepEqual(tall.filter(([name, height]) => (height <= 256 && !low.includes(name)) || height > 512), []);
   // Of those painted on larger pictures than 512px, most are 512 tall: the others named here were painted on 512px ones.
   const small = ["gardeners-arms", "garnon-bushes", "hair-of-the-dog", "the-loughton-club", "lokkum-of-woodford", "monkhams", "the-george", "woodford-wells-club",
@@ -96,7 +98,7 @@ test("a shaped pub is as sharp from close to as its pictures allow, up to 512px 
     "belgian-brewer-epping", "bell-leytonstone", "bull-wanstead", "castle-e17", "chop-shop-tavern", "county-arms", "cuckfield", "dovecote", "duke-of-wellington", "duke-wanstead",
     "forest-gate-inn", "george-dragon-wanstead",
     "greene-man", "kings-head", "larkshall", "leytonstone-ex-servicemens-club", "leytonstone-tavern", "nightingale", "north-star", "old-crown", "queen-elizabeth", "railway-bar-grill", "red-lion", "rusty-bike", "the-queen-s-head", "the-rookwood-village", "royal-oak-e4", "the-stag-and-lantern", "toby-carvery-e11", "united-services-chingford-club", "walnut-tree", "wanstead-house-community-assoc", "holly-tree", "oneills", "prince-of-wales-leyton",
-    "auctioneer", "break-lounge", "european", "fishers-green-sailing-club", "king-william-iv", "linkside-lawn-tennis-club", "raglan", "the-800-club", "epping-roof-garden", "walthamstow-cricket-and-lawntennis-club"].map((name) => `pub-${name}.webp`);
+    "auctioneer", "break-lounge", "european", "fishers-green-sailing-club", "king-william-iv", "linkside-lawn-tennis-club", "raglan", "the-800-club", "epping-roof-garden", "walthamstow-cricket-and-lawntennis-club", "angel-waltham-abbey", "crown-waltham-abbey", "queens-arms-waltham-abbey", "sultan-waltham-abbey", "sun-inn-waltham-abbey", "welsh-harp"].map((name) => `pub-${name}.webp`);
   const large = tall.filter(([name]) => !small.includes(name));
   assert.ok(large.filter(([, height]) => height === 512).length > large.length / 2, "most were painted finer than 512 tall, and are kept at it");
 });

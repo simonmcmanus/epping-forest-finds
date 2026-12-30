@@ -1,0 +1,16 @@
+# 30 December public 3D landmark audit
+
+The baseline was PR #1530. This remains a draft; review at town scale, then street zoom before merge. The audit sampled 11 camera zoom levels using actual mesh geometry, not the generic silhouette. Nearby pin identities remain separate from the visual growth/settle positions. Source dimensions are mapped footprint dimensions or explicitly annotated estimates; artwork is original illustration, not photography or a measured building survey.
+
+Changes are grouped in individually reversible source commits: bridge, town-by-town placement/proportion improvements, surveyed stations/platforms, then public artwork batches. The builder's generated files are committed together at the end. To revert a particular batch, use `git revert <source-commit>` (resolve any adjacent keyed registry additions shared with subsequent commits), regenerate the affected town files with `node scripts/build-places-towns.js <town-slug> ...`, boot and counts with `npm run regen:boot-places && npm run sync:counts`, home atlases with `python3 scripts/build_home_shapes.py`, and bundle with `npm run build:places-map`. The original generated spots must be restored for the reverted rows; surveyed spots for other changes remain durable. A full ordinary settle is optional and may choose other positions for non-surveyed buildings; audit-specific rows remain locked by the explicit surveyedSpot entries.
+
+## Manual review items
+
+- Narrow Lopping Hall corner and several other constrained sites are clear near the actual location but may still meet exaggerated road envelopes when zoomed out. The models remain on the correct side of the street rather than falsely relocating.
+- High Stone is shown with its new flat artwork and original Nearby pin; its true junction island is not represented in the current schematic roads. Retain the 3D art source until the island can be truthfully modelled.
+- Gravity Well and Chop Shop occupy railway arches; true-site flat artwork is retained rather than a false standalone building model.
+- Exterior Old Church, Joseph Fry fountain and Redbridge are at true ground sites outside the raised town polygon, rather than floating or artificially relocated. The model can be tapped. Leyton Station's surveyed point belongs to Leytonstone's tile; the grade-separated entrance straddles the seam.
+- Waltham Abbey's new compact monuments and civic landmarks may only appear as the schematic roads narrow. The garden-level war memorial location is approximate and trees obscure its low wall. The Museum's corrected timber frontage now reveals the Angel across the street in the actual 3D renderer.
+- Some long building footprints, especially the Odeon, have a documented residual overview envelope intersection; street-level measured width and site are correct. Rear and roof heights where photographs are not available remain illustrative, not surveyed.
+- Current L11 model depicts the actual preserved museum exhibit, not a reconstructed signal cabin. The original museum Nearby record remains unchanged. Stadium art depicts public stands and pitch; surrounding residential blocks are not individually modelled.
+- Broadmead residential tower placement/artwork is not included. No new private-residence records were added.

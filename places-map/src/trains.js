@@ -234,13 +234,20 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
   /* The level crossing on each line that has it, as a distance along it */
   const gates = new Map();
   for (const c of CROSSINGS.filter((c) => c.how === 'level'))
-    for (const r of W.routes)
+    for (const r of W.routes) {
+      let closest = null;
       for (let i = 1; i < r.p.length; i++) {
         const [a, b] = [r.p[i - 1], r.p[i]];
         const [u, v] = [b[0] - a[0], b[1] - a[1]];
         const k = clamp(((c.x - a[0]) * u + (c.y - a[1]) * v) / (u * u + v * v || 1), 0, 1);
-        if (Math.hypot(c.x - a[0] - u * k, c.y - a[1] - v * k) < 0.2) gates.set(r, { at: r.cum[i - 1] + Math.hypot(u, v) * k, road: halfRoad(c.kind, 20) * c.slant + 0.05 });
+        const gap = Math.hypot(c.x - a[0] - u * k, c.y - a[1] - v * k);
+        // At a crossing near a polyline vertex, several segments can be
+        // within tolerance. Use the true nearest projection, not the final
+        // segment in source order (which changes when a route is surveyed).
+        if (gap < 0.2 && (!closest || gap < closest.gap)) closest = { gap, at: r.cum[i - 1] + Math.hypot(u, v) * k, road: halfRoad(c.kind, 20) * c.slant + 0.05 };
       }
+      if (closest) gates.set(r, closest);
+    }
   /* Is a train on the level crossing, or will one be within `soon` seconds? A made-up one is asked where it is going to be,
      stops and all. A real one, and the one that is led, only goes to where it is told it is (the feed gives a place, no speed) and
      stands there, so it counts only while it is on its way onto the road and will be there in time, at the speed it goes (`follow`) */

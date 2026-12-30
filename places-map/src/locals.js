@@ -123,7 +123,7 @@ export function spread(W) {
   };
   const found = STOOD.map((m) => {
     /* a fountain is small and stands on its real place (fountains.js): no room is looked for, and it takes none from the others */
-    if (m.fountain || m.k === "memorial") return [m, { at: xy(m.x, m.y), H: m.high }];
+    if (m.fountain || m.k === "memorial" || m.k === "tower") return [m, { at: xy(m.x, m.y), H: m.high }];
     const best = place(m);
     if (best) taken.push(best.mine);
     if (best && SHAPES[m.id]) shaped.add(best.mine);

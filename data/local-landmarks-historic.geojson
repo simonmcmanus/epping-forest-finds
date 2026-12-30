@@ -5061,6 +5061,162 @@
         "distanceToForestBoundaryMetres": 733.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/gilwell-white-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.00269708,
+          51.65022405
+        ]
+      },
+      "properties": {
+        "id": "manual/gilwell-white-house",
+        "osmType": "manual",
+        "osmId": 84657141,
+        "name": "The White House, Gilwell Park",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "Grade II",
+        "website": "https://www.scouts.org.uk/about-us/our-history/gilwell-park/",
+        "description": "Grade II listed house with a 16th- or early 17th-century core and later wings. The Scouts acquired Gilwell Park in 1919; the White House is a landmark on the Gilwell Park Heritage Trail.",
+        "phone": null,
+        "address": "Gilwell Lane, Gilwell Park, E4",
+        "distanceToForestBoundaryMetres": 142.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Historic England dates the central block to the sixteenth or early seventeenth century, not an exact year.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1124125",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/essex-county-cricket-pavilion",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.011635404,
+          51.566891636
+        ]
+      },
+      "properties": {
+        "id": "manual/essex-county-cricket-pavilion",
+        "osmType": "manual",
+        "osmId": 582677534,
+        "name": "Essex County Cricket Pavilion",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1386803",
+        "description": "The Grade II-listed timber cricket pavilion was built in 1886 for Essex County Cricket Club to designs by Richard Creed.",
+        "phone": null,
+        "address": "Leyton High Road, London E10",
+        "openingHours": null,
+        "era": {
+          "year": 1886,
+          "basis": "Historic England lists the pavilion as built in 1886 by Richard Creed for Essex County Cricket Club.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1386803",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/541373925",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0044819834,
+          51.68733795336
+        ]
+      },
+      "properties": {
+        "id": "way/541373925",
+        "osmType": "way",
+        "osmId": 541373925,
+        "name": "Waltham Abbey Town Hall",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": "townhall",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "building",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.walthamabbey-tc.gov.uk/",
+        "description": "The 1904 civic hall on Highbridge Street is a locally listed Queen Anne Revival red-brick and terracotta landmark. The town council is based here.",
+        "phone": null,
+        "address": "Highbridge Street, Waltham Abbey, EN9 1DE",
+        "distanceToForestBoundaryMetres": 1906.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1904,
+          "basis": "The council conservation area appraisal dates the town hall to 1904.",
+          "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/Waltham-abbey-character-appraisal.pdf#page=31",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/leyton-orient-brisbane-road-stadium",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01263174,
+          51.56015449
+        ]
+      },
+      "properties": {
+        "id": "manual/leyton-orient-brisbane-road-stadium",
+        "osmType": "manual",
+        "osmId": 10604113,
+        "name": "Leyton Orient – Brisbane Road Stadium",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "historic": "site",
+        "leisure": "stadium",
+        "address": "Brisbane Road, Leyton, London E10 5NF",
+        "website": "https://www.leytonorient.com/fans/matchday-guide/travel-information/",
+        "description": "Home of Leyton Orient Football Club since 1937. The stadium retains its historic 1956 East Stand alongside three newer public stands.",
+        "distanceToForestBoundaryMetres": 1372.3,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "phone": null,
+        "openingHours": null,
+        "aliasIds": [
+          "way/10604113"
+        ]
+      }
     }
   ]
 }

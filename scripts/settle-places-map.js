@@ -226,6 +226,27 @@ function badSettled(file) {
     .map(({ id, settled }) => `${id}: settled must be a number above 0 and no more than 1, not ${JSON.stringify(settled)}`);
 }
 
+/* A surveyed placement is an explicit editor-owned row in the generated spots format. It is
+   used only where a known frontage/footprint cannot be kept by the automatic search. Keeping the
+   row in buildings.json, instead of hard-coding a special case or editing the generated file
+   alone, makes each adjustment reproducible and independently revertible. */
+function validSurveyedSpot(row) {
+  if (!Array.isArray(row) || ![3, 4].includes(row.length) && !(row.length >= 7 && (row.length - 7) % 3 === 0)) return false;
+  if (!row.every((v) => typeof v === "number" && Number.isFinite(v))) return false;
+  const [x, y, k, from = 0, , , tall = 0, ...push] = row;
+  if (Math.abs(x) > 5000 || Math.abs(y) > 5000 || k <= 0 || k > 1 || from < 0 || from > 40 || tall < 0) return false;
+  return push.every((v, i) => i % 3 !== 2 || Number.isInteger(v) && v >= 0 && v <= 7);
+}
+function badSurveyedSpots(file) {
+  return file.buildings.filter((b) => b.surveyedSpot !== undefined && !validSurveyedSpot(b.surveyedSpot))
+    .map((b) => `${b.id}: surveyedSpot must be a valid spots.json row (map x/y, settled share, optional clearFrom and hold/push), not ${JSON.stringify(b.surveyedSpot)}`);
+}
+function surveyedPlacements(file) {
+  const bad = badSurveyedSpots(file);
+  if (bad.length) throw new Error(`data/places-map/buildings.json\n${bad.join("\n")}`);
+  return new Map(file.buildings.filter((b) => b.surveyedSpot !== undefined).map((b) => [b.id, [...b.surveyedSpot]]));
+}
+
 async function main() {
   const [{ buildWorld }, { YAW, CAR }, stature, { roads, headings }, { xy, inPoly }, { lines }, { adjust, parse }, { townSize, screens, fits, footprint, pictured, shows, held, grown, tallAt, SHOWS, TOWN_PPU, CLOSE_AT }, { sites, BIG, NEAR }] = await Promise.all(
     ["world.js", "constants.js", "stature.js", "heading.js", "util.js", "beside.js", "buildings.js", "frontage.js", "platforms.js"].map(engine));
@@ -238,8 +259,9 @@ async function main() {
   const webp = require("./lib/webp-size.js");
   for (const m of [...W.marks, ...W.locals]) Object.assign(m, m.fountain ? { width: shapes[m.id].wide, height: 1 } : webp(read(`data/places-map/${m.pic}.webp`)));
   const file = JSON.parse(read("data/places-map/buildings.json"));
-  const bad = badSettled(file);
+  const bad = [...badSettled(file), ...badSurveyedSpots(file)];
   if (bad.length) throw new Error(`data/places-map/buildings.json\n${bad.join("\n")}`);
+  const surveyedBy = surveyedPlacements(file);
   const own = parse(file);
   adjust(W, own);
   const townFilter = process.env.TOWNS?.split(",");
@@ -257,16 +279,27 @@ async function main() {
     const move = [east * METRE, -north * METRE];
     const real = [x + move[0], y + move[1]];
     const shape = !flat && shapes[m.id];
-    const station = shape && m.k === "station"
+    let station = shape && m.k === "station"
       ? besideLine({ BIG, NEAR, CAR, YAW, footprint, townSize, inPoly, lines, stature }, W, { ...m, sizes: own.get(m.id)?.sizes, spin: turn, outline: { ...m.outline, shape: { ...shape, heading: shape.heading ?? facing[m.id] } } }, real, platforms[m.id]) : null;
-    const at = station?.at || cleared(real, ways[m.id].filter(([kind]) => kind <= ROAD), closeKerb);
+    let at = station?.at || cleared(real, ways[m.id].filter(([kind]) => kind <= ROAD), closeKerb);
     const n = shape ? (((shape.heading ?? facing[m.id]) - turn) * Math.PI) / 180 : null;
     /* the land its shape would stand on at its full size */
     const full = shape ? (townSize({ ...m, raise: 1 }, scale) * (shape.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE : 0;
     const base = m.k === "station" || !shape ? 1 : Math.min(1, Math.sqrt(WIDE / shape.wide), Math.sqrt(LAND[m.local ? "other" : "main"] / (shape.wide * shape.deep * full * full)));
     /* one with a `roadAnchor` in the owner's file keeps its front by that point of its road by itself (frontage.js `roadPosition`) */
-    const k = (m.roadAnchor && own.get(m.id)?.settled) || base;
-    return { m, scale, move, marked: [x, y], real, at, shape, station, n: shape ? [Math.sin(n), Math.cos(n)] : null, base, k };
+    let k = (m.roadAnchor && own.get(m.id)?.settled) || base;
+    const surveyed = surveyedBy.get(m.id);
+    let hold;
+    if (surveyed) {
+      const [sx, sy, share, from = 0, hx = 0, hy = 0, h = 0, ...push] = surveyed;
+      at = [sx + move[0], sy + move[1]];
+      /* Keep the immutable source pin and prevent accidental far-away survey rows. */
+      if (Math.hypot(at[0] - x, at[1] - y) > 250 * METRE) throw new Error(`${m.id}: surveyedSpot is more than 250m from its marked place`);
+      k = share;
+      if (m.k === "station") station = { at, from, hold: [hx, hy, h] };
+      else if (surveyed.length >= 7) hold = { by: [hx, hy], at: h / share, push: Array.from({ length: push.length / 3 }, (_, i) => push.slice(i * 3, i * 3 + 3)) };
+    }
+    return { m, scale, move, marked: [x, y], real, at, shape, station, n: shape ? [Math.sin(n), Math.cos(n)] : null, base, k, surveyed, hold };
   });
   /* what one takes of the picture, drawn `k` of its full size with its middle at `at`: up from the middle of its foot, as it is seen */
   const box = ({ m, scale, shape, n }, k, at) => {
@@ -291,26 +324,26 @@ async function main() {
   const covers = (front, back) => front.shape && front.m.k === "church" && screens({ ...front.m, raise: front.k, outline: { shape: front.shape }, front: { n: front.n } }, front.at)(...back.at);
   /* the nearer of two that would hide the other badly is drawn smaller, and a main church that another stands under */
   const hides = (one) => others(one).some((back) => hidden(box(back, back.k, back.at), box(one, one.k, one.at)) > OVER);
-  for (const k of SMALLER) for (const one of placed) if (one.m.k !== "station" && !one.m.roadAnchor && (hides(one) || others(one).some((other) => covers(one, other)))) one.k = one.base * k;
+  for (const k of SMALLER) for (const one of placed) if (!one.surveyed && one.m.k !== "station" && !one.m.roadAnchor && (hides(one) || others(one).some((other) => covers(one, other)))) one.k = one.base * k;
   const buries = (one) => one.shape && one.m.k === "church" && others(one).some((other) => covers(one, other) || (other.m.local && hidden(box(other, other.k, other.at), box(one, one.k, one.at)) > BURIED));
-  for (const k of CHURCH) for (const one of placed) if (buries(one) && (!one.m.local || k >= CHURCH[0])) one.k = one.base * k;
+  for (const k of CHURCH) for (const one of placed) if (!one.surveyed && buries(one) && (!one.m.local || k >= CHURCH[0])) one.k = one.base * k;
 
   /* a pub stays large enough to stand out, and a main church is not made small to fit */
   const tall = (m, size) => townSize({ ...m, raise: size }, m.scale ?? 1);
   /* a main church starts no lower than the middle pub, however much land its roof then takes */
   const pubs = placed.filter(({ m }) => m.local && m.k === "pub").map(({ m, k }) => tall(m, k)).sort((a, b) => a - b);
   const usual = Math.max(LEAST_CHURCH, pubs[pubs.length >> 1]);
-  for (const one of placed) if (!one.m.local && one.m.k === "church" && tall(one.m, one.k) < usual) one.k = Math.ceil((usual / tall(one.m, 1)) * 1000) / 1000;
+  for (const one of placed) if (!one.surveyed && !one.m.local && one.m.k === "church" && tall(one.m, one.k) < usual) one.k = Math.ceil((usual / tall(one.m, 1)) * 1000) / 1000;
   /* one of a town's others that shares a main one's site keeps its height, or nothing of it shows above that one */
   for (const one of placed)
-    if (one.shape && one.m.local && others(one).some((main) => !main.m.local && main.m.k === "church" && Math.hypot(main.at[0] - one.at[0], main.at[1] - one.at[1]) < SITE))
+    if (!one.surveyed && one.shape && one.m.local && others(one).some((main) => !main.m.local && main.m.k === "church" && Math.hypot(main.at[0] - one.at[0], main.at[1] - one.at[1]) < SITE))
       one.k = Math.min(1, Math.sqrt(WIDE / one.shape.wide));
   /* and no lower than its town's drinking fountain, which is not made smaller */
   const large = (m, size) => (m.local ? m.k !== "pub" || tall(m, size) >= LEAST_PUB : m.k !== "church" || tall(m, size) >= LEAST_CHURCH);
   /* Then each is put where its foot by its road stays put and as little of it is on a road with its town in view (`hold`), and made
      to fit there: with as much of its foot off the carriageways, clear of the rails and on its town's land as a size gives, for as
      little made smaller as that takes. Twice over, so that each also goes by where the others have come to stand */
-  const holds = (one) => !one.station && !one.m.fountain && !one.m.roadAnchor;
+  const holds = (one) => !one.surveyed && !one.station && !one.m.fountain && !one.m.roadAnchor;
   /* how its middle goes from its spot with its town in view, drawn `k` of its full size */
   const stand = (one, k = one.k, z = 1) => {
     if (!one.hold) return one.at;
@@ -328,7 +361,7 @@ async function main() {
     }));
   };
   /* and whether it may be drawn `k` of its full size: a smaller one, which draws in towards the point it grows about, puts no more on a road */
-  const may = (one, k) => !holds(one) || onRoad(one, k) <= Math.max(MOST_ON_ROAD, onRoad(one));
+  const may = (one, k) => !one.surveyed && (!holds(one) || onRoad(one, k) <= Math.max(MOST_ON_ROAD, onRoad(one)));
   /* draws one `k` of its full size, and puts it anew where that alone would have it on a road; false, and it is as it was, where
      it cannot be drawn so */
   const refused = new Set();
@@ -536,13 +569,14 @@ async function main() {
     const stranded = [];
     const moved = [];
     /* the largest first, as the hardest to fit */
-    const list = placed.filter((one) => !one.station).sort((a, b) => townSize(b.m, b.m.scale ?? 1) * b.k - townSize(a.m, a.m.scale ?? 1) * a.k);
+    const list = placed.filter((one) => !one.station && !one.surveyed).sort((a, b) => townSize(b.m, b.m.scale ?? 1) * b.k - townSize(a.m, a.m.scale ?? 1) * a.k);
     for (const one of list.filter((o) => !process.env.ONLY || process.env.ONLY.split(",").includes(o.m.id))) {
       const pieces = lines(W, one.at).flatMap((line) => line.pieces);
       const hung = hangs(one) || (process.env.ONTO || "").split(",").includes(one.m.id);
       if (!hung && (!pieces.length || over(one, pieces) === null)) continue;
       const close = pieces.filter((p) => from(p, one.at) < 4);
-      const nearest = close.map((p) => [from(p, one.real), p]).sort((a, b) => a[0] - b[0])[0][1];
+      const nearest = (close.length ? close : pieces).map((p) => [from(p, one.real), p]).sort((a, b) => a[0] - b[0])[0]?.[1];
+      if (!hung && !nearest) continue;
       /* straight away from the line, to the side of it that its place is on */
       const sign = nearest && (one.real[0] - nearest.x) * -nearest.v + (one.real[1] - nearest.y) * nearest.u < 0 ? -1 : 1;
       /* one that hangs off the land goes towards the middle of it instead */
@@ -612,6 +646,7 @@ async function main() {
   };
   /* a building's line of the file */
   const row = (one) => {
+    if (one.surveyed) return [...one.surveyed];
     const { move, at, k } = one;
     const about = one.station ? [one.station.from, ...one.station.hold] : one.hold ? [0, ...one.hold.by, one.hold.at * k, ...one.hold.push.flat()] : [];
     return [at[0] - move[0], at[1] - move[1], k, ...about].map((v) => Math.round(v * 1000) / 1000);
@@ -621,6 +656,7 @@ async function main() {
   if (process.env.RAILS_ONLY) {
     const spots = JSON.parse(read(OUT));
     for (const one of placed) {
+      if (one.surveyed) { spots[one.m.id] = row(one); continue; }
       const [x, y, k, , bx, by, tall, ...push] = spots[one.m.id];
       [one.at, one.k] = [[x + one.move[0], y + one.move[1]], k];
       if (one.station) one.station = { ...one.station, from: spots[one.m.id][3], hold: spots[one.m.id].slice(4) };
@@ -649,7 +685,7 @@ async function main() {
      the one that hides most of it first, never so small that they cannot be made out */
   const as = (one, k = one.k) => pictured({ ...one.m, raise: k, front: one.n && { n: one.n }, outline: { ...one.m.outline, shape: one.shape || undefined } }, stand(one, k));
   const floor = (one) => {
-    if (one.m.k === "station" || own.get(one.m.id)?.settled) return one.was;
+    if (one.surveyed || one.m.k === "station" || own.get(one.m.id)?.settled) return one.was;
     const least = one.m.local ? (one.m.k === "pub" ? LEAST_PUB : 0) : one.m.k === "church" ? Math.max(LEAST_CHURCH, 0.8 * usual) : 0;
     return Math.min(one.was, Math.max(one.was * KEEP, Math.ceil((least / tall(one.m, 1)) * 1000) / 1000));
   };
@@ -689,7 +725,7 @@ async function main() {
     const shape = !m.flat && shapes[m.id];
     return (tall(m, k) * (shape ? (shape.size ?? stature.SHAPE_SIZE) * shape.high : 1)) / stature.SHAPE_SIZE;
   };
-  for (const one of placed.filter(({ m }) => m.fountain)) {
+  for (const one of placed.filter(({ m, surveyed }) => m.fountain && !surveyed)) {
     const lowest = Math.min(...placed.filter(({ m }) => m.local && m.k === "pub" && m.t === one.m.t).map(seenHigh));
     const unit = seenHigh({ ...one, k: 1 });
     one.k = Math.min(one.k, Math.max(Math.ceil((SEEN_FOUNTAIN / unit) * 1000) / 1000, rounded((lowest - 0.001) / unit)));
@@ -721,13 +757,13 @@ async function main() {
   for (const one of placed) {
     const { m, real, at, k } = one;
     spots[m.id] = row(one);
-    if (KEPT[m.id]) spots[m.id] = KEPT[m.id];
+    if (!one.surveyed && KEPT[m.id]) spots[m.id] = KEPT[m.id];
     console.log(`${m.t}\t${m.id}\t${Math.round(Math.hypot(at[0] - real[0], at[1] - real[1]) * 111.2)} m\t${k}`);
   }
   if (process.env.ONLY) return;
   write(spots);
 }
 
-module.exports = { badSettled };
+module.exports = { badSettled, badSurveyedSpots, surveyedPlacements, validSurveyedSpot };
 
 if (require.main === module) main();

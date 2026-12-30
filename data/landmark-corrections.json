@@ -1,5 +1,19 @@
 {
   "corrections": {
+    "manual/fishers-green-sailing-club": {
+      "properties": {
+        "address": "Stubbins Hall Lane, Waltham Abbey, Essex, EN9 2EG",
+        "website": "https://www.fishersgreensc.org.uk/"
+      },
+      "coordinates": [
+        -0.0024468,
+        51.7212054
+      ],
+      "source": "https://www.fishersgreensc.org.uk/contact/directions/",
+      "verifiedOn": "2026-12-30",
+      "reason": "Club directions and independently mapped club grounds (OSM way/1317660619; event venue at 51.7212,-0.0024) identify the main clubhouse polygon in shipped OSM building data. The former point was 1.67 km south on the B194. Correct to centroid of public visitor clubhouse, retaining the existing Nearby identity. Verified within Waltham Abbey town boundary.",
+      "coordinatesReason": "Main clubhouse footprint centroid 51.7212054,-0.0024468 (343 m²), not postcode, grounds centre or approach road."
+    },
     "node/13049742876": {
       "properties": {
         "memorial": "blue_plaque",
@@ -1092,9 +1106,30 @@
       "source": "https://www.openstreetmap.org/way/214667988",
       "verifiedOn": "2026-12-29",
       "reason": "Keep the existing visitor-facing club record, with its pin on the actual clubhouse."
+    },
+    "manual/odeon-south-woodford": {
+      "properties": {
+        "aliasIds": [
+          "manual/odeon-cinema"
+        ],
+        "address": "60-64 High Road, South Woodford, London E18 2QL"
+      },
+      "coordinates": [
+        0.023000011,
+        51.59449751
+      ],
+      "source": "https://www.redbridge.gov.uk/discover/directory/odeon-cinema-south-woodford",
+      "verifiedOn": "2026-12-30",
+      "reason": "Council and cinema operator confirm the single cinema (OSM way 91275364). Correct source point is the mapped building centre. The food hygiene convenience record was a duplicate, not a separate shop."
     }
-  },
+   },
   "mergedDuplicates": {
+    "way/58960422": {
+      "mergedInto": "manual/st-marys-south-woodford",
+      "source": "https://www.openstreetmap.org/way/58960422",
+      "verifiedOn": "2026-12-30",
+      "reason": "Exact Anglican church polygon on 207 High Road, NHLE 1081032; merge the OSM identity into the public hand-authored and source-verified canonical church record to avoid duplicate pins."
+    },
     "way/452993163": {
       "mergedInto": "manual/johnstons-cafe",
       "source": "https://www.openstreetmap.org/way/452993163",
@@ -1232,8 +1267,26 @@
       "source": "https://ratings.food.gov.uk/business/629894",
       "verifiedOn": "2026-12-29",
       "reason": "FSA company listing explicitly gives the address of Warren Wood Public House. The imported coordinate is within 3.2 m of the postcode representative point, about 230 m from the mapped pub. No independent visitor-facing venue was found; retain the canonical Warren Wood pub."
+    },
+    "manual/odeon-cinema": {
+      "mergedInto": "manual/odeon-south-woodford",
+      "source": "https://ratings.food.gov.uk/business/443358",
+      "verifiedOn": "2026-12-30",
+      "reason": "Food hygiene record for the same Odeon cinema at 58–66 High Road, wrongly classified convenience. The official cinema record has the actual OSM footprint at 60–64 High Road. Preserve old alias and completion identity."
+    },
+    "way/75125377": {
+      "mergedInto": "manual/woodford-green-library",
+      "source": "https://visionrcl.org.uk/libraries/woodford-green-library-gym/",
+      "verifiedOn": "2026-12-30",
+      "reason": "Explicit user-approved public town landmark outside automatic forest-distance inclusion radius; retain the manual canonical record and verified OSM identity to prevent duplicate if source filter changes."
+    },
+    "way/10604113": {
+      "mergedInto": "manual/leyton-orient-brisbane-road-stadium",
+      "source": "https://www.leytonorient.com/fans/matchday-guide/travel-information/",
+      "verifiedOn": "2026-12-30",
+      "reason": "Explicit user-approved public town landmark outside automatic forest-distance inclusion radius; retain the manual canonical record and verified OSM identity to prevent duplicate if source filter changes."
     }
-  },
+   },
   "excluded": {
     "node/857275948": {
       "source": "https://www.openstreetmap.org/node/857275948",

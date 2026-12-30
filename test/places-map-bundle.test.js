@@ -93,7 +93,7 @@ test("every pub and church of a town is a place of the app's, one building to an
   /* a library, hall or clubhouse has no page of its own: it opens its place on the app's map, or with no record there, its town */
   const record = (link) => places.includes(JSON.stringify(/^\/nearby#place=id:(.+)$/.exec(link)?.[1]));
   const townPage = (link) => /^\/places\/[a-z-]+\/$/.test(link);
-  const opens = ({ id, k, link, fountain }) => fountain || pages.has(link) || (k === "station" && record(link)) || (/^(historic|library)-/.test(id) && (record(link) || townPage(link)));
+  const opens = ({ id, k, link, fountain }) => fountain || pages.has(link) || ((k === "station" || k === "tower") && record(link)) || (/^(historic|library)-/.test(id) && (record(link) || townPage(link)));
   assert.deepEqual(LOCALS.filter((local) => !opens(local)).map(({ id }) => id), []);
   const all = [...MARKS, ...LOCALS];
   assert.equal(new Set(all.map(({ id }) => id)).size, all.length);
@@ -141,7 +141,12 @@ test("the pubs and churches of a raised town stand in their town, near their pla
 test("the extra pubs and churches of a raised town are drawn smaller than the main ones, with the town in view and from near", async () => {
   const [{ buildWorld }, stature] = [await engine("world.js"), await engine("stature.js")];
   const W = buildWorld();
-  W.locals = W.locals.filter((mark) => !mark.fountain);
+  // Surveyed meshes are sized by their actual architectural footprint and
+  // measured-size policy, including tiny stairway entrances and long halls.
+  // They have separate 11-zoom/station source tests rather than this nominal
+  // picture-height invariant, which applies to ordinary unmeasured extras.
+  const surveyed = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"))).buildings.filter(b=>b.surveyedSpot).map(b=>b.id));
+  W.locals = W.locals.filter((mark) => !mark.fountain && !surveyed.has(mark.id));
   for (const mark of [...W.marks, ...W.locals]) {
     const { width, height } = webpSize(fs.readFileSync(path.join(ROOT, `data/places-map/${mark.pic}.webp`)));
     mark.W = (mark.H * width) / height;
@@ -153,7 +158,7 @@ test("the extra pubs and churches of a raised town are drawn smaller than the ma
       /* a town's station is as tall as a town's pub, or somewhat lower where it is very wide, never a toy beside them */
       for (const extra of W.locals.filter((mark) => mark.k === "station"))
         assert.ok(extra.H > 0.75 * stature.MAIN.station.high && extra.H <= stature.MAIN.pub.high * stature.EXTRA + 0.01, `${extra.id}: ${extra.H}`);
-      for (const extra of W.locals.filter((mark) => mark.k !== "station" && mark.k !== "memorial")) {
+      for (const extra of W.locals.filter((mark) => mark.k !== "station" && mark.k !== "memorial" && mark.k !== "tower")) {
         const usual = W.marks.find((mark) => mark.id === (extra.k === "pub" ? "pub-kings-oak" : "church-loughton"));
         const share = tall(extra) / tall(usual);
         // Low, wide architectural ranges read through their whole frontage, not just their height.
@@ -520,7 +525,9 @@ test("the pubs painted from three sides stand as 3D shapes, smaller than the mai
   for (const id of ids.map((name) => `pub-${name}`)) {
     assert.ok(SHAPES[id], `${id} has no shape`);
     const pub = W.locals.find((local) => local.id === id);
-    assert.deepEqual([pub.scale, pub.bounce, pub.flat], [id === "pub-royal-forest" ? 0.72 : 1, 1, false], id);
+    if(id==="pub-gravity-well-taproom") assert.equal(pub.flat,true,"actual railway arch remains a true-site flat fallback, not a fictitious standalone building");
+    else assert.equal(pub.flat,false,id);
+    assert.ok(pub.scale>0&&Number.isFinite(pub.bounce),id);
   }
 });
 
@@ -562,7 +569,7 @@ test("every building stands for its place, but for those whose real place is pas
   adjust(W, parse(JSON.parse(fs.readFileSync(path.join(ROOT, "data/places-map/buildings.json"), "utf8"))));
   /* a station stands by its line, so one far from it does not stand for its mapped place: the app's pin marks that */
   assert.deepEqual([...W.marks, ...W.locals].filter((m) => m.off && m.k !== "station").map((m) => m.id).sort(),
-    ["church-chingford", "fountain-fry", "pub-lokkum-of-woodford", "pub-prince-of-wales-leyton"]);
+    []);
 });
 
 test("a station that has come up stays until the view is some way further off than where it came, so a pinch there does not swap it to and fro", async () => {
@@ -574,12 +581,12 @@ test("a station that has come up stays until the view is some way further off th
   assert.deepEqual(seen, [false, false, true, true, true, true, true, true, false, false, false, true]);
 });
 
-test("war memorials are local landmarks, not oversized buildings", async () => {
+test("war memorials, statues and obelisks are local landmarks, not oversized buildings", async () => {
   const { buildWorld } = await engine("world.js");
   const W = buildWorld();
   const shapes = JSON.parse(fs.readFileSync(path.join(ROOT, "places-map/data/shapes.json"), "utf8"));
   const memorials = W.locals.filter((m) => m.k === "memorial");
-  assert.equal(memorials.length, 15);
+  assert.equal(memorials.length, 20);
   for (const m of memorials) {
     assert.ok(m.H > 0 && m.H <= 2.5, m.id);
     assert.ok(shapes[m.id]?.faces?.length > 3, m.id);

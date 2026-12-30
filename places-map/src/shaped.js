@@ -11,7 +11,7 @@ import { LOCALS, MARKS } from './monuments.js';
 import { DUSK } from './cutouts.js';
 import { AHEAD, mesh as modelled } from './fountains.js';
 import { FOOT } from './bushes.js';
-import { SHAPE_SIZE } from './stature.js';
+import { SHAPE_SIZE, towerHeight } from './stature.js';
 import { GATEHOUSE, brickRoof, gatehouseFace, landmarkDetail, rangePosition } from './landmark-detail.js';
 
 /* the picture's name (pictures.js) of this one's sheet, if it has one and is not to be drawn flat (buildings.js) */
@@ -173,7 +173,7 @@ export function swing(m) {
 const turned = (heading, x, z) => [x * Math.cos(heading) + z * Math.sin(heading), z * Math.cos(heading) - x * Math.sin(heading)];
 
 /* Once a frame, after the painting is placed (map.js): `on` while its shape is to be seen in place of it. True while it is */
-export function pose(m, on, ppu = Infinity, anchored = 0) {
+export function pose(m, on, ppu = Infinity, anchored = 0, deck = 0) {
   const { mesh, shape, heading, off } = m.solid;
   if (on && !mesh.geometry.attributes.position) shapeUp(mesh.geometry, m);
   if (m.solid.on !== on) {
@@ -188,6 +188,19 @@ export function pose(m, on, ppu = Infinity, anchored = 0) {
     }
   }
   if (!on) return false;
+  // Opt-in exterior landmarks stand on a modest context plinth on the
+  // unraised ground, never a detached floating building. No road or terrain
+  // beyond the surveyed site is fabricated. It follows the shaped footprint.
+  if (m.exteriorSite && !m.solid.exteriorFloor) {
+    const floor = new T.Mesh(
+      new T.BoxGeometry(shape.wide + 0.06, 0.025, shape.deep + 0.06),
+      new T.MeshBasicMaterial({ color: 0x929575 })
+    );
+    floor.position.y = -0.012;
+    mesh.add(floor);
+    m.solid.exteriorFloor = floor;
+  }
+  if (m.solid.exteriorFloor) m.solid.exteriorFloor.visible = !!m.exteriorSite;
   const u = m.mesh.material.uniforms;
   const size = Math.max(u.pop.value, 0) * m.H * (shape.size ?? SHAPE_SIZE);
   const give = u.give.value;
@@ -210,9 +223,10 @@ export function pose(m, on, ppu = Infinity, anchored = 0) {
     const shift = (1 - detail) * (1 - anchored) * size * (1 - give);
     x -= dx * shift; z -= dz * shift;
   }
-  mesh.position.set(x, -0.004, z);
+  mesh.position.set(x, deck - 0.004, z);
+  m.solid.deck = deck;
   mesh.rotation.y = heading;
-  mesh.scale.set(size * (1 - give), size * (1 + give), size * (1 - give));
+  mesh.scale.set(size * (1 - give), size * (1 + give) * towerHeight(m, ppu), size * (1 - give));
   /* what its bushes were last put about: compared as numbers, as this is asked in every frame */
   const was = m.solid.put;
   if (m.bushes && !(was && was[0] === m.q[0] && was[1] === m.q[1] && was[2] === size)) {
@@ -233,7 +247,11 @@ export function pose(m, on, ppu = Infinity, anchored = 0) {
 /* the painting again for good, where a late buildings.json says it is to be flat: the shape goes (map.js) */
 export function unshape(m) {
   pose(m, false);
-  const { mesh } = m.solid;
+  const { mesh, exteriorFloor } = m.solid;
+  if (exteriorFloor) {
+    exteriorFloor.geometry.dispose();
+    exteriorFloor.material.dispose();
+  }
   m.mesh.remove(mesh);
   mesh.geometry.dispose();
   mesh.material.dispose();
@@ -244,16 +262,17 @@ export function unshape(m) {
 export function shapeBox(m) {
   const { mesh, shape, heading } = m.solid;
   const [wide, high] = [mesh.scale.x, mesh.scale.y];
+  const deck=m.solid.deck || 0;
   if (mesh.geometry.userData.base) {
     const { min, max } = mesh.geometry.boundingBox;
     return [min.x, max.x].flatMap((a) => [min.z, max.z].flatMap((b) => {
       const [x, z] = turned(heading, a * wide, b * mesh.scale.z);
-      return [[mesh.position.x + x, 0, mesh.position.z + z], [mesh.position.x + x, max.y * high * 0.85, mesh.position.z + z]];
+      return [[mesh.position.x + x, deck, mesh.position.z + z], [mesh.position.x + x, deck + max.y * high * 0.85, mesh.position.z + z]];
     }));
   }
   return [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((k) => {
     const [x, z] = turned(heading, i * shape.wide * wide, k * shape.deep * wide);
-    return [[m.q[0] + x, 0, m.q[1] + z], [m.q[0] + x, shape.high * high * 0.85, m.q[1] + z]];
+    return [[m.q[0] + x, deck, m.q[1] + z], [m.q[0] + x, deck + shape.high * high * 0.85, m.q[1] + z]];
   }));
 }
 

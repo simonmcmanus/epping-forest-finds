@@ -45,8 +45,14 @@ def main():
         for sheet in sorted((FROM / kind).glob("*.webp")):
             name = f"{kind}/{sheet.name}"
             made[name] = hashlib.sha256(sheet.read_bytes()).hexdigest()[:16]
-            if known.get(name) != made[name] or not (TO / name).exists():
-                half(Image.open(sheet)).save(TO / name, "WEBP", quality=QUALITY, alpha_quality=80, method=6, exact=True)
+            target = TO / name
+            budget = min(64000, int(sheet.stat().st_size * 0.75))
+            if known.get(name) != made[name] or not target.exists() or target.stat().st_size > budget:
+                image = half(Image.open(sheet))
+                for quality in range(QUALITY, 7, -6):
+                    image.save(target, "WEBP", quality=quality, alpha_quality=80, method=6, exact=True)
+                    if target.stat().st_size <= budget:
+                        break
         for old in (TO / kind).glob("*.webp"):
             if f"{kind}/{old.name}" not in made:
                 old.unlink()
