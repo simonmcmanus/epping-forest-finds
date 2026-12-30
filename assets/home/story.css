@@ -105,6 +105,8 @@ body:has(.story.is-leaving) > .site-head { opacity: 0; transition: opacity var(-
 .story-stops :is(a, button, input, label, .stop-card, .turns-card, .ending, .hero-intro) { pointer-events: auto; }
 .story.is-leaving .story-stops { opacity: 0; transition: opacity var(--motion-leave) var(--ease-out); }
 .story :is(.stop, .stop-turns) { position: relative; display: flex; align-items: flex-start; border: 0; padding: var(--space-5) var(--story-gutter); }
+/* an address that a stop had before leads to its head, as the stop's own does */
+.stop > span[id] { position: absolute; top: 0; }
 .story :is(.stop-card, .turns-card) { width: var(--card-wide); max-width: 100%; margin-top: var(--space-5); }
 /* without the forest every stop has a card of its own */
 html:not(.story-3d) :is(.stop-turns, .turns-card) { display: contents; }
