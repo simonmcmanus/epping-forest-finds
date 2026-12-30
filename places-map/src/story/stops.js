@@ -12,19 +12,23 @@
    { herd: true }  the nearest herd
    { herd: true, hunt: { pitch, share, out, known, picked, all } }  the herds are searched for (hunt.js): from over all of the forest, as the look `out` has it, to all of the way to the
      nearest, fitted. `known`: they have been found, each with its sign, and `picked`: the nearest is the one. `all`: there is no movement, and it stays over all of the forest
-   { walk: i }  that walk on the land, with its pins, fitted, but no nearer than shows what is round it
+   { walk: i }  that walk on the land, with its pin, fitted, but no nearer than shows what is round it. One that has `stops` is fitted closely with all of them, each building among those as large
+     as it is drawn there, and is gone to straight from the walk before it. Its `yaw` is [from, to]: it is seen from where between those it comes nearest
    { box, trace: k }  that ground with the walk to its landmarks (`sights.json`), which has come to the first of them at 1 and to the second at 2. A { mark } has it too
    each with `yaw`, `pitch`, `dist` and `share` where it wants its own, and `train`: [line, station] where one waits. A place on the way between two stops is
    `mix`: [[look, how far through it, insets], [look, …], how far from the first to the second]. */
 import { TAGGED, YAW } from '../constants.js';
 import { S } from '../settings.js';
+import { measured, shapeSheet, spread } from '../shaped.js';
 import { FULL, view as lying } from '../field.js';
+import { held } from '../frontage.js';
 import { PAINTED, TREE, treeSize } from '../stature.js';
 import { lerp, smooth, xy } from '../util.js';
 import { toLondon } from '../ends.js';
 import { HALF, HIGH } from '../london.js';
 import { AMONG, searched } from './hunt.js';
 import { LEAST, placesOf } from './veterans.js';
+import { TAKES } from './stop-pins.js';
 import { PIN } from './walks.js';
 
 export const PARTS = ['x', 'z', 'yaw', 'pitch', 'free'];
@@ -135,10 +139,20 @@ const ROUND = 9.45;
 const KNOWN = 84;
 const MOST = 0.36;
 const SMALL = 500;
+/* The buildings that a walk stops at are as tall as this where it is seen by itself, [phone, wider], those that are lower in life a little lower, none is wider than this, and none takes more than
+   this share of the height that is clear */
+const CALLED_AT = [44, 64];
+const ACROSS = [56, 84];
+const MODEST = 0.16;
+/* With less than this of the screen's height for the walk they stay as they are, and its pins have the room */
+const LOW = 150;
+/* Its ways to look are tried so far apart, and one that is so much further off is as good if it is a unit of turning nearer to the map's usual one */
+const TRIES = 0.2;
+const TURNED = 0.12;
 /* what the station takes there with its train, in pixels */
 const STATION = [44, 96];
 
-export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, traced = () => null, far = () => Infinity, shaped = () => null, arrived, calm = () => false }) {
+export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, everything, whole, walk, veterans = [], hunt = () => null, traced = () => null, far = () => Infinity, shaped = () => null, tall: standing = () => 0, arrived, calm = () => false }) {
   const at = xy(TAGGED.lon, TAGGED.lat);
   /* how tall the tagged tree is: those round it are larger until its town's own have come */
   let ends = false;
@@ -217,6 +231,17 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
   /* the landmarks that are drawn larger in this look, to be recognised, each with how many pixels tall, and if the walk's line is behind it */
   function raised(o, insets) {
     const { w, h } = size();
+    const called = 'walk' in o && !o.train ? (walk(o.walk)?.stops || []).flatMap(({ m }) => m || []) : [];
+    if (called.length) {
+      const { top: over = 0, bottom: under = 0 } = insets || {};
+      if (h - over - under < LOW) return [];
+      const by = phone() ? 0 : 1;
+      const px = Math.min(CALLED_AT[by], (h - over - under) * MODEST);
+      return called.map((m) => {
+        const wide = shapeSheet(m) ? measured(m).wide : m.W / m.H;
+        return { m, wide, px: Math.min(px * Math.sqrt(m.H / Math.max(...called.map((v) => v.H))), ACROSS[by] / wide), over: true };
+      });
+    }
     if (!o.box || !o.train || Math.min(w, h) >= SMALL) return [];
     const { top = 0, bottom = 0 } = insets || {};
     const most = Math.min(KNOWN, (h - top - bottom) * MOST);
@@ -251,13 +276,13 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return v;
   }
 
-  /* A walk with its pin, which keeps its size on the screen: how much of the land that takes is known once it is
+  /* A walk with its pin or its stops, which keep their size on the screen, as the buildings among those do (`marks`, `raised`): how much of the land that takes is known once it is
      known how far off it is seen from */
-  function round({ runs, pin }, yaw, pitch, share) {
+  function round({ runs, pin, stops: calls = [] }, marks, yaw, pitch, share) {
     const { w, h } = size();
     const { left = 0, right = 0, top = 0, bottom = 0 } = room() || {};
     const px = pixel();
-    const least = ROUND / Math.min(w - left - right, h - top - bottom) / px;
+    const least = calls.length ? 0 : ROUND / Math.min(w - left - right, h - top - bottom) / px;
     /* the outermost points of its way are enough to go by */
     const way = Array.from({ length: 24 }, (_, i) => {
       const [c, s] = [Math.cos((i * Math.PI) / 12), Math.sin((i * Math.PI) / 12)];
@@ -266,12 +291,34 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     });
     const wide = PIN[phone() ? 1 : 0];
     const names = phone() || w - left - right < SNUG ? NAMES : 0;
-    let v = { dist: least };
+    let v = { dist: least || 60 };
     for (let i = 0; i < 4; i++) {
-      v = fit([...way, ...(pin ? marker(yaw, pitch, v.dist * px)(pin.at, wide + names, [0, 0], wide) : [])], yaw, pitch, share);
+      const mark = marker(yaw, pitch, v.dist * px);
+      const called = calls.flatMap(({ at, m }) => {
+        const { px: raisedTo = 0, wide = 1 } = marks.find((o) => o.m === m) || {};
+        const unit = v.dist * px;
+        /* from near it may be larger by itself */
+        const tall = m && raisedTo ? Math.max(raisedTo, (standing(m, 1 / unit) * (m.scale || 1) * (shapeSheet(m) ? measured(m).size : 1)) / unit) : 0;
+        /* a station is beside its line, and the further off that the larger it is (`growing`, map.js) */
+        const off = m?.k === 'station' && m.hold ? held(m.hold, tall * unit, 1 / unit) : [0, 0];
+        const foot = m && m.p.map((n, k) => n + off[k]);
+        /* seen from above it stands less high, and its own ground reaches towards us and away */
+        const { across, near } = m && shapeSheet(m) ? spread(m, yaw) : { across: wide, near: 0 };
+        const [up, deep] = [tall * Math.cos(pitch), near * tall * Math.sin(pitch)];
+        return [...mark(foot || at, TAKES[0], [0, -up - TAKES[1] / 2], TAKES[1]), ...(tall ? mark(foot, across * tall, [0, -up / 2], up + deep) : [])];
+      });
+      v = fit([...way, ...called, ...(pin ? mark(pin.at, wide + names, [0, 0], wide) : [])], yaw, pitch, share);
       v.dist = Math.max(v.dist, least);
     }
     return v;
+  }
+
+  /* the same from where it comes nearest, as it lies across the clear part or up it */
+  function nearest(route, marks, [from, to], pitch, share) {
+    const n = Math.round((to - from) / TRIES);
+    const found = Array.from({ length: n + 1 }, (_, i) => round(route, marks, lerp(from, to, i / n), pitch, share));
+    const far1 = (v) => v.dist * (1 + TURNED * Math.abs(v.yaw - YAW));
+    return found.reduce((a, b) => (far1(b) < far1(a) ? b : a));
   }
 
   /* A landmark is seen from where its foot is in the middle of the foot of the clear part, and is nearly as tall there (`tall`, in map units) as that is high.
@@ -406,7 +453,7 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const key = JSON.stringify([{ ...o, lit: undefined }, !!o.veterans && !!walk(AMONG), insets, w, h]);
     if (!framings.has(key)) {
       if (framings.size > 60) framings.clear();
-      const found = within(insets, () => ('app' in o ? () => (o.app ? lowered(whole(o.app)) : whole('')) : walked ? round.bind(null, walked) : o.veterans ? meets : marks.length ? halt.bind(null, o, marks) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
+      const found = within(insets, () => ('app' in o ? () => (o.app ? lowered(whole(o.app)) : whole('')) : walked ? (Array.isArray(o.yaw) ? nearest : round).bind(null, walked, marks) : o.veterans ? meets : marks.length ? halt.bind(null, o, marks) : fit.bind(null, sights(o)))(o.yaw ?? YAW, o.pitch ?? tilt(), o.share ?? (phone() ? [0.98, 0.97] : [0.94, 0.95])));
       framings.set(key, { ...found, stand: o.train ? 1 : 0 });
     }
     return framings.get(key);
@@ -492,10 +539,9 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     }
     /* it is still past the edge of the land as the camera comes to it */
     if (b[0].london && t > 0 && second) second.d -= second.way * IN * (1 - t);
-    /* a long way between two close views is made higher up. From one walk to another it is as long as it is on the narrow side of a phone */
-    const { w, h } = size();
-    const narrow = 'walk' in a[0] && 'walk' in b[0] ? Math.min(1, w / h) : 1;
-    const gap = Math.hypot(u.x - v.x, u.z - v.z) / (Math.max(u.dist, v.dist) * narrow);
+    /* a long way between two close views is made higher up. From one walk to the next it goes straight there */
+    const walks = [a, b].every(([o]) => ('walk' in o && !o.train) || o.veterans);
+    const gap = walks ? 0 : Math.hypot(u.x - v.x, u.z - v.z) / Math.max(u.dist, v.dist);
     to.dist *= 1 + Math.sin(Math.PI * t) * Math.min(1.1, Math.max(0, gap - 0.35) * 0.8);
     const share = (k) => (a[0][k] ? 1 - t : 0) + (b[0][k] ? t : 0);
     const [here, there] = [t < 0.5 ? a : b, t < LEANS ? u : v];

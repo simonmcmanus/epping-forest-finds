@@ -73,14 +73,27 @@ export function rounded(p) {
   return out;
 }
 
-/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, and for a way that has a name at its end (`to`) the `pin` there, { at, name }.
+/* The stops of a walk, in its order, each at its place with the building that it is (`m`), if there is one there. A building is that of the stop which is nearest to it and of no other */
+const AT_ITS_DOOR = 0.6;
+export function stopsOf(W, stops = []) {
+  const all = stops.map(([lon, lat]) => ({ at: xy(lon, lat), m: null }));
+  const near = all.flatMap((stop) => [...(W.marks || []), ...(W.locals || [])].filter((m) => !m.fountain).map((m) => {
+    /* its real place, which it may stand a little off for a road or a railway */
+    const [x, y] = xy(m.x, m.y);
+    return { stop, m, off: Math.hypot(x - stop.at[0], y - stop.at[1]) };
+  }));
+  for (const { stop, m } of near.filter(({ off }) => off < AT_ITS_DOOR).sort((a, b) => a.off - b.off)) if (!stop.m && !all.some((o) => o.m === m)) stop.m = m;
+  return all;
+}
+
+/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, and for a way that has a name at its end (`to`) the `pin` there, { at, name }, and its `stops`.
    Null with no route on the land */
-export function laid(W, { line, to }) {
+export function laid(W, { line, to, stops }) {
   let long = 0;
   const runs = stretches(W, line).map((run) => rounded(run).map((p, i, all) => [...p, (long += i ? gone(all[i - 1], p) : 0)]));
   if (!runs.length) return null;
   const at = to && xy(...line.at(-1));
-  return { runs, long, pin: at && onLand(W, at) ? { at, name: to } : null };
+  return { runs, long, pin: at && onLand(W, at) ? { at, name: to } : null, stops: stopsOf(W, stops) };
 }
 
 /* How a line goes along, easily from its start to its end. `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, and `ends` when it is all

@@ -332,14 +332,14 @@ test("the way to the wood that is stopped stays where it is and goes on from the
   }
 });
 
-test("a walk that only goes by has its line at once and in full, with no pin and no name, and one gives way to the next", async (t) => {
+test("a walk that only goes by has its line at once and in full, with no name, and one gives way to the next", async (t) => {
   const { list, strolls, stroll, after, drawn } = await strolling(t, SCREENS[0], false, structuredClone(PAGE_WALKS));
   const at = PAGE_WALKS.map((_, i) => i).filter((i) => i !== WOOD);
   for (const i of at) {
     stroll(i, { bare: true });
     after(1.2);
     const { head, pin, names } = drawn();
-    assert.deepEqual([head, pin, names], [strolls.route(i).long, null, {}], list[i].id);
+    assert.deepEqual([head, pin, Object.keys(names)], [strolls.route(i).long, null, PAGE_WALKS[i].stops.map((_, n) => `stop ${n + 1}`)], `${list[i].id}: its stops and nothing else are on its line`);
   }
   /* both are there whole for a moment, the one going as the other comes, and none is drawn along */
   const inks = () => strolls.objects().filter((o) => o.isMesh && o.visible && o.material.uniforms.share.value === 1).map(({ material: { uniforms: u } }) => ({ on: u.on.value, head: u.head.value, going: u.going.value, ink: u.ink.value.getHexString() }));
@@ -372,6 +372,119 @@ test("a walk that only goes by has its line at once and in full, with no pin and
   stroll(-1);
   after(0.5);
   assert.deepEqual(strolls.objects().filter((o) => o.visible && o.geometry?.attributes.position.count > 3), [], "nothing of it is left");
+});
+
+/* What the page leaves clear of a phone, a small one, a laptop, a larger screen and a phone on its side at the walks */
+const RAIL_SCREENS = [[390, 844, { left: 0, right: 0, top: 60, bottom: 451 }], [320, 568, { left: 0, right: 0, top: 60, bottom: 409 }], [1280, 800, { left: 440, right: 10, top: 16, bottom: 66 }], [1440, 900, { left: 520, right: 10, top: 16, bottom: 66 }], [844, 390, { left: 380, right: 10, top: 16, bottom: 66 }]];
+const RAIL_LOOK = { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] };
+const ALL_WALKS = { box: [0.009, 51.6275, 0.062, 51.673], yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] };
+
+test("each walk that goes by fills the clear part of the screen, much nearer than all of them together, with its line and all of its stops in there", async () => {
+  const [W, { laid }] = await Promise.all([forest(), engine("story/walk-lines.js")]);
+  const routes = PAGE_WALKS.map((walk) => laid(W, walk));
+  for (const screen of RAIL_SCREENS) {
+    for (const [i, route] of routes.entries()) {
+      if (i === WOOD) continue;
+      const share = (seen) => {
+        const at = route.runs.flat().map(([x, y]) => seen.pr(x, 0, y));
+        const [l, t, r, b] = seen.clear;
+        return { at, fills: Math.max(...[[0, r - l], [1, b - t]].map(([k, room]) => (Math.max(...at.map((p) => p[k])) - Math.min(...at.map((p) => p[k]))) / room)) };
+      };
+      const close = await viewOf({ ...RAIL_LOOK, walk: i }, 1, screen, 1, (id) => routes[id]);
+      const { at, fills } = share(close);
+      const { fills: before } = share(await viewOf(ALL_WALKS, 1, screen));
+      const what = `${PAGE_WALKS[i].id} at ${screen.slice(0, 2)}`;
+      /* on the smallest phone the pins take much of what little is clear */
+      assert.ok(fills > (screen[1] < 600 ? 0.4 : 0.55), `${what} fills only ${fills.toFixed(2)}`);
+      assert.ok(fills > before * 1.35, `${what}: ${fills.toFixed(2)}, and ${before.toFixed(2)} with all of them in view`);
+      const [l, t, r, b] = close.clear.map((v, k) => v + (k < 2 ? -8 : 8));
+      const inside = ([x, y], who) => assert.ok(x >= l && x <= r && y >= t && y <= b, `${what}: ${who} at ${Math.round(x)}, ${Math.round(y)} is not in ${[l, t, r, b]}`);
+      for (const p of at) inside(p, "its line");
+      assert.equal(route.stops.length, PAGE_WALKS[i].stops.length);
+      const raised = close.view.aim({}, [[{ ...RAIL_LOOK, walk: i }, 1, screen[2]], [{ ...RAIL_LOOK, walk: i }, 1, screen[2]], 0]).raised;
+      for (const [n, { at: place, m }] of route.stops.entries()) {
+        const [x, y] = close.pr(place[0], 0, place[1]);
+        /* the pin, or the building with the pin on its roof */
+        const px = (raised.find((o) => o.m === m)?.px || 0) * Math.cos(RAIL_LOOK.pitch);
+        for (const p of [[x - 12, y - px - 28], [x + 12, y - px - 28], [x, y]]) if (m?.k !== "station") inside(p, `stop ${n + 1}`);
+      }
+      const known = { "save-the-forest": ["lopping-hall", "church-loughton"], "turpins-trail": ["pub-kings-oak"], "royal-hunting-forest": ["station-chingford", "pub-royal-forest", "hunting-lodge"],
+        "loughton-pub-trail": ["station-loughton", "pub-victoria-tavern", "pub-gardeners-arms", "pub-the-foresters-arms", "restaurant-robin-hood", "pub-hollybush-loughton"] };
+      assert.deepEqual(raised.map(({ m }) => m.id), screen[1] < 600 && screen[0] < 600 ? [] : known[PAGE_WALKS[i].id], "the buildings that it stops at, where there is room for them");
+      if (screen[1] > 600) for (const { m, px, wide } of raised) assert.ok(px * wide > 34, `${m.id} is large enough to be known: ${px}`);
+    }
+  }
+});
+
+test("from one walk to the next the camera goes straight, and never further off than the further of the two", async () => {
+  const [W, { laid }] = await Promise.all([forest(), engine("story/walk-lines.js")]);
+  const routes = PAGE_WALKS.map((walk) => laid(W, walk));
+  const looks = [0, 1, PAGE_WALKS.findIndex(({ id }) => id === "royal-hunting-forest"), PAGE_WALKS.findIndex(({ id }) => id === "loughton-pub-trail")].map((walk) => ({ ...RAIL_LOOK, walk }));
+  const walk = (id) => routes[id] || null;
+  for (const screen of RAIL_SCREENS) {
+    const { view } = await viewOf(looks[0], 1, screen, 1, walk);
+    for (const [i, to] of [...looks.slice(1), LOOKS.trees].entries()) {
+      const way = Array.from({ length: 21 }, (_, n) => { const v = {}; view.aim(v, [[looks[i], 1, screen[2]], [to, 1, screen[2]], n / 20]); return v; });
+      const most = Math.max(way[0].dist, way.at(-1).dist);
+      for (const { dist } of way) assert.ok(dist <= most + 1e-6, `${dist} on the way from walk ${i} at ${screen.slice(0, 2)}, with ${most} at its ends`);
+    }
+  }
+});
+
+test("the stops of a walk that goes by come up in their order one soon after another, each numbered on its place, and are all there at once for a reader who wants no movement or has stopped it", async (t) => {
+  const { W, strolls, stroll, after, drawn, pr, go } = await strolling(t, SCREENS[2], false, structuredClone(PAGE_WALKS));
+  const up = () => Object.keys(drawn().names);
+  for (const [i, { stops }] of PAGE_WALKS.entries()) {
+    if (i === WOOD) continue;
+    go(i);
+    stroll(-1);
+    after(1);
+    stroll(i, { bare: true, after: 0.6 });
+    const order = [];
+    let [first, last] = [0, 0];
+    for (let at = 0.05; at < 3; at += 0.05) {
+      after(0.05);
+      for (const name of up()) if (!order.includes(name)) order.push(name);
+      if (order.length && !first) first = at;
+      if (order.length === stops.length && !last) last = at;
+    }
+    assert.deepEqual(order, stops.map((_, n) => `stop ${n + 1}`));
+    assert.ok(first >= 0.55, `the camera is nearly there first: ${first}`);
+    assert.ok(last - first <= 0.65, `${stops.length} stops took ${last - first} s`);
+    for (const { n, at } of strolls.stops) {
+      const [x, y] = landOf(W, { line: [stops[n - 1]] })[0];
+      assert.ok(Math.hypot(at.x - x, at.z - y) < 0.01, `stop ${n} is on its place`);
+    }
+  }
+  for (const how of [[true, false], [false, true]]) {
+    stroll(-1);
+    after(1);
+    stroll(3, { bare: true, after: 0.6 });
+    strolls.step(0.05, 1, 10, ...how);
+    strolls.step(0.05, 1, 10, ...how);
+    assert.equal(up().length, PAGE_WALKS[3].stops.length);
+  }
+});
+
+test("a stop's pin is the app's own", async () => {
+  const { drawPin, HEAD, LOOKS } = await engine("story/stop-pins.js");
+  const source = fs.readFileSync(path.join(ROOT, "js/renderer.js"), "utf8");
+  const [app] = /^function drawWalkPin\([\s\S]*?^}$/m.exec(source);
+  const record = (draw) => {
+    const all = [];
+    draw(new Proxy({}, { get: (_, name) => (...args) => all.push([name, ...args.map((v) => (typeof v === "number" ? Number(v.toFixed(6)) : v))]), set: (_, name, value) => all.push([name, value]) > 0 }));
+    return all;
+  };
+  const colours = (name) => [...source.matchAll(new RegExp(`${name}: "([^"]+)"`, "g"))].map(([, colour]) => colour);
+  const [todo, rim, ink] = ["walkStopTodo", "walkStopRim", "walkStopInk"].map(colours);
+  /* how large the pins of a walk's stops are there */
+  const [, radius, letters] = /chosen \? 17 [^:]*: (\d+)\) \* dpr[\s\S]*?chosen \? 16 : (\d+)\) \* dpr/.exec(source).map(Number);
+  assert.equal(HEAD, radius);
+  for (const dusk of [0, 1]) {
+    const MP = { walkStopTodo: todo[dusk], walkStopRim: rim[dusk], walkStopInk: ink[dusk] };
+    const theirs = record((g) => new Function("MP", `${app} return drawWalkPin;`)(MP)(g, { x: 15, y: 31 }, radius, false, 1, letters, "4"));
+    assert.deepEqual(record((g) => drawPin(g, [15, 31], 4, LOOKS[dusk])), theirs);
+  }
 });
 
 test("a walk goes over the narrow gap between two towns to a place that lies in it, and one that leaves the land ends at its edge", async () => {
@@ -1525,7 +1638,7 @@ test("the app's stand-in for the story answers everything that the story does fo
   assert.deepEqual([quiet.kerb, typeof real.kerb], [null, "function"]);
   for (const [name, value] of Object.entries(quiet)) if (name !== "kerb") assert.equal(typeof real[name], typeof value, name);
   // And the other way round: all that the stand-in leaves out is what only the homepage asks for. (Object.keys reads no getter.)
-  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "ways", "sights", "veterans", "herds", "far", "cheer", "met", "tag", "point", "streets"]);
+  assert.deepEqual(Object.keys(real).filter((name) => !(name in quiet)), ["wake", "ahead", "look", "rested", "aim", "drop", "few", "light", "walks", "stroll", "ways", "sights", "veterans", "herds", "far", "cheer", "met", "stops", "tag", "point", "streets"]);
 });
 
 test("every stop of the story has a view to go to, on a phone and on a desktop", async () => {

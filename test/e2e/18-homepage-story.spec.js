@@ -1905,7 +1905,8 @@ test.describe("the homepage story", () => {
     const each = [...seen.slice(1).map(({ took }) => took), took].map((at, i) => at - seen[i].took);
     for (const [i, ms] of each.entries()) {
       expect(ms, `card ${i} can be read`).toBeGreaterThan(1200);
-      expect(ms, `card ${i} is quick`).toBeLessThan(3500);
+      /* no walk has more than a second over what each had when all of them were seen from one place (owner, 30 Dec 2026) */
+      expect(ms, `card ${i} is quick`).toBeLessThan([3300, 2700, 2700, 2700, 3400][i]);
     }
     expect(await stageOn(page), "and the journey goes on").toBe("trees");
     expect(pressed?.slice(0, 2), "the veteran tree walk is the one that is pressed").toEqual([4, VETERANS]);
@@ -1916,6 +1917,52 @@ test.describe("the homepage story", () => {
     expect([...heights], "one height all through").toHaveLength(1);
     await expect(page.locator("#storyStatus")).toHaveText(GOES_ON);
     expect(await page.evaluate(() => window.__forest.walked), "the forest is given the walks once").toBe(1);
+  });
+
+  /* what the map has in view for the card in the middle, once the camera is there: the walk by its place in the list, and how far on its way there it is */
+  const nearTo = (page) => page.evaluate(() => { const [a, b, t] = window.__forest.look.mix; const to = (t > 0.2 ? b : a)[0]; return { to: to.veterans ? "veterans" : to.walk ?? null, t, from: a[0].veterans ? "veterans" : a[0].walk ?? null }; });
+
+  test("each walk that goes by is seen by itself, and the camera goes straight on from one to the next and is there in good time", async ({ page }) => {
+    await railAt(page, 0);
+    const order = [];
+    const rests = {};
+    for (let took = 0; took < 14000 && await stageOn(page) === "walks"; took += 50) {
+      const { to, t, from } = await nearTo(page);
+      /* the camera is still on its way from the cows */
+      if (!order.length && to === null) { await page.clock.runFor(50); continue; }
+      expect(to, "never from over all of them").not.toBeNull();
+      if (order.at(-1) !== to) order.push(to);
+      if (t < 0.2) rests[from] = (rests[from] || 0) + 50;
+      await page.clock.runFor(50);
+    }
+    expect(order).toEqual(SHOWN.map((n) => (n === VETERANS ? "veterans" : n)));
+    for (const [walk, ms] of Object.entries(rests)) expect(ms, `walk ${walk} is seen from its own place for a while`).toBeGreaterThan(1200);
+  });
+
+  for (const [how, stops] of [["while they go by", false], ["with the movement stopped", true]]) {
+    test(`a walk's card that is pressed or swiped to ${how} has the camera set out for that walk at once`, async ({ page }) => {
+      await railAt(page, 1);
+      if (stops) await stopTurns(page).evaluate((el) => el.click());
+      await page.clock.runFor(300);
+      await railCard(page, ROYAL).evaluate((el) => el.click());
+      await page.clock.runFor(450);
+      expect(await nearTo(page)).toMatchObject({ to: ROYAL });
+      await page.clock.runFor(700);
+      const { from, t } = await nearTo(page);
+      expect([from, t < 0.2], "and it is there in about a second").toEqual([ROYAL, true]);
+      await railOf(page).press("ArrowLeft");
+      await page.clock.runFor(450);
+      expect(await nearTo(page)).toMatchObject({ to: 1 });
+      await page.clock.runFor(8000);
+      expect(await nearTo(page), "and it stays there").toMatchObject({ from: 1 });
+    });
+  }
+
+  test("with reduced motion the first walk is seen by itself at once, with no way there", async ({ page }) => {
+    await withForest(page);
+    await scrollToStop(page, "walks");
+    await expect.poll(() => lineOn(page)).toBe(0);
+    await expect.poll(() => nearTo(page)).toEqual({ to: 0, t: 0, from: 0 });
   });
 
   test("a card at the side comes to the middle when it is pressed and waits there, and one in the middle opens nothing and does not say that it would", async ({ page }) => {
@@ -1992,7 +2039,7 @@ test.describe("the homepage story", () => {
     await windUntil(page, async () => await inMiddle(page) === i && await lineOn(page) === SHOWN[i], 50);
   }
 
-  for (const [when, i, wait, by, then] of [["as the next card is due", 1, 1300, -90, ROYAL], ["as the last is about to be picked", 4, 800, 90, PUB], ["as the last has been picked", 4, 1400, 90, PUB]]) {
+  for (const [when, i, wait, by, then] of [["as the next card is due", 1, 2100, -90, ROYAL], ["as the last is about to be picked", 4, 1400, 90, PUB], ["as the last has been picked", 4, 2000, 90, PUB]]) {
     test(`a finger that swipes the rail ${when} holds it, and takes it one card along and no further`, async ({ page }) => {
       await railAt(page, i);
       await page.clock.runFor(wait);
@@ -2046,7 +2093,7 @@ test.describe("the homepage story", () => {
     }
     expect([...seen]).toEqual([1, 2, 3, 4]);
     expect(await stageOn(page)).toBe("trees");
-    expect(took, "there is only so much left of the rail").toBeLessThan(8500);
+    expect(took, "there is only so much left of the rail").toBeLessThan(11000);
   });
 
   for (const [how, press] of [

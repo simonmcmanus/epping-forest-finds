@@ -313,8 +313,9 @@ test("the homepage's visit stamp is the app's own, what it says and how it looks
   }
 });
 
-test("the forest is handed the lines that it draws, with the name of the wood at the end of the way there, and nothing else of the walks", () => {
-  assert.deepEqual(json("assets/home/story/walks.json"), JSON.parse(JSON.stringify(storyWalks().map(({ id, name, dashes, line }) => (dashes ? { id, dashes, to: name, line } : { id, line })))));
+test("the forest is handed the lines that it draws and the places of the stops on them, a walk's end not again where it is its start, with the name of the wood at the end of the way there, and nothing else of the walks", () => {
+  const places = (stops) => stops.map(([lon, lat]) => [lon, lat]).filter((at, i, all) => !i || i < all.length - 1 || at.join() !== all[0].join());
+  assert.deepEqual(json("assets/home/story/walks.json"), JSON.parse(JSON.stringify(storyWalks().map(({ id, name, dashes, stops, line }) => (dashes ? { id, dashes, to: name, line } : { id, stops: places(stops), line })))));
 });
 
 test("where each walk sets out is named", () => {
