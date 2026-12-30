@@ -11867,6 +11867,28 @@ test.describe("The 3D Places map's way on to the next town", () => {
     }).map((el) => el.dataset.town);
   })()`);
 
+  test("on a phone, opened with pubs, no button is over the middle of the map, and Back to the town brings them all", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the phone's layout");
+    await openReal(page, "/places/loughton/nearby/?show=pubs");
+    const middle = () => page.evaluate(`(() => {
+      const [left, top, right, bottom] = (${clearPart})();
+      const stage = placesMapStage().getBoundingClientRect();
+      const [w, h] = [(right - left) / 3, (bottom - top) / 3];
+      return [...document.querySelectorAll(".places-next-town.is-there")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        const [x, y] = [r.x + r.width / 2 - stage.x - left, r.y + r.height / 2 - stage.y - top];
+        return x > w && x < 2 * w && y > h && y < 2 * h;
+      }).map((el) => el.dataset.town);
+    })()`);
+    await expect.poll(middle).toEqual([]);
+    const back = page.getByRole("button", { name: "Back to Loughton" });
+    await expect(back).toBeVisible();
+    await expect.poll(() => offered(page)).toEqual([]);
+    await back.click();
+    await expect.poll(() => offered(page), { timeout: 20000 }).toEqual(["buckhurst-hill", "chingford", "high-beach", "theydon-bois"]);
+    expect(await middle()).toEqual([]);
+  });
+
   test("on a phone every neighbour of every town has its button on the screen, also after the map is dragged", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the phone's layout");
     test.setTimeout(420000);

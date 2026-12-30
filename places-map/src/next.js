@@ -18,12 +18,19 @@ const OVER_LAND = 80;
 const INLAND = 1.5;
 const MIDDLE = 1500;
 const MARKED = 5000;
+/* how far a press on one goes before it is the map that is held */
+const SLOP = 8;
 /* one keeps its place until another is this much better; nearer than HOLD it is the same place, and it slides */
 const SWAP = 60;
 const HOLD = 40;
 /* how much nearer than the town's own view they go, and how far back they come */
 export const NEXT_GONE = 2.6;
 export const NEXT_BACK = 2.3;
+/* and with the app's pins on the town, among which they are not to stand */
+export const NEXT_GONE_PINS = 1.25;
+export const NEXT_BACK_PINS = 1.15;
+/* what it costs one whose edge is out of view to stand anywhere but at the rim */
+const OFF_RIM = 1200;
 /* how far past a town's edge the way to its neighbour is aimed at */
 const REACH = 60;
 /* two towns share a border where this many points of their outlines are the very same */
@@ -180,7 +187,8 @@ export function seats() {
         const away = Math.hypot(x - mx, y - my) || 1;
         cost += (1 - ((x - mx) * tx + (y - my) * ty) / (away * long)) * OPPOSITE;
         const on = share(l - GAP, t - GAP, r + GAP, b + GAP);
-        if (q.out) cost += on * OVER_LAND + Math.max(0, Math.min(x - left, right - x, y - top, bottom - y)) * INLAND;
+        const depth = Math.min(x - left, right - x, y - top, bottom - y);
+        if (q.out) cost += on * OVER_LAND + (depth > 0.5 ? OFF_RIM + depth * INLAND : 0);
         else if (on) cost += ON_LAND * (1 + on);
         if (Math.abs(x - mx) < box.w / 6 && Math.abs(y - my) < box.h / 6) cost += MIDDLE;
         if (cost >= best) return;
@@ -221,7 +229,7 @@ const within = (a, x, y) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y +
 /* `into(ring, i, x, y, z)` puts a point of the land on the screen in ring[i], ring[i + 1]; `height(town)` is how high it stands; `tops`, how
    far what grows on it stands over it, and `depth` how deep its cut edge goes. `taken()` is what else is on the screen: [x, y, w, h] each.
    `covered(x, y)`: one of the app's pins is there. `tag(town, side, hot)`: its name as painted, { canvas, w, h, edge } */
-export function nextMarkers({ stage, towns, stations, into, height, tops, depth, area, taken, covered, tag, shown, go }) {
+export function nextMarkers({ stage, towns, stations, into, height, tops, depth, area, taken, covered, tag, shown, go, grab, wheel }) {
   const near = neighbours(towns, stations.map((s) => ({ town: s.town ? s.town.i : null, dist: s.dist || {} })));
   const root = document.createElement('div');
   root.className = 'places-next';
@@ -249,6 +257,18 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       arrow.className = 'places-next-arrow';
       arrow.setAttribute('aria-hidden', 'true');
       el.append(arrow);
+      /* a finger or the mouse that moves from one has the map, as anywhere on it, and so has one that joins a hand already on it */
+      let start = null;
+      el.addEventListener('pointerdown', (e) => {
+        start = [e.clientX, e.clientY];
+        if (grab(e, ...start, false)) start = null;
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!start || !e.buttons || Math.hypot(e.clientX - start[0], e.clientY - start[1]) < SLOP) return;
+        grab(e, ...start, true);
+        start = null;
+      });
+      el.addEventListener('wheel', wheel, { passive: false });
       /* a click with no press of a pointer is the keyboard's */
       el.addEventListener('click', (event) => go(t, event.detail === 0));
       root.append(el);

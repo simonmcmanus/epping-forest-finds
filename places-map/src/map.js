@@ -36,7 +36,7 @@ import { hands } from './hands.js';
 import { changed as otherWay, guide, headed, middleOf, outline as rounds } from './guide.js';
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
-import { nextMarkers, NEXT_GONE, NEXT_BACK } from './next.js';
+import { nextMarkers, NEXT_GONE, NEXT_BACK, NEXT_GONE_PINS, NEXT_BACK_PINS } from './next.js';
 import { grown, pushed, sides, turned, away, wider } from './beside.js';
 import * as spots from './spots.js';
 import { METRE } from './plan.js';
@@ -647,6 +647,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       area: nextClear,
       taken: takenNow,
       covered: (x, y) => !!host.pin?.(x, y),
+      /* the wheel and a trackpad's pinch over a button are the map's */
+      wheel(e) {
+        const box = canvas.getBoundingClientRect();
+        listeners.wheel({ preventDefault: () => e.preventDefault(), offsetX: e.clientX - box.left, offsetY: e.clientY - box.top, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey });
+      },
+      /* a hand that started on a button, at (x, y): the map's from now, when it has moved or another is on the map already */
+      grab(e, x, y, moved) {
+        if (!moved && !grip.size) return false;
+        const box = canvas.getBoundingClientRect();
+        const of = (cx, cy) => ({ pointerId: e.pointerId, pointerType: e.pointerType, button: 0, shiftKey: e.shiftKey, offsetX: cx - box.left, offsetY: cy - box.top });
+        listeners.pointerdown(of(x, y));
+        if (moved) listeners.pointermove(of(e.clientX, e.clientY));
+        return true;
+      },
       tag: (t, side, hot) => label.tag(t, side, hot, size().sharp, true),
       /* its file comes while there is time, on a good connection */
       shown: (t) => void Promise.resolve(host.spare?.(`towns/${t.slug}.bin`)).then((spare) => spare && !down && close1.load(t)).catch(ignore),
@@ -673,7 +687,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (up2 > 0) a.h = Math.max(0, a.h - up2);
     return a;
   }
-  /* from close to the reader is looking at streets: how much nearer than the town's own view that is, and whether they have gone */
+  /* from close to the reader is looking at streets, or at the app's pins, sooner: how much nearer than the town's own view that is, and whether they have gone */
   let nextRest = null;
   let nextRestAt = '';
   let nextClose = false;
@@ -681,7 +695,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const a = area();
     const key = `${up.slug},${a.w},${a.h}`;
     if (key !== nextRestAt) [nextRestAt, nextRest] = [key, whole(up).dist];
-    nextClose = nextRest / view.dist > (nextClose ? NEXT_BACK : NEXT_GONE);
+    const pins = !!host.pins?.();
+    nextClose = nextRest / view.dist > (nextClose ? (pins ? NEXT_BACK_PINS : NEXT_BACK) : pins ? NEXT_GONE_PINS : NEXT_GONE);
     return nextClose;
   }
   /* what they are never over: the way-back pill, the robin and the app's controls. With what each costs to be over: "You" and the town's buildings */
@@ -713,7 +728,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     }
     const { w, h } = size();
     const night1 = host.dark();
-    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()}`;
+    const seen = `${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
     /* no room at all under a sheet at its tallest */
