@@ -4105,7 +4105,8 @@ test.describe("The 3D Places map's still picture", () => {
     const flat = "/places/loughton/walks/";
     await goTo(page, flat);
     await film(page, gone);
-    const canvas = () => page.evaluate(() => [...document.querySelectorAll("#placesMapStage canvas")].map(({ width, height }) => width * height));
+    // The map's own two, and not the small painted names on the buttons to the next towns.
+    const canvas = () => page.evaluate(() => [...document.querySelectorAll("#placesMapStage > canvas")].map(({ width, height }) => width * height));
     await page.clock.fastForward(16000);
     expect(await canvas()).toEqual([1, 1]);
     const { frames } = await look(page);
@@ -6576,7 +6577,8 @@ test.describe("The edge of a raised town from close to", () => {
     const { at } = await middleOf(page);
     const where = () => page.evaluate(({ longitude, latitude }) => placesMap3d.map.place(longitude, latitude), place);
     // Looked at close to, its painted building stands in the middle: the foot of it, where the place is, half its height below.
-    const [x, y] = await where();
+    // Its building is what is looked at, and may stand a little along its road from the place itself (spots.json).
+    const [x, y] = await page.evaluate((slug) => placesMap3d.map.spots().find((spot) => spot.link.includes(slug))?.at, place.findSlug) || await where();
     const [, top, , bottom] = await page.evaluate(`(${clearPart})()`);
     expect(Math.abs(x - at[0])).toBeLessThan(4);
     expect(y - at[1]).toBeGreaterThan(-4);
