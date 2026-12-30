@@ -75,10 +75,14 @@
     tall: [[0.2437, 0.1305, 0.7563, 0.7501], [0.2437, 0.0854, 0.7563, 0.7501]],
     wide: [[0.3286, 0.0944, 0.6714, 0.8149], [0.3286, 0.0402, 0.6714, 0.8149]],
   };
+  /* Nature shows the types of its trees for the first of these ms, with all of nature on the map, and then goes through their ages, each for the second. The signs take up to 0.4 s to come up, and are to be
+     there in full for half of that at least */
+  const AGES = { after: 2400, each: 1100, of: ["under100", "from100", "from150", "over200"] };
+  const NATURE_MS = AGES.after + AGES.each * AGES.of.length;
   const STOPS = {
     start: { names: 1 },
-    /* `tour`: from where in it each kind of the trees and each age is shown on the map, once there has been time to see all of nature */
-    nature: { ms: 14500, light: "nature", sub: "wild", tour: ["beech", "oak", "hornbeam", "other", "under100", "from100", "from150", "over200"].map((key, i) => [(2.5 + 1.5 * i) / 14.5, key]) },
+    /* `tour`: from where in it each age of the trees is shown on the map. Its figures go by with that, and add nothing to it as words to read */
+    nature: { ms: NATURE_MS, short: true, light: "nature", sub: "wild", tour: AGES.of.map((key, i) => [(AGES.after + AGES.each * i) / NATURE_MS, key]) },
     food: { ms: 6000, light: "food" },
     history: { ms: 6000, light: "history" },
     /* the train comes out from behind the painted London at the south end of the land, and the camera then goes on with it. `london`: how far through this it is half out */
@@ -950,8 +954,8 @@
     else say(button.getAttribute("aria-pressed") === "true" ? `Showing ${$("span", button).textContent} on the map` : "");
   });
 
-  /* ---------- what nature's card has of the trees: how many there are of each kind and of each age, one list in the place of the other. While it plays they
-     are on the map one after another, and marked here (`tour`) ---------- */
+  /* ---------- what nature's card has of the trees: how many there are of each kind and of each age, one list in the place of the other. While it plays the ages
+     are on the map one after another, and marked here (`tour`), and a kind is when it is pressed ---------- */
   const natureCard = $(".stop-card", stopOf("nature"));
   let leaf = "kind";
   let toured = false;
@@ -964,7 +968,7 @@
   leaves.className = "leaves";
   leaves.setAttribute("role", "group");
   leaves.setAttribute("aria-label", "The trees");
-  for (const [name, text, first] of [["kind", "Trees by type", 0], ["age", "By age", 4]]) {
+  for (const [name, text, from] of [["kind", "Trees by type", 0], ["age", "By age", STOPS.nature.tour[0][0]]]) {
     const button = Object.assign(document.createElement("button"), { type: "button", textContent: text });
     button.dataset.to = name;
     button.addEventListener("click", () => {
@@ -972,10 +976,10 @@
       if (beat !== beats[step]) return goFirst(beat, () => button.click());
       if (now() !== STOPS.nature) turnTo(beat, 0);
       leaf = name;
-      /* where it moves it goes on from the first of them */
+      /* where it moves it goes on from there */
       toured = !calm.matches;
       if (toured) {
-        done = STOPS.nature.tour[first][0];
+        done = from;
         [spent, late] = [done * time(STOPS.nature, stopOf("nature")), 0];
       }
       beat.picked = false;

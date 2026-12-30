@@ -393,7 +393,7 @@ not by scrolling, and it plays again when the reader comes back:
 
 | Beat | By itself |
 | --- | --- |
-| Nature | 14.5 seconds: 2.5 with all of nature on the map, and then the trees alone, 1.5 seconds each: beeches, oaks, hornbeams and others, and by age under 100, 100 to 149, 150 to 199 and 200 or more (below). The signs of each type have its own leaf: beech, oak, hornbeam and, for the others, holly, the commonest of them (`LEAF_OF`; `leaf-*.webp` are the app's `data/icons/trees/` with a pale rim, which shows them on the dark signs). By age they have a tree |
+| Nature | About 7 seconds (owner, 30 Dec 2026: “I'm not sure it needs to go through each of the different tree types. Just showing the icons for the different trees would probably be sufficient”, “I like how it shows the ages of the trees. … It's nice to show we've got that depth of knowledge”): 2.4 with all of nature on the map and the types of the trees on the card, each with its number, and then the ages alone on the map, 1.1 seconds each: under 100, 100 to 149, 150 to 199 and 200 or more (`AGES` in `story.js`; below). A type is on the map once it is pressed. The signs of each type have its own leaf: beech, oak, hornbeam and, for the others, holly, the commonest of them (`LEAF_OF`; `leaf-*.webp` are the app's `data/icons/trees/` with a pale rim, which shows them on the dark signs). By age they have a tree |
 | Food, history | 6 seconds each, and each lights its kind on the map |
 | Train | The train comes out from behind London. As the camera flies to the south end of the land, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) come up from their foot in 0.7 s in front of where the line comes onto the land, so they stand there before the camera rests, clear of the card and the buttons. Nothing of the train is to be seen at first. It then comes out over St Paul's, carriage after carriage and up the line, for about 2 seconds. Once the last carriage is clear they go down into their foot in half a second, the front ones first, and only then the camera rides with the train to Leytonstone in one move, and stands there. All of it takes 8 seconds. It is so by the clock and from either side, and a reader who comes back to the stop sees it again from its beginning. London is nowhere else on the homepage: a reader who goes on or back while it stands there sees it go down at once, and nothing brings it up at another stop, in the opening or for a tap. It hides a train there, so it does not burst when it is touched. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train half out from behind London (`london` in the stop's look says how far through that is), and from there Play goes on |
 | Leytonstone | The train waits for 9 seconds among the real buses on their streets, with the next departures on the card |
@@ -461,10 +461,10 @@ stops' sections, so the same address leads to the stop's card, and the browser l
 after the scroll itself.
 
 **The trees on nature's card** (owner, 26 Dec 2026). Under the two tiles, veteran trees and ponds and
-streams, the card has how many trees there are by type and, in the same place, by age. While it plays
-each is on the map in turn, over the whole forest and with the camera still, and its figure has a frame and
-heavier words (`tour` in `STOPS`, `turnLeaf()`). Two buttons over them, “Trees by type” and “By age”, go to the
-first of either, and the journey goes on from there. A figure that the reader presses stays on the map, and
+streams, the card has how many trees there are by type and, in the same place, by age. It begins
+with the types, and then each age is on the map in turn, over the whole forest and with the camera still, and its
+figure has a frame and heavier words (`tour` in `STOPS`, `turnLeaf()`). Two buttons over them, “Trees by type” and
+“By age”, go to where either begins, and the journey goes on from there. A figure that the reader presses stays on the map, and
 holds the journey, until it is pressed again. With reduced motion, or for a reader who comes with the movement
 stopped, all of nature stays on the map, the trees are there by type, and the button shows them by age. The ages
 have their fine print under them. On a low phone the line over the tiles, and “Pollards are often older.”, are

@@ -655,32 +655,34 @@ test.describe("the homepage story", () => {
     seen: [...el.querySelectorAll("[data-leaf]")].filter((leaf) => getComputedStyle(leaf).opacity === "1").map((leaf) => leaf.dataset.leaf).join(),
     marked: [...el.querySelectorAll("[data-leaf] .fact")].filter((fact) => parseFloat(getComputedStyle(fact, "::before").borderTopWidth) > 0 && getComputedStyle(fact, "::before").content !== "none").map((fact) => fact.lastElementChild.textContent).join(),
   }));
-  test("nature's trees are shown on the map by type and then by age, each with its figure marked, and the card keeps its height and holds the camera still", async ({ page }) => {
+  test("nature has the types of its trees with their numbers first, and then its ages on the map one after another, each with its figure marked, in about seven seconds, and the card keeps its height and holds the camera still", async ({ page }) => {
     await withMotion(page);
     await scrollToStop(page, "nature");
     await pause(page);
     await page.clock.runFor(1600);
     expect(await lastLit(page), "all of nature first").toBe("wild");
     await expect.poll(() => leafOf(page)).toEqual({ seen: "kind", marked: "" });
+    await expect(stop(page, "nature").getByRole("button", { name: /^[\d,]+\s*(beeches|oaks|hornbeams|others)$/ }), "each type with its number").toHaveCount(4);
     const high = await card(page, "nature").evaluate((el) => el.offsetHeight);
     const at = await page.evaluate(() => JSON.stringify(window.__forest.look.mix[0][0]));
     const told = [];
-    for (let i = 0; i < 60 && await stageOn(page) === "nature"; i++) {
-      await page.clock.runFor(250);
+    let took = 1600;
+    for (; took < 15000 && await stageOn(page) === "nature"; took += 100) {
+      await page.clock.runFor(100);
       if (await stageOn(page) !== "nature") break;
       const lit = await lastLit(page);
       if (lit === "wild" || told.at(-1)?.[0] === lit) continue;
       /* the ages come up where the kinds were, which takes them a moment */
-      await expect.poll(async () => (await leafOf(page)).seen).toBe(["beech", "oak", "hornbeam", "other"].includes(lit) ? "kind" : "age");
+      await expect.poll(async () => (await leafOf(page)).seen).toBe("age");
       const { seen, marked } = await leafOf(page);
-      told.push([lit, seen, marked]);
+      told.push([lit, seen, marked, took]);
       expect(await card(page, "nature").evaluate((el) => el.offsetHeight)).toBe(high);
       expect(await page.evaluate(() => JSON.stringify(window.__forest.look.mix[0][0]))).toBe(at);
     }
-    expect(told).toEqual([
-      ["beech", "kind", "beeches"], ["oak", "kind", "oaks"], ["hornbeam", "kind", "hornbeams"], ["other", "kind", "others"],
-      ["under100", "age", "under 100"], ["from100", "age", "100 to 149"], ["from150", "age", "150 to 199"], ["over200", "age", "200 or more"],
-    ]);
+    expect(told.map((one) => one.slice(0, 3))).toEqual([["under100", "age", "under 100"], ["from100", "age", "100 to 149"], ["from150", "age", "150 to 199"], ["over200", "age", "200 or more"]]);
+    told.slice(1).forEach(([age, , , at], i) => expect(at - told[i][3], `${age} has as long as the others`).toBeCloseTo(1100, -3));
+    /* with the camera's way there */
+    expect(took, "it is not long about it").toBeLessThan(6800 + 1700);
   });
 
   test("with reduced motion nature's trees stand still, and the reader goes to them by age with a button", async ({ page }) => {
@@ -734,7 +736,7 @@ test.describe("the homepage story", () => {
     await withMotion(page);
     await scrollToStop(page, "nature");
     await pause(page);
-    await page.clock.runFor(4500);
+    await page.clock.runFor(500);
     await stop(page, "nature").getByRole("button", { name: /hornbeams/ }).click();
     await page.mouse.move(1, 1);
     await page.clock.runFor(30000);
@@ -1703,7 +1705,13 @@ test.describe("the homepage story", () => {
 
   test("on the map each kind of the trees has its own leaf on its signs, and the trees by age have a tree", async ({ page }) => {
     await journeyAt(page, "nature");
-    await page.clock.runFor(14000);
+    /* the ages go by themselves, and a type is there once it is pressed */
+    await page.clock.runFor(6000);
+    await stop(page, "nature").getByRole("button", { name: "Trees by type", exact: true }).click();
+    for (const type of ["beeches", "oaks", "hornbeams", "others"]) {
+      await stop(page, "nature").getByRole("button", { name: new RegExp(type) }).click();
+      await page.clock.runFor(200);
+    }
     const icons = await page.evaluate(() => window.__forest.icons);
     for (const [kind, leaf] of [["beech", "beech"], ["oak", "oak"], ["hornbeam", "hornbeam"], ["other", "holly"]]) {
       expect(icons[kind], kind).toEqual([`/assets/home/story/leaf-${leaf}.webp`]);
@@ -2748,7 +2756,7 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__measured)).toBe(0);
     expect(await page.evaluate(() => window.__frames), "the clock looks up ten times a second").toBeLessThan(13);
     expect(await page.evaluate(() => [getComputedStyle(document.querySelector(".turn-tabs button"), "::after").transitionProperty, getComputedStyle(document.querySelector(".ring circle + circle")).transitionProperty]), "and the lines go evenly in between").toEqual(["transform", "stroke-dashoffset"]);
-    await page.clock.runFor(14500);
+    await page.clock.runFor(8000);
     await expect(tab(page, "food"), "and the next has its turn").toHaveAttribute("aria-pressed", "true");
   });
 
