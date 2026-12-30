@@ -12,13 +12,13 @@ import { shapeSheet, spread } from '../shaped.js';
 import { SHAPE_SIZE, TREE } from '../stature.js';
 import { grows } from './grows.js';
 import { AMONG, COWS, ROUTE, SIGHTS, wayTo } from './hunt.js';
-import { SIGNS, clear, gather, lifts, signs, spaced } from './signs.js';
+import { SIGNS, apart as roomy, clear, gather, lifts, signs, spaced } from './signs.js';
 import { berth, kerbs, station } from './station.js';
-import { LEANS, apart, overAll, stops } from './stops.js';
+import { LEANS, OVER_TREES, apart, overAll, stops } from './stops.js';
 import { cheer } from './cheer.js';
 import { nearby } from './near.js';
 import { PUSHED, drop } from './drop.js';
-import { OVER as MET, veterans } from './veterans.js';
+import { OVER as MET, plate, veterans } from './veterans.js';
 import { NEVER } from './walk-lines.js';
 import { HIGH, walks } from './walks.js';
 import { HOLD, LATER, NAME, wave } from './wave.js';
@@ -27,8 +27,8 @@ const BASE = '/assets/home/story/';
 const SHAPES = '/assets/home/shapes/';
 /* the longest that a pointer from a town's name may be, against how far the towns are apart on the screen (names.js) */
 const FEW = 0.4;
-/* the tagged oak's picture, and the tag that beats on it */
-const OAK = { w: 460, h: 597, tag: 250 };
+/* the tagged oak's picture, on which a blank tag is painted */
+const OAK = { w: 460, h: 597 };
 /* its tag is this wide on the screen: [phone, wider], and no wider than this share of the tree's height */
 const TAG = [50, 70];
 const WIDEST = 0.3;
@@ -375,7 +375,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const far = (h) => wayOf(h)?.told.metres ?? Infinity;
   /* how large the train is drawn */
   let large = RUNS;
-  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, hunt, traced, far, shaped: (m, yaw) => (shapeSheet(m) && shapes.has(shapeSheet(m)) ? spread(m, yaw) : null), arrived: (town) => town?.arrive, calm });
+  const view = stops({ W, size, phone, tilt, fit, cam, insets: () => host.insets(), within: host.within, everything, whole, walk: strolls.route, veterans: host.veterans, finds: host.finds?.places, hunt, traced, far, shaped: (m, yaw) => (shapeSheet(m) && shapes.has(shapeSheet(m)) ? spread(m, yaw) : null), arrived: (town) => town?.arrive, calm });
   const trod = { value: strolls.trod };
   /* the app's 3D shapes at the stops (near.js), and the lines on the ground that none of them may hide */
   const shapes = nearby({
@@ -505,12 +505,14 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const loader = new T.TextureLoader();
   const load = (name) => loader.loadAsync(`${base}${name}`).then((t) => Object.assign(t, { colorSpace: T.SRGBColorSpace }));
   async function plantOak() {
-    const [painting, ...faces] = await Promise.all([`oak-${TAGGED.number}.webp`, 'tag-ring.webp', `tag-${TAGGED.number}.webp`].map(load));
-    if (dead) return [painting, ...faces].forEach((t) => t.dispose());
+    const painting = await load('oak.webp');
+    if (dead) return painting.dispose();
     Object.assign(painting, { flipY: false, anisotropy: 4 });
     oak = cutouts(painting, [{ x: ox, y: oy, h: 1, w: OAK.w / OAK.h, z0: 0 }], { night });
     overLines(oak);
-    const [ring, tag] = faces.map((map, i) => {
+    /* the outline of a tag, and the tag with its number, which comes up over the blank one */
+    const [ring, tag] = [plate(), plate(TAGGED.number)].map((face, i) => {
+      const map = Object.assign(new T.CanvasTexture(face), { colorSpace: T.SRGBColorSpace });
       const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
       s.renderOrder = 60 + i;
       s.visible = false;
@@ -530,7 +532,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   /* Where in the mix of two stops the tagged tree, London and the veteran trees are: each time the page comes nearer to them, what is still missing is asked for */
   let comes = [-1, -1, -1];
   function fetchFor(o) {
-    const at = [['tagged'], ['london'], ['veterans']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => key in v)) : -1));
+    /* the oak is asked for as the train sets out for the station that it is near */
+    const there = (v, key) => key in v || !!v.ride?.some((stop) => key in stop);
+    const at = [['tagged', 'found'], ['london'], ['veterans']].map((keys) => (o ? o.mix.slice(0, 2).findIndex(([v]) => keys.some((key) => there(v, key))) : -1));
     [plant, london.load, others.plant].forEach((ask, i) => at[i] >= 0 && at[i] !== comes[i] && ask());
     comes = at;
   }
@@ -689,6 +693,45 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     return busy;
   }
 
+  /* ---------- the tagged trees round Loughton: they light up together, each under a sign. The one that has been looked up, the first of them, turns to the colours of the other time of day, as the
+     nearest herd does, and the others go. It goes too as the camera comes to the tree ---------- */
+  const finds = (host.finds?.places || []).map(([lon, lat]) => xy(lon, lat));
+  /* as they are seen once the camera is there */
+  const spots = lens(OVER_TREES, () => looking?.mix.slice(0, 2).find(([o]) => o.found));
+  let spotted = null;
+  let lots = [];
+  function finding(dt, there) {
+    const dark = night.value > 0.5 ? 1 : 0;
+    const wanted = !spotted?.share || !fleet ? [] : spotted.one ? [{ first: true, look: 1 - dark }] : [{ first: true, look: dark }, { first: false, look: dark }];
+    const same = (a, b) => a.first === b.first && a.look === b.look;
+    for (const l of lots) if (!wanted.some((o) => same(o, l))) l.going = true;
+    for (const o of wanted) {
+      if (lots.some((l) => !l.going && same(o, l))) continue;
+      const mine = { ...o, age: 0, on: 1, going: false, cards: null };
+      lots.push(mine);
+      const seen = spots();
+      const list = (o.first ? finds.slice(0, 1) : (seen ? roomy(finds, seen.on, tall()) : finds).slice(1)).map(([x, y]) => ({ x, y, text: '', icon: host.finds.icon }));
+      signs(list, (s) => groups[W.townOf([s.x, s.y])?.i] || scene, OVER_TREES, o.look).then((cards) => {
+        if (dead || !lots.includes(mine)) return cards.drop();
+        mine.cards = cards;
+        changed();
+      }).catch(host.onError);
+    }
+    let busy = false;
+    const px = (tall() / 108 / size().h) * 2 * Math.tan((cam.fov * Math.PI) / 360);
+    for (const l of lots) {
+      if (l.going) l.on = calm() ? 0 : Math.max(0, l.on - dt / 0.22);
+      if (l.cards) {
+        l.age += calm() ? 9 : dt;
+        busy = l.cards.step(l.age, l.on * there * (spotted?.share ?? 0), px) || busy;
+      }
+      busy ||= l.going && l.on > 0;
+      if (!l.on) l.cards?.drop();
+    }
+    lots = lots.filter((l) => l.on);
+    return busy;
+  }
+
   /* Every tree that has come into the scene since the last frame, and those along a walk that has just been picked: one lot of them a frame, as
      there is time enough before its line begins. Where its line is there `at once` no other frame may follow, so all of them are done */
   function trees(atOnce) {
@@ -711,7 +754,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     }
   }
 
-  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...[...flags, ...marks.flatMap((m) => m.cards || [])].flatMap((f) => f.objects())].filter(Boolean);
+  const objects = () => [oak, beat?.ring, beat?.tag, ...others.objects(), ...strolls.objects(), ...[...flags, ...[...marks, ...lots].flatMap((m) => m.cards || [])].flatMap((f) => f.objects())].filter(Boolean);
 
   return {
     get on() {
@@ -774,7 +817,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (!o) {
         part = nowhere;
         glade.value = 0;
-        riding = star = ahead = trail = search = visited = null;
+        riding = star = ahead = trail = search = visited = spotted = null;
         raised = [];
         host.stand?.(null);
         falls.turn('reader');
@@ -816,7 +859,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (fine && fine !== finest) larger(fine);
       finest = fine;
       star = seen.star;
-      ({ raised, trail, search, london: visited } = seen);
+      ({ raised, trail, search, london: visited, finds: spotted } = seen);
       /* "You" sets out from the station for the cows and for Woodford's landmarks */
       const stand = trail?.id === COWS ? laid.start : trail?.id === SIGHTS ? sights.start : null;
       host.stand?.(stand);
@@ -953,7 +996,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       };
       const e = cam.matrixWorld.elements;
       const mid = on(beat.at);
-      return { at: mid, foot: on(new T.Vector3(ox, 0, oy)), wide: Math.abs(on(beat.at.clone().addScaledVector(new T.Vector3(e[0], e[1], e[2]), beat.w))[0] - mid[0]) };
+      return { at: mid, face: beat.tag.material.map.image, foot: on(new T.Vector3(ox, 0, oy)), wide: Math.abs(on(beat.at.clone().addScaledVector(new T.Vector3(e[0], e[1], e[2]), beat.w))[0] - mid[0]) };
     },
     point(slug) {
       point(slug);
@@ -975,7 +1018,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       if (lead) lead.far = dist > FAR;
       const tagged = pulse(dt);
       const told = others.step(dt, round, (town) => woods(town)?.giant.value.y || 0, part.met?.on, part.met?.share || 0, dive.on ? 0 : 1, halted);
-      const flagged = [flagging(dt, there), marking(dt, there)].some(Boolean);
+      const flagged = [flagging(dt, there), marking(dt, there), finding(dt, there)].some(Boolean);
       const walked = strolls.step(dt, there, dist, calm(), halted, trail);
       trees(halted || calm());
       return tagged || told || flagged || walked || !!waking || !!later;
@@ -993,7 +1036,7 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
       dead = true;
       this.release();
       strolls.dispose();
-      for (const f of [...flags, ...marks.flatMap((m) => m.cards || [])]) f.drop();
+      for (const f of [...flags, ...[...marks, ...lots].flatMap((m) => m.cards || [])]) f.drop();
       flags = [];
       marks = [];
       for (const o of [oak, beat?.ring, beat?.tag, ...others.objects()]) o?.removeFromParent();

@@ -6,15 +6,16 @@
  * index.html) and the files its 3D forest reads once it starts, in assets/home/story/:
  *   grid.json   the places, veteran trees (also by type and by estimated age) and water in a compact grid, for the signs
  *   towns.json  each town's places by filter group, and its public and protected trees, for the filters' figures of a town
- *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, line } for each of the walks that go by (to within 3 m, and round the ponds as they are drawn), and last the
- *               way from Buckhurst Hill's station to the wood, with `dashes` and the name of where it goes (`to`; WOOD, below). All else of the walks is in index.html
+ *   walks.json  the lines that the forest draws, in the order of STORY_WALKS: { id, line } for each of the walks that go by (to within 3 m, and round the ponds as they are drawn).
+ *               All else of the walks is in index.html
  *   stills.json where the town lies in each of the app's still pictures of one, copied from js/places-town-still.js, so that the
  *               page can end on the very picture that the app begins with
  *   cow-routes.json  the walk to each of the pastures that the forest shows, all from the same station: { from, line, metres }
  *   veteran-walk.json  the line of the walk that the veteran trees are met on (ROUND), round from its start to that again
  *   sights.json  the walk from Woodford's station to the first of the landmarks on its card, and from that on to the next: { from, legs: [{ to, metres, line }, ...] }
  * The panel of each walk that the page puts forward is written into index.html too, all four on the walks card.
- * So are the walk round the veteran trees and those trees, from the register, and what is said of each has to be true there.
+ * So are the walk round the veteran trees and those trees, from the register, and what is said of each has to be true there, and the tree that is looked up at Loughton (`lookedUp`) with
+ * those that light up round it (`litUp`). Where the first stands is written into places-map/src/constants.js for the forest, which is then built anew (`npm run build:places-map`).
  * `npm run sync:counts` runs it (scripts/sync-homepage-counts.js), and test/home-story.test.js fails when any is stale.
  *
  * Usage:
@@ -47,7 +48,6 @@ const EXCLUDED_KEYS = new Set(["cows"]);
 // The kinds of veteran tree the story lights up, by the start of a species name. Anything else is "other".
 const KINDS = [["beech", /fagus/], ["oak", /quercus/], ["hornbeam", /carpinus/]];
 const AGES = [["under100", 0], ["from100", 100], ["from150", 150], ["over200", 200]];
-const TAG = "1056";
 // In degrees of latitude: about 2.8 m, so that with the rounding to five places a line is never 3 m from its route.
 const ROUTE_TOLERANCE = 0.000025;
 // The walks the story puts forward, in the order the owner named them, each with the question that its panel asks and what is said to that.
@@ -97,11 +97,13 @@ const WALK_TRAINS = {
   "royal-hunting-forest": { station: "Chingford", of: "London Overground" },
 };
 /*
- * The way from Buckhurst Hill's station to the wood that the tagged tree is in, which the map draws in the app's dashes as the train pulls in: the app's own walking route to that
- * tree, as far as the edge of the wood (the City of London's own outline of the forest, data/epping-forest-land.geojson). The card says how many minutes that is. The wood's name on
- * the card is "Knighton Wood and Lord's Bushes", as the City of London, whose wood it is, has it (cityoflondon.gov.uk, the venue of that name in the site's own search, seen on 27 December 2026). It is the last in walks.json, after the walks.
+ * The tree that is looked up at Loughton is the widest of the living English oaks (which the forest has a large painting of) that stand within `near` metres of the station and `inside` or more
+ * within the forest's own land, where no house hides them, have a tag that no other tree has, and took root, by their girth, well within a reign that the page has a plaque of: `sure` years from
+ * either end of it.
+ * With it as many light up as make `all`: the widest living trees with a tag of their own that are within `far` metres of the station, none nearer to another than `apart`, so that there is
+ * room for their marks (the forest leaves out those that have none on a small screen). The map is seen from the south there, at a slant, so what lies between two of them to the north counts for `slant` of its length.
  */
-const WOOD = { id: "knighton-wood", name: "Knighton Wood", from: "Buckhurst Hill" };
+const LOOK_UP = { near: 1400, inside: 60, sure: 10, all: 10, far: 2100, apart: 420, slant: 0.7 };
 /* The walk that is shown at Woodford, from its station to one landmark after the other, by their names in the forest (places-map/src/monuments.js, which has where they stand) */
 const SIGHT_WALK = { from: { name: "Woodford station", at: [0.03402, 51.60681] }, to: ["churchill", "church-all-saints"] };
 /* The cell of each walk's badge in assets/home/story/walk-badges.webp, where they are in a row, by id. The haunted forest's is in the sign-up's picture */
@@ -193,9 +195,46 @@ function collect(root, year) {
     items.push(at("trees", point.longitude, point.latitude));
     for (const extra of [kind, band]) if (extra) kinds.push(at(extra, point.longitude, point.latitude));
   }
-  const tagged = trees.find((tree) => tree.tagNumber === TAG);
-  if (!tagged) throw new Error(`The register has no tree with tag ${TAG}`);
-  return { rules, keys, groups, items, kinds, counts, tagged, taggedAge: age(tagged), withTag: taggedTrees(trees), veterans: meet(trees, kindOf, age) };
+  const tagged = lookedUp(trees, age, year, read(root, "data/epping-forest-land.geojson"));
+  return { rules, keys, groups, items, kinds, counts, tagged, taggedAge: age(tagged), lit: litUp(trees, tagged), withTag: taggedTrees(trees), veterans: meet(trees, kindOf, age) };
+}
+
+const spotOf = ({ location: { wgs84: { longitude, latitude } } }) => [longitude, latitude];
+/** The living trees with a girth and a tag that no other has, each with how far it is from Loughton's station. */
+function ownTags(trees) {
+  const times = new Map();
+  for (const { tagNumber } of trees) times.set(tagNumber, (times.get(tagNumber) || 0) + 1);
+  return trees.filter((tree) => /^alive$/i.test(tree.status || "") && Number(tree.tagNumber) > 0 && times.get(tree.tagNumber) === 1 && Number(tree.girthMetres) > 0 && tree.location?.wgs84?.latitude)
+    .map((tree) => ({ tree, far: metresApart(LOUGHTON.at, spotOf(tree)) }))
+    .sort((a, b) => b.tree.girthMetres - a.tree.girthMetres || a.far - b.far);
+}
+/** How many metres a place is inside the City of London's own outline of the forest, or none where it is outside. */
+function insideForest({ features }, [x, y]) {
+  const wood = features.flatMap(({ geometry: { type, coordinates } }) => (type === "MultiPolygon" ? coordinates : [coordinates]))
+    .find((rings) => rings.every((ring, hole) => ring.reduce((is, [bx, by], i) => {
+      const [ax, ay] = ring[(i || ring.length) - 1];
+      return (by > y) !== (ay > y) && x < ((ax - bx) * (y - by)) / (ay - by) + bx ? !is : is;
+    }, false) === !hole));
+  const wide = Math.cos((51.65 * Math.PI) / 180);
+  const toEdge = (ring) => Math.min(...ring.slice(1).map(([bx, by], i) => {
+    const [ax, ay] = ring[i];
+    const [dx, dy] = [(bx - ax) * wide, by - ay];
+    const along = Math.min(1, Math.max(0, ((x - ax) * wide * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return metresApart([ax + (bx - ax) * along, ay + (by - ay) * along], [x, y]);
+  }));
+  return wood ? Math.min(...wood.map(toEdge)) : 0;
+}
+function lookedUp(trees, age, year, land) {
+  const reigns = ({ from, to }, rooted) => rooted >= from + LOOK_UP.sure && rooted <= to - LOOK_UP.sure;
+  const found = ownTags(trees).find(({ tree, far }) => far <= LOOK_UP.near && tree.commonName === "English Oak" && REIGNS.some((reign) => reigns(reign, year - age(tree))) && insideForest(land, spotOf(tree)) >= LOOK_UP.inside);
+  if (!found) throw new Error("No tagged oak near Loughton's station can be looked up on the page");
+  return found.tree;
+}
+function litUp(trees, tagged) {
+  const lit = [spotOf(tagged)];
+  const clear = ([x, y]) => lit.every(([a, b]) => metresApart([a, 51.65 + (b - 51.65) * LOOK_UP.slant], [x, 51.65 + (y - 51.65) * LOOK_UP.slant]) >= LOOK_UP.apart);
+  for (const { tree, far } of ownTags(trees)) if (lit.length < LOOK_UP.all && far <= LOOK_UP.far && clear(spotOf(tree))) lit.push(spotOf(tree));
+  return lit.map((at) => at.map((n) => Number(n.toFixed(5))));
 }
 
 const placed = (i) => Number.isFinite(i.lat) && Number.isFinite(i.lon) && !(i.lat === 0 && i.lon === 0);
@@ -306,35 +345,14 @@ function coinTrees(root) {
 
 const allWalks = (root) => ["data/walks.json", "data/walks-trails.json"].flatMap((file) => read(root, file).walks);
 
-/** How many metres the app's own walking route is from the station to where a walk sets out. */
-function wayToWalk(id, { lon, lat }, network) {
-  const { name: from, at } = WALK_WAYS[id];
+/** How many metres the app's own walking route is from a station to a place, and to where a walk sets out. */
+const metresApart = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos((51.65 * Math.PI) / 180), a[1] - b[1]) * 111320;
+const wayToWalk = (id, { lon, lat }, network) => wayFrom(WALK_WAYS[id], [lon, lat], network);
+function wayFrom({ name: from, at }, [lon, lat], network) {
   const { route, routeGaps } = routeWalk({ stops: [{ lon: at[0], lat: at[1] }, { lon, lat }] }, network);
-  if (!route || routeGaps) throw new Error(`There is no walking route from ${from} to the walk "${id}"`);
+  if (!route || routeGaps) throw new Error(`There is no walking route from ${from} to ${lon}, ${lat}`);
   const metres = route.slice(1).reduce((sum, [x, y], i) => sum + network.distanceMetresFn(route[i][1], route[i][0], y, x), 0);
   return { from, metres: Math.round(metres) };
-}
-
-/** The way to the wood, up to where it comes into that, and how many metres it is. */
-function wayToWood(root, network) {
-  const station = read(root, "data/local-landmarks-transport.geojson").features.find(({ properties: { name }, geometry }) => name === WOOD.from && geometry.type === "Point");
-  const tree = read(root, "data/trees/index.json").chunks.flatMap((chunk) => read(root, chunk.url).trees).find(({ tagNumber }) => tagNumber === TAG);
-  if (!station || !tree) throw new Error(`There is no station "${WOOD.from}" or no tree with tag ${TAG}`);
-  const [lon, lat] = station.geometry.coordinates;
-  const to = tree.location.wgs84;
-  const within = ([x, y], ring) => ring.reduce((is, [bx, by], i) => {
-    const [ax, ay] = ring[(i || ring.length) - 1];
-    return (by > y) !== (ay > y) && x < ((ax - bx) * (y - by)) / (ay - by) + bx ? !is : is;
-  }, false);
-  const wood = read(root, "data/epping-forest-land.geojson").features
-    .flatMap(({ geometry: { type, coordinates } }) => (type === "MultiPolygon" ? coordinates : [coordinates]))
-    .find(([ring]) => within([to.longitude, to.latitude], ring));
-  const { route, routeGaps } = routeWalk({ stops: [{ lon, lat }, { lon: to.longitude, lat: to.latitude }] }, network);
-  const edge = wood && route && !routeGaps ? route.findIndex((point) => within(point, wood[0])) : -1;
-  if (edge < 1) throw new Error(`There is no walking route from ${WOOD.from} to ${WOOD.name}`);
-  const line = route.slice(0, edge + 1);
-  const metres = line.slice(1).reduce((sum, [x, y], i) => sum + network.distanceMetresFn(line[i][1], line[i][0], y, x), 0);
-  return { id: WOOD.id, name: WOOD.name, dashes: true, metres: Math.round(metres), line: simplify(line).map((point) => point.map((n) => Number(n.toFixed(5)))) };
 }
 
 /** What the page says of each of its walks, from the data as it stands: its stops with a line about each that has one, and the trees by the way that pay a coin, [lon, lat, kind, tag number]. */
@@ -367,14 +385,14 @@ function walkFacts(root = ROOT) {
   });
 }
 
-/** Those with the line of each and how it is come to, and the way to the wood last. */
+/** Those with the line of each and how it is come to. */
 function buildWalks(root) {
   const { walkRoutePieces } = require("../js/walks.js");
   const facts = walkFacts(root);
   const all = new Map(allWalks(root).map((walk) => [walk.id, walk]));
   const network = loadNetwork(root);
   const drawnLine = lineMaker(root, network);
-  const told = facts.map((walk) => {
+  return facts.map((walk) => {
     const source = all.get(walk.id);
     // A leg with no walkable route is a gap, never a straight line: the longest piece stands for the walk.
     const line = walkRoutePieces(source).sort((a, b) => b.length - a.length)[0] || [];
@@ -384,10 +402,9 @@ function buildWalks(root) {
       ...(WALK_WAYS[walk.id] ? { way: wayToWalk(walk.id, source.start, network) } : {}),
     };
   });
-  return [...told, wayToWood(root, network)];
 }
 /** What the forest needs of them. */
-const drawnWalks = (walks) => walks.map(({ id, name, dashes, line }) => ({ id, ...(dashes ? { dashes, to: name } : {}), line }));
+const drawnWalks = (walks) => walks.map(({ id, line }) => ({ id, line }));
 
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
@@ -443,7 +460,7 @@ const sightWords = ({ legs }) => Object.fromEntries(legs.map(({ to, metres }, i)
 const escapeHtml = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const NUMBERS = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-function figures(root, data, towns, walks) {
+function figures(root, data, towns) {
   const inventory = buildInventory(root);
   const sub = Object.fromEntries(inventory.groups.flatMap((g) => g.subfilters.map((s) => [s.key, s.count])));
   const group = Object.fromEntries(inventory.groups.map((g) => [g.key, g.count]));
@@ -456,27 +473,24 @@ function figures(root, data, towns, walks) {
     walks: allWalks(root).length,
     "walks-here": NUMBERS[FEATURED.length + 1],
     "tagged-trees": data.withTag,
-    "wood-minutes": Number.parseInt(onFoot(walks.find(({ id }) => id === WOOD.id).metres).takes, 10),
     ...Object.fromEntries(Object.entries(data.counts).map(([k, v]) => [`tree-${k}`, v])),
   };
-  for (const slug of ["woodford", "loughton"]) {
-    const t = towns[slug];
-    for (const k of ["pubs", "cafes", "restaurants", "shops"]) out[`${slug}-${k}`] = t.keys[k] || 0;
-    // The town page's own sum: its public and protected trees as well as the veteran ones.
-    out[`${slug}-trees`] = notableTrees({ veteran: townList.find((town) => town.slug === slug).treeCount, ordinary: t.ordinary, protected: t.protected }).count;
-    out[`${slug}-history`] = t.groups.history || 0;
-  }
+  const { woodford } = towns;
+  for (const k of ["pubs", "cafes", "restaurants", "shops"]) out[`woodford-${k}`] = woodford.keys[k] || 0;
+  // The town page's own sum: its public and protected trees as well as the veteran ones.
+  out["woodford-trees"] = notableTrees({ veteran: townList.find((town) => town.slug === "woodford").treeCount, ordinary: woodford.ordinary, protected: woodford.protected }).count;
+  out["woodford-history"] = woodford.groups.history || 0;
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, typeof v === "string" ? v : formatCount(v)]));
 }
 
 // Who was on the throne when a tree probably took root: the reigns the tagged tree's plaque can show.
 const REIGNS = [{ from: 1837, to: 1901, monarch: "Queen Victoria" }];
 
-/** The tagged tree's record, in the words the card shows and in the sentence a screen reader gets. */
-function tagRecord({ tagged, taggedAge }, year) {
+/** The tagged tree's record, in the words the card shows and in the sentence a screen reader gets, and how far it is on foot from the station (`metres`). */
+function tagRecord({ tagged, taggedAge }, year, metres) {
+  const TAG = tagged.tagNumber;
   const rooted = Math.round((year - taggedAge) / 10) * 10;
   const reign = REIGNS.find((r) => year - taggedAge >= r.from && year - taggedAge <= r.to);
-  if (!reign) throw new Error(`Tag ${TAG} would now date from outside the reign its card shows`);
   const species = tagged.commonName.replace(/ Oak$/, " oak");
   const girth = `${Number(tagged.girthMetres).toFixed(2)} m`;
   // A tree that was cut back again and again has put on girth more slowly than the estimate allows for.
@@ -489,7 +503,7 @@ function tagRecord({ tagged, taggedAge }, year) {
     "tag-reign": `${reign.monarch} was on the throne when this tree took root`,
     "tag-rooted": `Around ${rooted}, going by its girth.`,
     "tag-older": older,
-    "tag-here": `This one, tag ${TAG}, is in ${WOOD.name}.`,
+    "tag-here": `This one is ${/^(8|11|18)\b/.test(onFoot(metres).takes) ? "an" : "a"} ${Number.parseInt(onFoot(metres).takes, 10)}-minute walk from ${LOUGHTON.name}.`,
     "tag-spoken": `Tag ${TAG} is an ${species}, a ${tagged.treeForm.toLowerCase()}, ${tagged.status.toLowerCase()}. It is ${Number(tagged.girthMetres).toFixed(2)} metres round and about ${taggedAge} years old. By its girth it took root around ${rooted}, when ${reign.monarch} was on the throne. ${older}`.trim(),
   };
 }
@@ -606,7 +620,7 @@ const meetList = (veterans, { name: walk, km }) => inCard([
 ]);
 
 /** Puts every figure into the page. A figure is marked in the markup: data-fig names what an element's text is. */
-function updatePage(html, { text, bars, walks, trees, veterans, round }) {
+function updatePage(html, { text, bars, walks, lit, veterans, round }) {
   let out = html.replace(/(<(\w+)[^<>]*\sdata-fig="([\w-]+)"[^<>]*>)[^<]*(<\/\2>)/g, (whole, open, tag, key, close) => {
     if (!(key in text)) throw new Error(`index.html asks for an unknown figure "${key}"`);
     return `${open}${escapeHtml(text[key])}${close}`;
@@ -614,7 +628,7 @@ function updatePage(html, { text, bars, walks, trees, veterans, round }) {
   out = out.replace(/(data-bar="([\w-]+)" style="--h:)\d+%/g, (whole, open, key) => `${open}${bars[key]}%`);
   out = out.replace(/(<!-- story:walks:start -->)[\s\S]*?(\n[ \t]*<!-- story:walks:end -->)/, (whole, start, end) => `${start}${walkCard(walks, veterans, round)}${end}`);
   out = out.replace(/(<!-- story:veterans:start -->)[\s\S]*?(\n[ \t]*<!-- story:veterans:end -->)/, (whole, start, end) => `${start}${meetList(veterans, round)}${end}`);
-  return out.replace(/(data-town-line="loughton">)[^<]*(<)/, `$1${escapeHtml(trees.loughtonLine)}$2`);
+  return out.replace(/(<section class="stop" data-stop="loughton" data-lit=")[^"]*/, (whole, open) => `${open}${lit.join(" ")}`);
 }
 
 /** The app's own numbers of the towns' still pictures. Its script does nothing more where there is no page. */
@@ -628,14 +642,15 @@ function build(root = ROOT, year = new Date().getFullYear()) {
   const sights = buildSights(root);
   const round = buildRound(root);
   const top = Math.max(...AGES.map(([k]) => data.counts[k]));
-  const loughtonShare = (towns.loughton.keys.trees || 0) / (data.counts.beech + data.counts.oak + data.counts.hornbeam + data.counts.other);
+  const { metres } = wayFrom(LOUGHTON, spotOf(data.tagged), loadNetwork(root));
   const page = {
-    text: { ...figures(root, data, towns, walks), ...tagRecord(data, year), ...sightWords(sights) },
+    text: { ...figures(root, data, towns), ...tagRecord(data, year, metres), ...sightWords(sights) },
     bars: Object.fromEntries(AGES.map(([k]) => [k, Math.max(6, Math.round((100 * data.counts[k]) / top))])),
     walks,
     veterans: data.veterans,
     round,
-    trees: { loughtonLine: loughtonShare >= 0.47 && loughtonShare <= 0.55 ? "Half the veteran trees on record are here." : "Many of the veteran trees on record are here." },
+    lit: data.lit,
+    tagged: { number: data.tagged.tagNumber, at: spotOf(data.tagged) },
   };
   const files = {
     [`${DIR}/grid.json`]: `${JSON.stringify(buildGrid(data))}\n`,
@@ -662,6 +677,13 @@ function updateLies(script, app) {
   const block = /( *const LIES = \{\n)[^}]*(  \};\n)/;
   if (!block.test(script)) throw new Error("assets/home/story.js has no LIES to write");
   return script.replace(block, (all, head, foot) => head + lies.join("") + foot);
+}
+
+/** Where the tree that is looked up stands, into the forest's own numbers. */
+function updateTagged(constants, { number, at: [lon, lat] }) {
+  const line = /(export const TAGGED = \{ number: ')\d+(', lon: )[\d.-]+(, lat: )[\d.-]+/;
+  if (!line.test(constants)) throw new Error("places-map/src/constants.js has no TAGGED to write");
+  return constants.replace(line, (all, ...parts) => `${parts[0]}${number}${parts[1]}${lon}${parts[2]}${lat}`);
 }
 
 /**
@@ -758,13 +780,14 @@ function sync({ check = false, root = ROOT } = {}) {
   // A check holds the committed figures to the data, not to today's date.
   const year = check && fs.existsSync(townsFile) ? JSON.parse(fs.readFileSync(townsFile, "utf8")).agesIn : new Date().getFullYear();
   const { page, files } = build(root, year);
-  const [script, styles] = ["assets/home/story.js", "assets/home/story.css"];
+  const [script, styles, constants] = ["assets/home/story.js", "assets/home/story.css", "places-map/src/constants.js"];
   const taken = updateElements(root, ...[script, styles].map((file) => fs.readFileSync(path.join(root, file), "utf8")));
   const wanted = {
     ...files,
     "index.html": updatePage(fs.readFileSync(path.join(root, "index.html"), "utf8"), page),
     [script]: updateLies(taken.script, fs.readFileSync(path.join(root, "js/places-map.js"), "utf8")),
     [styles]: taken.styles,
+    [constants]: updateTagged(fs.readFileSync(path.join(root, constants), "utf8"), page.tagged),
   };
   const stale = [];
   for (const [file, content] of Object.entries(wanted)) {
