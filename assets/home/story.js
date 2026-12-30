@@ -1997,7 +1997,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   let stills = null;
   const spares = () => {
     const { saveData, effectiveType = "4g" } = navigator.connection || {};
-    return !saveData && effectiveType === "4g";
+    return !saveData && effectiveType === "4g" && !(navigator.deviceMemory < 4);
   };
   const get = (address, as, priority = "low") => fetch(address, { priority }).then((answer) => answer[as]());
   /* what the reader has chosen in the app's own Settings, which it keeps on this device */

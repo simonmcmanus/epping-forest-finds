@@ -4673,13 +4673,16 @@ test.describe("the homepage story", () => {
     await covered(page);
     for (const name of STOPS) await scrollToStop(page, name);
     expect(await page.evaluate(() => window.__forest.trains)).toBeUndefined();
-    /* only the board at Leytonstone is live, with nothing to spare on a slow connection */
-    const good = (effectiveType, saveData = false) => page.evaluate((connection) => {
+    /* only the board at Leytonstone is live, with nothing to spare on a slow connection or a device with little memory */
+    const good = (effectiveType, saveData = false, deviceMemory = undefined) => page.evaluate(({ deviceMemory, ...connection }) => {
       Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
+      Object.defineProperty(navigator, "deviceMemory", { configurable: true, value: deviceMemory });
       return window.__forest.good(connection);
-    }, { effectiveType, saveData });
+    }, { effectiveType, saveData, deviceMemory });
     expect(await good("3g")).toBe(false);
     expect(await good("4g", true)).toBe(false);
+    expect(await good("4g", false, 2)).toBe(false);
+    expect(await good("4g", false, 4)).toBe(true);
     expect(await good("4g")).toBe(true);
   });
 

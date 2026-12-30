@@ -44,13 +44,14 @@
   <link rel="preload" href="assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <!-- before the first style calculation, so pictures that wait for their stop are not fetched early -->
   <script>document.documentElement.classList.add("js");</script>
-  <!-- Whether this device draws the 3D forest (story.js): the same checks as the app's placesMapSupported, kept here. One that does has
+  <!-- Whether this device draws the 3D forest (story.js): the same checks as the app's own for its 3D map, kept here. One that does has
        room made for it before the first paint, and its script is on the way from here on, behind all that the page itself needs. -->
   <script>
     (() => {
       function supported() {
         const { saveData, effectiveType = "4g" } = navigator.connection || {};
-        if (saveData || effectiveType !== "4g") return false;
+        /* what a browser does not say counts as good enough */
+        if (saveData || effectiveType !== "4g" || navigator.deviceMemory < 4) return false;
         if (window.__homeForest3dForce === true) return true;
         try {
           const gl = document.createElement("canvas").getContext("webgl2");
