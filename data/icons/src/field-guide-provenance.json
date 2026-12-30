@@ -1,5 +1,5 @@
 {
-  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged.",
+  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration.",
   "tool": "built-in image generation",
   "assets": [
     {
@@ -15,13 +15,6 @@
       "row": 1,
       "column": 2,
       "sha256": "74a25b2fc3815b9e86949ca6e2184d0d9a6e9ce7cae5ee7d91d6373d9c716a1e"
-    },
-    {
-      "asset": "historic",
-      "concept_board": 1,
-      "row": 1,
-      "column": 3,
-      "sha256": "9a28c9b2b071f53c21024425277ae6251f475b5e77eed07084276c26126907e6"
     },
     {
       "asset": "blue-plaques",
@@ -206,13 +199,6 @@
       "sha256": "69294fcd66389186389fa47b8c784391ffc6afdd271251400dd5dd9f01a6cdae"
     },
     {
-      "asset": "historic",
-      "concept_board": 3,
-      "row": 2,
-      "column": 3,
-      "sha256": "ba72c19164e6918ae2c26e62b1df042449ee29a3da3ddb568aeb786fe28d0d6a"
-    },
-    {
       "asset": "shop",
       "concept_board": 3,
       "row": 2,
@@ -246,6 +232,71 @@
       "row": 3,
       "column": 4,
       "sha256": "aa5c379468a0663ab99ee75f45a2a8902929c9f74aba58d255a392b97f0ebe1b"
+    },
+    {
+      "asset": "ponds",
+      "concept_board": 4,
+      "row": 1,
+      "column": 1,
+      "sha256": "8cc7b9919d90100719bcd67f73c7f98621df516cc3d2e5eee14f78a8c67e9f67"
+    },
+    {
+      "asset": "church",
+      "concept_board": 4,
+      "row": 1,
+      "column": 2,
+      "sha256": "cc027a09f4e21b9657a5ebdb192a1d080dad2575f426034ed4d0062fa96053d9"
+    },
+    {
+      "asset": "cafe",
+      "concept_board": 4,
+      "row": 1,
+      "column": 3,
+      "sha256": "9b10528293659a9c8ff22a3405cdf51c10b318640bc738213c11bd27ab7cd757"
+    },
+    {
+      "asset": "landmark-monument",
+      "concept_board": 4,
+      "row": 1,
+      "column": 4,
+      "sha256": "738a4ccce5a692f46d22bca17b0e926b3ca358a87353de95974384a2dabeeceb"
+    },
+    {
+      "asset": "landmark-memorial",
+      "concept_board": 4,
+      "row": 2,
+      "column": 1,
+      "sha256": "b1f35272bbebe7c5c965653e9e5ca4471daff464f6aac5231b8f4757d2d536ab"
+    },
+    {
+      "asset": "restaurant",
+      "concept_board": 4,
+      "row": 2,
+      "column": 2,
+      "sha256": "4c117f795c7544b75f60dbf08aaed14afe3e3e2da82707b181893cc5269f827e"
+    },
+    {
+      "asset": "historic",
+      "concept_board": 4,
+      "row": 2,
+      "column": 3,
+      "sha256": "961a53cc37c6ee23b5332660811b9aaf90f440d508d5fd6e5deeb661e131a8ea"
     }
-  ]
+  ],
+  "local_reference_artwork": {
+    "branch": "claude/project-thread-o040dj",
+    "commit": "075543558cc356a7d7f50c9e249dc1973660fc8e",
+    "files": [
+      "data/places-map/church-loughton.webp",
+      "data/places-map/church-theydon-bois.webp",
+      "data/places-map/church-high-beach.webp",
+      "data/icons/places/cafe-original-tea-hut.webp",
+      "data/places-map/butlers-retreat.webp",
+      "data/icons/places/restaurant-robin-hood.webp",
+      "data/icons/places/historic-loughton-war-memorial.webp",
+      "assets/towns/landmarks/historic-pole-hill-obelisk.png",
+      "data/icons/walk-badges/lodge-and-connaught-water.png",
+      "data/icons/walk-badges/forest-edge-ponds.png"
+    ]
+  }
 }

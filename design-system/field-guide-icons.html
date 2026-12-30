@@ -34,7 +34,7 @@
 <main>
   <p>Forest Finds · design review</p>
   <h1>Field guide icons</h1>
-  <p>All 35 approved illustrations, in the app's actual sizes. Choose an icon to see its motion. Only one plays at a time. The walking figure retains its original compact glyph at 28px.</p>
+  <p>All 41 field-guide illustrations, in the app's actual sizes. Choose an icon to see its motion. Only one plays at a time. The walking figure retains its original compact glyph at 28px.</p>
   <div class="controls">
     <button type="button" id="play">Play through all icons</button>
     <button type="button" id="stop" disabled>Stop motion</button>
@@ -45,10 +45,10 @@
 <script>
   const sets = [
     ["Wayfinding", [["walking-detail", "Walking", "walking-large"], ["landmark-parking", "Parking"], ["landmark-bicycle-parking", "Bicycle parking"], ["pin", "Locations"], ["waymarked", "Waymarked walks"], ["nearby", "Nearby"], ["loading", "Loading"]]],
-    ["Heritage & folklore", [["stories", "Stories"], ["ghost", "Legends & folklore"], ["historic", "Historic sites"], ["blue-plaques", "Blue plaques"], ["wwII", "WWII sites"], ["landmark-archaeological", "Archaeology"], ["history", "History"]]],
+    ["Heritage & folklore", [["stories", "Stories"], ["ghost", "Legends & folklore"], ["historic", "Historic sites"], ["church", "Churches"], ["landmark-monument", "Monuments"], ["landmark-memorial", "Memorials"], ["blue-plaques", "Blue plaques"], ["wwII", "WWII sites"], ["landmark-archaeological", "Archaeology"], ["history", "History"]]],
     ["Culture & learning", [["literature", "Literature"], ["social-history", "Social history"], ["art", "Art"], ["theatre", "Theatre"], ["science", "Science"], ["education", "Education"], ["crown", "Royal"]]],
     ["Facilities", [["landmark-museum", "Museums & courts"], ["gate", "Field gate"], ["landmark-drinking-water", "Drinking water"], ["landmark-bench", "Bench"], ["landmark-picnic", "Picnic"], ["landmark-toilets", "Toilets"], ["landmark-viewpoint", "Viewpoint"]]],
-    ["Nature & everyday", [["tree-common-beech", "Beech leaf"], ["tree-hornbeam", "Hornbeam leaf"], ["shop", "Shops"], ["beer", "Pubs & beer"], ["event", "Events"], ["medicine", "Medical sites"], ["tick", "Completion"]]],
+    ["Nature & everyday", [["tree-common-beech", "Beech leaf"], ["tree-hornbeam", "Hornbeam leaf"], ["ponds", "Ponds & streams"], ["cafe", "Cafés"], ["restaurant", "Restaurants"], ["shop", "Shops"], ["beer", "Pubs & beer"], ["event", "Events"], ["medicine", "Medical sites"], ["tick", "Completion"]]],
   ];
   const cards = [], preference = matchMedia("(prefers-reduced-motion: reduce)");
   const status = document.getElementById("status"), play = document.getElementById("play"), stop = document.getElementById("stop");

@@ -102,7 +102,7 @@ test.describe("Selected destination icon motion", () => {
   test("the field-guide review page plays the actual icons and preserves the small walker", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/design-system/field-guide-icons.html");
-    await expect(page.locator(".icon")).toHaveCount(35);
+    await expect(page.locator(".icon")).toHaveCount(41);
     const walker = page.getByRole("button", { name: "Walking 28 px" });
     await expect(walker.locator("img.art")).toHaveAttribute("src", /walking-detail\.png$/);
     await expect(walker.locator("img.small")).toHaveAttribute("src", /walking-large\.png$/);
@@ -119,7 +119,7 @@ test.describe("Selected destination icon motion", () => {
     await expect(walker.locator("canvas.art")).toBeHidden();
   });
 
-  test("all 35 approved field-guide icons animate at 28px and keep within their artwork bounds", async ({ page }) => {
+  test("all 41 field-guide icons animate at 28px and keep within their artwork bounds", async ({ page }) => {
     await setup(page);
     const result = await page.evaluate(async () => {
       const slugs = [
@@ -129,6 +129,7 @@ test.describe("Selected destination icon motion", () => {
         "medicine", "art", "science", "landmark-archaeological", "literature", "history",
         "social-history", "theatre", "landmark-bench", "landmark-picnic", "landmark-toilets",
         "landmark-viewpoint", "shop", "crown", "education", "beer", "loading",
+        "ponds", "church", "cafe", "landmark-monument", "landmark-memorial", "restaurant",
       ];
       const failures = [];
       for (const slug of slugs) {
@@ -158,7 +159,7 @@ test.describe("Selected destination icon motion", () => {
       }
       return { count: slugs.length, failures };
     });
-    expect(result.count).toBe(35);
+    expect(result.count).toBe(41);
     expect(result.failures).toEqual([]);
   });
 

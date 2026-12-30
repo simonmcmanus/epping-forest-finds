@@ -479,8 +479,12 @@ Other surfaces can opt in through the same interface. Ordinary pins
 remain stationary; reduced motion, hidden pages and cleared selections stop
 the animation. Neither the PNG nor its registry entry is rewritten at runtime.
 
-The 35 approved field-guide treatments use the exact reviewed artwork from the
-three 30 December 2026 concept sheets. The new masters have transparent
+The field-guide treatments include the original 35 reviewed designs plus six
+additional categories. The default historic-site illustration was subsequently
+refined to reflect local timber-framed architecture. The pond, default church,
+café, restaurant, monument and memorial drawings reference the local woodland
+ponds, parish churches, tearooms and stone landmarks; individual place artwork
+continues to take precedence where available. The new masters have transparent
 RGBA backgrounds and the normal fitted and optimised PNGs are the canonical
 served assets. The previous compact walkers (`walking`, `walking-small`,
 `walking-large`, `walks-walking`) are byte-for-byte unchanged:
@@ -491,7 +495,8 @@ glyph. The new two-tone walker explored in the mockup is not shipped.
 
 The new images have bounded, subject-specific motion in the same selected
 destination renderer: light moving over stone or metal, narrow leaf sway,
-a lantern glow, a water droplet falling, bubbles in the flask/pint, restrained
+a lantern glow, rippling pond water, rising café steam, warm light on
+church stonework and historic windows, a water droplet falling, bubbles in the flask/pint, restrained
 stationary-symbol emphasis, short vehicle movement, a small stride on the
 illustrated walker, a loader rotation and a one-shot completion mark reveal.
 There are no downloaded animated GIFs, ambient animations on all pins, or

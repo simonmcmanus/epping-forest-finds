@@ -6,7 +6,13 @@ const IconMotion = (() => {
   const fieldGuideEffects = Object.freeze({
     stories: "page",
     ghost: "lantern",
-    historic: "sweep",
+    historic: "historic-light",
+    church: "church-light",
+    cafe: "steam",
+    ponds: "ripples",
+    restaurant: "sweep",
+    "landmark-monument": "stone",
+    "landmark-memorial": "stone",
     "blue-plaques": "sweep",
     "landmark-parking": "roll",
     "walking-detail": "stride",
@@ -703,6 +709,10 @@ const IconMotion = (() => {
     if (a.id === "landmark-drinking-water") {
       // The new tap's droplet is a separate shape, clear of the bronze spout.
       parts.push(rect(175, 175, 41, 59));
+    } else if (a.id === "cafe") {
+      // The two steam wisps end at the top of the cup; keep the cup and
+      // saucer stationary instead of animating the complete icon.
+      parts.push(rect(73, 0, 99, 93));
     } else if (a.id === "walking-detail") {
       // Keep the head, arms, rucksack and jacket intact. Split only the two
       // trouser legs below the hip; a small stride moves them around the joint.
@@ -819,6 +829,39 @@ const IconMotion = (() => {
         break;
       case "signal":
         atRest(); glow(ctx, a, 175, 53, 70, .55 * wave);
+        break;
+      case "ripples": {
+        atRest();
+        ctx.save();
+        // Restrict ripples to the visible pond, not the oak, reeds or bank.
+        polygon(ctx, [[78, 148], [116, 140], [188, 145], [209, 158],
+          [221, 172], [205, 190], [174, 204], [105, 200], [77, 181]]);
+        ctx.clip();
+        ctx.strokeStyle = "#e3d8aa";
+        ctx.lineWidth = 2.8;
+        for (let i = 0; i < 2; i++) {
+          const age = (p * 1.5 + i * .5) % 1;
+          ctx.globalAlpha = .46 * Math.sin(PI * age);
+          ctx.beginPath();
+          ctx.ellipse(148, 174, 13 + age * 31, 3 + age * 8, 0, 0, 2 * PI);
+          ctx.stroke();
+        }
+        ctx.restore();
+        break;
+      }
+      case "steam":
+        ctx.drawImage(L.base, 0, 0);
+        part(ctx, L.parts[0], 122, 91, swing * .08, 1, 1 + .04 * wave,
+          0, -2 * wave, 1 - .11 * wave);
+        break;
+      case "historic-light":
+        atRest(); glow(ctx, a, 95, 164, 28, .7 * wave);
+        break;
+      case "church-light":
+        atRest(); glow(ctx, a, 87, 151, 29, .7 * wave);
+        break;
+      case "stone":
+        atRest(); fieldSweep(ctx, a, p, .22);
         break;
       case "liquid":
         atRest(); fieldBubbles(ctx, a, p);
