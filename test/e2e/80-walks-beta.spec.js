@@ -623,46 +623,91 @@ test.describe("trail walks in the app", () => {
 test.describe("a walk's camera", () => {
   // The reader stands inside the forest: a fix more than 1250 m from it shows the too-far state on Nearby, which is not the screen this camera test opens a walk from.
   test.use({ geolocation: { latitude: 51.65, longitude: 0.06, accuracy: 10 }, permissions: ["geolocation"] });
-  for (const scheme of ["light", "dark"]) {
-    test(`opening a walk on a tilted map flattens it and fits the whole route in the map the sheet leaves, ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await open(page, "/nearby", { beta: true });
-      await page.waitForFunction(() => loadedWalks() && state.userLocation);
-      await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; });
-      expect(await page.evaluate(() => tiltActive()), "the map starts tilted").toBe(true);
-      await page.evaluate(() => openWalk("loughton-pub-crawl"));
-      await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), "the pitch eases to flat").toBe(0);
-      await waitForUiToSettle(page);
-      await settleCamera(page);
-      const outside = await routePointsOutsideVisibleMap(page);
-      expect(outside, "every route point and stop is inside the visible map").toBe(0);
-    });
-  }
-  test("an unreached walk stop with a location follows the phone's tilt, while the route page and a reached stop stay flat", async ({ page }) => {
-    await open(page, "/nearby", { beta: true });
-    await page.waitForFunction(() => loadedWalks() && state.userLocation);
-    const pitch = () => page.evaluate(() => Math.round(state.tiltBetaSmoothed));
-    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; });
-    await page.evaluate(() => openWalk("loughton-pub-crawl", { stopIndex: 0 }));
+  const lean = (page, beta) => page.evaluate((value) => {
+    state.tiltBetaSensor = state.tiltBetaTarget = value;
+    startCompassSmoothing();
+    requestDraw();
+  }, beta);
+  const leaned = async (page, label) => {
+    await expect.poll(() => page.evaluate(() => Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) < 0.2), label).toBe(true);
     await waitForUiToSettle(page);
     await settleCamera(page);
-    expect(await pitch(), "the stop keeps the phone's pitch").toBeGreaterThan(30);
-    expect(await page.evaluate(() => tiltActive()), "the stop is drawn in 3D").toBe(true);
-    await page.evaluate(() => openWalk("loughton-pub-crawl"));
-    await expect.poll(pitch, "the route page eases flat").toBe(0);
-    await page.evaluate(() => { markStopReached("loughton-pub-crawl", 0, loadedWalkById("loughton-pub-crawl").stops.length); openWalk("loughton-pub-crawl", { stopIndex: 0 }); });
-    await expect.poll(pitch, "a reached stop is flat").toBe(0);
-  });
-  test("snapshot: a walk opened on a tilted map is flat with its whole route in view", async ({ page }) => {
-    await page.clock.setFixedTime(FIXED_NOW);
+  };
+  for (const scheme of ["light", "dark"]) {
+    test(`a walk leans back with the phone, with the whole route still in the map the sheet leaves, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
+      await open(page, "/nearby", { beta: true });
+      await page.waitForFunction(() => loadedWalks() && state.userLocation);
+      await lean(page, 60);
+      await page.evaluate(() => openWalk("loughton-pub-crawl"));
+      await leaned(page, "the pitch is the phone's");
+      expect(await page.evaluate(() => tiltRotateXDeg()), "the walk is drawn leaned back").toBeGreaterThan(40);
+      await expect.poll(() => routePointsOutsideVisibleMap(page), "every route point and stop is inside the visible map").toBe(0);
+      for (const [beta, label] of [[35, "lowered"], [70, "raised"], [0, "laid flat"]]) {
+        await lean(page, beta);
+        await leaned(page, label);
+        await expect.poll(() => routePointsOutsideVisibleMap(page), `the route stays in view ${label}`).toBe(0);
+      }
+      expect(await page.evaluate(() => tiltRotateXDeg()), "a flat phone looks straight down").toBe(0);
+    });
+  }
+  test("a tap on a stop of a leaned walk opens that stop", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await open(page, "/nearby", { beta: true });
     await page.waitForFunction(() => loadedWalks() && state.userLocation);
-    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; openWalk("loughton-pub-crawl"); });
-    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBe(0);
-    await settleMapIconsAndDraw(page);
-    await expect(page.getByRole("button", { name: "Show my location" })).toBeVisible();
-    await expect(page).toHaveScreenshot("walk-flat-whole-route.png");
+    await lean(page, 60);
+    await page.evaluate(() => openWalk("loughton-pub-crawl"));
+    await leaned(page, "leaned");
+    await clearPrompts(page);
+    const stop = await page.evaluate(() => {
+      const last = loadedWalkById("loughton-pub-crawl").stops.length - 1;
+      const { lon, lat } = loadedWalkById("loughton-pub-crawl").stops[last];
+      const point = worldToScreen(projectLonLat(lon, lat));
+      const box = els.canvas.getBoundingClientRect();
+      return { index: last, x: box.x + point.x / pixelRatio(), y: box.y + point.y / pixelRatio() - 12 };
+    });
+    await page.mouse.click(stop.x, stop.y);
+    await expect.poll(() => page.evaluate(() => walkScreen().stopIndex)).toBe(stop.index);
   });
+  test("with reduced motion a walk is flat however the phone is held", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/nearby", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && state.userLocation);
+    await lean(page, 60);
+    await page.evaluate(() => openWalk("loughton-pub-crawl"));
+    await leaned(page, "flat");
+    expect(await page.evaluate(() => tiltActive())).toBe(false);
+    await expect.poll(() => routePointsOutsideVisibleMap(page)).toBe(0);
+  });
+  test("an unreached stop, the route page and a reached stop all follow the phone's tilt", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/nearby", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && state.userLocation);
+    await lean(page, 60);
+    for (const [label, script] of [
+      ["an unreached stop", () => openWalk("loughton-pub-crawl", { stopIndex: 0 })],
+      ["the route page", () => openWalk("loughton-pub-crawl")],
+      ["a reached stop", () => { markStopReached("loughton-pub-crawl", 0, loadedWalkById("loughton-pub-crawl").stops.length); openWalk("loughton-pub-crawl", { stopIndex: 0 }); }],
+    ]) {
+      await page.evaluate(script);
+      await leaned(page, label);
+      expect(await page.evaluate(() => tiltActive()), `${label} is drawn in 3D`).toBe(true);
+    }
+  });
+  for (const [name, beta, file] of [["flat on a flat phone", 0, "walk-flat-whole-route.png"], ["leaned back on a raised phone", 60, "walk-leaned-whole-route.png"]]) {
+    test(`snapshot: a walk opened ${name}, with its whole route in view`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/nearby", { beta: true });
+      await page.waitForFunction(() => loadedWalks() && state.userLocation);
+      await lean(page, beta);
+      await page.evaluate(() => openWalk("loughton-pub-crawl"));
+      await leaned(page, name);
+      await settleMapIconsAndDraw(page);
+      await expect(page.getByRole("button", { name: "Show my location" })).toBeVisible();
+      await expect(page).toHaveScreenshot(file);
+    });
+  }
 });
 
 test.describe("a walk's map once the reader has moved it", () => {
