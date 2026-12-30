@@ -2142,7 +2142,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const tree = visit.look && !m && visit.cow === null;
     const at = (ppu, free = tree) => {
       const base = m?.exteriorSite ? 0 : high0();
-      const dist = Math.max(free || m?.exteriorSite ? 0 : nearest0, base / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
+      // Keep the exterior camera clear of the model as it frames a ground-level site.
+      const shape = m?.outline?.shape;
+      const exteriorRoom = m?.exteriorSite ? Math.max(2.5, (m.realWidthMetres || 0) * 7 / 111.2 * (shape ? Math.max(shape.wide, shape.deep, shape.high) / shape.wide : 1)) : 0;
+      const dist = Math.max(m?.exteriorSite ? exteriorRoom : free ? 0 : nearest0, base / Math.sin(LEAN) + size().h / (2 * TAN * ppu));
       /* where it is drawn from that near, which is not on its spot */
       const stood = m ? standsAt(ppu) : p;
       const v = over0({ x: stood[0], z: stood[1], far: 0 }, yaw, leans(dist, 0), base);
