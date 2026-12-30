@@ -63,6 +63,7 @@ test.describe("Searching the map", () => {
       await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
       await page.click("#searchToggle");
       await page.fill("#mapSearchInput", "Turpin");
+      await page.click('#mapSearchResults [data-search-tab="walks"]');
       const card = page.locator("#mapSearchResults .walk-card").first();
       await expect(card).toBeVisible();
       await expect(card.locator(".walk-card-title")).toContainText("Turpin");
@@ -86,6 +87,7 @@ test.describe("Searching the map", () => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     const card = page.locator("#mapSearchResults .walk-card").first();
     await expect(card).toBeVisible();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
@@ -119,6 +121,7 @@ test.describe("Searching the map", () => {
     });
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Rowan");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     const chip = page.locator("#mapSearchResults .walk-card .walk-card-difficulty").first();
     await expect(chip).toBeVisible();
     await expect.poll(async () => (await measure(chip)).h, { message: "the chip has been laid out" }).toBeGreaterThan(10);
@@ -196,6 +199,7 @@ test.describe("Searching the map", () => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Golden Hill");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
     // The checkpoint coins load after the results first draw and join the open results when they land.
     await expect(page.locator("#mapSearchResults .walk-card .walk-card-coin-total").first()).toBeVisible();
@@ -214,6 +218,7 @@ test.describe("Searching the map", () => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
+    await page.click('#mapSearchResults [data-search-tab="walks"]');
     await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
     await expect(page).toHaveScreenshot("search-results-walks.png");
   });
@@ -779,7 +784,7 @@ test.describe("Search field visibility", () => {
 test.describe("Searching the map far from the forest", () => {
   test.use({ geolocation: { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }, permissions: ["geolocation"] });
 
-  test("typing a common word far from the forest does not stall the page", async ({ page }) => {
+  test("typing a word that a walk title contains, far from the forest, does not stall the page", async ({ page }) => {
     await setup(page);
     await page.click("#searchToggle");
     await page.waitForFunction(() => state.searchScreenOpen);
@@ -788,9 +793,29 @@ test.describe("Searching the map far from the forest", () => {
       new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.__stalls.push(entry.duration); })
         .observe({ entryTypes: ["longtask"] });
     });
-    await page.locator("#mapSearchInput").pressSequentially("oak", { delay: 150 });
+    await page.locator("#mapSearchInput").pressSequentially("co", { delay: 150 });
     await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
     const stalls = await page.evaluate(() => window.__stalls);
     expect(Math.max(0, ...stalls), "longest stall while typing, ms").toBeLessThan(200);
+  });
+});
+
+test.describe("Search's Walks tab", () => {
+  test.beforeEach(async ({ page }) => { await setup(page); });
+
+  test("walks sit under their own tab with a count, and the places and trees stay on the default tab", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    const places = page.locator('#mapSearchResults [data-search-tab="places"]');
+    const walks = page.locator('#mapSearchResults [data-search-tab="walks"]');
+    await expect(walks).toContainText("Walks");
+    await expect(places).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#mapSearchResults .walk-card")).toHaveCount(0);
+    await walks.click();
+    await expect(walks).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toContainText("Turpin");
+    await places.click();
+    await expect(page.locator("#mapSearchResults .walk-card")).toHaveCount(0);
   });
 });
