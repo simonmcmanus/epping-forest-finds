@@ -458,7 +458,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       if (!h) return eye(...at);
       if (o.along !== undefined) {
         const found = hunt(h);
-        if (found) return walked_to(o, insets, h, found);
+        /* before the way has come, or where it never does, it is there already */
+        return found ? walked_to(o, insets, h, found) : beside(o, insets, h);
       }
       const from = (h.from ||= overHerd(W, h, o.yaw));
       return eye(from.x, from.z, { yaw: from.yaw + lerp(-0.12, 0.12, k), near: 1 });
@@ -486,16 +487,11 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     return fit([...ground, ...met.map(([x, y]) => [x, tall, y])], yaw, pitch, share);
   }
 
-  /* The walk to the nearest herd, `h`, `along` of the way from 0 to 1. It begins as the search ended, with all of the way in view, comes in to where the way sets out and
-     goes along it, and ends with the herd and the tagged tree beside it in view */
-  function walked_to(o, insets, h, found) {
-    const u = clamp(o.along, 0, 1);
+  /* The end of the walk to the nearest herd, `h`: with that and the tagged tree beside it in view, aimed behind their feet, as at the tree, so that they stand in the middle of the clear part and not above
+     it, and from far enough off that all of them are within its sides */
+  function beside(o, insets, h) {
     const yaw = o.yaw ?? WALK.yaw,
       pitch = o.pitch ?? WALK.pitch;
-    const began = hunted({ yaw: WALK.began, hunt: { ...WALK.search, known: true, picked: true } }, 1, insets, h, found);
-    /* from twice as far off as the tree is then seen from, or a little more, and between the two */
-    /* aimed behind their feet, as at the tree, so that they stand in the middle of the clear part and not above it: and from far enough off that all of them are
-       within its sides */
     const { back, dist } = facing(stood(), WALK.tall, pitch, insets);
     const [right, ahead] = [[Math.cos(yaw), -Math.sin(yaw)], [Math.sin(yaw), Math.cos(yaw)]];
     const across = [...h.spots.map((s) => s.at), at].map(([x, y]) => [x * right[0] + y * right[1], x * ahead[0] + y * ahead[1]]);
@@ -503,11 +499,20 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
     const half = Math.max(...across.map((p) => Math.abs(p[0] - side))) + WALK.room;
     const { w, h: high } = size();
     const wide = w - (insets?.left || 0) - (insets?.right || 0);
-    const end = {
+    return {
       x: side * right[0] + (deep - back) * ahead[0],
       z: side * right[1] + (deep - back) * ahead[1],
       dist: Math.max(dist, (half * high) / (Math.tan((cam.fov * Math.PI) / 360) * wide)),
+      yaw, pitch, free: 1, stand: 0, near: 1,
     };
+  }
+
+  /* The walk to it, `along` of the way from 0 to 1. It begins as the search ended, with all of the way in view, comes in to where the way sets out and
+     goes along it, and ends with the herd and the tagged tree beside it in view */
+  function walked_to(o, insets, h, found) {
+    const u = clamp(o.along, 0, 1);
+    const end = beside(o, insets, h);
+    const began = hunted({ yaw: WALK.began, hunt: { ...WALK.search, known: true, picked: true } }, 1, insets, h, found);
     const line = found.route.runs.flat();
     let left = found.route.long * smooth(0, 1, u);
     let i = 1;
@@ -524,8 +529,8 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       z: lerp(lerp(began.z, on[1], leaves), end.z, comes),
       /* it comes in quickly at first, by equal shares of how far off it is */
       dist: began.dist * (end.dist / began.dist) ** smooth(0, 1, u),
-      yaw: lerp(began.yaw, yaw, turns),
-      pitch: lerp(began.pitch ?? WALK.search.pitch, pitch, turns),
+      yaw: lerp(began.yaw, end.yaw, turns),
+      pitch: lerp(began.pitch ?? WALK.search.pitch, end.pitch, turns),
       free: 1,
       stand: 0,
       near: 1,

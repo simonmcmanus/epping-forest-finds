@@ -548,7 +548,7 @@ another field, and is as far as the way to its own pasture is long (`metres`). O
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
 collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is “The
 longhorns’ pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “7 matches”.
-Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, and no herd has a sign.
+Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, no herd has a sign, and the camera stands at once where the walk to them ends.
 
 **The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
 cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/constants.js`), off its paths and clear of the tree and its tag, whatever the collars say. They are of the homepage only: the app has none.

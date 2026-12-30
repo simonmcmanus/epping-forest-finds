@@ -1434,13 +1434,14 @@ test("the reader walks from Loughton station to the homepage's own herd by the t
   for (const screen of [SCREENS[2], SCREENS[3]]) {
     const [w, h, insets] = screen;
     const { aim, pr, fit, clear } = lens(screen);
-    const view = stops({
+    const viewing = (more) => stops({
       W: Object.assign(Object.create(W), { herds: [made] }), size: () => ({ w, h }), phone: () => w < 800, cam: { fov: 24 }, tilt: () => 0.9, fit, within: (_, work) => work(), insets: () => insets, walk: () => null, arrived: () => 1,
-      everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), far: () => way.metres, hunt: () => ({ id: "cows", route, ...way }),
+      everything: () => W.towns.flatMap((t) => t.poly.map((p) => [p[0], 0, p[1]])), ...more,
     });
-    const at = (look) => {
+    const view = viewing({ far: () => way.metres, hunt: () => ({ id: "cows", route, ...way }) });
+    const at = (look, view_ = view) => {
       const to = {};
-      const found = view.aim(to, [[look, 1, insets], [look, 1, insets], 0]);
+      const found = view_.aim(to, [[look, 1, insets], [look, 1, insets], 0]);
       return { to, ...found };
     };
     const searched = at({ herd: true, yaw: -0.25, hunt: { pitch: 0.75, share: [0.62, 0.56], out: {}, known: true, picked: true } });
@@ -1448,6 +1449,10 @@ test("the reader walks from Loughton station to the homepage's own herd by the t
     for (const key of ["x", "z", "dist"]) assert.ok(Math.abs(sets.to[key] - searched.to[key]) < 1e-6, `the walk begins where the search ended: ${key}`);
     assert.ok(mid.to.dist < sets.to.dist && arrives.to.dist < mid.to.dist, "it comes nearer all the way");
     assert.equal(mid.trail.head, route.long);
+    /* who comes to the herd before its way has come, or never gets it, stands at the end of that all the same */
+    const waits = at({ herd: true, along: 1 }, viewing({ far: () => Infinity, hunt: () => null }));
+    for (const key of ["x", "z", "dist", "yaw", "pitch"]) assert.ok(Math.abs(waits.to[key] - arrives.to[key]) < 1e-9, `without the way ${key} is ${waits.to[key]}, and with it ${arrives.to[key]}`);
+    assert.equal(waits.trail, null);
     aim(arrives.to);
     for (const [x, y] of [tree, ...made.spots.map((s) => s.at)]) assert.ok(inside(pr(x, 0, y), clear), `${screen.slice(0, 2)}: ${[x, y]} is out of the picture, at ${pr(x, 0, y)}`);
   }
