@@ -280,6 +280,8 @@
     {"id": "historic-high-stone", "name": "The High Stone", "scale": 0.8, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}},
     {"id": "historic-bedford-house", "name": "Bedford House", "scale": 0.64, "eastMetres": 0, "northMetres": 0},
     {"id": "historic-vestry-house-museum", "name": "Vestry House Museum", "scale": 0.65, "eastMetres": 0, "northMetres": 0},
-    {"id": "historic-walthamstow-pumphouse-museum", "name": "Walthamstow Pumphouse Museum", "scale": 0.53, "eastMetres": 0, "northMetres": 0}
+    {"id": "historic-walthamstow-pumphouse-museum", "name": "Walthamstow Pumphouse Museum", "scale": 0.53, "eastMetres": 0, "northMetres": 0},
+    {"id": "historic-gilwell-baden-powell-statue", "name": "Baden-Powell Statue", "scale": 0.82, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}},
+    {"id": "historic-gilwell-buffalo-statue", "name": "Buffalo Statue", "scale": 0.78, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}}
   ]
 }

@@ -226,5 +226,7 @@
  {"id":"historic-high-stone","t":"wanstead","n":"The High Stone","x":0.01759,"y":51.574444,"k":"memorial","high":1.8,"link":"/nearby#place=id:node/7508322036","a":0.37},
  {"id":"historic-bedford-house","t":"buckhurst-hill","n":"Bedford House","x":0.03833627,"y":51.62783233,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/bedford-house","a":1.475},
  {"id":"historic-vestry-house-museum","t":"walthamstow","n":"Vestry House Museum","x":-0.01284421,"y":51.58407804,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/vestry-house-museum","a":1.774},
- {"id":"historic-walthamstow-pumphouse-museum","t":"walthamstow","n":"Walthamstow Pumphouse Museum","x":-0.03442923,"y":51.57672136,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/walthamstow-pumphouse-museum","a":1.925}
+ {"id":"historic-walthamstow-pumphouse-museum","t":"walthamstow","n":"Walthamstow Pumphouse Museum","x":-0.03442923,"y":51.57672136,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/walthamstow-pumphouse-museum","a":1.925},
+ {"id":"historic-gilwell-baden-powell-statue","t":"high-beach","n":"Baden-Powell Statue","x":0.003158,"y":51.650394,"k":"memorial","high":1.9,"link":"/nearby#place=id:node/10005579286","a":0.349},
+ {"id":"historic-gilwell-buffalo-statue","t":"high-beach","n":"Buffalo Statue","x":0.002338,"y":51.650303,"k":"memorial","high":1.5,"link":"/nearby#place=id:node/992820949","a":0.794}
 ]
