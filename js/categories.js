@@ -480,6 +480,8 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/blackhorse-road-station": ["station-blackhorse-road"],
   "/nearby#place=id:manual/st-james-street-station": ["station-st-james-street"],
   "/nearby#place=id:manual/lea-bridge-station": ["station-lea-bridge"],
+  "/nearby#place=id:manual/woodford-green-library": ["historic-woodford-green-library"],
+  "/nearby#place=id:manual/leyton-orient-brisbane-road-stadium": ["historic-leyton-orient-stadium"],
 };
 // </place-paintings>
 

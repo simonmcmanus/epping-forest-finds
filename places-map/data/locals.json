@@ -249,5 +249,7 @@
  {"id":"historic-soho-theatre-walthamstow","t":"walthamstow","n":"Soho Theatre Walthamstow (former Granada Cinema)","x":-0.0204373,"y":51.5859579,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/soho-theatre-walthamstow","a":1.395},
  {"id":"station-blackhorse-road","t":"walthamstow","n":"Blackhorse Road Station","x":-0.041645,"y":51.586717,"k":"station","link":"/nearby#place=id:manual/blackhorse-road-station","a":5.638},
  {"id":"station-st-james-street","t":"walthamstow","n":"St James Street Station","x":-0.032205,"y":51.581172,"k":"station","link":"/nearby#place=id:manual/st-james-street-station","a":2.097},
- {"id":"station-lea-bridge","t":"leyton","n":"Lea Bridge Station","x":-0.037122,"y":51.566751,"k":"station","link":"/nearby#place=id:manual/lea-bridge-station","a":4.486}
+ {"id":"station-lea-bridge","t":"leyton","n":"Lea Bridge Station","x":-0.037122,"y":51.566751,"k":"station","link":"/nearby#place=id:manual/lea-bridge-station","a":4.486},
+ {"id":"historic-woodford-green-library","t":"woodford","n":"Woodford Green Library & Gym","x":0.03240862,"y":51.60757888,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/woodford-green-library","a":3.747},
+ {"id":"historic-leyton-orient-stadium","t":"leyton","n":"Leyton Orient – Brisbane Road Stadium","x":-0.01263174,"y":51.56015449,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/leyton-orient-brisbane-road-stadium","a":1.411,"replaceAlso":[[-0.0120104,51.56037368],[-0.01330186,51.55992092],[-0.01224055,51.55967317],[-0.01304444,51.56060444]]}
 ]

@@ -5180,6 +5180,43 @@
           "verifiedOn": "2026-12-30"
         }
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/leyton-orient-brisbane-road-stadium",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01263174,
+          51.56015449
+        ]
+      },
+      "properties": {
+        "id": "manual/leyton-orient-brisbane-road-stadium",
+        "osmType": "manual",
+        "osmId": 10604113,
+        "name": "Leyton Orient – Brisbane Road Stadium",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "historic": "site",
+        "leisure": "stadium",
+        "address": "Brisbane Road, Leyton, London E10 5NF",
+        "website": "https://www.leytonorient.com/fans/matchday-guide/travel-information/",
+        "description": "Home of Leyton Orient Football Club since 1937. The stadium retains its historic 1956 East Stand alongside three newer public stands.",
+        "distanceToForestBoundaryMetres": 1372.3,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "phone": null,
+        "openingHours": null,
+        "aliasIds": [
+          "way/10604113"
+        ]
+      }
     }
   ]
 }

@@ -1267,6 +1267,18 @@
       "source": "https://ratings.food.gov.uk/business/443358",
       "verifiedOn": "2026-12-30",
       "reason": "Food hygiene record for the same Odeon cinema at 58–66 High Road, wrongly classified convenience. The official cinema record has the actual OSM footprint at 60–64 High Road. Preserve old alias and completion identity."
+    },
+    "way/75125377": {
+      "mergedInto": "manual/woodford-green-library",
+      "source": "https://visionrcl.org.uk/libraries/woodford-green-library-gym/",
+      "verifiedOn": "2026-12-30",
+      "reason": "Explicit user-approved public town landmark outside automatic forest-distance inclusion radius; retain the manual canonical record and verified OSM identity to prevent duplicate if source filter changes."
+    },
+    "way/10604113": {
+      "mergedInto": "manual/leyton-orient-brisbane-road-stadium",
+      "source": "https://www.leytonorient.com/fans/matchday-guide/travel-information/",
+      "verifiedOn": "2026-12-30",
+      "reason": "Explicit user-approved public town landmark outside automatic forest-distance inclusion radius; retain the manual canonical record and verified OSM identity to prevent duplicate if source filter changes."
     }
    },
   "excluded": {

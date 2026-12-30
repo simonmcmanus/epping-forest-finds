@@ -7752,6 +7752,41 @@
         "distanceToForestBoundaryMetres": 1224.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-green-library",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03240862,
+          51.60757888
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-green-library",
+        "osmType": "manual",
+        "osmId": 75125377,
+        "name": "Woodford Green Library & Gym",
+        "category": "library",
+        "categoryLabel": "Library",
+        "amenity": "library",
+        "address": "Snakes Lane West, Woodford Green, IG8 0DX",
+        "website": "https://visionrcl.org.uk/libraries/woodford-green-library-gym/",
+        "distanceToForestBoundaryMetres": 644.5,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "phone": null,
+        "openingHours": null,
+        "aliasIds": [
+          "way/75125377"
+        ]
+      }
     }
   ]
 }
