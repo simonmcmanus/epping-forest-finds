@@ -2416,11 +2416,23 @@ The first open of a visit to the bare Nearby screen (`/nearby`, or the native en
 - Map, started once the map is first framed (or the wait ends): it spreads out from the reader over about 1.6 s, reaching the far corner of the map clear of the panel near the end (a growing mask on the canvases, so the whole map takes taps and drags from the start), the reader's dot ripples twice (only with a real fix) and pins drop in, nearest first. While it redraws for this the map uses the same lighter resolution as a moving camera, and is sharp again when its part ends.
 - Durations come from the `--motion-*` tokens.
 - Later opens in the same browser session (`ff-entrance-seen-v1` in `sessionStorage`): about 0.5 s, the panel rise and the pin drop only.
-- No entrance under reduced motion, or when the address carries a hash or any query other than campaign tags (`utm_*`, `fbclid`, `gclid`), on any other path, or when the installed app reopens the last place.
+- No entrance under reduced motion, or when the address carries a hash or any query other than campaign tags (`utm_*`, `fbclid`, `gclid`), on any other path (the Places panel has its own, below), or when the installed app reopens the last place.
 - Nothing covers the page. The first pointer, touch, wheel or key input finishes it at once. Each piece starts when it first appears and never restarts if it is redrawn; anything not there within 12 s simply appears. Nothing keeps running afterwards. Returning to Nearby inside the app never replays it. Camera moves and screen slides are unchanged.
 - In the native app, a link, trail sign or tapped tree alert that opens a screen finishes the entrance first, so it never plays over the target.
 - `<html data-entrance>` is `full` or `short` while it runs and `done` afterwards.
 - The "Turn on the 3D view" offer is not shown while an entrance runs: it appears just after the entrance ends, however it ended.
+
+## Places panel entrance
+
+A load of `/places/` or of a town's own page (`/places/<slug>/`, not the pages under it) settles the panel's content in, in about half a second (`js/entrance.js`, `<html data-entrance="places">`). The panel itself does not move.
+
+- The header title, then the line under it, then the content, one after another, each rising `--space-2` and fading in (`--motion-slow`, half `--motion-stagger` apart).
+- `/places/`: the first eight of the list (the heading of the page's own list counts as one). The page's own list and the cards that replace it share one clock, so the cards carry on part-way and nothing starts over.
+- A town's page: the first eight count tiles, then up to three of the blocks under them (story, monarch card, neighbours). The crest, tabs and breadcrumb are left alone.
+- The rest just appear. Once per page load: not on a redraw, a GPS fix, scrolling or moving about inside the app. Any pointer, touch, wheel or key input finishes it. Rows can be focused and clicked throughout.
+- None under reduced motion, on a Back or Forward that loads the page again, on an arrival from the homepage's forest (the whole panel slides in instead), or with a hash or a non-campaign query.
+- Only opacity and `translate`, as Web Animations: without the script the content is simply there, and nothing is left styled afterwards. The map does not wait for it.
+- Towns chosen inside the app keep their own entrance (the town page's sign, tabs and count tiles).
 
 ## A card over the map and an open place (phone)
 

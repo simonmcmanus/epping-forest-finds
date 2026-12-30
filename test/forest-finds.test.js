@@ -31287,6 +31287,19 @@ test("the entrance is full on the first open of a visit, short afterwards, and s
   assert.equal(open({ pathname: "/nearby/search" }), null);
 });
 
+test("the Places panel settles in on a page load, but not under reduced motion, on Back or behind the homepage's slide", () => {
+  const { entranceMode } = require("../js/entrance.js");
+  const open = (over = {}) => entranceMode({ pathname: "/places/", hash: "", search: "", reducedMotion: false, seen: false, ...over });
+  assert.equal(open(), "places");
+  assert.equal(open({ pathname: "/places/loughton/", seen: true }), "places");
+  assert.equal(open({ reducedMotion: true }), null);
+  assert.equal(open({ navigation: "back_forward" }), null);
+  assert.equal(open({ arriving: true }), null);
+  assert.equal(open({ search: "?q=oak" }), null);
+  assert.equal(open({ pathname: "/places/loughton/pubs/" }), null);
+  assert.equal(open({ pathname: "/places/loughton/nearby/" }), null);
+});
+
 test("map pins drop in nearest the reader first and all end at rest", () => {
   const { entrancePin, entrancePinTiming } = require("../js/entrance.js");
   const motion = { base: 200, slow: 280, entrance: 1600, stagger: 60 };

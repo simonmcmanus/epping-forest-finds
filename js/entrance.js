@@ -1,4 +1,5 @@
-// Epping Forest Finds — the first-load entrance on the Nearby screen (spec/spec-data-rendering.md, "First-load entrance").
+// Epping Forest Finds — the first-load entrance on the Nearby screen (spec/spec-data-rendering.md, "First-load entrance") and
+// the shorter one on the Places panel ("Places panel entrance").
 //
 // A blocking script in app.html's <head>, after the stylesheets, so it is watching before the first element of the page
 // exists. Each piece of the screen is animated from the moment it first appears, before it is first painted, so nothing is
@@ -18,11 +19,18 @@
   const LOCATION_WAIT_MS = 3000;
   const PIN_LIFT_PX = 16;
   const ROWS_DEALT = 6;
+  // /places/ and a town's own page, not the pages under a town.
+  const PLACES_PATH = /^\/places(\/[a-z0-9-]+)?\/?$/;
+  const PLACES_ROWS_DEALT = 8;
 
-  // "full" on the first open of a visit, "short" on later ones, null for no entrance at all.
-  function entranceMode({ pathname, hash, search, reducedMotion, seen }) {
-    if (reducedMotion || !NEARBY_PATHS.includes(pathname) || (hash && hash !== "#")) return null;
+  // "full" on the first Nearby open of a visit, "short" on later ones, "places" on a load of the Places panel, null for no
+  // entrance at all. `navigation` is how the page was reached; `arriving` is an arrival from the homepage's forest, whose
+  // panel slides in whole (js/places-town-still.js).
+  function entranceMode({ pathname, hash, search, reducedMotion, seen, navigation, arriving }) {
+    if (reducedMotion || (hash && hash !== "#")) return null;
     for (const key of new URLSearchParams(search || "").keys()) if (!CAMPAIGN_PARAM.test(key)) return null;
+    if (PLACES_PATH.test(pathname)) return arriving || navigation === "back_forward" ? null : "places";
+    if (!NEARBY_PATHS.includes(pathname)) return null;
     return seen ? "short" : "full";
   }
 
@@ -51,9 +59,14 @@
     reducedMotion = root.matchMedia("(prefers-reduced-motion: reduce)").matches;
     seen = sessionStorage.getItem(SEEN_KEY) === "1";
   } catch (error) { /* storage blocked: every open is a first one */ }
-  const mode = entranceMode({ pathname: location.pathname, hash: location.hash, search: location.search, reducedMotion, seen });
+  const navigation = performance.getEntriesByType("navigation")[0];
+  const mode = entranceMode({
+    pathname: location.pathname, hash: location.hash, search: location.search, reducedMotion, seen,
+    navigation: navigation && navigation.type, arriving: Boolean(html.dataset.arrival),
+  });
   if (!mode || typeof Element.prototype.animate !== "function") return;
-  try { sessionStorage.setItem(SEEN_KEY, "1"); } catch (error) { /* as above */ }
+  // The Places panel's leaves Nearby's own first open as it was.
+  if (mode !== "places") { try { sessionStorage.setItem(SEEN_KEY, "1"); } catch (error) { /* as above */ } }
 
   const styles = getComputedStyle(html);
   const token = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
@@ -75,7 +88,23 @@
   const rise = (distance) => [{ translate: `0 ${distance}`, opacity: 0 }, { translate: "0 0", opacity: 1 }];
   // `at` is the earliest moment (ms from the start) a piece may begin; one that appears later begins at once.
   // The panel is already on screen in the page as served, so it only moves, never fades.
-  const PIECES = [
+  // The Places panel is up already, so only what is in it settles: the heading, then the first rows one after another, over
+  // in about half a second. Both the page's own list and the cards that take its place are one piece, so they share a clock.
+  const rowStep = stagger / 2;
+  const settle = (selector, at, more) => ({ selector, at, duration: slow, frames: rise("var(--space-2)"), ...more });
+  const PLACES_PIECES = [
+    settle("#inspectorTitle", 0),
+    settle("#inspectorType:not(:empty)", rowStep),
+    settle([
+      "#inspectorBody .towns-index h2",
+      "#inspectorBody .towns-index-list > li",
+      "#inspectorBody [data-forest-panel] .nearest-list > li",
+    ].join(", "), rowStep * 2, { max: PLACES_ROWS_DEALT, step: rowStep }),
+    // A town's page: its count tiles, then the story and the cards under them.
+    settle("#inspectorBody .town-about:not(.forest-about) .town-stats-list > li", rowStep * 2, { max: PLACES_ROWS_DEALT, step: rowStep }),
+    settle("#inspectorBody .town-about:not(.forest-about) > :not(.town-stats)", rowStep * 6, { max: 3, step: rowStep }),
+  ];
+  const PIECES = mode === "places" ? PLACES_PIECES : [
     // The Christmas robin perched on it rises with it: one piece, so a robin added part-way joins at the same height.
     { selector: "#inspector, .map-stage > .christmas-robin", at: 0, duration: screen, max: 2, frames: [{ translate: "0 var(--space-5)" }, { translate: "0 0" }] },
     ...(mode !== "full" ? [] : [
@@ -135,10 +164,13 @@
   function settleLater() {
     if (done) return;
     const now = performance.now();
-    const listCame = mode !== "full" || PIECES[PIECES.length - 1].start !== undefined;
+    // Nearby waits for its list; the Places panel for whichever list or tiles its page has.
+    const listCame = mode === "short" || (mode === "places" ? PIECES.slice(2) : PIECES.slice(-1)).some((piece) => piece.start !== undefined);
+    // The Places panel waits on no map.
+    const mapCame = mode === "places" || Boolean(map);
     let end = startedAt + GIVE_UP_MS;
-    if (map && listCame) {
-      end = map.end;
+    if (mapCame && listCame) {
+      end = map ? map.end : 0;
       for (const piece of PIECES) {
         if (piece.start !== undefined) end = Math.max(end, piece.start + piece.duration + (piece.step || 0) * (piece.max || 0));
       }
@@ -199,7 +231,7 @@
   // Called by js/app.js just before the map's first framed paint. `centre` (the reader, or the middle of the walking
   // ring), `width`, `height` and `view` (the part of the map clear of the panel) are canvas pixels.
   root.entranceMapCue = (canvases, centre, width, height, view) => {
-    if (done || map || !width || !height) return;
+    if (done || mode === "places" || map || !width || !height) return;
     if (hold) {
       hold.cue = [canvases, centre, width, height, view];
       return;
