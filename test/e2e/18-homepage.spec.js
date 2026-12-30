@@ -983,3 +983,24 @@ for (const [state, status, answer, colorScheme] of [
     }
   });
 }
+
+test.describe("the homepage with no signal", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("after one visit it opens offline, with its heading, its styles and the still picture of the forest", async ({ page, context }) => {
+    await page.goto("/");
+    const still = page.locator(".story-still img");
+    const shown = () => still.evaluate((img) => (/** @type {HTMLImageElement} */ (img).complete ? /** @type {HTMLImageElement} */ (img).naturalWidth : 0));
+    await expect.poll(shown).toBeGreaterThan(0);
+    const src = await still.evaluate((img) => new URL(/** @type {HTMLImageElement} */ (img).currentSrc).pathname);
+    // What the page asks to have saved once it is idle.
+    await expect.poll(() => page.evaluate((paths) => Promise.all(paths.map((path) => caches.match(path, { ignoreSearch: true }))).then((hits) => hits.every(Boolean)),
+      ["/", "/assets/home/home.css", "/assets/home/story.js", "/assets/home/fonts/Fraunces-latin-var.woff2", src]), { timeout: 45_000 }).toBe(true);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Your guide to Epping");
+    await expect.poll(shown).toBeGreaterThan(0);
+    expect(await page.getByRole("heading", { level: 1 }).evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Fraunces"?,/);
+    expect(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('600 1em "Fraunces"')))).toBe(true);
+  });
+});

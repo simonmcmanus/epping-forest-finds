@@ -31,6 +31,38 @@ const COMMUNITY_OVERLAY_PATH = "/api/community/overlay";
 const PAGES_CACHE_NAME = `forest-finds-pages-${APP_CACHE_VERSION}`;
 const PAGES_CACHE_MAX_ENTRIES = 30;
 
+// The marketing homepage (/, /assets/home/) keeps its files in a cache of its own, served cache first and refreshed
+// behind (homeResponse). It ships independently of the app, so the name has no release in it. See spec-marketing.md §5.
+const HOME_CACHE_NAME = "forest-finds-home";
+// What the homepage's first paint and scripts need: saved as a worker installs.
+const HOME_SHELL = [
+  "./",
+  "./cookie-consent.js",
+  "./assets/home/home.css",
+  "./assets/home/story.css",
+  "./assets/home/home.js",
+  "./assets/home/story.js",
+  "./assets/home/fonts/RobotoSlab-latin-var.woff2",
+  "./assets/home/fonts/Fraunces-latin-var.woff2",
+  "./assets/home/fonts/PublicSans-latin-var.woff2",
+  "./assets/home/map-icons/oak.png",
+  "./assets/home/favicon.png",
+];
+// What the homepage's 3D forest reads, saved when the page says it is idle (FILL_HOME), with whatever the page has
+// loaded or shows. The painted ground is one of two widths, which the page names.
+const HOME_FOREST = [
+  "./assets/home/forest-3d.js",
+  ...["grid", "towns", "walks", "sights", "veteran-walk", "cow-routes", "stills"].map((name) => `./assets/home/story/${name}.json`),
+  ...["leaf-beech", "leaf-oak", "leaf-hornbeam", "leaf-holly", "oak", "coin-back", "coin-front", "walk-badges", "walker"].map((name) => `./assets/home/story/${name}.webp`),
+  "./data/places-map/trees.webp",
+  "./data/places-map/cows.webp",
+  "./data/places-map/london.webp",
+  ...["leytonstone", "leyton", "wanstead", "woodford", "buckhurst-hill", "chingford", "loughton", "high-beach"].map((slug) => `./data/places-map/towns/${slug}.bin`),
+];
+const LONGHORNS = "./assets/home/epping-longhorns-768.webp";
+// Left in the homepage's cache once the page has asked for its files to be saved: someone has been there.
+const HOME_VISITED = "./__home-visited";
+
 // APP_SHELL: Critical app code only — install blocks until all succeed
 // "./" is deliberately absent: after the alpha URL split it resolves to the
 // marketing homepage, which must never be stored under the app's cache key nor
@@ -815,6 +847,70 @@ function isDataPath(pathname) {
   return pathname.startsWith("/data/");
 }
 
+// ---------- the marketing homepage (spec-marketing.md §5) ----------
+const workerPath = (path) => new URL(path, self.location.href).pathname;
+const HOME_PATHS = [workerPath("./"), workerPath("./index.html")];
+const isHomeFile = (url) => url.origin === self.location.origin
+  && (url.pathname.startsWith(workerPath("./assets/home/")) || (url.pathname === workerPath("./cookie-consent.js") && !url.search));
+const homeKey = () => new URL("./", self.location.href).href;
+
+// Only a real file of the site is kept: not an error, a redirect or a captive portal's sign-in page.
+async function usableHomeFile(key, response) {
+  if (!response.ok || response.redirected || response.type === "opaque") return false;
+  const html = /^text\/html/i.test(response.headers.get("content-type") || "");
+  if (key !== homeKey()) return !html;
+  return (await response.clone().text()).includes("assets/home/story.js");
+}
+
+// Cache first, refreshed behind for the next load. Locally and on deploy previews the network comes first.
+function homeResponse(event, key) {
+  const asked = (async () => {
+    const response = await fetch(event.request, { cache: "no-cache" });
+    if (await usableHomeFile(key, response)) {
+      const copy = response.clone();
+      caches.open(HOME_CACHE_NAME).then((cache) => cache.put(key, copy)).catch(() => {});
+    }
+    return response;
+  })();
+  asked.catch(() => {});
+  return caches.open(HOME_CACHE_NAME).then(async (cache) => {
+    const cached = await cache.match(key, { ignoreVary: true });
+    if (cached && !IS_DEV) {
+      event.waitUntil(asked.catch(() => {}));
+      return cached;
+    }
+    try {
+      return await asked;
+    } catch (error) {
+      if (cached) return cached;
+      // Offline, a size of the herd's photograph that was never loaded is answered with one that was.
+      if (/epping-longhorns-\d+\.webp$/.test(key)) {
+        const other = (await cache.keys()).find((request) => /epping-longhorns-\d+\.webp$/.test(request.url));
+        if (other) return cache.match(other);
+      }
+      throw error;
+    }
+  });
+}
+
+// Saves what is not saved yet, a few at a time. Only the homepage's own files and the 3D map's pictures are taken, and
+// one that does not come is left for next time.
+async function saveHomeFiles(urls) {
+  const wanted = [...new Set(urls.map((url) => new URL(url, self.location.href).href))].map((href) => new URL(href))
+    .filter((url) => url.origin === self.location.origin
+      && (url.href === homeKey() || isHomeFile(url) || url.pathname.startsWith(workerPath("./data/places-map/"))));
+  const save = async (url) => {
+    const places = isPlacesFile(url);
+    const cache = await caches.open(places ? DATA_CACHE_NAME : HOME_CACHE_NAME);
+    if (await cache.match(url.href, { ignoreVary: true })) return;
+    const response = await fetch(url.href, { priority: "low" });
+    if (places ? usablePlacesFile(response) : await usableHomeFile(url.href, response)) await cache.put(url.href, response);
+  };
+  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
+    while (wanted.length) await save(wanted.shift()).catch(() => {});
+  }));
+}
+
 // Synthetic cache entry (never requested by the page) recording when the data cache was last
 // checked against the network, and whether something has marked it stale. Lives in the data cache
 // itself so it is created, migrated, and thrown away with the data it describes.
@@ -1172,13 +1268,13 @@ self.addEventListener("install", (event) => {
     .open(APP_CACHE_NAME)
     .then(async (cache) => {
       const missing = await missingFromCache(cache, APP_SHELL);
+      // Asked first, so that where the app is not to be had (the alpha gate) nothing else of it is downloaded.
+      // A redirect (the gate sending a stranger to the homepage) is not the app, and must not be saved as it.
+      const page = missing.includes("./app.html") ? await fetch("./app.html") : null;
+      if (page && (!page.ok || page.redirected)) throw new Error("app.html did not arrive as itself");
       const files = missing.filter((url) => url !== "./app.html");
       if (files.length > 0) await cache.addAll(files);
-      if (!missing.includes("./app.html")) return;
-      // A redirect (the alpha gate sending a stranger to the homepage) is not the app, and must not be saved as it.
-      const page = await fetch("./app.html");
-      if (!page.ok || page.redirected) throw new Error("app.html did not arrive as itself");
-      await cache.put("./app.html", page);
+      if (page) await cache.put("./app.html", page);
     });
     // Deliberately leave this worker waiting. The page only activates a fully downloaded worker
     // after the person asks for the update, so an interrupted release can never replace the
@@ -1201,6 +1297,8 @@ self.addEventListener("install", (event) => {
       // test of this: the page's first hand-overs can land before install gets here.
       if (!self.registration || !self.registration.active) return;
       const missing = await missingFromCache(cache, DATA_SHELL);
+      // A visitor who has only been to the homepage has a worker and no map data: an update must not download it.
+      if (missing.length === DATA_SHELL.length && await (await caches.open(HOME_CACHE_NAME)).match(HOME_VISITED)) return;
       if (missing.length > 0) await cache.addAll(missing);
 
       // Pre-cache optional data in the background, again only what is missing. These files are not
@@ -1213,7 +1311,10 @@ self.addEventListener("install", (event) => {
 
   // Then the optional code. The old release is still serving the page, so waiting holds nothing up, and it keeps this
   // worker running until the download is done. One that fails or stalls does not fail the install.
-  event.waitUntil(Promise.all([appReady, dataReady]).then(() => Promise.race([
+  // The homepage's shell, after the app's. One file that does not come does not fail the install.
+  const homeReady = appReady.then(() => saveHomeFiles(HOME_SHELL)).catch(() => {});
+
+  event.waitUntil(Promise.all([appReady, dataReady, homeReady]).then(() => Promise.race([
     Promise.all([wantedOptionalCode().then(keepOptionalCode).catch(() => {}), refreshPlacesFiles().catch(() => {})]),
     new Promise((resolve) => setTimeout(resolve, OPTIONAL_CODE_WAIT_MS)),
   ])));
@@ -1229,7 +1330,7 @@ self.addEventListener("activate", (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME && key !== PAGES_CACHE_NAME)
+          .filter((key) => ![APP_CACHE_NAME, DATA_CACHE_NAME, COMMUNITY_CACHE_NAME, PAGES_CACHE_NAME, HOME_CACHE_NAME].includes(key))
           .map((key) => caches.delete(key))
       );
       await self.clients.claim();
@@ -1480,6 +1581,15 @@ self.addEventListener("message", (event) => {
     return;
   }
 
+  // The homepage is idle: what it has loaded, and what its 3D forest reads where it draws one, is kept for no signal.
+  if (event.data?.type === "FILL_HOME") {
+    const { urls = [], forest, ground } = event.data;
+    const more = forest ? [...HOME_FOREST, `./data/places-map/ground/${ground === "phone" ? "phone" : "wide"}.webp`] : [];
+    event.waitUntil(caches.open(HOME_CACHE_NAME).then((cache) => cache.put(HOME_VISITED, new Response("1")))
+      .then(() => saveHomeFiles([...HOME_SHELL, LONGHORNS, ...urls, ...more])).catch(() => {}));
+    return;
+  }
+
   if (event.data?.type === "SYNC_DATA") {
     event.waitUntil(
       syncData({ force: event.data.force === true, badgeSizes: event.data.badgeSizes })
@@ -1517,8 +1627,11 @@ self.addEventListener("message", (event) => {
 self.addEventListener("fetch", (event) => {
   const requestUrl = new URL(event.request.url);
 
-  // Marketing ships independently: never read or write its assets in app caches.
-  if (requestUrl.pathname.startsWith("/assets/home/")) return;
+  // Marketing ships independently: its files are kept in a cache of their own, never the app's (homeResponse).
+  if (isHomeFile(requestUrl)) {
+    if (event.request.method === "GET") event.respondWith(homeResponse(event, requestUrl.href));
+    return;
+  }
 
   // The community overlay is served stale-while-revalidate from its own cache: instant (and
   // available offline) from the last copy, refreshed from the network in the background. The
@@ -1597,6 +1710,10 @@ self.addEventListener("fetch", (event) => {
     const sign = /^\/sign\/([a-z0-9-]+)\/?$/.exec(requestUrl.pathname);
     if (sign && requestUrl.origin === self.location.origin) {
       event.respondWith(Response.redirect(`${self.location.origin}/walks/${sign[1]}?from=sign`, 302));
+      return;
+    }
+    if (requestUrl.origin === self.location.origin && HOME_PATHS.includes(requestUrl.pathname)) {
+      event.respondWith(homeResponse(event, homeKey()));
       return;
     }
     if (!isAppNavigation(requestUrl.pathname)) return;

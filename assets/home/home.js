@@ -247,3 +247,42 @@
       });
   });
 })();
+
+// The homepage with no signal (spec-marketing.md §5). Once the page is there and idle, the site's service worker is
+// registered, and told what this visit has loaded and shows, to keep. Not while saving data or on a slow connection.
+(function () {
+  var connection = navigator.connection || {};
+  if (!document.querySelector(".story") || !navigator.serviceWorker || connection.saveData || (connection.effectiveType || "4g") !== "4g") return;
+  var idle = function (task) {
+    (window.requestIdleCallback || setTimeout)(task, { timeout: 3000 });
+  };
+  var loaded = new Set();
+  // The browser's own list of what was loaded stops at 150.
+  if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(600);
+  function fill(worker) {
+    var root = document.documentElement;
+    var back = document.querySelector(".story-back");
+    performance.getEntriesByType("resource").forEach(function (entry) { loaded.add(entry.name); });
+    document.querySelectorAll("img").forEach(function (img) { loaded.add(img.currentSrc || img.src); });
+    worker.postMessage({
+      type: "FILL_HOME",
+      urls: Array.from(loaded).filter(function (url) { return url.indexOf(location.origin) === 0; }),
+      forest: root.classList.contains("story-3d"),
+      ground: back && back.clientWidth < 800 ? "phone" : "wide"
+    });
+  }
+  addEventListener("load", function () {
+    idle(function () {
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
+        .then(function () { return navigator.serviceWorker.ready; })
+        .then(function (registration) {
+          idle(function () { fill(registration.active); });
+          // and again as the reader leaves, with what they have seen since
+          document.addEventListener("visibilitychange", function () {
+            if (document.visibilityState === "hidden" && registration.active) fill(registration.active);
+          });
+        })
+        .catch(function () { /* the page works without it */ });
+    });
+  });
+}());
