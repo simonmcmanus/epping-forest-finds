@@ -727,8 +727,8 @@ test.describe("the homepage's 3D forest", () => {
     await page.evaluate(async () => { const w = /** @type {any} */ (window); w.api.ways(await (await fetch("/assets/home/story/cow-routes.json")).json()); });
     // With no collars it is the pastures that are found, the nearest first.
     const found = await herds();
-    expect(found.map(({ from, seen }) => [from, seen])).toEqual([["Loughton station", false], ["Loughton station", false]]);
-    expect(found[0].metres).toBeLessThan(found[1].metres);
+    expect(found.map(({ from, seen }) => [from, seen]), "the made-up herd first, then the pastures").toEqual([["Loughton station", true], ["Loughton station", false], ["Loughton station", false]]);
+    expect(found[1].metres).toBeLessThan(found[2].metres);
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 30_000 }).toBe(true);
     await go(page, { yaw: 0.25, pitch: 0.62 });
     await expect.poll(async () => (await state(page, "you"))[0], { timeout: 30_000 }).toBe(null);
@@ -739,7 +739,7 @@ test.describe("the homepage's 3D forest", () => {
     test.setTimeout(150_000);
     await forest(page, { drawn: true, is: { calm: true } });
     /* some ways there and back, close beside one another, through the middle of the nearest field, in a colour that nothing on the land has */
-    const line = [-6, -4, -2, 0, 2, 4, 6].flatMap((n, i) => [0.0729, 0.0789].map((lon, k) => [i % 2 ? [0.0789, 0.0729][k] : lon, 51.6399 + n * 0.00012]));
+    const line = [-6, -4, -2, 0, 2, 4, 6].flatMap((n, i) => [0.0534, 0.0566].map((lon, k) => [i % 2 ? [0.0566, 0.0534][k] : lon, 51.65305 + n * 0.00008]));
     await page.evaluate((line) => /** @type {any} */ (window).api.veterans({ line, colour: "magenta" }), line);
     /* the picture of the herd, from near, as [r, g, b] in turn */
     const draw = async (name) => {
@@ -848,7 +848,8 @@ test.describe("the homepage's 3D forest", () => {
       expect(await signs(), "none before the search has found any").toEqual([]);
       await at(true, false, 0.1);
       await expect.poll(async () => (await signs()).length, { timeout: 30_000 }).toBe(2);
-      const far = await page.evaluate(() => /** @type {any} */ (window).api.herds().map(({ metres }) => `${metres} m`));
+      // The made-up herd's sign speaks for the pasture of its own town too.
+      const far = await page.evaluate(() => /** @type {any} */ (window).api.herds().map(({ metres }) => `${metres} m`).filter((_, i) => i !== 1));
       // The cows graze on, but the signs hold still once they are up and the camera has come to rest.
       let was = "";
       await expect.poll(async () => { const now = JSON.stringify((await signs()).map(({ box }) => box.map(Math.round))); const held = now === was; was = now; return held; }, { intervals: [900], timeout: 30_000 }).toBe(true);
@@ -858,7 +859,7 @@ test.describe("the homepage's 3D forest", () => {
       const [left, top, wide, high] = (await state(page, "you"))[0].bubble;
       const you = [left, top, left + wide, top + high];
       const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-      expect(over(boxes[0], boxes[1]), `one lies over the other: ${JSON.stringify(boxes)}`).toBe(false);
+      expect(boxes.filter((a, i) => boxes.slice(0, i).some((b) => over(a, b))), `one lies over another: ${JSON.stringify(boxes)}`).toEqual([]);
       for (const box of boxes) {
         expect(over(box, you), `${box} lies over You at ${you}`).toBe(false);
         expect(box[0]).toBeGreaterThanOrEqual(insets.left);

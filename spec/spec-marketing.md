@@ -537,7 +537,7 @@ with the line, in one move and once only, until it has all of the way and the he
 town round them, and no nearer; the other signs go as it does. From there it walks to the herd (below), and the tile's arrow turns into a tick as it
 comes there. Pause holds it wherever it is, and Play goes on from there. Coming back begins it anew. With reduced motion, or for a reader who comes to it with the
 movement stopped, there is no walk: the herd is in view at once, with the tree beside it and the search whole. A sign lies to the right of its herd, so that it hides neither the cows nor “You”, moves
-aside for the edge of the screen, and is lifted clear of one below it. The tiles are pictures, and are not pressed.
+aside for the edge of the screen, and is lifted clear of one below it and of “You”. The made-up herd's sign (below) speaks for the pasture of its own town too, which has none. The tiles are pictures, and are not pressed.
 
 The ways are made by the app's own routing (`js/routing.js` over the local paths and
 roads) when the page's data is made, and are in `assets/home/story/cow-routes.json`,
@@ -887,7 +887,7 @@ same tracks, and none comes to stand with it at a station. From the first stop t
 is the only train in the picture, the Overground's line included, with none left in the yards by Woodford and Loughton (the
 app keeps those). A train that is out of the picture is put away, one that is in it drives on out of it without a stop (from
 over the whole forest, where it is only a mark on the land, it fades; so does one in a yard, which cannot drive), and they
-are back only where nobody sees them come. With no movement wanted they are gone at once.
+come back where nobody sees them come, or from over the whole forest by fading in. With no movement wanted they are gone at once.
 
 **The train goes cleanly through** (owner, 30 Dec 2026: “The train bursts through the tunnel slightly as it goes through.”,
 “The train's getting cut off by the tunnel.”). The homepage draws its train large, so it has no level road bridge
