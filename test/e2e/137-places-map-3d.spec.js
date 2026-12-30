@@ -12183,8 +12183,10 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await page.mouse.move(box.x + 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x - 118, box.y + box.height / 2, { steps: 3 });
-    await page.mouse.up();
+    // While it is held: all of a town is where it rests, so it gives way only part of the way and goes back when let go.
     await expect.poll(async () => before - (await middle()), "the town goes with the mouse").toBeGreaterThan(40);
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs(before - (await middle())), "and goes back to where it rests").toBeLessThan(2);
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
   });
 
