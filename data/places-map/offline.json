@@ -1,6 +1,6 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1595434
+  "js/places-map-3d.js": 1595958
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
@@ -836,7 +836,7 @@
   "data/places-map/towns/waltham-abbey.bin": 196440,
   "data/places-map/towns/walthamstow.bin": 330263,
   "data/places-map/towns/wanstead.bin": 154164,
-  "data/places-map/towns/woodford.bin": 143207,
+  "data/places-map/towns/woodford.bin": 142167,
   "data/places-map/trees.webp": 137436,
   "data/places-map/walthamstow-town-hall.webp": 26102,
   "data/places-map/wanstead-grotto.webp": 9000,

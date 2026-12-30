@@ -53,7 +53,11 @@ test("no house, tree, pitch or painted building stands on a siding", async () =>
   for (const [id, spot] of Object.entries(require("../places-map/data/spots.json"))) assert.ok(!on([spot[0], spot[1]]), `${id} stands on a siding`);
 });
 
-test("each yard is where it really is along its line, within 150 m", async () => {
+// Woodford's lie where this drawing has its station building (on one side) and no land (on the other): they are put further from the
+// station, on the side of it that they are on.
+const MOVED = { "Woodford sidings": 600 };
+
+test("each yard is where it really is along its line, within 150 m, but where the drawing has no room for it there", async () => {
   const { W, S } = await map();
   const { xy } = await engine("util.js");
   const data = require("../places-map/data/sidings.json");
@@ -69,7 +73,7 @@ test("each yard is where it really is along its line, within 150 m", async () =>
       return best.d;
     });
     const off = Math.abs((roads[0].from + roads[0].to) / 2 - (a + b) / 2) * 111;
-    assert.ok(off < 150, `${name} is ${Math.round(off)} m along from its place`);
+    assert.ok(off < (MOVED[name] || 150), `${name} is ${Math.round(off)} m along from its place`);
   }
 });
 
@@ -80,6 +84,7 @@ test("trains are left standing in the yards, of their own line's stock, off the 
   fleet.place(() => 1, () => 1, 0.45, 0.45);
   const standing = fleet.standing;
   const kinds = new Set(standing.map((c) => c.r.k));
+  for (const car of standing) assert.ok(W.townOf([car.x, car.z]), `a train in a yard of the ${car.r.n} line is off the land at ${car.x.toFixed(1)}, ${car.z.toFixed(1)}`);
   assert.deepEqual([...kinds].sort(), ["central", "over"]);
   const was = standing.map((c) => [c.x, c.z]);
   fleet.drive(5);

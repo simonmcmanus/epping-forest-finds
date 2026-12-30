@@ -13,7 +13,7 @@ const FIRST = 2.55;
 const APART = 1.1;
 /* no more are drawn side by side */
 const MOST = 3;
-/* a yard whose middle is this near its drawn line lies to both sides of it: it is drawn to the side that has no station building */
+/* a yard whose middle is this near its drawn line lies to both sides of it, and may be drawn to either */
 const ASTRIDE = 0.3;
 /* a yard is drawn at least this long, about its own middle, or no train can stand in it */
 const LONG = 6.5;
@@ -42,19 +42,22 @@ function sideOf(W, r, d, [x, y]) {
   return x * (b[1] - a[1]) - y * (b[0] - a[0]) < 0 ? -1 : 1;
 }
 
-/* [from, to] of a yard `half` as long to either side of `middle`, with its points at the end that they are at (`way`) or else the
-   other, and as little moved along as has them clear of every platform of `there` */
-function lie(r, there, middle, half, way) {
-  for (let step = 0; step <= MOVE / 0.15; step++)
-    for (const shift of step ? [step * 0.15, -step * 0.15] : [0])
-      for (const w of [way, -way]) {
-        const mid = clamp(middle + shift, half, r.len - half);
-        const from = mid - w * half;
-        const [a, b] = [from, from + w * LEAD].sort((p, q) => p - q);
-        if (there.every((p) => b <= p.s - p.half || a >= p.s + p.half)) return [from, mid + w * half];
-      }
-  const mid = clamp(middle, half, r.len - half);
-  return [mid - way * half, mid + way * half];
+/* Where a yard `half` as long to either side of `middle` lies: { side, from, to }, with its points at the end that they are at (`way`)
+   or else the other, on one of `sides`, and as little moved along as has it `fits`. It is moved by more than `MOVE` only where nothing
+   nearer does, and then only further from the station, never past it */
+function lie(r, sides, middle, half, way, fits) {
+  const stop = r.stops.reduce((q, v) => (Math.abs(v - middle) < Math.abs(q - middle) ? v : q));
+  const on = Math.sign(middle - stop) || 1;
+  for (let step = 0; step <= 80; step++) {
+    const moved = step * 0.15;
+    for (const shift of !step ? [0] : moved <= MOVE ? [moved * on, -moved * on] : [moved * on])
+      for (const side of sides)
+        for (const w of [way, -way]) {
+          const mid = clamp(middle + shift, half, r.len - half);
+          if (fits(side, mid - w * half, mid + w * half)) return { side, from: mid - w * half, to: mid + w * half };
+        }
+  }
+  return { side: sides[0], from: middle - way * half, to: middle + way * half };
 }
 
 const kept = new WeakMap();
@@ -69,11 +72,27 @@ export function yards(W) {
     const middle = (start + end) / 2;
     const half = Math.max(LONG, Math.abs(end - start)) / 2;
     const amid = by(W, r, xy(...y.amid));
-    const station = platforms.find((p) => p.r === r && Math.abs(p.s - middle) < half + p.half && SPOTS[p.id]);
-    const side = station && amid.far < ASTRIDE ? -sideOf(W, r, station.s, [SPOTS[station.id][0] - station.on[0], SPOTS[station.id][1] - station.on[1]]) : amid.side;
-    /* the platforms of its line on its side of it: its tracks pass behind them, so its points must not be beside one */
-    const there = platforms.filter((p) => p.r === r && sideOf(W, r, p.s, p.n) === side);
-    const [from, to] = lie(r, there, middle, half, Math.sign(end - start) || 1);
+    /* whether the land goes on under its outer track at `d`, to one side */
+    const landed = (side, d) => {
+      const [a, p, b] = [W.where(r, d - 0.35), W.where(r, d), W.where(r, d + 0.35)];
+      const out = ((FIRST + APART + 0.4) * SHOWN * side) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+      return W.townOf([p[0] + (b[1] - a[1]) * out, p[1] - (b[0] - a[0]) * out]);
+    };
+    const own = platforms.filter((p) => p.r === r);
+    /* all of it on the land; its points beside no platform on its side, which its tracks pass behind; and none of it where a
+       station's building stands on that side */
+    const fits = (side, from, to) => {
+      const meets = (p, a, b) => Math.max(a, b) > p.s - p.half && Math.min(a, b) < p.s + p.half;
+      for (let d = Math.min(from, to); d <= Math.max(from, to); d += 0.5) if (!landed(side, d)) return false;
+      return own.every((p) => {
+        if (sideOf(W, r, p.s, p.n) === side && meets(p, from, from + Math.sign(to - from) * LEAD)) return false;
+        const spot = SPOTS[p.id];
+        return !spot || sideOf(W, r, p.s, [spot[0] - p.on[0], spot[1] - p.on[1]]) !== side || !meets(p, from, to);
+      });
+    };
+    const station = own.find((p) => Math.abs(p.s - middle) < half + p.half && SPOTS[p.id]);
+    const away = station ? -sideOf(W, r, station.s, [SPOTS[station.id][0] - station.on[0], SPOTS[station.id][1] - station.on[1]]) : amid.side;
+    const { side, from, to } = lie(r, amid.far < ASTRIDE ? [away, -away] : [amid.side], middle, half, Math.sign(end - start) || 1, fits);
     const way = Math.sign(to - from);
     const roads = Array.from({ length: Math.min(MOST, y.roads) }, (_, k) => ({ from, to: to - way * k * SHORTER, out: FIRST + k * APART }));
     return [{ name: y.name, town: y.town, r, side, roads }];
