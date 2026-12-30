@@ -297,7 +297,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
 
   /* grown(k) is how much of carriage k is there, 0 to 1: they shrink away over the app's map. stands(town) is how
      much of a town is, or with null of the country between them */
-  function place(grown, stands, wide = 1, large = wide) {
+  function place(grown, stands, wide = 1, large = wide, yarded = true) {
     let any = false;
     [slim, big] = [wide, large];
     for (const f of everywhere) {
@@ -305,8 +305,8 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         const c = f.cars[k];
         const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
         let z = grown(k) * stands(over(f.r, d));
-        /* one left in a yard is not there over another town's land while a town stands alone */
-        if (only && c.stabled && over(f.r, d) !== only) z = 0;
+        /* one left in a yard is there only while its tracks are (`yarded`), and not over another town's land while a town stands alone */
+        if (c.stabled && (!yarded || (only && over(f.r, d) !== only))) z = 0;
         /* past the edge of the land it has faded away */
         const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1) * (f.fade ?? 1);
         kinds[c.kind].there.setX(c.slot, there);

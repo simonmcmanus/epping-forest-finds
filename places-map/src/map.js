@@ -14,7 +14,7 @@ import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { mainShapeWanted, standsOverForest } from './monuments.js';
 import { sheet as platform, SHOWN } from './platforms.js';
-import { under } from './sidings.js';
+import { under as yardsUnder } from './sidings.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape, spread as spreadOf } from './shaped.js';
 import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
@@ -347,7 +347,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const [near, fore] = [patch(), patch()];
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater, yard: under(W) });
+  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater, yard: yardsUnder(W) });
   /* back online: what could not be had is asked for again at once */
   window.addEventListener('online', close1.again);
 
@@ -2767,7 +2767,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const out = plain ? 0 : there * (growth ? smooth(...OPENING.trains, growth.t) : 1);
     const big = tale.train(stature.train(ppu, far, framed));
     W.flat = 1 - smooth(0, 0.8, stature.mapped(ppu, far, framed));
-    fleet.place(() => out, stands, slim, big);
+    fleet.place(() => out, stands, slim, big, stature.mapped(ppu, far, framed) < 0.8);
     bridging = rails.narrow(slim, stature.mapped(ppu, far, framed), big, ppu, insight);
     buses.place(out, stands, tale.bus(big), slim, ppu, stationed(), tale.calls(sees), rails.bus, tale.kerb, rails.deck);
     rails.fade(there);
