@@ -58,6 +58,14 @@ const ABOUT = {
   "royal-hunting-forest": "Past Henry VIII's hunting lodge to Connaught Water.",
 };
 const STORY_WALKS = Object.keys(ABOUT);
+// What the map calls each stop of these as their lines come there, by its name in the walks data, in no more than so many characters. A station has no sign, only its pin.
+const SHORT = {
+  "save-the-forest": { "Lopping Hall": "Lopping Hall", "St John's churchyard: Willingale plaque": "Willingale plaque", "Loughton Camp": "Loughton Camp" },
+  "turpins-trail": { "King's Oak": "King's Oak", "Thomas Morris shooting spot": "Morris shooting", "Turpin's Cave tradition": "Turpin's Cave", "Loughton Camp": "Loughton Camp", "Kate's Cellar": "Kate's Cellar" },
+  "loughton-pub-trail": { "The Victoria Tavern": "Victoria Tavern", "Gardeners Arms": "Gardeners Arms", "The Foresters Arms": "Foresters Arms", "Robin Hood": "Robin Hood", "The Hollybush": "The Hollybush" },
+  "royal-hunting-forest": { "The Royal Forest": "The Royal Forest", "Queen Elizabeth's Hunting Lodge": "Hunting Lodge", "Connaught Water": "Connaught Water" },
+};
+const NAME_LONG = 18;
 // As they go by on the walks card, and after them comes the one that is picked (ROUND): the order with the shortest way for the camera from Loughton to that, which test/home-story.test.js
 // works out from where they lie. It is the only place that has it.
 const FEATURED = ["royal-hunting-forest", "loughton-pub-trail", "save-the-forest", "turpins-trail"];
@@ -403,8 +411,21 @@ function buildWalks(root) {
     };
   });
 }
-/** What the forest needs of them: the line of each, and the places of its stops. */
-const drawnWalks = (walks) => walks.map((w) => ({ id: w.id, stops: ownStops(w).map(([lon, lat]) => [lon, lat]), line: w.line }));
+/** The short name of each of a walk's own stops, or null for a station. All of them are there, none too long, and none of a stop that the walk no longer has. */
+function shortNames({ id, stops }) {
+  const left = new Map(Object.entries(SHORT[id]));
+  const names = ownStops({ stops }).map(([, , name]) => {
+    if (/ station$/.test(name)) return null;
+    const short = left.get(name);
+    if (!short || short.length > NAME_LONG) throw new Error(`The stop "${name}" of the walk "${id}" needs a short name of up to ${NAME_LONG} characters in SHORT (scripts/build-home-story.js)`);
+    left.delete(name);
+    return short;
+  });
+  if (left.size) throw new Error(`The walk "${id}" has no stop "${[...left.keys()].join('", "')}" (SHORT, scripts/build-home-story.js)`);
+  return names;
+}
+/** What the forest needs of them: the line of each, and the places of its stops, each with its short name. */
+const drawnWalks = (walks) => walks.map((w) => ({ id: w.id, stops: ownStops(w).map(([lon, lat], i) => [lon, lat, ...(shortNames(w)[i] ? [shortNames(w)[i]] : [])]), line: w.line }));
 
 /** The app's own walking routes to the pastures (js/routing.js over the local paths and roads). */
 function buildCowRoutes(root) {
@@ -579,7 +600,7 @@ function wayOf(walks, w) {
   const n = walks.indexOf(w);
   const stops = ownStops(w);
   return [
-    `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}" style="--walk:${colours[n % colours.length]}">`,
+    `  <div class="walk-way" data-way="${escapeHtml(w.id)}"${NAMES[w.id] ? ` id="${NAMES[w.id]}"` : ""} data-n="${n}" data-names="${shortNames(w).filter(Boolean).length}" style="--walk:${colours[n % colours.length]}">`,
     `    <div class="walk-named">${badge(w)}<div><h3 id="way-${escapeHtml(w.id)}">${escapeHtml(w.name)}</h3>${about(ABOUT[w.id])}<p><span class="long">${lengthOf(w)}${isRound(w) ? " round" : ""}, ${stops.length} stops</span>${pays(w)} <span class="beta">Beta</span></p></div></div>`,
     '    <div class="walk-list">',
     ...wayThere(w),
@@ -801,7 +822,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, BADGE_CELLS, FEATURED, STORY_WALKS, ABOUT, meet, MEET, ROUND, buildRound };
+module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, BADGE_CELLS, FEATURED, STORY_WALKS, ABOUT, meet, MEET, ROUND, buildRound, shortNames };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");

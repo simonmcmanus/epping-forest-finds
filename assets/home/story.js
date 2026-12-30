@@ -54,12 +54,14 @@
      sight. Where there is less room than that, its foot is behind the card or the cookie banner */
   const least = (h) => h * 0.33 + 16;
 
-  /* How long each card of the walks' rail is in the middle, in milliseconds: the first a little longer, as the reader has only just come there, and so is the last, which is picked
-     after so long (`picks`) */
-  const RAIL = { first: 2100, each: 2400, last: 2600, picks: 1700 };
-  /* from one walk to the next the camera takes so long, and goes closely (`follow`). The stops of the one that it comes to come up on the map so many seconds after it has set out: a little before it is there, from
-     another walk (`hop`) and from another stop (`come`) */
-  const TO_WALK = { ms: 1100, hop: 0.7, come: 1.2 };
+  /* The walks go by one after another, and the forest draws each from stop to stop, with the name of each stop over it for a moment. In milliseconds: the name of the first comes up so long after the camera has set
+     out, from another walk (`hop`) and from another stop (`come`), which is there by then, and the others in every `each`, or where there are more than three in every `many`. The walk by the veteran trees has no
+     names. It is there for `last`, with its line whole and its card picked after `picks` */
+  const RAIL = { come: 1200, hop: 700, each: 550, many: 500, last: 2300, picks: 1500 };
+  /* from one walk to the next the camera takes so long, and goes closely (`follow`) */
+  const TO_WALK = { ms: 1100 };
+  /* The map keeps so much clear for a walk and its pins: at the top there is room for a name over the highest of them under the buttons in the corner. A name goes no nearer to the edge than `edge` */
+  const NAMED = { top: 96, side: 24, edge: 8 };
   /* west, south, east and north of all of them */
   const ALL_WALKS = [0.009, 51.6275, 0.062, 51.673];
 
@@ -99,7 +101,7 @@
       look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Loughton"] }, streets: ["loughton", "buckhurst-hill", "high-beach"] },
     /* the herds are searched for from over all of the forest, and the camera comes in with the line of the way to the nearest (`hunt`) */
     cows: { ms: 14000, more: 3000, look: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25 }, streets: ["high-beach", "loughton"] },
-    /* The walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`). How long that takes goes by how many there are (`railCards`). Each is seen from above by itself, with all of its
+    /* The walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`). How long that takes goes by how many stops they have (`starts`). Each is seen from above by itself, with all of its
        stops, as that by the veteran trees is (`walkLook`). `look` is for as long as their lines have not come */
     walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] }, streets: ["loughton", "high-beach", "chingford"] },
     /* All of the app's own walk by the veteran trees is seen from above, and stays: its line, which was picked at the walks, and its eight trees. One after another they are checked and pay their coins, the
@@ -360,7 +362,12 @@
      journey goes on with: it is picked in the end, and a press on it goes there at once */
   const railed = () => beats[step] === walkBeat;
   const LAST_WALK = lists.length - 1;
-  STOPS.walks.ms = RAIL.first + (LAST_WALK - 1) * RAIL.each + RAIL.last;
+  /* how many of its stops have a name on the map, how long there is for each, and from when on in the rail's time each walk is in the middle. The way to the first of them is not in that */
+  const named = lists.map(({ dataset }) => Number(dataset.names) || 0);
+  const perName = (i) => (named[i] > 3 ? RAIL.many : RAIL.each);
+  const starts = [0];
+  for (let i = 0; i < LAST_WALK; i++) starts.push(starts[i] + (i && RAIL.hop) + named[i] * perName(i));
+  STOPS.walks.ms = starts[LAST_WALK] + RAIL.last;
   const railCards = lists.map((way, i) => {
     const of = (what) => [...$(what, way).childNodes].map((n) => n.cloneNode(true));
     const [name, earns] = [$("h3", way).textContent, $(".pays", way)?.cloneNode(true)];
@@ -398,7 +405,7 @@
     if (railed()) stroll();
   }
   /* how much of the rail's time has gone by as the card in the middle comes there */
-  const railTime = () => (walkBeat.on && RAIL.first + (walkBeat.on - 1) * RAIL.each) / STOPS.walks.ms;
+  const railTime = () => starts[walkBeat.on] / STOPS.walks.ms;
   /* It is there until Play, and then the rail goes on from that one, with the time that it has left */
   function keepAt(i) {
     toMiddle(i);
@@ -423,12 +430,15 @@
     }
     if (live && !railed()) return goFirst(walkBeat, () => pickCard(i));
     reach();
+    /* the one that is there goes by once more */
+    const again = i === walkBeat.on;
     bring(i);
+    if (again) stroll(true);
   }
   /* the rail as far as the time of the stop has come (`play`) */
   function goBy() {
-    const at = done * STOPS.walks.ms - RAIL.first;
-    const i = at < 0 ? 0 : Math.min(LAST_WALK, 1 + Math.floor(at / RAIL.each));
+    const at = done * STOPS.walks.ms + 0.5;
+    const i = starts.filter((from) => from <= at).length - 1;
     if (i !== walkBeat.on) toMiddle(i);
     if (i === LAST_WALK && done >= railTime() + RAIL.picks / STOPS.walks.ms) picks(true);
   }
@@ -469,10 +479,10 @@
   rail.addEventListener("scroll", () => { rail.scrollLeft = 0; });
   rail.addEventListener("keydown", (event) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (event.key === "Enter" && railed() && walkBeat.on === LAST_WALK) {
+    if (event.key === "Enter" && railed()) {
       /* any other key would end the way there as it sets out */
       event.stopPropagation();
-      return pickCard(LAST_WALK);
+      return pickCard(walkBeat.on);
     }
     if (!by || !railed()) return;
     event.preventDefault();
@@ -500,18 +510,23 @@
       fail(error);
     }
   }
-  /* the forest draws the walk that is on while the reader is at the walks, only its line for as long as they go by, which stays with the last of them at the veteran trees, and none anywhere else */
+  /* the forest draws the walk that is on while the reader is at the walks, with its line and its stops as they go by, of which the last stays at the veteran trees, and none anywhere else. With `again` the same one goes by once more */
   let drawn = -1;
   let bare = false;
   const alone = () => railed() || now() === STOPS.trees;
   const walkOn = () => (railed() ? numbers[walkBeat.on] : now() === STOPS.trees ? numbers[LAST_WALK] : -1);
-  function stroll() {
+  function stroll(again = false) {
     const n = walkOn();
     if (n >= 0 && idled && !walks) wantWalks();
-    if (!handed || !api || (n === drawn && bare === alone())) return;
+    if (!handed || !api || (!again && n === drawn && bare === alone())) return;
     drawn = n;
     bare = alone();
-    api.stroll(n, bare ? { bare, after: hops ? TO_WALK.hop : TO_WALK.come } : { quick: 0.6 });
+    const i = walkBeat.on;
+    const from = railed() && !hops && !again && i < LAST_WALK ? RAIL.come : RAIL.hop;
+    const each = i < LAST_WALK ? perName(i) : RAIL.picks - RAIL.hop;
+    const { left } = clear(step);
+    const room = [stacked ? NAMED.edge : left - 24 + NAMED.edge, back.clientWidth - NAMED.edge];
+    api.stroll(n, bare ? { bare, again, from: from / 1000, each: each / 1000, room } : { quick: 0.6 });
   }
 
   /* ---------- the sign-up panel's own button, and pictures that wait for their stop ---------- */
@@ -604,6 +619,8 @@
     const { right, bottom } = ledger.getBoundingClientRect();
     return right > left ? bottom + scrollY : 16;
   }
+  /* a walk is on that has the names of its stops over them */
+  const namesUp = (i) => beats[i] === walkBeat && handed && walkBeat.on < LAST_WALK;
   /* `turn`: as it is while that stop of a card is on */
   function clear(i, turn = null) {
     const h = back.clientHeight;
@@ -612,7 +629,8 @@
     const { card } = beats[i];
     if (!stacked) {
       const left = card.offsetLeft + card.offsetWidth + 24;
-      return { left, right: 10, top: i ? 16 : underLink(left), bottom: 10 + pilots + asked };
+      const names = namesUp(i);
+      return { left, right: names ? NAMED.side : 10, top: names ? NAMED.top : i ? 16 : underLink(left), bottom: 10 + pilots + asked };
     }
     if (i === 0) {
       const top = Math.min(wordsEnd(), h - 48);
@@ -624,9 +642,11 @@
       return { left: 0, right: 0, top: Math.min(8 + pilots, h - bottom - (calm.matches ? h * 0.65 - 8 - pilots : h * 0.22)), bottom };
     }
     const on = now(beats[i], turn ?? beats[i].on);
-    const top = pilots + (on.light ? 34 : on === STOPS.cows ? 46 : 8);
+    const names = namesUp(i);
+    const side = names ? NAMED.side : 0;
+    const top = names ? NAMED.top : pilots + (on.light ? 34 : on === STOPS.cows ? 46 : 8);
     const high = turn === null ? card.offsetHeight - (beats[i].spared || 0) : tallAt(beats[i], turn);
-    return { left: 0, right: 0, top, bottom: Math.min(high + 16 + asked, close(turn === null ? seen(i) : now(beats[i], turn).look) ? h * 0.72 : h - top - (i === 1 ? h * 0.22 : least(h))) };
+    return { left: side, right: side, top, bottom: Math.min(high + 16 + asked, close(turn === null ? seen(i) : now(beats[i], turn).look) ? h * 0.72 : h - top - (i === 1 ? h * 0.22 : least(h))) };
   }
   /* where the last card begins, with the pictures that stand on it */
   function lastHead() {
@@ -637,7 +657,7 @@
   /* How much of the towns' names is wanted. With a mouse only the town pointed at has its name up, and there is room for that
      wherever the whole forest is seen. With nothing to point with all twelve are up, so they are only in the opening, and only
      where there is room for them */
-  function named(i) {
+  function calledAt(i) {
     if (mouse.matches) return close(seen(i)) ? 0 : 1;
     const { left, right } = clear(i);
     const high = stacked ? back.clientHeight - wordsEnd() - footed() : back.clientHeight - 26 - asked;
@@ -663,14 +683,14 @@
   function view(i, u) {
     if (!i && stacked && made && !mouse.matches) return asStill();
     const far = beats[i] === journey && riding() ? along(stretch()) : beats[i].tabs.length ? 0 : now(beats[i]).even ? u : ease(u);
-    return { mix: [seen(i), far, i === step && sight() ? showcase(clear(i), sight()) : clear(i)], names: named(i) };
+    return { mix: [seen(i), far, i === step && sight() ? showcase(clear(i), sight()) : clear(i)], names: calledAt(i) };
   }
   /* The forest just as the still picture has it. The 3D begins there, so nobody sees it take over, and in a stacked opening with nothing to
      point with it stays there. The names have all the room that the opening leaves them, evenly above the land and below it, as the engine sets the land in the middle of that */
   function asStill() {
     const shape = /forest-(\w+)-/.exec(picture.currentSrc)?.[1];
     const { left, top, right, bottom } = clear(0);
-    if (!shape || !picture.naturalWidth) return { mix: [seen(0), 0, { left, top, right, bottom }], names: named(0) };
+    if (!shape || !picture.naturalWidth) return { mix: [seen(0), 0, { left, top, right, bottom }], names: calledAt(0) };
     const stage = back.getBoundingClientRect();
     const at = picture.getBoundingClientRect();
     const [x0, y0, x1, y1] = LIES[shape][Number(mouse.matches)].map((v, i) => (i % 2 ? at.top - stage.top + v * at.height : at.left - stage.left + v * at.width));
@@ -679,7 +699,7 @@
     /* the engine keeps 8px clear inside the edges that it is told of */
     const wide = stage.width - left - right - 16;
     const share = [(x1 - x0) / wide, (y1 - y0) / (2 * high - 16), ((x0 + x1) / 2 - left - 8) / wide - 0.5];
-    return { mix: [{ share }, 0, { left, top: mid - high, right, bottom: stage.height - mid - high }], names: step ? 0 : named(0), still: true };
+    return { mix: [{ share }, 0, { left, top: mid - high, right, bottom: stage.height - mid - high }], names: step ? 0 : calledAt(0), still: true };
   }
   /* ---------- Where the cards come up under the forest the land goes up ahead of the first of them, and no card goes over it. The page's own scrolling moves it, so it is just as far for a finger that goes back. From 0 in the
      opening to 1 once that card is where the first stop has it. The land's foot has less far to go than the card's head in that time and sets out from higher up, so it is always ahead. With no movement wanted

@@ -299,52 +299,66 @@ test("a walk that is drawn along and is stopped stays where it is and goes on fr
   }
 });
 
-test("a walk that only goes by has its line at once and in full, with no name, and one gives way to the next", async (t) => {
+/* what the page asks for as a walk goes by: when its first name is up, and how long after that the next */
+const GOES_BY = { bare: true, from: 0.7, each: 0.5 };
+/* the signs with the stops' names are painted once their letters are there, which are asked for as the walk begins, 0.05 s after it was picked */
+const lettersCome = (after) => { after(0.05); return new Promise((done) => setTimeout(done)); };
+
+test("one walk is gone from the map before the next sets out on it, and one that has gone by is there with all of its stops", async (t) => {
   const { list, strolls, stroll, after, drawn } = await strolling(t, SCREENS[0], false, structuredClone(PAGE_WALKS));
-  const at = PAGE_WALKS.map((_, i) => i);
-  for (const i of at) {
-    stroll(i, { bare: true });
-    after(1.2);
+  for (const i of PAGE_WALKS.keys()) {
+    stroll(i, GOES_BY);
+    await lettersCome(after);
+    after(5);
     const { head, names } = drawn();
-    assert.deepEqual([head, Object.keys(names)], [strolls.route(i).long, PAGE_WALKS[i].stops.map((_, n) => `stop ${n + 1}`)], `${list[i].id}: its stops and nothing else are on its line`);
+    const stops = PAGE_WALKS[i].stops.map((_, n) => `stop ${n + 1}`);
+    assert.deepEqual([head, Object.keys(names).filter((name) => name)], [strolls.route(i).long, stops], `${list[i].id}: its stops are on its line`);
+    assert.deepEqual(strolls.names, [], "and no name stays up");
   }
-  /* both are there whole for a moment, the one going as the other comes, and none is drawn along */
-  const inks = () => strolls.objects().filter((o) => o.isMesh && o.visible && o.material.uniforms.share.value === 1).map(({ material: { uniforms: u } }) => ({ on: u.on.value, head: u.head.value, going: u.going.value, ink: u.ink.value.getHexString() }));
-  const [from, to] = at.slice(-2);
-  stroll(from, { bare: true });
-  after(1.5);
+  const inks = () => strolls.objects().filter((o) => o.isMesh && o.visible && o.material.uniforms.on.value > 0 && o.material.uniforms.share.value === 1).map(({ material: { uniforms: u } }) => ({ on: u.on.value, going: u.going.value, ink: u.ink.value.getHexString() }));
+  const [from, to] = [PAGE_WALKS.length - 2, PAGE_WALKS.length - 1];
+  stroll(from, GOES_BY);
+  after(5);
   const [before] = inks();
-  assert.equal(before.on, 1);
-  stroll(to, { bare: true });
-  const both = Array.from({ length: 5 }, () => { after(0.05); return inks(); });
-  for (const pair of both) {
-    assert.equal(pair.length, 2, "both are there");
-    assert.deepEqual(pair.map(({ head }) => head), [strolls.route(to).long, strolls.route(from).long], "each whole");
-    assert.deepEqual(pair.map(({ going }) => going), [0, 0]);
-    assert.ok(Math.abs(pair[0].on + pair[1].on - 1) < 0.02, "one goes as the other comes");
+  assert.deepEqual([before.on, before.going], [1, 0], "its head is no larger than it is");
+  stroll(to, GOES_BY);
+  let last = 1;
+  for (let at = 0.05; at < 0.24; at += 0.05) {
+    after(0.05);
+    const now = inks();
+    assert.deepEqual(now.map(({ ink }) => ink), [before.ink], "only the one that goes is there");
+    assert.ok(now[0].on < last, "it goes");
+    last = now[0].on;
   }
-  after(0.15);
-  assert.equal(inks().length, 2, "neither is alone before the camera is well on its way");
-  assert.ok(both.every(([a, b], i) => !i || (a.on > both[i - 1][0].on && b.on < both[i - 1][1].on)));
-  assert.equal(both[0][1].ink, before.ink, "in its own colour");
-  after(0.35);
-  assert.deepEqual(inks().map(({ on }) => on), [1], "and then there is one");
-  assert.equal(after(1), false, "and nothing more to draw");
-  /* also while the movement is stopped, and at once where none is wanted */
-  stroll(from, { bare: true });
-  strolls.step(0.05, 1, 10, false, true);
-  assert.equal(inks().length, 2);
-  after(1, false, true);
-  stroll(to, { bare: true });
-  strolls.step(0.05, 1, 10, true);
-  assert.deepEqual(inks().map(({ on, head }) => [on, head]), [[1, strolls.route(to).long]]);
+  after(0.1);
+  assert.ok(inks().every(({ ink }) => ink !== before.ink), "it has gone");
+  after(0.4);
+  assert.deepEqual(inks().map(({ on }) => on), [1], "and the next is on its way");
   stroll(-1);
   after(0.5);
   assert.deepEqual(strolls.objects().filter((o) => o.visible && o.geometry?.attributes.position.count > 3), [], "nothing of it is left");
 });
 
+test("a walk's line is a quiet one: thin, with no steps on it, and without the shakes of whoever walked it, but never far off its route", async (t) => {
+  const { W, strolls, stroll, after } = await strolling(t, SCREENS[0], false, structuredClone(PAGE_WALKS));
+  const { steadied } = await engine("story/walk-lines.js");
+  const shaken = Array.from({ length: 41 }, (_, i) => [i * 0.2, i % 2 ? 0.02 : -0.02]);
+  assert.deepEqual(steadied(shaken), [shaken[0], shaken.at(-1)], "a few metres to each side are no way of its own");
+  assert.deepEqual(steadied([[0, 0], [5, 0], [5, 5]]), [[0, 0], [5, 0], [5, 5]], "a corner is");
+  for (const [i, walk] of PAGE_WALKS.entries()) {
+    const [route, line] = [landOf(W, walk), strolls.route(i).runs.flat()];
+    assert.ok(Math.max(...line.map((p) => metresOff(p, route))) < 8, walk.id);
+    assert.ok(Math.max(...route.map((p) => metresOff(p, line))) < 12, `${walk.id}: all of the route is there`);
+  }
+  stroll(0, GOES_BY);
+  after(2);
+  const { fragmentShader: paint } = strolls.objects().find((o) => o.isMesh && o.visible).material;
+  const [edge, ink] = [...paint.matchAll(/smoothstep\(([\d.]+)\+\.5,\1-\.5,off\)/g)].map(([, wide]) => Number(wide));
+  assert.ok(edge <= 4 && ink <= 2.5, `${2 * edge} pixels wide with its edge, and ${2 * ink} of them its colour`);
+});
+
 /* What the page leaves clear of a phone, a small one, a laptop, a larger screen and a phone on its side at the walks */
-const RAIL_SCREENS = [[390, 844, { left: 0, right: 0, top: 60, bottom: 451 }], [320, 568, { left: 0, right: 0, top: 60, bottom: 409 }], [1280, 800, { left: 440, right: 10, top: 16, bottom: 66 }], [1440, 900, { left: 520, right: 10, top: 16, bottom: 66 }], [844, 390, { left: 380, right: 10, top: 16, bottom: 66 }]];
+const RAIL_SCREENS = [[390, 844, { left: 24, right: 24, top: 96, bottom: 340 }], [360, 640, { left: 24, right: 24, top: 96, bottom: 340 }], [320, 568, { left: 24, right: 24, top: 96, bottom: 363 }], [1280, 800, { left: 448, right: 24, top: 96, bottom: 66 }], [1440, 900, { left: 520, right: 24, top: 96, bottom: 66 }], [844, 390, { left: 380, right: 24, top: 96, bottom: 66 }]];
 const RAIL_LOOK = { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] };
 const ALL_WALKS = { box: [0.009, 51.6275, 0.062, 51.673], yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] };
 
@@ -375,11 +389,13 @@ test("each walk that goes by fills the clear part of the screen, much nearer tha
         /* the pin, or the building with the pin on its roof */
         const px = (raised.find((o) => o.m === m)?.px || 0) * Math.cos(RAIL_LOOK.pitch);
         for (const p of [[x - 12, y - px - 28], [x + 12, y - px - 28], [x, y]]) if (m?.k !== "station") inside(p, `stop ${n + 1}`);
+        /* over a phone's map the buttons are 52 pixels down, and the name over the pin takes 80 from its point */
+        if (screen[0] < 640 && m?.k !== "station") assert.ok(y - px - 80 >= 52, `${what}: the name of stop ${n + 1} would be under the buttons, ${Math.round(y - px - 80)}`);
       }
       const known = { "save-the-forest": ["lopping-hall", "church-loughton"], "turpins-trail": ["pub-kings-oak"], "royal-hunting-forest": ["station-chingford", "pub-royal-forest", "hunting-lodge"],
         "loughton-pub-trail": ["station-loughton", "pub-victoria-tavern", "pub-gardeners-arms", "pub-the-foresters-arms", "restaurant-robin-hood", "pub-hollybush-loughton"] };
       assert.deepEqual(raised.map(({ m }) => m.id), screen[1] < 600 && screen[0] < 600 ? [] : known[PAGE_WALKS[i].id], "the buildings that it stops at, where there is room for them");
-      if (screen[1] > 600) for (const { m, px, wide } of raised) assert.ok(px * wide > 34, `${m.id} is large enough to be known: ${px}`);
+      if (screen[1] > 600) for (const { m, px, wide } of raised) assert.ok(px * wide > (screen[1] < 700 ? 24 : 34), `${m.id} is large enough to be known at ${screen.slice(0, 2)}: ${px} by ${px * wide}`);
     }
   }
 });
@@ -399,38 +415,107 @@ test("from one walk to the next the camera goes straight, and never further off 
   }
 });
 
-test("the stops of a walk that goes by come up in their order one soon after another, each numbered on its place, and are all there at once for a reader who wants no movement or has stopped it", async (t) => {
-  const { W, strolls, stroll, after, drawn, pr, go } = await strolling(t, SCREENS[2], false, structuredClone(PAGE_WALKS));
-  const up = () => Object.keys(drawn().names);
-  for (const [i, { stops }] of PAGE_WALKS.entries()) {
-    go(i);
-    stroll(-1);
-    after(1);
-    stroll(i, { bare: true, after: 0.6 });
-    const order = [];
-    let [first, last] = [0, 0];
-    for (let at = 0.05; at < 3; at += 0.05) {
-      after(0.05);
-      for (const name of up()) if (!order.includes(name)) order.push(name);
-      if (order.length && !first) first = at;
-      if (order.length === stops.length && !last) last = at;
-    }
-    assert.deepEqual(order, stops.map((_, n) => `stop ${n + 1}`));
-    assert.ok(first >= 0.55, `the camera is nearly there first: ${first}`);
-    assert.ok(last - first <= 0.65, `${stops.length} stops took ${last - first} s`);
-    for (const { n, at } of strolls.stops) {
-      const [x, y] = landOf(W, { line: [stops[n - 1]] })[0];
-      assert.ok(Math.hypot(at.x - x, at.z - y) < 0.01, `stop ${n} is on its place`);
+test("a walk that goes by is drawn from stop to stop: as it comes to each the pin comes up with the stop's name over it, one name at a time, and the map stands still under them", async (t) => {
+  for (const screen of [SCREENS[2], SCREENS[3]]) {
+    const { W, strolls, stroll, after, drawn, clear, go } = await strolling(t, screen, false, structuredClone(PAGE_WALKS));
+    const room = [clear[0], clear[2]];
+    for (const [i, { id, stops }] of PAGE_WALKS.entries()) {
+      go(i);
+      stroll(-1);
+      after(1);
+      const each = stops.filter(([, , name]) => name).length > 3 ? 0.5 : 0.55;
+      stroll(i, { bare: true, from: 0.7, each, room });
+      await lettersCome(after);
+      const [came, pins, heads] = [[], [], []];
+      for (let at = 0.1; at < 4.5; at += 0.05) {
+        after(0.05);
+        const { names, head } = drawn();
+        heads.push(head);
+        for (const pin of Object.keys(names).filter((name) => name)) if (!pins.some(({ name }) => name === pin)) pins.push({ name: pin, at, head });
+        const up = strolls.names;
+        assert.ok(up.length < 2, `${id}: ${up.map(({ name }) => name)} at once`);
+        const [one] = up;
+        if (!one) continue;
+        const last = came.at(-1);
+        if (last?.name !== one.name) came.push({ name: one.name, at, till: at });
+        else last.till = at;
+        const [l, top, r, foot] = one.box;
+        assert.ok(l >= room[0] - 1 && r <= room[1] + 1, `${id}: ${one.name} goes from ${l} to ${r}`);
+        const n = stops.findIndex(([, , name]) => name === one.name) + 1;
+        const pin = names[`stop ${n}`];
+        assert.ok(foot <= pin[1] + 8 && top < foot, `${one.name} is over its own pin`);
+      }
+      assert.deepEqual(came.map(({ name }) => name), stops.flatMap(([, , name]) => name || []), "in the order of the walk");
+      came.forEach(({ name, at, till }, n) => {
+        assert.ok(Math.abs(at - 0.7 - n * each) < 0.11, `${name} comes up at ${at}`);
+        assert.ok(till - at >= 0.3, `${name} is there for only ${till - at} s`);
+      });
+      assert.deepEqual(pins.map(({ name }) => name), stops.map((_, n) => `stop ${n + 1}`));
+      const route = strolls.route(i);
+      for (const [n, { head }] of pins.entries()) assert.ok(Math.abs(head - route.stops[n].along) < 0.12 * route.long, `${id}: the line has just come to stop ${n + 1}`);
+      assert.ok(heads.every((head, n) => !n || head >= heads[n - 1]), "it never goes back");
+      assert.equal(heads.at(-1), route.long);
+      for (const { n, at } of strolls.stops) {
+        const [x, y] = landOf(W, { line: [stops[n - 1]] })[0];
+        assert.ok(Math.hypot(at.x - x, at.z - y) < 0.01, `stop ${n} is on its place`);
+      }
     }
   }
-  for (const how of [[true, false], [false, true]]) {
-    stroll(-1);
-    after(1);
-    stroll(3, { bare: true, after: 0.6 });
-    strolls.step(0.05, 1, 10, ...how);
-    strolls.step(0.05, 1, 10, ...how);
-    assert.equal(up().length, PAGE_WALKS[3].stops.length);
-  }
+});
+
+test("the stop that a walk has come to has a larger pin, and pressed again the walk goes by once more", async (t) => {
+  const { strolls, stroll, after, drawn, go } = await strolling(t, SCREENS[2], false, structuredClone(PAGE_WALKS));
+  const wide = (n) => { const [l, , r] = drawn().names[`stop ${n}`]; return r - l; };
+  go(2);
+  stroll(2, GOES_BY);
+  await lettersCome(after);
+  after(1.5);
+  assert.ok(wide(3) > 1.4 * wide(2), "the third is the one");
+  after(4);
+  assert.ok(Math.abs(wide(3) - wide(2)) < 0.01, "and then they are alike");
+  stroll(2, { ...GOES_BY, again: true });
+  await lettersCome(after);
+  after(0.35);
+  assert.deepEqual(Object.keys(drawn().names).filter((name) => name), ["stop 1"], "it has set out once more");
+  after(0.45);
+  assert.deepEqual(strolls.names.map(({ name }) => name), [PAGE_WALKS[2].stops[1][2]]);
+});
+
+test("a walk that goes by stands with its name while the reader has stopped it, and goes on from there; one that is come to with the movement stopped, or by a reader who wants none, is all there at once with the names that have room", async (t) => {
+  const { strolls, stroll, after, drawn, go, clear } = await strolling(t, SCREENS[2], false, structuredClone(PAGE_WALKS));
+  const now = () => ({ head: drawn().head, names: strolls.names });
+  go(2);
+  stroll(2, GOES_BY);
+  await lettersCome(after);
+  after(1.45);
+  const stands = now();
+  assert.equal(stands.names.length, 1);
+  after(2, false, true);
+  assert.deepEqual(now(), stands);
+  assert.equal(after(1, false, true), false, "it has come to rest");
+  after(0.5);
+  assert.ok(now().head > stands.head);
+  assert.notDeepEqual(now().names.map(({ name }) => name), stands.names.map(({ name }) => name));
+  for (const [who, calm, halted] of [["stopped", false, true], ["wants none", true, false]])
+    for (const [i, { id, stops }] of PAGE_WALKS.entries()) {
+      stroll(-1);
+      after(1);
+      go(i);
+      stroll(i, { ...GOES_BY, room: [clear[0], clear[2]] });
+      await lettersCome(() => after(0.05, calm, halted));
+      after(0.15, calm, halted);
+      const { head, names } = now();
+      assert.equal(head, strolls.route(i).long, `${id}, ${who}: all of the line`);
+      assert.equal(strolls.stops.length, stops.length, "and all of the pins");
+      assert.ok(names.length >= 2, `${id}, ${who}: ${names.map(({ name }) => name)}`);
+      const pins = Object.values(Object.fromEntries(Object.entries(drawn().names).filter(([name]) => name)));
+      for (const [n, { name, box }] of names.entries()) {
+        assert.ok(names.slice(0, n).every(({ box: b }) => box[0] >= b[2] || box[2] <= b[0] || box[1] >= b[3] || box[3] <= b[1]), `${name} lies over another`);
+        assert.ok(box[0] >= clear[0] - 1 && box[2] <= clear[2] + 1, `${name} is cut off`);
+      }
+      assert.ok(pins.length === stops.length);
+      assert.equal(after(0.5, calm, halted), false, "and it is at rest");
+    }
 });
 
 test("a stop's pin is the app's own", async () => {

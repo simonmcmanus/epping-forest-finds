@@ -73,10 +73,23 @@ export function rounded(p) {
   return out;
 }
 
-/* The stops of a walk, in its order, each at its place with the building that it is (`m`), if there is one there. A building is that of the stop which is nearest to it and of no other */
+/* A walk is as someone walked it, a few metres to one side and to the other. For its line all that is less than this off the straight is taken out (5 m), and then its corners are rounded as any route's */
+const SHAKES = 0.045;
+export function steadied(p, off = SHAKES) {
+  if (p.length < 3) return p;
+  const [a, b] = [p[0], p.at(-1)];
+  let [most, at] = [off, 0];
+  for (let i = 1; i < p.length - 1; i++) {
+    const far = distLine(...p[i], [a, b], false);
+    if (far > most) [most, at] = [far, i];
+  }
+  return at ? [...steadied(p.slice(0, at + 1), off).slice(0, -1), ...steadied(p.slice(at), off)] : [a, b];
+}
+
+/* The stops of a walk, in its order, each at its place with its short name (`name`), if it is to have one there, and the building that it is (`m`), if there is one. A building is that of the stop which is nearest to it and of no other */
 const AT_ITS_DOOR = 0.6;
 export function stopsOf(W, stops = []) {
-  const all = stops.map(([lon, lat]) => ({ at: xy(lon, lat), m: null }));
+  const all = stops.map(([lon, lat, name]) => ({ at: xy(lon, lat), m: null, ...(name && { name }) }));
   const near = all.flatMap((stop) => [...(W.marks || []), ...(W.locals || [])].filter((m) => !m.fountain).map((m) => {
     /* its real place, which it may stand a little off for a road or a railway */
     const [x, y] = xy(m.x, m.y);
@@ -86,12 +99,27 @@ export function stopsOf(W, stops = []) {
   return all;
 }
 
-/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, and its `stops`. Null with no route on the land */
-export function laid(W, { line, stops }) {
+/* How far along it the line comes to each of the stops, in their order: where it is nearest to one, the first time round */
+const AS_NEAR = 0.1;
+function reached(runs, stops) {
+  const way = runs.flat();
+  let from = 0;
+  for (const stop of stops) {
+    const off = way.map((p) => gone(p, stop.at));
+    const least = Math.min(...off.slice(from));
+    from = off.findIndex((far, i) => i >= from && far <= least + AS_NEAR);
+    stop.along = way[from][2];
+  }
+  return stops;
+}
+
+/* All that is drawn of a walk: its `runs` of [x, y, how far along it that is], how `long` it is in all, and its `stops`. Null with no route on the land. A way of ours along the streets, in dashes (`dusky`), is
+   as true as they are */
+export function laid(W, { line, stops, dusky }) {
   let long = 0;
-  const runs = stretches(W, line).map((run) => rounded(run).map((p, i, all) => [...p, (long += i ? gone(all[i - 1], p) : 0)]));
+  const runs = stretches(W, line).map((run) => rounded(dusky ? run : steadied(run)).map((p, i, all) => [...p, (long += i ? gone(all[i - 1], p) : 0)]));
   if (!runs.length) return null;
-  return { runs, long, stops: stopsOf(W, stops) };
+  return { runs, long, stops: reached(runs, stopsOf(W, stops)) };
 }
 
 /* How a line goes along, easily from its start to its end. `at(age)` is how far it has come after so many seconds, `when(d)` how many it takes to come so far, and `ends` when it is all
@@ -106,6 +134,26 @@ export function paced({ long }, quick = 1) {
     return b;
   };
   return { ends, at, when };
+}
+
+/* A walk that goes by is drawn from stop to stop, easily from each to the next, and comes to the first of those with a name after `from` seconds and to another in each `each`. A stop before that, the
+   station, has its pin as the line sets out, which is never before `sets`. After the last it goes on to its own end, and so does one with no named stops. `calls`: when it comes to each stop */
+export function calling({ long, stops }, { from, each }, sets) {
+  let [n, at] = [0, Math.max(sets, from - each)];
+  const calls = stops.map(({ name }) => (at = name ? from + n++ * each : at));
+  const knots = [[calls[0] ?? sets, 0], ...stops.map(({ along }, i) => [calls[i], along])];
+  const [last, far] = knots.at(-1);
+  if (far < long) knots.push([last + (stops.length ? 0.8 * each : from + each - sets), long]);
+  return {
+    calls,
+    ends: knots.at(-1)[0],
+    at(age) {
+      const i = knots.findIndex(([t]) => t > age);
+      if (i < 1) return i ? long : 0;
+      const [[t0, d0], [t1, d1]] = [knots[i - 1], knots[i]];
+      return d0 + (d1 - d0) * smooth(t0, t1, age);
+    },
+  };
 }
 
 /* Does a tree this far from a path stand on it, or between it and us? `size`: how large it is, 1 for those that stand for a wood */

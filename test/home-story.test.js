@@ -341,9 +341,25 @@ test("the homepage's visit stamp is the app's own, what it says and how it looks
   }
 });
 
-test("the forest is handed the lines that it draws and the places of the stops on them, a walk's end not again where it is its start, and nothing else of the walks", () => {
-  const places = (stops) => stops.map(([lon, lat]) => [lon, lat]).filter((at, i, all) => !i || i < all.length - 1 || at.join() !== all[0].join());
-  assert.deepEqual(json("assets/home/story/walks.json"), JSON.parse(JSON.stringify(storyWalks().map(({ id, stops, line }) => ({ id, stops: places(stops), line })))));
+test("the forest is handed the lines that it draws and the places of the stops on them, each with a short name but for a station, a walk's end not again where it is its start, and nothing else of the walks", () => {
+  const names = {
+    "royal-hunting-forest": ["Chingford station", "The Royal Forest", "Hunting Lodge", "Connaught Water"],
+    "loughton-pub-trail": ["Loughton station", "Victoria Tavern", "Gardeners Arms", "Foresters Arms", "Robin Hood", "The Hollybush"],
+    "save-the-forest": ["Lopping Hall", "Willingale plaque", "Loughton Camp"],
+    "turpins-trail": ["King's Oak", "Morris shooting", "Turpin's Cave", "Loughton Camp", "Kate's Cellar"],
+  };
+  const places = (id, stops) => stops.map(([lon, lat]) => [lon, lat]).filter((at, i, all) => !i || i < all.length - 1 || at.join() !== all[0].join()).map((at, i) => (/ station$/.test(names[id][i]) ? at : [...at, names[id][i]]));
+  const drawn = json("assets/home/story/walks.json");
+  assert.deepEqual(drawn, JSON.parse(JSON.stringify(storyWalks().map(({ id, stops, line }) => ({ id, stops: places(id, stops), line })))));
+  for (const [id, panel] of told()) assert.equal(Number(/data-names="(\d+)"/.exec(panel)[1]), drawn.find((w) => w.id === id).stops.filter(([, , name]) => name).length, `${id}: the page knows how many it has`);
+});
+
+test("the build stops where a stop of a walk has no short name for the map, or a name is of a stop that has gone", () => {
+  const walk = storyWalks().find(({ id }) => id === "save-the-forest");
+  const other = (change) => ({ ...walk, stops: change(structuredClone(walk.stops)) });
+  assert.deepEqual(story.shortNames(walk), ["Lopping Hall", "Willingale plaque", "Loughton Camp"]);
+  assert.throws(() => story.shortNames(other((stops) => { stops[1][2] = "Another plaque"; return stops; })), /"Another plaque".*needs a short name of up to 18 characters/);
+  assert.throws(() => story.shortNames(other((stops) => stops.slice(1))), /has no stop "Lopping Hall"/);
 });
 
 test("where each walk sets out is named", () => {
