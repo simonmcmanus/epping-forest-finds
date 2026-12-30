@@ -531,7 +531,7 @@ town round them, and no nearer; the other signs go as it does. The tile's arrow 
 line is there. Coming back begins it anew. With reduced motion, or for a reader who comes to it with the
 movement stopped, the camera stays over all of the forest, with the herds, their signs and the whole way
 there at once. A sign lies to the right of its herd, so that it hides neither the cows nor “You”, moves
-aside for the edge of the screen, and is lifted clear of one below it. The tiles are pictures, and are not pressed.
+aside for the edge of the screen, and is lifted clear of one below it and of “You”. The made-up herd's sign (below) speaks for the pasture of its own town too, which has none. The tiles are pictures, and are not pressed.
 
 The ways are made by the app's own routing (`js/routing.js` over the local paths and
 roads) when the page's data is made, and are in `assets/home/story/cow-routes.json`,

@@ -4422,6 +4422,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       for (const m of t.marks) nudge(m, kick);
     },
     covers: () => shown === 1 && fade === 1,
+    /* where "You" is on the screen, which nothing of the story's is laid over */
+    youSpot: () => kit?.you.spot() || null,
     ready: () => all,
     up: () => !!up,
     detail: (slug) => detail(townBy(slug), false),

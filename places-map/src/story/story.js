@@ -303,7 +303,7 @@ const COMES = 0.15;
 /* One that the line on the land comes to is drawn after that, which passes behind it, and so among what can be seen through */
 const OVER = 25;
 
-export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, framed, tallest, london, art, using }) {
+export function story({ W, groups, scene, host, canvas, cam, to, size, phone, calm, fit, everything, whole, night, changed, aim, tilt, dive, point, hop, covers, ready, up, detail, reframe, larger, framed, tallest, london, art, using, youSpot }) {
   const base = host.storyBase || BASE;
   const home = W.townOf([ox, oy]);
   /* Where things will be on the screen once the camera has come to the view that `where` gives, [look, how far through it, insets]: `on(x, y)` for a place on the land, so `high` over
@@ -662,7 +662,10 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
   const foot = new T.Vector3();
   function marking(dt, there) {
     const dark = night.value > 0.5 ? 1 : 0;
-    const wanted = !search?.known || !fleet ? [] : view.herds().map((h, i) => ({ h, i, look: search.picked && !i ? 1 - dark : dark, ...host.herdSign?.(wayOf(h)?.told.metres ?? null) }));
+    const wanted = !search?.known || !fleet ? [] : view.herds()
+      /* the made-up herd's sign speaks for the pasture of its own town too, which lies under it from here */
+      .filter((h, i, all) => !i || !all[0].made || h.town !== all[0].town)
+      .map((h, i) => ({ h, i, look: search.picked && !i ? 1 - dark : dark, ...host.herdSign?.(wayOf(h)?.told.metres ?? null) }));
     const same = (a, b) => a.h === b.h && a.look === b.look && a.text === b.text;
     for (const m of marks) if (!m.going && !wanted.some((o) => same(o, m))) m.going = true;
     for (const o of wanted) {
@@ -682,6 +685,9 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
     const edge = size().w - (host.insets()?.right || 0) - 8;
     /* those that are up already, and so do not move for this one, with how far down the screen each is */
     const stand = [];
+    /* what a card is never over: "You", and the cards before it */
+    const you = youSpot?.()?.bubble;
+    const taken = you ? [[you[0], you[1], you[0] + you[2], you[1] + you[3]]] : [];
     for (const m of marks.sort((a, b) => a.i - b.i)) {
       if (m.going) m.on = calm() ? 0 : Math.max(0, m.on - dt / 0.22);
       if (m.cards) {
@@ -691,8 +697,14 @@ export function story({ W, groups, scene, host, canvas, cam, to, size, phone, ca
         groups[m.h.town.i].localToWorld(foot.set(m.h.q[0], high, m.h.q[1])).project(cam);
         const [x, y] = [((foot.x + 1) / 2) * size().w, ((1 - foot.y) / 2) * size().h];
         const lift = Math.max(0, ...stand.filter((o) => o.h !== m.h).map((o) => lifts(o.y - y, s)));
-        stand.push({ h: m.h, y: y - lift });
-        m.box = m.cards.over(high, s, edge - x, lift)?.map((v, i) => v + (i % 2 ? y - lift : x)) || null;
+        const box = m.cards.over(high, s, edge - x, lift)?.map((v, i) => v + (i % 2 ? y - lift : x));
+        /* and higher still until it lies over none of those */
+        let up = 0;
+        for (let hit; box && (hit = taken.find((o) => box[0] < o[2] && o[0] < box[2] && box[1] - up < o[3] && o[1] < box[3] - up)); ) up = box[3] - hit[1] + 2;
+        if (up) m.cards.over(high, s, edge - x, lift + up);
+        m.box = box ? [box[0], box[1] - up, box[2], box[3] - up] : null;
+        if (m.box && !m.going) taken.push(m.box);
+        stand.push({ h: m.h, y: y - lift - up });
       }
       busy ||= m.going && m.on > 0;
       if (!m.on) m.cards?.drop();
