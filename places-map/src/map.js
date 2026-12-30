@@ -650,15 +650,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       /* the wheel and a trackpad's pinch over a button are the map's */
       wheel(e) {
         const box = canvas.getBoundingClientRect();
-        listeners.wheel({ preventDefault: () => e.preventDefault(), offsetX: e.clientX - box.left, offsetY: e.clientY - box.top, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey });
+        hear('wheel', { preventDefault: () => e.preventDefault(), offsetX: e.clientX - box.left, offsetY: e.clientY - box.top, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey });
       },
       /* a hand that started on a button, at (x, y): the map's from now, when it has moved or another is on the map already */
       grab(e, x, y, moved) {
         if (!moved && !grip.size) return false;
         const box = canvas.getBoundingClientRect();
         const of = (cx, cy) => ({ pointerId: e.pointerId, pointerType: e.pointerType, button: 0, shiftKey: e.shiftKey, offsetX: cx - box.left, offsetY: cy - box.top });
-        listeners.pointerdown(of(x, y));
-        if (moved) listeners.pointermove(of(e.clientX, e.clientY));
+        hear('pointerdown', of(x, y));
+        if (moved) hear('pointermove', of(e.clientX, e.clientY));
         return true;
       },
       tag: (t, side, hot) => label.tag(t, side, hot, size().sharp, true),
@@ -4300,14 +4300,13 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const t = live() && settledIn() ? townAt(x, y) : null;
     if (t) choose(t, x, y);
   });
-  const hears = Object.entries(listeners).map(([n, f]) => [
-    n,
-    (e) => {
-      rouse();
-      f(e);
-      changed();
-    },
-  ]);
+  /* what the reader does to the map is heard this way, on the canvas or passed on from what stands over it */
+  const hear = (name, e) => {
+    rouse();
+    listeners[name](e);
+    changed();
+  };
+  const hears = Object.keys(listeners).map((n) => [n, (e) => hear(n, e)]);
   for (const [n, f] of hears) canvas.addEventListener(n, f, { passive: !/^(wheel|contextmenu|gesture)/.test(n) });
 
   const glass = (on) => {
