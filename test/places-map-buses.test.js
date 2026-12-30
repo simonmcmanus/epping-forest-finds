@@ -167,3 +167,36 @@ test("driving on, a bus neither jumps nor comes and goes suddenly", async () => 
     }
   }
 });
+
+test("a bus does not wait on the level crossing, though its way was first looked at with the arms up", async () => {
+  const { kit, fleet } = await map();
+  const view = (await views())[2];
+  const c = kit.CROSSINGS.find((x) => x.how === "level" && !x.none);
+  let waited = 0;
+  for (const route of kit.ROUTES) {
+    let at = null;
+    for (let d = route.stops[0].d; d < route.stops.at(-1).d; d += 0.05) {
+      const p = kit.where(route, d);
+      const off = p ? Math.hypot(p[0] - c.x, p[1] - c.y) : 9;
+      if (off < 0.5 && (!at || off < at.off)) at = { d, off };
+    }
+    if (!at) continue;
+    const next = route.stops.find((s) => s.d >= at.d);
+    const buses = fleet();
+    const place = () => buses.place(1, () => 1, view.big, view.slim, view.ppu, [], () => true,
+      (x, y) => kit.overBridge(kit.CROSSINGS, x, y, view.slim, view.big, view.mapped), null, (x, y) => kit.onDeck(x, y, view.slim, view.mapped));
+    kit.barriers(true, false, 10);
+    buses.steer([{ id: "a", line: route.line, stop: next.stop, seconds: (next.d - at.d) / kit.SPEED, way: route.way }]);
+    place();
+    /* a minute of the same answer: it has got to where it is to stand */
+    for (let t = 0; t < 300; t++) buses.drive(0.2);
+    /* a train comes: the arms go down over the road */
+    kit.barriers(true, true, 10);
+    place();
+    const [b] = buses.running;
+    waited++;
+    assert.ok(b.clear > 0.9, `${route.line} ${route.way} waits on the crossing: ${b.clear}`);
+  }
+  kit.barriers(false);
+  assert.ok(waited, "no route goes over the level crossing");
+});
