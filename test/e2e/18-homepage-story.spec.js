@@ -3445,15 +3445,14 @@ test.describe("the homepage story", () => {
   }
 
   /* the herds that the forest has, as it gives them: how far each is, or each of its cows, the nearest first, and whether a collar has been reported there. `null`: one that has no way.
-     Before them comes the one by the tagged tree, five cows at one place, as it always does there, `made` metres off. `null`: the forest has no ways yet. `false`: the others alone, whose own rows
-     there is then room for */
+     Before them comes the one by the tagged tree, five cows at one place, as it always does there, `made` metres off. `null`: the forest has no ways yet */
   const MADE = [0.05441, 51.65324];
   const PLACES = [[0.0757, 51.6398], [0.0641, 51.6931]];
   const herdsAre = (page, far, seen = far.map(() => true), made = 1779) => page.evaluate(([far, seen, places, made, place]) => {
     let serial = 0;
     const way = (metres, at) => ({ from: metres && "Loughton station", start: metres && [0.0555, 51.6413], at: metres && at, metres });
     const own = { ...way(made, place), seen: true, cows: Array.from({ length: 5 }, (_, i) => ({ serial: `made-${i}`, metres: made, at: place })) };
-    window.__forest.herds = [...(made === false ? [] : [own]), ...far.map((each, i) => {
+    window.__forest.herds = [own, ...far.map((each, i) => {
       const [metres] = [each].flat();
       const cows = metres && seen[i] ? [each].flat().map((metres) => ({ serial: ++serial, metres, at: places[i] })) : [];
       return { ...way(metres, places[i]), seen: seen[i], cows };
@@ -3464,6 +3463,11 @@ test.describe("the homepage story", () => {
   /* the one that is gone to, the next, and all that there are */
   const found = (page) => cowCard(page).locator(".find:not(.other)");
   const other = (page) => cowCard(page).locator(".find.other").first();
+  /* the last that there is room for, which is the nearest that is really there. On a phone and on a low screen that is the third */
+  const theirs = (page) => cowCard(page).locator(".find:visible").last();
+  /* the app's name for a cow, by the number of her collar, or for one with none by where she stands */
+  const herName = new Function(`${fs.readFileSync(path.join(__dirname, "..", "..", "js", "cow-names.js"), "utf8")}\nreturn cowDisplayName;`)();
+  const room = (page) => page.evaluate(() => (innerWidth < 640 || innerHeight < 700 ? 3 : 4));
   const rows = (page) => cowCard(page).locator(".find").evaluateAll((all) => all.filter((el) => el.offsetHeight).map((el) => [...el.querySelectorAll("strong, .far")].map((o) => o.textContent.trim()).join(": ")));
   test("the cows are searched for from over all of the forest, each herd comes up with how far it is, the nearest is picked and walked to, and anew for who comes back", async ({ page }) => {
     const look = () => page.evaluate(() => window.__forest.look.mix[0][0]);
@@ -3507,7 +3511,7 @@ test.describe("the homepage story", () => {
     await withForest(page);
     await herdsAre(page, [1912]);
     await scrollToBeat(page, "cows");
-    await expect.poll(async () => (await rows(page)).slice(0, 3)).toEqual(["Cow 1: 1.8km · 21 min", "Cow 2: 1.8km · 21 min", "Cow 3: 1.8km · 21 min"]);
+    await expect.poll(async () => (await rows(page)).slice(0, 2)).toEqual(["Cow 1: 1.8km · 21 min", "Cow 2: 1.8km · 21 min"]);
     expect(await page.evaluate(() => window.__forest.host.herdSign(1779).text), "as its sign on the map").toBe("1.8km · 21 min");
     await expect(cowCard(page).locator(".tally")).toHaveText("6 matches from Loughton station");
     await expect(cowCard(page).locator("p.visually-hidden")).toContainText("In this example the nearest are 1.8km from Loughton station, 21 min on foot.");
@@ -3520,9 +3524,9 @@ test.describe("the homepage story", () => {
     await withForest(page);
     for (const metres of [50, 940, 999.6, 1912, 3000, 5020, 12400]) {
       await scrollToBeat(page, "walks");
-      await herdsAre(page, [metres], [true], false);
+      await herdsAre(page, [metres]);
       await scrollToBeat(page, "cows");
-      await expect(found(page).locator(".far")).toHaveText(app(metres));
+      await expect(theirs(page).locator(".far")).toHaveText(app(metres));
       expect(await page.evaluate((metres) => window.__forest.host.herdSign(metres).text, metres), "and its sign on the map says the same").toBe(app(metres));
     }
   });
@@ -3531,61 +3535,54 @@ test.describe("the homepage story", () => {
   test("a herd that there is no way to is given no distance, in its row or on its sign", async ({ page }) => {
     await withForest(page, STAND_IN, LIVE);
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(1);
-    await herdsAre(page, [null], [true], false);
+    await herdsAre(page, [null]);
     await scrollToBeat(page, "cows");
-    await expect(found(page).locator(".far")).toHaveText("Last reported near here");
-    await expect(cowCard(page)).not.toContainText("km");
+    await expect(theirs(page)).toHaveText(new RegExp(`^${herName(12)}\\s*Last reported near here$`));
     expect(await page.evaluate(() => window.__forest.host.herdSign(null).text)).toBe("");
   });
-  test("with no answer from the collars it is their pasture that is found, and nothing is said to have been reported", async ({ page }) => {
+  test("before the forest has any herds the cows are only said to be there", async ({ page }) => {
     await withForest(page);
     await scrollToBeat(page, "cows");
-    await expect(found(page).locator(".far")).toHaveText("Grazing in the forest");
-    await scrollToBeat(page, "walks");
-    await herdsAre(page, [1912, 7080], [false, false], false);
-    await scrollToBeat(page, "cows");
-    await expect(found(page).locator("strong")).toHaveText("The longhorns’ pasture");
-    await expect(found(page).locator(".far")).toHaveText("1.9km · 23 min");
-    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
-    await expect(cowCard(page).locator("p.visually-hidden")).toContainText("Their nearest pasture is 1.9km from Loughton station, 23 min on foot. Another is 7.1km from there, 1h 25min on foot.");
+    await expect.poll(() => rows(page)).toEqual(["English longhorns: Grazing in the forest"]);
+    await expect(cowCard(page).locator(".tally")).toHaveText("1 match");
   });
 
   const collared = (n) => (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: Array.from({ length: n }, (_, i) => ({ serialNo: i + 1, position: { coordinates: [0.0757, 51.6398] } })) }) });
   /* the herd by the tagged tree is there whatever the collars say, and never stands for what they have or have not said of the others */
-  for (const [what, cows, far, seen, made, says, first, sentence] of [
-    ["with no answer from the collars", 0, [1912, 7080], [false, false], 1779, "7 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot. The longhorns’ own pasture is 1.9km from there, 23 min on foot."],
-    ["with collars that are in no pasture", 3, [1912, 7080], [false, false], 1779, "7 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot. The longhorns’ own pasture is 1.9km from there, 23 min on foot."],
-    ["with herds that have no way to them", 3, [null], [true], 1779, "8 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot."],
-    ["with no ways at all", 3, [null, null], [true, false], null, "8 matches", "Grazing in the forest", ""],
-    ["with neither ways nor an answer", 0, [null, null], [false, false], null, "7 matches", "Grazing in the forest", ""],
+  for (const [what, cows, far, seen, made, says, first, sentence, real] of [
+    ["with no answer from the collars", 0, [1912, 7080], [false, false], 1779, "7 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot. The longhorns’ own pasture is 1.9km from there, 23 min on foot.", "Cow pasture: 1.9km · 23 min"],
+    ["with collars that are in no pasture", 3, [1912, 7080], [false, false], 1779, "7 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot. The longhorns’ own pasture is 1.9km from there, 23 min on foot.", "Cow pasture: 1.9km · 23 min"],
+    ["with collars that there is a way to", 3, [[1912, 2100, 2200], 7080], [true, false], 1779, "8 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot. Others are 1.9km from there, 23 min on foot.", `${herName(1)}: 1.9km · 23 min`],
+    ["with herds that have no way to them", 3, [null], [true], 1779, "8 matches from Loughton station", "1.8km · 21 min", "In this example the nearest are 1.8km from Loughton station, 21 min on foot.", `${herName(1)}: Last reported near here`],
+    ["with no ways at all", 3, [null, null], [true, false], null, "8 matches", "Grazing in the forest", "", `${herName(1)}: Last reported near here`],
+    ["with neither ways nor an answer", 0, [null, null], [false, false], null, "7 matches", "Grazing in the forest", "", "Cow pasture: Grazing in the forest"],
   ]) {
-    test(`${what} the made-up herd comes first and the longhorns that are really there are still counted`, async ({ page }) => {
+    test(`${what} the made-up herd comes first, and the last row is the nearest that is really there`, async ({ page }) => {
       await withForest(page, STAND_IN, cows ? collared(cows) : undefined);
       await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(cows);
       await herdsAre(page, far, seen, made);
       await scrollToBeat(page, "cows");
       await expect(cowCard(page).locator(".tally")).toHaveText(says);
-      await expect.poll(async () => (await rows(page)).slice(0, 3)).toEqual([1, 2, 3].map((n) => `Cow ${n}: ${first}`));
+      await expect.poll(() => rows(page)).toEqual([...[1, 2, 3].slice(0, await room(page) - 1).map((n) => `Cow ${n}: ${first}`), real]);
       await expect(cowCard(page).locator("p.visually-hidden")).toHaveText(`Search for them in the app and it plots a walking route to where they were last reported.${sentence && ` ${sentence}`}`);
-      expect(await rows(page).then((all) => all.join()), "nobody reported those").not.toMatch(/reported/);
     });
   }
 
-  test("the cows card counts what it lists: the cows that it knows the way to, all that were reported where it knows none, and the pastures while it is those that it has found", async ({ page }) => {
+  test("the cows card counts the made-up cows and those that it knows the way to, all that were reported where it knows none, and the pastures while it is those that it has found", async ({ page }) => {
     await withForest(page, STAND_IN, collared(3));
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(3);
     const tally = cowCard(page).locator(".tally");
-    for (const [far, seen, says, rowsAre] of [
-      [[1912, 7080], [false, false], "2 matches from Loughton station", ["The longhorns’ pasture: 1.9km · 23 min", "The longhorns’ pasture: 7.1km · 1h 25min"]],
-      [[1912], [true], "1 match from Loughton station", ["Cow 1: 1.9km · 23 min"]],
-      [[null], [true], "3 matches", ["Cow 1: Last reported near here", "Cow 2: Last reported near here", "Cow 3: Last reported near here"]],
-      [[[1912, 2100, 2200]], [true], "3 matches from Loughton station", ["Cow 1: 1.9km · 23 min", "Cow 2: 2.1km · 25 min", "Cow 3: 2.2km · 26 min"]],
+    for (const [far, seen, says, real] of [
+      [[1912, 7080], [false, false], "7 matches from Loughton station", "Cow pasture: 1.9km · 23 min"],
+      [[1912], [true], "6 matches from Loughton station", `${herName(1)}: 1.9km · 23 min`],
+      [[null], [true], "8 matches from Loughton station", `${herName(1)}: Last reported near here`],
+      [[[1990, 2100, 2200]], [true], "8 matches from Loughton station", `${herName(1)}: 2km · 24 min`],
     ]) {
       await scrollToBeat(page, "walks");
-      await herdsAre(page, far, seen, false);
+      await herdsAre(page, far, seen);
       await scrollToBeat(page, "cows");
       await expect(tally).toHaveText(says);
-      await expect.poll(() => rows(page)).toEqual(rowsAre);
+      await expect.poll(async () => (await rows(page)).at(-1)).toBe(real);
     }
   });
 
@@ -3658,7 +3655,7 @@ test.describe("the homepage story", () => {
     await page.clock.install();
     await withForest(page, STAND_IN, LIVE_BOTH);
     await expect.poll(() => page.evaluate(() => window.__forest.ways?.length), "the made-up herd's and the two pastures'").toBe(3);
-    await herdsAre(page, [1912, 7080], [true, true], false);
+    await herdsAre(page, [1912, 7080]);
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(2);
     await scrollToStop(page, "cows");
     await pause(page);
@@ -3667,15 +3664,15 @@ test.describe("the homepage story", () => {
     expect(await shownIn(page, ".tally")).toBe(0);
     await windUntil(page, async () => (await page.evaluate(() => window.__forest.look.mix[0][0].hunt?.known)) === true);
     await page.clock.runFor(500);
-    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
+    await expect(cowCard(page).locator(".tally")).toHaveText("7 matches from Loughton station");
     await expect.poll(() => shownIn(page, ".tally")).toBe(1);
     await expect.poll(() => shownIn(page, ".wipe")).toBe(1);
-    await expect(found(page)).toHaveText(/^Cow\s*1\.9km · 23 min$/);
-    await expect(other(page)).toHaveText(/^Cow\s*7\.1km · 1h 25min$/);
-    const turns = await cowCard(page).locator(".find").evaluateAll((all) => all.map((el) => parseFloat(el.style.getPropertyValue("--turn"))));
-    expect(turns[0], "to the east").toBeGreaterThan(60);
-    expect(turns[0]).toBeLessThan(110);
-    expect(Math.abs(turns[1]), "to the north").toBeLessThan(30);
+    await expect(found(page)).toHaveText(/^Cow 1\s*1\.8km · 21 min$/);
+    await expect(theirs(page), "one with no number goes by where she is").toHaveText(new RegExp(`^${herName({ latitude: 51.6398, longitude: 0.0757 })}\\s*1\\.9km · 23 min$`));
+    const turns = await cowCard(page).locator(".find:visible").evaluateAll((all) => all.map((el) => parseFloat(el.style.getPropertyValue("--turn"))));
+    expect(turns.at(-1), "to the east").toBeGreaterThan(60);
+    expect(turns.at(-1)).toBeLessThan(110);
+    expect(Math.abs(turns[0]), "to the north").toBeLessThan(30);
     /* it is picked once the way to it is drawn */
     const edge = (row) => row.evaluate((el) => getComputedStyle(el).borderTopColor);
     expect(await edge(found(page))).toBe(await edge(other(page)));
@@ -3693,35 +3690,81 @@ test.describe("the homepage story", () => {
     const words = await cowCard(page).evaluate((el) => el.innerText.replace(/\s+/g, " "));
     expect(words).not.toMatch(/Positions|saved|collars/);
   });
-  test("each cow has a row of her own by the app's name for her, the nearest first, up to four beside the forest, or three under it and on a low screen, and there are never more rows than cows", async ({ page }) => {
+  test("the last row there is room for is the nearest cow that was reported, by the app's name for her and as far as her herd's sign says, after two of the made-up ones on a phone and on a low screen and three elsewhere", async ({ page }) => {
     const HERD = (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [7, null, 12, 31, 44].map((serialNo, i) => ({ serialNo, position: { coordinates: [0.0757 + i / 1e4, 51.6398] } })) }) });
     await withForest(page, STAND_IN, HERD);
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(5);
     const { width } = page.viewportSize();
     await page.setViewportSize({ width, height: 844 });
-    /* by the numbers of their collars, and one of them has none */
-    await page.evaluate(() => {
+    /* by the numbers of their collars, and one of them has none. The herds are in the order of their nearest */
+    const come = (nearest, next) => page.evaluate(([nearest, next]) => {
       const way = { from: "Loughton station", start: [0.0555, 51.6413], at: [0.0757, 51.6398], seen: true };
       const cow = (serial, metres) => ({ serial, metres, at: way.at });
-      window.__forest.herds = [{ ...way, metres: 1912, cows: [cow(12, 1912), cow(7, 2140)] }, { ...way, metres: 1990, cows: [cow(2, 1990), cow(44, 7080), cow(31, 7200)] }];
-    });
+      const [own] = window.__forest.herds;
+      window.__forest.herds = [own, { ...way, metres: 1912, cows: [cow(nearest, 1912), cow(7, 2140)] }, { ...way, metres: 1990, cows: [cow(next, 1990), cow(44, 7080), cow(31, 7200)] }];
+    }, [nearest, next]);
+    await herdsAre(page, []);
+    await come(12, 2);
     await scrollToBeat(page, "cows");
-    const all = ["Cow 12: 1.9km · 23 min", "Cow: 2km · 24 min", "Cow 7: 2.1km · 26 min", "Cow 44: 7.1km · 1h 25min"];
-    await expect.poll(() => rows(page)).toEqual(all.slice(0, width < 640 ? 3 : 4));
-    await expect(cowCard(page).locator(".tally")).toHaveText("5 matches from Loughton station");
+    const made = ["Cow 1: 1.8km · 21 min", "Cow 2: 1.8km · 21 min", "Cow 3: 1.8km · 21 min"];
+    await expect.poll(() => rows(page)).toEqual([...made.slice(0, width < 640 ? 2 : 3), `${herName(12)}: 1.9km · 23 min`]);
+    expect(await page.evaluate(() => window.__forest.host.herdSign(window.__forest.herds[1].metres).text)).toBe("1.9km · 23 min");
+    await expect(cowCard(page).locator(".tally")).toHaveText("10 matches from Loughton station");
     await page.setViewportSize({ width, height: 664 });
-    await expect.poll(() => rows(page)).toEqual(all.slice(0, 3));
-    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => rows(page)).toEqual([...made.slice(0, 2), `${herName(12)}: 1.9km · 23 min`]);
+    await scrollToBeat(page, "walks");
+    await come(2, 12);
+    await scrollToBeat(page, "cows");
+    await expect.poll(async () => (await rows(page)).at(-1), "one with no number").toBe(`${herName({ latitude: 51.6398, longitude: 0.0758 })}: 1.9km · 23 min`);
   });
 
-  test("with two cows reported there are two rows", async ({ page }) => {
-    await withForest(page, STAND_IN, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [1, 2].map((serialNo) => ({ serialNo, position: { coordinates: [0.0757, 51.6398] } })) }) }));
-    await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(2);
-    await herdsAre(page, [[1912, 1990]], [true], false);
+  test("with nothing that is really there to show, every row is one of the made-up cows", async ({ page }) => {
+    await withForest(page);
+    await herdsAre(page, []);
     await scrollToBeat(page, "cows");
-    await expect.poll(() => rows(page)).toEqual(["Cow 1: 1.9km · 23 min", "Cow 2: 2km · 24 min"]);
-    await expect(cowCard(page).locator(".tally")).toHaveText("2 matches from Loughton station");
+    await expect.poll(() => rows(page)).toEqual([1, 2, 3, 4].slice(0, await room(page)).map((n) => `Cow ${n}: 1.8km · 21 min`));
+    await expect(cowCard(page).locator(".tally")).toHaveText("5 matches from Loughton station");
   });
+
+  test("the cows' card is as high as what it has where the herds are there from the first: no room is left for a row that a small screen does not show", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const way = { from: "Loughton station", start: [0.0555, 51.6413], seen: true };
+    const herd = (at, metres, serials) => ({ ...way, at, metres, cows: serials.map((serial) => ({ serial, metres, at })) });
+    await withForest(page, STAND_IN.replace("herds: [],", `herds: ${JSON.stringify([herd(MADE, 1779, [0, 1, 2, 3, 4].map((n) => `made-${n}`)), herd(PLACES[0], 1912, [1])])},`), collared(5));
+    /* by its own address, so that nothing measures the card again on the way there */
+    await page.evaluate(() => { location.hash = "#cows"; });
+    await page.reload();
+    await expect(page.locator(".story")).toHaveClass(/\bis-live\b/);
+    await expectOn(page, "cows");
+    await expect.poll(async () => (await rows(page)).length).toBe(3);
+    await cardRests(page);
+    expect((await box(cowCard(page).locator("h2"))).top - (await box(page.locator(".turn-tabs.line"))).bottom).toBeLessThan(32);
+  });
+
+  /* all that a row can have to say, for the cow with the longest name */
+  for (const [width, height] of [[360, 640], [390, 844], [1280, 800]]) {
+    test(`each row of the cows' card at ${width}x${height} has its name and its words on one line, with nothing cut off`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const longest = Array.from({ length: 200 }, (_, i) => i + 1).reduce((a, b) => (herName(b).length > herName(a).length ? b : a));
+      await withForest(page, STAND_IN, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [{ serialNo: longest, position: { coordinates: [0.0757, 51.6398] } }] }) }));
+      await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(1);
+      for (const [far, seen, made, says] of [[[1912], [true], 1779, `${herName(longest)}: 1.9km · 23 min`], [[1912, 7080], [false, false], 1779, "Cow pasture: 1.9km · 23 min"], [[7080], [true], 1779, `${herName(longest)}: 7.1km · 1h 25min`], [[null], [true], 1779, `${herName(longest)}: Last reported near here`], [[null], [false], null, "Cow pasture: Grazing in the forest"]]) {
+        await scrollToBeat(page, "walks");
+        await herdsAre(page, far, seen, made);
+        await page.evaluate((serial) => window.__forest.herds.slice(1).forEach(({ cows }) => cows.forEach((cow) => { cow.serial = serial; })), longest);
+        await scrollToBeat(page, "cows");
+        await expect.poll(async () => (await rows(page)).at(-1)).toBe(says);
+        const lines = await cowCard(page).locator(".find:visible").evaluateAll((all) => all.map((el) => {
+          const [name, words] = [...el.querySelectorAll("strong, .far")].map((part) => { const range = document.createRange(); range.selectNodeContents(part); return range.getBoundingClientRect(); });
+          const [row, way] = [el.getBoundingClientRect(), el.querySelector(".way").getBoundingClientRect()];
+          const end = way.width ? way.left : row.right;
+          return { high: row.height, one: name.height < 30 && words.height < 30, clear: name.right <= words.left && words.right <= end, inside: name.left >= row.left && way.right <= row.right };
+        }));
+        expect(new Set(lines.map(({ high }) => high)).size, says).toBe(1);
+        for (const { one, clear, inside } of lines) expect({ one, clear, inside }, says).toEqual({ one: true, clear: true, inside: true });
+      }
+    });
+  }
 
   test("without the forest the cows' card has its photograph and its words, and no search", async ({ page }) => {
     await page.goto("/");
@@ -6324,12 +6367,12 @@ test.describe("the homepage story", () => {
       await expect(page).toHaveScreenshot(`homepage-story-cows-${name}.png`, { caret: "hide" });
     });
   }
-  // What it finds without a distance to a reported herd: no herds yet, a pasture, a herd that is off the map, and the forest's own herd before the ways have come.
+  // What its last row says without a distance to a reported herd: no herds yet, a pasture, a herd that is off the map, and before the ways have come.
   for (const [what, file, cows, way, name, far] of [
     ["with no answer from the collars", "unanswered", undefined, null, "English longhorns", "Grazing in the forest"],
-    ["with the pasture found in place of the herd", "pasture", undefined, [[1912, 7080], [false, false], false], "The longhorns’ pasture", "1.9km · 23 min"],
-    ["with a herd that has no way", "off-map", LIVE, [[null], [true], false], "Cow 12", "Last reported near here"],
-    ["with no ways to the herds", "no-ways", undefined, [[null, null], [false, false], null], "Cow 1", "Grazing in the forest"],
+    ["with the pasture found in place of the herd", "pasture", undefined, [[1912, 7080], [false, false]], "Cow pasture", "1.9km · 23 min"],
+    ["with a herd that has no way", "off-map", LIVE, [[null]], herName(12), "Last reported near here"],
+    ["with no ways to the herds", "no-ways", undefined, [[null, null], [false, false], null], "Cow pasture", "Grazing in the forest"],
   ]) {
     test(`snapshot: homepage story, the cows card ${what}`, async ({ page }) => {
       await withForest(page, STAND_IN, cows);
@@ -6337,9 +6380,9 @@ test.describe("the homepage story", () => {
       if (way) await herdsAre(page, ...way);
       await scrollToBeat(page, "cows");
       await page.mouse.move(1, 1);
-      await expect(found(page).locator("strong")).toHaveText(name);
-      await expect(found(page).locator(".far")).toHaveText(far);
-      await expect.poll(() => seenOf(found(page).locator(".far"))).toBe(1);
+      await expect(theirs(page).locator("strong")).toHaveText(name);
+      await expect(theirs(page).locator(".far")).toHaveText(far);
+      await expect.poll(() => seenOf(theirs(page).locator(".far"))).toBe(1);
       await picturesIn(stop(page, "cows"));
       await expect(page).toHaveScreenshot(`homepage-story-cows-${file}.png`, { caret: "hide" });
     });

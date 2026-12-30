@@ -122,6 +122,15 @@ test("the card says how many trees have a tag to look up, by the app's own rule 
   assert.ok(tagged < readCounts(ROOT).veteranTrees);
 });
 
+test("the page calls each cow what the app calls her, by the number of her collar or, for one that has none, by where she stands", () => {
+  const story = read("assets/home/story.js");
+  const at = story.indexOf("const HERD_NAMES");
+  const ours = new Function(`${story.slice(at, story.indexOf("\n  }", at) + 4)}\nreturn herdName;`)();
+  const theirs = new Function(`${read("js/cow-names.js")}\nreturn cowDisplayName;`)();
+  const [latitude, longitude] = [51.6926244, 0.0766464];
+  for (const serialNo of [...Array.from({ length: 300 }, (_, i) => i + 1), "0012", " AB12 ", 90210044, undefined, null, ""]) assert.equal(ours(serialNo, latitude, longitude), theirs({ serialNo, latitude, longitude }), String(serialNo));
+});
+
 test("the train comes to Loughton for the cows, then come the tree beside them and the walks, each once, and every address that they have had leads to its own part", () => {
   const html = page();
   const names = [...html.matchAll(/<section class="stop[^"]*" data-stop="([\w-]+)"/g)].map(([, name]) => name);

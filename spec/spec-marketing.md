@@ -520,13 +520,14 @@ on the ground and no building is made larger. The way from the station to the wa
 **Finding the cows.** The search is on the journey's card, under “This stop: Loughton”. It begins over all of the forest, as at nature, with “You” at
 Loughton station and no cows to be seen. The card is a search that looks as the app's own does, in
 the page's own CSS: a field with its magnifier and clear mark, how many it finds and from which station
-they are measured, and a row for each cow with her picture, name, distance and time on foot, in the app's own words
+they are measured, and rows of cows, each with her picture, name, distance and time on foot, in the app's own words
 (`formatDistance` and `walkTimeStr`), and an arrow the way that she lies on the map. “cow” is typed in: the app
-finds each cow by that word, and not by “cows”. The rows are the cows of `/api/cows`, the nearest first and by the
-app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a phone and on a screen
-under 700 pixels high, so that the herd and the tree have their room over the card. There are never more rows than cows, and the only made-up ones are those of the herd by the tagged tree (below). The number of matches is
-how many cows that list has, before it is cut to the rows there is room for: those on the map's pastures, or all that the feed
-has where there is no way to any of them, and the five made-up ones before them. While it is pastures that are found, it is those that count. On the map the collars of each pasture spring up one herd after another, each under a sign with a
+finds each cow by that word, and not by “cows”. There are four rows, or three on a phone and on a screen
+under 700 pixels high, so that the herd and the tree have their room over the card. The last of them is the nearest that is really there: the nearest cow of `/api/cows`, by the
+app's name for her, which goes by the number of her collar, or by where she stands for one that has none (`herdName`, held to the app's `js/cow-names.js` by `test/home-story.test.js`), and with her own distance, which is the one on her herd's sign where that has one, or with no answer from the collars the nearest pasture, “Cow pasture”, which has room beside its distance on one line. Those before it are of the
+made-up herd by the tagged tree (below), and the first of them is the one that is picked. With nothing that is really there to show, the last is one more of those. The number of matches is
+how many there are before that is cut to the rows there is room for: the five made-up cows, and with them those on the map's pastures, or all that the feed
+has where there is no way to any of them. While it is pastures that are found, it is those that count. On the map the collars of each pasture spring up one herd after another, each under a sign with a
 cow and the distance and time of its nearest. All are measured from the one station, so that they
 can be compared. The rows have their places, still empty, while the word is typed, so the card stays as high.
 
@@ -546,8 +547,7 @@ one that was reported has a distance. A herd's cows are drawn where there is roo
 the map goes to the one that is drawn nearest to the nearest collar. A herd whose pasture is just off this land is shown on
 another field, and is as far as the way to its own pasture is long (`metres`). One that there is no way to has no
 distance, only “Last reported near here”, and a sign with the cow alone. With no answer from the
-collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is “The
-longhorns’ pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “7 matches”.
+collars, or none in any pasture on this land, the forest has cows of its own on both pastures, and it is a “Cow pasture” that is found. The made-up herd comes before those too, and never stands for them: with no answer the card counts its five cows and the two pastures, “7 matches”.
 Until the ways have come, or where they never do, the herds are found all the same, the made-up one first, as the camera goes there: its cows are “Grazing in the forest”, with no distance, no herd has a sign, and the camera stands at once where the walk to them ends.
 
 **The herd by the tagged tree** (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. I think maybe we should show the cows first. Maybe we need to fake the cows being in the forest. Have some fake cows in the forest. Walk to them. That's where you see the tree.”). The forest has five made-up
@@ -561,8 +561,7 @@ hidden sentence says “In this example the nearest are 1.8km from Loughton stat
 From the top the card is a picture, the train's line, its title, the search, what that finds and the two ways on, and nothing else.
 The picture is a painted longhorn (`stand-cows.webp`, one of the map's own) that stands whole on the card's edge, as the church does at Woodford,
 and takes no height. On a phone under 700 pixels high it goes as the camera comes to the herd, which it would stand before. The photograph (§7) is there without the 3D. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
-finds is once in the card's visually hidden sentence too, as soon as it is known: “The nearest are 1.9km from Loughton
-station, 23 min on foot. Others are 7.1km from there, 1h 25min on foot.”, or “Their nearest pasture is …” where no collar has said that they are there. It is not announced.
+finds is once in the card's visually hidden sentence too, as soon as it is known (above). It is not announced.
 
 **The journey from Leytonstone by Woodford to Loughton.** At Leytonstone the train waits among the buses (below). The view of Woodford has the station
 with the waiting train, the statue and the church in it, and “You” at the station. The walk to the

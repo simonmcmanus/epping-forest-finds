@@ -647,6 +647,9 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 .far img { display: inline-block; width: auto; height: 18px; margin: -4px 0 -4px var(--space-1); vertical-align: middle; }
 .way { position: relative; width: 28px; height: 28px; border-radius: 50%; background: var(--story-cell-on); color: var(--tree-deep); }
 .find:not(.has-way) .way > svg { opacity: 0; }
+/* one that is neither gone to nor has a way has nothing there, and its words the room */
+.find.other:not(.has-way) .way { display: none; }
+.find.other:not(.has-way) .far { grid-column: 3 / -1; }
 .way svg { position: absolute; top: 5px; left: 5px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .way > svg { transform: rotate(var(--turn, 0deg)); }
 /* the one that is gone to, and that it has been found */
@@ -663,7 +666,7 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* on a small screen it is closer together */
 @media screen and (max-width: 899px), screen and (max-height: 559px) { .story-3d .story:not(.is-plain) .hunt { gap: var(--space-2); margin-top: var(--space-2); } }
 /* and a low one has room for three */
-@media (max-width: 639px), (max-height: 699px) { .stop-card .hunt .find:nth-of-type(n + 5) { display: none; } }
+@media (max-width: 639px), (max-height: 699px) { .stop-card .hunt .find.spare { display: none; } }
 
 /* ---------- where the reader has been: the app's own visit stamp, at the app's own size, on the right of what it is about. The words beside it keep clear of it, and it has its place from the
    start, so that nothing makes way for it as it lands ---------- */

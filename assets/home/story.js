@@ -274,6 +274,14 @@
   let cows = [];
   /* what the app calls each of them: by the number of her collar, where that has one */
   const called = new Map();
+  /* the app's own names for the cows, which go by the number of the collar, or by where she stands for one that has none (test/home-story.test.js holds the two together) */
+  const HERD_NAMES = "Mabel Elsie Bessie Maud Nellie Hilda Pearl Ada Edith Agnes Ethel Dora Ivy Winnie Vera Florence Beatrice Cora Olive Ruby Gladys Millicent Winifred Alma Clara Lottie Minnie Violet Sybil Eliza".split(" ");
+  function herdName(serial, lat, lon) {
+    const key = String(serial ?? "").trim().toLowerCase() || `position:${lat.toFixed(5)},${lon.toFixed(5)}`;
+    let hash = 2166136261;
+    for (const letter of key) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+    return HERD_NAMES[(hash >>> 0) % HERD_NAMES.length];
+  }
   /* the beat that has been reached, the view the camera left for it, how far it has come from there, and how far the clock is
      through the stop that is on */
   let step = -1;
@@ -1272,8 +1280,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   function finds() {
     const herds = api?.herds?.() || [];
     if (result && result.cows === cows && result.herds.length === herds.length && herds.every((herd, i) => herd === result.herds[i])) return result;
-    /* The made-up herd is there whatever the collars say, so its cows come first and say nothing of the others. Then a row for each cow that was reported, as the app has them and by its name
-       for her, the nearest first: those on the map's pastures, or with no way to any of them all that there are. With no answer of the collars it is their pastures that are found */
+    /* The made-up herd is there whatever the collars say, so its cows come first and say nothing of the others. Then come the cows that were reported, as the app has them and by its name
+       for each, the nearest first: those on the map's pastures, or with no way to any of them all that there are. With no answer of the collars it is their pastures that are found */
     const isMade = (herd) => !!herd.cows?.some(madeUp);
     const cowsOf = (list) => list.flatMap(({ cows: own, ...herd }) => (own || []).map((cow) => ({ ...herd, ...cow })));
     const made = cowsOf(herds.filter(isMade));
@@ -1283,20 +1291,19 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const near = ({ metres }) => (Number.isFinite(metres) ? metres : Infinity);
     const rest = real.length ? real : herds.length ? others : [{}];
     rest.sort((a, b) => (near(a) === near(b) ? 0 : near(a) - near(b)));
-    const all = [...made, ...rest];
-    const rows = all.slice(0, ROWS.length).map(({ metres, ...cow }) => {
+    /* the last row that there is room for is the nearest that is really there */
+    const rows = [...made.slice(0, ROWS.length - Math.min(1, rest.length)), ...rest].slice(0, ROWS.length).map(({ metres, ...cow }) => {
       const far = Number.isFinite(metres);
       const own = madeUp(cow);
-      const name = own || (real.length ? called.get(cow.serial) || "Cow" : far ? "The longhorns’ pasture" : "English longhorns");
+      const name = own || (real.length ? called.get(cow.serial) || "Cow" : herds.length ? "Cow pasture" : "English longhorns");
       return { ...cow, far, name, says: far ? onFoot(metres) : real.length && !own ? "Last reported near here" : "Grazing in the forest" };
     });
     /* each of those counts, as in the app, though the card has room for only so many */
-    const many = all.length;
+    const many = made.length + rest.length;
     const [one, next] = herds.filter(({ metres }) => Number.isFinite(metres)).map((herd) => [herd, ...onFoot(herd.metres).split(" · ")]);
-    const nearest = one && (isMade(one[0]) ? "In this example the nearest are" : one[0].seen ? "The nearest are" : "Their nearest pasture is");
-    const further = next && (next[0].seen ? "Others are" : isMade(one[0]) ? "The longhorns’ own pasture is" : "Another is");
-    herdSaid.textContent = (one ? ` ${nearest} ${one[1]} from ${one[0].from}, ${one[2]} on foot.` : "") + (next ? ` ${further} ${next[1]} from there, ${next[2]} on foot.` : "");
-    return (result = { herds, cows, rows, tally: many === 1 ? "1 match" : `${many} matches` });
+    const further = next && (next[0].seen ? "Others are" : "The longhorns’ own pasture is");
+    herdSaid.textContent = (one ? ` In this example the nearest are ${one[1]} from ${one[0].from}, ${one[2]} on foot.` : "") + (next ? ` ${further} ${next[1]} from there, ${next[2]} on foot.` : "");
+    return (result = { herds, cows, rows, spare: ROWS[ROWS.length - (made.length && rest.length ? 2 : 1)], tally: many === 1 ? "1 match" : `${many} matches` });
   }
   /* a row as the app has it: the distance and the time on foot with the walker beside them, and an arrow the way that it lies on the map */
   function row(el, { start, at, name, far, says }) {
@@ -1310,6 +1317,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
   const ROWS = $$(".find", cowCard);
   let hunted = {};
   let shown = ROWS.length;
+  let spare = null;
   function hunt(u) {
     const typed = Math.min(HUNT.word.length, Math.max(0, Math.ceil((u - HUNT.types) / HUNT.letter)));
     const [known, picked, there] = [u >= HUNT.known, u >= HUNT.picked, u >= HUNT.found];
@@ -1323,9 +1331,14 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     const [many, whence] = $(".tally", cowCard).children;
     many.textContent = found.tally;
     whence.textContent = nearest.far ? `from ${nearest.from}` : "";
-    if (found.rows.length !== shown) {
+    if (found.rows.length !== shown || found.spare !== spare) {
       shown = found.rows.length;
-      ROWS.forEach((el, i) => el.classList.toggle("none", i >= shown));
+      /* the one that a small screen has no room for */
+      spare = found.spare;
+      ROWS.forEach((el, i) => {
+        el.classList.toggle("none", i >= shown);
+        el.classList.toggle("spare", el === spare);
+      });
       settle();
     }
     $(".typed", cowCard).textContent = word || "Search the forest";
@@ -2966,7 +2979,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       const [lon, lat] = (c?.position?.coordinates || []).map(Number);
       if (!Number.isFinite(lon) || !Number.isFinite(lat)) return [];
       const serial = c.serialNo || i + 1;
-      called.set(serial, c.serialNo ? `Cow ${c.serialNo}` : "Cow");
+      called.set(serial, herdName(c.serialNo, lat, lon));
       return [{ lon, lat, serial }];
     });
     api?.resize();
@@ -3006,7 +3019,6 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
       /* what the sign over a herd says, which is what its row says */
       herdSign: (metres) => ({ icon: "/assets/home/cow.png", text: metres === null ? "" : onFoot(metres) }),
       veterans: VETERANS,
-      /* the tagged trees that light up at Loughton, first the one that is looked up */
       /* those that Woodford's card tells of are there in 3D as soon as the stop is, as its pictures have them */
       told: SEEN_THERE,
       onTown: (slug) => leave(`/places/${slug}/`),

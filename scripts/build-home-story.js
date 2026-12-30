@@ -109,8 +109,6 @@ const WALK_TRAINS = {
  * The tree that is looked up at Loughton is the widest of the living English oaks (which the forest has a large painting of) that stand within `near` metres of the station and `inside` or more
  * within the forest's own land, where no house hides them, have a tag that no other tree has, and took root, by their girth, well within a reign that the page has a plaque of: `sure` years from
  * either end of it.
- * With it as many light up as make `all`: the widest living trees with a tag of their own that are within `far` metres of the station, none nearer to another than `apart`, so that there is
- * room for their marks (the forest leaves out those that have none on a small screen). The map is seen from the south there, at a slant, so what lies between two of them to the north counts for `slant` of its length.
  */
 const LOOK_UP = { near: 1400, inside: 60, sure: 10 };
 /* The walk that is shown at Woodford, from its station to one landmark after the other, by their names in the forest (places-map/src/monuments.js, which has where they stand) */
