@@ -379,6 +379,15 @@ up in its place in one step, before the first card would touch it. The still
 picture goes up in the same way until the 3D has its place, and where the 3D
 never comes it leaves at the top ahead of the first card.
 
+A card that has been read does not go up over the land either: its own way up
+from its place of rest fades it. For the first 12px it stays whole, which take
+its head no further than the land's foot, and by 64px it is out of sight and
+takes no taps. It is there again in the same way for a finger that goes back,
+and with reduced motion too. The journey's card stays from station to station. A
+card with the keyboard's focus in it stays in sight, and one taller than the
+screen is still read at its foot, so it fades as the next beat is reached. Beside
+the forest and without the 3D the cards go as before.
+
 **What plays there** starts once the camera is nearly there and goes by the clock,
 not by scrolling, and it plays again when the reader comes back:
 

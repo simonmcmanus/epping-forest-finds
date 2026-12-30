@@ -124,11 +124,14 @@ html:not(.story-3d) .hero-stop + .stop-turns .stop:first-child .stop-card { marg
 .story-3d .story-stops > .is-tall > :is(.stop-card, .turns-card) { position: relative; top: 0; transition: opacity var(--motion-slow); }
 /* once the next beat is reached, what has been read makes way for the forest, unless the keyboard is still at something in it */
 .story-3d .story-stops > .past:not(:has(:focus-visible:not(:where(h1, h2)))) > * { opacity: 0; }
-.story-3d .past:not(:has(:focus-visible:not(:where(h1, h2)))) * { pointer-events: none; }
+.story-3d :is(.past, .is-gone):not(:has(:focus-visible:not(:where(h1, h2)))) * { pointer-events: none; }
+/* where it would go up over the forest it is gone before that, by the page's own scrolling (story.js) and so with no time of its own */
+.story-3d .story:not(.is-plain) .story-stops > .goes-up > :is(.stop-card, .turns-card) { transition: top var(--motion-slow) var(--ease-out), bottom var(--motion-slow) var(--ease-out); }
+.story-3d .story:not(.is-plain) .story-stops > .goes-up:not(:has(:focus-visible:not(:where(h1, h2)))) > * { opacity: var(--stays); }
 /* a forest that has given up holds nothing back: neither what has been read, nor the pictures and bars that wait for their stop */
 .story-3d .is-plain :is(.story-stops > .past > *, .stand) { opacity: 1; }
 .story-3d .is-plain :is(.stand, .bar b) { transform: none; }
-.story-3d .is-plain .past * { pointer-events: auto; }
+.story-3d .is-plain :is(.past, .is-gone) * { pointer-events: auto; }
 
 /* ---------- stops that take turns, one over another on the card they share, each as tall as the tallest. Only the one that is
    on is seen, the first until story.js has run, but all of them are there for a screen reader and the keyboard. The words of one go out

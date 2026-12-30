@@ -1184,3 +1184,33 @@ for (const [width, height] of [[390, 844], [768, 1024]]) {
     }
   });
 }
+
+test("at 390x844 the card that has been read does not go up over the land on the way to the train", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.__homeForest3dForce = true;
+    localStorage.setItem("ff-location-v1", "declined");
+    let own;
+    Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.__api = await own.create(host)) }, set: (v) => { own = v; } });
+  });
+  await page.goto("/");
+  await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 45_000 });
+  const seen = [];
+  for (const way of [0, 20, 40, 64, 150]) {
+    await page.evaluate((way) => scrollTo({ top: document.querySelector('.stop[data-stop="train"]').getBoundingClientRect().top + scrollY - innerHeight + way, behavior: "instant" }), way);
+    await waitForFrames(page, way ? 6 : 20);
+    seen.push({ way, ...await page.evaluate(() => {
+      const card = /** @type {HTMLElement} */ (document.querySelector(".stop-turns > .turns-card"));
+      const land = /** @type {any} */ (window).__api.state.foot.flat().map((at) => at[1] ?? at.y);
+      return { over: Math.max(...land) - card.getBoundingClientRect().top - (parseFloat(card.style.getPropertyValue("--spare")) || 0), there: Number(getComputedStyle(card).opacity) };
+    }) });
+  }
+  expect(seen[0].over, "at rest it is under the land").toBeLessThan(0);
+  expect(seen[0].there).toBe(1);
+  expect(seen.at(-1).over, "and it would have gone far up over it").toBeGreaterThan(80);
+  for (const { way, over, there } of seen) if (over > 16) expect(there, `${way}px up, ${Math.round(over)}px over the land`).toBeLessThan(0.3);
+  for (const { way, over, there } of seen) if (over > 48) expect(there, `${way}px up`).toBe(0);
+});

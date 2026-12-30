@@ -702,6 +702,21 @@
     /* the journey's buttons are there from when the words have made room for them */
     story.classList.toggle("is-away", step > 0 || (stacked && step === 0 && hero.getBoundingClientRect().bottom < 56));
   }
+  /* and a card that has been read is out of sight before it goes up over the land. Its own way up from its place of rest fades it, so it is there again in the same way for a finger that goes back. The
+     first of these px bring its head no further than the land's foot, for a page that has not stopped quite in its place. One
+     taller than the screen has been over the forest all along and is still read at its foot, so it goes as the next stop is reached, and the last card has no other after it */
+  const GONE = { from: 12, by: 64 };
+  function fadeUp() {
+    const ways = beats.slice(1, -1).map(({ el, card }) => (stacked && !el.matches(".is-tall") ? innerHeight - parseFloat(getComputedStyle(card).bottom) - card.getBoundingClientRect().bottom : 0));
+    ways.forEach((way, i) => {
+      const { el } = beats[i + 1];
+      const stays = Math.min(1, Math.max(0, (GONE.by - way) / (GONE.by - GONE.from))) ** 2;
+      el.classList.toggle("goes-up", stays < 1);
+      el.classList.toggle("is-gone", stays < 0.5);
+      if (stays < 1) el.style.setProperty("--stays", stays.toFixed(3));
+      else el.style.removeProperty("--stays");
+    });
+  }
   /* until the 3D is there the still picture does the same */
   const stillRoom = $(".story-still");
   function raiseStill() {
@@ -1784,6 +1799,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     if (moved) {
       reach();
       leaveOpening();
+      fadeUp();
       raiseStill();
       clean();
     }

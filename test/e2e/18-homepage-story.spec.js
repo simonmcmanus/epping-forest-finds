@@ -6979,4 +6979,105 @@ test.describe("where the cards come up under the forest", () => {
       }
     });
   }
+
+  /* the card that `name` is on, and how far down the page it is where the next one begins to come up */
+  const cardOf = (page, name) => page.locator(`.story-stops > *`).filter({ has: page.locator(`xpath=self::*[@data-stop="${name}"] | .//*[@data-stop="${name}"]`) }).locator("xpath=./*[contains(concat(' ', @class, ' '), ' stop-card ') or contains(concat(' ', @class, ' '), ' turns-card ')]").first();
+  /* `way` px past the last place at which the card is still held in view */
+  const pastRest = async (page, card, way) => {
+    const held = await card.evaluate((el) => Math.round(el.parentElement.getBoundingClientRect().bottom + scrollY - innerHeight));
+    await scrollPage(page, held + way);
+    await waitForFrames(page, 3);
+  };
+  for (const calm of [false, true]) {
+    test(`a card that has been read is gone before it goes up over the land, and is back in the same way${calm ? ", with reduced motion too" : ""}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await (calm ? withForest(page) : withMotion(page));
+      for (const name of ["nature", "loughton", "cows", "filters"]) {
+        const card = cardOf(page, name);
+        await scrollToBeat(page, name);
+        const down = [];
+        for (const way of [0, 10, 24, 40, 64, 120, 240]) {
+          await pastRest(page, card, way);
+          down.push([way, await seenOf(card)]);
+        }
+        expect(down[0][1], `${name} is there for as long as it is held`).toBe(1);
+        for (const [way, is] of down) {
+          if (way === 10) expect(is, `${name}, where a page has stopped a few px on`).toBe(1);
+          if (way === 24) { expect(is, `${name} is on its way out`).toBeLessThan(1); expect(is).toBeGreaterThan(0.3); }
+          if (way >= 40) expect(is, `${name}, ${way}px up`).toBeLessThan(0.3);
+          if (way >= 64) expect(is, `${name}, ${way}px up`).toBe(0);
+        }
+        for (const [way, is] of [...down].reverse()) {
+          await pastRest(page, card, way);
+          if (way > 10) expect(await seenOf(card), `${name} on the way back at ${way}`).toBeCloseTo(is, 1);
+          else await expect.poll(async () => { if (!calm) await page.clock.runFor(200); return seenOf(card); }, `${name} is back`).toBe(1);
+        }
+      }
+    });
+  }
+
+  test("a card that is gone takes no taps, and one that is held does", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withForest(page);
+    const card = cardOf(page, "filters");
+    const link = card.getByRole("link", { name: "Open the map" });
+    const hit = () => link.evaluate((el) => { const { left, top, width, height } = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(left + width / 2, top + height / 2)); });
+    await scrollToBeat(page, "filters");
+    await pastRest(page, card, 0);
+    expect(await hit()).toBe(true);
+    await pastRest(page, card, 70);
+    expect(await hit()).toBe(false);
+  });
+
+  test("the card with the keyboard's place in it stays in sight, whatever way the page goes", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withForest(page);
+    const card = cardOf(page, "filters");
+    await scrollToBeat(page, "filters");
+    const link = card.getByRole("link", { name: "Open the map" });
+    await page.keyboard.press("Tab");
+    await link.focus();
+    await expect(link).toBeFocused();
+    await pastRest(page, card, 100);
+    await expect.poll(() => seenOf(link)).toBe(1);
+  });
+
+  test("the journey's card stays from station to station", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withForest(page);
+    const card = cardOf(page, "loughton");
+    for (const name of ["leytonstone", "woodford", "loughton"]) {
+      await scrollToBeat(page, name);
+      await waitForFrames(page, 3);
+      await expect.poll(() => seenOf(card), name).toBe(1);
+    }
+  });
+
+  test("a card taller than the screen is there until its foot has been read", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 360 });
+    await withForest(page);
+    const card = page.locator(".story-stops > .is-tall:not(:last-child) > :is(.stop-card, .turns-card)").first();
+    await expect(card).toHaveCount(1);
+    for (const up of [0, 40, 90]) {
+      await scrollPage(page, await card.evaluate((el, up) => el.getBoundingClientRect().bottom + scrollY - innerHeight + up, up));
+      await waitForFrames(page, 3);
+      await expect.poll(() => seenOf(card), `its foot is ${up}px up the screen`).toBe(1);
+    }
+  });
+
+  test("beside the forest, and on a page without the 3D, a card goes as it did", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await withForest(page);
+    await scrollToBeat(page, "cows");
+    await scrollNear(page, "walks", 0.8);
+    await waitForFrames(page, 3);
+    await expect.poll(() => seenOf(cardOf(page, "cows"))).toBe(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/assets/home/forest-3d.js", (r) => r.abort());
+    await page.reload();
+    await expect(page.locator(".story")).toHaveClass(/\bis-plain\b/);
+    await scrollNear(page, "walks", 0.75);
+    await waitForFrames(page, 3);
+    await expect.poll(() => seenOf(cardOf(page, "cows"))).toBe(1);
+  });
 });
