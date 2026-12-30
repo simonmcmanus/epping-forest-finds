@@ -179,6 +179,27 @@ struct VisitStamp: View {
     }
 }
 
+/// The reader's coins and level: "12 coins · Woodward", or stacked on the small widget's right.
+struct WalletLabel: View {
+    let wallet: AroundYouModel.Wallet
+    var stacked = false
+
+    var body: some View {
+        let coins = Text("\(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")").font(Fonts.strong).foregroundStyle(Theme.forestInk)
+        let level = Text(stacked ? wallet.level : "· \(wallet.level)").font(Fonts.small).foregroundStyle(Theme.muted)
+        Group {
+            if stacked {
+                VStack(alignment: .trailing, spacing: 0) { coins; level }
+            } else {
+                HStack(spacing: Space.s1) { coins; level }
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct HeaderView: View {
     let header: AroundYouModel.Header
     var compact = false
