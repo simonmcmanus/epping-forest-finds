@@ -130,6 +130,8 @@ const DETAIL_FIELD_ICON_NAMES = {
   Website: "website-v1",
   Phone: "phone-professional",
   "Opening hours": "hours-v1",
+  "Position last checked": "hours-v1",
+  "Collar serial number": "record-v1",
   "Record number": "record-v1",
   "Match status": "register-match-v1",
   "Register match": "register-match-v1",

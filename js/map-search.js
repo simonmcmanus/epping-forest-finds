@@ -359,7 +359,7 @@ function searchMapFeatures(query) {
     consider(entry.type, entry.item, searchEntryRank(entry, needle, tokens));
   }
   for (const cow of state.cows || []) {
-    const entry = searchIndexEntry("cow", cow, ["cow", cow.serialNo]);
+    const entry = searchIndexEntry("cow", cow, ["cow", cowName(cow), cow.serialNo]);
     if (entry) consider("cow", cow, searchEntryRank(entry, needle, tokens));
   }
 

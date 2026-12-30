@@ -6110,7 +6110,7 @@ function renderNearestItemsHtml(entries) {
 function nearestEntryName({ type, item }) {
   if (type === "town-tree") return townTreeName(item);
   if (type === "tree") return treeDisplayName(item);
-  if (type === "cow") return "Cow";
+  if (type === "cow") return cowName(item);
   if (type === "path") return displayValue(item.name || item.ref || "Waymarked trail");
   return type === "water" ? item.name : placeTitle(item);
 }
@@ -11550,7 +11550,7 @@ function cowHasSerial(cow) {
 }
 
 function cowName(cow) {
-  return cowHasSerial(cow) ? `Cow ${cow.serialNo}` : "Cow";
+  return cowDisplayName(cow);
 }
 
 function cowKey(cow) {
@@ -11823,6 +11823,7 @@ function normalizeCowApiData(payload) {
       if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
       return {
         serialNo: collar.serialNo,
+        displayName: cowDisplayName(collar.serialNo),
         type: collar.type || "cattle",
         latitude,
         longitude,
@@ -11864,15 +11865,18 @@ function refreshSelectedDetailForNearbyData() {
 
 function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }) {
   const cowsWereMissing = !state.cows || state.cows.length === 0;
-  state.cows = cows;
+  state.cows = (Array.isArray(cows) ? cows : []).map((cow) => ({
+    ...cow,
+    displayName: cowDisplayName(cow),
+  }));
   state.cowPastures = pastures;
   // The open cow is a stale object once the list is replaced: follow it by its serial number (by where it stood,
   // without one), so a cow that has moved out of reach is seen as such (and one still in reach shows its new position).
   if (state.selected && state.selected.type === "cow" && state.selected.item) {
     const open = state.selected.item;
     const current = cowHasSerial(open)
-      ? cows.find((cow) => cow.serialNo === open.serialNo)
-      : cowNearPosition(cows, open.latitude, open.longitude);
+      ? state.cows.find((cow) => cow.serialNo === open.serialNo)
+      : cowNearPosition(state.cows, open.latitude, open.longitude);
     if (current) state.selected.item = current;
   }
   pruneBeyondMapReach({ trees: false, landmarks: false });
@@ -11890,6 +11894,7 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
         updatedAt,
         cows: cows.map((cow) => ({
           serialNo: cow.serialNo,
+          displayName: cow.displayName,
           type: cow.type,
           latitude: cow.latitude,
           longitude: cow.longitude,
@@ -11914,6 +11919,7 @@ function applyCachedCowData() {
     const cows = Array.isArray(parsed && parsed.cows)
       ? parsed.cows.map((cow) => ({
         ...cow,
+        displayName: cowDisplayName(cow),
         point: projectLonLat(Number(cow.longitude), Number(cow.latitude)),
       }))
       : [];
@@ -12810,11 +12816,17 @@ function eventStatusLabel(event, nowMs = Date.now()) {
   return Number.isFinite(starts) && starts > nowMs ? "Upcoming" : null;
 }
 
+// This is when the app last checked the feed, not a timestamp supplied by the collar.
+function cowPositionLastChecked() {
+  const age = formatTimeAgo(state.cowLastUpdatedAt);
+  return age ? `Position last checked ${age}` : "Position last checked: not recorded";
+}
+
 function updateCowTimeAgoField() {
   if (!state.selected || state.selected.type !== "cow") return;
   const el = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="cow-updated"]');
   if (!el) return;
-  el.textContent = formatTimeAgo(state.cowLastUpdatedAt) || "Not recorded";
+  el.textContent = cowPositionLastChecked();
 }
 
 function displayValue(value) {
