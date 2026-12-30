@@ -116,7 +116,8 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       arrow.className = 'places-next-arrow';
       arrow.setAttribute('aria-hidden', 'true');
       el.append(arrow);
-      el.addEventListener('click', () => go(t));
+      /* a click with no press of a pointer is the keyboard's */
+      el.addEventListener('click', (event) => go(t, event.detail === 0));
       root.append(el);
       return { n, t, el, arrow, there: false, looked: false, side: 0, art: '', w: 0, h: 0, x: 0, y: 0, e: [0, 0], u: [0, 0], rank: 0, box: [0, 0, 0, 0] };
     });

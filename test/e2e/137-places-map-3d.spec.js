@@ -11805,6 +11805,7 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await expect(page).toHaveURL(new RegExp(`/places/${slug}/$`));
     await settled(page, `/places/${slug}/`);
     await expect(page.locator("#inspectorTitle")).toHaveText(name);
+    await expect(page.locator("#inspectorTitle")).not.toBeFocused();
     const way = await page.evaluate(() => ({ modes: [...window.__way.modes], towns: window.__way.towns }));
     expect(way.modes).toEqual(["town"]);
     expect(way.towns).toBeLessThanOrEqual(2);
@@ -11827,6 +11828,8 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/places/${slug}/${tab}$`));
     await settled(page, `/places/${slug}/`);
+    // The name has gone with its town: the keyboard is on the heading of the town it led to.
+    await expect(page.locator("#inspectorTitle")).toBeFocused();
   });
 
   test("from close to none stands until the reader has moved to the edge that faces a neighbour @desktop", async ({ page, isMobile }) => {

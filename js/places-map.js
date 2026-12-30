@@ -1844,7 +1844,7 @@ function placesMapOpenTown(slug, at) {
 
 // The name of the next town, standing off a raised one (places-map/src/next.js), was pressed: that town, on the same tab with the
 // same things chosen, in the one move across to it. The town that is up stays until the other can be shown.
-function placesMapNextTown(slug) {
+function placesMapNextTown(slug, keyed = false) {
   const from = state.townSlug;
   if (placesMapMine() || !from || from === slug) return;
   appHaptic("select");
@@ -1852,6 +1852,8 @@ function placesMapNextTown(slug) {
   const { pathname, search } = window.location;
   if (pathname === townPagePathFor(from)) chooseTown(slug);
   else navigateInApp(`${pathname.replace(`/places/${from}/`, `/places/${slug}/`)}${search}`);
+  // The name that was pressed has gone: the keyboard goes on to the heading of the town it led to. After the key's own events.
+  if (keyed) setTimeout(() => { els.inspectorTitle.tabIndex = -1; els.inspectorTitle.focus({ preventScroll: true }); }, 0);
 }
 // What the app has over the map that those names keep clear of, [x, y, w, h] in the stage's pixels.
 function placesMapControls() {
