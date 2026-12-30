@@ -992,7 +992,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false, extraHtm
     says.append(words);
     stamps.set(key, { marks, words, count: 0, stay: 0 });
   }
-  for (const name of ["leytonstone", "woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
+  /* the stop with the real buses and trains tells of no place to visit, so it has none */
+  for (const name of ["woodford", "buckhurst", "loughton"]) stamped(name, $(".lead", stopOf(name)), $(".lead", stopOf(name)));
   stamped("tag", $("p.visually-hidden", stopOf("tag")), $(".ask", stopOf("tag")));
   const SEEN_THERE = $$("[data-sight]").map((item) => item.dataset.sight);
   for (const item of $$("[data-sight]")) stamped(item.dataset.sight, $("p", item), item, captions.get(item.dataset.sight));
