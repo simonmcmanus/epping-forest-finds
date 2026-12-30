@@ -275,6 +275,8 @@
     {"id": "historic-epping-library", "name": "Epping Library", "scale": 0.72, "eastMetres": 0, "northMetres": 0},
     {"id": "library-north-chingford", "name": "North Chingford Library", "scale": 0.48, "eastMetres": 0, "northMetres": 0},
     {"id": "historic-loughton-library", "name": "Loughton Library", "scale": 0.52, "eastMetres": 0, "northMetres": 0},
-    {"id": "historic-harrow-green-community-library", "name": "Harrow Green Community Library", "scale": 0.62, "eastMetres": 0, "northMetres": 0}
+    {"id": "historic-harrow-green-community-library", "name": "Harrow Green Community Library", "scale": 0.62, "eastMetres": 0, "northMetres": 0},
+    {"id": "historic-pole-hill-obelisk", "name": "Ordnance Survey Obelisk", "scale": 0.86, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}},
+    {"id": "historic-high-stone", "name": "The High Stone", "scale": 0.8, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.9, "closeUp": 1.05}}
   ]
 }

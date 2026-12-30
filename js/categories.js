@@ -452,6 +452,8 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/north-chingford-library": ["library-north-chingford"],
   "/nearby#place=id:manual/loughton-library": ["historic-loughton-library"],
   "/nearby#place=id:manual/harrow-green-community-library": ["historic-harrow-green-community-library"],
+  "/nearby#place=id:node/5714876747": ["historic-pole-hill-obelisk"],
+  "/nearby#place=id:node/7508322036": ["historic-high-stone"],
 };
 // </place-paintings>
 

@@ -221,5 +221,7 @@
  {"id":"historic-epping-library","t":"epping","n":"Epping Library","x":0.109853,"y":51.699134,"k":"pub","link":"/nearby#place=id:manual/epping-library","replaceFootprint":true,"a":1.552},
  {"id":"library-north-chingford","t":"chingford","n":"North Chingford Library","x":0.002857,"y":51.631622,"k":"pub","link":"/nearby#place=id:manual/north-chingford-library","replaceFootprint":true,"a":2.855},
  {"id":"historic-loughton-library","t":"loughton","n":"Loughton Library","x":0.058946,"y":51.649115,"k":"pub","link":"/nearby#place=id:manual/loughton-library","replaceFootprint":true,"a":3.174},
- {"id":"historic-harrow-green-community-library","t":"leytonstone","n":"Harrow Green Community Library","x":0.006388,"y":51.558117,"k":"pub","link":"/nearby#place=id:manual/harrow-green-community-library","replaceFootprint":true,"a":1.719}
+ {"id":"historic-harrow-green-community-library","t":"leytonstone","n":"Harrow Green Community Library","x":0.006388,"y":51.558117,"k":"pub","link":"/nearby#place=id:manual/harrow-green-community-library","replaceFootprint":true,"a":1.719},
+ {"id":"historic-pole-hill-obelisk","t":"chingford","n":"Ordnance Survey Obelisk","x":-0.001565,"y":51.63633,"k":"memorial","high":2.0,"link":"/nearby#place=id:node/5714876747","a":0.495},
+ {"id":"historic-high-stone","t":"wanstead","n":"The High Stone","x":0.01759,"y":51.574444,"k":"memorial","high":1.8,"link":"/nearby#place=id:node/7508322036","a":0.37}
 ]
