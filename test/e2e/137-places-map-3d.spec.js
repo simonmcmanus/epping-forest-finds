@@ -582,7 +582,8 @@ test.describe("Explore and the panel's fold button on a phone", () => {
       await exploreFrom(page, "from a place", () => page.evaluate(() => navigateInApp(`/find/${state.landmarks.find((place) => place.findSlug).findSlug}/`)));
       await exploreFrom(page, "from Search over Nearby", async () => { await go(page, "/nearby")(); await search(page)(); });
       // On Explore already, with the panel open.
-      await placesList(page);
+      await page.locator("#inspectorDragHandle").click();
+      await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
       await exploreFrom(page, "from Explore itself, open", async () => {});
       await exploreFrom(page, "from Explore itself, folded", async () => {});
     });
