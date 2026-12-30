@@ -1008,7 +1008,7 @@ function applyRouteToScreen(raw, announceMissing) {
     return true;
   }
   if (value === ROUTE_SEARCH) {
-    openSearchScreen();
+    openSearchScreen({ keepTab: true });
     return true;
   }
   if (value === ROUTE_SETTINGS) {

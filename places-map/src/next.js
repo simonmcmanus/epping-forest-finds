@@ -262,7 +262,12 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       el.addEventListener('pointerdown', (e) => {
         start = [e.clientX, e.clientY];
         if (grab(e, ...start, false)) start = null;
+        /* a finger's moves stay with what it went down on; the mouse's are kept here, or one from near the edge is gone before it has moved */
+        else if (e.pointerType === 'mouse') el.setPointerCapture(e.pointerId);
       });
+      const letGo = () => (start = null);
+      el.addEventListener('pointerup', letGo);
+      el.addEventListener('pointercancel', letGo);
       el.addEventListener('pointermove', (e) => {
         if (!start || !e.buttons || Math.hypot(e.clientX - start[0], e.clientY - start[1]) < SLOP) return;
         grab(e, ...start, true);

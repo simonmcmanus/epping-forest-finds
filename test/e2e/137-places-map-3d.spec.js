@@ -12146,6 +12146,26 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await settled(page, "/places/loughton/");
   });
 
+  test("a drag with the mouse that begins at the edge of a neighbour's name moves the map and goes nowhere @desktop", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the mouse");
+    await openReal(page, "/places/loughton/");
+    await expect(markers(page).first()).toBeVisible();
+    await settled(page, "/places/loughton/");
+    const middle = () => page.evaluate(() => {
+      const land = placesMap3d.map.state.land[0];
+      return land.reduce((sum, at) => sum + at[0], 0) / land.length;
+    });
+    const before = await middle();
+    const box = await markers(page).first().boundingBox();
+    // Just inside its left edge, and off it at the first move.
+    await page.mouse.move(box.x + 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 118, box.y + box.height / 2, { steps: 3 });
+    await page.mouse.up();
+    await expect.poll(async () => before - (await middle()), "the town goes with the mouse").toBeGreaterThan(40);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+  });
+
   // Which of the neighbours' buttons is not wholly in the clear part of the map, under 44px, over another or cannot be pressed.
   const astray = (page) => page.evaluate(`(() => {
     const [left, top, right, bottom] = (${clearPart})();

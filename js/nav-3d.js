@@ -31,7 +31,7 @@ function nav3dEnabled() { return nav3dPreferenceOn() && placesMapShows(); }
 
 // Under 3D view in Settings. Hidden with 3D view off.
 function nav3dSettingHtml() {
-  if (!placesMapSupported()) return "";
+  if (!placesMapCouldSave()) return "";
   return `<div id="settingsNav3dRow"${map3dPreferenceOn() ? "" : " hidden"}><label class="settings-switch"><span><strong>3D navigation</strong><span class="settings-description">Show the way on the 3D map when you set off. A slower phone or connection gets the flat map.</span></span><input type="checkbox" id="settingsNav3dToggle"${nav3dPreferenceOn() ? " checked" : ""}></label>${typeof offline3dSettingHtml === "function" ? offline3dSettingHtml() : ""}</div>`;
 }
 

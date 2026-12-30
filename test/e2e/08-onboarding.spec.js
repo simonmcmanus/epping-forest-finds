@@ -260,7 +260,7 @@ test.describe("Onboarding on a touch laptop-sized screen", () => {
     // Open a place from Search and come back, so the sheet has been on a detail screen first.
     await page.locator("#searchToggle").click();
     await page.locator("#mapSearchInput").fill("oak");
-    await page.locator("#mapSearchResults button, #mapSearchResults a").first().click();
+    await page.locator("#mapSearchResults .nearest-item").first().click();
     await page.locator("#inspectorBack").click();
     await goNearbyOpen(page);
     await openMapSetup(page);

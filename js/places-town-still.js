@@ -36,10 +36,22 @@ const PLACES_MAP_SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|basic render
 // Why the flat map is kept on a device that could otherwise draw the 3D one, for Settings to say: "save-data", "slow-connection",
 // "low-memory", "no-webgl", or "" where nothing holds it back.
 let placesMapHeldBack = "";
+// Kept by js/places-map-offline.js: the release, while what the 3D map draws from is saved on this device, so that it has nothing to
+// download.
+const PLACES_MAP_SAVED_KEY = "ff-3d-saved";
+function placesMapSaved() {
+  let of = null;
+  try { of = localStorage.getItem(PLACES_MAP_SAVED_KEY); } catch {}
+  // While saving data an update does not bring the engine along, so a mark from another release may not hold. The head does not
+  // yet know which release this is.
+  const older = navigator.connection?.saveData && typeof APP_CACHE_VERSION !== "undefined" && of !== APP_CACHE_VERSION;
+  return Boolean(of) && !older;
+}
 // The 3D map comes on top of the flat one, only on a connection and a device that are good enough for it. What a browser does not
-// say counts as good enough.
-function placesMapAffordable() {
-  const { connection, deviceMemory } = navigator;
+// say counts as good enough. A map that is saved (`here`) asks nothing of the connection.
+function placesMapAffordable(here = placesMapSaved()) {
+  const { deviceMemory } = navigator;
+  const connection = here ? null : navigator.connection;
   if (connection && connection.saveData) placesMapHeldBack = "save-data";
   else if (connection && connection.effectiveType && connection.effectiveType !== "4g") placesMapHeldBack = "slow-connection";
   else placesMapHeldBack = deviceMemory < 4 ? "low-memory" : "";
@@ -47,8 +59,8 @@ function placesMapAffordable() {
 }
 
 // Affordable, and WebGL2 on real hardware.
-function placesMapCanDraw() {
-  if (!placesMapAffordable()) return false;
+function placesMapCanDraw(here) {
+  if (!placesMapAffordable(here)) return false;
   if (window.__placesMap3dForce === true) return true;
   try {
     const gl = document.createElement("canvas").getContext("webgl2");
