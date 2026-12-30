@@ -1,41 +1,34 @@
 "use strict";
 
-// The trees that make way for the walker in 3D navigation, and what counts as a reason to draw it again (places-map/src/wayside.js).
+// The forest's trees give way with nearness, and what counts as a reason to draw navigation again (places-map/src/wayside.js).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const load = () => import("../places-map/src/wayside.js");
-const REACH = 0.4;
+const thin = (much) => [much, 0, 0, 10];
 
-test("trees by the walker, towards the camera and beside the way just ahead shrink to a little over a third, and others keep their size", async () => {
-  const { ends, sizeBy, SMALLEST } = await load();
-  // The walker at the middle, the camera far to the south, the way going east and then north.
-  const to = ends([0, 0], [0, 10], [[0, 0], [0.8, 0], [0.8, -5]], REACH);
-  const at = [0, 0, 1, REACH];
-  const size = (x, y) => sizeBy([x, y], at, to);
-  assert.ok(Math.abs(size(0, 0) - SMALLEST) < 1e-9);
-  assert.ok(SMALLEST > 0.33 && SMALLEST < 0.45);
-  assert.equal(size(0, 1).toFixed(2), SMALLEST.toFixed(2), "between the camera and the walker");
-  assert.equal(size(0.8, -0.3).toFixed(2), SMALLEST.toFixed(2), "beside the way round the corner");
-  assert.equal(size(-1, 0), 1, "behind, away from the camera and the way");
-  assert.equal(size(0, -1), 1);
-  assert.equal(size(0.8, -3), 1, "far along the way");
-  assert.equal(size(0, 4), 1, "far towards the camera");
+test("the woods' trees are as they were until the view is 1.5 times nearer than the town at rest, and all gone where paths are read", async () => {
+  const { nearness, FROM, GONE_BY } = await load();
+  assert.equal(nearness(1), 0);
+  assert.equal(nearness(FROM), 0);
+  assert.equal(nearness(GONE_BY), 1);
+  let last = 0;
+  for (let k = 1; k < 5; k += 0.05) {
+    assert.ok(nearness(k) >= last && nearness(k) - last < 0.1, `smooth at ${k}`);
+    last = nearness(k);
+  }
 });
 
-test("the shrinking is graded with distance, with no step, and there is none of it outside navigation", async () => {
-  const { ends, sizeBy } = await load();
-  const to = ends([0, 0], [0, 10], [], REACH);
-  let last = sizeBy([0, 0], [0, 0, 1, REACH], to);
-  for (let x = 0; x <= REACH * 1.5; x += 0.002) {
-    const now = sizeBy([x, 0], [0, 0, 1, REACH], to);
-    assert.ok(now >= last - 1e-12 && now - last < 0.02, `at ${x}`);
-    last = now;
+test("by each of the three ways every wood tree goes, a recorded tree stays and a street's tree is only a little smaller", async () => {
+  const { thinned, WAYS, TOWN, WAY } = await load();
+  assert.ok(WAYS.includes(WAY));
+  for (const way of WAYS) for (const [x, z] of [[0, 0], [3, 4], [40, 9]]) {
+    assert.equal(thinned(x, z, 1, thin(0), way), 1, way);
+    assert.equal(thinned(x, z, 1, thin(1), way), 0, way);
+    assert.equal(thinned(x, z, 0, thin(1), way), 1, way);
+    assert.ok(thinned(x, z, TOWN, thin(1), way) >= 0.6, way);
   }
-  assert.equal(last, 1);
-  assert.equal(sizeBy([0, 0], [0, 0, 0, REACH], to), 1);
-  const half = sizeBy([0, 0], [0, 0, 0.5, REACH], to);
-  assert.ok(half > sizeBy([0, 0], [0, 0, 1, REACH], to) && half < 1, "it eases in");
+  assert.ok(thinned(0, 0, 1, thin(0.5), "sink") < thinned(9, 0, 1, thin(0.5), "sink"), "sinking goes from the middle outwards");
 });
 
 test("a still phone's and a still fix's small wanderings are no reason to draw, a step or a turn is", async () => {

@@ -1011,7 +1011,7 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     headExtra: coinState === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward" }) : walkCoinStateMarkup(coinState, coinIconHtml),
     back: merged >= 0 ? { attr: "data-walk-checkpoint-back", label: "All stops", inRow: true } : { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     // A tree with its register record shows the tree page's facts (girth included), so the girth fact box would only repeat them.
-    body: `${recordingHtml}${verifyHtml || ""}${treeDetailsHtml || walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${placesHtml || ""}`,
+    body: `${recordingHtml}${verifyHtml || ""}${treeDetailsHtml || walkFactMarkup(checkpointFactText(cp), escape)}${placesHtml || ""}`,
   }, escape);
 }
 
@@ -1026,9 +1026,9 @@ function walkSegmentsMarkup({ items, current, currentReached, groupLabel, stepAr
   return `<div class="walk-segments-row">${lead}${stepArrow(-1, `Previous ${noun}`, stepArrows.prevDisabled)}${strip}${stepArrow(1, `Next ${noun}`, stepArrows.nextDisabled)}</div>`;
 }
 
-function walkFactMarkup(labelId, text, escape) {
+function walkFactMarkup(text, escape) {
   if (!text) return "";
-  return `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="${labelId}"><span class="walk-fact-text"><span class="walk-fact-label" id="${labelId}">Did you know</span>${escape(text)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 40)}</p>`;
+  return `<p class="walk-fact"><span class="walk-fact-text"><span class="walk-fact-label">Did you know</span>${escape(text)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 40)}</p>`;
 }
 
 // `back.inRow` puts the back button at the left of the progress row (a stop, which has step arrows); otherwise it sits at the end of the
@@ -1252,7 +1252,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
     body: `${recordingHtml}<div class="walk-nav-row">${action}` +
       `</div>` +
       // A tree stop, after its fact: the tree page's monarch box, the same check card the tree's page has (where verifying pays the coin), then the way to that page.
-      `${walkFactMarkup("walkStopFactLabel", walkStopDescription(stop), escape)}${treeStoryHtml}${verifyHtml}${treeLinkHtml}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
+      `${walkFactMarkup(walkStopDescription(stop), escape)}${treeStoryHtml}${verifyHtml}${treeLinkHtml}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
   }, escape);
 }
 

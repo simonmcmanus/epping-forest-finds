@@ -102,6 +102,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
   const scroller = { scrollTop: 0, addEventListener: (type, run) => listeners.push([type, run]) };
   let host = null;
   const context = {
+    URLSearchParams,
     console,
     performance,
     URL,
@@ -216,7 +217,7 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     setting,
     searching: false,
     // 3D navigation (js/nav-3d.js): switched on in Settings by a beta member, off until a test turns it on for what is open.
-    localStorage: { getItem: () => "1", setItem: () => {} },
+    localStorage: { getItem: (key) => (key === "ff-3d-saved" ? null : "1"), setItem: () => {} },
     communityEnabled: () => true,
     selectedCompassTarget: () => { const { selected } = context.state; return (selected?.type === "walk" ? selected.navTarget : selected?.item) || null; },
     selectedNavigationHeadingUpActive: () => false,
@@ -2328,15 +2329,6 @@ test("\"Stop 3D\" shows too when the destination is off every town's land, so na
   assert.equal(app.run("nav3dButtonState()"), "nav-stop");
   app.context.canGuideToPlaces = () => false;
   assert.equal(app.run("nav3dButtonState()"), null, "without a real fix on the map");
-});
-
-test("3D navigation is offered on a Netlify deploy preview's own host, where generated pages carry no developer flag, and on no other", () => {
-  const app = harness();
-  app.context.communityEnabled = () => false;
-  const allowed = (hostname) => { app.context.location.hostname = hostname; return app.run("nav3dAllowed()"); };
-  assert.equal(allowed("deploy-preview-1590--epping-forest.netlify.app"), true);
-  for (const host of ["epping-forest.netlify.app", "www.eppingforestfinds.uk", "eppingforestfinds.uk", "deploy-preview-1--x.netlify.app.evil.com",
-    "evil-deploy-preview-1--x.netlify.app", "deploy-preview---x.netlify.app", "branch--epping-forest.netlify.app", ""]) assert.equal(allowed(host), false, host);
 });
 
 // Where a road or a footbridge crosses over the railway, the line goes down into a cutting and the road rises only a little (cutting.js, bridges.js).

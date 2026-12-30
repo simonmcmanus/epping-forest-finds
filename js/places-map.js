@@ -57,6 +57,10 @@ const PLACES_MAP_MOVED_METRES = 8;
 const PLACES_MAP_THIN_METRES = [2, 8, 30];
 const PLACES_MAP_THIN_PX = 0.8;
 
+// On a preview or a local server only, ?trees=sink|shrink|low tries another way for the forest's trees to give way (spec-data-rendering.md).
+// Read as the page loads: the app's own navigation leaves the address behind.
+const PLACES_MAP_TREES_ASKED = typeof URLSearchParams === "function" ? new URLSearchParams(window.location.search).get("trees") || "" : "";
+const placesMapTrees = () => (window.__FF_DEV_TOOLS_ALLOWED__ === true || /^(localhost|127\.0\.0\.1|deploy-preview-\d+--[a-z0-9-]+\.netlify\.app)$/.test(window.location.hostname) ? PLACES_MAP_TREES_ASKED : "");
 const placesMap3d = {
   // `trains` and `buses`: what asks TfL for the real ones, once each has been needed.
   // `failed`: no 3D until a reload. `lost`: the one screen that could not be made this time, which is on the 2D map.
@@ -153,6 +157,13 @@ function placesMapSupported() {
   // Without js/places-town-still.js there is no 3D map.
   if (placesMap3d.supported === null) placesMap3d.supported = typeof placesMapCanDraw === "function" && placesMapCanDraw();
   return placesMap3d.supported;
+}
+
+// Whether this device could draw it once it is saved, whatever the connection is now: for what saves it (js/places-map-offline.js).
+function placesMapCouldSave() {
+  if (placesMapSupported()) return true;
+  if (placesMap3d.couldSave === undefined) placesMap3d.couldSave = typeof placesMapCanDraw === "function" && placesMapCanDraw(true);
+  return placesMap3d.couldSave;
 }
 
 // Whether the 3D map is what this device shows: switched on, not failed and supported.
@@ -1814,6 +1825,7 @@ function placesMapHost() {
     onOpen: placesMapOpen,
     onAway: placesMapStrayed,
     guide: placesMapGuide,
+    trees: placesMapTrees(),
     pill: () => placesMap3d.pill,
     // The Christmas robin stands over the map, on the edge of a phone's sheet.
     robin: christmasRobinPerch,

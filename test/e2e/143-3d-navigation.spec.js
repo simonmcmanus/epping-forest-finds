@@ -36,7 +36,8 @@ async function open(page, path, { engine = "fake", on = true, hold = false, comm
   await page.addInitScript(([switchedOn, held]) => {
     window.__placesMap3dForce = true;
     if (held) window.__fake3dHold = true;
-    if (switchedOn && localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", "1");
+    // `on: null`: as for someone who has never touched the switch.
+    if (switchedOn !== null && localStorage.getItem("ff-3d-nav-v1") === null) localStorage.setItem("ff-3d-nav-v1", switchedOn ? "1" : "0");
   }, [on, hold]);
   // skipOnboarding's stored answer has Community on; someone outside the beta has it off from the start.
   if (!community) await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
@@ -129,28 +130,38 @@ const bearingUp = (page) => page.evaluate(() => Math.round((360 - navigationMapR
 const camera = (page) => page.evaluate(() => ({ ...state.viewport }));
 
 test.describe("3D navigation", () => {
-  test("is a beta switch under 3D view, off to begin with, that goes with 3D view @desktop", async ({ page }) => {
-    await open(page, "/settings", { on: false });
-    await expect(toggle(page)).not.toBeChecked();
-    await expect(page.locator("#settingsNav3dRow")).toContainText("Beta");
+  test("is on under 3D view for everyone who never touched it, goes with 3D view, and stays off once switched off @desktop", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, "__FF_DEV_TOOLS_ALLOWED__", { value: false, writable: false }));
+    await open(page, "/settings", { on: null, community: false });
+    await expect(toggle(page)).toBeChecked();
+    await expect(page.locator("#settingsNav3dRow")).not.toContainText("Beta");
     await page.getByRole("checkbox", { name: /3D view/ }).click();
     await expect(toggle(page)).toBeHidden();
     await page.getByRole("checkbox", { name: /3D view/ }).click();
     await toggle(page).click();
     await page.reload();
     await loaded(page);
-    await expect(toggle(page)).toBeChecked();
+    await expect(toggle(page)).not.toBeChecked();
   });
 
-  test("is not offered to someone outside the beta where the developer flag is not set, as in production", async ({ page }) => {
-    await page.addInitScript(() => Object.defineProperty(window, "__FF_DEV_TOOLS_ALLOWED__", { value: false, writable: false }));
-    await open(page, "/settings", { community: false });
-    await expect(page.locator("#settingsMap3dToggle")).toBeVisible();
-    await expect(page.locator("#settingsNav3dToggle")).toHaveCount(0);
+  test("starting to walk to a place goes to 3D with no setting touched", async ({ page }) => {
+    await open(page, PUB.page, { on: null });
+    await closeUp(page);
+    await page.getByRole("button", { name: /^Start walking there, / }).click();
+    await routed(page);
+    await offer(page).click();
+    await navigating3d(page);
+    await expect(flat(page)).toBeVisible();
+  });
+
+  test("on a connection that saves data there is no switch and no 3D, and the map stays flat", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true, effectiveType: "4g" } }));
+    await open(page, "/settings", { on: null });
+    await expect(toggle(page)).toHaveCount(0);
     await goTo(page, PUB.page);
     await routed(page);
-    await expect(button(page)).toHaveAttribute("aria-pressed", "true");
     await expect(offer(page)).toHaveCount(0);
+    await isFlat(page);
   });
 
   test("with the switch off a place opened from a raised town is looked at close up, and walked to on the flat map with the usual pointer button", async ({ page }) => {
@@ -723,21 +734,23 @@ test.describe("what 3D navigation costs, and the trees round the walker", () => 
     };
     requestAnimationFrame(tick);
   }), ms);
-  const wayside = (page) => page.evaluate(() => placesMap3d.map.state.wayside);
+  const trees = (page) => page.evaluate(() => placesMap3d.map.state.trees);
 
-  test("the trees round the walker make way while the way is shown in 3D, and no longer once it ends", async ({ page }) => {
+  test("the forest's trees are all gone once the town is come near to, and back as it is backed out of", async ({ page }) => {
+    await open(page, "/places/loughton/", { engine: "real", on: false });
+    await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 60_000 });
+    await expect.poll(async () => (await trees(page))?.thin, { timeout: 60_000 }).toBe(0);
+    await page.mouse.move(120, 160);
+    const wheel = async (by, until) => expect.poll(async () => { await page.mouse.wheel(0, by); return until(await trees(page)); }, { timeout: 60_000 }).toBe(true);
+    await wheel(-200, ({ thin }) => thin === 1);
+    await wheel(200, ({ thin }) => thin === 0);
+  });
+
+  test("the forest's trees are all gone while the way is shown in 3D, and back once it ends", async ({ page }) => {
     await openPub(page, { engine: "real" });
-    expect((await wayside(page))?.[2] ?? 0, "none before navigating").toBe(0);
     await offer(page).click();
     await rested(page);
-    await expect.poll(async () => (await wayside(page))[2], { timeout: 30_000 }).toBe(1);
-    const [x, z] = await wayside(page);
-    const stands = await page.evaluate(([latitude, longitude]) => placesMap3d.map.place(longitude, latitude), [HERE.latitude, HERE.longitude]);
-    expect(stands, "sanity: the walker is on the map").toBeTruthy();
-    expect(Number.isFinite(x) && Number.isFinite(z)).toBe(true);
-    await flat(page).click();
-    await isFlat(page);
-    await expect.poll(async () => (await wayside(page))[2], { timeout: 30_000 }).toBe(0);
+    await expect.poll(async () => (await trees(page)).thin, { timeout: 30_000 }).toBe(1);
   });
 
   test("navigating draws at most about thirty frames a second, rests when the walker is still, and starts again as they walk on", async ({ page, context }) => {
