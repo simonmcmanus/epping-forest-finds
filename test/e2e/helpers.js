@@ -213,6 +213,8 @@ async function waitForMapData(page, { timeout = 30_000 } = {}) {
   );
   await page.waitForFunction(
     () => ["trees", "places", "paths", "roads", "environment", "forest"].every((key) => {
+      // /places/ in 3D holds the flat map's files until something needs them (js/loader.js): those steps stay unfinished.
+      if (["paths", "roads", "environment"].includes(key) && typeof flatLayersHeld === "function" && flatLayersHeld()) return routerBooting === false;
       const step = document.querySelector('[data-load-step="' + key + '"]');
       return step && (step.classList.contains("done") || step.classList.contains("error"));
     }),
