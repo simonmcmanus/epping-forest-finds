@@ -10,6 +10,8 @@ import { distLine, inPoly, smooth, xy } from './util.js';
 
 /* how many a town can have: as many as a mark has room to tell apart (`SPOT`, two spots each) */
 export const PLOTS = 31;
+/* and one spot more, for the yards beside the line (sidings.js): what stands there is as large as the line is wide (detail.js) */
+export const YARD = 2 * PLOTS + 1;
 /* A thing's mark is one whole number for each of two spots that can take it: the spot (from 1, two for each pub: town in view,
    then from near) and `SPOT` times how large the pub has to be there, in 1 to `STEPS` of its size at rest. The one with the town
    in view, and `REAL` times the one from near. 0 is none */
@@ -37,7 +39,7 @@ export const cleared = (mark, stood) => Math.max(hidden(mark % REAL, stood), hid
    front sinks by itself (cutouts.js `inFront`). True if that changed what is taken. Returns `at(x, y)`: the mark of a tree at that place. `made(plan)`: the buildings that go, `homes` by
    their place in the plan and `large` by their outline, each with its mark. A thing is of the pub that needs to be the least large to take it. `moved(m, near, to)`:
    that one is drawn at `to`, from near or not. True if that is off its spot, which then goes there */
-export function plotsOf(locals) {
+export function plotsOf(locals, yard = () => 0) {
   const drawn = new Map(locals.map((m) => [m, [m.stand, m.p]]));
   /* all of them with the town in view, and then all from near */
   const spots = () => [0, 1].map((near) => locals.map((m) => ({ needs: reach(m, drawn.get(m)[near]), at: drawn.get(m)[near], source: m.replaceFootprint ? [[m.x, m.y], ...(m.replaceAlso || [])].map(([x, y]) => xy(x, y)) : [], spot: 2 * m.plot + near + 1, open: near === 1 && m === open })));
@@ -50,11 +52,21 @@ export function plotsOf(locals) {
     }
     return sum + (spot ? (spot + SPOT * Math.max(1, Math.ceil(least * STEPS))) * (near ? REAL : 1) : 0);
   }, 0);
+  /* with what a yard takes of the thing at these places, in whichever half of its mark is free */
+  const yarded = (code, places) => {
+    const need = places.reduce((least, [x, y]) => {
+      const is = yard(x, y);
+      return is && (!least || is < least) ? is : least;
+    }, 0);
+    if (!need) return code;
+    const is = YARD + SPOT * Math.max(1, Math.ceil(need * STEPS));
+    return code % REAL === 0 ? code + is : code < REAL ? code + is * REAL : code;
+  };
   let known = new WeakMap();
   let trees = null;
   let open = null;
   const cover = (q, kind) => (q.open ? undefined : COVER[kind]);
-  const at = (x, y) => mark((trees ||= spots()), (q) => q.needs(x, y, BEFORE.tree, cover(q, 'tree')));
+  const at = (x, y) => yarded(mark((trees ||= spots()), (q) => q.needs(x, y, BEFORE.tree, cover(q, 'tree'))), [[x, y]]);
   const made = (plan) => {
     if (!known.has(plan)) {
       const { homes: h, shapes } = plan;
@@ -66,7 +78,7 @@ export function plotsOf(locals) {
         const [dx, dy, co, si] = [x - h.x[i], y - h.y[i], Math.cos(h.an[i]), Math.sin(h.an[i])];
         return Math.abs(dx * co + dy * si) < h.long[i] / 2 + DOOR && Math.abs(dy * co - dx * si) < h.short[i] / 2 + DOOR;
       };
-      for (let i = 0; i < h.n; i++) homes[i] = mark(lists, (q) => (site(i, q.at) || q.source.some((at) => site(i, at)) ? 0 : q.needs(h.x[i], h.y[i], BEFORE.house, cover(q, 'house'))));
+      for (let i = 0; i < h.n; i++) homes[i] = yarded(mark(lists, (q) => (site(i, q.at) || q.source.some((at) => site(i, at)) ? 0 : q.needs(h.x[i], h.y[i], BEFORE.house, cover(q, 'house')))), [[h.x[i], h.y[i]]]);
       const large = new Map();
       for (const o of shapes) {
         const middle = o.p.reduce(([x, y], c) => [x + c[0] / o.p.length, y + c[1] / o.p.length], [0, 0]);
@@ -78,7 +90,7 @@ export function plotsOf(locals) {
         });
         /* one that the pub stands on, or at the door of, goes however small it is drawn */
         const onSite = (at) => inPoly(...at, o.p) || distLine(...at, o.p, true) < DOOR;
-        const is = mark(lists, (q) => (onSite(q.at) || q.source.some(onSite) ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, cover(q, 'large'))))));
+        const is = yarded(mark(lists, (q) => (onSite(q.at) || q.source.some(onSite) ? 0 : Math.min(...[middle, ...round].map((c) => q.needs(c[0], c[1], BEFORE.house, cover(q, 'large')))))), [middle, ...round]);
         if (is) large.set(o.p, is);
       }
       known.set(plan, { homes, large });

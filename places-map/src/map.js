@@ -13,7 +13,8 @@ import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { mainShapeWanted, standsOverForest } from './monuments.js';
-import { sheet as platform } from './platforms.js';
+import { sheet as platform, SHOWN } from './platforms.js';
+import { under } from './sidings.js';
 import { pose, shadow, shapeBox, shapeSheet, solid, swing, unshape, spread as spreadOf } from './shaped.js';
 import { AHEAD } from './fountains.js';
 import { country, HAZE, lands, lights, nowhere, pasture, standing, building, rustle, footing } from './scenery.js';
@@ -346,7 +347,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const [near, fore] = [patch(), patch()];
 
   /* the real streets, houses and trees of the towns that are seen from near */
-  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater });
+  const close1 = details({ art, groups, locals: W.locals, routes: W.routes.filter((r) => r.trains), base: host.assetBase, night: cutNight, dusk: night, turn, changed, wet: W.inWater, yard: under(W) });
   /* back online: what could not be had is asked for again at once */
   window.addEventListener('online', close1.again);
 
@@ -3426,7 +3427,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const there1 = t.near * (falling ? 1 : Math.min(1, stand));
       t.huge = calm() || !fade || t.huge === undefined ? 1 - there1 : clamp(1 - there1, t.huge - dt / LINGER, t.huge + dt / LINGER);
       if (Math.abs(t.huge - 1 + there1) > 0.001) stir = 1;
-      close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), roofs: falling ? ROOFS : 0, breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), like: like(), giant: stature.giants(ppu, held) });
+      close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), roofs: falling ? ROOFS : 0, breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), yards: stature.mapped(ppu, far, framed) < 0.8 ? Math.min(1, slimOf(ppu) / SHOWN) : 0, like: like(), giant: stature.giants(ppu, held) });
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || grown) * coarse * lerp(stature.crowns(ppu, far), 1, near ? dive.settled : 0);
       u.keep.value = keep(k);

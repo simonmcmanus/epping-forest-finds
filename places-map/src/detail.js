@@ -501,7 +501,7 @@ const ASKED = 130;
 const FADE = 450;
 const RETRY = 10000;
 
-export function details({ art, groups, locals = [], routes, base, night, dusk, turn, changed, wet }) {
+export function details({ art, groups, locals = [], routes, base, night, dusk, turn, changed, wet, yard }) {
   const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
   let [sent, since] = [false, 0];
   function comeCloser(px, breeze) {
@@ -528,8 +528,8 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     return out;
   }));
   /* the plots of its pubs and churches, and which of them stand */
-  const plots = (t) => (t.plots ||= plotsOf(locals.filter((m) => m.town === t && m.plot != null)));
-  const stood = (t) => (t.stood ||= { value: new Array(2 * PLOTS).fill(0) });
+  const plots = (t) => (t.plots ||= plotsOf(locals.filter((m) => m.town === t && m.plot != null), yard));
+  const stood = (t) => (t.stood ||= { value: new Array(2 * PLOTS + 1).fill(0) });
   /* the open building that what stands before it sinks for (cutouts.js `inFront`): one for the whole map, set by map.js */
   const open = { openAt: { value: new T.Vector4() }, openBy: { value: new T.Vector4() } };
   const asked = new Map();
@@ -782,7 +782,8 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
        neighbours come up between. `giant`: how much of their height the live trees of the woods have from here
        (stature.js), and `huge` how much of that is left beside the size of the town's own. `ppu`: pixels of the page to a map unit, `dpr` pixels of the scene to one of those, `tall`
        how much of the town has come up, and `roofs` how much of the height of its houses is left when nothing else of it is */
-    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like, giant = 0, huge = 1, roofs = 0 }) {
+    show(t, { there, ppu, dpr, lean, tall, breeze, clump, slim, like, giant = 0, huge = 1, roofs = 0, yards = 0 }) {
+      stood(t).value[2 * PLOTS] = yards;
       const [f, wood] = [t.fine, t.far];
       if (!f && !wood) return;
       const stands = tall > 0.01 && clump > 0;

@@ -4,7 +4,7 @@
 import YARDS from '../data/sidings.json';
 import SPOTS from '../data/spots.json';
 import { CAR } from './constants.js';
-import { sites, SHOWN } from './platforms.js';
+import { sites, CLOSE, SHOWN } from './platforms.js';
 import { clamp, smooth, xy } from './util.js';
 
 /* out from the middle of the line to its first track, past the back of a platform (platforms.js), and from one to the next, with the
@@ -22,6 +22,9 @@ const SHORTER = 0.3;
 const LEAD = 2.4;
 /* as far as a yard may be moved along for its points to be clear of a platform: about 150 m */
 const MOVE = 1.35;
+
+/* half a house: one this far past the outer track is still on it */
+const MARGIN = 0.08;
 
 /* how far along `r` the nearest of it is to a place, and how far out of it that is: to the side of `lane` 1, or -1 */
 function by(W, r, [x, y]) {
@@ -110,7 +113,7 @@ export function outAt(road, d) {
 
 /* the land each yard takes, as rings: between its line and past its outer track, as wide as with a town in view, or `slim`.
    `tracks`: only where its tracks themselves lie, not the strip between them and the line */
-export function footprints(W, slim = SHOWN, tracks = false) {
+export function footprints(W, slim = SHOWN, tracks = false, margin = 0) {
   return yards(W).map(({ r, side, roads }) => {
     const { from, to } = roads[0];
     const inner = [],
@@ -120,11 +123,47 @@ export function footprints(W, slim = SHOWN, tracks = false) {
       const d = from + ((to - from) * i) / n;
       const [a, p, b] = [W.where(r, d - 0.35), W.where(r, d), W.where(r, d + 0.35)];
       const l = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * side;
-      const reach = (outAt(roads[roads.length - 1], d) + (tracks ? 0.45 : 0.9)) * slim;
-      const near = tracks ? (outAt(roads[0], d) - 0.45) * slim : 0;
+      const reach = (outAt(roads[roads.length - 1], d) + (tracks ? 0.45 : 0.9)) * slim + margin;
+      const near = tracks ? (outAt(roads[0], d) - 0.45) * slim - margin : 0;
       inner.push([p[0] + ((b[1] - a[1]) / l) * near, p[1] - ((b[0] - a[0]) / l) * near]);
       outer.push([p[0] + ((b[1] - a[1]) / l) * reach, p[1] - ((b[0] - a[0]) / l) * reach]);
     }
     return [...inner, ...outer.reverse()];
   });
+}
+
+/* The ground that a town's own file leaves bare for the yards (scripts/build-places-towns.js): only what their tracks lie on as they are
+   drawn from close to, and a few metres round that */
+export const clearings = (W) => footprints(W, CLOSE, true, 0.03);
+
+/* What the tracks take from further off, where they are spread wider: for a thing at [x, y], how wide the line is when they reach it,
+   as a share of its width with a town in view, or 0 if they never do. It sinks then, and stands again as they draw in (plots.js) */
+export function under(W) {
+  const samples = yards(W).map(({ r, side, roads }) => {
+    const { from, to } = roads[0];
+    const n = Math.ceil(Math.abs(to - from) / 0.2);
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const d = from + ((to - from) * i) / n;
+      const [a, p, b] = [W.where(r, d - 0.35), W.where(r, d), W.where(r, d + 0.35)];
+      const l = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * side;
+      return { x: p[0], y: p[1], u: (b[0] - a[0]) / l, v: (b[1] - a[1]) / l, reach: outAt(roads[roads.length - 1], d) + 0.45 };
+    });
+  });
+  return (x, y) => {
+    let need = 0;
+    for (const list of samples) {
+      /* none is near a yard that is a long way off */
+      if (Math.abs(x - list[0].x) + Math.abs(y - list[0].y) > 24) continue;
+      for (const q of list) {
+        const [dx, dy] = [x - q.x, y - q.y];
+        /* out from the line to the yard's side, and along it from this sample */
+        const out = dx * q.v - dy * q.u;
+        if (out <= 0 || Math.abs(dx * q.u + dy * q.v) > 0.2) continue;
+        /* what stands from close to stays there: it sinks only as the tracks spread over it */
+        const share = Math.max((CLOSE * 1.6) / SHOWN, (out - MARGIN) / (q.reach * SHOWN));
+        if (share <= 1 && (!need || share < need)) need = share;
+      }
+    }
+    return need;
+  };
 }

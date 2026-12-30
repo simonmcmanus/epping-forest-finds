@@ -461,7 +461,8 @@ const kindOf = (latin) => GENUS.get(latin.toLowerCase().split(/\s+/)[0]) ?? null
 const sizeOf = ({ tall, age }) => (tall ? (tall < 5 ? 3 : tall < 9 ? 2 : tall < 13 ? 1 : 0) : /^Young/.test(age) ? 3 : /^Early/.test(age) ? 2 : 0);
 
 // ---- one town ----
-async function town(slug) {
+/* `noYards`: as it would be with no yard beside its line, for a test */
+async function town(slug, { noYards = false } = {}) {
   const { map, ways, areas, trees, rows, buildings, sells, lidar, osmRows, held } = await sources();
   const t = map.towns.find((o) => o.slug === slug);
   const i = map.towns.indexOf(t);
@@ -532,10 +533,10 @@ async function town(slug) {
   });
   const line = new Mask(reach);
   for (const p of rails) line.line(p, 0.1);
-  /* and the land that the yards beside it take (sidings.js): no house, larger building, tree or pitch stands on one */
+  /* and the land that the yards beside it take (sidings.js): no house, larger building, tree or pitch stands on one. Each is taken out once
+     everything has been spread out, so that nothing else of the town moves for it */
   const { buildWorld } = await engine("world.js");
-  const sidings = (await engine("sidings.js")).footprints(buildWorld());
-  for (const ring of sidings) line.fill(ring);
+  const sidings = noYards ? [] : (await engine("sidings.js")).clearings(buildWorld());
   const onSidings = (p) => sidings.some((ring) => p.some((q) => inPoly(...q, ring)) || ring.some((q) => inPoly(...q, p)));
 
   // its buildings: a box with a pitched roof for a house or a terrace, the real outline for one that is large and no box
@@ -621,7 +622,6 @@ async function town(slug) {
   for (const w of lines) if (w.kind < 6) taken.line(w.p, [0.17, 0.12, 0.1, 0.09, 0.075, 0.045][w.kind]);
   for (const w of lines) if (w.kind === WAYS.path) taken.line(w.p, 0.03);
   for (const p of rails) taken.line(p, 0.16);
-  for (const ring of sidings) taken.fill(ring);
   /* of a whole cricket ground, only its square and what is round that: trees stand along its edge */
   for (const a of fields) if (isPitch(a.kind) || a.kind === AREAS.parking || a.kind === AREAS.allotments) taken.fill(a.ground ? drawnTo(a.p, 0.4) : a.p);
   for (const v of map.water) taken.fill(v);

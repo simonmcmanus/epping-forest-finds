@@ -7,6 +7,8 @@ const { engine } = require("../scripts/build-places-map.js");
 const paint = new Proxy(function () {}, { get: (_, key) => (key === "data" ? [] : paint), apply: () => paint, set: () => true });
 global.document ||= { createElement: () => ({ width: 0, height: 0, getContext: () => paint }) };
 
+const YARDED = ["chingford", "loughton", "woodford"];
+
 async function map() {
   const [{ buildWorld }, S, P, { CAR }, { inPoly }] = await Promise.all(["world.js", "sidings.js", "platforms.js", "constants.js", "util.js"].map((f) => engine(f)));
   return { W: buildWorld(), S, P, CAR, inPoly };
@@ -35,15 +37,12 @@ test("Woodford, Loughton, Debden and Chingford have their sidings beside the lin
   }
 });
 
-test("no house, tree, pitch or painted building stands on a siding", async () => {
+test("no house, tree, pitch or painted building stands on a siding as it is drawn from close to", async () => {
   const { W, S, inPoly } = await map();
-  const rings = S.footprints(W);
+  const rings = S.clearings(W);
   const on = (p) => rings.some((ring) => inPoly(...p, ring));
-  const { town } = require("../scripts/build-places-towns.js");
-  // every town that any of a yard lies on
-  const towns = new Set(rings.flatMap((ring) => ring.map((p) => W.townOf(p)?.slug)).filter(Boolean));
-  const { WAYS } = require("../scripts/build-places-towns.js");
-  for (const slug of towns) {
+  const { town, WAYS } = require("../scripts/build-places-towns.js");
+  for (const slug of YARDED) {
     const d = await town(slug);
     assert.equal(d.ways.filter((w) => w.kind > WAYS.tertiary && w.kind !== WAYS.stream && w.p.some(on)).length, 0, `${slug}: streets through its sidings`);
     assert.equal(d.homes.filter((h) => on([h.x, h.y])).length, 0, `${slug}: houses on its sidings`);
@@ -51,6 +50,44 @@ test("no house, tree, pitch or painted building stands on a siding", async () =>
     assert.equal(d.shapes.filter((o) => o.p.some(on)).length, 0, `${slug}: buildings on its sidings`);
   }
   for (const [id, spot] of Object.entries(require("../places-map/data/spots.json"))) assert.ok(!on([spot[0], spot[1]]), `${id} stands on a siding`);
+});
+
+test("a town loses no house more than 25 m from a yard's track, and those under the wider views of one come back from close to", async (t) => {
+  const { W, S } = await map();
+  const { town } = require("../scripts/build-places-towns.js");
+  const { plotsOf, cleared, PLOTS } = await engine("plots.js");
+  const { outAt, yards, under } = S;
+  const tracks = yards(W).flatMap(({ r, side, roads }) =>
+    roads.flatMap((road) =>
+      Array.from({ length: 201 }, (_, i) => {
+        const d = road.from + ((road.to - road.from) * i) / 200;
+        const [a, p, b] = [W.where(r, d - 0.35), W.where(r, d), W.where(r, d + 0.35)];
+        const out = (outAt(road, d) * 0.058 * side) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+        return [p[0] + (b[1] - a[1]) * out, p[1] - (b[0] - a[0]) * out];
+      }),
+    ),
+  );
+  const far = ([x, y]) => tracks.every(([u, v]) => Math.hypot(x - u, y - v) > 25 / 111.2);
+  const key = (q) => `${q.x.toFixed(4)},${q.y.toFixed(4)}`;
+  let sunk = 0;
+  for (const slug of YARDED) {
+    const [was, is] = [await town(slug, { noYards: true }), await town(slug)];
+    const kept = new Set(is.homes.map(key));
+    const lost = was.homes.filter((h) => !kept.has(key(h)));
+    t.diagnostic(`${slug}: houses ${was.homes.length} -> ${is.homes.length}, larger buildings ${was.shapes.length} -> ${is.shapes.length}, trees ${was.trees.length + was.close.length} -> ${is.trees.length + is.close.length}`);
+    assert.deepEqual(lost.filter((h) => far([h.x, h.y])).map(key), [], `${slug}: houses lost away from its sidings`);
+    const n = is.homes.length;
+    const plan = { homes: { n, x: is.homes.map((h) => h.x), y: is.homes.map((h) => h.y) }, shapes: [] };
+    const marks = plotsOf([], under(W)).made(plan).homes;
+    const at = (share) => {
+      const stood = new Array(2 * PLOTS + 1).fill(0);
+      stood[2 * PLOTS] = share;
+      return marks.filter((m) => cleared(m, stood) > 0.5).length;
+    };
+    sunk += at(1);
+    assert.equal(at(0.058 / 0.45), 0, `${slug}: all of them stand again from close to`);
+  }
+  assert.ok(sunk > 0, "some sink under the tracks as they are with a town in view");
 });
 
 // Woodford's lie where this drawing has its station building (on one side) and no land (on the other): they are put further from the

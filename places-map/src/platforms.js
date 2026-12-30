@@ -19,7 +19,7 @@ const BY = 4;
    to as near the rails as ever. `CLOSE`: the line at its narrowest (stature.js `line`) */
 export const BIG = 0.13;
 export const TALL = 0.1;
-const CLOSE = 0.058;
+export const CLOSE = 0.058;
 /* how much further than the station's nearest stop another may be, and still be its own */
 const OWN = 0.6;
 /* how far from the middle of a line its trains reach, and how near to it the front of a platform's shape comes
