@@ -302,6 +302,7 @@ test.describe("walks beta guard", () => {
     await page.waitForFunction(() => loadedWalks());
     await page.evaluate(() => openSearchScreen());
     await page.getByRole("searchbox", { name: "Search the map" }).fill("golden hill");
+    await page.locator('#mapSearchResults [data-search-tab="walks"]').click();
     // A walk hit is the standard walk card (ac8699df), so it carries the walk's summary and chips rather than a "Walk" label.
     const result = page.locator("#mapSearchResults .walk-card").filter({ hasText: "Golden Hill" }).first();
     await expect(result).toBeVisible();

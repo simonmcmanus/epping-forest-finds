@@ -27,6 +27,8 @@ const SEEN = 0.015;
 /* Are the sizes `now` (line, train, pixels a unit, how much a map) other than those `built` for? `much`: by more than what
    is seen; with 0, at all */
 export const resized = (now, built, much) => !built.length || now.some((v, i) => Math.abs(v - built[i]) > much * (i < 3 ? built[i] : 1));
+// Visible town crossings need re-shaping even when the town itself fails the coarse sight test.
+export const bridgeInSight = (town, crossings, sees, crossingSeen) => sees(town) || crossings.some((c) => !c.none && crossingSeen(town, c.x, c.y));
 const cnv = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -595,7 +597,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
         pieces.push(q);
         await turn();
       }
-      const deck = town && bridgeShape(W, CROSSINGS.filter((c) => W.townOf([c.x, c.y]) === town), town.cuts);
+      const crossings = town ? CROSSINGS.filter((c) => W.townOf([c.x, c.y]) === town) : [];
+      const deck = town && bridgeShape(W, crossings, town.cuts);
       if (deck) {
         const walls = new T.Mesh(deck.walls, bridgeWalls);
         /* over the track, which is laid on the land without depth of its own */
@@ -608,7 +611,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
           q.visible = false;
           groups[town.i].add(q);
         }
-        decks.push({ town, top, walls, place: deck.place, built: [] });
+        decks.push({ town, top, walls, place: deck.place, built: [], crossings });
       }
     },
     /* the level crossing's [x, y, town] while its arms are drawn, or null */
@@ -638,7 +641,7 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
     /* the share of its full width that it has, seen from here, and how much of it is drawn as on a map */
     /* A bridge's shape is made again only where it is in view (`sees(town)`), one town a frame: while the view moves, only when
        the sizes have changed by what is seen; once it rests, exactly. True while another is still to be made */
-    narrow(v, afar, big = v, ppu = 1, sees = () => true) {
+    narrow(v, afar, big = v, ppu = 1, sees = () => true, crossingSeen = () => false) {
       slim.value = v;
       M.sidings.opacity = faded * FAINT * (1 - smooth(0.2, 0.8, afar));
       M.sidings.visible = afar < 0.8;
@@ -665,7 +668,11 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       for (let k = 0; k < decks.length; k++) {
         const i = (next + k) % decks.length,
           d = decks[i];
-        if (!groups[d.town.i].visible || !resized(now, d.built, much) || !sees(d.town)) continue;
+        if (!groups[d.town.i].visible || !resized(now, d.built, much)) continue;
+        // In a street-level view near a town edge, its centre and outline can
+        // both be outside the sight test even while its crossing is on screen.
+        // Keep that visible bridge at the same scale as its railway.
+        if (!bridgeInSight(d.town, d.crossings, sees, crossingSeen)) continue;
         if (made) {
           next = i;
           return true;

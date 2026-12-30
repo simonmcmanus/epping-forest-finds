@@ -285,7 +285,14 @@ test("in a raised town the stations' platforms lie along their line, beside the 
     /* (but where the drawn line ends first, as far along it as it goes) */
     const ends = site.r.runs.some((run) => run.t === site.town && [run.a + site.half, run.b - site.half].some((s) => Math.abs(s - site.s) < 1e-6));
     if (!ends) assert.ok(along <= (site.half / SHOWN) * BIG + Math.max(wide, deep) * 0.75 * spot[6], `${site.id} is ${along.toFixed(2)} along the line from its building`);
-    if (site.near ? out > 0 : out < 0) assert.ok(along >= (site.half / SHOWN) * BIG + (Math.min(wide, deep) / 2) * spot[6], `${site.id} is clear of its building`);
+    if (site.id === "station-theydon-bois") {
+      // This surveyed physical-width station is beside the actual platforms,
+      // not shifted away just to avoid a camera-side overlap.
+      const centre = (await engine("station-footbridges.js")).THEYDON_PLATFORM_CENTRE;
+      const { xy } = await engine("util.js");
+      assert.ok(Math.hypot(...site.at.map((v,i)=>v-xy(...centre)[i]))<0.03, "surviving footbridge lands on its actual platform pair");
+      assert.ok(Math.abs(out)>=LIP*.058+(2.03-LIP)*BIG, "station model centre is outside its actual platform");
+    } else if (site.near ? out > 0 : out < 0) assert.ok(along >= (site.half / SHOWN) * BIG + (Math.min(wide, deep) / 2) * spot[6], `${site.id} is clear of its building`);
     // the line beside all of it is drawn when its town is raised
     assert.ok(site.r.runs.some((run) => run.t === site.town && run.a <= site.s - site.half + 1e-6 && run.b >= site.s + site.half - 1e-6), site.id);
   }

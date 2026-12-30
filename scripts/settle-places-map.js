@@ -144,10 +144,10 @@ function besideLine({ BIG, NEAR, CAR, footprint, townSize, inPoly, lines, statur
   const side = dx * -p.v + dy * p.u < 0 ? -1 : 1;
   /* abreast of its station's platform where one stands (platforms.js), or else of its place */
   const [on, away] = platform
-    ? [platform.on, platform.n.map((v) => v * (side * (-p.v * platform.n[0] + p.u * platform.n[1]) < 0 ? -1 : 1))]
+    ? [m.fixedRealWidth ? [real[0] - dx, real[1] - dy] : platform.on, platform.n.map((v) => v * (side * (-p.v * platform.n[0] + p.u * platform.n[1]) < 0 ? -1 : 1))]
     : [[real[0] - dx, real[1] - dy], [-p.v * side, p.u * side]];
   /* its size and the line's at `z` times the town view, as the map draws them */
-  const grown = (z) => (stature.landmark(z, 0.4, 1) / stature.landmark(1, 0.4, 1)) * (stature.fullSize(m, z, 1) / stature.fullSize(m, 1, 1));
+  const grown = (z) => m.fixedRealWidth ? 1 : (stature.landmark(z, 0.4, 1) / stature.landmark(1, 0.4, 1)) * (stature.fullSize(m, z, 1) / stature.fullSize(m, 1, 1));
   const { shape } = m.outline;
   const unit = (z) => (townSize(m, m.scale ?? 1) * grown(z) * (shape.size ?? stature.SHAPE_SIZE)) / stature.SHAPE_SIZE;
   const size = unit(STATION_TOUCH);
@@ -168,7 +168,11 @@ function besideLine({ BIG, NEAR, CAR, footprint, townSize, inPoly, lines, statur
   /* on the platform's side, the one away from the camera, it stands beyond the platform: on the other, beyond the rails */
   const behind = away[0] * Math.sin(YAW) + away[1] * Math.cos(YAW) < 0;
   const back = NEAR * stature.line(30, 0.4, 1, 0.3) + (PLATFORM_BACK - NEAR) * BIG;
-  const least = Math.max(half(30), behind ? back : 0) + STATION_GAP;
+  const platformBack = (z) => {
+    const slim=stature.line(z,0.4,1,0.3);
+    return NEAR*slim+(PLATFORM_BACK-NEAR)*Math.max(slim,BIG);
+  };
+  const least = Math.max(half(30), behind || m.fixedRealWidth ? back : 0) + STATION_GAP;
   const spot = (out, along) => [on[0] + away[0] * out - away[1] * along, on[1] + away[1] * out + away[0] * along];
   /* the nearest to the line it is clear at, abreast of there, or else as little along the line from there as will do */
   const town = W.towns.find((t) => t.slug === m.t);
@@ -193,8 +197,8 @@ function besideLine({ BIG, NEAR, CAR, footprint, townSize, inPoly, lines, statur
   const at = found || spare || spot(least + reach * size, 0);
   const hold = about(at).map(rounded);
   let z = 0.8;
-  for (let next = 0.8; next <= 30; next += 0.05) if (!clear(at, next, half(next) + CLEAR / 4, hold)) z = next + 0.05;
-  return { at, hold: [...hold, size], from: z > 0.85 ? rounded(z) : 0 };
+  for (let next = 0.8; next <= 30; next += 0.05) if (!clear(at, next, Math.max(half(next), m.fixedRealWidth ? platformBack(next) : 0) + CLEAR / 4, hold)) z = next + 0.05;
+  return { at, hold: [...hold, size], from: z > 0.85 ? rounded(m.fixedRealWidth ? z * 1.08 : z) : 0 };
 }
 
 /* `real`, or the nearest place off the paint of every road, on the same side of each as `real` is and within `MOST` of it: clear of

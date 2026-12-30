@@ -6125,6 +6125,11 @@ body.town-choosing #consentBanner:not([data-question="location"]), body.town-cho
 .town-tab.is-on { color: var(--ink); font-weight: 850; }
 .town-tab.is-on::before { background: var(--tab-indicator, var(--nav)); }
 :root[data-theme="dark"] .town-tab.is-on::before { background: var(--ink); }
+/* Search's tabs are buttons in the same strip (map-search.js searchTabsHtml). */
+/* The shared strip is flush to the panel edge; inside the results it sits within them. */
+#mapSearchResults > .search-tabs { margin: 0 0 var(--space-2); }
+.search-tabs .town-tab { background: none; border: 0; font-family: inherit; cursor: pointer; }
+.search-tab-count { font-weight: 650; color: var(--muted); }
 .town-tab:focus-visible { outline: 3px solid var(--nav); outline-offset: -3px; border-radius: var(--space-2); }
 .town-tab { transition: color var(--motion-base) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
 .town-tab::before { transition: background-color var(--motion-base) var(--ease-out); }

@@ -8,6 +8,7 @@ import SPOTS from '../data/spots.json';
 import { CAR, YAW } from './constants.js';
 import { LOCALS, MARKS } from './monuments.js';
 import { xy } from './util.js';
+import { THEYDON_PLATFORM_CENTRE } from './station-footbridges.js';
 
 /* how wide a line is drawn with a town in view (stature.js `line`), and so how long a platform is there: it narrows in proportion
    from nearer, and along the line too */
@@ -80,12 +81,41 @@ export function sites(W, spots = SPOTS) {
       : [];
     const best = [...placed, ...along].find((p) => p.clear) || placed[0];
     if (!best) return [];
-    const far = clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading);
+    // At Theydon Bois the known platform bridge must land on the actual
+    // platforms. The usual camera-avoidance move had pushed both painted
+    // platforms over a hundred metres south towards Abridge Road.
+    // Anchor only this surveyed pair to the existing line, retaining
+    // normal width, length, rail clearance, and the station's own building.
+    const anchored = id === 'station-theydon-bois' ? surveyed(W, best.fit, half, xy(...THEYDON_PLATFORM_CENTRE)) : null;
+    const far = anchored || clear(W, best, half, spots[id], SHAPES[id], SHAPES[id]?.heading);
     /* and across the line from it, unless another line's trains run there. Where it is moved past the end of the station's building
        that is past it for both */
     const other = beside(W, { ...best.fit, s: far.s }, half, true);
     return [{ id, half, shape, ...far }, ...(other.clear ? [{ id, half, shape, near: true, ...other.site }] : [])];
   });
+}
+
+/* Nearest point on the same mapped route to an independently surveyed
+   platform centre. Keep the full platform inside its original drawn run and
+   never replace the normal fit unless the result also clears both rails. */
+function surveyed(W, fit, half, point) {
+  const r=fit.r;
+  const run=r.runs.find(q=>q.t===fit.town && fit.s>=q.a && fit.s<=q.b);
+  if(!run)return null;
+  const lo=Math.max(run.a,r.under)+half, hi=run.b-half;
+  if(lo>hi)return null;
+  let best={d:Infinity,s:fit.s};
+  for(let i=1;i<r.p.length;i++){
+    const [a,b]=[r.p[i-1],r.p[i]],dx=b[0]-a[0],dy=b[1]-a[1];
+    const long=r.cum[i]-r.cum[i-1]||1;
+    const k=Math.max(0,Math.min(1,((point[0]-a[0])*dx+(point[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+    const s=Math.max(lo,Math.min(hi,r.cum[i-1]+k*long)), p=W.where(r,s);
+    const d=Math.hypot(point[0]-p[0],point[1]-p[1]);
+    if(d<best.d)best={d,s};
+  }
+  const wanted={...fit,s:best.s};
+  const first=beside(W,wanted,half), second=beside(W,wanted,half,true);
+  return first.clear&&second.clear?first.site:null;
 }
 
 /* `site`, moved along its line to the station's own building (scripts/settle-places-map.js): abreast of it where that stands on

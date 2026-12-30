@@ -1540,3 +1540,102 @@ test("the trees of a known row stand whatever is built large beside them", async
   const { trees } = without(plan, [{ at: () => true, foot: [0, 0] }]);
   assert.deepEqual([trees.n, [...trees.row]], [1, [1]]);
 });
+
+test("Theydon Bois has both its separate real footbridge structures with an open train span", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [bridges, station, { buildWorld }, { BED }, { inPoly }] = await Promise.all(
+    ["bridges.js","station-footbridges.js","world.js","constants.js","util.js"].map(engine));
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const actual = bridges.CROSSINGS.filter(c => station.stationFootbridge(c));
+  assert.equal(actual.length, 2);
+  assert.deepEqual(actual.map(c => station.stationFootbridge(c).osmWay).sort((a,b)=>a-b), [23326290,571670852]);
+  const roads = bridges.CROSSINGS.filter(c=>c.town==="theydon-bois" && c.how==="over" && !c.none).map(road=>({road,line:Array.from({length:101},(_,k)=>bridges.along(road).at(k/10-5))}));
+  for (const c of actual) {
+    const src = station.stationFootbridge(c);
+    assert.ok(!c.none, `${src.id} is no longer suppressed by the default bridge stairs`);
+    assert.equal(c.town, "theydon-bois");
+    assert.ok(Math.hypot(xy(src.lon,src.lat)[0]-c.x,xy(src.lon,src.lat)[1]-c.y)<.07);
+    const town=W.townOf([c.x,c.y]);
+    for (const slim of [.25,.13,.058]) {
+      const shape=bridges.bridgeShape(W,[c]);
+      shape.place(slim,slim,60,0);
+      const p=shape.walls.attributes.position, colors=shape.walls.attributes.color;
+      assert.ok(shape.walls.drawRange.count>1000, `${src.id} has framed mesh, not a generic wall`);
+      assert.ok(colors.count>=shape.walls.drawRange.count);
+      const dims=station.stationBridgeDimensions(src.kind,{slim,big:slim,deep:c.deep,open:slim,bed:BED,roof:1.66});
+      assert.ok(dims.deck-dims.thick > dims.rail+BED+1.66*slim, "underside clears train roof");
+      for(let i=0;i<shape.walls.drawRange.count;i++){
+        const q=[p.getX(i),p.getZ(i)];
+        assert.ok(inPoly(...q,town.poly));
+        for (const {road,line} of roads) {
+          assert.ok(toLine(q,line)>=bridges.halfRoad(road.kind,60), "no stair lies on Abridge Road");
+        }
+      }
+      const faces=station.stationBridgeFaces(src.kind,dims);
+      const direction=src.kind==="public"?-1:1;
+      const outer=faces.flatMap(f=>f.pts).filter(q=>Math.abs(q[0])>dims.over-dims.width*.6);
+      assert.ok(outer.some(p=>p[1]*direction>dims.w+dims.run*.8), "real staircase descends the documented direction");
+      assert.ok(Math.max(...outer.map(p=>-p[1]*direction))<dims.w+dims.run*.25, "no opposite generic stair");
+    }
+  }
+});
+
+test("Theydon station stays its measured width, on the correct side of the real platform bridge", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{buildWorld}, bridges, station, platforms, {adjust,parse,seat}, frontage, stature, {xy,inPoly}] = await Promise.all(
+    ["world.js","bridges.js","station-footbridges.js","platforms.js","buildings.js","frontage.js","stature.js","util.js"].map(engine));
+  const W=buildWorld();
+  bridges.cuttings(W);
+  adjust(W, parse(require("../data/places-map/buildings.json")));
+  for(const m of W.locals)seat(W,m);
+  const m=W.locals.find(m=>m.id==="station-theydon-bois");
+  assert.equal(m.realWidthMetres,19.5);
+  assert.equal(m.fixedRealWidth,true);
+  assert.deepEqual([m.x,m.y],[0.103165,51.671759],"the existing Nearby pin did not move");
+  const sites=platforms.sites(W).filter(s=>s.id===m.id);
+  assert.equal(sites.length,2);
+  const centre=xy(...station.THEYDON_PLATFORM_CENTRE);
+  for(const s of sites)assert.ok(Math.hypot(...s.at.map((v,i)=>v-centre[i]))<.03);
+  const c=bridges.CROSSINGS.find(c=>station.stationFootbridge(c)?.kind==="lattice");
+  for(const z of [7,12,20,40]){
+    const slim=stature.line(z,.4,1,.3),big=stature.train(z,.4,1);
+    const size=frontage.tallAt(m,z),shape=m.outline.shape;
+    assert.ok(Math.abs(size*shape.wide*111.2-19.5)<.05);
+    const at=m.hold?m.p.map((v,k)=>v+m.hold.by[k]*(size-m.hold.at)):m.p;
+    const heading=(shape.heading-(m.spin||0))*Math.PI/180;
+    const [co,si]=[Math.cos(heading),Math.sin(heading)];
+    const dims=station.stationBridgeDimensions("lattice",{slim,big,deep:c.deep,open:slim});
+    // Each real stair foot lands on the corresponding painted platform.
+    const siteRings=sites.map(s=>{
+      const row=(d)=>Array.from({length:17},(_,i)=>platforms.drawn(s,(i/16-.5)*s.shape.long,d,slim));
+      return [...row(platforms.LIP),...row(2.03).reverse()];
+    });
+    for(const sign of [-1,1]){
+      const a=sign*dims.over,q=dims.w+dims.run;
+      const foot=[c.x+c.dx*a-c.dy*q,c.y+c.dy*a+c.dx*q];
+      assert.ok(siteRings.some(r=>inPoly(...foot,r)),"bridge stair lands on its platform");
+    }
+    const faces=station.stationBridgeFaces("lattice",dims);
+    for(const f of faces)for(const [a,q,h] of f.pts){
+      const x=c.x+c.dx*a-c.dy*q-at[0],y=c.y+c.dy*a+c.dx*q-at[1];
+      assert.ok(!(Math.abs(x*co-y*si)<shape.wide*size/2-.003&&Math.abs(x*si+y*co)<shape.deep*size/2-.003&&h>0&&h<shape.high*size), "station no longer covers the bridge's ironwork");
+    }
+  }
+});
+
+
+test("a visible station crossing is refreshed even when the town fails the coarse sight test", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [rails, bridges, station, {buildWorld}] = await Promise.all(["rails.js","bridges.js","station-footbridges.js","world.js"].map(engine));
+  const W = buildWorld();
+  bridges.cuttings(W);
+  const actual = bridges.CROSSINGS.filter(c => station.stationFootbridge(c));
+  assert.equal(actual.length, 2);
+  const town=W.townOf([actual[0].x,actual[0].y]);
+  const seen=(t,x,y)=>t===town && Math.hypot(x-actual[1].x,y-actual[1].y)<.1;
+  assert.ok(rails.bridgeInSight(town,actual,()=>false,seen));
+  assert.ok(!rails.bridgeInSight(town,actual.map(c=>({...c,none:true})),()=>false,seen));
+  assert.ok(!rails.bridgeInSight(town,actual,()=>false,()=>false));
+  assert.ok(rails.bridgeInSight(town,actual,()=>true,()=>false));
+});
