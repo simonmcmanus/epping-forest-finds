@@ -904,7 +904,7 @@ test.describe("the homepage's 3D forest", () => {
     expect(await page.evaluate(() => /** @type {any} */ (window).is.errors)).toEqual([]);
   });
 
-  for (const [name, size, insets] of /** @type {const} */ ([["a phone", [390, 844], { left: 0, right: 0, top: 60, bottom: 451 }], ["a wide screen", [1280, 800], { left: 440, right: 10, top: 16, bottom: 66 }]])) test(`on ${name} every walk that goes by has its numbered stops on the map in their order, clear of the card, and the buildings among them stand there in 3D, large enough to be known`, async ({ page }) => {
+  for (const [name, size, insets] of /** @type {const} */ ([["a phone", [390, 844], { left: 24, right: 24, top: 96, bottom: 340 }], ["a wide screen", [1280, 800], { left: 448, right: 24, top: 96, bottom: 66 }]])) test(`on ${name} every walk that goes by has its numbered stops on the map in their order, clear of the card, and the buildings among them stand there in 3D, large enough to be known`, async ({ page }) => {
     test.setTimeout(180_000);
     await forest(page, { size, insets, is: { calm: true } });
     const list = await page.evaluate(async () => {
@@ -921,7 +921,7 @@ test.describe("the homepage's 3D forest", () => {
     };
     const [left, right, top, bottom] = [insets.left, size[0] - insets.right, insets.top, size[1] - insets.bottom];
     for (const [i, [id, n]] of list.entries()) {
-      await page.evaluate((i) => /** @type {any} */ (window).api.stroll(i, { bare: true, after: 0.6 }), i);
+      await page.evaluate((i) => /** @type {any} */ (window).api.stroll(i, { bare: true, from: 0.7, each: 0.5 }), i);
       await go(page, { walk: i, yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] });
       const there = () => page.evaluate(() => { const { api } = /** @type {any} */ (window); return { stops: api.stops(), spots: Object.fromEntries(api.spots().filter((m) => m.shape && m.pop > 0).map((m) => [m.id, m.shape.box])) }; });
       await expect.poll(async () => { const { stops, spots } = await there(); return [stops.length, Object.values(known[id]).filter((m) => !spots[m])]; }, { timeout: 30_000 }).toEqual([n, []]);
@@ -1128,6 +1128,40 @@ for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
     await expect.poll(async () => !!(await state(page, "you"))[0], { timeout: 45_000 }).toBe(true);
     await atRest(page);
     await expect(page).toHaveScreenshot(`homepage-story-woodford-walk-${colorScheme}.png`, { caret: "hide" });
+  });
+}
+
+// The walks card over the map as the first walk goes by: its line has come to a stop whose name is over the pin, and stands there, as the reader has stopped it.
+// And for a reader who wants no movement, all of the walk with every name that has room.
+for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
+  for (const still of [false, true]) test(`snapshot: homepage story, a walk on the 3D forest with ${still ? "all of its names and reduced motion" : "the name of the stop that it has come to"}, ${colorScheme} colour scheme`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ colorScheme, reducedMotion: still ? "reduce" : "no-preference" });
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      w.__homeForest3dForce = true;
+      localStorage.setItem("ff-location-v1", "declined");
+      let own;
+      Object.defineProperty(w, "HomeForest3d", { get: () => own && { ...own, create: async (host) => (w.api = await own.create(host)) }, set: (v) => { own = v; } });
+    });
+    await page.route("**/api/cows**", (route) => route.abort());
+    if (!still) await page.clock.install();
+    await page.goto("/#walks");
+    await expect(page.locator(".story")).toHaveClass(/\bis-covered\b/, { timeout: 60_000 });
+    await expect(page.locator('.stop[data-stop="walks"]')).toHaveClass(/\bhere\b/);
+    const pins = () => page.evaluate(() => /** @type {any} */ (window).api.stops().length);
+    if (still) await expect.poll(pins, { timeout: 45_000 }).toBe(4);
+    else {
+      /* on a clock that stands, up to the third pin */
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+      for (let i = 0; i < 200 && await pins() < 3; i++) await page.clock.runFor(50);
+      await page.clock.runFor(200);
+      await page.getByRole("button", { name: "Pause", exact: true }).evaluate((el) => /** @type {HTMLElement} */ (el).click());
+      await page.clock.resume();
+      expect(await pins()).toBe(3);
+    }
+    await atRest(page);
+    await expect(page).toHaveScreenshot(`homepage-story-walk-${still ? "still" : "names"}-${colorScheme}.png`, { caret: "hide" });
   });
 }
 
