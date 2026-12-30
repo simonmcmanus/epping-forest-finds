@@ -6425,7 +6425,7 @@ test.describe("the homepage story", () => {
   }
   test("snapshot: homepage story, the train card on its way with the forest up", async ({ page }) => {
     await atOnce(page, "train", 7500);
-    await expect(stop(page, "train").locator(".soon")).toHaveText("Snaresbrook");
+    await expect(stop(page, "train").locator(".soon")).toHaveText("Leytonstone");
     await picturesIn(stop(page, "train"));
     await expect(page).toHaveScreenshot("homepage-story-train-forest.png", { caret: "hide" });
   });
