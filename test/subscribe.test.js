@@ -63,7 +63,7 @@ test("a silently accepted honeypot submission is visible in privacy-safe functio
 
 test("the consent wording is recorded so it survives later copy changes, and is what the form shows", () => {
   assert.match(subscribe.BETA_CONSENT_WORDING, /^By signing up, you’re on the beta waiting list, and we’ll email you about the beta\. Unsubscribe from any email\.$/);
-  assert.strictEqual(subscribe.CONSENT_WORDING, "Tick this to also get the weekly Epping Forest Ledger and news about the app by email. You can untick it or unsubscribe at any time.");
+  assert.strictEqual(subscribe.CONSENT_WORDING, "Optional. Tick this to also get the weekly Epping Forest Ledger by email. You can untick it or unsubscribe at any time.");
   for (const wording of [subscribe.BETA_CONSENT_WORDING, subscribe.CONSENT_WORDING]) {
     assert.doesNotMatch(wording, /waitlist|launch news|early tester|when they launch/i);
   }
@@ -79,7 +79,7 @@ test("the endpoint still requires affirmative consent from the signup action", a
       body: JSON.stringify({ email: "walker@example.com", consent })
     });
     assert.strictEqual(result.statusCode, 400);
-    assert.strictEqual(JSON.parse(result.body).error, "Please use the ‘Sign up for updates’ button to sign up.");
+    assert.strictEqual(JSON.parse(result.body).error, "Please use the ‘Join the waiting list’ button to sign up.");
   }
 });
 
@@ -407,7 +407,7 @@ test("Sign-up without JavaScript and the Ledger box ticked joins both lists and 
   for (const ledger of ["yes", "on"]) {
     await withBrevo(201, async (calls) => {
       const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "", ledger });
-      assertReadablePage(result, 200, "You’re signed up", "Thanks. You’ll get the weekly Epping Forest Ledger from");
+      assertReadablePage(result, 200, "You’re signed up", "You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.");
       assert.deepEqual(calls[0].body.listIds, [9, 7]);
     });
   }
@@ -459,13 +459,13 @@ test("Sign-up without JavaScript explains each refusal on a readable page", asyn
   const sub = loadSubscribeWithUpstream();
   const cases = [
     [{ email: "nope", consent: "yes" }, 201, 400, "Please enter a valid email address."],
-    [{ email: EMAIL }, 201, 400, "Please use the ‘Sign up for updates’ button to sign up."],
+    [{ email: EMAIL }, 201, 400, "Please use the ‘Join the waiting list’ button to sign up."],
     [{ email: EMAIL, consent: "yes" }, { status: 400, body: { code: "invalid_parameter" } }, 400, "We could not add that address. Please check it and try again."],
     [{ email: EMAIL, consent: "yes" }, 500, 502, "Sign-up is temporarily unavailable. Please try again later."],
   ];
   for (const [fields, answer, status, message] of cases) {
     await withBrevo(answer, async () => {
-      assertReadablePage(await postForm(sub, fields), status, "Be in the know", message);
+      assertReadablePage(await postForm(sub, fields), status, "Join the beta waiting list", message);
     });
   }
 });
@@ -512,7 +512,7 @@ test("Sign-up refuses the twenty-first try in an hour from one network, on both 
     const over = await sub.handler(from("203.0.113.5"), {});
     assert.equal(over.statusCode, 429);
     assert.deepEqual(JSON.parse(over.body), { error: TOO_MANY });
-    assertReadablePage(await sub.handler(from("203.0.113.5", true), {}), 429, "Be in the know", TOO_MANY);
+    assertReadablePage(await sub.handler(from("203.0.113.5", true), {}), 429, "Join the beta waiting list", TOO_MANY);
     assert.equal(calls.length, 20);
     assert.equal((await sub.handler(from("198.51.100.7"), {})).statusCode, 200, "another network is unaffected");
     const kept = JSON.stringify([...store.data]) + output.join("\n");

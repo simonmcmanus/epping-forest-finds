@@ -66,7 +66,7 @@ function escapeHtml(value) {
 
 // What the confirmation says, matching the two paragraphs in index.html.
 const LEDGER_CONFIRMATION =
-  "Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.";
+  "You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.";
 const BETA_CONFIRMATION =
   "You’re on the list. We’ll be in touch about the beta soon.";
 
@@ -80,7 +80,7 @@ function htmlResponse(statusCode, body, ledger) {
         <p><a href="/">Back to the homepage</a></p>
       </div>`
     : `<div class="inbox-copy">
-        <h1>Be in the know</h1>
+        <h1>Join the beta waiting list</h1>
         <p class="form-msg is-error" role="alert">${escapeHtml(body.error)}</p>
         <p><a href="/#signup">Back to the homepage</a></p>
       </div>`;
@@ -123,7 +123,7 @@ function isFormPost(headers = {}) {
 // The Ledger box: true from the script, "yes" (or a bare checkbox's "on") from a posted form.
 const wantsLedger = (value) => value === true || value === "yes" || value === "on";
 
-// A posted form carries consent as the value of the "Sign up for updates" button.
+// A posted form carries consent as the value of the "Join the waiting list" button.
 function formPayload(body) {
   const fields = new URLSearchParams(body);
   return {
@@ -222,7 +222,7 @@ async function signUp(event, context, form) {
 
   if (payload.consent !== true) {
     log("rejected missing consent");
-    return response(400, { error: "Please use the ‘Sign up for updates’ button to sign up." });
+    return response(400, { error: "Please use the ‘Join the waiting list’ button to sign up." });
   }
 
   // Silently accept anything that looks automated: telling a bot it was

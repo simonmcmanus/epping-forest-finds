@@ -719,8 +719,8 @@ function settingsAccountHtml(account, note = "", notInBeta = false) {
   }
   return `<p class="settings-description">Already in the beta? Sign in with the same account you used to join.</p>
     <a id="settingsSignIn" class="button settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>
-    <p class="settings-description">Not in the beta yet? Want the weekly Ledger by email? Tick the box when you sign up below.</p>
-    <a id="settingsSignup" class="button button-ghost button-small settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>${noteHtml}`;
+    <p class="settings-description">Not in the beta yet? Join the beta waiting list. You can also tick a box there to get the weekly Ledger by email.</p>
+    <a id="settingsSignup" class="button button-ghost button-small settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Join the waiting list</a>${noteHtml}`;
 }
 
 function takeMergeOutcome() {

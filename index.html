@@ -130,7 +130,7 @@
         <div class="cta">
           <a class="cta-btn cta-ghost hero-ledger-link" href="/reports/">Read the latest Ledger →</a>
           <a class="cta-btn" href="/nearby">Open the map</a>
-          <p class="cta-note">Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you <a href="#signup">sign up below</a>.</p>
+          <p class="cta-note">Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you <a href="#signup">join the beta waiting list below</a>.</p>
         </div>
       </div>
       <figure class="hero-photo">
@@ -205,20 +205,20 @@
         <div id="signupEntry">
           <div class="card-head">
             <img class="card-icon" src="assets/home/mail.png" width="44" height="44" alt="">
-            <h2>Be in the know</h2>
+            <h2>Join the beta waiting list</h2>
           </div>
           <p class="signup-intro">Want in early? Join the beta waiting list and we’ll tell you the moment it opens.</p>
 
           <form id="signupForm" class="signup-form" method="post" action="/api/subscribe" novalidate>
             <div class="signup-ledger">
               <input id="ledger" name="ledger" type="checkbox" value="yes" autocomplete="off" aria-describedby="ledgerConsent">
-              <label for="ledger">Would you like to receive ledger updates?</label>
-              <p class="form-small" id="ledgerConsent">Tick this to also get the weekly Epping Forest Ledger and news about the app by email. You can untick it or unsubscribe at any time.</p>
+              <label for="ledger">Receive weekly forest updates in the meantime</label>
+              <p class="form-small" id="ledgerConsent">Optional. Tick this to also get the weekly Epping Forest Ledger by email. You can untick it or unsubscribe at any time.</p>
             </div>
             <label class="field-label" for="email">Email address</label>
             <div class="signup-row">
               <input class="field" id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com">
-              <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Sign up for updates</button>
+              <button class="cta-btn" type="submit" name="consent" value="yes" aria-describedby="signupConsent"><svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 20 4l-4.5 16-4-6-6-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M11.5 14 20 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Join the waiting list</button>
             </div>
             <p class="form-small" id="signupConsent">By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.</p>
 
@@ -241,7 +241,7 @@
           </div>
           <div class="inbox-copy">
             <h2 id="confirmationHeading" tabindex="-1" aria-describedby="confirmationInstructions">You’re signed up</h2>
-            <p id="confirmationInstructions">Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+            <p id="confirmationInstructions">You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.</p>
             <p id="confirmationBeta" hidden>You’re on the list. We’ll be in touch about the beta soon.</p>
           </div>
         </div>

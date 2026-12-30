@@ -289,7 +289,7 @@ Sections, in order:
    screens (stacked on mobile). The introduction doubles as the explicit opt-in
    statement above the form; the privacy line sits below. Both use the full card
    content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers news about the app and weekly Epping Forest Ledger updates.
+   statement covers the beta; the optional box covers the weekly Epping Forest Ledger.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
@@ -1203,13 +1203,13 @@ The map is open to everyone, so the homepage shows the open state:
 
 | CTA | Supporting line |
 | --- | --- |
-| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you sign up below." (“sign up below” links to `#signup`.) |
+| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Tick the box when you join the beta waiting list below." (“join the beta waiting list below” links to `#signup`.) |
 
 No marketing page describes the map as invite-only or on trial: the only mention of a beta is the sign-up form's waiting list.
-The signup heading is “Be in the know”, the submit button
-is “Sign up for updates”, and the introduction states the beta waiting list. An unchecked box, “Would you like to
-receive ledger updates?”, adds the Ledger list (section 9).
-The confirmation heading is “You’re signed up”; with the box ticked its text says the visitor will get the weekly Ledger and news about the app, and can unsubscribe from any email; otherwise it says “You’re on the list. We’ll be in touch about the beta soon.”
+The signup heading is “Join the beta waiting list”, the submit button
+is “Join the waiting list”, and the introduction states the beta waiting list. An unchecked box, “Receive weekly
+forest updates in the meantime”, adds the Ledger list (section 9).
+The confirmation heading is “You’re signed up”; with the box ticked it says “You’re on the beta waiting list, and you’ll get the weekly Epping Forest Ledger too.”; otherwise it says “You’re on the list. We’ll be in touch about the beta soon.”
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
 side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
@@ -1251,10 +1251,10 @@ which addresses are on the list is an enumeration oracle.
   sign-in address to the beta waiting list, through the same code and consent record (`lib/mailing-lists.js`). It is the
   one way onto a list without the homepage form.
 
-- The dedicated email signup uses an explicit **“Sign up for updates”** button for the beta waiting list. The
+- The dedicated email signup uses an explicit **“Join the waiting list”** button for the beta waiting list. The
   nearby consent statement explains the sender and mailing scope, and is associated with the button via
   aria-describedby. Only submitting the form sends the affirmative consent flag to the endpoint.
-- The Ledger list is a separate choice: a checkbox labelled “Would you like to receive ledger updates?”, unchecked by
+- The Ledger list is a separate choice: a checkbox labelled “Receive weekly forest updates in the meantime”, unchecked by
   default. The Ledger consent statement always shows beneath it, ticked or not, because it says what ticking does; its
   wording is recorded only for a ticked sign-up.
 - Single opt-in. A visitor who submits the form is added straight away; no confirmation email is sent. The endpoint
@@ -1285,7 +1285,7 @@ which addresses are on the list is an enumeration oracle.
   `application/x-www-form-urlencoded`; the button's `name="consent" value="yes"`
   carries the consent and every check above applies. The answer is a small
   `noindex` HTML page with the same status code: **“You’re signed up”** and the
-  confirmation text for the choice made, or “Be in the know” with the same error message, each with a
+  confirmation text for the choice made, or “Join the beta waiting list” with the same error message, each with a
   “Back to the homepage” link (to `/#signup` after an error). The address is not
   repeated. JSON requests are answered with JSON; base64-encoded bodies are decoded.
 - On success with JavaScript, the entire signup introduction and form are hidden and replaced by
@@ -1303,7 +1303,7 @@ which addresses are on the list is an enumeration oracle.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly.
   Beta waiting list: “By signing up, you’re on the beta waiting list, and we’ll email you about the beta. Unsubscribe from any email.”
-  Ledger list: “Tick this to also get the weekly Epping Forest Ledger and news about the app by email. You can untick it or unsubscribe at any time.”
+  Ledger list: “Optional. Tick this to also get the weekly Epping Forest Ledger by email. You can untick it or unsubscribe at any time.”
   Nothing else is sent to either list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)
