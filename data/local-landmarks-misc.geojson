@@ -7793,6 +7793,48 @@
     {"type":"Feature","id":"manual/broadmead-liston-way","geometry":{"type":"Point","coordinates":[0.0383122,51.6015863]},"properties":{"id":"manual/broadmead-liston-way","osmType":"manual","osmId":null,"name":"Liston Way (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
     {"type":"Feature","id":"manual/broadmead-elizabeth-court","geometry":{"type":"Point","coordinates":[0.03989799,51.60131847]},"properties":{"id":"manual/broadmead-elizabeth-court","osmType":"manual","osmId":null,"name":"Elizabeth Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
     {"type":"Feature","id":"manual/broadmead-lambourne-court","geometry":{"type":"Point","coordinates":[0.03938193,51.60011238]},"properties":{"id":"manual/broadmead-lambourne-court","osmType":"manual","osmId":null,"name":"Lambourne Court (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
-    {"type":"Feature","id":"manual/broadmead-coopersale-close","geometry":{"type":"Point","coordinates":[0.03905804,51.60110554]},"properties":{"id":"manual/broadmead-coopersale-close","osmType":"manual","osmId":null,"name":"Coopersale Close (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}}
+    {"type":"Feature","id":"manual/broadmead-coopersale-close","geometry":{"type":"Point","coordinates":[0.03905804,51.60110554]},"properties":{"id":"manual/broadmead-coopersale-close","osmType":"manual","osmId":null,"name":"Coopersale Close (Broadmead flats)","category":"building","categoryLabel":"Building","amenity":null,"shop":null,"highway":null,"tourism":null,"historic":null,"railway":null,"barrier":null,"entrance":null,"heritage":null,"website":"https://www.towerblock.eca.ed.ac.uk/node/56628.html","phone":null,"address":"Orchard Estate, Woodford","description":"One of the six 12-storey residential blocks on the Orchard Estate, originally the Broadmead Estate. Private homes, not a visitor attraction.","access":"private"}},
+    {
+      "type": "Feature",
+      "id": "manual/st-marys-south-woodford",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.020152850681739914,
+          51.59792752602667
+        ]
+      },
+      "properties": {
+        "id": "manual/st-marys-south-woodford",
+        "osmType": "manual",
+        "osmId": 58960422,
+        "name": "St Mary’s Church, South Woodford",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://www.stmaryswoodford.org.uk/",
+        "description": "The Grade II-listed parish church retains its early eighteenth-century brick west tower. After a fire in 1969, the church was rebuilt with a modern entrance on the High Road.",
+        "phone": null,
+        "address": "207 High Road, South Woodford, London E18 2PA",
+        "openingHours": null,
+        "aliasIds": [
+          "way/58960422"
+        ],
+        "era": {
+          "year": 1817,
+          "basis": "Historic England dates the body of the church to the early nineteenth century (1817), with its earlier west tower and rebuilt post-1969 interior.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081032",
+          "verifiedOn": "2026-12-30"
+        }
+      }
+    }
   ]
 }

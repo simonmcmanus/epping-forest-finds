@@ -29,7 +29,7 @@
     { "id": "church-loughton", "name": "St John the Baptist", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": { "zoomedOut": 1.15, "closeUp": 1.5 }, "settled": 0.5 },
     { "id": "church-buckhurst-hill", "name": "St John the Baptist", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     {"id": "church-chingford", "name": "All Saints Old Church", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.25, "realWidthMetres": 19.5, "latePhysicalWidth": true, "exteriorSite": true, "surveyedSpot": [-32.2626, 17.490045, 0.25, 0]},
-    { "id": "church-woodford", "name": "St Mary’s", "scale": 1, "eastMetres": 0, "northMetres": 0 },
+    {"id": "church-woodford", "name": "St Mary’s Church, South Woodford", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.3375, "sizes": {"zoomedOut": 0.85, "closeUp": 1.1, "pointed": 1.08}, "realWidthMetres": 23.8, "latePhysicalWidth": true, "surveyedSpot": [-9.212116, 42.072474, 0.3375, 0, -0.65, 0, 0.16906481, -0.65, 0, 1], "bounce": 0.3},
     { "id": "church-wanstead", "name": "St Mary the Virgin", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     {"id": "church-leytonstone", "name": "St John the Baptist", "scale": 1.0, "eastMetres": 0, "northMetres": 0, "settled": 0.1966, "realWidthMetres": 31.55, "sizes": {"zoomedOut": 0.85, "closeUp": 0.758, "pointed": 1.15}, "surveyedSpot": [-14.93239, 71.24245, 0.1966, 0, -0.1945, -0.2539, 0.21326]},
     {"id": "hunting-lodge", "name": "Queen Elizabeth’s Hunting Lodge", "scale": 1.45, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 1.1, "closeUp": 1.0919999999999999, "pointed": 1.25}, "settled": 0.339421, "surveyedSpot": [-10.826253, 5.55047, 0.339421, 0, 0.1, -1.1, 0.090544], "realWidthMetres": 10, "latePhysicalWidth": true},

@@ -203,6 +203,7 @@ const PLACE_PAINTINGS = {
   "/find/st-john-the-baptist-ig10/": ["church-loughton"],
   "/find/st-john-the-baptist-buckhurst-hill/": ["church-buckhurst-hill"],
   "/find/all-saints-the-old-church/": ["church-chingford", 0, 0, 92, 100],
+  "/nearby#place=id:manual/st-marys-south-woodford": ["church-woodford"],
   "/find/st-mary-the-virgin-e11/": ["church-wanstead"],
   "/find/st-john-the-baptist-leytonstone/": ["church-leytonstone"],
   "/nearby#place=id:queen-elizabeths-hunting-lodge": ["hunting-lodge"],

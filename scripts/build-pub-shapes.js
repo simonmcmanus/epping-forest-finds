@@ -172,6 +172,12 @@ async function main() {
     for (const id of ids) {
       // The three new station entrance volumes have dedicated original
       // procedural geometry. Their source PNGs are not generic extrusions.
+      // St Mary’s surveyed solid has bespoke authored textures and geometry,
+      // not a guessed generic extrusion of elevation PNGs.
+      if (id === 'church-woodford') {
+        console.log("church-woodford: retaining surveyed mesh; rebuild with docs/research/st-marys-woodford/build_st_marys.py");
+        continue;
+      }
       if (!measures.pubs[id] && STATION_SITES[id]?.generator) {
         console.log(`${id}: retaining custom source mesh; rebuild with ${STATION_SITES[id].generator}`);
         continue;

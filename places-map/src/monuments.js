@@ -81,7 +81,7 @@ export const LANDMARKS = [
     k: 'church',
     link: '/find/all-saints-the-old-church/',
   },
-  { id: 'church-woodford', t: 'woodford', n: 'St Mary’s', x: 0.0198, y: 51.598, near: 12, k: 'church', link: '/places/woodford/' },
+  { id: 'church-woodford', shapeClose: true, t: 'woodford', n: 'St Mary’s Church, South Woodford', x: 0.02015285, y: 51.59792753, near: 12, k: 'church', link: '/nearby#place=id:manual/st-marys-south-woodford' },
   /* the historic school’s quadrangle on High Road, not its bus stops. It has no page of its own, so it opens its town */
   { id: 'historic-bancrofts-school', t: 'woodford', n: 'Bancroft’s School', x: 0.0262451, y: 51.6196712, k: 'house', high: 3.2, wide: 2.3, link: '/places/woodford/' },
   {

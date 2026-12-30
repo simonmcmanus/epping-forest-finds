@@ -1124,6 +1124,12 @@
     }
    },
   "mergedDuplicates": {
+    "way/58960422": {
+      "mergedInto": "manual/st-marys-south-woodford",
+      "source": "https://www.openstreetmap.org/way/58960422",
+      "verifiedOn": "2026-12-30",
+      "reason": "Exact Anglican church polygon on 207 High Road, NHLE 1081032; merge the OSM identity into the public hand-authored and source-verified canonical church record to avoid duplicate pins."
+    },
     "way/452993163": {
       "mergedInto": "manual/johnstons-cafe",
       "source": "https://www.openstreetmap.org/way/452993163",
