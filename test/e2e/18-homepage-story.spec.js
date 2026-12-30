@@ -1191,6 +1191,11 @@ test.describe("the homepage story", () => {
     expect(first(({ way }) => way === 1), "a short move").toBeLessThan(2000);
     const ways = all.map(({ way }) => way);
     expect(ways, "and none back").toEqual([...ways].sort((a, b) => a - b));
+    /* the tree has the room that its card leaves, over it or beside it */
+    const [room, its] = [await page.evaluate(() => window.__forest.look.mix[0][2]), await box(card(page, "tag"))];
+    const { width, height } = page.viewportSize();
+    if (width < 640) expect(height - room.bottom, "over the card").toBeLessThanOrEqual(its.top);
+    else expect(room.left, "beside it").toBeGreaterThanOrEqual(its.right);
   });
 
   test("the buttons take the reader from Woodford to Loughton and its cows, on to the tree beside them and back again, and between the two stations they go with the train", async ({ page }) => {

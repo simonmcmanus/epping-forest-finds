@@ -99,7 +99,7 @@
     cows: { ms: 13200, calls: 1000, hunts: 7600, walks: 4600, more: 1800, at: { box: [0.0465, 51.6345, 0.0645, 51.648], yaw: -0.2, pitch: 0.65, train: ["main", "Loughton"] },
       seek: { herd: true, hunt: { pitch: 0.75, share: [0.62, 0.56] }, yaw: -0.25, train: ["main", "Loughton"] }, look: { herd: true, along: 1, train: ["main", "Loughton"] }, streets: ["loughton", "high-beach", "buckhurst-hill"] },
     /* The tree beside the herd is looked up: its number is typed in, and its record comes (`LOOKS`). The coin is paid in the time that is left (`more`), and `rest` of that is for a look at the card */
-    tag: { ms: 3300, more: 3100, rest: 1000, short: true, look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6 }, streets: ["loughton", "high-beach"] },
+    tag: { ms: 3300, more: 3100, rest: 1000, short: true, look: { tagged: true, yaw: -0.45, pitch: 0.26, tall: 0.6, train: ["main", "Loughton"] }, streets: ["loughton", "high-beach"] },
     /* The walks go by on their rail, and the last of them, by the veteran trees, is picked (`goBy`). How long that takes goes by how many stops they have (`starts`). Each is seen from above by itself, with all of its
        stops, as that by the veteran trees is (`walkLook`). `look` is for as long as their lines have not come */
     walks: { ms: 0, short: true, even: true, look: { box: ALL_WALKS, yaw: -0.3, pitch: 0.95, share: [0.96, 0.94] }, near: { yaw: [-0.9, 0.3], pitch: 0.75, share: [0.94, 0.94] }, streets: ["loughton", "high-beach", "chingford"] },
