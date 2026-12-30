@@ -18,7 +18,7 @@ async function world(){
   return W;
 }
 
-test('19 existing station artwork models retain their own places, source dimensions and local measured sites', async()=>{
+test('22 existing station artwork models retain their own places, source dimensions and local measured sites', async()=>{
   const [W,{xy},{measuredSize,TOWN_POP,SHAPE_SIZE}] = await Promise.all([world(),engine('util.js'),engine('stature.js')]);
   assert.equal(Object.keys(SITES).length,19);
   for(const [id,src] of Object.entries(SITES)){
@@ -62,5 +62,5 @@ test('the measured platform source and station entrance are independent, even at
     }
   }
   assert.ok(all.filter(s=>s.id==='station-woodford').every(s=>s.clipped),'only mapped Woodford platform part is raised there');
-  assert.ok(all.filter(s=>s.id==='station-leyton').every(s=>s.town.slug==='leytonstone'),'Leyton platform remains on actual neighbour rail run');
+  assert.ok(all.filter(s=>s.id==='station-leyton').every(s=>s.town.slug==='leytonstone'),'Leyton platform remains on actual Leytonstone rail run');
 });

@@ -2162,5 +2162,80 @@
       0,
       0.087811
     ]
+  },
+  "station-blackhorse-road": {
+    "pin": [
+      -0.041645,
+      51.586717
+    ],
+    "centre": [
+      -0.0410309591,
+      51.5869138
+    ],
+    "widthMetres": 29.32,
+    "depthMetres": 46.84,
+    "heading": -79.506,
+    "illustrativeHeightMetres": 5.2,
+    "grade": "surface",
+    "basis": "exact OSM ticket hall footprint way/166777244",
+    "visualSpot": [
+      -47.174446,
+      53.0862,
+      1,
+      4.8,
+      0,
+      0,
+      0.210612
+    ]
+  },
+  "station-st-james-street": {
+    "pin": [
+      -0.032205,
+      51.581172
+    ],
+    "centre": [
+      -0.032866,
+      51.580985
+    ],
+    "widthMetres": 13,
+    "depthMetres": 5.8,
+    "heading": -157,
+    "illustrativeHeightMetres": 6.2,
+    "grade": "arches",
+    "basis": "photo-verified entrance at east viaduct abutment; estimated extent, no separate polygon",
+    "visualSpot": [
+      -42.108386,
+      59.015,
+      1,
+      6.8,
+      0,
+      0,
+      0.058453
+    ]
+  },
+  "station-lea-bridge": {
+    "pin": [
+      -0.037122,
+      51.566751
+    ],
+    "centre": [
+      -0.03667,
+      51.566744
+    ],
+    "widthMetres": 16.6,
+    "depthMetres": 5.2,
+    "heading": 159,
+    "illustrativeHeightMetres": 3.7,
+    "grade": "open-entrance",
+    "basis": "mapped entrance nodes 4193858226 and 4196002004, stair ways 419282808 and 419559529",
+    "visualSpot": [
+      -44.468629,
+      73.256,
+      1,
+      0,
+      0,
+      0,
+      0.07464
+    ]
   }
 }

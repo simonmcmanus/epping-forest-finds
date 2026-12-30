@@ -477,6 +477,9 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/walthamstow-central-library": ["historic-walthamstow-central-library"],
   "/nearby#place=id:manual/lea-bridge-library": ["historic-lea-bridge-library"],
   "/nearby#place=id:manual/soho-theatre-walthamstow": ["historic-soho-theatre-walthamstow"],
+  "/nearby#place=id:manual/blackhorse-road-station": ["station-blackhorse-road"],
+  "/nearby#place=id:manual/st-james-street-station": ["station-st-james-street"],
+  "/nearby#place=id:manual/lea-bridge-station": ["station-lea-bridge"],
 };
 // </place-paintings>
 

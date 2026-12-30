@@ -246,5 +246,8 @@
  {"id":"historic-leyton-public-library","t":"leyton","n":"Leyton Public Library","x":-0.0073248,"y":51.5585226,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/leyton-public-library","a":1.134},
  {"id":"historic-walthamstow-central-library","t":"walthamstow","n":"Walthamstow Central Library","x":-0.0210823,"y":51.5842576,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/walthamstow-central-library","a":1.238},
  {"id":"historic-lea-bridge-library","t":"leyton","n":"Lea Bridge Carnegie Library","x":-0.0235624,"y":51.5707268,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/lea-bridge-library","a":1.715},
- {"id":"historic-soho-theatre-walthamstow","t":"walthamstow","n":"Soho Theatre Walthamstow (former Granada Cinema)","x":-0.0204373,"y":51.5859579,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/soho-theatre-walthamstow","a":1.395}
+ {"id":"historic-soho-theatre-walthamstow","t":"walthamstow","n":"Soho Theatre Walthamstow (former Granada Cinema)","x":-0.0204373,"y":51.5859579,"k":"pub","replaceFootprint":true,"link":"/nearby#place=id:manual/soho-theatre-walthamstow","a":1.395},
+ {"id":"station-blackhorse-road","t":"walthamstow","n":"Blackhorse Road Station","x":-0.041645,"y":51.586717,"k":"station","link":"/nearby#place=id:manual/blackhorse-road-station","a":5.638},
+ {"id":"station-st-james-street","t":"walthamstow","n":"St James Street Station","x":-0.032205,"y":51.581172,"k":"station","link":"/nearby#place=id:manual/st-james-street-station","a":2.097},
+ {"id":"station-lea-bridge","t":"leyton","n":"Lea Bridge Station","x":-0.037122,"y":51.566751,"k":"station","link":"/nearby#place=id:manual/lea-bridge-station","a":4.486}
 ]
