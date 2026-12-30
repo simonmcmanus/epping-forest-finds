@@ -542,7 +542,7 @@ buttons and the keys. Each of its stops begins at the head of the card (`placeOf
 reader comes to it: with a button or a key, by itself, from below or by the address.
 
 **The line across the journey's card** (owner, 27 Dec 2026). It is the train stop's own line, stations and roundel, in the same
-place, carried on to Loughton (`layLine()` and `track()` in `story.js`, `.line` in `story.css`). It shows four stations, and three on a screen narrower than 360px.
+place, carried on to Loughton (`layLine()` and `track()` in `story.js`, `.line` in `story.css`). It shows four stations, and three on a screen narrower than 360px, from the one that the train is at, so that the next stop is always there to press.
 The line goes along with the train: from Snaresbrook on those that are passed go off to the left and the coming ones come in at the right, until Loughton is at its end (`--place`).
 It moves as far as it takes to show a station that the keyboard comes to, too. The roundel is where the map's train is. The station that it is at is in heavier letters, and over the line is “Next stop” with the coming one, or “This stop: Loughton” at the end (not on a screen lower than 700px). Leytonstone, Woodford and Loughton
 are buttons, 44px to press, in a group called “Stations”; Buckhurst Hill is a name on it that the train goes past, and no button. The line takes no more room at one

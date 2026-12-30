@@ -330,8 +330,8 @@ button.fact[aria-pressed="true"] span { color: var(--ink); }
 /* and as far as the one that the keyboard is at, which would be off the card before that */
 .line:has(:focus-visible) .line-moves { transform: translateX(calc(-100% * clamp(var(--focus) - var(--cols) + 1, var(--from), var(--focus)) / var(--cols))); }
 .line .rail-line { display: flex; margin: 0; font-size: min(.75rem, 5.2cqi); }
-/* three have room for their names on the narrowest phones, and with large letters anywhere */
-@container (max-width: 19rem) { .line-moves { --cols: 3; } }
+/* three have room for their names on the narrowest phones, and with large letters anywhere. The one that the train is at is then the first of them, so that the next stop is there to press */
+@container (max-width: 19rem) { .line-moves { --cols: 3; --from: clamp(0, var(--place, 0), 3); } }
 .line .rail-line li { flex: 0 0 calc(100% / var(--cols)); min-width: 0; }
 .line .rail-line li:has(button) { padding: 0; }
 .line .rail-line li:not(:last-child)::before { right: -1px; }
@@ -1291,7 +1291,7 @@ html:not(.js) .question:target::details-content { content-visibility: visible; }
 @media (min-width: 640px) and (max-height: 799px) { html[style*="consent-space"] .line .next-stop { display: none; } }
 /* on a phone held sideways all of the tagged tree's card is in view: each station's name is on one line, and how far the tree is from the station is left to a screen reader */
 @media screen and (max-height: 559px) {
-  .line .line-moves { --cols: 3; }
+  .line .line-moves { --cols: 3; --from: clamp(0, var(--place, 0), 3); }
   .story-3d [data-stop="loughton"] .this-one { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 }
 @media screen and (max-height: 430px) {
