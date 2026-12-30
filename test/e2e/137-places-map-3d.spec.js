@@ -1707,8 +1707,10 @@ test.describe("The 3D Places map by day and at night", () => {
     const carriages = all.filter((at) => ends.every(([out, whole]) => apart(at, out) > apart(whole, out) + ppu));
     expect(carriages.length).toBeGreaterThan(5);
     const seen = await dayAndNight(page, carriages.map(([x, y]) => [x - ppu * 1.2, y - ppu * 1.3, ppu * 2.4, ppu * 1.6]));
-    // Some of the carriages are in the shade or behind a tree.
-    const white = (time) => [0, 2].map((i) => mean(seen.map((carriage) => carriage[time].white[i])));
+    // Some of the carriages are in the shade or partly covered, and say nothing of the paint: it is judged by the lighter half
+    // by day, and by those same carriages at night. Each of them, shaded or not, keeps its share of its daylight below.
+    const lit = seen.toSorted((a, b) => b.day.white[0] - a.day.white[0]).slice(0, Math.ceil(seen.length / 2));
+    const white = (time) => [0, 2].map((i) => mean(lit.map((carriage) => carriage[time].white[i])));
     expect(white("day")[0]).toBeGreaterThan(212);
     const [least, most] = white("night");
     expect(least).toBeGreaterThan(145);
