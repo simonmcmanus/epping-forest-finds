@@ -33345,40 +33345,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/odeon-cinema",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.022655,
-          51.593371
-        ]
-      },
-      "properties": {
-        "id": "manual/odeon-cinema",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Odeon Cinema",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "58-66 High Road, South Woodford, E18 2QL",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 172.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/oishi-don-chez-sando",
       "geometry": {
         "type": "Point",

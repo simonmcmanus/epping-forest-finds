@@ -3379,7 +3379,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       // Some mapped station entrances are at road-bridge level (OSM layer 1).
       // Stand on the existing bridge deck wherever the engine has one; the
       // true station entrance is not pulled across or laid in the railway.
-      const deck = STATION_SITES[m.id]?.grade === 'over-track' && !dive.on ? Math.max(0, rails.bus(...m.q) || 0) : 0;
+      const deck = STATION_SITES[m.id]?.grade === 'over-track' && !dive.on ? Math.max(0, kit.rails.bus(...m.q) || 0) : 0;
       const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? Infinity : ppu, m.full * (m.roadward || 0), deck);
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
