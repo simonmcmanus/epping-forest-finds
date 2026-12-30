@@ -41,6 +41,14 @@ export const sheet = (id) => `platforms/${id}`;
    way the line's distances grow and -1 where it is against it, and `half` how much of the line it takes either way. Each station has one on the side away from the camera, where it hides no train, and one across the line from
    it (`near`), which may. `spots`: where the stations' buildings stand (spots.json), by which each is moved */
 export function sites(W, spots = SPOTS) {
+  if (spots !== SPOTS) return placements(W, spots);
+  if (!placed.has(W)) placed.set(W, placements(W, spots));
+  /* each caller's own copy of each: rails.js hangs what it draws on them */
+  return placed.get(W).map((p) => ({ ...p }));
+}
+/* a world's placements, worked out once: it takes seconds on a slow phone, and both the yards (sidings.js) and the railway want them */
+const placed = new WeakMap();
+function placements(W, spots) {
   return Object.entries(SHEETS).flatMap(([id, shape]) => {
     const station = [...LOCALS, ...MARKS].find((m) => m.id === id);
     if (!station) return [];
@@ -272,21 +280,51 @@ export function freeAt(W,site,half,slim) {
   return Array.from({ length: 33 }, (_, k) => (half / (site.alongScale || SHOWN)) * (k / 16 - 1)).every((x) =>
     [site.alongScale ? LIP : NEAR, FAR].every((d) => {
       const p = drawn(site, x, d, slim);
-      return W.routes.every((route) => off(route, p) >= TRAINS * slim);
+      return W.routes.every((route) => keeps(route, p, TRAINS * slim));
     }),
   );
+}
+
+/* `off(route, point) >= gap`, without measuring the stretches of the line that are too far off to matter: each `STRETCH` of its
+   segments lies within a box, and it is asked segment by segment only where that box comes within `gap` of the point */
+const STRETCH = 16;
+const boxed = new WeakMap();
+function boxes(line) {
+  if (!boxed.has(line)) {
+    const made = [];
+    for (let from = 1; from < line.length; from += STRETCH) {
+      const to = Math.min(line.length, from + STRETCH);
+      const points = line.slice(from - 1, to);
+      const xs = points.map((q) => q[0]),
+        ys = points.map((q) => q[1]);
+      made.push({ from, to, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+    }
+    boxed.set(line, made);
+  }
+  return boxed.get(line);
+}
+export function keeps(route, [x, y], gap) {
+  /* the margin is for rounding */
+  const reach = gap + 1e-6;
+  for (const { from, to, x0, x1, y0, y1 } of boxes(route.p)) {
+    if (x0 - x > reach || x - x1 > reach || y0 - y > reach || y - y1 > reach) continue;
+    for (let i = from; i < to; i++) if (!(toSegment(route.p[i - 1], route.p[i], x, y) >= gap)) return false;
+  }
+  return true;
 }
 
 /* how far `[x, y]` is from the middle of a line */
 export function off(route, [x, y]) {
   let least = Infinity;
-  for (let i = 1; i < route.p.length; i++) {
-    const [a, b] = [route.p[i - 1], route.p[i]];
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    least = Math.min(least, Math.hypot(x - a[0] - dx * k, y - a[1] - dy * k));
-  }
+  for (let i = 1; i < route.p.length; i++) least = Math.min(least, toSegment(route.p[i - 1], route.p[i], x, y));
   return least;
+}
+/* how far `x, y` is from the segment from `a` to `b` */
+function toSegment(a, b, x, y) {
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1];
+  const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - a[0] - dx * k, y - a[1] - dy * k);
 }
 
 /* Where the point `x` along it and `d` out from the line, in its shape's own measures, is drawn on the land, with the line `slim` of
