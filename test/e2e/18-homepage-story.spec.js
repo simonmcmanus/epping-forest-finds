@@ -6152,13 +6152,14 @@ test.describe("the homepage story", () => {
   }
   test("snapshot: homepage story, the card of Loughton while the train is on its way there", async ({ page }) => {
     await atOnce(page, "woodford", 1500);
+    await trainComes(page, "Woodford");
     await scrollToBeat(page, "loughton");
     await page.clock.runFor(2000);
     await picturesIn(stop(page, "loughton"));
     await expect(page).toHaveScreenshot("homepage-story-loughton-riding.png", { caret: "hide" });
   });
   test("snapshot: homepage story, the tagged tree's record with its coin won", async ({ page }) => {
-    await atOnce(page, "loughton", 12000);
+    await atOnce(page, "loughton", 5000);
     /* the forest here has no tag to be seen, so the page looks for it 25 times before the coin is paid */
     await expect.poll(async () => { await page.clock.runFor(200); return stop(page, "loughton").locator(".said").textContent(); }).toBe("Verified. 1 coin for you");
     await expect(stop(page, "loughton").locator(".said")).toHaveCSS("opacity", "1");
