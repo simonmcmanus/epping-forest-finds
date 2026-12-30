@@ -1936,6 +1936,8 @@ test.describe("The 3D Places map by day and at night", () => {
   });
 
   test("a train is white and red by day, and silver white and red at night", async ({ page }) => {
+    // With the forest on a phone the red of a front is a handful of pixels, which a fraction of a pixel in where a train stands changes by a third.
+    await seeAllRound(page);
     const { carriages: all, ends, ppu } = await forest(page);
     // Those that are wholly there: one that is on its way out at the end of a line has the land showing through it.
     const carriages = all.filter((at) => ends.every(([out, whole]) => apart(at, out) > apart(whole, out) + ppu));
