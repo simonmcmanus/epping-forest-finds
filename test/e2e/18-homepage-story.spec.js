@@ -3490,7 +3490,7 @@ test.describe("the homepage story", () => {
     expect(await page.evaluate(() => window.__forest.host.herdSign(1779).text), "as its sign on the map").toBe("1.8km · 21 min");
     await expect(cowCard(page).locator(".tally")).toHaveText("6 matches from Loughton station");
     await expect(cowCard(page).locator("p.visually-hidden")).toContainText("In this example the nearest are 1.8km from Loughton station, 21 min on foot.");
-    expect(await cowCard(page).evaluate((el) => el.innerText)).not.toMatch(/\blive\b|reported|right now|\bago\b/i);
+    expect(await cowCard(page).evaluate((el) => [...el.querySelectorAll("h2, .hunt, .visually-hidden > span")].map((part) => part.textContent).join(" "))).not.toMatch(/\blive\b|reported|right now|\bago\b/i);
   });
 
   test("the way to the cows is as long as the app says that it is", async ({ page }) => {
@@ -3652,7 +3652,7 @@ test.describe("the homepage story", () => {
     const words = await cowCard(page).evaluate((el) => el.innerText.replace(/\s+/g, " "));
     expect(words).not.toMatch(/Positions|saved|collars/);
   });
-  test("each cow has a row of her own by the app's name for her, the nearest first, up to four or three on a low screen, and there are never more rows than cows", async ({ page }) => {
+  test("each cow has a row of her own by the app's name for her, the nearest first, up to four beside the forest, or three under it and on a low screen, and there are never more rows than cows", async ({ page }) => {
     const HERD = (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ collars: [7, null, 12, 31, 44].map((serialNo, i) => ({ serialNo, position: { coordinates: [0.0757 + i / 1e4, 51.6398] } })) }) });
     await withForest(page, STAND_IN, HERD);
     await expect.poll(() => page.evaluate(() => window.__forest.host.cows().length)).toBe(5);
@@ -3666,7 +3666,7 @@ test.describe("the homepage story", () => {
     });
     await scrollToBeat(page, "cows");
     const all = ["Cow 12: 1.9km · 23 min", "Cow: 2km · 24 min", "Cow 7: 2.1km · 26 min", "Cow 44: 7.1km · 1h 25min"];
-    await expect.poll(() => rows(page)).toEqual(all);
+    await expect.poll(() => rows(page)).toEqual(all.slice(0, width < 640 ? 3 : 4));
     await expect(cowCard(page).locator(".tally")).toHaveText("5 matches from Loughton station");
     await page.setViewportSize({ width, height: 664 });
     await expect.poll(() => rows(page)).toEqual(all.slice(0, 3));

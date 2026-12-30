@@ -240,8 +240,8 @@ the story, and the map does the rest by itself.
 | Train | “21 minutes from London” (Liverpool Street to Woodford, TfL's Central line timetable, `api.tfl.gov.uk/Line/central/Timetable/940GZZLULVT/to/940GZZLUWOF`, read 30 December 2026), the four stations into the forest, with the 3D the next stop's name beside the Central line's roundel (red ring, blue bar, `assets/home/story/roundel.svg`), which also marks that station on the line, and the painted London that the train comes from | `/nearby/underground/` |
 | Leytonstone | “Real buses and trains”: the station's next departures, live, and without them the Tube, rail and bus stop counts (below), with “Bus positions are worked out from arrival times. Powered by TfL Open Data” | `/nearby/transport/` |
 | Woodford | The town's pubs, cafés, restaurants, notable trees, shops and history sites, the same six figures as on the town's own page (`notableTrees` in `js/towns.js` sums the trees), and two landmarks, each with its picture, a fact and how long the walk to it takes (below) | `/places/` and `/places/woodford/` |
-| Loughton | “Find a tree, earn a coin”, then “15,000 trees all over the forest have a tag. Look one up by its number.”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`), and how long the walk to this one takes from Loughton station, by the app's own routing. A look-up of the tree: species, girth, estimated age, and a coin for checking it (Beta). The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts, with the tag's number, are in a visually hidden sentence. The town's own six figures are not here (owner, 30 Dec 2026) | `/nearby/search`, the app's search, which finds a tree by its tag number, and beside it `/places/loughton/` |
-| Longhorns | “Want to find the cows?”, the collared-longhorn photograph (§7), and with the 3D a search for them (below). Nothing else (owner, 28 Dec 2026). A visually hidden sentence says what the search does | `/nearby/cows/` |
+| Loughton | “Want to find the cows?”, a search for them, and one of the map's painted longhorns on the card's edge (below). Without the 3D the collared-longhorn photograph (§7) in place of both. Nothing else (owner, 28 Dec 2026). A visually hidden sentence says what the search does. The cows come before the tree (owner, 30 Dec 2026: “It is strange how it goes straight into looking for a tree before you've even walked. Maybe we should show the cows first”) | `/nearby/cows/`, and beside it `/places/loughton/` |
+| The tagged tree | “Find a tree, earn a coin”, then “15,000 trees all over the forest have a tag. Look one up by its number.”, from the register, rounded down to a thousand as the app's counts are (`taggedTrees` in `scripts/build-home-story.js`). A look-up of the tree that stands beside the herd: species, girth, estimated age, and a coin for checking it (Beta). How far it is from the station is not said again: the way there is on the cows' card. The monarch's box says whole what it is about: “Queen Victoria was on the throne when this tree took root”, and under it the year by its girth and that a pollard can be far older. The same facts, with the tag's number, are in a visually hidden sentence | `/nearby/search`, the app's search, which finds a tree by its tag number |
 | Walks (Beta) | “How about a walk?”, then “55 walks to explore. Here are five.” (owner, 30 Dec 2026: “How about a walk should be the top title”). A rail of cards, one for each: A royal hunting forest, the Loughton pub trail, Save the forest, Turpin's trail and the Veteran tree walk, each with its badge at the left, its own name and one line on what there is to see on it beside that, and its length, number of stops and what it earns below (owner, 30 Dec 2026: “In the box, that should be the name of the walk … A little description about it”). They ask nothing. The cards are 10.5rem high, so that the map has the rest of the screen. Only the last is told in full, at the next stop (owner, 28 and 29 Dec 2026). Without the forest: the five, one under another, with the same words | `#signup` (join the beta) |
 | Veteran trees | The app's own walk by eight veteran trees: its badge, “Veteran tree walk”, its length and that it is a round, how many trees, a coin for each, and Beta. Under it a line with a mark for each tree, and a box with one of three of them: its species, its tag, what is said of its girth, how far round it is and about how old. Under that the check of a tree with a coin for it. Then “Join the beta to walk it”, and beside a wide forest “See the trees on the map”. Without the forest, with no movement wanted, or once the movement is stopped, all eight are in a list with their facts | `#signup`, `/nearby/trees/` |
 | What are you here for? | A total and a tile for each filter group, for the whole forest or for one town (below) | `/nearby`, the chosen group's `/nearby/<group>/`, or with a town chosen `/places/<town>/`, whatever group is chosen |
@@ -260,9 +260,9 @@ whole. Without the 3D every stop keeps a card of its own, one under another. On 
 banner, while it is asked, leaves too little room for it under the journey's buttons (360 and 320px wide), so that each of its
 tabs and buttons can be scrolled to where it can be pressed.
 
-**The pictures on the cards.** Nature, food, history and Woodford have a
-small painted piece of the forest standing on the top edge of their card. The train,
-the veteran trees, Loughton with its tagged tree, the longhorns and the walks have none, as their
+**The pictures on the cards.** Nature, food, history, Woodford and Loughton have a
+small painted piece of the forest standing on the top edge of their card, Loughton one of its cows. The train,
+the veteran trees, the tagged tree and the walks have none, as their
 stop shows the thing itself on the map, and neither have Leytonstone and the filters stop.
 
 ### The 3D forest
@@ -402,8 +402,8 @@ not by scrolling, and it plays again when the reader comes back:
 | Train | The train comes out from behind London. As the camera flies to the south end of the land, London's landmarks (St Paul's, the Shard, the Gherkin, Big Ben and Tower Bridge, solid) come up from their foot in 0.7 s in front of where the line comes onto the land, so they stand there before the camera rests, clear of the card and the buttons. Nothing of the train is to be seen at first. It then comes out over St Paul's, carriage after carriage and up the line, for about 2 seconds. Once the last carriage is clear they go down into their foot in half a second, the front ones first, and only then the camera rides with the train to Leytonstone in one move, and stands there. All of it takes 8 seconds. It is so by the clock and from either side, and a reader who comes back to the stop sees it again from its beginning. London is nowhere else on the homepage: a reader who goes on or back while it stands there sees it go down at once, and nothing brings it up at another stop, in the opening or for a tap. It hides a train there, so it does not burst when it is touched. One who stops the movement there keeps it as it stands, and one who comes with the movement stopped, or wants none, has the train half out from behind London (`london` in the stop's look says how far through that is), and from there Play goes on |
 | Leytonstone | The train waits for 9 seconds among the real buses on their streets, with the next departures on the card |
 | Woodford | The train brings the reader there past Snaresbrook and South Woodford in about 5 seconds. It waits at the station for 17 seconds, and the walk to the landmarks is drawn meanwhile (owner, 27 Dec 2026): from 0.4 to 2.6 seconds from the station to Churchill's statue, which is then shown until 8, and from 9 to 11.4 on to All Saints' Church, which is shown until the end |
-| Loughton | The train takes the reader there from Woodford in one ride of about 5 seconds, past Buckhurst Hill, which stays a mark on the line (owner, 30 Dec 2026: “It's going to go straight from Woodford to Loughton”). As it comes to stand the tagged trees round the town light up on the map all at once, each with the app's own tree marker in the page's signs. Half a second later the search field is pressed and the number typed in. That tree is the one: its sign turns dark and the others go. The camera goes to it once, in 2 seconds, and its tag is on its trunk. The record fills in on the way, with a quiet bar in the place of each value until it comes, the check is pressed about 5.3 seconds after the arrival, and the coin is paid and flies into the score at about 7.4. After a second more the journey goes on, about 8.5 seconds after the arrival (`loughton` in `STOPS`, `LOOKS`). A reader who goes on in the middle of it leaves it whole, and it is empty again as they come the next time |
-| Longhorns | Over all of the forest “cow” is typed into a search, the herds come up with how far each is to walk, and the camera comes in with the way to the nearest, in 14 seconds (below) |
+| Loughton | The train takes the reader there from Woodford in one ride of about 5 seconds, past Buckhurst Hill, which stays a mark on the line (owner, 30 Dec 2026: “It's going to go straight from Woodford to Loughton”). Its station is seen for a second (`calls`). Then the camera goes back over all of the forest, “cow” is typed into the search, the herds come up with how far each is to walk, the nearest is picked and the way to it drawn as the camera comes in with that, in 7.6 seconds (`hunts`). The camera then goes along the way to the herd in 4.6 (`walks`), and there is about 1.8 to look at it, with the tagged tree beside it. All of it takes about 16 seconds after the arrival (`cows` in `STOPS`) |
+| The tagged tree | A short move from the herd to the tree beside it, with its tag on its trunk. Half a second after it the search field is pressed and the number typed in. The record fills in, with a quiet bar in the place of each value until it comes, the check is pressed about 3.2 seconds after the camera is there, and the coin is paid and flies into the score about 2 later. After a second more the journey goes on (`tag` in `STOPS`, `LOOKS`). A reader who goes on in the middle of it leaves it whole, and it is empty again as they come the next time |
 | Walks | The five walks go by on their rail, in the order with the shortest way for the camera from Loughton to the last of them (owner, 30 Dec 2026: “Maybe try and just improve flow of them a little bit”): A royal hunting forest at Chingford, the Loughton pub trail, Save the forest, Turpin's trail and the Veteran tree walk (`FEATURED` in `scripts/build-home-story.js`, the only place that has it; a test works it out). Each is there for as long as the names of its stops take on the map (`RAIL` and `starts` in `story.js`): the first of them 0.7 seconds after the camera has set out for the walk, and one more every 0.55 seconds, or every 0.5 where there are more than three. That is 3.2 seconds for the pubs and for Turpin's trail and 2.35 for Save the forest. A royal hunting forest has 2.85 from when the camera leaves the cows, with its first name after 1.2, and the last card 2.3; the rail takes about 13 in all. The last is the Veteran tree walk, and it is picked (owner, 28 Dec 2026: “goes thorugh the walks and pics the veteran tree walk”): 1.5 seconds after it has come, with its line whole by then, its card is pressed with a small settled movement, those beside it step back, and the camera flies to the walk. The map has the walk of the card in the middle and no other, from above and as near as the clear part of the screen lets it be (owner, 30 Dec 2026: “for each walk, it just needs to zoom in a little bit more, kind of how it does for the veteran tree walk, actually. And just show the different stops on the walk”, “not zooming into each one, just doing it quite fast”; below, “A walk that goes by”). Its line is drawn from stop to stop, with the name of each stop over it for a moment (owner, 30 Dec 2026: “As it goes around the walk, it could still give you a little bit of text which describes what each stop is … it could just say the name of the pub. I don't want it to spend a lot of time zooming around them, but it could just quickly pop up and show you”). The walks are one stage of the journey, so its buttons and the keys go on from there to the veteran trees. The line of the last stays as it is while the camera goes on to the veteran trees. Whoever comes back finds the rail from its first card again |
 | Veteran trees | All of the Veteran tree walk is seen from above and collected from there, in 12 seconds (owner, 29 Dec 2026: “im also not sure we need to go round the full veteran tree walk, it can just show in 3d it can just do the same top down view and show collecting the coins”). The camera goes from the walks' own view straight to the one that has all of the round in the clear part of the screen, with the brown line whole all the way, and stays there. The eight trees stand by the line in 3D, larger than life. From 1.9 seconds on one is checked every 1.05 seconds, in the walk's order (`first`, `each` in `STOPS`, `checked()`): a coin comes up out of its crown with leaves and a ring and flies into the score. The card tells of three of them for 3 seconds or more each: a hornbeam (tag 4694), a common beech (20870) and an English oak (20863), the widest tagged one, and the one that it tells of has its tag up on the map. The last coin is the largest, and all the other trees answer it. The card has no train's line. A reader who has stopped the movement before it set out, or wants none, has all eight coins at once |
 
@@ -439,8 +439,8 @@ the focus is still at the heading of one before.
 
 **The address says where the reader is** (owner, 26 Dec 2026), and nothing else does:
 no storage has it. At a stop it ends in the stop's name: `#nature`, `#food`,
-`#history`, `#train`, `#leytonstone`, `#woodford`, `#loughton`, `#cows`, `#walks`, `#trees`,
-`#filters` and, for the waiting list, `#signup`. `#buckhurst` and `#tag`, two stops that the page had before, come to Loughton, and are not written any more. In the opening it has no name. Below the
+`#history`, `#train`, `#leytonstone`, `#woodford`, `#loughton`, `#tag`, `#walks`, `#trees`,
+`#filters` and, for the waiting list, `#signup`. `#cows` comes to Loughton too, straight at the search, without the station before it, and `#buckhurst`, a stop that the page had before, to the tagged tree. Neither is written. In the opening it has no name. Below the
 story it has that of the card there (`#ledger`, `#offline`, `#faq`, `#index`), and a
 question that was linked to keeps its own for as long as it is to be seen. It is written in place
 (`history.replaceState`, with the search and the history's state as they are) 0.4
@@ -477,11 +477,10 @@ Food and history have larger pictures, as the three share one card.
 
 **The tagged tree** is chosen by rule (`lookedUp()`, `LOOK_UP` in `scripts/build-home-story.js`): the widest living English oak with a tag that no other tree has, no more than 1.4 km from
 Loughton station, at least 60 m inside the City of London's forest, so that no house stands before it, and rooted by the app's estimate in a reign that the page has a plaque for, at least 10 years from
-either end of that. It is tag 18236, a veteran pollard 3.85 m round, 21 minutes on foot from the station. The script writes the
+either end of that. It is tag 18236, a veteran pollard 3.85 m round, 1.8 km from the station. The script writes the
 card's figures from the register, and its place as `TAGGED` in `places-map/src/constants.js`; the page's script reads the number
 from the card, and `test/home-story.test.js` holds them together. Its picture has a blank tag (`oak.webp`), and the forest draws the number on that, as on the veteran trees'. It is a little larger than the trees round it, which make way in front of it.
-Seven others light up with it (`litUp()`, `data-lit` on the stop): the widest living trees within 2.1 km of the station with tags of their own, each at least 420 m from the last on the screen's own slant, so that their signs lie clear of one another.
-Where a small screen has no room for one, that has no sign. The signs are `aria-hidden`, as the card says it in words.
+The stop still has the places of seven other trees round the town (`litUp()`, `data-lit`), for the forest's own look that lights them up together. The story does not go there any more, since the cows come before the tree.
 
 **Meeting the veteran trees.** (Owner, 28 Dec 2026: the veteran tree walk is the one walk that is told in full. Owner, 29 Dec 2026: it is not walked round, but seen from above as the coins are collected.) They come straight after the walks, whose last card is this one. Eight real, living trees of the register,
 those of the app's own walk, stand in the forest where the register has them, each with the picture of its own kind (`places-map/src/story/veterans.js`). They are there from when the
@@ -519,14 +518,14 @@ buildings, and the pubs and the station that otherwise only a raised town has. T
 on the ground and no building is made larger. The way from the station to the walk is not in the picture; the card's list says it. The map has no name of a walk, and no walk's icon.
 `walks.json` has the place and the short name of each stop for this. Until it has come the map has all five walks' ground in view (`ALL_WALKS`).
 
-**Finding the cows.** The stop begins over all of the forest, as at nature, with “You” at
+**Finding the cows.** The search is on the journey's card, under “This stop: Loughton”. It begins over all of the forest, as at nature, with “You” at
 Loughton station and no cows to be seen. The card is a search that looks as the app's own does, in
 the page's own CSS: a field with its magnifier and clear mark, how many it finds and from which station
 they are measured, and a row for each cow with her picture, name, distance and time on foot, in the app's own words
 (`formatDistance` and `walkTimeStr`), and an arrow the way that she lies on the map. “cow” is typed in: the app
 finds each cow by that word, and not by “cows”. The rows are the cows of `/api/cows`, the nearest first and by the
-app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a screen
-under 700 pixels high. There are never more rows than cows, and the only made-up ones are those of the herd by the tagged tree (below). The number of matches is
+app's name for them (“Cow” and the number of her collar, where that has one), up to four, or three on a phone and on a screen
+under 700 pixels high, so that the herd and the tree have their room over the card. There are never more rows than cows, and the only made-up ones are those of the herd by the tagged tree (below). The number of matches is
 how many cows that list has, before it is cut to the rows there is room for: those on the map's pastures, or all that the feed
 has where there is no way to any of them. While it is pastures that are found, it is how many of those are listed. On the map the collars of each pasture spring up one herd after another, each under a sign with a
 cow and the distance and time of its nearest. All are measured from the one station, so that they
@@ -535,10 +534,9 @@ can be compared. The rows have their places, still empty, while the word is type
 The nearest is then picked: its tile is marked, its sign turns to the colours of the other time of
 day, and the way to it is drawn in the dashes and colours of the app's own route. The camera comes in
 with the line, in one move and once only, until it has all of the way and the herd in view with the
-town round them, and no nearer; the other signs go as it does. The tile's arrow turns into a tick once the
-line is there. Coming back begins it anew. With reduced motion, or for a reader who comes to it with the
-movement stopped, the camera stays over all of the forest, with the herds, their signs and the whole way
-there at once. A sign lies to the right of its herd, so that it hides neither the cows nor “You”, moves
+town round them, and no nearer; the other signs go as it does. From there it walks to the herd (below), and the tile's arrow turns into a tick as it
+comes there. Pause holds it wherever it is, and Play goes on from there. Coming back begins it anew. With reduced motion, or for a reader who comes to it with the
+movement stopped, there is no walk: the herd is in view at once, with the tree beside it and the search whole. A sign lies to the right of its herd, so that it hides neither the cows nor “You”, moves
 aside for the edge of the screen, and is lifted clear of one below it. The tiles are pictures, and are not pressed.
 
 The ways are made by the app's own routing (`js/routing.js` over the local paths and
@@ -556,12 +554,13 @@ longhorns’ pasture” that is found.
 cows on open grass 20 to 60 m from tag 18236 (`MADE_HERD`, `places-map/src/constants.js`), off its paths and clear of the tree and its tag, whatever the collars say. They are of the homepage only: the app has none.
 `buildCowRoutes()` writes the app's way from Loughton station to them first, so their herd comes first in `api.herds()`, is the nearest of the search and is the one the way is drawn to; its five cows are serials
 `made-0` to `made-4`, each as far as that way is long. After the search the camera goes along the way to them, by one number from 0 to 1 that the page hands over (`{ herd: true, along }`, `walked_to` in `stops.js`):
-from where the search ended to a view with the herd and the tree together in the clear part of the screen. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
+from where the search ended to a view with the herd and the tree together in the clear part of the screen.
+On the card they are “Cow 1” to “Cow 5” (`madeUp`, `story.js`), as they have no collar to be called by, and their distance is the one on their sign. No word on the card says that they are live or were reported, and the
+hidden sentence says “In this example the nearest are 1.8km from Loughton station, 21 min on foot.” The herds that were reported come after them in the count, and on the map while it is searched. From there the view of the tagged tree is a short move, with its number easy to read and the herd partly still to be seen.
 
-From the top the card is a picture, its title, the search, what that finds and the button, and nothing else.
-From 900 pixels wide and 700 high the photograph (§7) is a low banner at the card's head, lower still under 800 high. On a phone and
-on a low screen a painted longhorn (`stand-cows.webp`, one of the map's own) stands whole on the card's edge in its place, as the pictures of the
-other stops do, and takes no height. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
+From the top the card is a picture, the train's line, its title, the search, what that finds and the two ways on, and nothing else.
+The picture is a painted longhorn (`stand-cows.webp`, one of the map's own) that stands whole on the card's edge, as the church does at Woodford,
+and takes no height. The photograph (§7) is there without the 3D. The search is `aria-hidden`, and is not there without the 3D or on paper. What it
 finds is once in the card's visually hidden sentence too, as soon as it is known: “The nearest are 1.9km from Loughton
 station, 23 min on foot. Others are 7.1km from there, 1h 25min on foot.”, or “Their nearest pasture is …” where no collar has said that they are there. It is not announced.
 
@@ -580,7 +579,7 @@ a fact that points at its foot, and is itself again as the camera leaves. It doe
 On a phone, where the two are drawn larger from all of Woodford too, they grow over the last part of the train's ride there and are as large as they get before it stands.
 A page that turns back or on in the middle of the way takes each on from the size that it has, never quicker than in 0.45 seconds from its own size to the full one, and with reduced motion it is as
 large as it is to be at once. The large painting of the one that comes next is fetched from when the train sets off for Woodford (`shows` of `api.look`). Then
-the train leaves by itself, with the camera behind it, and takes the reader past Buckhurst Hill to Loughton. It waits there while the camera goes to the tagged tree. No train goes anywhere by itself after that. No other train of its line comes to stand beside it
+the train leaves by itself, with the camera behind it, and takes the reader past Buckhurst Hill to Loughton. It waits there while the camera goes to the cows. No train goes anywhere by itself after that. No other train of its line comes to stand beside it
 while it waits at a station. A reader who scrolls on from Woodford, or
 presses another station, sends the train off at once, and scrolling back up, or a station
 before, brings them back with it. It goes past the stations between, as from Woodford to Loughton past Buckhurst Hill. In the middle of a ride
@@ -656,7 +655,7 @@ pressed again, a hidden tab and a train that is turned round before it has come 
 It is the app's 56px, beside the field with the tag's number, at the right of a landmark's row and of its caption on the map, and in a tree's box by its name, on the ground of the tree's picture.
 It lies over no words and makes no card higher: the first line under a title is let in for it, and its place is there from the start. It is there at once with reduced motion or with the
 movement stopped, and is not there without the 3D or on paper. A screen reader has the app's sentence after the place's own words, “Visited once.” or “Visited 2 times.”, and the stamp itself is hidden from it.
-“Real buses and trains”, where the train waits at Leytonstone, has none, as it tells of no place to visit (owner, 30 Dec 2026). The cows have none either: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too. With larger letters (`--larger`) all the lines of a landmark's row leave the stamp its room; at the usual size those are as they would be without it.
+“Real buses and trains”, where the train waits at Leytonstone, has none, as it tells of no place to visit (owner, 30 Dec 2026). Neither have Loughton and its cows: the app counts visits to places, veteran trees and ponds, and to no cow. Where a caption on the map has too little room, its stamp goes before any of its words do: the card has it too. With larger letters (`--larger`) all the lines of a landmark's row leave the stamp its room; at the usual size those are as they would be without it.
 
 **Stops that share a card.** A line under the tab or tile that is on fills as its
 time runs. The tab, the card's words and the signs change in the same frame, and
@@ -731,7 +730,7 @@ the movement stopped, the tick, the coin and the counted score are there from th
 **The coins and the score.** What a coin is for is said once, at the tagged tree. The walks on the rail pay none on this page: they only say what they earn. The score is a coin and a number
 beside the journey's buttons (`.score`), at the top of a phone and at the foot of a wider screen. It is one score for the visit to the page: the
 tagged tree's coin is its first, then come those of the eight veteran trees, once each. It counts as each coin lands, and
-is there from when the first coin is on its way until the veteran trees are over: at the cows and the walks between them it stays as it is, and the last of them is still seen in it for about a second. From the filters on it is gone. It is not kept for another visit.
+is there from when the first coin is on its way until the veteran trees are over: at the walks between them it stays as it is, and the last of them is still seen in it for about a second. From the filters on it is gone. It is not kept for another visit.
 A reader who goes on while a coin is in the air, or stops the movement, has it at once. With reduced motion, or with the
 movement stopped, no coin flies and the number is right at once. It is `aria-hidden`: the lists say what each walk earns.
 
@@ -988,8 +987,8 @@ pushed and spring back. How large it is at the landing and how far the rings run
 behind the page's words and the towns' names. The word “You” is on the bubble from the start of its fall, and fades
 0.5 seconds after the landing, over 0.6: the bubble goes, and with it the stem that holds it up over whatever stands in front,
 so that only the blue dot is left. With reduced motion, or with the movement stopped, it is simply there, word and all.
-On the land “You” stands wherever the camera goes. On the cows' stop the story has its own
-“You” at Loughton station, and the reader's makes way for it: there is only ever one. That one drops in too, once, in under 0.7 seconds and with one ring,
+On the land “You” stands wherever the camera goes. During the search at Loughton the story has its own
+“You” at the station, and the reader's makes way for it: there is only ever one. That one drops in too, once, in under 0.7 seconds and with one ring,
 while the search is being typed, and is simply there once the way is being drawn. Further
 off than the engine puts “You” beside the land (`far` in `places-map/src/story/story.js`), and
 still in the opening, a line at its foot says “You’re about 12 miles from the forest” for 6

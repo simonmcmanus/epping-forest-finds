@@ -810,7 +810,7 @@
     const [from, to] = [a.mix[2], b.mix[2]];
     insets = Object.fromEntries(Object.keys(from).map((key) => [key, from[key] + (to[key] - from[key]) * t]));
     if (live && now() === STOPS.tag && (blank || unchecked())) lookup(visit());
-    if (live && now() === STOPS.cows) hunt(riding() ? Number(stopped) : trod() < NEARLY ? searched() : 1);
+    if (live && now() === STOPS.cows) hunt(riding() ? Number(stopped) : trod() < 1 ? searched() : 1);
     const was = zoomed;
     zoomed = (t < 0.98 && close(a.mix[0])) || (t > 0.02 && close(b.mix[0]));
     if (zoomed && !was) api.point(null);
