@@ -2,6 +2,7 @@
    It shows the whole forest, or one town raised by itself (`up`), and from either can go down into the app's own map
    (dive.js). Each is made when a screen asks for it, in
    short pieces, so the page never stops: a town's page does not make the forest behind it. */
+import STATION_SITES from '../data/station-sites.json';
 import * as T from 'three';
 import { GUARD, extension, landOf, shownOf, windowOf, wrapped } from './patch.js';
 import SIZES from 'places-map:pictures';
@@ -3375,7 +3376,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (m.bushes) rustling = Math.max(rustling, rustle(m, dt, calm() || !m.bounce));
       show(m.mesh, m.pop > 0.003);
       /* its shape in place of the painting, where there is one and its sheet has come */
-      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? Infinity : ppu, m.full * (m.roadward || 0));
+      // Some mapped station entrances are at road-bridge level (OSM layer 1).
+      // Stand on the existing bridge deck wherever the engine has one; the
+      // true station entrance is not pulled across or laid in the railway.
+      const deck = STATION_SITES[m.id]?.grade === 'over-track' && !dive.on ? Math.max(0, rails.bus(...m.q) || 0) : 0;
+      const shaped = !!m.solid && pose(m, (m.fountain || !dive.on) && art.ready(shapeSheet(m)), tale.on ? Infinity : ppu, m.full * (m.roadward || 0), deck);
       /* about its painting, where they have not been put yet (its shape puts them about itself) */
       if (m.bushes && !shaped) {
         const y = -m.H * m.size * 0.012 * (1 - e);

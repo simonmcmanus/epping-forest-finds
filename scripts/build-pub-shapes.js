@@ -39,7 +39,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { faces } = require("./lib/pub-shape.js");
 const { church } = require("./lib/church-shape.js");
-const { station } = require("./lib/station-shape.js");
+const { station, fittedStation } = require("./lib/station-shape.js");
+const STATION_SITES = require("../places-map/data/station-sites.json");
 
 const ROOT = path.join(__dirname, "..");
 const MEASURES = path.join(ROOT, "scripts/pub-shapes.json");
@@ -191,6 +192,7 @@ async function main() {
       const made = await page.evaluate(pack, { sources, plan, size, most: bytes ?? (kind === "station" ? STATION_BYTES : hard ? PUB_BYTES : maxFileBytes), hard });
       fs.writeFileSync(path.join(OUT, `${id}.webp`), Buffer.from(made.file, "base64"));
       shapes[id] = ({ church, station }[kind] || faces)(measures.pubs[id], plan, size);
+      if (kind === "station") shapes[id] = fittedStation(shapes[id], STATION_SITES[id]);
       console.log(`${id}: ${size.join(" x ")}, ${made.size} bytes`);
     }
   } finally {

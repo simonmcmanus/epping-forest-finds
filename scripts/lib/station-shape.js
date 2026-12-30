@@ -94,4 +94,17 @@ function station(m, views, atlas) {
   return { ...(m.heading === undefined ? {} : { heading: m.heading }), size: 1, wide: reach(0) * 2, high: reach(1), deep: reach(2) * 2, faces: out };
 }
 
-module.exports = { station };
+// The existing elevations remain the textures. At surveyed sites give the
+// illustrated model the mapped long/short axis and close physical proportions,
+// without stretching or replacing the picture atlas. Roof heights remain an
+// explicitly illustrative estimate, not a measured elevation.
+function fittedStation(shape, site) {
+  if (!site) return shape;
+  const depth = site.depthMetres / site.widthMetres * shape.wide;
+  const high = site.illustrativeHeightMetres / site.widthMetres * shape.wide;
+  const normal = Math.max(1, high), dy = high / shape.high / normal, dz = depth / shape.deep / normal;
+  const f = shape.faces.map(([shade, ...corners]) => [shade, ...corners.map((v, i) => i % 5 === 0 ? round(v / normal) : i % 5 === 1 ? round(v * dy) : i % 5 === 2 ? round(v * dz) : v)]);
+  return {...shape, heading:site.heading, wide:round(shape.wide/normal), high:round(high/normal), deep:round(depth/normal), faces:f};
+}
+
+module.exports = { station, fittedStation };

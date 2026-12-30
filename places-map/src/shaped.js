@@ -173,7 +173,7 @@ export function swing(m) {
 const turned = (heading, x, z) => [x * Math.cos(heading) + z * Math.sin(heading), z * Math.cos(heading) - x * Math.sin(heading)];
 
 /* Once a frame, after the painting is placed (map.js): `on` while its shape is to be seen in place of it. True while it is */
-export function pose(m, on, ppu = Infinity, anchored = 0) {
+export function pose(m, on, ppu = Infinity, anchored = 0, deck = 0) {
   const { mesh, shape, heading, off } = m.solid;
   if (on && !mesh.geometry.attributes.position) shapeUp(mesh.geometry, m);
   if (m.solid.on !== on) {
@@ -223,7 +223,8 @@ export function pose(m, on, ppu = Infinity, anchored = 0) {
     const shift = (1 - detail) * (1 - anchored) * size * (1 - give);
     x -= dx * shift; z -= dz * shift;
   }
-  mesh.position.set(x, -0.004, z);
+  mesh.position.set(x, deck - 0.004, z);
+  m.solid.deck = deck;
   mesh.rotation.y = heading;
   mesh.scale.set(size * (1 - give), size * (1 + give), size * (1 - give));
   /* what its bushes were last put about: compared as numbers, as this is asked in every frame */
@@ -261,16 +262,17 @@ export function unshape(m) {
 export function shapeBox(m) {
   const { mesh, shape, heading } = m.solid;
   const [wide, high] = [mesh.scale.x, mesh.scale.y];
+  const deck=m.solid.deck || 0;
   if (mesh.geometry.userData.base) {
     const { min, max } = mesh.geometry.boundingBox;
     return [min.x, max.x].flatMap((a) => [min.z, max.z].flatMap((b) => {
       const [x, z] = turned(heading, a * wide, b * mesh.scale.z);
-      return [[mesh.position.x + x, 0, mesh.position.z + z], [mesh.position.x + x, max.y * high * 0.85, mesh.position.z + z]];
+      return [[mesh.position.x + x, deck, mesh.position.z + z], [mesh.position.x + x, deck + max.y * high * 0.85, mesh.position.z + z]];
     }));
   }
   return [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((k) => {
     const [x, z] = turned(heading, i * shape.wide * wide, k * shape.deep * wide);
-    return [[m.q[0] + x, 0, m.q[1] + z], [m.q[0] + x, shape.high * high * 0.85, m.q[1] + z]];
+    return [[m.q[0] + x, deck, m.q[1] + z], [m.q[0] + x, deck + shape.high * high * 0.85, m.q[1] + z]];
   }));
 }
 

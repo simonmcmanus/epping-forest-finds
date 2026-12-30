@@ -490,8 +490,8 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       p.mesh.material.dispose();
       p.mesh = null;
     }
-    if (p.mesh) p.mesh.visible = drawn && !flat;
-    if (p.boxes) p.boxes.visible = drawn && !(p.mesh && !flat);
+    if (p.mesh) p.mesh.visible = drawn && !flat && (p.maxSlim == null || slim.value <= p.maxSlim);
+    if (p.boxes) p.boxes.visible = drawn && !(p.mesh && !flat) && (p.maxSlim == null || slim.value <= p.maxSlim);
   };
   /* short platforms either side of each of its stations, following the bend of the line */
   function platforms(t, put) {
@@ -514,6 +514,9 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
               yaw = Math.atan2(b[0] - a[0], b[1] - a[1]),
               /* a piece that a platform's shape takes the place of: on its side and within its length */
               under = own.find((o) => nx * o.n[0] + ny * o.n[1] > 0 && Math.abs(at + k * 0.62 - o.s) < o.half + 0.31);
+            // Measured platform geometry already has its real length and site.
+            // Do not duplicate an oversized generic deck around an old stop.
+            if (own.some(p=>p.alongScale && nx*p.n[0]+ny*p.n[1]>0)) continue;
             if (W.townOf([a[0] + nx * 2.7, a[1] + ny * 2.7]) !== t) continue;
             for (const [w, h, o, col] of [
               [0.62, 0.3, 1.72, '#b9b3a6'],
@@ -645,11 +648,16 @@ export async function railway({ W, groups, links, shift, depth, aniso, rnd, lane
       slim.value = v;
       M.sidings.opacity = faded * FAINT * (1 - smooth(0.2, 0.8, afar));
       M.sidings.visible = afar < 0.8;
-      for (const p of shaped)
+      for (const p of shaped) {
         if (p.mesh && p.slim !== v) {
           p.slim = v;
           bend(p.mesh.geometry, p, v);
         }
+        if (p.maxSlim != null) {
+          if (p.mesh) p.mesh.visible = drawn && afar < 0.8 && v <= p.maxSlim;
+          if (p.boxes) p.boxes.visible = drawn && afar < 0.8 && v <= p.maxSlim && !p.mesh;
+        }
+      }
       mapped.value = afar;
       seen = [v, big, afar];
       W.carve.value = v * (1 - smooth(0, 0.8, afar));
