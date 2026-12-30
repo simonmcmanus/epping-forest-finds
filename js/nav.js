@@ -2087,8 +2087,9 @@ function setupSearchAndNavHandlers() {
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
     if (walkCard) {
       // The walks list standing in under an earlier tapped walk's address: the next walk takes that entry, so one Back still
-      // leaves it rather than stepping through addresses that all show the list.
-      const standingIn = Boolean(state.walksPage && !walkScreen() && walkIdFromPath(window.location.pathname));
+      // leaves it rather than stepping through addresses that all show the list. With nothing below that entry (a shared link),
+      // the walk gets its own, so Back returns to the list instead of leaving the app.
+      const standingIn = Boolean(state.walksPage && !walkScreen() && walkIdFromPath(window.location.pathname)) && canGoBackInApp();
       // /walks' own HTML has its cards as links: before the app has started, or on a modified click, the browser follows them.
       if (walkCard.tagName === "A") {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

@@ -1358,6 +1358,7 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary, jou
 // The couldn't-load notice with a Retry button when online; the offline wording only when the device is offline. Both sit on the
 // same .town-notice surface the towns pages use for their own errors. `kept` names what is still on screen with it: "list" (the
 // walk cards, with no walk data) or "trails" (only the trail walks' data is missing, so it speaks of the one walk tapped).
+// `partial` is a list that may be short of some walks (a town's Walks tab without the trail file).
 // The notice is not a live region itself (one inserted with its words is often not read out): announceWalksStatus (js/app.js)
 // says it, and data-walks-status marks it for that and for the focus (holdWalksListPlace).
 // `pinned` keeps a notice in sight wherever the reader has scrolled to in the list (they tapped a card part-way down). It keeps
@@ -1367,13 +1368,13 @@ function walksNoticeHtml(body, pinned) {
   return pinned ? `<div class="walks-pinned">${notice}</div>` : notice;
 }
 
-function walksUnavailableHtml({ pinned = false, kept = "" } = {}) {
+function walksUnavailableHtml({ pinned = false, kept = "", partial = false } = {}) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     const offline = kept === "trails" ? "This walk opens when you're back online."
       : kept === "list" ? "Walk details load when you're back online." : "";
     return walksNoticeHtml(`<p>${offline ? `You're offline. ${offline}` : "Walks aren't available offline. They come back when you're online."}</p>`, pinned);
   }
-  return walksNoticeHtml(`<p>${kept === "trails" ? "That walk" : "Walks"} couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button>`, pinned);
+  return walksNoticeHtml(`<p>${kept === "trails" ? "That walk" : partial ? "Some walks" : "Walks"} couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button>`, pinned);
 }
 
 // The status line over /walks' kept list while Retry looks again (the list stays, so there are no loading cards to say it).

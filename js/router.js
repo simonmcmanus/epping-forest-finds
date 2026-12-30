@@ -1057,6 +1057,8 @@ function applyRouteToScreen(raw, announceMissing) {
     // keeps its address and the walks page stands in (with the couldn't-load notice and Retry when there are no walks at all); a
     // successful retry re-applies this route and opens the walk.
     if (walksEnabled() && walksIncomplete()) {
+      // A walk the loaded file does not hold may be a trail walk: the page speaks of it, as it does for a tapped one.
+      walksRegistry.tapped = true;
       openWalksPage({ keepUrl: true });
       return true;
     }

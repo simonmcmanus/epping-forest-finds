@@ -642,7 +642,7 @@ async function loadMapData() {
     walksRegistry.retrying = true;
     notifyInteractiveDataChange();
     // Drawn here: while a walk link waits, the refresh after data applies the address instead of redrawing the list.
-    if (state.walksPage && !state.selected) selectOverview();
+    if (walksPageShowing() && !state.selected) selectOverview();
     if (walksReadPending) return;
     walksReadPending = true;
     fetchWalks(8000).then((later) => {

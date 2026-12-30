@@ -365,7 +365,8 @@ test.describe("town sheet and walks", () => {
         .observe(node, { subtree: true, childList: true, characterData: true });
     });
     await page.locator("#inspectorBody").getByRole("button", { name: "Retry" }).click();
-    await expect.poll(() => page.evaluate(() => window.__spoken)).toEqual(["Finding walks\u2026", "Walks couldn't be loaded."]);
+    // The panel's heading is said through the same region; only the walks lines matter here.
+    await expect.poll(() => page.evaluate(() => window.__spoken.filter((text) => /walks/i.test(text)))).toEqual(["Finding walks\u2026", "Walks couldn't be loaded."]);
   });
 
   test("snapshot: town walks list with the trail walks missing, Woodford", async ({ page }) => {

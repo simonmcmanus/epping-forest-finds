@@ -1203,7 +1203,7 @@ const _loadingStatusSpoken = new Set();
 function announceLoadingStatusOnce(text, stillShown) {
   if (!_loadingStatusSpoken.has(text) || !els.inspectorBody?.querySelector(stillShown)) announceLoadingStatus(text, stillShown);
 }
-function announceLoadingStatus(text, stillShown) {
+function announceLoadingStatus(text, stillShown, delay = LOADING_STATUS_DELAY_MS) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
   clearTimeout(_loadingStatusTimers.get(text));
@@ -1214,7 +1214,7 @@ function announceLoadingStatus(text, stillShown) {
       _loadingStatusSpoken.add(text);
       if (el.textContent !== text) el.textContent = text;
     }
-  }, LOADING_STATUS_DELAY_MS));
+  }, delay));
 }
 // Whether the status still holds a loading line whose line is on screen.
 function loadingStatusShowing() {

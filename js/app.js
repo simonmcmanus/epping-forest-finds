@@ -5454,13 +5454,16 @@ function walksSectionHtml() {
   const trailStatus = !walksRegistry.trailsMissing ? "" : walksRegistry.retrying ? walksFindingHtml({ pinned: walksRegistry.tapped }) : walksRegistry.tapped ? walksUnavailableHtml({ pinned: true, kept: "trails" }) : "";
   if (state.walksPage) return wrap(`${trailStatus}${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${groups()}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
+  // A town's Walks tab may be short of its trail walks while their file is missing: it says so above what it has.
+  const townTrailStatus = !sheet || !walksRegistry.trailsMissing ? "" : walksRegistry.retrying ? walksFindingHtml() : walksUnavailableHtml({ kept: entries.length ? "list" : "", partial: true });
+  if (!entries.length && townTrailStatus) return wrap(townTrailStatus);
   if (!entries.length) {
     const hooks = { className: "walks-empty", titleClass: "empty", hintClass: "walks-empty-hint", actionsClass: "walks-empty-links" };
     if (!sheet) return wrap(uiEmptyStateHtml({ ...hooks, title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready." }));
     const name = escapeHtml(sheet.town.name);
     return wrap(uiEmptyStateHtml({ ...hooks, title: `No walks pass through ${name} yet.`, hintHtml: "Try another place, or see every walk in the forest.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button" data-town-picker-open>Choose another place</button>' }));
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
+  return wrap(`${townTrailStatus}${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
 }
 
 // A redraw of a walks list under the reader (a tapped walk's or Retry's "Finding walks…", then how the read went) replaces the
@@ -5514,7 +5517,8 @@ function announceWalksStatus(before) {
   if (before) clearLoadingStatus(before);
   if (!text) return;
   clearLoadingStatus(text);
-  announceLoadingStatus(text, "[data-walks-status]");
+  // A read the reader asked for is said at once: a fast failure would otherwise replace "Finding walks…" before it was said.
+  announceLoadingStatus(text, "[data-walks-status]", walksRegistry.retrying ? 0 : undefined);
 }
 
 function walksCountText(count) {
