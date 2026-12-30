@@ -454,6 +454,9 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/harrow-green-community-library": ["historic-harrow-green-community-library"],
   "/nearby#place=id:node/5714876747": ["historic-pole-hill-obelisk"],
   "/nearby#place=id:node/7508322036": ["historic-high-stone"],
+  "/nearby#place=id:manual/bedford-house": ["historic-bedford-house"],
+  "/nearby#place=id:manual/vestry-house-museum": ["historic-vestry-house-museum"],
+  "/nearby#place=id:manual/walthamstow-pumphouse-museum": ["historic-walthamstow-pumphouse-museum"],
 };
 // </place-paintings>
 
