@@ -132,6 +132,18 @@ export function footprint(m, at) {
   at = anchoredTown(m, at, size);
   const turn = shape ? (((shape.heading ?? 0) - (m.spin || 0)) * Math.PI) / 180 : YAW;
   const [nx, ny] = shape ? m.front?.n || [Math.sin(turn), Math.cos(turn)] : [Math.sin(YAW), Math.cos(YAW)];
+  const turnPoint = ([a, b]) => [at[0] + a * ny + b * nx, at[1] - a * nx + b * ny];
+  /* An opt-in surveyed outline is more accurate than the enclosing rectangle
+     for a curved parade. Sample all its walls in boundary order, retaining
+     re-entrant corners and each real bend. All other shapes keep their old box. */
+  if (shape?.footprint?.length >= 3) {
+    const path = shape.footprint.map(([a, b]) => [a * size, b * size]);
+    return path.flatMap((a, i) => {
+      const b = path[(i + 1) % path.length];
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0]-a[0], b[1]-a[1]) / 0.025));
+      return Array.from({ length: n }, (_, j) => turnPoint([a[0] + (b[0]-a[0])*j/n, a[1] + (b[1]-a[1])*j/n]));
+    });
+  }
   const wide = shape ? shape.wide * size : painted(m, m.scale ?? 1);
   const deep = shape ? shape.deep * size : STRIP;
   return Array.from({ length: ALONG + 1 }, (_, i) => i / ALONG - 0.5)

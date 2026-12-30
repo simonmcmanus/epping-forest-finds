@@ -8,6 +8,8 @@ const { engine } = require("../scripts/build-places-map.js");
 
 const ROOT = path.join(__dirname, "..");
 const METRE = 1 / 111.2;
+// A local landmark with an explicit rail-clearance threshold can remain on its actual site.
+const canShow = (m, z, stature) => m.k === 'station' || !m.local || !m.clearFrom || stature.stationNear(true, z, m.clearFrom);
 const read = (file) => fs.readFileSync(path.join(ROOT, file));
 
 /* the map as it is built, with data/places-map/buildings.json, every building of a town where it stands */
@@ -69,6 +71,7 @@ test("in a raised town no painted building stands on the rails, under a train or
   for (const m of all.filter((o) => !byItsLine(o))) {
     const pieces = lines(W, m.p).flatMap((line) => line.pieces);
     for (const z of [1, 1.5, 2, 3, 5, 7, 12, 20, 40]) {
+      if (!canShow(m, z, stature)) continue;
       const slim = stature.line(z, 0.4, 1, 0.3);
       const rails = (CAR.lane + (CAR.W / 2) * CAR.K) * slim;
       const platform = Math.max(2.03 * slim, 0.17);
@@ -88,6 +91,7 @@ test("in a raised town no painted building, a station's neither, stands on a sid
   for (const z of [1, 1.5, 2, 3, 5, 7, 12, 20, 40]) {
     const rings = footprints(W, stature.line(z, 0.4, 1, 0.3), true);
     for (const m of all) {
+      if (!canShow(m, z, stature)) continue;
       const at = m.k === "station" ? m.p : frontage.middle(m, m.p, z);
       const foot = frontage.footprint({ ...m, raise: (m.raise || 1) * frontage.grown(m, z) }, at);
       const points = [at, ...foot];
@@ -157,12 +161,12 @@ const IN_ROAD = {
 
 /* A building stands for far more of the land with its town in view than from close to, so it would grow over the road it fronts */
 test("with a whole town in view no painted pub, church, hall or historic building stands in a main road", async () => {
-  const { all, ways, distLine, kerb, frontage, drawn } = await raised();
+  const { all, ways, distLine, kerb, frontage, drawn, stature } = await raised();
   const painted = all.filter((m) => !m.fountain && !byItsLine(m));
   const inRoad = [];
   /* as wide as a phone paints the carriageways, motorway to tertiary, with a town in view, and on the way nearer */
   for (const z of [1, 1.5, 2])
-    for (const m of painted.filter((o) => !(o.id in IN_ROAD))) {
+    for (const m of painted.filter((o) => !(o.id in IN_ROAD) && canShow(o, z, stature))) {
       const foot = frontage.footprint({ ...m, raise: (m.raise || 1) * frontage.grown(m, z) }, drawn(m, z));
       const main = ways[m.id].filter(([kind]) => kind < 4);
       const share = foot.filter((p) => main.some(([kind, ax, ay, bx, by]) => distLine(...p, [[ax, ay], [bx, by]], true) < kerb(8.5 * z, kind))).length / foot.length;
@@ -331,7 +335,17 @@ test("a painted pub in a raised town is drawn large enough to stand out, and a m
   // The cricket clubhouse is very low and wide; its footprint, not a pub-like height, makes it recognisable.
   const clubhouse = pubs.find((m) => m.id === "pub-walthamstow-cricket-and-lawntennis-club");
   assert.ok(tall(clubhouse) * Math.sqrt(clubhouse.outline.shape.wide) >= 0.55, clubhouse.id);
-  assert.deepEqual(pubs.filter((m) => m !== clubhouse && tall(m) < (atEdge.get(m.id) ?? (modest.has(m.id) ? 0.4 : 0.55))).map((m) => m.id), []);
+  // The two station-side parades are long, low architectural ranges,
+  // with a measured footprint instead of the pub-height prominence rule.
+  const parades = pubs.filter((m) => m.id.startsWith("historic-woodford-broadway-"));
+  assert.equal(parades.length, 2);
+  const west = parades.find((m) => m.id.endsWith("-west"));
+  assert.ok(tall(west) * west.outline.shape.wide >= 0.48, "west parade is recognisable in the overview");
+  for (const m of parades) {
+    const wide = frontage.tallAt(m, 3) * m.outline.shape.wide;
+    assert.ok(wide >= 0.43 && wide <= 0.95, `${m.id} is a real-sized range rather than a giant pub: ${wide}`);
+  }
+  assert.deepEqual(pubs.filter((m) => m !== clubhouse && !parades.includes(m) && tall(m) < (atEdge.get(m.id) ?? (modest.has(m.id) ? 0.4 : 0.55))).map((m) => m.id), []);
   // Historic buildings, cafés and civic venues also use the pub-shaped
   // renderer; they are not pubs and should not drive its prominence baseline.
   const genuinePubs = pubs.filter((m) => m.id.startsWith("pub-"));
@@ -393,8 +407,8 @@ test("in a raised town every painted building shows past all the nearer ones tog
   // The club is deliberately ordinary-sized in the crowded Loughton overview.
   // Check it again as the camera approaches, where its detailed model is visible.
   const clubId = "pub-the-loughton-club";
-  const hidden = all.filter((m) => !m.fountain && m.k !== "memorial" && !byItsLine(m) && m.id !== clubId)
-    .map((m) => [m.id, frontage.shows(seen.get(m.id), all.filter((o) => o !== m && !o.fountain && o.k !== "memorial" && !byItsLine(o) && o.town === m.town).map((o) => seen.get(o.id)))])
+  const hidden = all.filter((m) => !m.fountain && m.k !== "memorial" && !byItsLine(m) && m.id !== clubId && canShow(m, 1, stature))
+    .map((m) => [m.id, frontage.shows(seen.get(m.id), all.filter((o) => o !== m && !o.fountain && o.k !== "memorial" && !byItsLine(o) && o.town === m.town && canShow(o, 1, stature)).map((o) => seen.get(o.id)))])
     .filter(([, share]) => share < frontage.SHOWS).map(([id, share]) => `${id} ${share.toFixed(2)}`);
   assert.deepEqual(hidden, [], "npm run settle:places-map draws the ones in front smaller");
   const club = all.find((m) => m.id === clubId);
@@ -711,4 +725,49 @@ test("the houses beside a building whose place is open stand", async () => {
   assert.ok(!gone(), "open, it is beside");
   plots.opened(null);
   assert.ok(gone());
+});
+
+test("Woodford Broadway keeps both curved shop parades in 3D and opens distinct historic places", async () => {
+  const { W, all, frontage, stature, ways, distLine, kerb, drawn, xy } = await raised();
+  const { inPoly } = await engine("util.js");
+  const source = JSON.parse(read("scripts/woodford-broadway/footprints.json"));
+  const shapeData = JSON.parse(read("places-map/data/shapes.json"));
+  const boot = JSON.parse(read("data/boot-places.json")).places;
+  const station = all.find((m) => m.id === "station-woodford");
+  const models = Object.keys(source).map((id) => all.find((m) => m.id === id));
+  assert.equal(models.length, 2);
+  for (const m of models) {
+    const own = source[m.id], shape = shapeData[m.id];
+    assert.equal(m.town.slug, "woodford");
+    assert.ok(!m.flat && shape.faces.length > 100 && shape.footprint.length > 12);
+    assert.ok(W.townOf(xy(...own.pin))?.slug === "woodford");
+    assert.ok(own.buildings.some((b) => inPoly(...own.pin, b.points)), "the pin is in its real parade");
+    const pid = m.link.split("id:")[1], place = boot.find((p) => p.id === pid);
+    assert.ok(place && place.category === "historic" && !place.shop, "clicking opens an architectural place, not a fabricated retailer");
+    assert.ok(Math.hypot(...[place.longitude-own.pin[0],place.latitude-own.pin[1]]) < 0.000002);
+
+    // The opt-in curve follows the actual outline rather than a rectangular
+    // block across the Broadway. Its filled area is smaller than its box.
+    const ring = shape.footprint;
+    const area = Math.abs(ring.reduce((sum, p, i) => {
+      const q = ring[(i+1)%ring.length]; return sum + p[0]*q[1] - p[1]*q[0];
+    },0))/2;
+    assert.ok(area < shape.wide*shape.deep*.85);
+    const close = Math.max(3, m.clearFrom || 0);
+    assert.ok(stature.stationNear(false, close, m.clearFrom || 0));
+    assert.ok(frontage.tallAt(m, close)*shape.wide >= 0.4, "readable 3D range at street zoom");
+
+    // The railway and roads are represented at their drawn width, not a
+    // postcode-centre substitute. Verify the exact boundary at every shown zoom.
+    for (const z of [1,1.5,2,3,3.7,4,5,7,12,20,40]) {
+      if (!canShow(m, z, stature)) continue;
+      const foot = frontage.footprint({ ...m, raise: m.raise*frontage.grown(m,z) }, drawn(m,z));
+      const onRoad = foot.filter((p) => ways[m.id].some(([k,ax,ay,bx,by]) => k<4 && distLine(...p,[[ax,ay],[bx,by]],true)<kerb(8.5*z,k))).length/foot.length;
+      assert.ok(onRoad<=.1, `${m.id} is out of the carriageway at zoom ${z}: ${onRoad}`);
+    }
+    // The parades remain north of the station's own mapped building.
+    assert.ok(m.y > station.y && Math.hypot(...m.p.map((v,k)=>v-station.p[k])) > .35);
+  }
+  assert.ok(stature.stationNear(false, 1.5, models[0].clearFrom || 0), "west parade appears after a slight zoom from town view");
+  assert.ok(!stature.stationNear(false, 1, models[1].clearFrom), "east parade waits only for its enlarged rail corridor");
 });
