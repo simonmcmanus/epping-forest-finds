@@ -45,25 +45,19 @@ test("no drinking fountain stands in a road, as it is painted from close to", as
   assert.deepEqual(on.map((m) => m.id), []);
 });
 
-test("a drinking fountain is drawn lower than a typical pub of its town, with the town in view and from close to, and large enough to be seen", async () => {
+test("a drinking fountain is drawn lower than every pub of its town but the few low ones named here, with the town in view and from close to, and large enough to be seen", async () => {
   const { W, fountains } = await raised();
   const [frontage, { SIZES, SHAPE_SIZE }] = [await engine("frontage.js"), await engine("stature.js")];
   const shapes = await allShapes();
-  // The low ones of Chingford, left out by name: a fountain lower than these would be too small to make out. The United
-  // Services Club is a single-storey hall (its shape's `size`, 0.45). The other four are drawn at 42 to 45% of their size,
-  // to fit where they stand (scripts/settle-places-map.js).
-  const LOW = ["pub-united-services-chingford-club", "pub-larkshall", "pub-rusty-bike", "pub-the-stag-and-lantern", "pub-county-arms",
-    // and the Robin Hood, drawn at half size on its own spot beside a road painted wide over it
-    "restaurant-robin-hood",
-    // and three long, low libraries drawn at half size or so to fit
-    "library-hale-end", "library-leytonstone",
-    "historic-wanstead-library",
-    // and The Warren, a long house drawn at half size to fit
-    "historic-the-warren",
-    // and the Loughton Club and Bosworth House, which the owner now draws at ordinary size (data/places-map/buildings.json)
-    "pub-the-loughton-club", "historic-bosworth-house-loughton",
-    // and the Holly Tree, drawn small to stand on the land between the rails and the road
-    "pub-holly-tree", "pub-break-lounge", "pub-belgian-brewer-epping", "pub-epping-roof-garden"]; // low, compact frontage beside busy railway
+  // The pubs that are drawn no taller than their town's fountain at one zoom or both, as data/places-map/buildings.json has
+  // the sizes (spec-data-rendering.md "Drinking fountains"). A pub that is not one of these has to stand over its fountain.
+  const LOW = [
+    // Chingford: a single-storey hall
+    "pub-united-services-chingford-club",
+    // Epping: two low frontages
+    "pub-belgian-brewer-epping", "pub-epping-roof-garden",
+    // Leytonstone: drawn small
+    "pub-break-lounge", "pub-leytonstone-ex-servicemens-club", "pub-leytonstone-tavern", "pub-oneills", "pub-red-lion"];
   // How tall each is drawn with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js): a flat
   // painting as tall as its size, a 3D shape by its own measures, as shaped.js `pose` draws it.
   const drawn = (m) => {
@@ -75,7 +69,7 @@ test("a drinking fountain is drawn lower than a typical pub of its town, with th
   for (const m of fountains) {
     const pubs = W.locals.filter((o) => o.town === m.town && o.k === "pub" && o.id.startsWith("pub-") && !LOW.includes(o.id));
     assert.ok(pubs.length, m.town.slug);
-    drawn(m).forEach((mine, i) => { const heights = pubs.map(pub => drawn(pub)[i]).sort((a,b)=>a-b); assert.ok(mine < heights[Math.floor(heights.length/2)], `${m.id} should be smaller than a typical pub at zoom ${i}`); });
+    for (const pub of pubs) drawn(m).forEach((mine, i) => assert.ok(mine < drawn(pub)[i], `${m.id} ${mine.toFixed(3)}, ${pub.id} ${drawn(pub)[i].toFixed(3)}`));
     assert.ok(drawn(m)[0] >= (["fountain-leytonstone","fountain-loughton"].includes(m.id) ? 0.15 : 0.55), `${m.id}: ${drawn(m)[0].toFixed(3)}`);
   }
 });
