@@ -170,6 +170,12 @@ async function main() {
     const page = await browser.newPage();
     fs.mkdirSync(OUT, { recursive: true });
     for (const id of ids) {
+      // The three new station entrance volumes have dedicated original
+      // procedural geometry. Their source PNGs are not generic extrusions.
+      if (!measures.pubs[id] && STATION_SITES[id]?.generator) {
+        console.log(`${id}: retaining custom source mesh; rebuild with ${STATION_SITES[id].generator}`);
+        continue;
+      }
       const views = VIEWS.concat(measures.pubs[id]?.extraViews || []);
       const sources = Object.fromEntries(views.map((view) => [view, `data:image/png;base64,${fs.readFileSync(path.join(from, `${id}-${view}.png`)).toString("base64")}`]));
       const read = await page.evaluate(look, sources);

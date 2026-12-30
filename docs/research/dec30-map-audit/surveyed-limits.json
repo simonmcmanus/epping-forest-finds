@@ -1,0 +1,47 @@
+{
+  "church-theydon-bois": {
+    "road": 0.14,
+    "reason": "Wide schematic village approach, real near site clear"
+  },
+  "church-chingford": {
+    "road": 0.45,
+    "reason": "True exterior church retained, not displaced into raised town"
+  },
+  "lopping-hall": {
+    "road": 0.47,
+    "reason": "Narrow triangular road wedge, close main-road overlap <=2%",
+    "closeRoad": 0.02
+  },
+  "pub-leytonstone-tavern": {
+    "road": 0.13,
+    "reason": "True kerbside location, distant street envelope only"
+  },
+  "pub-woodbine-inn": {
+    "road": 0.26,
+    "reason": "Front on actual road, wide schematic road overlap, close clear"
+  },
+  "historic-loughton-war-memorial": {
+    "road": 0.12,
+    "reason": "Correct small paved green; close clear"
+  },
+  "historic-epping-war-memorial": {
+    "road": 0.12,
+    "reason": "Correct High Street memorial; close clear"
+  },
+  "leyton-town-hall": {
+    "pin": 20,
+    "reason": "Source pin at entrance; surveyed main-building centre"
+  },
+  "church-buckhurst-hill-baptist": {
+    "pin": 20,
+    "reason": "Source front pin to mapped footprint centre"
+  },
+  "church-north-chingford-methodist-church": {
+    "pin": 19,
+    "reason": "Source frontage pin to measured footprint centre"
+  },
+  "historic-odeon-south-woodford": {
+    "road": 0.25,
+    "reason": "Long measured auditorium can overlap enlarged approach envelope at overview; street-level exact and clear"
+  }
+}

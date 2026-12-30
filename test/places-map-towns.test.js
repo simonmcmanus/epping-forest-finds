@@ -1639,3 +1639,41 @@ test("a visible station crossing is refreshed even when the town fails the coars
   assert.ok(!rails.bridgeInSight(town,actual,()=>false,()=>false));
   assert.ok(rails.bridgeInSight(town,actual,()=>true,()=>false));
 });
+
+test("the eight Waltham Abbey public architectural models have real 3D volume and unique Nearby identities", async () => {
+  const { engine } = require("../scripts/build-places-map.js");
+  const [{ buildWorld }, { LOCALS }] = await Promise.all(["world.js", "monuments.js"].map(engine));
+  const W = buildWorld();
+  const shapes=JSON.parse(fs.readFileSync(path.join(ROOT,"places-map/data/shapes.json")));
+  const food=JSON.parse(fs.readFileSync(path.join(ROOT,"data/local-landmarks-food.geojson"))).features;
+  const historic=JSON.parse(fs.readFileSync(path.join(ROOT,"data/local-landmarks-historic.geojson"))).features;
+  const ids={
+    "pub-welsh-harp":"manual/welsh-harp",
+    "pub-queens-arms-waltham-abbey":"manual/the-queens-arms",
+    "pub-sun-inn-waltham-abbey":"manual/the-sun-inn",
+    "pub-crown-waltham-abbey":"manual/the-crown",
+    "pub-angel-waltham-abbey":"manual/the-angel",
+    "pub-sultan-waltham-abbey":"manual/the-sultan",
+    "historic-waltham-abbey-town-hall":"way/541373925",
+    "historic-waltham-abbey-war-memorial":"manual/waltham-abbey-war-memorial"
+  };
+  for (const [id,source] of Object.entries(ids)) {
+    const m=LOCALS.find(x=>x.id===id),shape=shapes[id];
+    assert.ok(m && shape, id);
+    assert.equal(m.t,"waltham-abbey");
+    assert.ok(W.townOf(xy(m.x,m.y))?.slug==="waltham-abbey",id);
+    assert.equal([...food,...historic].filter(x=>x.id===source).length,1,id+" must link to precisely one existing or new public place");
+    assert.ok(shape.faces.length>=30 && shape.deep>.2 && shape.wide>.5,id+" is a solid, not a board");
+    for (const f of shape.faces) for(let i=1;i<f.length;i+=5) {
+      assert.ok(f[i+1]>=0 && f[i+1]<=1.001 && f[i+3]>=0 && f[i+3]<=1 && f[i+4]>=0 && f[i+4]<=1,id);
+    }
+    for(const view of ["front","side","back"]){
+      const pic=fs.readFileSync(path.join(ROOT,`assets/towns/landmarks/${id}-${view}.png`));
+      assert.equal(pic.readUInt32BE(16),512);
+      assert.equal(pic.readUInt32BE(20),512);
+      assert.equal(pic[25],6,"RGBA");
+    }
+  }
+  assert.ok(historic.find(x=>x.id==="manual/waltham-abbey-war-memorial").properties.description.includes("precise wall position is unverified"));
+  assert.equal(historic.find(x=>x.id==="way/541373925").properties.era.year,1904);
+});

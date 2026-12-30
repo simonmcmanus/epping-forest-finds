@@ -20,7 +20,7 @@ async function world(){
 
 test('22 existing station artwork models retain their own places, source dimensions and local measured sites', async()=>{
   const [W,{xy},{measuredSize,TOWN_POP,SHAPE_SIZE}] = await Promise.all([world(),engine('util.js'),engine('stature.js')]);
-  assert.equal(Object.keys(SITES).length,19);
+  assert.equal(Object.keys(SITES).length,22);
   for(const [id,src] of Object.entries(SITES)){
     const m=[...W.marks,...W.locals].find(x=>x.id===id), shape=SHAPES[id], c=cfg[id];
     assert.ok(m && shape.faces.length,id);
@@ -47,7 +47,7 @@ test('the measured platform source and station entrance are independent, even at
   const [W,{sites,freeAt,ends,CLOSE},{xy}] = await Promise.all([world(),engine('platforms.js'),engine('util.js')]);
   const all=sites(W);
   for(const [id,src] of Object.entries(SITES)){
-    if(!src.platformCentre){assert.ok(!all.some(s=>s.id===id),id+' underground/no surface platforms');continue;}
+    if(!src.platformCentre){assert.ok(!all.some(s=>s.id===id),id+' no dedicated platform sheet');continue;}
     const matches=all.filter(s=>s.id===id);
     assert.ok(matches.length,id+' has at least one accurately placed platform sheet');
     const truth=xy(...src.platformCentre);

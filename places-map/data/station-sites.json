@@ -2164,6 +2164,7 @@
     ]
   },
   "station-blackhorse-road": {
+    "generator": "docs/research/extra-station-art/generate.py",
     "pin": [
       -0.041645,
       51.586717
@@ -2189,6 +2190,7 @@
     ]
   },
   "station-st-james-street": {
+    "generator": "docs/research/extra-station-art/generate.py",
     "pin": [
       -0.032205,
       51.581172
@@ -2214,6 +2216,7 @@
     ]
   },
   "station-lea-bridge": {
+    "generator": "docs/research/extra-station-art/generate.py",
     "pin": [
       -0.037122,
       51.566751
