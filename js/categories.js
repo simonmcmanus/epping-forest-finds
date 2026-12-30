@@ -463,6 +463,8 @@ const PLACE_PAINTINGS = {
   "/nearby#place=id:manual/gilwell-white-house": ["historic-gilwell-white-house"],
   "/nearby#place=id:manual/odeon-south-woodford": ["historic-odeon-south-woodford"],
   "/nearby#place=id:manual/essex-county-cricket-pavilion": ["historic-essex-county-cricket-pavilion"],
+  "/nearby#place=id:manual/theydon-bois-village-hall": ["historic-theydon-bois-village-hall"],
+  "/nearby#place=id:way/1350921476": ["historic-epping-museum-l11"],
 };
 // </place-paintings>
 
