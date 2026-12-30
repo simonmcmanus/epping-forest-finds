@@ -5,7 +5,7 @@ import * as T from 'three';
 import { carModel } from './carriages.js';
 import { follow, pair } from './live.js';
 import { yards } from './sidings.js';
-import { crossover, fading, laneAt, thereOf } from './ends.js';
+import { crossover, fading, laneAt, terminalScale, thereOf } from './ends.js';
 import { leader } from 'places-map:story';
 import { CAR, BED, SLOPE, SHARED } from './constants.js';
 import { lifted } from './rails.js';
@@ -144,7 +144,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     const x = turns.get(f.r);
     if (!x) return;
     /* from its middle to the far end of an end carriage */
-    const reach = 1.5 * CAR.S * big;
+    const reach = 1.5 * CAR.S * terminalScale(x, f.d, big);
     if (f.turn) {
       if (f.d - reach >= x.to) [f.turn, f.lane] = [false, 1];
       else if (f.dir < 0 && f.d + reach <= x.from) f.turn = false;
@@ -224,7 +224,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
       Object.assign(f, { d: hi, dir: -1, lane: -1, dwell: f.span ? AWAY : 2.6 });
     } else if (f.d <= lo && (!stays || f.dir < 0)) {
       /* one that the story has left right at the end of its line goes on from there */
-      Object.assign(f, { d: stays ? f.d : lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
+      Object.assign(f, { d: lo, dir: 1, dwell: stays ? 2.2 : f.span ? AWAY : 2.6 });
       /* at the end of its line it stays on the track it came in on, until the crossover */
       if (!stays) f.lane = 1;
       else if (x) f.turn = true;
@@ -308,18 +308,19 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
     let any = false;
     [slim, big] = [wide, large];
     for (const f of everywhere) {
+      const scale = f.cars[0].stabled ? big : terminalScale(turns.get(f.r), f.d, big);
       for (let k = 0; k < CARS; k++) {
         const c = f.cars[k];
-        const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * big;
+        const d = f.d + ((CARS - 1) / 2 - k) * CAR.S * scale;
         let z = grown(k) * stands(over(f.r, d));
         /* one left in a yard is there only while its tracks are (`yarded`), and not over another town's land while a town stands alone */
         if (c.stabled && (!yarded || (only && over(f.r, d) !== only))) z = 0;
         /* past the edge of the land it has faded away */
-        const there = thereOf(W, f.r, d, CAR.L * CAR.K * big) * (f.here ?? 1) * (f.fade ?? 1);
+        const there = thereOf(W, f.r, d, CAR.L * CAR.K * scale) * (f.here ?? 1) * (f.fade ?? 1);
         kinds[c.kind].there.setX(c.slot, there);
         if (!there) z = 0;
         /* all of it in the tunnel, or its middle: then it cannot be met */
-        const length = CAR.L * CAR.K * big;
+        const length = CAR.L * CAR.K * scale;
         c.inside = d < f.r.under;
         c.visible = z > 0 && d <= f.r.len + 0.4 && !(f.r.startOpen && d < -0.4) && d > f.r.under - length / 2 && !(f.span?.[1] <= f.r.under);
         any ||= c.visible;
@@ -330,7 +331,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
           const [u, v] = [(p[0] - o[0]) / l, (p[1] - o[1]) / l];
           mouth.setXYZ(c.slot, u, v, p[0] * u + p[1] * v);
         } else mouth.setXYZ(c.slot, 0, 0, 0);
-        const q = CAR.L * CAR.K * 0.34 * big;
+        const q = CAR.L * CAR.K * 0.34 * scale;
         const x = f.turn && turns.get(f.r);
         const a = onTrack(f.r, d + q, x ? laneAt(x, d + q) : f.lane);
         const b = onTrack(f.r, d - q, x ? laneAt(x, d - q) : f.lane);
@@ -343,9 +344,9 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         const along = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
         c.dx = (a[0] - b[0]) / along;
         c.dz = (a[1] - b[1]) / along;
-        c.long = (CAR.S * big * z) / 2;
-        c.wide = (CAR.W * CAR.K * big * z) / 2;
-        c.high = CAR.H * CAR.K * big * z;
+        c.long = (CAR.S * scale * z) / 2;
+        c.wide = (CAR.W * CAR.K * scale * z) / 2;
+        c.high = CAR.H * CAR.K * scale * z;
         /* up on its arches, and leaning on the way there */
         const [high, low] = [lifted(f.r, d + q, slim, W.flat), lifted(f.r, d - q, slim, W.flat)];
         const back = k === CARS - 1;
@@ -353,7 +354,7 @@ export async function trains({ W, scene, aniso, night, liftAt, heightOf, turn })
         c.y0 = c.y + BED;
         spot.set(c.x, c.y + BED + 0.02 * slim, c.z);
         spin.setFromEuler(tilt.set((back ? 1 : -1) * Math.atan2(high - low, 2 * q), Math.atan2(a[0] - b[0], a[1] - b[1]) + (back ? Math.PI : 0), 0));
-        at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * big : 0));
+        at.compose(spot, spin, size.setScalar(c.visible ? CAR.K * z * scale : 0));
         const { parts, shade } = kinds[c.kind];
         for (const m of parts) m.setMatrixAt(c.slot, at);
         at.setPosition(0, 0, 0);
