@@ -307,7 +307,11 @@ test.describe("town category pages", () => {
     const [badge, copy] = await Promise.all([page.locator(".inspector-title-section .inspector-title-emoji").boundingBox(), page.locator(".inspector-title-copy").boundingBox()]);
     expect(Math.abs(copy.y + copy.height / 2 - (badge.y + badge.height / 2))).toBeLessThan(6);
     expect(await crumbClearsTitleText(page)).toBe(true);
-    expect(headerBox.x + headerBox.width - (chipBox.x + chipBox.width)).toBeLessThan(40); // at the right edge, inside the header's own side padding
+    // At the right edge, inside the header's own side padding. On a phone's sheet the fold button has the corner, and the chip stands beside it.
+    const fold = page.locator("#inspectorFold");
+    const edge = (await fold.isVisible()) ? (await fold.boundingBox()).x : headerBox.x + headerBox.width;
+    expect(edge - (chipBox.x + chipBox.width)).toBeGreaterThanOrEqual(0);
+    expect(edge - (chipBox.x + chipBox.width)).toBeLessThan(40);
     // The tap area is 44px tall although the chip is smaller: a tap just above it still lands on the link.
     const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("aria-label"), { x: chipBox.x + chipBox.width / 2, y: chipBox.y - 8 });
     expect(hit).toBe("Back to Epping Forest");

@@ -6400,4 +6400,6 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
   .inspector:has(> .panel-fold) .panel-header[data-crumb="inline"] > .town-crumb { right: var(--tap-target); }
   .inspector:has(> .panel-fold) .panel-header:not([data-crumb="inline"]) > .town-crumb { margin-right: calc(var(--tap-target) - var(--space-4)); }
   .inspector:has(> .panel-fold:not([hidden])) .title-compass-arrow { top: calc(var(--space-5) + var(--space-1)); }
+  /* The back chip stands further in, beside the button: the handle's grab area stops short of it. */
+  .inspector:has(> .panel-fold):has(.town-crumb) > .inspector-drag-handle::after { right: calc(50% - var(--space-4)); }
 }

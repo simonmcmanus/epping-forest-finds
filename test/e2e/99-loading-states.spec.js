@@ -277,9 +277,19 @@ test.describe("The route figure arriving does not move the page under the reader
         await prepare(page);
         await PAGES.place(page);
         await settle(page);
-        const gap = await page.locator("#inspectorBody .detail-top-row").evaluate((row) =>
-          row.querySelector(".detail-top-actions").getBoundingClientRect().top - row.getBoundingClientRect().top);
-        expect(gap).toBeLessThanOrEqual(1);
+        await expect(page.locator('#inspectorBody .detail-top-row [data-action="walk-from-my-location"]')).toBeVisible();
+        const gaps = await page.locator("#inspectorBody .detail-top-row").evaluate((row) => {
+          const slot = row.querySelector('[data-live-field="distance"]').getBoundingClientRect();
+          const actions = row.querySelector(".detail-top-actions").getBoundingClientRect();
+          // Where the slot wraps onto its own line, the buttons follow straight on from it.
+          return {
+            above: Math.min(slot.top, actions.top) - row.getBoundingClientRect().top,
+            between: actions.top >= slot.bottom ? actions.top - slot.bottom : 0,
+            rowGap: parseFloat(getComputedStyle(row).rowGap),
+          };
+        });
+        expect(gaps.above).toBeLessThanOrEqual(1);
+        expect(gaps.between).toBeLessThanOrEqual(gaps.rowGap + 1);
       });
     }
   });
