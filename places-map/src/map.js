@@ -4505,6 +4505,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const still = !visit.free && !!visit.view && to.dist === visit.view.dist && PARTS.every((k) => to[k] === visit.view[k]);
     const m = builtFor(visit.town, visit.links);
     Object.assign(visit, { m, p: m ? m.p : visit.real });
+    /* and it is turned to what now stands for it, as when it is opened again */
+    if (still && visit.look) visit.yaw = facing(m) ?? YAW;
     readied(m);
     if (!still) {
       visit.view = spotted();
