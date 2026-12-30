@@ -551,7 +551,10 @@ test.describe("the marketing homepage", () => {
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/nearby");
     expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(24);
-    await expect(page.locator("main")).not.toContainText(/invite|waitlist|\bbeta\b|\btrial\b|keep me in the loop/i);
+    await expect(page.locator("main")).not.toContainText(/invite|waitlist|\btrial\b|keep me in the loop/i);
+    // The one mention of a beta is the sign-up form's waiting list; nothing else calls the map a beta.
+    const outsideSignUp = await page.locator("main > :not(#signup)").allInnerTexts();
+    expect(outsideSignUp.join("\n")).not.toMatch(/\bbeta\b/i);
   });
 
   test("snapshot: homepage hero with access links", async ({ page }) => {
@@ -858,7 +861,7 @@ test.describe("the marketing homepage", () => {
     await expect(heading).toHaveText("You\u2019re signed up");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
     await expect(page.locator("#signupConfirmation")).toContainText("beta waiting list");
-    await expect(page.locator("#signupConfirmation")).not.toContainText("Ledger");
+    await expect(page.locator("#signupConfirmation")).not.toContainText("Ledger", { useInnerText: true });
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
   });
@@ -884,7 +887,7 @@ test.describe("the marketing homepage", () => {
     await page.getByRole("button", { name: "Sign up for updates" }).click();
     const confirmation = page.locator("#signupConfirmation");
     await expect(confirmation).toContainText("Thanks. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app.");
-    await expect(confirmation).not.toContainText("beta waiting list");
+    await expect(confirmation).not.toContainText("beta waiting list", { useInnerText: true });
     expect(payload).toEqual({ email: "walker@example.com", consent: true, website: "", ledger: true });
     await signupMessageShot(page, "homepage-signup-confirmation-ledger.png");
   });
