@@ -565,6 +565,8 @@ function normalizeFolkloreLocations(data) {
           scheme: item.plaque.scheme_or_authority || null,
           inscription: item.plaque.inscription_or_summary || null,
         } } : {}),
+        // The linked OSM place keeps its own category and label (reconcileLinkedLandmarks).
+        ...(item.keeps_category ? { keepsCategory: true } : {}),
         // When the connection began, with its source (data/**): a plaque's sits in the plaque block, a history entry's at the top.
         ...((item.era || (item.plaque && item.plaque.era)) ? { era: item.era || item.plaque.era } : {}),
         latitude: coords.latitude,
@@ -595,11 +597,12 @@ function reconcileLinkedLandmarks(places) {
     const osm = byId.get(id);
     const merged = { ...curated, ...(osm || {}), id, linkedOsmId: id, name: osm?.name || curated.name };
     if (isPlaqueCategory(curated)) delete merged.confidence;
+    const kept = curated.keepsCategory && osm ? osm : curated;
     return [{
       ...merged,
       aliasIds: Array.from(new Set([curated.id, ...(curated.aliasIds || [])])).filter((alias) => alias !== id),
-      category: curated.category,
-      categoryLabel: isBluePlaqueCategory(curated) ? "Blue plaque" : curated.categoryLabel,
+      category: kept.category,
+      categoryLabel: isBluePlaqueCategory(curated) ? "Blue plaque" : kept.categoryLabel,
       categoryTags: Array.from(new Set([...(merged.categoryTags || []), ...(curated.categoryTags || [])])),
       findSlug: osm?.findSlug || curated.findSlug || null,
       ...(curated.plaqueSlug ? { plaqueSlug: curated.plaqueSlug } : {}),

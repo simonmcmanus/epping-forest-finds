@@ -1,8 +1,9 @@
 /* The numbered pins of a walk's stops, as the app has them on its maps (`drawWalkPin`, js/renderer.js, which a test holds this to): the point is on the stop, or on the roof of the building
-   that the stop is. They keep their size on the screen */
+   that the stop is. They keep their size on the screen, and the one that a walk has just come to is larger (`CALLED`, times) */
 
 /* how large its head is, how large its number and how wide its rim are, in pixels, and its colours by day and at night: a stop that is still to come */
 export const HEAD = 11;
+export const CALLED = 17 / HEAD;
 const LETTERS = 12;
 const RIM = 2;
 export const LOOKS = [{ fill: '#806100', rim: '#fff', ink: '#fff' }, { fill: '#e0b23a', rim: '#10161c', ink: '#10161c' }];
@@ -33,7 +34,7 @@ export function drawPin(g, [x, y], number, { fill, rim, ink }) {
 }
 
 /* Its picture, so many times as large as it is on the screen, `SHEET` across and up there, with its point at `POINT` */
-const FINE = 3;
+const FINE = 5;
 export const SHEET = [30, 34];
 export const POINT = [15, 31];
 export function pinPicture(number, dusk) {

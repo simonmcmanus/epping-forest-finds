@@ -5,7 +5,7 @@
    `panes` makes it a building: at night it is a little lighter and warmer than the trees, and some light is on in its
    windows (data/panes.json). `about` makes them bushes about a building: each is `off` from the building's foot, along the
    view and up it, in the building's own size, and `off.z` nearer to us or further without moving on the screen. `heading` is how far its foot is turned from facing us, as a cosine and a sine (beside.js). */
-import { GLSL as WAYSIDE } from './wayside.js';
+import { CANOPY, GLSL as THINNING, thinned } from './wayside.js';
 import * as T from 'three';
 import { PLOTS, REAL, SOFT, SPOT, STEPS, cleared } from './plots.js';
 import { STANDS } from './opening.js';
@@ -56,6 +56,7 @@ export function cutouts(tex, items, o = {}) {
   if (o.about) geo.setAttribute('off', new T.InstancedBufferAttribute(Float32Array.from(items.flatMap((t) => t.off)), 3));
   if (o.grazed) geo.setAttribute('gap', new T.InstancedBufferAttribute(Float32Array.from(items.flatMap((t) => [t.gap, t.tall, t.own || 0])), 3));
   if (o.stood) geo.setAttribute('gone', new T.InstancedBufferAttribute(Float32Array.from(items, (t) => t.gone || 0), 1));
+  if (o.thin) geo.setAttribute('wild', new T.InstancedBufferAttribute(Float32Array.from(items, (t) => t.wild || 0), 1));
   geo.instanceCount = n;
   const mat = new T.ShaderMaterial({
     uniforms: {
@@ -84,7 +85,7 @@ export function cutouts(tex, items, o = {}) {
       ...(o.sprouts ? { sprouts: o.sprouts } : {}),
       ...(o.panes ? { panes: { value: panesOf(o.panes) }, heading: { value: new T.Vector2(1, 0) } } : {}),
       ...(o.about || {}),
-      ...(o.wayside || {}),
+      ...(o.thin ? { thin: o.thin.thin } : {}),
     },
     side: T.DoubleSide,
     alphaToCoverage: true,
@@ -94,17 +95,17 @@ export function cutouts(tex, items, o = {}) {
     blendDst: T.ZeroFactor,
     blendSrcAlpha: T.OneFactor,
     blendDstAlpha: T.OneFactor,
-    vertexShader: `${o.panes || o.about ? 'uniform vec2 heading;' : ''}${o.about ? 'attribute vec3 off;' : ''}${o.stood ? GONE_DECL : ''}${o.open ? OPEN_DECL : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec3 gap;uniform float close;uniform vec2 giant;uniform vec2 rowed;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}${o.wayside ? WAYSIDE : ''}
+    vertexShader: `${o.panes || o.about ? 'uniform vec2 heading;' : ''}${o.about ? 'attribute vec3 off;' : ''}${o.stood ? GONE_DECL : ''}${o.open ? OPEN_DECL : ''}attribute vec4 at,cell;attribute vec3 more;attribute float stay;${o.grazed ? 'attribute vec3 gap;uniform float close;uniform vec2 giant;uniform vec2 rowed;uniform float apart,bulk,grazedNear;uniform sampler2D grazed;uniform vec4 grazedBox;' : ''}uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,kick,amp;uniform vec2 from;uniform vec3 rip;${o.sprouts ? `uniform vec3 sprouts;float sprung(float t){return ${STANDS.glsl};}` : ''}${o.thin ? THINNING(o.thin.way) : ''}
       void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-      ${o.panes || o.about ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';vec2 as=gap.x<0.?rowed:vec2(apart,bulk);if(gap.z>0.)as=mix(as,vec2(.03,.24*gap.z),close);float own=as.y*max(smoothstep(as.x,as.x*1.18,abs(gap.x)),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}${o.stood ? 'gr*=1.-taken();' : ''}${o.open ? 'gr*=1.-inFront(at.xz,at.w*gr,more.x*gr);' : ''}${o.wayside ? 'gr*=wayside(at.xz);' : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2)${o.about ? '+(1.-more.x/at.w)*.45*uv.y*uv.y*sign(off.x)' : ''};
+      ${o.panes || o.about ? 'r=r*heading.x+vec3(r.z,0.,-r.x)*heading.y;' : ''}u=normalize(mix(vec3(0.,1.,0.),u,lean));float gr=grow*mix(abs(more.z)>1.5?0.:1.,stay*keep,away)${o.grazed ? ';vec2 as=gap.x<0.?rowed:vec2(apart,bulk);if(gap.z>0.)as=mix(as,vec2(.03,.24*gap.z),close);float own=as.y*max(smoothstep(as.x,as.x*1.18,abs(gap.x)),step(.001,gap.y));gr*=mix(own,max(own,gap.y*giant.x),giant.y);vec4 herd=texture2D(grazed,(at.xz-grazedBox.xy)*grazedBox.zw);gr*=1.-smoothstep(.3,.7,mix(herd.g,herd.b,grazedNear))' : ''};${o.sprouts ? `gr*=sprung(sprouts.z-distance(at.xz,sprouts.xy)*${OPENING.ripple}-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.1);` : ''}${o.stood ? 'gr*=1.-taken();' : ''}${o.open ? 'gr*=1.-inFront(at.xz,at.w*gr,more.x*gr);' : ''}${o.thin ? 'float q=thinq(at.xz);gr*=thinsize(q);' : ''}float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;${o.grazed ? 'kb*=1.+.4*giant.y;' : ''}float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2)${o.about ? '+(1.-more.x/at.w)*.45*uv.y*uv.y*sign(off.x)' : ''};
       vec3 a=${o.grazed ? 'vec3(at.x,mix(-.018,at.y,smoothstep(.13,.25,apart))*gr,at.z)' : 'at.xyz'}+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
-      vec3 p=a+r*(${o.about ? 'off.x+' : ''}position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*(${o.about ? 'off.y+' : ''}position.y*at.w)*gr*pop*(1.+give+kb);${o.about ? 'p+=normalize(cameraPosition-p)*off.z*gr*pop;' : ''}vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-    fragmentShader: `uniform sampler2D map;uniform float dim,night;${o.grazed ? 'uniform vec2 giant;' : ''}varying vec2 vUv;varying float tone,hh;
+      ${o.thin ? (o.thin.way === 'sink' ? 'float sk=min(q,.999);fl=.35*q;' : o.thin.way === 'shrink' ? 'fl=smoothstep(0.,.55,q);' : 'fl=smoothstep(0.,.55,q);u=normalize(mix(u,vec3(-r.z,0.,r.x)*-1.,smoothstep(0.,.7,q)));a.y+=.012*q;') : ''}vec3 p=a+r*(${o.about ? 'off.x+' : ''}position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*(${o.about ? 'off.y+' : ''}position.y*at.w${o.thin?.way === 'sink' ? '*(1.-sk)' : ''})*gr*pop*(1.+give+kb);${o.about ? 'p+=normalize(cameraPosition-p)*off.z*gr*pop;' : ''}vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,${o.thin?.way === 'sink' ? 'uv.y*(1.-sk)+sk' : 'uv.y'})*cell.zw;${tex.flipY ? '' : 'vUv.y=1.-vUv.y;'}tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform sampler2D map;uniform float dim,night;${o.grazed ? 'uniform vec2 giant;' : ''}varying vec2 vUv;varying float tone,hh;${o.thin ? 'varying float fl;' : ''}
       ${o.panes ? `uniform vec4 panes[${PANES}];vec4 c;
       float glass(){float w=0.;for(int i=0;i<${PANES};i++){vec4 p=panes[i];w=max(w,step(p.x,vUv.x)*step(vUv.x,p.z)*step(p.y,vUv.y)*step(vUv.y,p.w));}
         return w*smoothstep(.13,.04,dot(c.rgb,vec3(.3,.59,.11)));}` : 'vec4 c;'}
       void main(){c=texture2D(map,vUv);float a=c.a;a=clamp((a-.42)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;c.a=a;
-      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh));k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.panes ? DUSK : o.grazed ? WOODS : MOON};gl_FragColor=vec4(k,c.a);
+      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh));k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.panes ? DUSK : o.grazed ? WOODS : MOON};${o.thin ? `k=mix(k,${CANOPY}*(1.-.55*night),fl);` : ''}gl_FragColor=vec4(k,c.a);
 #include <colorspace_fragment>
       }`,
   });
@@ -145,5 +146,7 @@ export function high(mesh, i, whole = mesh) {
   const since = u.kick.value - Math.hypot(at.getX(i) - u.from.value.x, at.getZ(i) - u.from.value.y) * u.rip.value.x;
   const kick = since > 0 ? u.amp.value * Math.exp(-since * u.rip.value.y) * Math.sin(since * u.rip.value.z) * (1 + 0.4 * u.giant.value.y) : 0;
   const sunk = whole.material.uniforms.openBy ? inFront(whole.material.uniforms, at.getX(i), at.getZ(i), at.getW(i) * size * left, mesh.geometry.attributes.more.getX(i) * size * left) : 0;
-  return at.getW(i) * size * (1 + kick) * left * (1 - sunk);
+  const wild = mesh.geometry.attributes.wild;
+  const thin = wild ? thinned(at.getX(i), at.getZ(i), wild.getX(i), u.thin.value.toArray(), whole.userData.way) : 1;
+  return at.getW(i) * size * (1 + kick) * left * (1 - sunk) * thin;
 }

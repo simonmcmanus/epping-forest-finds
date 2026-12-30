@@ -433,6 +433,8 @@ test.describe("Community tree verification with location shared", () => {
 
   test("the Community screen highlights what the user has marked on the map, and only there", async ({ page }) => {
     await page.addInitScript(() => {
+      // Only the reports below: standing here would note the trees beside the walker as visited, which are pins too (spec 145).
+      localStorage.setItem("ff-visit-log-enabled-v1", "0");
       localStorage.setItem("ff-community-local-v1", JSON.stringify({
         "tree:900001": { id: "m1", status: "VERIFIED", ts: Date.now(), lat: 51.6663, lon: 0.045 },
         "tree:900002": { id: "m2", status: "NOT_HERE", ts: Date.now(), lat: 51.6637, lon: 0.045 },
@@ -551,6 +553,8 @@ test.describe("Community tree verification with location shared", () => {
   });
 
   test.describe("marks are grouped by the map's own clustering", () => {
+    // The marks seeded here are the ones counted: standing here would add visited pins of the trees nearby.
+    test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem("ff-visit-log-enabled-v1", "0")));
     // Six marks within a few hundred metres of each other, relative to the framing (all three kinds), and two single marks several kilometres
     // either side, so the framing that shows all of them puts the six under one badge.
     const SIX = [[0, 0, "VERIFIED"], [1, 0, "VERIFIED"], [0, 1, "NOT_HERE"], [1, 1, "NOT_HERE"], [2, 0.5, "NEW_TREE"], [-1, 0.5, "VERIFIED"]];

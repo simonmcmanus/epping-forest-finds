@@ -110,6 +110,23 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveURL(/\/walks\//);
   });
 
+  test("Back from a walk opened from the Walks tab returns to that tab, and opening Search again starts at places", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    const walks = page.locator('#mapSearchResults [data-search-tab="walks"]');
+    await walks.click();
+    await page.locator("#mapSearchResults .walk-card").first().click();
+    await expect(page).toHaveURL(/\/walks\//);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby\/search/);
+    await expect(walks).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
+    await page.click("#nearbyToggle");
+    await page.click("#searchToggle");
+    await expect(page.locator('#mapSearchResults [data-search-tab="places"]')).toHaveAttribute("aria-pressed", "true");
+  });
+
   test.describe("with a location", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
   test("a searched walk's difficulty chip is the place page's stat chip: the shared stat-chip height, same corners and type size", async ({ page }) => {

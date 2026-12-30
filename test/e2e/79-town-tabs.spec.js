@@ -1706,6 +1706,7 @@ test.describe("the places page (/places/)", () => {
 
   test("button and list-row towns draw the town badge as their crest", async ({ page }) => {
     await open(page, "/places/");
+    await openPlacesList(page);
     const row = page.locator(".town-row .nearest-icon img").first();
     await expect(row).toBeVisible();
     expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-badge\.png/);
@@ -1726,6 +1727,7 @@ test.describe("the places page (/places/)", () => {
   test("town crests burst out of their compact tile and town names use the panel heading face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
+    await openPlacesList(page);
     const icon = page.locator(".town-row .nearest-icon .app-icon").first();
     await expect(icon).toBeVisible();
     const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });

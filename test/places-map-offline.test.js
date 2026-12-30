@@ -55,6 +55,7 @@ function page({ native = false, nav = true, failed = false, connection = { effec
   const asked = [];
   const told = [];
   const statusAsked = [];
+  const marks = new Map();
   const worker = {
     postMessage: ({ url, base }, [port]) => {
       asked.push(url.replace(ORIGIN, ""));
@@ -74,14 +75,18 @@ function page({ native = false, nav = true, failed = false, connection = { effec
     console, URL, clearTimeout, Promise, Set, Math,
     // A long wait that a test leaves behind does not keep it running.
     setTimeout: (run, ms) => { const wait = fast && ms >= 1000 ? Math.max(5, fast) : ms; const timer = setTimeout(run, wait); if (wait >= 5000) timer.unref(); return timer; },
+    PLACES_MAP_SAVED_KEY: "ff-3d-saved",
     APP_CACHE_VERSION: "v7",
     DATA_CACHE_VERSION: "v3",
     Native: { isNative: native },
     nav3dEnabled: () => nav && !failed && view3d,
-    nav3dAllowed: () => true,
+    nav3dChosen: () => nav,
     nav3dPreferenceOn: () => nav,
     map3dPreferenceOn: () => view3d,
-    placesMapSupported: () => true,
+    // As in the app (js/places-town-still.js): a slow connection holds the 3D map back unless it is marked as saved.
+    placesMapSupported: () => !connection || (!connection.saveData && connection.effectiveType === "4g") || marks.has("ff-3d-saved"),
+    placesMapCouldSave: () => true,
+    localStorage: { getItem: (key) => marks.get(key) ?? null, setItem: (key, value) => marks.set(key, value), removeItem: (key) => marks.delete(key) },
     placesMapShows: () => view3d && !failed,
     placesMapLandWidth: () => width,
     state: { dataLoaded: true, offlineSave: { complete: saved } },
@@ -124,7 +129,8 @@ function page({ native = false, nav = true, failed = false, connection = { effec
     context.navigator.serviceWorker.controller = { postMessage: ({ url }, [port]) => { asked.push(url.replace(ORIGIN, "")); port.other.heard = (data) => told.push(`${data} ${url.replace(ORIGIN, "")}`); ports.set(url.replace(ORIGIN, ""), port); } };
     return ports;
   };
-  return { wire, holding, statusAsked, listeners, context, asked, told, stores, size, takesCharge, run, save: () => run("offline3dRun()"), press: () => { run("offline3d.asked = true"); return run("offline3dRun()"); }, look: () => run("offline3dLook()"), view: () => JSON.parse(run("JSON.stringify(offline3dView())")) };
+  const mark = () => run("offline3dMark()");
+  return { mark, marks, wire, holding, statusAsked, listeners, context, asked, told, stores, size, takesCharge, run, save: () => run("offline3dRun()"), press: () => { run("offline3d.asked = true"); return run("offline3dRun()"); }, look: () => run("offline3dLook()"), view: () => JSON.parse(run("JSON.stringify(offline3dView())")) };
 }
 
 const ALL = ["data/places-map/a.webp", "data/places-map/p.webp", "data/walks.json", "js/places-map-3d.js?v=v7"];
@@ -225,6 +231,47 @@ test("a page put away or gone offline stops the save, which goes on from there",
     assert.equal(app.view().status, "ready");
     assert.equal(app.asked.length, 4, "what was saved is not asked for again");
   }
+});
+
+test("the device is marked as having the 3D map only while the set it draws from is all here, so that a weak signal does not switch it off", async () => {
+  const app = page({ nav: false });
+  await app.mark();
+  assert.equal(app.marks.has("ff-3d-saved"), false, "nothing is saved yet");
+  await app.save();
+  await app.mark();
+  assert.equal(app.marks.get("ff-3d-saved"), "v7");
+  // An update that could not ask about a file keeps it, and it is used with no signal.
+  app.stores[DATA].set(`${ORIGIN}data/places-map/a.webp`, { headers: new Headers({ "X-Forest-Finds-Old": "1" }) });
+  await app.mark();
+  assert.equal(app.marks.get("ff-3d-saved"), "v7");
+  app.stores[DATA].delete(`${ORIGIN}data/places-map/a.webp`);
+  await app.mark();
+  assert.equal(app.marks.has("ff-3d-saved"), false);
+});
+
+test("a saved 3D map asks nothing of the connection; memory still counts, and so does the release while saving data", () => {
+  const affordable = (navigator, mark, release) => {
+    const context = vm.createContext({ navigator, localStorage: { getItem: () => mark }, ...(release && { APP_CACHE_VERSION: release }) });
+    const source = fs.readFileSync(path.join(ROOT, "js/places-town-still.js"), "utf8");
+    vm.runInContext(source, context);
+    return vm.runInContext("placesMapAffordable()", context);
+  };
+  const slow = { connection: { effectiveType: "3g" } };
+  const saving = { connection: { saveData: true, effectiveType: "4g" } };
+  assert.equal(affordable(slow, null), false);
+  assert.equal(affordable(slow, "v7", "v7"), true);
+  assert.equal(affordable(slow, "v6", "v7"), true);
+  assert.equal(affordable(saving, "v7", "v7"), true);
+  assert.equal(affordable(saving, "v6", "v7"), false);
+  assert.equal(affordable({ ...slow, deviceMemory: 2 }, "v7", "v7"), false);
+});
+
+test("turning 3D view off takes the mark away with the save", async () => {
+  const app = page({ nav: false });
+  await app.save();
+  await app.mark();
+  app.run("offline3dStop()");
+  assert.equal(app.marks.has("ff-3d-saved"), false);
 });
 
 test("a file that fails is asked for once in a run, and again in the next", async () => {

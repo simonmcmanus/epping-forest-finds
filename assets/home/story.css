@@ -804,14 +804,11 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .coin-trees { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; padding: 0; color: var(--ink); font-size: .92rem; font-weight: 600; line-height: 1.5; list-style: none; }
 .coin-trees li { padding-left: calc(var(--space-4) + var(--space-2)); background: url("story/coin-front.webp") 0 50% / 18px no-repeat; }
 @media screen { .walk-list :is(.tells, .trees-say, .coin-trees) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-/* one under another where there is no forest, by their names and not by what they ask */
+/* one under another where there is no forest, by their names */
 .walk-way + .walk-way { margin-top: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-2); }
-/* the rail's room, with that for the heading over it: as high as the largest of its cards needs, and less on a lower screen */
-[data-stop="walks"] .walk-ways { --rail-head: 4rem; --rail-high: 21.5rem; margin-top: var(--space-4); }
-@media (max-height: 699px) { [data-stop="walks"] .walk-ways { --rail-high: 18.25rem; } }
-@media (max-width: 379px) and (max-height: 699px) { [data-stop="walks"] .walk-ways { --rail-high: 17rem; } }
-@media (max-height: 430px) { [data-stop="walks"] .walk-ways { --rail-high: 16rem; } }
-:is(.walk-ask, .walk-now, .walk-turns) { display: none; }
+/* the rail's room, with that for the heading over it: the map has the rest of the screen */
+[data-stop="walks"] .walk-ways { --rail-head: 4rem; --rail-high: 14.5rem; margin-top: var(--space-4); }
+:is(.walk-now, .walk-turns) { display: none; }
 [data-stop="walks"] .walk-named { margin-top: 0; }
 
 /* With the forest up and moving, five walks go by on the card (`rail`, story.js), and what else there is of them is for a screen reader. Where nothing moves they are there one below the
@@ -820,6 +817,10 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 @media screen {
   [data-stop="walks"] .walk-list { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   [data-stop="walks"] .walk-named .walk-badge { width: 54px; height: 54px; margin-block: 0; }
+}
+/* Over the map the list leaves room for the walk that is on it, so on a small screen what there is to see on each is for a screen reader there */
+@media screen and (prefers-reduced-motion: reduce) and (max-width: 639px), screen and (prefers-reduced-motion: reduce) and (max-height: 799px) {
+  .story-3d .story:not(.is-plain) .walk-about { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 }
 .walk-rail { display: none; }
 @media screen and (prefers-reduced-motion: no-preference) {
@@ -841,10 +842,10 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
   .story-3d.story-js .story:not(.is-plain) .walk-rail { -webkit-user-select: none; user-select: none; position: absolute; inset: var(--rail-head) calc(-1 * var(--card-pad)) 0; display: block; container-type: size; overflow: hidden; overflow: clip; touch-action: pan-y; cursor: grab; }
   .story-3d.story-js .story:not(.is-plain) [data-stop="walks"] .walk-way * { pointer-events: none; }
 }
-.rail-row { --rail-wide: min(70vw, 264px); --rail-gap: var(--space-3); display: flex; gap: var(--rail-gap); box-sizing: border-box; height: 100%; padding-inline: calc(50% - var(--rail-wide) / 2); transform: translateX(calc(var(--on, 0) * -1 * (var(--rail-wide) + var(--rail-gap)) + var(--by, 0px))); transition: transform calc(2 * var(--motion-slow)) var(--ease-out); }
+.rail-row { --rail-wide: min(76vw, 330px); --rail-gap: var(--space-2); display: flex; gap: var(--rail-gap); box-sizing: border-box; height: 100%; padding-inline: calc(50% - var(--rail-wide) / 2); transform: translateX(calc(var(--on, 0) * -1 * (var(--rail-wide) + var(--rail-gap)) + var(--by, 0px))); transition: transform calc(2 * var(--motion-slow)) var(--ease-out); }
 .rail-row.is-pulled { transition: none; }
-/* A card of the rail is in the walk's own colour, with its badge large on it. Those beside the one in the middle stand back a little */
-.rail-walk { position: relative; display: grid; flex: none; grid-template-rows: auto 1fr auto; justify-items: center; box-sizing: border-box; width: var(--rail-wide); height: 100%; margin: 0; border-radius: var(--radius-card); padding: var(--space-3) var(--space-4) var(--space-3); overflow: hidden; background: radial-gradient(90% 60% at 50% 22%, color-mix(in srgb, var(--join-ink) 30%, transparent), transparent), var(--walk); color: var(--join-ink); line-height: 1.3; text-align: center; cursor: pointer; opacity: .62; transform: scale(.92); transition: opacity calc(2 * var(--motion-slow)), transform calc(2 * var(--motion-slow)) var(--ease-out); }
+/* A card of the rail is in the walk's own colour: its badge, and beside that its name and what there is to see on it. Those beside the one in the middle stand back a little */
+.rail-walk { position: relative; display: grid; flex: none; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); align-items: start; gap: var(--space-2) var(--space-3); box-sizing: border-box; width: var(--rail-wide); height: 100%; margin: 0; border-radius: var(--radius-card); padding: var(--space-3) var(--space-4); overflow: hidden; background: radial-gradient(90% 60% at 22% 22%, color-mix(in srgb, var(--join-ink) 30%, transparent), transparent), var(--walk); color: var(--join-ink); line-height: 1.3; cursor: pointer; opacity: .62; transform: scale(.96); transition: opacity calc(2 * var(--motion-slow)), transform calc(2 * var(--motion-slow)) var(--ease-out); }
 .rail-walk.here { opacity: 1; transform: none; cursor: inherit; }
 /* The veteran tree walk is picked: its card is pressed and settles, and the others go back */
 .is-picked .rail-walk { opacity: .3; transform: scale(.84); }
@@ -852,41 +853,16 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 @keyframes rail-picked { 40% { transform: scale(.94); } 78% { transform: scale(1.02); } }
 .walk-rail:focus-visible { outline: none; }
 .walk-rail:focus-visible .here { outline: 3px solid var(--join-ink); outline-offset: -6px; }
-.rail-walk .walk-badge { --rail-badge: 88px; width: var(--rail-badge); height: var(--rail-badge); filter: var(--story-drop); transform: scale(.86); transition: transform var(--motion-entrance) var(--ease-spring); }
+.rail-walk .walk-badge { width: 56px; height: 56px; filter: var(--story-drop); transform: scale(.86); transition: transform var(--motion-entrance) var(--ease-spring); }
 .rail-walk.here .walk-badge { transform: none; }
-.rail-walk > span { display: block; }
-/* it begins as high on each of them, and the room that there is to spare is under it */
-.rail-ask { align-self: start; margin-top: var(--space-2); font-size: .95rem; text-wrap: balance; }
-.rail-ask strong { display: block; font: 600 1.4rem/1.15 var(--heading-font); }
-.rail-name { width: 100%; border-top: 1px solid color-mix(in srgb, var(--join-ink) 35%, transparent); padding-top: var(--space-2); font-size: .92rem; }
-.rail-name strong { display: block; font-size: 1rem; }
-.rail-name .pays { color: inherit; }
-.rail-name > span { display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
-/* as wide and as large as the rail has room for, where the browser can tell (Safari from 16 on) */
+.rail-name > * { display: block; }
+.rail-name strong { font: 600 1.25rem/1.15 var(--heading-font); text-wrap: balance; }
+.rail-name span { margin-top: var(--space-1); font-size: .95rem; }
+.rail-pays { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid color-mix(in srgb, var(--join-ink) 35%, transparent); padding-top: var(--space-2); font-size: .92rem; }
+.rail-pays .pays { color: inherit; }
+/* as wide as the rail has room for, where the browser can tell (Safari from 16 on) */
 @supports (width: 1cqw) {
-  .rail-row { --rail-wide: min(74cqw, 300px); }
-  .rail-walk .walk-badge { --rail-badge: min(132px, 45cqh); }
-}
-@supports not (width: 1cqw) {
-  @media (max-height: 699px) {
-    .rail-walk { padding-block: var(--space-2); }
-    .rail-walk .walk-badge { --rail-badge: 64px; }
-    .rail-ask { margin-top: 0; font-size: .92rem; line-height: 1.2; }
-    .rail-ask strong { font-size: 1.2rem; }
-    .rail-name { padding-top: var(--space-1); font-size: .88rem; }
-  }
-}
-/* on a low screen the card is closer together, and on the lowest its badge is beside what it asks */
-@container (max-height: 245px) {
-  .rail-walk { padding-block: var(--space-2); }
-  .rail-walk .walk-badge { --rail-badge: 36cqh; }
-  .rail-ask { margin-top: 0; font-size: .92rem; line-height: 1.2; }
-  .rail-ask strong { font-size: 1.2rem; }
-  .rail-name { padding-top: var(--space-1); font-size: .88rem; }
-}
-@container (max-height: 212px) {
-  .rail-walk { grid-template: 1fr auto / auto minmax(0, 1fr); align-items: start; column-gap: var(--space-3); text-align: left; }
-  .rail-name { grid-column: 1 / -1; text-align: center; }
+  .rail-row { --rail-wide: min(82cqw, 330px); }
 }
 .walk-line { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-1); }
 .walk-line::before, .walk-line::after { position: absolute; top: calc(50% - 2px); right: calc(var(--mark) / 2); left: calc(var(--mark) / 2); height: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--walk) 30%, var(--story-cell)); content: ""; }

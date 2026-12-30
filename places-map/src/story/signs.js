@@ -180,9 +180,11 @@ function painted(c) {
 /* A loose card lies to the right of what it points at, but no further than `room` pixels from there, which it moves aside for: where in its width its pointer is. `s` as in `shape` */
 const CORNER = 8 + 22 + POINTER;
 export const leans = (w, s, room) => Math.min(1 - CORNER / w, Math.max(CORNER / w, 1 - room / (w * s)));
+/* The same for one with room to both sides, [left, right], which lies as near to `like` as there is room for: 0 is all of it to the right, 0.5 the middle */
+const between = (w, s, [left, right], like) => Math.min(1 - CORNER / w, left / (w * s), Math.max(CORNER / w, 1 - right / (w * s), like));
 /* Cards that keep their size on the screen, for `n` places each or with a `text` of their own; `tall` is how high each stands, `parent` what it stands on. They come up one after another, and each is painted
-   as it does, or all of them would be in one frame */
-export async function signs(list, parent, tall, night) {
+   as it does, or all of them would be in one frame. Each takes `pop` seconds to come up */
+export async function signs(list, parent, tall, night, pop = 0.42) {
   await document.fonts?.load(FONT).catch(() => {});
   const images = await Promise.all(list.map((s) => (s.icon ? picture(s.icon) : null)));
   const made = list.map((s, i) => ({ s, i, late: i * 0.028, o: null }));
@@ -205,7 +207,7 @@ export async function signs(list, parent, tall, night) {
     /* `px`: what one of the card's own pixels takes. True while they are still coming */
     step(age, on, px) {
       for (const it of made) {
-        const q = Math.min(1, Math.max(0, (age - it.late) / 0.42)) - 1;
+        const q = Math.min(1, Math.max(0, (age - it.late) / pop)) - 1;
         const k = on * (1 + 2.7 * q * q * q + 1.7 * q * q) * px;
         if (!it.o && !(k > 0)) continue;
         const { o, w, h } = it.o ? it : paint(it);
@@ -215,16 +217,16 @@ export async function signs(list, parent, tall, night) {
         it.tip.o.visible = o.visible;
         it.tip.o.scale.set(it.tip.w * k, h * k, 1);
       }
-      return age < made.length * 0.028 + 0.5;
+      return age < made.length * 0.028 + pop + 0.08;
     },
-    /* stands a card of its own words so high over its place, with `room` pixels to the right of that, and lifts it by `lift` more. `s`: how large one of its own pixels is on the screen. Gives its box there, from
+    /* stands a card of its own words so high over its place, with `room` pixels to the right of that, or to both sides (`between`), and lifts it by `lift` more. `s`: how large one of its own pixels is on the screen. Gives its box there, from
        the end of its pointer, or null while it is not there */
-    over(high, s, room, lift) {
+    over(high, s, room, lift, like = 0.5) {
       let box = null;
       for (const { o, w, tip: t } of made) {
         if (!t) continue;
         o.position.y = t.o.position.y = high;
-        o.center.set(leans(w, s, room), FOOT - lift / (TALL * s));
+        o.center.set(Array.isArray(room) ? between(w, s, room, like) : leans(w, s, room), FOOT - lift / (TALL * s));
         t.o.center.y = o.center.y;
         if (o.visible) box = [(8 - o.center.x * w) * s, -CARD[0] * s, ((1 - o.center.x) * w - 8) * s, -CARD[1] * s];
       }
