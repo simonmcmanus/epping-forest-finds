@@ -503,7 +503,7 @@ The line of a walk is a quiet one (owner, 30 Dec 2026: “maybe the lines could 
 keep their dashes.
 
 **A walk that goes by** on the rail has one view of its own (`walkLook()`, `story.js`; `nearest()`, `stops.js`): its whole line and all of its stops, at the slant of the veteran tree walk's view, seen from
-whichever way between south-west and south-south-east (`yaw` of `near`) brings it nearest, so that it lies across a wide screen and up a tall one. The last card's is the veteran tree walk's own view. From one walk to the next the
+whichever way between south-west and south-south-east (`yaw` of `near`) brings it nearest, so that it lies across a wide screen and up a tall one, but not one that has a building of the walk end on and too narrow to be known (`NARROW`, `stops.js`), as Chingford's long station is from the south-west. The last card's is the veteran tree walk's own view. From one walk to the next the
 camera goes straight, in 1.1 seconds (`TO_WALK`), and never further off than the further of the two; it stands still from the first stop to the last. The time on the way is part of each walk's own, so the rail
 is no longer for it.
 The line and the sign of the walk before go within 0.25 seconds, and the next sets out after that. It is drawn from stop to stop (`calling()`, `walk-lines.js`): as it comes to one that stop's pin comes up, larger than the others for its turn, with its short name on a sign over it, one name at a time (`posts()`, `walks.js`; the sign is that of the towns and the herds,

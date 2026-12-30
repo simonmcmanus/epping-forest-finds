@@ -155,6 +155,9 @@ const LOW = 150;
 /* Its ways to look are tried so far apart, and one that is so much further off is as good if it is a unit of turning nearer to the map's usual one */
 const TRIES = 0.2;
 const TURNED = 0.12;
+/* A way to look that has a building of the walk end on, and so narrower than this on the screen, is only taken where every other is that much further off */
+const NARROW = 28;
+const END_ON = 0.25;
 /* the sign of a tagged tree stands so high over its foot, in map units */
 export const OVER_TREES = 1.2;
 /* what the station takes there with its train, in pixels, and at Loughton, where the trees round it are what there is to see, it has this share of that */
@@ -306,8 +309,10 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
       return [x, 0, y];
     });
     let v = { dist: least || 60 };
+    let narrow = Infinity;
     for (let i = 0; i < 4; i++) {
       const mark = marker(yaw, pitch, v.dist * px);
+      narrow = Infinity;
       const called = calls.flatMap(({ at, m }) => {
         const { px: raisedTo = 0, wide = 1 } = marks.find((o) => o.m === m) || {};
         const unit = v.dist * px;
@@ -319,20 +324,22 @@ export function stops({ W, size, phone, tilt, fit, cam, insets: room, within, ev
         /* seen from above it stands less high, and its own ground reaches towards us and away */
         const { across, near } = m && shapeSheet(m) ? spread(m, yaw) : { across: wide, near: 0 };
         const [up, deep] = [tall * Math.cos(pitch), near * tall * Math.sin(pitch)];
+        if (tall) narrow = Math.min(narrow, across * tall);
         return [...mark(foot || at, TAKES[0], [0, -up - TAKES[1] / 2], TAKES[1]), ...(tall ? mark(foot, across * tall, [0, -up / 2], up + deep) : [])];
       });
       v = fit([...way, ...called], yaw, pitch, share);
       v.dist = Math.max(v.dist, least);
     }
-    return v;
+    return { ...v, narrow };
   }
 
   /* the same from where it comes nearest, as it lies across the clear part or up it */
   function nearest(route, marks, [from, to], pitch, share) {
     const n = Math.round((to - from) / TRIES);
     const found = Array.from({ length: n + 1 }, (_, i) => round(route, marks, lerp(from, to, i / n), pitch, share));
-    const far1 = (v) => v.dist * (1 + TURNED * Math.abs(v.yaw - YAW));
-    return found.reduce((a, b) => (far1(b) < far1(a) ? b : a));
+    const far1 = (v) => v.dist * (1 + TURNED * Math.abs(v.yaw - YAW)) * (v.narrow < NARROW ? 1 + END_ON : 1);
+    const { narrow, ...best } = found.reduce((a, b) => (far1(b) < far1(a) ? b : a));
+    return best;
   }
 
   /* A landmark is seen from where its foot is in the middle of the foot of the clear part, and is nearly as tall there (`tall`, in map units) as that is high.
