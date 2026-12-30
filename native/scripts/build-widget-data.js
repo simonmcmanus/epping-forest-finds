@@ -15,7 +15,7 @@ const OUT = path.join(ROOT, "native", "ios", "App", "EFFWidgets", "Generated");
 const ANDROID_OUT = path.join(ROOT, "native", "android", "core-assets", "forest");
 const { buildBootPlaces } = require("../../scripts/generate-boot-places.js");
 const { loadMapReach } = require("../../scripts/lib/map-reach.js");
-const { townForPoint } = require("../../js/towns.js");
+const { townForPoint, townTagline } = require("../../js/towns.js");
 
 const TOWN_BORDER_TOLERANCE_METRES = 15;
 // A story is used whole or not at all: cutting one could drop the words that say it is only a legend.
@@ -183,6 +183,8 @@ function build({ out = OUT, androidOut = out === OUT ? ANDROID_OUT : null } = {}
   const towns = townDoc.towns.map((town) => ({
     slug: town.slug,
     name: town.name,
+    // The same one line the app shows under a town's name (js/towns.js townTagline).
+    tagline: townTagline(town),
     polygons: [simplify(town.border, TOWN_BORDER_TOLERANCE_METRES)],
     badge: picture(`town-${town.slug}-badge`, `data/icons/town-${town.slug}-badge-192.png`),
   }));

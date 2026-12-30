@@ -8,6 +8,8 @@ public struct WidgetData: Codable {
     public struct Town: Codable {
         public var slug: String
         public var name: String
+        /// The town's one line under its name, as the app shows it ("Where the Forest fight was won").
+        public var tagline: String?
         /// Rings of [lon, lat].
         public var polygons: [[[Double]]]
         public var badge: String
@@ -101,6 +103,12 @@ public struct AppState: Codable {
     /// Optional: trees this person has already verified (item keys). Those pay nothing, so they show no coins.
     public var verifiedTrees: [String]?
     public var destination: Destination?
+    /// The reader's coins and rank (js/widget-state.js widgetWallet). Members only.
+    public struct Wallet: Codable {
+        public var coins: Int
+        public var level: String
+    }
+    public var wallet: Wallet?
 }
 
 public struct LocationFix: Codable {

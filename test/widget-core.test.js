@@ -29,7 +29,7 @@ const MINUTE = 60000;
 const TUESDAY = Date.UTC(2026, 11, 22, 14, 0);
 
 const visit = (count, lastAt = NOW - MINUTE) => ({ count, lastAt });
-const member = (extra = {}) => ({ schema: 1, updatedAt: NOW, filters: ["trees", "pubs", "ponds_streams", "cafes"], walksMember: true, visits: {}, activeWalk: null, ...extra });
+const member = (extra = {}) => ({ schema: 1, updatedAt: NOW, filters: ["trees", "pubs", "ponds_streams", "cafes"], walksMember: true, visits: {}, activeWalk: null, wallet: { coins: 12, level: "Woodward" }, ...extra });
 const fix = (point, extra = {}) => ({ ...point, accuracy: 5, timestamp: NOW, ...extra });
 
 const cases = {};
@@ -214,6 +214,13 @@ const check = (name, body) => test(name, { skip }, () => body());
 const texts = (rows) => rows.map((row) => [row.title, row.detail, row.coin]);
 const open = (p) => `eppingforestfinds://open${p}`;
 
+check("a member's coins and level show in every state; signed out, nothing", () => {
+  for (const [name, m] of Object.entries(models)) {
+    if (m.signedIn) assert.deepEqual(m.wallet, { coins: 12, level: "Woodward" }, name);
+    else assert.equal(m.wallet ?? null, null, name);
+  }
+});
+
 check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   const m = models.checkedIn;
   assert.equal(m.kind, "inTownCheckedIn");
@@ -221,7 +228,7 @@ check("in town, checked in: title, check-in, stamp, rows and the walk", () => {
   assert.deepEqual([header.title, header.subtitle, header.asOf, header.subtitleStrong], ["You're in Loughton", "✓ Checked in at Lopping Hall", "as of 10:42", true]);
   assert.deepEqual(header.stamp, { count: "3", label: "VISITS" });
   assert.equal(header.icon, "icons/town-loughton-badge.png");
-  assert.deepEqual(texts(rows), [["The Hobo Club", "15 m", false], ["English Oak, tag 15606", "470 m", true], ["Lost Pond", "1.5 km", false], ["Kings Oak Cafe", "2.6 km", false], ["Loughton station", "502 m", false]]);
+  assert.deepEqual(texts(rows), [["The Hobo Club", "15 m · < 1 min", false], ["English Oak, tag 15606", "470 m · 6 min", true], ["Lost Pond", "1.5 km · 18 min", false], ["Kings Oak Cafe", "2.6 km · 31 min", false], ["Loughton station", "502 m · 6 min", false]]);
   assert.equal(m.large.compact, true);
   assert.equal(rows[0].url, open("/nearby#place=id:hobo"));
   assert.equal(card ?? null, null);
@@ -242,7 +249,7 @@ check("a small widget showing a tree to verify, or a check-in, opens that tree o
 check("in town, not at a place: names the place and its distance", () => {
   const m = models.secondPlaque;
   assert.equal(m.kind, "inTown");
-  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.chevron], ["You're in Loughton", "Lopping Hall is 90 m away", true]);
+  assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.chevron], ["You're in Loughton", "Where the Forest fight was won", true]);
   assert.equal(m.large.header.stamp ?? null, null);
   assert.equal(m.large.header.url, open("/nearby#place=id:hall"));
 });
@@ -267,7 +274,7 @@ check("in the Forest between places", () => {
   const m = models.forest;
   assert.equal(m.kind, "forestBetween");
   assert.deepEqual([m.large.header.title, m.large.header.subtitle, m.large.header.icon], ["You're in the Forest", "Lost Pond is 340 m away", "icons/tree.png"]);
-  assert.deepEqual(texts(m.large.rows).slice(0, 2), [["Beech, tag 9930", "40 m", true], ["Blackweir Pond", "250 m", false]]);
+  assert.deepEqual(texts(m.large.rows).slice(0, 2), [["Beech, tag 9930", "40 m · < 1 min", true], ["Blackweir Pond", "250 m · 3 min", false]]);
   assert.equal(m.large.rows[0].button ?? null, null);
 });
 
@@ -325,11 +332,10 @@ check("a picked place comes before a walk, wherever the reader is, until it is t
   assert.equal(models.headingNoFix.kind, "noFix");
 });
 
-check("nearby lists up to six places on the large size and three on the medium", () => {
-  for (const name of ["sixRows", "sixRowsFromFilters"]) {
-    assert.equal(models[name].large.rows.length, 6, name);
-    assert.equal(models[name].medium.rows.length, 3, name);
-  }
+check("nearby lists up to eight places on the large size, seven or more when there are that many, and three on the medium", () => {
+  assert.equal(models.sixRows.large.rows.length, 7, "sixRows");
+  assert.equal(models.sixRowsFromFilters.large.rows.length, 6, "sixRowsFromFilters");
+  for (const name of ["sixRows", "sixRowsFromFilters"]) assert.equal(models[name].medium.rows.length, 3, name);
   assert.ok(models.sixRows.large.rows.some((r) => r.title === "Loughton station"), "getting home keeps a row");
   const { header, time, rows } = models.sixRows.medium;
   assert.deepEqual([header.title, time], ["Loughton", "10:42"]);
@@ -392,9 +398,9 @@ check("location not allowed: what to do about it, in iPhone Settings or the app"
   assert.deepEqual(models.offNotMember.large.rows.map((r) => r.title), ["Stories"]);
 });
 
-check("a rough fix never says a place is here", () => {
-  assert.equal(models.hallPrecise.small.subtitle, "Lopping Hall is here");
-  assert.equal(models.hallRough.small.subtitle, "Lopping Hall is 3 m away");
+check("in town, the small widget says the town's line, and a rough fix never says a place is here", () => {
+  assert.equal(models.hallPrecise.small.subtitle, "Where the Forest fight was won");
+  assert.equal(models.hallRough.small.subtitle, "Where the Forest fight was won");
   assert.equal(models.hallRough.lockScreen.detail, "3 m away");
 });
 
