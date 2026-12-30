@@ -234,6 +234,126 @@ test.describe("the walks list when the walk data is not there", () => {
     for (const walk of trails) await expect(card(page, walk.id)).toContainText(walk.title);
   });
 
+  const cardTop = (page, id) => card(page, id).evaluate((node) => Math.round(node.getBoundingClientRect().top));
+  const finding = (page) => page.getByText("Finding walks\u2026");
+
+  /** Lets the first two reads of the trail walk file fail; any later one waits for answer("continue" | "fail"). */
+  async function loseTrailData(page) {
+    let answer;
+    const decision = new Promise((resolve) => { answer = resolve; });
+    let reads = 0;
+    let settled = null;
+    await page.route("**/data/walks-trails.json", async (route) => {
+      reads += 1;
+      const verdict = reads <= 2 ? "fail" : settled || await decision;
+      if (verdict === "fail") await route.abort().catch(() => {});
+      else await route.continue().catch(() => {});
+    });
+    return { reads: () => reads, answer: (verdict) => { settled = verdict; answer(verdict); } };
+  }
+
+  /** Opens /walks without the trail walk data, with both reads given up, scrolled to the last trail walk. */
+  async function scrolledToTrailWithoutItsData(page) {
+    await prepare(page, { beta: true });
+    await holdBootReadsOpen(page);
+    const data = await loseTrailData(page);
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => loadedWalks() && loadedTowns());
+    await expect.poll(data.reads).toBe(2);
+    await waitForUiToSettle(page);
+    const trail = trails[trails.length - 1];
+    await card(page, trail.id).scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+    return { data, trail };
+  }
+
+  test("a trail walk tapped after its data has given up reads for it again, says so, stays put and opens", async ({ page }) => {
+    const { data, trail } = await scrolledToTrailWithoutItsData(page);
+    const top = await cardTop(page, trail.id);
+    await card(page, trail.id).click();
+    await expect(page).toHaveURL(new RegExp(`/walks/${trail.id}$`));
+    await expect(finding(page)).toBeInViewport();
+    await waitForUiToSettle(page);
+    expect(Math.abs(await cardTop(page, trail.id) - top)).toBeLessThanOrEqual(2);
+    data.answer("continue");
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toContainText(trail.title);
+  });
+
+  test("a trail walk whose data still does not come offers Retry where the reader is, and Retry opens it", async ({ page }) => {
+    const { data, trail } = await scrolledToTrailWithoutItsData(page);
+    const top = await cardTop(page, trail.id);
+    await card(page, trail.id).click();
+    await expect(finding(page)).toBeInViewport();
+    data.answer("fail");
+    const retry = page.getByRole("button", { name: "Retry" });
+    await expect(retry).toBeInViewport();
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeInViewport();
+    await expect(finding(page)).toHaveCount(0);
+    await waitForUiToSettle(page);
+    expect(Math.abs(await cardTop(page, trail.id) - top)).toBeLessThanOrEqual(2);
+    data.answer("continue");
+    await retry.click();
+    await expect(page.locator("#inspectorTitle")).toContainText(trail.title);
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+  });
+
+  for (const outcome of ["fail", "succeed"]) {
+    test(`Retry pressed while a read is already on its way says it is looking until that read ${outcome}s`, async ({ page }) => {
+      await prepare(page, { beta: true });
+      await holdBootReadsOpen(page);
+      let answer;
+      const decision = new Promise((resolve) => { answer = resolve; });
+      let reads = 0;
+      await page.route("**/data/walks.json", async (route) => {
+        reads += 1;
+        if (reads > 1 && (await decision) === "succeed") await route.continue();
+        else await route.abort().catch(() => {});
+      });
+      await page.route("**/data/walks-trails.json", (route) => route.abort());
+      await gotoAndWaitForMap(page, "/walks");
+      await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+      await expect.poll(() => reads).toBe(2);
+      await waitForUiToSettle(page);
+      await page.getByRole("button", { name: "Retry" }).click();
+      await expect(finding(page)).toBeVisible();
+      await expect(page.getByText("Walks couldn't be loaded.")).toHaveCount(0);
+      answer(outcome);
+      await expect(finding(page)).toHaveCount(0);
+      if (outcome === "fail") await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+      else await expect(page.locator(`#inspectorBody button.walk-card[data-walk-id="${WALK.id}"]`).first()).toBeVisible();
+    });
+  }
+
+  test("a walk tapped while the walk data is slow says it is looking", async ({ page }) => {
+    await prepare(page, { beta: true });
+    await holdBootReadsOpen(page);
+    const data = await holdWalkData(page);
+    await gotoAndWaitForMap(page, "/walks");
+    await waitForUiToSettle(page);
+    const last = trails[trails.length - 1];
+    await card(page, last.id).scrollIntoViewIfNeeded();
+    await card(page, last.id).click();
+    await expect(finding(page)).toBeInViewport();
+    data.release();
+    await expect(page.locator("#inspectorTitle")).toContainText(last.title);
+  });
+
+  test("the tab title does not change as the walks page starts", async ({ page }) => {
+    await prepare(page, { beta: true });
+    await page.addInitScript(() => {
+      window.__titles = [];
+      const note = () => { if (document.title && window.__titles.at(-1) !== document.title) window.__titles.push(document.title); };
+      new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true });
+      document.addEventListener("DOMContentLoaded", note);
+    });
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => loadedWalks() && loadedTowns());
+    await waitForUiToSettle(page);
+    await expect(page.locator(`#inspectorBody button.walk-card[data-walk-id="${WALK.id}"]`).first()).toBeVisible();
+    expect(await page.evaluate(() => window.__titles)).toEqual(["Walks near Epping Forest | Epping Forest Finds"]);
+  });
+
   const snapshots = [
     { name: "without walk data", file: "walks-list-without-walk-data.png", data: "fail", ready: (page) => expect(page.getByText("Walks couldn't be loaded.")).toBeVisible() },
     { name: "while the walk data is slow", file: "walks-list-slow-walk-data.png", data: "hold", ready: async (page) => {

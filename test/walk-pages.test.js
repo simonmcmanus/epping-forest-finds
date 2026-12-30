@@ -93,8 +93,8 @@ test("the walks page carries every listed walk as a link to its own address, hid
 test("the walks page has the title the started app gives it, and its own description and link preview", () => {
   const { html } = generateWalksPage();
   const { pageTitle } = require("../js/shared.js");
-  // /walks is titled as Nearby by the running app (updateDocumentTitle, js/app.js), so the tab title does not change at start.
-  assert.equal(html.match(/<title>([^<]*)<\/title>/)[1], pageTitle("Nearby"));
+  // The running app titles /walks by its one selected filter (updateDocumentTitle, js/app.js), so the tab title does not change at start.
+  assert.equal(html.match(/<title>([^<]*)<\/title>/)[1], pageTitle("Walks near Epping Forest"));
   const meta = (name) => html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)">`))[1];
   for (const name of ["description", "og:title", "og:description"]) assert.match(meta(name), /\bwalks?\b/i, name);
   assert.equal(meta("og:url"), "https://www.eppingforestfinds.uk/walks");
