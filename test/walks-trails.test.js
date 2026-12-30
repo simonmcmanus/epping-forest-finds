@@ -207,3 +207,50 @@ test("walk page: no technical blob above the stops; the credit and Sources come 
   assert.ok(sources > html.indexOf("PARTOF") && sources > html.indexOf("NEARBY") && sources > html.indexOf("CHECKPOINTS"), "Sources sit after every other section");
   assert.equal(html.slice(sources).includes("PARTOF"), false, "nothing follows Sources");
 });
+
+// Runs the app's loader (js/loader.js) with a walks file that has no walk in it and no trail file, and counts the reads.
+async function trailReadsWithAnEmptyWalkList(walks) {
+  const vm = require("node:vm");
+  let trailReads = 0;
+  const context = vm.createContext({
+    console,
+    // No request is timed out, and only the walks files ever answer: the rest of the load stays in flight.
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    navigator: { maxTouchPoints: 0, userAgent: "node" },
+    window: { addEventListener: () => {}, location: { pathname: "/nearby" } },
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    state: { overviewFilters: [], landmarks: [], trees: [] },
+    WALKS_URL: "data/walks.json",
+    WALK_TRAILS_URL: "data/walks-trails.json",
+    fetch: (url) => new Promise((resolve) => {
+      if (url === "data/walks-trails.json") {
+        trailReads += 1;
+        // Answered on a later turn of the event loop, and no longer answered once a loop is plain.
+        if (trailReads < 20) setImmediate(() => resolve({ ok: false }));
+      } else if (url === "data/walks.json") {
+        setImmediate(() => resolve({ ok: true, json: async () => ({ walks }) }));
+      }
+    }),
+  });
+  for (const file of ["js/walks.js", "js/loader.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
+  }
+  // Everything the walks path calls outside these two files does nothing here.
+  for (const name of ["refreshOpenSearchResults", "requestDraw", "notifyInteractiveDataChange", "walkLinkPending", "launchRouteStillToApply", "walkIdFromPath"]) {
+    context[name] = () => false;
+  }
+  context.WALKS_FILTER_KEY = "walks";
+  context.TREE_URL = context.TREE_ENRICHED_URL = context.TREE_CHUNK_INDEX_URL = context.NAMED_TREES_URL = context.TOWNS_URL = "data/unanswered.json";
+  // The walks start before anything this context leaves undefined further down loadMapData.
+  vm.runInContext("loadMapData().catch(() => {})", context);
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  return trailReads;
+}
+
+test("a walks file with no usable walk and no trail file is read again once, not over and over", async () => {
+  for (const walks of [[], [{ id: "broken" }]]) {
+    const trailReads = await trailReadsWithAnEmptyWalkList(walks);
+    assert.equal(trailReads, 2, `the first read and one retry for ${JSON.stringify(walks)}`);
+  }
+});

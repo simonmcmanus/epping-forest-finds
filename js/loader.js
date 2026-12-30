@@ -614,8 +614,9 @@ async function loadMapData() {
       const firstWalks = !loadedWalks();
       if (!firstWalks && later.trailsMissing) return;
       applyWalks(later);
-      // The first walks came without the trails: read for those once more. Only on this transition, so it cannot loop.
-      if (firstWalks && later.trailsMissing) retryWalks(timeoutMs);
+      // The first walks came without the trails: read for those once more. Only once walks are loaded, so it cannot loop
+      // (a file with no usable walk leaves none loaded).
+      if (firstWalks && later.trailsMissing && loadedWalks()) retryWalks(timeoutMs);
     });
   };
   // The unavailable message's Retry button: look again now, saying "Finding walks…" while it does.
