@@ -36,7 +36,7 @@ import { changed as otherWay, guide, headed, middleOf, outline as rounds } from 
 import { between, births, come, fromSouth, LAND, MARK, STANDS, sighted, lively, spring } from './opening.js';
 import { font, inside, names } from './names.js';
 import { nextMarkers } from './next.js';
-import { grown, sides, turned, away, wider } from './beside.js';
+import { grown, pushed, sides, turned, away, wider } from './beside.js';
 import * as spots from './spots.js';
 import { METRE } from './plan.js';
 import { details } from './detail.js';
@@ -2091,6 +2091,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     let done = openBy.value.w;
     if (!same && (!done || want === u.m || calm())) {
       u.m = want;
+      close1.opened(want);
       if (want) {
         u.yaw = visit.view.yaw;
         u.run = REACHES / Math.tan(visit.view.pitch);
@@ -2193,9 +2194,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* where it turns round: the reader, or the place while they are not on this land */
   /* where the building of the open place stands, seen with `px` pixels to a map unit: it is not about its spot that it grows */
-  function standsAt(px) {
+  function standsAt(px, led) {
     const { m } = visit;
-    if (!(m?.hold || m?.roadAnchor) || m.k === 'station' || tale.on) return visit.p;
+    /* (with directions a station's place is framed, where the way ends) */
+    if (!(m?.hold || m?.roadAnchor) || (led && m.k === 'station') || tale.on) return visit.p;
     const town = area().w / TOWN_WIDE;
     const large = stature.landmark(px, far, town, m.life, m.small) * stature.fullSize(m, px, town);
     const high = TOWN_POP * m.scale * m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE) * stature.measuredSize(m, large, px);
@@ -2261,7 +2263,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const by = wide ? DEPTH / Math.tan(pitch(visit.tall || visit.near)) : 0;
     const nearer = [Math.sin(visit.yaw) * by, Math.cos(visit.yaw) * by];
     const points = visit.way.map(([x, z, low]) => (low ? [x - at[0] + nearer[0], z - at[1] + nearer[1], 4] : [x - at[0], z - at[1], 4]));
-    const [px, py] = standsAt(size().h / (2 * TAN * (visit.tall || visit.near)));
+    const [px, py] = standsAt(size().h / (2 * TAN * (visit.tall || visit.near)), true);
     points.push([px - at[0], py - at[1], tallOf(visit.tall || visit.near)]);
     if (here) points.push(wide && !youOn ? [...nearer, YOU_TALL] : [0, 0, YOU_TALL]);
     const now = leader.step(dt, { points, at, yaw: visit.yaw, live, wide, lens, calm: calm() });
@@ -3095,6 +3097,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* Where a building has its foot, and which way that lies: near its real place or on it (`home`), and clear of the railway for how
      large it is (beside.js). Most of them face us, `yaw` being which way we look */
   for (const m of W.marks) m.rails = sides(W, m.p, m.stand);
+  /* where a main building changes places, by how far the railways beside it push it, from whichever side it is seen. The same for as long as the map has its size */
+  function turnsOf(m) {
+    /* (a station is beside its line wherever it is) */
+    if (!m.rails.near.length || m.k === 'station') return spots.TURNS;
+    const key = `${far},${framed}`;
+    if (m.turns?.key === key && m.turns.rails === m.rails) return m.turns.at;
+    const push = (near) => {
+      const px = near * far;
+      const size = tale.on ? stature.landmark(px, far, framed, m.life, m.small) : stature.sized(m, px, far, framed);
+      return pushed(m.rails.near, m.p, (m.W * m.scale * size) / 2, slimOf(px), stature.train(px, far, framed));
+    };
+    m.turns = { key, rails: m.rails, at: spots.turns(push) };
+    return m.turns.at;
+  }
   /* On which of its two places a building is to be (spots.js), and how it gets there: true while it does. It goes by how near all of it is seen from
      now, and not if the camera's way ends where it is on its place already. On a flight, which is short, they go at once, and so are there when it is.
      A raised town's are on their real places */
@@ -3105,7 +3121,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* one that goes into the ground, with its town or on the way into the app's map, stays where it is until it has gone */
     const goes = m.side !== undefined && (falls || (up && up !== m.town && m.pop > 0.003));
     const [now1, end] = m.local ? near.local : near.mark;
-    const turns = m.local ? spots.LOCAL_TURNS : spots.TURNS;
+    const turns = m.local ? spots.LOCAL_TURNS : apart ? turnsOf(m) : spots.TURNS;
     const own = up === m.town && !m.local;
     const last = own ? 1 : spots.turn(m.side, end, turns);
     const side = goes ? m.side : own || flight || last === m.side || m.pop <= 0.003 ? last : spots.turn(m.side, now1, turns);
@@ -3211,7 +3227,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
           });
         }
       }
-      const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt) * (dive.on ? 1 : m.lift);
+      const goal = tale.star(m, veiled ? 0 : wanted(m, size1), dt, ppu) * (dive.on ? 1 : m.lift);
       /* one of a town that has only now been built, behind another town, was never there: it does not spring down, which would
          keep the whole map moving for each town that is built */
       if (m.fresh && !goal) m.pop = 0;
@@ -4217,8 +4233,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     tilt: () => S.tilt + (phone() ? 0.08 : 0),
     point: (slug) => live() && point(townBy(slug)),
     /* a town and all that stands on it, from its middle */
-    hop: (t, amount, jump, kick) => {
+    /* `from`: where the ripple through its trees sets out, if not from its middle */
+    hop: (t, amount, jump, kick, from) => {
       shove(t, undefined, 0, amount, jump, false);
+      if (from && !calm()) stirred(t, from, amount);
       for (const m of t.marks) nudge(m, kick);
     },
     covers: () => shown === 1 && fade === 1,
@@ -4409,8 +4427,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       return !!kit?.you.stale || (calm() && turnedAway());
     },
     /* the whole forest, from nothing: the first time (`animate`) its towns spring up out of the flat land. `still`: only how that begins.
-       On the homepage it takes the place of a picture of the standing forest, and wakes up there (`wakes`, story/story.js) */
-    open({ animate = false, still = false, wakes = false } = {}) {
+       On the homepage it takes the place of a picture of the standing forest, and wakes up there (`wakes`, and `until`, story/story.js) */
+    open({ animate = false, still = false, wakes = false, until = null } = {}) {
       reset();
       dive.stop();
       stage(null, true);
@@ -4431,7 +4449,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       Object.assign(view, to);
       if (!tale.on) return Promise.resolve(true);
       for (const m of W.marks) Object.assign(m, { pop: 1, speed: 0 });
-      return tale.wake(wakes);
+      return tale.wake(wakes, until);
     },
     /* One town raised by itself. From the forest, or from another town, it springs up where it was tapped as the camera
        moves in and the others drop away; from the app's map it comes up out of it, or (not `animate`) fades in */

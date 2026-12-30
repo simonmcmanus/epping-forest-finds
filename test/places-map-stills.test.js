@@ -8,6 +8,7 @@ const path = require("node:path");
 const { commands, drawn, gather, stale, stampsOf } = require("../scripts/lib/places-map-stamps.js");
 
 const STILLS = path.join(__dirname, "../data/places-map/still");
+const SIGHTS = path.join(__dirname, "../assets/home/story");
 const all = gather();
 
 test("every still picture of the 3D map, and its painted ground, is as new as the data that is in it", async (t) => {
@@ -23,8 +24,22 @@ This goes by data alone. After a change of how the engine draws (places-map/src/
 });
 
 test("every still picture that is served has a stamp, and none has one without a picture", async () => {
-  const pictures = Object.keys(stampsOf(await all)).filter((name) => !/^ground-|-(finger|mouse)$/.test(name));
+  const pictures = Object.keys(stampsOf(await all)).filter((name) => !/^(ground|sight)-|-(finger|mouse)$/.test(name));
   assert.deepEqual(pictures.map((name) => `${name}.webp`).sort(), fs.readdirSync(STILLS).sort());
+});
+
+test("each building that a card of the homepage tells of has a picture of its 3D shape there, where it has one, and none has a picture without that", async () => {
+  const { shapes, told } = await all;
+  const drawn = Object.keys(stampsOf(await all)).filter((name) => name.startsWith("sight-")).sort();
+  assert.ok(drawn.length > 0);
+  assert.deepEqual(drawn, told.filter((id) => shapes[id]).map((id) => `sight-${id}`).sort());
+  assert.deepEqual(fs.readdirSync(SIGHTS).filter((name) => name.startsWith("sight-")).sort(), drawn.map((name) => `${name}.webp`));
+  const page = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  for (const id of told) assert.equal(page.match(new RegExp(`data-sight="${id}"><img src="/?([^"]+)"`))?.[1], shapes[id] ? `assets/home/story/sight-${id}.webp` : `data/places-map/${id}.webp`);
+  const [id] = told.filter((v) => shapes[v]);
+  assert.ok((await after((d) => { d.shapes[id] = "another"; })).includes(`sight-${id}`));
+  assert.ok((await after((d) => { d.pictures[`shaped/${id}.webp`] = "another"; })).includes(`sight-${id}`));
+  assert.ok(!(await after((d) => { d.pictures[`${id}.webp`] = "another"; })).includes(`sight-${id}`));
 });
 
 // The names, without their endings, of what is old once this has been changed.

@@ -403,8 +403,7 @@ function buildCowRoutes(root) {
 }
 
 /**
- * The walk round the veteran trees: its line as the forest draws it, and how far along that each of the trees that the page introduces is, as a share of all
- * of it. Those have to be the trees of the walk, in its order.
+ * The walk round the veteran trees: its line as the forest draws it. The trees that the page introduces have to be those of the walk, in its order.
  */
 function buildRound(root) {
   const { walkRoutePieces } = require("../js/walks.js");
@@ -415,9 +414,7 @@ function buildRound(root) {
   if (!walk?.loop || pieces.length !== 1 || tags !== MEET.map(({ tag }) => tag).join()) throw new Error(`The homepage goes round the walk "${ROUND}" by the trees ${MEET.map(({ tag }) => tag)}, and the walks data has ${tags || "none of that"}`);
   const network = loadNetwork(root);
   const line = lineMaker(root, network)(pieces[0]).map((point) => point.map((n) => Number(n.toFixed(5))));
-  const k = Math.cos((51.65 * Math.PI) / 180);
-  const long = line.slice(1).reduce((sum, [lon, lat], i) => sum + Math.hypot((lon - line[i][0]) * k, lat - line[i][1]), 0);
-  return { name: walk.title, km: walk.km, line, way: wayToWalk(ROUND, walk.start, network), along: placesAlong({ line, stops: trees.map(({ lon, lat }) => [lon, lat]) }).map((d) => Number((d / long).toFixed(4))) };
+  return { name: walk.title, km: walk.km, line, way: wayToWalk(ROUND, walk.start, network) };
 }
 
 /** The app's own walking route from Woodford's station to each of the landmarks on its card in turn. */
@@ -543,34 +540,6 @@ const stopItem = ([, , name, { pub, tells } = {}]) => `<li${pub ? ' class="pub"'
 /** What a walk earns: a coin for each of its trees that is checked, in signs and, for a screen reader, in words. */
 const pays = ({ trees = [] }) => (trees.length ? ` <span class="pays"><img src="${DIR}/coin-front.webp" width="20" height="20" loading="lazy" alt=""><b aria-hidden="true">+${trees.length}</b><span class="visually-hidden">${trees.length === 1 ? "1 coin" : `${trees.length} coins`} to win</span></span>` : "");
 
-/**
- * How far along its line each stop of a walk is, in degrees of latitude: the nearest place there that is not before the one that came
- * before it. A round comes to its first stop again at its end.
- */
-function placesAlong({ line, stops }) {
-  const k = Math.cos((51.65 * Math.PI) / 180);
-  let sum = 0;
-  const legs = line.slice(1).map(([lon, lat], i) => {
-    const [x, y] = line[i];
-    const [dx, dy] = [(lon - x) * k, lat - y];
-    const leg = { x, y, dx, dy, long: Math.hypot(dx, dy), from: sum };
-    sum += leg.long;
-    return leg;
-  }).filter(({ long }) => long);
-  let past = 0;
-  return stops.map(([lon, lat], i) => {
-    let [least, at] = [Infinity, past];
-    for (const { x, y, dx, dy, long, from } of legs) {
-      if (from + long < past) continue;
-      const t = Math.min(1, Math.max(0, (past - from) / long, ((lon - x) * k * dx + (lat - y) * dy) / long ** 2));
-      const far = Math.hypot((lon - x) * k - dx * t, lat - y - dy * t);
-      const again = i && i === stops.length - 1 && stops[0].slice(0, 2).join() === [lon, lat].join();
-      if (far < least - 1e-9 || (again && far < least + 1e-9)) [least, at] = [far, from + t * long];
-    }
-    return (past = at);
-  });
-}
-
 /** The trees that pay, after a walk's stops. */
 function treeList(w) {
   const { trees = [] } = w;
@@ -625,13 +594,13 @@ const walkCard = (walks, veterans, round) => inCard(['<div class="walk-ways">', 
 
 /**
  * The walk round the veteran trees, with its badge, name and length and what it earns, and its trees one under another. story.js tells of those that have `data-told` as
- * the map comes to each, and tells the map where all of them are. `data-along`: how far round each is.
+ * each is checked, and tells the map where all of them are.
  */
-const meetList = (veterans, { name: walk, km, along }) => inCard([
+const meetList = (veterans, { name: walk, km }) => inCard([
   `<div class="tree-walk" style="--walk:${roundColour()}">`,
   `  <div class="walk-named">${badge({ id: ROUND })}<div><h3>${escapeHtml(walk)}</h3>${lengthRound({ km }, veterans)}</div></div>`,
   '  <ul class="veterans">',
-  ...veterans.map(({ tag, kind, told, band, at, name, tells }, i) => `    <li data-tag="${tag}" data-at="${at}" data-along="${along[i]}" data-kind="${kind}" data-age="${band}"${told ? " data-told" : ""}><strong>${escapeHtml(name)}</strong> <span class="its-tag">Tag ${tag}</span><p>${escapeHtml(tells)}</p></li>`),
+  ...veterans.map(({ tag, kind, told, band, at, name, tells }) => `    <li data-tag="${tag}" data-at="${at}" data-kind="${kind}" data-age="${band}"${told ? " data-told" : ""}><strong>${escapeHtml(name)}</strong> <span class="its-tag">Tag ${tag}</span><p>${escapeHtml(tells)}</p></li>`),
   "  </ul>",
   "</div>",
 ]);
@@ -810,7 +779,7 @@ function sync({ check = false, root = ROOT } = {}) {
   return { stale };
 }
 
-module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, placesAlong, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS, meet, MEET, ROUND, buildRound };
+module.exports = { lineOf, sync, updateElements, build, updatePage, simplify, ageEstimator, buildWalks, walkFacts, BADGE_CELLS, FEATURED, STORY_WALKS, ASKS, meet, MEET, ROUND, buildRound };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");
