@@ -20,6 +20,8 @@ export const story = () => ({
   unrest: () => {},
   dress: () => {},
   apart: (h) => h,
+  own: () => null,
+  found: () => 0,
   cows: (real) => real,
   loose: (real) => real,
   many: (real) => real,

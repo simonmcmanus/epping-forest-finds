@@ -41,3 +41,7 @@ export const SUN = [-70, 120, 55],
 /* the homepage's tagged oak (story/), which the rule in scripts/build-home-story.js finds and writes here, and how tall it is drawn against the
    usual height of the trees round it, which is a third taller than most of them */
 export const TAGGED = { number: '18236', lon: 0.0544114, lat: 51.6532421, over: 1.4 };
+/* the homepage's made-up herd, which the reader walks to before the tree is seen (story/): where each cow stands, 35 to 60 m beside the tagged tree, on open ground off
+   every path, and how tall a cow is there, in map units */
+export const MADE_HERD = [[0.05475, 51.65303], [0.05489, 51.65321], [0.05485, 51.65289], [0.05499, 51.65307], [0.0551, 51.65293]];
+export const MADE_COW = 0.16;
