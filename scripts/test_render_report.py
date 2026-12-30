@@ -544,7 +544,7 @@ class RenderReportEndToEndTests(unittest.TestCase):
             for width in (480, 768, 960, 1280, 1600):
                 self.assertIn(f'/assets/home/epping-longhorns-{width}.webp {width}w', html)
             self.assertIn('fetchpriority="high"', rr.render_hero_photo())
-            self.assertIn('<p>Sign up for news and weekly Ledger updates.</p>', html)
+            self.assertIn('<p>Tick the box when you sign up to get news and weekly Ledger updates.</p>', html)
             self.assertIn('/#signup">Get updates →</a>', html)
             self.assertNotIn('early tester', html)
             self.assertNotIn('Keep me in the loop', html)
