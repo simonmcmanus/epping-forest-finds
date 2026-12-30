@@ -99,9 +99,10 @@ export function reach(m, at) {
     const under = Math.max(to(dx * ny - dy * nx, cSide, wide / 2), to(dx * nx + dy * ny, cFront, deep / 2));
     const [right, nearer] = [dx * co - dy * si, dx * si + dy * co];
     if (nearer < Math.min(0, cNearer)) return under;
-    const inStrip = Math.max(to(right, cRight, across), nearer > 0 ? to(nearer, cNearer, down + before) : 0);
+    /* behind the point that it grows about, only as far back as its foot goes */
+    const inStrip = Math.max(to(right, cRight, across), to(nearer, cNearer, down + (nearer > 0 ? before : 0)));
     const past = (v, by) => Math.sign(v) * Math.max(0, Math.abs(v) - by);
-    const covering = cover ? Math.max(to(past(right, cover.half), cRight, face), nearer > cover.half + cover.far ? to(nearer - cover.half - cover.far, cNearer, down) : 0) : Infinity;
+    const covering = cover && nearer >= 0 ? Math.max(to(past(right, cover.half), cRight, face), nearer > cover.half + cover.far ? to(nearer - cover.half - cover.far, cNearer, down) : 0) : Infinity;
     return Math.min(under, inStrip, covering);
   };
 }

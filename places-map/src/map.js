@@ -2091,6 +2091,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     let done = openBy.value.w;
     if (!same && (!done || want === u.m || calm())) {
       u.m = want;
+      close1.opened(want);
       if (want) {
         u.yaw = visit.view.yaw;
         u.run = REACHES / Math.tan(visit.view.pitch);
@@ -2193,9 +2194,10 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   }
   /* where it turns round: the reader, or the place while they are not on this land */
   /* where the building of the open place stands, seen with `px` pixels to a map unit: it is not about its spot that it grows */
-  function standsAt(px) {
+  function standsAt(px, led) {
     const { m } = visit;
-    if (!(m?.hold || m?.roadAnchor) || m.k === 'station' || tale.on) return visit.p;
+    /* (with directions a station's place is framed, where the way ends) */
+    if (!(m?.hold || m?.roadAnchor) || (led && m.k === 'station') || tale.on) return visit.p;
     const town = area().w / TOWN_WIDE;
     const large = stature.landmark(px, far, town, m.life, m.small) * stature.fullSize(m, px, town);
     const high = TOWN_POP * m.scale * m.H * ((!m.flat && m.outline.shape?.size) || stature.SHAPE_SIZE) * stature.measuredSize(m, large, px);
@@ -2261,7 +2263,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const by = wide ? DEPTH / Math.tan(pitch(visit.tall || visit.near)) : 0;
     const nearer = [Math.sin(visit.yaw) * by, Math.cos(visit.yaw) * by];
     const points = visit.way.map(([x, z, low]) => (low ? [x - at[0] + nearer[0], z - at[1] + nearer[1], 4] : [x - at[0], z - at[1], 4]));
-    const [px, py] = standsAt(size().h / (2 * TAN * (visit.tall || visit.near)));
+    const [px, py] = standsAt(size().h / (2 * TAN * (visit.tall || visit.near)), true);
     points.push([px - at[0], py - at[1], tallOf(visit.tall || visit.near)]);
     if (here) points.push(wide && !youOn ? [...nearer, YOU_TALL] : [0, 0, YOU_TALL]);
     const now = leader.step(dt, { points, at, yaw: visit.yaw, live, wide, lens, calm: calm() });
