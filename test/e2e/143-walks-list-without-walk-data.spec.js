@@ -4,11 +4,13 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, waitForUiToSettle, gotoAndWaitForMap } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle, gotoAndWaitForMap, holdBootReadsOpen, settleMapIconsAndDraw } = require("./helpers");
 const walks = require("../../data/walks.json").walks;
 const trails = require("../../data/walks-trails.json").walks.filter((walk) => walk.routeKind !== "start-only");
 
 const WALK = walks.find((walk) => walk.id === "save-the-forest");
+const OTHER = walks.find((walk) => walk.id !== WALK.id);
+const FROZEN = new Date("2026-06-01T12:00:00Z");
 
 async function prepare(page, { beta }) {
   await skipOnboarding(page);
@@ -176,13 +178,96 @@ test.describe("the walks list when the walk data is not there", () => {
     for (const walk of walks) await expect(page.getByText(walk.title, { exact: true })).toHaveCount(0);
   });
 
-  test("snapshot: walks list without walk data", async ({ page }) => {
+  test("a card tapped while the walk data has failed keeps the list, and opens the walk when the data comes", async ({ page }) => {
     await prepare(page, { beta: true });
-    const data = await holdWalkData(page);
+    let up = false;
+    await page.route(/\/data\/walks(-trails)?\.json$/, (route) => (up ? route.continue() : route.abort()));
     await gotoAndWaitForMap(page, "/walks");
-    data.fail();
     await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await card(page, WALK.id).click();
+    await expect(page).toHaveURL(new RegExp(`/walks/${WALK.id}$`));
     await waitForUiToSettle(page);
-    await expect(page).toHaveScreenshot("walks-list-without-walk-data.png", { mask: [page.locator("#mapCanvas"), page.locator("#overlayCanvas")] });
+    await expect(card(page, OTHER.id)).toBeVisible();
+    up = true;
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toContainText(WALK.title);
   });
+
+  test("Retry on the walks page says it is looking, and says again when the walks still do not come", async ({ page }) => {
+    await prepare(page, { beta: true });
+    let held = false;
+    let reads = 0;
+    let fail;
+    const gate = new Promise((resolve) => { fail = resolve; });
+    await page.route(/\/data\/walks(-trails)?\.json$/, async (route) => {
+      if (route.request().url().endsWith("/walks.json")) reads += 1;
+      if (held) await gate;
+      await route.abort().catch(() => {});
+    });
+    await gotoAndWaitForMap(page, "/walks");
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    // The first read and the background one after it: Retry is ignored while either is in flight.
+    await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
+    await waitForUiToSettle(page);
+    held = true;
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByText("Finding walks\u2026")).toBeVisible();
+    await expect(page.getByText("Walks couldn't be loaded.")).toHaveCount(0);
+    await expect(card(page, WALK.id)).toBeVisible();
+    fail();
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByText("Finding walks\u2026")).toHaveCount(0);
+  });
+
+  test("the quest walks show their progress while only the trail walk data is missing", async ({ page }) => {
+    await prepare(page, { beta: true });
+    await page.addInitScript((id) => localStorage.setItem("ff-walk-progress-v1", JSON.stringify({ [id]: { reached: [0, 1], startedAt: 1, completedAt: null } })), WALK.id);
+    await page.route("**/data/walks-trails.json", (route) => route.abort());
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => loadedWalks() && loadedTowns());
+    const quest = card(page, WALK.id);
+    await expect(quest.locator(".walk-card-progress")).toBeVisible();
+    await expect(quest.locator(".walk-card-coin-total")).toBeVisible();
+    // The trail walks are still there, from the page's own list.
+    for (const walk of trails) await expect(card(page, walk.id)).toContainText(walk.title);
+  });
+
+  const snapshots = [
+    { name: "without walk data", file: "walks-list-without-walk-data.png", data: "fail", ready: (page) => expect(page.getByText("Walks couldn't be loaded.")).toBeVisible() },
+    { name: "while the walk data is slow", file: "walks-list-slow-walk-data.png", data: "hold", ready: async (page) => {
+      await expect(page.locator("#inspectorBody .walks-skeleton, #inspectorBody .town-notice")).toHaveCount(0);
+    } },
+    { name: "while Retry is looking", file: "walks-list-retrying.png", data: "retry", ready: (page) => expect(page.getByText("Finding walks\u2026")).toBeVisible() },
+    { name: "without the trail walk data", file: "walks-list-without-trail-data.png", data: "trails", ready: (page) => expect(page.locator("#inspectorBody button.walk-card").first()).toBeVisible() },
+  ];
+  for (const shot of snapshots) {
+    test(`snapshot: walks list ${shot.name}`, async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN);
+      // The slow and retrying states last only until the loader gives up on the read.
+      await holdBootReadsOpen(page);
+      await prepare(page, { beta: true });
+      let retried = false;
+      let reads = 0;
+      await page.route(shot.data === "trails" ? "**/data/walks-trails.json" : /\/data\/walks(-trails)?\.json$/, async (route) => {
+        if (route.request().url().endsWith("/walks.json")) reads += 1;
+        if (shot.data === "hold" || retried) return; // left unanswered
+        await route.abort();
+      });
+      await gotoAndWaitForMap(page, "/walks");
+      if (shot.data === "retry") {
+        await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
+        await waitForUiToSettle(page);
+        retried = true;
+        await page.getByRole("button", { name: "Retry" }).click();
+      }
+      await shot.ready(page);
+      await expect(card(page, WALK.id)).toBeVisible();
+      await settleMapIconsAndDraw(page);
+      await waitForUiToSettle(page);
+      // No mask: #mapCanvas fills the viewport, and a mask would paint over the panel with it.
+      await expect(page).toHaveScreenshot(shot.file);
+    });
+  }
 });
