@@ -925,6 +925,11 @@ const crossingAt = async () => {
   for (const r of W.routes) if (r.n !== "chingford") r.trains = 0;
   const nothing = new Proxy(function () {}, { get: (o, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing, set: () => true });
   const c = kit.CROSSINGS.find((q) => q.how === "level");
+  const route = W.routes.find(r=>r.n==="chingford");
+  const gate = route.p.slice(1).map((b,i)=>{
+    const a=route.p[i],u=b[0]-a[0],v=b[1]-a[1],k=Math.max(0,Math.min(1,((c.x-a[0])*u+(c.y-a[1])*v)/(u*u+v*v||1)));
+    return {gap:Math.hypot(c.x-a[0]-u*k,c.y-a[1]-v*k),along:route.cum[i]+Math.hypot(u,v)*k};
+  }).sort((a,b)=>a.gap-b.gap)[0].along;
   const make = async (slim) => {
     const was = globalThis.document;
     globalThis.document = { createElement: () => ({ getContext: () => nothing }) };
@@ -949,7 +954,7 @@ const crossingAt = async () => {
       globalThis.document = was;
     }
   };
-  return { kit, W, c, make };
+  return { kit, W, c, make, gate };
 };
 /* each time a train is on the road, as [first frame, last frame] */
 const passes = (frames) => frames.reduce((out, f, i) => {
@@ -978,7 +983,7 @@ test("Highams Park's barriers are down before a train reaches the crossing, stay
 });
 
 test("the barriers fall for a real train from either side, and stay down while a second one is close behind", async () => {
-  const { kit, W, make } = await crossingAt();
+  const { kit, W, make, gate } = await crossingAt();
   const r = W.routes.find((q) => q.n === "chingford");
   const trains = r.trains;
   r.trains = 2;
@@ -986,7 +991,6 @@ test("the barriers fall for a real train from either side, and stay down while a
     for (const dir of [1, -1]) {
       kit.barriers(false, false, 0);
       const { fleet, frame } = await make(0.25);
-      const gate = 26.38;
       /* two real trains, one a little behind the other, and both far short of the crossing */
       const feed = (a, b) => fleet.steer([{ id: "a", line: "chingford", d: a, dir }, { id: "b", line: "chingford", d: b, dir }]);
       feed(gate - 30 * dir, gate - 36 * dir);
@@ -1006,9 +1010,8 @@ test("the barriers fall for a real train from either side, and stay down while a
 });
 
 test("the barriers stay up for a real train that stands short of the crossing, or moves to a place short of it, and fall for one on its way over", async () => {
-  const { kit, W, make } = await crossingAt();
+  const { kit, W, make, gate } = await crossingAt();
   const r = W.routes.find((q) => q.n === "chingford");
-  const gate = 26.38;
   for (const dir of [1, -1]) {
     const { fleet } = await make(0.25);
     /* a real train at `from`, then said by its feed to be at `to` */
@@ -1026,7 +1029,7 @@ test("the barriers stay up for a real train that stands short of the crossing, o
 });
 
 test("with reduced motion the barriers do not swing: they are down while a train is there, and up otherwise", async () => {
-  const { kit, make } = await crossingAt();
+  const { kit, make, gate } = await crossingAt();
   kit.barriers(false, false, 0);
   const { fleet, frame } = await make(0.25);
   const seen = new Set();
@@ -1036,15 +1039,15 @@ test("with reduced motion the barriers do not swing: they are down while a train
     const { down, on } = frame(0.05, { calm: true });
     seen.add(down);
     if (on) assert.equal(down, 1, `not down with a train at ${d}`);
-    if (Math.abs(d - 26.38) > 5) assert.equal(down, 0, `down with the train at ${d}`);
+    if (Math.abs(d - gate) > 5) assert.equal(down, 0, `down with the train at ${d}`);
   }
   assert.deepEqual([...seen].sort(), [0, 1]);
 });
 
 test("out of sight nothing is worked out for the barriers, and they are found as they should be", async () => {
-  const { kit, make } = await crossingAt();
+  const { kit, make, gate } = await crossingAt();
   const { fleet, frame } = await make(0.25);
-  fleet.steer([{ id: "a", line: "chingford", d: 26.38, dir: 1 }]);
+  fleet.steer([{ id: "a", line: "chingford", d: gate, dir: 1 }]);
   for (let i = 0; i < 200; i++) fleet.drive(0.1);
   assert.equal(frame(0.05, { seen: false }).down, null);
   assert.equal(frame().down, 1);

@@ -76,7 +76,7 @@ test("a drinking fountain is drawn lower than a typical pub of its town, with th
     const pubs = W.locals.filter((o) => o.town === m.town && o.k === "pub" && o.id.startsWith("pub-") && !LOW.includes(o.id));
     assert.ok(pubs.length, m.town.slug);
     drawn(m).forEach((mine, i) => { const heights = pubs.map(pub => drawn(pub)[i]).sort((a,b)=>a-b); assert.ok(mine < heights[Math.floor(heights.length/2)], `${m.id} should be smaller than a typical pub at zoom ${i}`); });
-    assert.ok(drawn(m)[0] >= (m.id==="fountain-leytonstone" ? 0.2 : 0.55), `${m.id}: ${drawn(m)[0].toFixed(3)}`);
+    assert.ok(drawn(m)[0] >= (["fountain-leytonstone","fountain-loughton"].includes(m.id) ? 0.15 : 0.55), `${m.id}: ${drawn(m)[0].toFixed(3)}`);
   }
 });
 

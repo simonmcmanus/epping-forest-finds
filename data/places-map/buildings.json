@@ -252,7 +252,7 @@
     { "id": "fountain-snaresbrook", "name": "Drinking fountain, Hollybush Hill", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-wanstead", "name": "Jubilee drinking fountain, The Green", "scale": 1, "eastMetres": 0, "northMetres": 0 },
     { "id": "fountain-chingford", "name": "Drinking fountain, Rangers Road", "scale": 1, "eastMetres": 0, "northMetres": 0 },
-    {"id": "fountain-leytonstone", "name": "Drinking fountain, Davies Lane", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.873, "sizes": {"zoomedOut": 0.36, "closeUp": 0.55}, "surveyedSpot": [-12.841, 76.225, 0.873]},
+    {"id": "fountain-leytonstone", "name": "Drinking fountain, Davies Lane", "scale": 1, "eastMetres": 0, "northMetres": 0, "settled": 0.873, "sizes": {"zoomedOut": 0.36, "closeUp": 0.36}, "surveyedSpot": [-12.841, 76.225, 0.873]},
     {"id": "fountain-fry", "name": "Joseph Fry Memorial Drinking Fountain", "scale": 1, "eastMetres": 0, "northMetres": 0, "exteriorSite": true, "surveyedSpot": [-5.845388, 85.713, 0.784, 0]},
     {"id": "historic-loughton-war-memorial", "name": "Loughton War Memorial", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.34, "closeUp": 0.578}, "settled": 1, "surveyedSpot": [14.22864, -10.53046, 1, 0, 0.3623, -1.3523, 0.04469]},
     {"id": "historic-epping-war-memorial", "name": "Epping War Memorial", "scale": 1, "eastMetres": 0, "northMetres": 0, "sizes": {"zoomedOut": 0.711, "closeUp": 0.892}, "settled": 0.35, "surveyedSpot": [50.75684, -63.18908, 0.35, 0, 0.64705, -2.41481, 0.02361]},
