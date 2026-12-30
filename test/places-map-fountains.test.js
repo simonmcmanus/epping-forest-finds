@@ -30,7 +30,8 @@ test("each of the seven drinking fountains stands on its town's land, at its mar
     const [x, y] = xy(m.x, m.y);
     const { east = 0, north = 0 } = own.get(m.id);
     const off = Math.hypot(m.p[0] - x - east * METRE, m.p[1] - y + north * METRE) / METRE;
-    assert.ok(off <= 15, `${m.id} is ${off.toFixed(0)} m from its place: npm run settle:places-map`);
+    /* (but for one whose place is by the railway, which steps further to get off the rails) */
+    assert.ok(off <= (m.id === "fountain-snaresbrook" ? 61 : 15), `${m.id} is ${off.toFixed(0)} m from its place: npm run settle:places-map`);
     assert.ok(inPoly(...m.p, m.town.poly), `${m.id} is off its town's land`);
   }
 });
@@ -57,7 +58,9 @@ test("a drinking fountain is drawn lower than every pub of its town, with the to
     "library-hale-end", "library-leytonstone",
     "historic-wanstead-library",
     // and The Warren, a long house drawn at half size to fit
-    "historic-the-warren"];
+    "historic-the-warren",
+    // and the Loughton Club and Bosworth House, which the owner now draws at ordinary size (data/places-map/buildings.json)
+    "pub-the-loughton-club", "historic-bosworth-house-loughton"];
   // How tall each is drawn with its town in view, and from close to (its own `zoomedOut` and `closeUp`, stature.js): a flat
   // painting as tall as its size, a 3D shape by its own measures, as shaped.js `pose` draws it.
   const drawn = (m) => {

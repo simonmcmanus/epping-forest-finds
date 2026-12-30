@@ -717,6 +717,10 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       value[2 * m.plot] = share * Math.min(1, 2 - 2 * home);
       value[2 * m.plot + 1] = share * Math.min(1, 2 * home);
     },
+    /* that one's place is open, or null: what its town's buildings take is worked out again, once (plots.js `opened`) */
+    opened(m) {
+      for (const t of new Set(locals.map((o) => o.town))) if (t.plots?.opened(m)) remark(t);
+    },
     again: () => failed.clear(),
     /* the owner's sizes and places have come (buildings.js): what each pub and church clears is worked out anew */
     adjusted() {
