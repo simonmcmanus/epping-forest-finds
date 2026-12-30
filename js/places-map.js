@@ -59,7 +59,7 @@ const PLACES_MAP_THIN_PX = 0.8;
 
 // On a preview or a local server only, ?trees=sink|shrink|low tries another way for the forest's trees to give way (spec-data-rendering.md).
 // Read as the page loads: the app's own navigation leaves the address behind.
-const PLACES_MAP_TREES_ASKED = new URLSearchParams(window.location.search).get("trees") || "";
+const PLACES_MAP_TREES_ASKED = typeof URLSearchParams === "function" ? new URLSearchParams(window.location.search).get("trees") || "" : "";
 const placesMapTrees = () => (window.__FF_DEV_TOOLS_ALLOWED__ === true || /^(localhost|127\.0\.0\.1|deploy-preview-\d+--[a-z0-9-]+\.netlify\.app)$/.test(window.location.hostname) ? PLACES_MAP_TREES_ASKED : "");
 const placesMap3d = {
   // `trains` and `buses`: what asks TfL for the real ones, once each has been needed.
