@@ -69,7 +69,7 @@ async function forest(page, { drawn = false, quick = false, late = false, size =
     (function look() {
       const you = api.state.you;
       const [, top, wide, high] = you?.bubble || [0, 0, 0, 0];
-      w.seen.push({ ms: performance.now() - from, towns: w.is.watch ? api.state.towns.map(({ slug, y }) => [slug, y]) : [], names: w.is.watch ? api.state.names.length : 0, you: !!you, bottom: top + high, wide, high, foot: you?.foot, rise: you?.rise });
+      w.seen.push({ ms: performance.now() - from, stand: w.is.both ? api.spots().filter((m) => w.is.both.includes(m.id)).map((m) => [m.id, m.seen ? m.pop : 0]) : [], towns: w.is.watch ? api.state.towns.map(({ slug, y }) => [slug, y]) : [], names: w.is.watch ? api.state.names.length : 0, you: !!you, bottom: top + high, wide, high, foot: you?.foot, rise: you?.rise });
       requestAnimationFrame(look);
     })();
   }, /** @type {const} */ ([insets, drawn, london, VETERANS, is, wakes]));
@@ -111,6 +111,31 @@ test.describe("the homepage's 3D forest", () => {
     for (const [when, is] of /** @type {const} */ ([["in the first frame", first], ["at rest", home]])) for (const [id, own] of Object.entries(app)) {
       expect(is[id], `${id} ${when}`).not.toBe("not there");
       own.forEach((v, i) => expect(Math.abs(is[id][i] - v), `${id} ${when}: ${["its width", "its height", "how far to its side", "how far up"][i]}, ${is[id]} and in the app ${own}`).toBeLessThan(0.2));
+    }
+  });
+
+  for (const calm of [false, true]) test(`Bancroft's School and Loughton Station stay up all the while where the 3D picture of one is late and that of the other does not come, and the late one is then its 3D shape${calm ? ", with reduced motion too" : ""}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: calm ? "reduce" : "no-preference" });
+    const both = ["historic-bancrofts-school", "station-loughton"];
+    for (const [late, missing] of [both, [...both].reverse()]) {
+      const sheet = (id) => `**/shapes/shaped/${id}.webp`;
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      // On its way until the forest has been up for a while, however fast that was made.
+      let comes = () => {};
+      const held = new Promise((done) => { comes = () => done(null); });
+      await page.route(sheet(late), async (route) => { await held; await route.continue().catch(() => {}); });
+      await page.route(sheet(missing), (route) => route.abort());
+      await forest(page, { is: { calm, both } });
+      const shape = (id) => page.evaluate((id) => !!(/** @type {any} */ (window).api.spots().find((m) => m.id === id).shape), id);
+      expect(await shape(late), `the picture of ${late} is still on its way as the forest comes up`).toBe(false);
+      await page.waitForTimeout(2500);
+      comes();
+      await expect.poll(() => shape(late), { timeout: 20_000 }).toBe(true);
+      await waitForFrames(page, 60);
+      expect(await shape(missing)).toBe(false);
+      const gone = await page.evaluate(() => /** @type {any} */ (window).seen.flatMap(({ ms, stand }) => stand.filter(([, pop]) => pop < 0.9).map(([id, pop]) => `${id} ${pop.toFixed(2)} after ${Math.round(ms)} ms`)));
+      expect(gone.slice(0, 4), `${late} late, ${missing} missing: frames without one of them`).toEqual([]);
     }
   });
 

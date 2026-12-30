@@ -821,6 +821,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     if (host.london !== false) london.load();
     const pictures = Promise.all([under3d().then(sharpen), art.load(['trees']), cattle()]);
     pictures.catch(ignore);
+    /* the homepage's forest comes up over a still picture that has the 3D shapes of these in it, so it has them from its first frame. One that is late or does not come is its painting until then (`dressing`) */
+    const shaped = Promise.allSettled(tale.on ? W.marks.filter((m) => standsOverForest(m) && shapeSheet(m)).map((m) => art.load([shapeSheet(m)]).finally(changed)) : []);
     const rising = fromSouth(W);
     /* on the homepage nothing is shown before all of them are there */
     art.queue(rising.flatMap((t) => W.marks.filter((m) => m.town === t).map((m) => m.id)), tale.on ? W.marks.length : undefined);
@@ -830,9 +832,8 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     await ready3d(around());
     await pictures;
     await Promise.all(W.towns.map(rooted));
-    /* the homepage's forest comes up over a still picture that has the 3D shapes of these in it, so it has them from its first frame. Not waited for for long, as nothing else is (`undressed`) */
-    const shaped = tale.on ? W.marks.filter((m) => standsOverForest(m) && shapeSheet(m)).map(shapeSheet) : [];
-    if (shaped.length) await Promise.race([art.load(shaped).catch(ignore), new Promise((done) => setTimeout(done, DRESSING))]);
+    /* not waited for for long, as nothing else is (`undressed`) */
+    if (tale.on) await Promise.race([shaped, new Promise((done) => setTimeout(done, DRESSING))]);
     for (const t of W.towns) t.mesh.material[0].map = land.small;
     await drawn();
     begun = true;
@@ -3044,12 +3045,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     every = [...W.marks, ...W.towns.flatMap((t) => t.marks?.filter((m) => m.local) || [])];
   }
   /* A main building with a 3D shape (shaped.js) stands as it while its town is raised, and is its painting again once that has gone down.
-     A station's stands as its shape over the whole forest too */
+     A station's stands as its shape over the whole forest too, on the homepage once the picture for that is here: until then its painting stays up (`undressed`) */
   function dressing() {
     for (const m of W.marks) {
       const sheet = shapeSheet(m);
       if (!sheet || !m.mesh) continue;
-      const raised = tale.on ? standsOverForest(m) || tale.holds(sheet) : mainShapeWanted(m, up, close(), visit?.m, dive.on);
+      const raised = tale.on ? (standsOverForest(m) && art.ready(sheet)) || tale.holds(sheet) : mainShapeWanted(m, up, close(), visit?.m, dive.on);
       if (raised && !m.solid) {
         solid(m, { art, night: cutNight });
         art.soon([sheet]).then(changed, changed);
