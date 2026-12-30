@@ -3534,6 +3534,8 @@ test.describe("The 3D Places map, moving", () => {
     await openMoving(page, "/places/epping/");
     let [seen, crossed] = [0, 0];
     for (let i = 0; i < 150; i += 1) {
+      // The reader is still here, so the trains go on.
+      if (i % 50 === 0) await page.keyboard.press("Shift");
       await page.clock.fastForward(100);
       const { carriages, ends, ppu, land } = await page.evaluate(() => placesMap3d.map.state);
       seen += carriages.length;
@@ -7766,11 +7768,12 @@ test.describe("The 3D Places map left alone", () => {
     return (await frames(page)) - before;
   }
 
-  test("is drawn no more after two minutes, with its trains where they stopped, until it is touched", async ({ page, context }) => {
+  test("is drawn no more after ten seconds, with its trains where they stopped, until it is touched", async ({ page, context }) => {
     await openMoving(page, "/places/loughton/");
+    await page.keyboard.press("Shift");
     await second(page);
     expect(await wobble(page, context), "while it is awake").toBeGreaterThan(40);
-    await page.clock.fastForward(121000);
+    await page.clock.fastForward(11000);
     await second(page);
     const stopped = await trains(page);
     expect(await wobble(page, context), "left alone").toBeLessThan(6);
