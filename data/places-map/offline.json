@@ -1,14 +1,6 @@
 {
  "engine": {
-<<<<<<< HEAD
-<<<<<<< HEAD
-  "js/places-map-3d.js": 1577967
-=======
-  "js/places-map-3d.js": 1578058
->>>>>>> home3d-data
-=======
-  "js/places-map-3d.js": 1578000
->>>>>>> home3d-page
+  "js/places-map-3d.js": 1578097
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
