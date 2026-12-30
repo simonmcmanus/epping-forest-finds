@@ -591,6 +591,7 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
   }
   async function wooded(w, t, turn) {
     const items = [];
+    const lines = rails(t);
     /* the few that are larger than life from far off, by where they are */
     const { x: xs, y: ys, tall } = t.sketch.trees;
     const giants = (t.giants ||= new Map(Array.from(xs, (x, i) => [`${x},${ys[i]}`, tall[i]])));
@@ -600,10 +601,10 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       const even = w.row[i] ? 0.25 : 1;
       const gone = w.row[i] ? 0 : plots(t).at(x, y);
       const k = (w.wood[i] ? 1 : 0.72) * (1.02 + (rnd(y, x) - 0.5) * 0.32 * even);
-      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0, wild: w.own?.[i] ? 0 : w.wood[i] && !w.row[i] ? 1 : TOWN });
+      items.push({ x, y, h: k * 1.024, w: k * 0.771, /* in the woods only the crowns are seen from above, and all of it from near (cutouts.js) */ z0: w.wood[i] ? -0.2 : -0.018, cell: TREE_CELLS[w.kind[i]], flip: rnd(x, y) > 0.5, tone: 0.97 + (rnd(x + 3, y) - 0.5) * 0.22 * even, gap: w.row[i] ? -w.gap[i] : w.gap[i], own: w.own?.[i] || 0, gone, tall: giants.get(`${x},${y}`) || 0, rail: offLine(lines, x, y), wild: w.own?.[i] ? 0 : w.wood[i] && !w.row[i] ? 1 : TOWN });
       if (i % 250 === 249) await turn();
     }
-    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t), open, thin });
+    const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t), open, thin, bed: sharing(t).bed });
     const near = w.near ?? w.n;
     const trees = cut(items.slice(0, near));
     trees.userData.way = thin?.way;
@@ -817,11 +818,12 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       u.giant.value.set(giant * like.crowns, huge);
       u.lean.value = lean;
       u.sway.value = breeze ? S.sway * (0.8 + 0.4 * u.giant.value.y) : 0;
+      /* the railway is wider from far off than it is: what stands beside it waits until it has drawn in */
+      sharing(t).bed.value = BED * slim + gap * 0.25;
       if (!fine) return;
       const near = like.roads * Math.pow(Math.max(1, ppu / like.roads), there);
       const { shared } = t;
       shared.gap.value = gap;
-      shared.bed.value = BED * slim + gap * 0.25;
       shared.row.value.set(...least(gap), rows(gap));
       shared.edge.value.set(kerb(near, 1), kerb(near, 2), kerb(near, 3), kerb(near, 4));
       f.homes.geometry.instanceCount = many(f.gaps, gap);
