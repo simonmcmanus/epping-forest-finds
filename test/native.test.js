@@ -2051,7 +2051,7 @@ function loadDestinationApp({ native = true, platform = "ios" } = {}) {
     canGuideToPlaces: () => true,
   });
   context.window.addEventListener = context.window.addEventListener || (() => {});
-  for (const file of ["categories.js", "normalize.js", "router-rules.js", "inspector.js", "town-trees.js", "watch-destination.js"]) {
+  for (const file of ["categories.js", "normalize.js", "router-rules.js", "inspector.js", "town-trees.js", "cow-names.js", "watch-destination.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context, { filename: file });
   }
   const select = (selected) => { context.state.selected = selected; context.watchDestinationSync(); };
@@ -2084,7 +2084,7 @@ test("the Watch is told only when the destination changes, and that there is non
   select({ type: "water", item: { name: "Connaught Water", latitude: 51.642, longitude: 0.023 } });
   assert.deepEqual([destinations[2].name, destinations[2].icon], ["Connaught Water", "ponds"]);
   select({ type: "cow", item: { serialNo: "12", latitude: 51.65, longitude: 0.04 } });
-  assert.deepEqual([destinations[3].name, destinations[3].icon], ["Cow 12", "cow"]);
+  assert.deepEqual([destinations[3].name, destinations[3].icon], ["Ethel", "cow"]);
   context.state.selected.item = { serialNo: "12", latitude: 51.651, longitude: 0.04 };
   context.watchDestinationSync();
   assert.equal(destinations[4].latitude, 51.651, "a cow that has moved");
