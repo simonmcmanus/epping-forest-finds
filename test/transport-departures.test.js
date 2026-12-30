@@ -223,6 +223,15 @@ test("trains that do not answer are said, with the buses that did", () => withTf
   },
 ));
 
+test("a station's board says that the buses could not be had when only the trains answer", () => withTfl(
+  (url) => (STOPS.leytonstone.bus.includes(arrivalsFor(url)) ? new Response("busy", { status: 503 }) : json([])),
+  async () => {
+    const body = JSON.parse((await transport.handler(stationQuery("leytonstone"))).body);
+    assert.equal(body.busesFailed, true);
+    assert.equal(body.trainsFailed, undefined);
+  },
+));
+
 test("a station's board that nothing answers is an uncached 502", () => withTfl(
   () => new Response("busy", { status: 503 }),
   async () => {

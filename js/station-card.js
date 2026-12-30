@@ -12,6 +12,9 @@
     loading: "Loading live times…",
     none: "No trains or buses due in the next few minutes.",
     noBuses: "No buses due in the next few minutes.",
+    noTrains: "No trains due in the next few minutes.",
+    trainsLost: "Train times are not available right now.",
+    busesLost: "Bus times are not available right now.",
     lost: "Live times are not available right now.",
     offline: "Live times need a connection.",
   };
@@ -39,7 +42,10 @@
     const said = loading ? MESSAGES.loading
       : coming.length ? ""
         : offline ? MESSAGES.offline
-          : !fresh ? MESSAGES.lost : data.startsHere ? MESSAGES.noBuses : MESSAGES.none;
+          : !fresh ? MESSAGES.lost : data.startsHere || data.trainsFailed ? MESSAGES.noBuses : data.busesFailed ? MESSAGES.noTrains : MESSAGES.none;
+    // The half of the board that TfL did not answer for is said, with rows or without.
+    const missing = loading || offline || said === MESSAGES.lost || !data ? ""
+      : [data.trainsFailed && MESSAGES.trainsLost, data.busesFailed && MESSAGES.busesLost].filter(Boolean).map((line) => `<p class="departures-empty">${line}</p>`).join("");
     const row = (d) => {
       const isBus = d.mode === "bus";
       const badge = isBus
@@ -54,7 +60,7 @@
     return `<div class="station-board-head"><h4 class="station-board-name">${escape(boardName(name))}</h4>${fresh ? '<span class="station-board-live"><span class="station-board-dot" aria-hidden="true"></span>Live</span>' : ""}</div>`
       + (said ? `<p class="${kind}">${said}</p>` : `<ul class="departures-list">${coming.map(row).join("")}</ul>`)
       + (data?.startsHere && !loading && !offline ? '<p class="departures-empty">TfL gives no times for trains that start here.</p>' : "")
-      + (!said && data.trainsFailed ? '<p class="departures-empty">Train times are not available right now.</p>' : "");
+      + missing;
   }
 
   // The card. `stampHtml` is the screen's one visit stamp slot (js/inspector.js).

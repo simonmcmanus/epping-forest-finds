@@ -166,6 +166,7 @@ async function stationBoard(slug, arrivalsUrl) {
     ...(trainEndedHere && departures.every((d) => d.mode === "bus") && { startsHere: true }),
     ...(failed.length && { partial: true }),
     ...(answers.slice(0, rail.length).every((a) => a.status === "rejected") && rail.length && { trainsFailed: true }),
+    ...(answers.slice(rail.length).every((a) => a.status === "rejected") && bus.length && { busesFailed: true }),
   };
 }
 

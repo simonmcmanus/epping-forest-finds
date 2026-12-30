@@ -40,3 +40,16 @@ test("at the end of a line the board does not claim there are no trains", () => 
   const said = text(card().boardHtml("Epping", { departures: [], startsHere: true, fetchedAt: NOW }, { now: NOW }));
   assert.match(said, /No buses due in the next few minutes\. TfL gives no times for trains that start here\./);
 });
+
+test("when trains or buses alone cannot be had, the board does not say that none are due", () => {
+  const said = (departures, failed) => text(card().boardHtml("Leytonstone", { departures, fetchedAt: NOW, ...failed }, { now: NOW }));
+  const noTrains = said([], { trainsFailed: true });
+  assert.match(noTrains, /Train times are not available right now\./);
+  assert.match(noTrains, /No buses due in the next few minutes\./);
+  assert.doesNotMatch(noTrains, /No trains/);
+  const noBuses = said([], { busesFailed: true });
+  assert.match(noBuses, /Bus times are not available right now\./);
+  assert.match(noBuses, /No trains due in the next few minutes\./);
+  assert.doesNotMatch(noBuses, /or buses/);
+  assert.match(said([train()], { busesFailed: true }), /Epping 3 min.*Bus times are not available right now\./);
+});
