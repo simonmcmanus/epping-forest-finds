@@ -1,0 +1,46 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { engine } = require('../scripts/build-places-map.js');
+
+test('the outlined Loughton paddock has two modest horned sheep and a complete timber pen', async () => {
+  const [{PADDOCK,CENTRE,SHEEP,makePaddock,paddockVisible},{inPoly},{buildWorld}] =
+    await Promise.all(['paddock.js','util.js','world.js'].map(engine));
+  const W=buildWorld();
+  assert.equal(W.townOf(CENTRE)?.slug,'loughton');
+  assert.equal(SHEEP.length,2);
+  for(const sheep of SHEEP) assert.ok(inPoly(...sheep.at,PADDOCK));
+  assert.ok(Math.hypot(...SHEEP[0].at.map((v,i)=>v-SHEEP[1].at[i]))*111.2>5);
+  const group=makePaddock();
+  assert.equal(group.visible,false);
+  assert.equal(group.children.length,5,'five merged material batches rather than dozens of individual meshes');
+  for(const mesh of group.children) {
+    assert.ok(mesh.geometry.attributes.position.count>0);
+    assert.ok(mesh.geometry.index.count>0);
+    mesh.geometry.computeBoundingBox();
+  }
+  const bounds=group.children[0].geometry.boundingBox;
+  assert.ok(bounds.max.x-bounds.min.x>44 && bounds.max.x-bounds.min.x<52);
+  assert.ok(bounds.max.y-bounds.min.y>1 && bounds.max.y-bounds.min.y<1.3);
+  assert.equal(paddockVisible(8.5,1,false,true),false);
+  assert.equal(paddockVisible(400,1,false,true),true);
+  assert.equal(paddockVisible(400,1,true,true),false);
+  assert.equal(paddockVisible(400,0.5,false,true),false);
+  assert.equal(paddockVisible(400,1,false,false),false);
+  group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+});
+
+test('only synthetic interior trees make way for the paddock; mapped trees, homes and roads survive', async () => {
+  const {CENTRE,paddockTrees}=await engine('paddock.js');
+  const [x,y]=CENTRE;
+  const plan={trees:{n:5,x:Float32Array.from([x,x,x,x+1,x+1]),y:Float32Array.from([y,y,y,y+1,y+1]),own:Float32Array.from([0,1,0,0,0]),row:Uint8Array.from([0,0,1,0,0]),first:4,near:5},homes:{n:1},ways:[{}],shapes:[{}]};
+  const result=paddockTrees('loughton',plan);
+  assert.equal(result.trees.n,4);
+  assert.equal(result.trees.first,3);
+  assert.equal(result.trees.near,4);
+  assert.deepEqual([...result.trees.own],[1,0,0,0]);
+  assert.deepEqual([...result.trees.row],[0,1,0,0]);
+  assert.equal(result.homes,plan.homes);
+  assert.equal(result.ways,plan.ways);
+  assert.equal(result.shapes,plan.shapes);
+  assert.equal(paddockTrees('epping',plan),plan);
+});

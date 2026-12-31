@@ -12,6 +12,7 @@ import { buildWorld } from './world.js';
 import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
+import { CENTRE as PADDOCK_CENTRE, makePaddock, paddockVisible } from './paddock.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { ENTIRE } from './landmark-detail.js';
 import { mainShapeWanted, standsOverForest } from './monuments.js';
@@ -319,6 +320,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   cam.rotation.order = 'YXZ';
   const probe = cam.clone();
   const groups = W.towns.map(() => new T.Group());
+  let paddock = null;
   scene.add(...groups);
   const blind = behindPanel(scene);
   /* the last picture left out what the panel hides, and how many shadows at the feet of buildings it drew */
@@ -3553,6 +3555,15 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       t.huge = calm() || !fade || t.huge === undefined ? 1 - there1 : clamp(1 - there1, t.huge - dt / LINGER, t.huge + dt / LINGER);
       if (Math.abs(t.huge - 1 + there1) > 0.001) stir = 1;
       close1.show(t, { there: there1, huge: t.huge, ppu, dpr: size().dpr, lean: lean(), tall: Math.max(0.001, grown), roofs: falling ? ROOFS : 0, breeze: !calm(), clump: 1 - (near ? dive.settled : 0), slim: slimOf(ppu), yards: stature.mapped(ppu, far, framed) < 0.8 ? Math.min(1, slimOf(ppu) / SHOWN) : 0, like: like(), giant: stature.giants(ppu, held) });
+      if (t.slug === 'loughton') {
+        const inView = !tale.on && !clear && ppu >= 150 && there1 > 0.9 && Boolean(sees(PADDOCK_CENTRE[0], heightOf(t), PADDOCK_CENTRE[1], -0.1));
+        const visible = paddockVisible(ppu, there1, dive.on, inView);
+        if (visible && !paddock) {
+          paddock = makePaddock();
+          groups[t.i].add(paddock);
+        }
+        if (paddock) show(paddock, visible);
+      }
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || grown) * coarse * lerp(stature.crowns(ppu, far), 1, near ? dive.settled : 0);
       u.keep.value = keep(k);
@@ -5325,6 +5336,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         /* how much of the ground's sharp painting shows */
         sharp: up ? up.own?.share.value || 0 : land.sharp.share.value,
         herds: W.herds.filter((h) => !h.going).map((h) => h.serials.length),
+        paddock: Boolean(paddock?.visible && paddock.parent?.visible),
       };
     },
     destroy() {

@@ -1369,6 +1369,22 @@ test.describe("The 3D Places map, real engine", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the decorative sheep paddock is visible only on a close Loughton 3D view", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    expect(await page.evaluate(() => placesMap3d.map.state.paddock)).toBe(false);
+    const centre = [0.063, 51.655455];
+    for (let i = 0; i < 8; i++) {
+      if (await page.evaluate(() => placesMap3d.map.state.paddock)) break;
+      await page.evaluate(at => placesMap3d.map.nearer([at]), centre);
+      await expect.poll(() => page.evaluate(() => placesMap3d.map.state.moving)).toBe(false);
+    }
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.paddock)).toBe(true);
+    // Scenery is neither a Nearby place nor a tacked-on 3D monument.
+    expect(await page.evaluate(() => placesMap3d.map.spots().some(s => /paddock|jacob-sheep/.test(s.id)))).toBe(false);
+    await page.evaluate(() => placesMap3d.map.home({whole:true}));
+    await expect.poll(() => page.evaluate(() => !placesMap3d.map.state.moving && !placesMap3d.map.state.paddock)).toBe(true);
+  });
+
   test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {
     const asked = [];
     page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });
