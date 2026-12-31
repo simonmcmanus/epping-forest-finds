@@ -667,7 +667,7 @@
       const top = Math.min(wordsEnd(), h - 48);
       return { left: 0, right: 0, top, bottom: Math.max(0, Math.min(footed(), h - top - least(h))) };
     }
-    /* the last card is as tall as the screen or taller, and the forest goes on up ahead of it and out at the top: getting smaller first, or with no movement wanted only as the page itself goes */
+    /* the last card is nearly as tall as a phone's screen or taller, and the forest goes on up ahead of it and out at the top: getting smaller first, or with no movement wanted only as the page itself goes */
     if (i === beats.length - 1) {
       const bottom = Math.max(h * 0.35, asked, h + 16 - lastHead());
       return { left: 0, right: 0, top: Math.min(8 + pilots, h - bottom - (calm.matches ? h * 0.65 - 8 - pilots : h * 0.22)), bottom };

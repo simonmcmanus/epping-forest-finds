@@ -7304,7 +7304,9 @@ test.describe("where the cards come up under the forest", () => {
       const spared = parseFloat(el.style.getPropertyValue("--spare")) || 0;
       const head = Math.min(...[el, ...el.querySelectorAll(".join-art > *")].map((one) => one.getBoundingClientRect()).filter(({ height }) => height).map(({ top }) => top)) + spared;
       const { mix: [a, b, t], names } = window.__forest.look;
-      return { taken: Math.max(0, Math.round(innerHeight - head)), free: Math.round(a[2].bottom + (b[2].bottom - a[2].bottom) * t), names, step: Number(document.querySelector(".story").matches(".is-away")) };
+      /* the forest goes up with the story's end, where that is above the screen's foot */
+      const gone = innerHeight - document.querySelector(".story-back").getBoundingClientRect().bottom;
+      return { taken: Math.max(0, Math.round(innerHeight - head)), free: Math.round(a[2].bottom + (b[2].bottom - a[2].bottom) * t + gone), names, step: Number(document.querySelector(".story").matches(".is-away")) };
     }, card);
   };
   const NATURE = ".stop-turns > .turns-card";
@@ -7396,7 +7398,7 @@ test.describe("where the cards come up under the forest", () => {
     expect(new Set(free).size, "it is in the opening's place, and then in the first stop's").toBe(2);
   });
 
-  test("the sign-up, which is taller than the screen, has the land go up and out ahead of it", async ({ page }) => {
+  test("the sign-up has the land go up and out ahead of it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await withMotion(page);
     await scrollToBeat(page, "filters", 3000);

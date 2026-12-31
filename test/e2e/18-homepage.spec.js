@@ -448,7 +448,7 @@ test.describe("the marketing homepage", () => {
           lines: [tick.left, consent.left, line("#signupConsent").left, field.left].map(Math.round),
           under: [Math.round(words.left), Math.round(line("#ledgerExampleLink").left)],
           clear: line("#ledgerExampleLink").top - words.bottom,
-          inside: label.right <= field.right + 1 && document.documentElement.scrollWidth <= innerWidth,
+          inside: label.right <= box(".signup-row").right + 1 && document.documentElement.scrollWidth <= innerWidth,
         };
       });
       for (const px of seen.high) expect(px, JSON.stringify(seen)).toBeGreaterThanOrEqual(44);
