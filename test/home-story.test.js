@@ -265,10 +265,10 @@ test("the walks card has its five walks and no other, with the veteran tree walk
 test("each walk has its badge, its own name, a line on what there is to see on it, its length and number of stops, and what it earns on its panel", () => {
   const said = [...told()].map(([, panel]) => text(panel.slice(0, panel.indexOf('<div class="walk-list">'))).trim());
   assert.deepEqual(said, [
-    "Save the forest The loppers who helped save it, and an Iron Age fort. 3.1 km, 3 stops +2 2 coins to earn Beta",
-    "A royal hunting forest Past Henry VIII's hunting lodge to Connaught Water. 1.7 km, 4 stops +1 1 coin to earn Beta",
-    "Loughton pub trail Five Loughton pubs in one loop from the station. 7.4 km round, 6 stops +4 4 coins to earn Beta",
-    "Turpin's trail Dick Turpin's legends, on a trail from the King's Oak. 2.1 km, 5 stops +1 1 coin to earn Beta",
+    "Save the forest The loppers who helped save it, and an Iron Age fort. 3.1 km, 3 stops +2 2 coins Beta",
+    "A royal hunting forest Past Henry VIII's hunting lodge to Connaught Water. 1.7 km, 4 stops +1 1 coin Beta",
+    "Loughton pub trail Five Loughton pubs in one loop from the station. 7.4 km round, 6 stops +4 4 coins Beta",
+    "Turpin's trail Dick Turpin's legends, on a trail from the King's Oak. 2.1 km, 5 stops +1 1 coin Beta",
   ]);
   const cells = Object.values(story.BADGE_CELLS);
   assert.equal(new Set(cells).size, cells.length, "no two walks share a badge");
@@ -287,7 +287,7 @@ test("the veteran tree walk has its badge, name, what there is to see, length, t
   const { AGED } = await engine("story/walk-lines.js");
   const [, panel] = /(<div class="walk-way" data-way="veteran-tree-walk"[\s\S]*?\n {12}<\/div>)/.exec(stop("walks"));
   assert.equal(/style="--walk:(#\w{6})"/.exec(panel)[1], AGED);
-  assert.equal(text(panel).replace(/\s+/g, " ").trim(), "Veteran tree walk Eight great old pollards: hornbeams, beeches and oaks. 3.0 km round, 8 trees +8 8 coins to earn Beta 38 min walk from Loughton station , 3.2km");
+  assert.equal(text(panel).replace(/\s+/g, " ").trim(), "Veteran tree walk Eight great old pollards: hornbeams, beeches and oaks. 3.0 km round, 8 trees +8 8 coins Beta 38 min walk from Loughton station , 3.2km");
   const named = (html) => /<i class="walk-badge"[^>]*>|<span class="long">[^<]*<\/span>/g[Symbol.match](html);
   assert.deepEqual(named(panel), named(stop("trees")));
   const { metres, from } = story.buildRound(ROOT).way;

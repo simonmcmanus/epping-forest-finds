@@ -703,8 +703,8 @@ explore” nods three times and rests.
 walker has checked it, and nothing for its stops or its end: the app's own rule
 (`checkpointEarnsCoin` in `js/walks.js`, over `data/walk-checkpoints.json`), by which
 `scripts/build-home-story.js` has the trees of each walk. The `coins` in `data/walks.json` are not paid and never shown. Each
-panel has the coin with “+N” beside the walk's length, for a screen reader “N coins
-to win”, and “Beta” after it. The whole list of the trees is in the page under the stops: to be
+panel has the coin with “+N” beside the walk's length, for a screen reader “N coins”
+(the app's own label for an amount, without its “earn”), and “Beta” after it. The whole list of the trees is in the page under the stops: to be
 seen on paper, and on the screen for a screen reader only.
 
 **Checking a tree** (owner, 26 Dec 2026: each veteran tree that is visited is verified and pays a coin, and that is worth celebrating).
