@@ -5426,6 +5426,8 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]) { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; z-index: 1; }
 .panel-header:has(> :is(.inspector-header-action, .community-signout):not([hidden])):not(:has(> .town-crumb)) > .inspector-title-copy { grid-column: 2 / -1; }
 .panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) :is(#inspectorTitle, .transit-title) { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
+/* A transit panel's heading takes the focus as it opens: it keeps off the button with a margin, so that its ring does too. */
+.panel-header:has(> .inspector-header-action) :is(#inspectorTitle, .transit-title):not(#inspectorTitle) { padding-right: 0; margin-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }

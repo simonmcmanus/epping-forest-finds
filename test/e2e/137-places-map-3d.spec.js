@@ -5042,6 +5042,9 @@ for (const theme of ["light", "dark"]) {
       await waitForUiToSettle(page);
       // The last frame is held: the buses are followed by the time of day, so a frame is drawn again now and then for as long as they show.
       await page.evaluate(() => { const [ask, held] = [window.requestAnimationFrame, []]; window.requestAnimationFrame = (run) => held.push(run); window.__go = () => { window.requestAnimationFrame = ask; held.forEach((run) => ask.call(window, run)); }; });
+      // The ring round the heading, which has the focus, is clear of the button beside it.
+      const [title, back] = [await panel.locator(".transit-title").boundingBox(), await panel.getByRole("button", { name: "Back" }).boundingBox()];
+      expect(title.x + title.width).toBeLessThanOrEqual(back.x);
       await expect(page).toHaveScreenshot(`places-3d-stop-panel${suffix}.png`);
       await page.evaluate(() => window.__go());
       // Back to the bus, and Close to the screen that was under it.
