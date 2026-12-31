@@ -378,6 +378,9 @@ test.describe("Community tree verification", () => {
   });
 });
 
+// The walker's location is shared, so the visit history would add "Visited" flags beside the marks a test counts.
+const withoutVisitHistory = (page) => page.addInitScript(() => localStorage.setItem("ff-visit-log-enabled-v1", "0"));
+
 test.describe("Community tree verification with location shared", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -477,6 +480,7 @@ test.describe("Community tree verification with location shared", () => {
   });
 
   test("tapping a single community mark on the map opens that tree's panel", async ({ page }) => {
+    await withoutVisitHistory(page);
     await page.addInitScript((record) => {
       localStorage.setItem("ff-community-local-v1", JSON.stringify({
         [`tree:${record}`]: { id: "tap1", status: "VERIFIED", ts: Date.now() },
@@ -499,6 +503,7 @@ test.describe("Community tree verification with location shared", () => {
   });
 
   async function tapLoneCommunityMark(page, local) {
+    await withoutVisitHistory(page);
     await page.addInitScript((value) => localStorage.setItem("ff-community-local-v1", JSON.stringify(value)), local);
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {}, reports: [] }) })
@@ -531,6 +536,7 @@ test.describe("Community tree verification with location shared", () => {
   });
 
   test("a mark saved in another tab appears on the Community screen without reopening it", async ({ page, context }) => {
+    await withoutVisitHistory(page);
     const log = (extra) => ({
       "tree:900001": { id: "m1", status: "VERIFIED", ts: 1, lat: 51.6663, lon: 0.045 },
       ...extra,
