@@ -119,19 +119,22 @@ test.describe("Map pins", () => {
         }
         // Check the visible window band, rather than one exact pixel that can
         // sit on a highlight as the illustration or image resampling changes.
-        // A transparent patch is not a dark window; require opaque pixels, and
-        // compare the window band against the cream body below it.
+        // A transparent patch is not a dark window: require opaque pixels.
+        // Measure all three channels so window/body contrast is meaningful
+        // for the petrol-blue paint, not just for a cream-coloured body.
         const region = (x, y, width, height) => {
-          let redSum = 0;
           let opaque = 0;
+          const sums = [0, 0, 0];
           const rgba = ctx.getImageData(x, y, width, height).data;
           for (let i = 0; i < rgba.length; i += 4) {
             if (rgba[i + 3] > 200) {
               opaque++;
-              redSum += rgba[i];
+              for (let channel = 0; channel < 3; channel++) sums[channel] += rgba[i + channel];
             }
           }
-          return { red: opaque ? redSum / opaque : 255, coverage: opaque / (width * height) };
+          const [red, green, blue] = sums.map(sum => opaque ? sum / opaque : 255);
+          return { red, green, blue, brightness: 0.2126 * red + 0.7152 * green + 0.0722 * blue,
+            coverage: opaque / (width * height) };
         };
         samples[slug] = {
           red, upperWindows,
@@ -147,9 +150,11 @@ test.describe("Map pins", () => {
     expect(artwork.bus.upperWindows, "the side profile exposes the upper-deck windows").toBeGreaterThanOrEqual(3);
     const car = artwork["landmark-parking"];
     expect(car.windows.coverage, "the window band is visibly painted").toBeGreaterThan(0.9);
-    expect(car.windows.red, "the cream side-profile car retains its dark windows").toBeLessThan(100);
     expect(car.body.coverage, "the car body is visibly painted").toBeGreaterThan(0.9);
-    expect(car.body.red - car.windows.red, "the dark windows contrast with the cream body").toBeGreaterThan(100);
+    expect(car.body.blue - car.body.red, "the car body has petrol-blue paint").toBeGreaterThan(40);
+    expect(car.body.green - car.body.red, "the car body has a teal cast").toBeGreaterThan(30);
+    expect(car.windows.brightness, "the side-profile car retains its dark windows").toBeLessThan(100);
+    expect(car.body.brightness - car.windows.brightness, "the dark windows contrast with the painted body").toBeGreaterThan(40);
     expect(artwork["landmark-parking"].badgeAlpha, "the car has no separate parking badge").toBe(0);
     expect(artwork["landmark-bicycle-parking"].badgeAlpha, "the bicycle has no separate parking badge").toBe(0);
   });
