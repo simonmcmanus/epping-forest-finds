@@ -4,7 +4,7 @@
  * and goes when it is taken (spec/spec-data-rendering.md, "Recentre button").
  */
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, dragMapFrom } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.5074, longitude: -0.1278, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -48,10 +48,8 @@ async function dragMap(page) {
   await hideAsks(page);
   const box = await page.locator("#mapCanvas").boundingBox();
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.2 };
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + i * 12, from.y + i * 6);
-  await page.mouse.up();
+  await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x + 8 * 12, y: from.y + 8 * 6 }, { steps: 8 });
+  await page.mouse.move(from.x + 8 * 12, from.y + 8 * 6);
 }
 
 // A wheel at a point the map canvas itself is under (no card or notice over it), then the pill must be there.

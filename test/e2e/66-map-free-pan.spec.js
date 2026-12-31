@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, denyGeolocationUnlessGranted, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { useSourcePlaces, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, denyGeolocationUnlessGranted, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE, moveMap, liftMap, dragMapFrom } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -30,27 +30,9 @@ async function expectFollowing(page) {
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
-// `atOnce` sends the whole drag in one page task, for a map so slow to redraw that the test runner's next move can arrive
-// after LONG_PRESS_MS (js/nav.js): the press is then a long press, which rightly moves the browse spot and zooms in.
-async function dragMap(page, box, dx, dy, { release = true, steps = 8, atOnce = false } = {}) {
-  const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
-  if (atOnce) {
-    await page.evaluate(({ from, dx, dy, steps, release }) => {
-      const fire = (type, part, buttons) => els.canvas.dispatchEvent(new PointerEvent(type, {
-        pointerId: 1, pointerType: "mouse", isPrimary: true, button: type === "pointermove" ? -1 : 0, buttons,
-        clientX: from.x + dx * part, clientY: from.y + dy * part, bubbles: true, cancelable: true,
-      }));
-      fire("pointerdown", 0, 1);
-      for (let i = 1; i <= steps; i++) fire("pointermove", i / steps, 1);
-      if (release) fire("pointerup", 1, 0);
-    }, { from, dx, dy, steps, release });
-    return;
-  }
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  for (let i = 1; i <= steps; i++) await page.mouse.move(from.x + (dx * i) / steps, from.y + (dy * i) / steps);
-  if (release) await page.mouse.up();
-}
+// A drag of the map, made in one step (dragMapFrom, helpers.js): by `dx`, `dy` from `from`, or from near the top of `box`.
+const dragFrom = (page, from, dx, dy, options) => dragMapFrom(page, from, { x: from.x + dx, y: from.y + dy }, options);
+const dragMap = (page, box, dx, dy, options) => dragFrom(page, { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 }, dx, dy, options);
 
 // The sheet has finished easing to its height: the same box on five frames running.
 const waitForSheetHeightStable = (page) => page.evaluate(() => new Promise((resolve) => {
@@ -330,6 +312,8 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(false);
     // Looking around another spot is not following the reader, so the button offers the way back to them.
     await expect(page.getByRole("button", { name: "Recentre map" })).toHaveAttribute("aria-pressed", "false");
+    // A reader drags once the move to the new spot has landed; during it the map is not yet theirs to pan.
+    await waitForUiToSettle(page);
     await dragMap(page, box, -200, 50);
     await waitForPanSettled(page);
     await page.locator("#settingsToggle").click();
@@ -346,7 +330,7 @@ test.describe("Free pan, pins and the Nearby view", () => {
     expect(await page.evaluate(() => state.freePan)).toBe(true);
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
-    await page.mouse.up();
+    await liftMap(page);
   });
 });
 
@@ -394,7 +378,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
       opacity: mapPinFadeOpacity(),
       markers: buildActiveMapMarkers(worldToScreen, false).length,
     })), "no pins are regrouped while the map moves").toEqual({ paused: true, opacity: 1, markers: 0 });
-    await page.mouse.up();
+    await liftMap(page);
     // Held for the settle after release, not revealed the instant the finger lifts.
     expect(await page.evaluate(() => markerGroupingPaused())).toBe(true);
     await waitForPanSettled(page);
@@ -408,7 +392,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
       paused: markerGroupingPaused(),
       painted: buildActiveMapMarkers(worldToScreen, false).length,
     })), "pins are paused during the second drag").toEqual({ paused: true, painted: 0 });
-    await page.mouse.up();
+    await liftMap(page);
 
     await waitForPanSettled(page, firstKey);
     expect(await reachKey(page)).not.toBe(firstKey);
@@ -1405,7 +1389,7 @@ test.describe("Free pan, the 3D vanishing point", () => {
       await dragMap(page, box, 0, dy, { release: false });
       await waitForFrames(page, 2);
       expect(Math.abs((await horizon()) - before.horizon), `horizon while dragging ${dy}px`).toBeLessThan(0.5);
-      await page.mouse.up();
+      await liftMap(page);
       await waitForFrames(page, 2);
       expect(Math.abs((await horizon()) - before.horizon), `horizon after dragging ${dy}px`).toBeLessThan(0.5);
     }
@@ -1633,7 +1617,7 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
     await waitForFrames(page, 2);
     expect(await page.evaluate(() => state.freePan), "the drag is a free pan").toBe(true);
     expect(Math.abs((await horizon()) - before.horizon), "horizon while dragging").toBeLessThan(0.5);
-    await page.mouse.up();
+    await liftMap(page);
     await waitForFrames(page, 2);
     expect(Math.abs((await horizon()) - before.horizon), "horizon after the drag").toBeLessThan(0.5);
     const after = await userOnScreen(page);
@@ -2693,9 +2677,9 @@ test.describe("Free pan, limits", () => {
     const stuck = await page.evaluate(() => state.viewport.tx);
     await dragMap(page, box, box.width * 0.5, 0, { release: false });
     expect(await page.evaluate(() => state.viewport.tx), "pushing further does not move the map").toBeCloseTo(stuck, 3);
-    await page.mouse.move(box.x + box.width * 0.5 - 40, box.y + box.height * 0.25);
+    await moveMap(page, box.x + box.width * 0.5 - 40, box.y + box.height * 0.25);
     expect(await page.evaluate(() => state.viewport.tx), "pulling back moves it at once").not.toBeCloseTo(stuck, 0);
-    await page.mouse.up();
+    await liftMap(page);
   });
 
   test("zooming out from a view already past the limit, across the point where the data starts to fit, never jumps the map", { tag: "@desktop" }, async ({ page }) => {
@@ -2876,10 +2860,7 @@ test.describe("Free pan, limits", () => {
     const gripY = phone ? Math.max(8, start.visibleCssHeight / 2) : box.height * 0.25;
     const drag = async (dx, dy) => {
       const from = { x: box.x + box.width * 0.4, y: box.y + gripY };
-      await page.mouse.move(from.x, from.y);
-      await page.mouse.down();
-      for (let i = 1; i <= 3; i += 1) await page.mouse.move(from.x + (dx * i) / 3, from.y + (dy * i) / 3);
-      await page.mouse.up();
+      await dragFrom(page, from, dx, dy, { steps: 3 });
     };
     for (const [side, dx, dy] of [["right", -1, 0], ["left", 1, 0], ["bottom", 0, -1], ["top", 0, 1]]) {
       let previous = null;
@@ -3153,7 +3134,7 @@ test.describe("Free pan, limits", () => {
     let moved = 0;
     for (const [dx, dy] of [[-0.9, 0.5], [0.9, 0.5], [0.9, -0.5], [-0.9, -0.5]]) {
       const before = await page.evaluate(() => `${state.viewport.tx},${state.viewport.ty}`);
-      await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2, atOnce: true });
+      await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2 });
       const view = await viewAgainstExtent(page);
       if (`${view.tx},${view.ty}` !== before) moved += 1;
       expectWithinMargin(view, `dragged while zoomed out, ${dx},${dy}`);
@@ -3359,9 +3340,7 @@ test.describe("Map reach", () => {
         await dragMap(page, box, -box.width * 0.9, 0);
       }
       const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
-      await page.mouse.move(from.x, from.y);
-      await page.mouse.down();
-      for (let i = 1; i <= 6; i += 1) await page.mouse.move(from.x - i * 4, from.y);
+      await dragFrom(page, from, -24, 0, { steps: 6, release: false });
       expect(await page.evaluate(() => state.dragging), "the drag is under way").toBe(true);
       const before = await page.evaluate(() => state.bounds.maxX);
       release();
@@ -3369,9 +3348,9 @@ test.describe("Map reach", () => {
       await expect.poll(() => page.evaluate((was) => state.bounds.maxX < was - 0.05, before)).toBe(true);
       const tx = await page.evaluate(() => state.viewport.tx);
       const dpr = await page.evaluate(() => pixelRatio());
-      await page.mouse.move(from.x - 27, from.y);
+      await moveMap(page, from.x - 27, from.y);
       const after = await page.evaluate(() => state.viewport.tx);
-      await page.mouse.up();
+      await liftMap(page);
       expect(Math.abs(after - tx), "the next move follows the finger by a few pixels, the held limit is not re-judged from scratch").toBeLessThan(6 * dpr);
     });
   });

@@ -3,7 +3,7 @@
 // reveal's opening snapshot (the Nearby frame, under a panel of a different size), and a later refit reached past the
 // ring for each selected filter's nearest match: both left the ring off centre.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, dragMapFrom } = require("./helpers");
 
 const LOCATION = { latitude: 51.668, longitude: 0.048, accuracy: 10 };
 
@@ -102,10 +102,8 @@ for (const [where, tag, viewport] of [
       await expectRingCentred(page);
       const box = await page.locator("#mapCanvas").boundingBox();
       const from = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.15 };
-      await page.mouse.move(from.x, from.y);
-      await page.mouse.down();
-      await page.mouse.move(from.x + 90, from.y + 60, { steps: 8 });
-      await page.mouse.up();
+      await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x + 90, y: from.y + 60 }, { steps: 8 });
+      await page.mouse.move(from.x + 90, from.y + 60);
       await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
       await settle(page);
       const before = await camera(page);

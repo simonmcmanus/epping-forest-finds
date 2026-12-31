@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, denyGeolocationUnlessGranted, settleMapIconsAndDraw } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, denyGeolocationUnlessGranted, settleMapIconsAndDraw, dragMapFrom, liftMap } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -482,11 +482,9 @@ test.describe("town category pages", () => {
     const box = await page.evaluate(() => { const r = els.canvas.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
     const startX = box.x + box.width * 0.2;
     const startY = box.y + box.height * 0.25;
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX + 60, startY + 25, { steps: 8 });
+    await dragMapFrom(page, { x: startX, y: startY }, { x: startX + 60, y: startY + 25 }, { release: false });
     await expect.poll(outsideRatio).toBeGreaterThan(1.05);
-    await page.mouse.up();
+    await liftMap(page);
     await expect.poll(outsideRatio).toBeLessThan(1.02);
   });
 

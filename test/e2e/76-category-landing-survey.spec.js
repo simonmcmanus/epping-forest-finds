@@ -4,7 +4,7 @@
 // the camera frames every one of them tightly (nothing clamped out), there is no radius ring or radius pill,
 // and the list is the nearest-first "all" list (from the real fix when shared, else High Beach).
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle, startCameraTrace, cameraMoves } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle, startCameraTrace, cameraMoves, dragMapFrom } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -143,11 +143,9 @@ test.describe("Category landing without a real location", () => {
       return null;
     }, box);
     expect(from).not.toBeNull();
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
     // Up and left: the survey frame already sits at the pan limit down and right, so that drag cannot move it.
-    for (let i = 1; i <= 12; i++) await page.mouse.move(from.x - i * 10, from.y - i * 8, { steps: 3 });
-    await page.mouse.up();
+    await dragMapFrom(page, { x: from.x, y: from.y }, { x: from.x - 12 * 10, y: from.y - 12 * 8 }, { steps: 36 });
+    await page.mouse.move(from.x - 12 * 10, from.y - 12 * 8);
     // The pan must have taken effect before the late data arrives.
     // The map slides along the axis the framed places leave free (a frame that fills the width only pans up and down).
     // More than a pixel's worth, so floating-point noise in tx/ty does not count as a pan.
