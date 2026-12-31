@@ -1513,10 +1513,13 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
         const request = requests[next];
         next += 1;
         const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
-        // One that a page is downloading is waited for, outside this file's time limits, and not asked for twice.
+        // One that a page is downloading is waited for and not asked for twice. A download that stalls is waited for no
+        // longer than a file may take, and then the file is asked for here.
         const pageFirst = typeof request === "string" && pageRequests.get(requestUrl);
         if (pageFirst) {
-          await pageFirst;
+          let waited;
+          await Promise.race([pageFirst, new Promise((resolve) => { waited = setTimeout(resolve, DATA_SYNC_FILE_TIMEOUT_MS); })]);
+          clearTimeout(waited);
           if (await cache.match(requestUrl)) continue;
         }
         const controller = new AbortController();

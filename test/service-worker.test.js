@@ -2656,4 +2656,20 @@ test.describe("one download for the page and the data sync", () => {
       assert.equal(asks(), 1);
     });
   }
+
+  test("a page's download that stalls does not hold the sync up", async () => {
+    let asked = 0;
+    const file = `${ORIGIN}/data/local-paths.geojson`;
+    const sw = loadServiceWorker({ fastTimers: true, network: (url) => {
+      if (url === file && (asked += 1) === 1) return new Promise(() => {});
+      return new Response("{}", { headers: { "content-type": "application/json" } });
+    } });
+    sw.request("/data/local-paths.geojson");
+    await until(() => asked === 1);
+    let synced = false;
+    sw.message({ type: "SYNC_DATA" }).then(() => { synced = true; });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(synced, true);
+    assert.equal(asked, 2);
+  });
 });
