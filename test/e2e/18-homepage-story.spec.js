@@ -984,6 +984,11 @@ test.describe("the homepage story", () => {
     }
   });
 
+  /* a button and the link beside it: whether they are inside their row's own width, and on how many lines */
+  const waysOn = (two) => two.evaluate((el) => {
+    const [room, ...ways] = [el, ...el.children].map((way) => way.getBoundingClientRect());
+    return { inside: ways.every((way) => way.left >= room.left - 0.5 && way.right <= room.right + 0.5), rows: ways.filter((way, i) => !i || way.top >= ways[i - 1].bottom - 1).length };
+  });
   for (const width of [320, 360, 390]) {
     test(`the two ways on from Woodford stay in its card on a low phone ${width} wide, with both its landmarks there once the movement is stopped`, async ({ page }) => {
       await page.setViewportSize({ width, height: 640 });
@@ -992,8 +997,21 @@ test.describe("the homepage story", () => {
       await page.getByRole("button", { name: "Pause" }).click();
       await scrollToStop(page, "woodford");
       await expect(page.locator(".story.is-told")).toHaveCount(1);
-      const over = await stop(page, "woodford").locator(".two").evaluate((el) => Math.max(...[...el.children].map((way) => way.getBoundingClientRect().right)) - el.getBoundingClientRect().right);
-      expect(over).toBeLessThanOrEqual(0.5);
+      const two = stop(page, "woodford").locator(".two");
+      expect(await waysOn(two)).toEqual({ inside: true, rows: 1 });
+      await widen(two);
+      expect(await waysOn(two), "with words 8% wider").toEqual({ inside: true, rows: 1 });
+    });
+  }
+  for (const [width, height] of [[360, 640], [360, 740], [390, 844], [1280, 800]]) {
+    test(`at ${width}x${height} the two ways on from the cows are beside each other in their card, in wider fonts too`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await withForest(page);
+      await scrollToStop(page, "cows");
+      const two = stop(page, "cows").locator(".two");
+      expect(await waysOn(two)).toEqual({ inside: true, rows: 1 });
+      await widen(two);
+      expect(await waysOn(two), "with words 8% wider").toEqual({ inside: true, rows: 1 });
     });
   }
 
@@ -2471,7 +2489,11 @@ test.describe("the homepage story", () => {
     const { lit } = (t < 0.5 ? a : b)[0];
     return { seen: [...el.querySelectorAll(".tree-stop")].filter((box) => getComputedStyle(box).opacity === "1").map((box) => box.querySelector(".its-tag").textContent.replace("Tag ", "")).join(), here: [...el.querySelectorAll(".tree-stop.here .its-tag")].map((tag) => tag.textContent.replace("Tag ", "")).join(), been: el.querySelectorAll(".walk-line .been").length, lit };
   });
-  const isAt = (page, i) => windUntil(page, async () => { const { seen, lit } = await onRound(page); return seen === TREES[i].tag && lit === TREES[i].n; });
+  /* the clock is wound to where the tree is on, and stands while its box fades in, which takes its own time */
+  const isAt = async (page, i) => {
+    await windUntil(page, async () => { const { here, lit } = await onRound(page); return here === TREES[i].tag && lit === TREES[i].n; });
+    await expect.poll(async () => (await onRound(page)).seen).toBe(TREES[i].tag);
+  };
   /* so many of them have been checked */
   const filled = async (page, n) => windUntil(page, async () => (await onRound(page)).been >= n);
   const highOf = async (page) => { const { top, bottom } = await box(card(page, "trees")); return Math.round(bottom - top); };
@@ -2627,27 +2649,52 @@ test.describe("the homepage story", () => {
   /* how the check is drawn: its tick, and the coin in its place */
   const drawnCheck = (row) => row.evaluate((el) => ({ says: el.querySelector(".said").textContent, tick: getComputedStyle(el.querySelector(".tick")).opacity === "1", coin: !/matrix\(0,/.test(getComputedStyle(el.querySelector(".slot img")).transform) }));
 
+  /* What the page moves by script goes by the clock that the test winds on, as its timers do. By itself it goes on while that stands, and on a slow machine a coin would have landed before the
+     timers of its celebration are due */
+  const animatedByClock = (page) => page.addInitScript(() => {
+    const own = Element.prototype.animate;
+    Element.prototype.animate = function (...of) {
+      const it = own.apply(this, of);
+      const [from, ends] = [performance.now(), Number(it.effect?.getComputedTiming().endTime)];
+      it.pause();
+      (function goes() {
+        if (it.playState !== "paused") return;
+        const gone = performance.now() - from;
+        if (gone >= ends) return it.finish();
+        it.currentTime = gone;
+        requestAnimationFrame(goes);
+      })();
+      return it;
+    };
+  });
   test("each of the eight veteran trees is checked and pays its coin, once, the check of those that are told of is pressed on the card, and what a coin is for is said with the first", async ({ page }) => {
+    test.slow();
+    await animatedByClock(page);
     await withMotion(page, WITH_TAGS);
-    await scrollToStop(page, "trees");
+    /* no time goes by on the way there either: on a slow machine the first of them would have been checked by now */
     await pause(page);
+    await scrollToBeat(page, "trees", 100);
     await expect(scoreOf(page)).toBeHidden();
     const row = treeCheck(page);
     for (const [i, { n }] of TREES.entries()) {
       await isAt(page, i);
       const asks = i ? "Check it’s still there" : "Check it’s there, win a coin";
-      expect(await drawnCheck(row), "it is told of first").toEqual({ says: asks, tick: false, coin: false });
+      /* the clock stands, but the last one's tick fades in its own time */
+      await expect.poll(() => drawnCheck(row), "it is told of first").toEqual({ says: asks, tick: false, coin: false });
       await windUntil(page, async () => (await row.getAttribute("class")).includes("pressed"), 50);
       await expect(scoreOf(page)).toBeVisible();
       expect(Number(await scoreOf(page).textContent()), "it counts as the coin lands").toBeLessThanOrEqual(n);
-      /* the coins fly in their own time, so the page's clock goes no faster than that */
-      await expect.poll(async () => { await page.clock.runFor(50); return drawnCheck(row); }, { intervals: [50] }).toEqual({ says: "Verified. 1 coin for you", tick: true, coin: true });
+      await windUntil(page, async () => (await drawnCheck(row)).says === "Verified. 1 coin for you", 50);
+      await expect.poll(() => drawnCheck(row)).toEqual({ says: "Verified. 1 coin for you", tick: true, coin: true });
       expect(Number(await scoreOf(page).textContent())).toBeGreaterThan(n);
     }
-    await expect.poll(async () => { await page.clock.runFor(50); return [await scoreOf(page).textContent(), await row.locator(".said").textContent()]; }, { intervals: [50], timeout: 30_000 }).toEqual(["8", "All 8 verified. 8 coins for you"]);
+    await windUntil(page, async () => await scoreOf(page).textContent() === "8");
+    await expect(row.locator(".said")).toHaveText("All 8 verified. 8 coins for you");
     expect(await stageOn(page), "that can be read before the journey goes on").toBe("trees");
     /* its last leaves are cleared away by the page's clock */
     await windUntil(page, async () => await page.locator(".story-purse > *").count() === 0, 50);
+    /* and the others swing one after another by it */
+    await windUntil(page, async () => await page.evaluate(() => window.__forest.cheered.length) >= 15);
     const answered = await page.evaluate(() => window.__forest.cheered);
     expect(answered.slice(0, 8), "each answers by itself").toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(answered.slice(8), "and with the last all the others do once more").toEqual([0, 1, 2, 3, 4, 5, 6]);
@@ -3255,9 +3302,10 @@ test.describe("the homepage story", () => {
       const [cue, play, it] = await row();
       if (fits) {
         expect(Math.abs(it.top - play.top)).toBeLessThan(1);
-        expect(it.left - play.right, "as far from Play as Play is from the cue").toBeCloseTo(play.left - cue.right, 0);
+        /* to within the pixel that fonts are rounded by */
+        expect(Math.abs((it.left - play.right) - (play.left - cue.right)), "as far from Play as Play is from the cue").toBeLessThanOrEqual(1);
         expect(cue.left).toBeGreaterThanOrEqual(16);
-        expect(cue.left, "in the middle").toBeCloseTo(width - it.right, 0);
+        expect(Math.abs(cue.left - (width - it.right)), "in the middle").toBeLessThanOrEqual(1);
         await scrollPage(page, 60);
         const [, up, then] = await row();
         expect([Math.round(play.top - up.top), Math.round(it.top - then.top)]).toEqual([60, 60]);
@@ -4754,7 +4802,8 @@ test.describe("the homepage story", () => {
     expect((await recordAt(page)).whole, "its record waits for the camera").toBe(false);
     await windUntil(page, async () => (await recordAt(page)).says === "Verified. 1 coin for you");
     expect(await lookedAt(page), "the camera is at the tree by then").toMatchObject({ tagged: true });
-    expect((await recordAt(page)).whole).toBe(true);
+    /* the clock stands, but its last words fade in in their own time */
+    await expect.poll(async () => (await recordAt(page)).whole).toBe(true);
   });
 
   test("a page that is opened at the tagged tree has the whole record where the forest is more than six seconds late or does not come, with its check still to be made and nothing paid", async ({ page }) => {
@@ -5040,12 +5089,14 @@ test.describe("the homepage story", () => {
     await old();
     const come = page.waitForResponse(/\/still\/town-woodford-/);
     await scrollToStop(page, "woodford");
-    const body = await (await come).body();
+    await (await come).finished();
     await atRest(page);
     await stop(page, "woodford").getByRole("link", { name: "Go into Woodford" }).click();
     await expect(page).toHaveURL(/\/places\/woodford\/$/);
     const shape = page.viewportSize().width < 800 ? "phone" : "wide";
-    expect(await handed()).toEqual({ src: `data/places-map/still/town-woodford-${shape}-light.webp`, data: `data:image/webp;base64,${body.toString("base64")}` });
+    /* what a browser says that it was sent can be empty, where the page had asked for it ahead */
+    const src = `data/places-map/still/town-woodford-${shape}-light.webp`;
+    expect(await handed()).toEqual({ src, data: `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, "..", "..", src)).toString("base64")}` });
     /* one that does not come is not handed over, and neither is the last one */
     await page.route("**/still/town-**", (route) => route.abort());
     await withForest(page);
