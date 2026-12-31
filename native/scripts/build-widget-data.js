@@ -107,6 +107,10 @@ function build({ out = OUT, androidOut = out === OUT ? ANDROID_OUT : null } = {}
   picture("stories", "data/icons/stories.png");
   picture("walk-start", "data/icons/walk-start.png");
   picture("coin", "data/icons/coin/coin-front-64.png");
+  // The level coins the reader's wallet shows (the rank's front, COMMUNITY_RANKS in js/community.js).
+  for (const id of ["seedling", "sapling", "woodward", "warden", "verderer", "conservator", "master-of-the-forest"]) {
+    picture(`level-${id}`, `data/icons/coin/levels/${id}-front-128.png`);
+  }
 
   const link = (param, value) => `/nearby#${rules.routeParam(param, value)}`;
   const items = [];

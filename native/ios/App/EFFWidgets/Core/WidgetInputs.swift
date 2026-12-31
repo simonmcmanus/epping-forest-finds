@@ -107,6 +107,8 @@ public struct AppState: Codable {
     public struct Wallet: Codable {
         public var coins: Int
         public var level: String
+        /// The level's coin id: "woodward" (js/community.js COMMUNITY_RANKS).
+        public var levelCoin: String?
     }
     public var wallet: Wallet?
 }
