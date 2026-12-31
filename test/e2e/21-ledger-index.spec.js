@@ -81,10 +81,17 @@ for (const width of [390, 1280]) {
   test(`the newsletter shares homepage imagery and fits a ${width}px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/reports/epping-forest-ledger-2026-10-03.html");
-    // Same page background as the homepage it shares imagery with, whatever the palette is today.
+    // The same paper as the homepage it shares imagery with, whatever the palette is today. The homepage's own body is
+    // its story's sky, so its paper is read from the token.
     const ledgerBackground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     await page.goto("/");
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(ledgerBackground);
+    expect(await page.evaluate(() => {
+      const paper = document.body.appendChild(document.createElement("div"));
+      paper.style.backgroundColor = "var(--paper)";
+      const colour = getComputedStyle(paper).backgroundColor;
+      paper.remove();
+      return colour;
+    })).toBe(ledgerBackground);
     await page.goto("/reports/epping-forest-ledger-2026-10-03.html");
     await expect(page.locator(".hero-photo figcaption")).toHaveCount(0);
     await expect(page.locator(".hero-photo img")).toHaveAttribute("src", "/assets/home/epping-longhorns.jpg");

@@ -65,6 +65,9 @@ test.describe("Panel springs back to its default size", () => {
     await shrinkPanel(page);
     await page.locator("#nearbyToggle").click();
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
+    // That tap is Explore, which folds a phone's panel: it is at its default size when opened again.
+    await expect(inspector(page)).toHaveClass(/minimized/);
+    await page.locator("#inspectorDragHandle").click();
     await expectDefaultSize(page, defaultHeight);
   });
 

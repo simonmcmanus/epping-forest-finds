@@ -62,6 +62,9 @@ async function runAsNativeApp(page, { permission = "granted" } = {}) {
 const calls = (page) => page.evaluate(() => window.__nativeCalls);
 const CELEBRATION = ["impact:HEAVY", "impact:HEAVY", "impact:HEAVY", "impact:HEAVY", "arrive"];
 
+// Where the app opens may itself be a visit, whose stamp is felt too: a test that counts ticks keeps no visit history.
+const withoutVisitHistory = (page) => page.addInitScript(() => localStorage.setItem("ff-visit-log-enabled-v1", "0"));
+
 test.describe("the native app shell", () => {
   test("on Android the map is drawn at a capped pixel ratio, without blurred panels, and clear of the system bars", async ({ page }) => {
     await skipOnboarding(page);
@@ -376,6 +379,7 @@ test.describe("the native app shell", () => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
+    await withoutVisitHistory(page);
     await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
     await gotoAndWaitForMap(page, "/nearby");
     const felt = async () => (await calls(page)).haptics;
@@ -398,6 +402,7 @@ test.describe("the native app shell", () => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
+    await withoutVisitHistory(page);
     await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
     await gotoAndWaitForMap(page, "/nearby");
     await page.locator("#inspectorBody .rail-ico[data-rail-key]").first().click();
@@ -446,6 +451,7 @@ test.describe("the native app shell", () => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
+    await withoutVisitHistory(page);
     await page.addInitScript(() => {
       localStorage.setItem("ff-track-v1", "0");
       localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
@@ -462,12 +468,15 @@ test.describe("the native app shell", () => {
       second.lon = first.lon;
       window.__emitFix(first.lat, first.lon);
     });
+    await page.waitForFunction(() => state.trees.length > 0);
+    const before = (await calls(page)).haptics.length;
+    const felt = async () => (await calls(page)).haptics.slice(before);
     await arrive();
-    await expect.poll(async () => (await calls(page)).haptics).toEqual(CELEBRATION);
+    await expect.poll(felt).toEqual(CELEBRATION);
     expect(await page.evaluate(() => readWalkCheckpoints()["golden-hill-trail"].length)).toBeGreaterThanOrEqual(2);
     await arrive();
     await waitForFrames(page, 5);
-    expect((await calls(page)).haptics).toEqual(CELEBRATION);
+    expect(await felt()).toEqual(CELEBRATION);
   });
 
   test("checking in at a walk stop is felt as the celebration, not as a light tap", async ({ page }) => {

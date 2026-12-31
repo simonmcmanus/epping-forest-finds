@@ -15080,6 +15080,19 @@ test("createRoutingGraphBuilder produces an identical graph whether fed all feat
   assert.equal(batchedEdgeCount, wholeEdgeCount);
 });
 
+test("the walking route is not held up a frame for every small piece of the path network", async () => {
+  // Over the 3D map every yield waits behind a long frame, so the build may only yield when it has had its slice.
+  const roads = Array.from({ length: 200 }, (_, i) => routingFeature("footway", [[51.65, i * 0.001], [51.651, i * 0.001]]));
+  let yields = 0;
+  const real = app.swapGlobalFunction("setTimeout", (fn, ms) => { yields += 1; return setTimeout(fn, ms); });
+  try {
+    await app.buildRoutingGraphAsync(roads, [], app.unprojectPoint, app.distanceMetres, 1);
+  } finally {
+    app.swapGlobalFunction("setTimeout", real);
+  }
+  assert.ok(yields < 40, `yielded ${yields} times for 200 pieces`);
+});
+
 test("buildRoutingGraphAsync builds the same graph as the synchronous builder, batch by batch", async () => {
   const roads = [routingFeature("residential", [[51.650, 0.000], [51.650, 0.001], [51.651, 0.001]])];
   const paths = [routingFeature("footway", [[51.651, 0.001], [51.652, 0.002]])];

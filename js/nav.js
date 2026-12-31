@@ -1721,8 +1721,9 @@ function shakeInspectorSheet() {
 // a panel beside the map never folds. A section tab, the breadcrumb and Back are not Explore.
 function exploreTap() {
   const folds = isBottomSheetLayout();
-  if (typeof placesMapExplores === "function" && placesMapExplores()) exploreForest({ folds });
-  else goToNearby({ folds });
+  // To Nearby the panel is folded before the one camera move there, so nothing is left to do here.
+  if (typeof placesMapExplores !== "function" || !placesMapExplores()) { goToNearby({ folds }); return; }
+  exploreForest({ folds });
   if (!folds) return;
   foldPanel();
   // Nearby was framed for an open sheet on the way here.
@@ -1761,7 +1762,7 @@ function unfoldPanel() {
 // To Nearby: the Explore tab without the 3D map, and the panel's own Nearby tab.
 function goToNearby({ folds = false } = {}) {
   // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
-  if (leaveTownForNearby()) return;
+  if (leaveTownForNearby({ folds })) return;
   // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
   // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
   // take the full return, which restores the saved filters and clears the view state.
@@ -1776,16 +1777,16 @@ function goToNearby({ folds = false } = {}) {
     // A landing re-tap on the open sheet still takes the full return, but without the slide.
     if (!els.inspector.classList.contains("minimized")) {
       if (!folds) shakeInspectorSheet();
-      goToInitialView(true, { enterAnimated: false, closeCard: true });
+      goToInitialView(true, { enterAnimated: false, closeCard: true, folds });
       return;
     }
   }
   if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
-  goToInitialView(true, { closeCard: true });
+  goToInitialView(true, { closeCard: true, folds });
 }
 
 // The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
-function leaveTownForNearby() {
+function leaveTownForNearby({ folds = false } = {}) {
   if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
   if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
   state.townSlug = null;
@@ -1798,7 +1799,7 @@ function leaveTownForNearby() {
   if (window.location.pathname !== NEARBY_PATH) {
     writeHistoryEntry("pushState", { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() }, NEARBY_PATH);
   }
-  goToInitialView(true, { closeCard: true });
+  goToInitialView(true, { closeCard: true, folds });
   return true;
 }
 
@@ -5061,7 +5062,18 @@ function nearbyRetap({ folds = false } = {}) {
   // selectOverview returns early when the list is unchanged, so the flag is cleared here regardless.
   railPatchPending = false;
   leaveWalkLinkAddress();
-  refitNearbyRingView();
+  if (folds) settleNearbySheet({ folds });
+  else refitNearbyRingView();
+}
+
+// The end of a move to Nearby: the sheet goes to its default height, open or (the Explore tab on a phone) folded, and
+// the camera moves once, aimed from the start at where the sheet will settle rather than refitted when it gets there.
+function settleNearbySheet({ folds }) {
+  if (folds) {
+    restoreInspectorDefaultHeight();
+    foldPanel();
+  } else springInspectorBack();
+  refitNearbyRingView({ open: !folds });
 }
 
 // Leaves whatever is selected for the Nearby view: captures the camera pivot before the basis
@@ -5105,7 +5117,7 @@ function clearSelectionForNearby() {
 }
 
 // `render: false` leaves drawing the list to the caller (chooseTown draws the town itself, so the place it leaves slides out once).
-function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false, render = true } = {}) {
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false, render = true, folds = false } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
@@ -5170,10 +5182,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // The address is about to be rewritten to plain /nearby, which names no card. Pin the card this render derived from the
   // landing's path now, or any later render of the list (a late data refresh) would derive from /nearby and close it.
   if (render && !closeCard && nearbyRailGroup()) pinRailGroup();
-  springInspectorBack();
-  // The sheet expands and the camera moves together, the camera aimed at the sheet's settled
-  // footprint (assumeInspectorOpen) rather than refitting once its height transition ends.
-  refitNearbyRingView();
+  settleNearbySheet({ folds });
   updateCompassOverlay();
   // syncHashFromSelection(), not a bare "": state.selected is cleared above but state.nearbyAnchor
   // is deliberately left alone (the Nearby nav button re-centres the current browse anchor rather
