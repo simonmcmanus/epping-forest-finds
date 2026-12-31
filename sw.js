@@ -895,24 +895,41 @@ async function savedHomeFile(key) {
 
 const sameBytes = (a, b) => a.byteLength === b.byteLength && new Uint8Array(a).every((byte, i) => byte === new Uint8Array(b)[i]);
 
-// Asks for every saved file again. Unless all of them come, nothing is kept. `page` is the homepage as already asked for.
+// The homepage's own scripts, styles, fonts and icons, as its HTML names them.
+function homeFilesNamed(html) {
+  const tags = html.match(/<(?:script|link)\b[^>]*>/gi) || [];
+  return tags.filter((tag) => /^<script/i.test(tag) || /\brel=["'](?:stylesheet|preload|modulepreload|icon|apple-touch-icon)["']/i.test(tag))
+    .map((tag) => /\s(?:src|href)=["']([^"']+)["']/i.exec(tag)?.[1]).filter(Boolean)
+    .map((address) => new URL(address, homeKey())).filter(isHomeFile).map((url) => url.href);
+}
+
+// Asks for every saved file again, and for those that the release has added. Unless all of them come, nothing is kept.
+// `page` is the homepage as already asked for.
 async function fetchNextHome(page) {
   const cache = await caches.open(HOME_CACHE_NAME);
-  const shell = new Set(HOME_SHELL.map((file) => new URL(file, self.location.href).href));
-  const wanted = (await cache.keys()).map(({ url }) => url).filter((url) => !url.endsWith(HOME_VISITED.slice(1)));
+  const listed = (files) => files.map((file) => new URL(file, self.location.href)).filter((url) => url.href === homeKey() || isHomeFile(url)).map((url) => url.href);
+  const held = new Set((await cache.keys()).map(({ url }) => url).filter((url) => !url.endsWith(HOME_VISITED.slice(1))));
+  const home = await page;
+  if (!(await usableHomeFile(homeKey(), home))) throw new Error("no homepage");
+  // What the page cannot do without. The forest's files are added to only where they have been saved.
+  const shell = new Set([...listed(HOME_SHELL), ...homeFilesNamed(await home.clone().text())]);
+  const forest = listed(HOME_FOREST);
+  const wanted = [...new Set([...held, ...shell, ...(forest.some((url) => held.has(url)) ? forest : [])])];
   const changed = [];
   const gone = [];
-  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, async () => {
+  const each = async () => {
     while (wanted.length) {
       const key = wanted.shift();
-      const response = key === homeKey() ? (await page).clone() : await fetch(key, { cache: "no-cache" });
+      const response = key === homeKey() ? home.clone() : await fetch(key, { cache: "no-cache" });
       // A file that the site no longer has goes with the rest. One of the shell's is never let go of like that.
-      if ((response.status === 404 || response.status === 410) && !shell.has(key)) { gone.push(key); continue; }
+      if ((response.status === 404 || response.status === 410) && !shell.has(key)) { if (held.has(key)) gone.push(key); continue; }
       if (!(await usableHomeFile(key, response))) throw new Error(`no ${key}`);
-      const held = await cache.match(key, { ignoreVary: true });
-      if (!held || !sameBytes(await held.arrayBuffer(), await response.clone().arrayBuffer())) changed.push([key, response]);
+      const old = await cache.match(key, { ignoreVary: true });
+      if (!old || !sameBytes(await old.arrayBuffer(), await response.clone().arrayBuffer())) changed.push([key, response]);
     }
-  }));
+  };
+  // One that does not come ends it: there is no set without it, so no more are asked for.
+  await Promise.all(Array.from({ length: PLACES_ASKED_AT_ONCE }, () => each().catch((error) => { wanted.length = 0; throw error; })));
   await writeHome(async () => {
     // A swap that is still being copied over is not thrown away.
     const old = await homeNext();
@@ -1402,7 +1419,7 @@ self.addEventListener("activate", (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => ![APP_CACHE_NAME, DATA_CACHE_NAME, COMMUNITY_CACHE_NAME, PAGES_CACHE_NAME, HOME_CACHE_NAME].includes(key))
+          .filter((key) => ![APP_CACHE_NAME, DATA_CACHE_NAME, COMMUNITY_CACHE_NAME, PAGES_CACHE_NAME, HOME_CACHE_NAME, HOME_NEXT_NAME].includes(key))
           .map((key) => caches.delete(key))
       );
       await self.clients.claim();
@@ -1498,10 +1515,13 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
         const request = requests[next];
         next += 1;
         const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
-        // One that a page is downloading is waited for, outside this file's time limits, and not asked for twice.
+        // One that a page is downloading is waited for and not asked for twice. A download that stalls is waited for no
+        // longer than a file may take, and then the file is asked for here.
         const pageFirst = typeof request === "string" && pageRequests.get(requestUrl);
         if (pageFirst) {
-          await pageFirst;
+          let waited;
+          await Promise.race([pageFirst, new Promise((resolve) => { waited = setTimeout(resolve, DATA_SYNC_FILE_TIMEOUT_MS); })]);
+          clearTimeout(waited);
           if (await cache.match(requestUrl)) continue;
         }
         const controller = new AbortController();
