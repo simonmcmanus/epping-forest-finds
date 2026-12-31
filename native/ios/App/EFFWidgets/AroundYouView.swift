@@ -106,17 +106,20 @@ struct LargeView: View {
     /// Header, card (when first), rows, card, walk, badges. One-line rows put the walk at the foot.
     private func layout(gap: CGFloat, stops: Bool = false, rows: Int = 6, badges: Bool = true, extras: Bool, card: Bool) -> some View {
         VStack(spacing: gap) {
-            if let wallet = wallet {
-                HStack { Spacer(minLength: 0); WalletLabel(wallet: wallet) }
-            }
+            // The wallet sits level with the town badges; without a badges row it goes at the end of the header.
+            let badgeWallet = badges && large.badges != nil
             // The filters icon sits on the list's heading when there is one to show, else at the end of the header.
             if large.listHeading == nil || large.rows.isEmpty || rows == 0 {
                 HStack(spacing: Space.s1) {
                     HeaderView(header: large.header, compact: large.compact)
+                    if let wallet = wallet, !badgeWallet { WalletLabel(wallet: wallet, levelSize: 36) }
                     FiltersLink(height: 44)
                 }
             } else {
-                HeaderView(header: large.header, compact: large.compact)
+                HStack(spacing: Space.s1) {
+                    HeaderView(header: large.header, compact: large.compact)
+                    if let wallet = wallet, !badgeWallet { WalletLabel(wallet: wallet, levelSize: 36) }
+                }
             }
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
             if !large.rows.isEmpty && rows > 0 {
@@ -132,8 +135,9 @@ struct LargeView: View {
             if extras {
                 if large.compact { Spacer(minLength: 0) }
                 if let walk = large.walk { WalkCardView(walk: walk, showStops: stops) }
-                if badges, let towns = large.badges { BadgesView(badges: towns) }
+                if badges, let towns = large.badges { BadgesView(badges: towns, wallet: wallet) }
             }
+            if let updated = large.header.asOf { UpdatedLine(text: updated) }
         }
     }
 }
@@ -168,6 +172,7 @@ struct MediumView: View {
                         Hairline()
                         RowView(row: row)
                     }
+                    if let updated = medium.header.asOf { UpdatedLine(text: updated) }
                 }
             }
         }
