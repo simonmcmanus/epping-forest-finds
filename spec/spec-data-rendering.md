@@ -2526,9 +2526,7 @@ used, with nothing said on the map. With 3D view off the switch is hidden too. W
   under them is plain woodland green, with no trees' shadows, and its paths are a little wider with a dark edge; streams and ponds
   show. Recorded trees, which are places, stay; trees of streets, gardens and the open land are only up to 30% smaller. One
   uniform does it, nothing is rewritten tree by tree, blocks of wood trees that are all gone are not drawn, and a tree that is
-  gone hides nothing from a tap. On a deploy preview or a local server `?trees=sink`, `?trees=shrink` or `?trees=low` (read as
-  the page loads) tries the other ways: sinking into the ground from the middle of the view outwards, or flattening into low
-  crowns painted under the paths.
+  gone hides nothing from a tap.
 - **What is drawn.** At most about 30 frames a second, unless the reader's hand is on the map. Once the walker has not moved about 3 m, the phone has not turned about 4 degrees or tipped, and the map has not been touched for 4 seconds, its trains, cows, water, wind and "You" stop and no frames are drawn; a step, a turn, a tip or a touch starts them again (`worthDrawing`, `gap` in `map.js`).
 
 #### The 3D map saved for offline
