@@ -695,6 +695,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* on to the next town from the raised one (next.js), made with the names */
   let nextOn = null;
   let nextSeen = '';
+  let pinsNow = '';
   /* the clear part of the map for them: above the sheet where that is pulled up over the land too */
   function nextClear() {
     const a = area();
@@ -717,6 +718,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* what they are never over: the way-back pill, the robin and the app's controls. With what each costs to be over: "You" and the town's buildings */
   /* the least that a finger can be sure of, in pixels */
   const SMALLEST_TAP = 24;
+  const PIN_ROOM = 56;
   function takenNow() {
     const boxes = [];
     for (const o of [host.pill?.(), host.robin?.()]) if (o) boxes.push([o.x, o.y, o.w, o.h]);
@@ -734,6 +736,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const [bw, bh] = [Math.max(SMALLEST_TAP, (tall * m.W) / m.H), Math.max(SMALLEST_TAP, tall)];
       boxes.push([foot[0] - bw / 2, foot[1] - tall / 2 - bh / 2, bw, bh, 5000]);
     }
+    /* nor over a pin or a group of them, which is tapped too and may stand for thousands, with a finger's room round its face */
+    for (const [x, y, bw, bh] of host.pinBoxes?.() || []) {
+      const [wide, tall] = [Math.max(PIN_ROOM, bw), Math.max(PIN_ROOM, bh)];
+      boxes.push([x + bw / 2 - wide / 2, y + bh / 2 - tall / 2, wide, tall, 10000]);
+    }
     return boxes;
   }
   /* they are there for a town that stands by itself, at rest or in the reader's hand: not on the way to or from anything */
@@ -750,12 +757,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* and as its buildings come up, or grow: one placed before them would be left over one */
     let built = 0;
     for (const m of every) if (m.town === up && m.mesh?.visible) built += Math.round(m.H * m.size * 100) + 1;
-    const seen = `${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
+    /* while a hand or its push has the map they stay where they are on the screen, and are placed again when it is still */
+    const steady = grip.busy || gliding;
+    const seen = `${steady},${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()},${host.pinKey?.()}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
     /* no room at all under a sheet at its tallest */
     if (closeTo() || nextClear().h < 44) nextOn.hide();
-    else nextOn.update(up, night1);
+    else nextOn.update(up, night1, steady);
   }
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
   /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */
@@ -5072,6 +5081,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the app has painted its map. True when this one shows another place, so that it moves with it in the same frame */
     painted() {
       dive.painted();
+      /* the pins of a raised town may be grouped afresh with nothing of the map moving: the neighbours' buttons are placed again */
+      const pins = up && !dive.on ? `${host.pinKey?.()}` : '';
+      if (pins !== pinsNow) {
+        pinsNow = pins;
+        changed();
+      }
       if (shown) checkHerds();
       if (!dive.on || !(shown || fade)) return false;
       const at = dive.above(host.viewport());

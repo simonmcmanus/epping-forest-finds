@@ -1828,6 +1828,9 @@ function placesMapHost() {
     onNext: placesMapNextTown,
     // The town has the app's pins of a chosen kind on it.
     pins: () => placesMap3d.pinned,
+    // Where they and their groups are, for what keeps off them, and how they are grouped, which says when to look again.
+    pinBoxes: () => (placesMapPinned() ? placesMapPinBoxes().map((box) => [box.x, box.y, box.w, box.h]) : []),
+    pinKey: () => (placesMapPinned() ? placesMap3d.painted.map((marker) => marker.items.length).join() : ""),
     controls: placesMapControls,
     onNear: placesMapNear,
     onMonuments: placesMapMonuments,
