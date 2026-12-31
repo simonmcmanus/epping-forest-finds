@@ -110,8 +110,8 @@ jobs:
     # shards; the counts are chosen so that every E2E and visual job takes about as long.
     # Setup is about a minute and a half of each job, so more shards barely change total runner
     # time but decide how long a run takes. Standard runners are free for this public
-    # repository; the constraint is the account's 20 concurrent jobs. A run peaks at 19 (unit,
-    # 14 E2E, 4 visual), so adding a shard here means taking one from somewhere else.
+    # repository; the constraint is the account's 20 concurrent jobs. A run asks for 23 (unit,
+    # 14 E2E, 8 visual), so three of them wait for a runner, and longer beside another run.
     # fail-fast is off so one shard's failure still lets the others report.
     #
     # This job excludes every "snapshot: ..." test (see the `visual-snapshots` job below) --
@@ -217,18 +217,20 @@ jobs:
     # and commits them directly to main through the same protected-branch App path as cache bumps,
     # so binary baseline files cannot conflict across feature branches.
     #
-    # Two shards per project, split by recorded duration like the `e2e` job above. The
+    # Four shards per project, split by recorded duration like the `e2e` job above, each with one
+    # worker: two browsers drawing 3D in software on one runner starve each other past the test
+    # timeout. The
     # `visual-snapshots-result` job below joins them back into the one "Visual snapshots
     # (desktop + mobile)" check and the one `playwright-visual-candidates` artifact that the
     # ready gate and the publisher read. Files and folders are named "<project>-<shard>" until then.
-    name: Visual snapshots (${{ matrix.project }}, shard ${{ matrix.shard }} of 2)
+    name: Visual snapshots (${{ matrix.project }}, shard ${{ matrix.shard }} of 4)
     needs: scope
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         project: [mobile, desktop]
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
     permissions:
@@ -281,13 +283,13 @@ jobs:
             set -e
             env -u PLAYWRIGHT_JSON_OUTPUT_FILE npx playwright test --list --reporter=json \
               --project="$VISUAL_PROJECT" --grep "snapshot:" > "$RUNNER_TEMP/visual-list.json"
-            tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/visual-list.json" "$VISUAL_PROJECT" "$VISUAL_SHARD" 2)
+            tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/visual-list.json" "$VISUAL_PROJECT" "$VISUAL_SHARD" 4)
             # No filters would mean every test, not none.
             [ -n "$tests" ]
             set +e
             npx playwright test --project="$VISUAL_PROJECT" --grep "snapshot:" \
               --reporter=list,html,json,./.github/scripts/visual-reporter.cjs \
-              --update-snapshots=missing --retries=0 $tests
+              --update-snapshots=missing --retries=0 --workers=1 $tests
             status=$?
             set -e
             node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT-$VISUAL_SHARD.json" "$status"
@@ -348,7 +350,7 @@ jobs:
           path: visual-candidates
       - name: Join the shards' evidence into one folder per project
         if: needs.scope.outputs.code == 'true'
-        run: node .github/scripts/merge-visual-evidence.cjs visual-candidates 2
+        run: node .github/scripts/merge-visual-evidence.cjs visual-candidates 4
       - name: Upload the combined visual snapshot candidates
         uses: actions/upload-artifact@v4
         with:
