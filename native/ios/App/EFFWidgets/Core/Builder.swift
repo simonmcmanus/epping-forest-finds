@@ -171,16 +171,17 @@ struct Builder {
         return here.first { $0.item.kind != "tree" } ?? here.first
     }
 
-    /// The header reads "You're in <town>" (or "You're at High Beach") rather than "You're in the Forest".
+    /// The header reads the town's name (High Beach included), or "Epping Forest" in the Forest, and "You're near the Forest" outside it.
     private func inTownHeader(_ town: WidgetData.Town?, toForest: Double) -> Bool {
         guard let town = town else { return false }
         return toForest > 0 || town.slug == "high-beach"
     }
 
     private func placeTitle(town: WidgetData.Town?, toForest: Double, checked: Bool) -> String {
-        if town?.slug == "high-beach" { return "You're at High Beach" }
-        if let town = town, checked || toForest > 0 { return "You're in \(town.name)" }
-        return toForest == 0 ? "You're in the Forest" : "You're near the Forest"
+        if town?.slug == "high-beach" { return "High Beach" }
+        // In a town the header is the town's name alone; a tap opens its page.
+        if let town = town, checked || toForest > 0 { return town.name }
+        return toForest == 0 ? "Epping Forest" : "You're near the Forest"
     }
 
     /// The town's badge, except in the Forest outside a check-in.
@@ -339,14 +340,18 @@ struct Builder {
                               button: Model.Button(title: "Change filters", url: AroundYou.filtersURL))
         } else {
             let url = headline.map { AroundYou.url($0.item.path) }
+            // When the header names the town, its page is what a tap opens.
+            let townPage = town.flatMap { t -> String? in
+                (t.slug == "high-beach" || (checked == nil && toForest == 0)) ? nil : AroundYou.url("/places/\(t.slug)/")
+            }
             if let checked = checked {
                 head = header(icon, title, "✓ Checked in at \(Format.name(checked.item))", asOf: asOf, strong: true,
-                              stamp: stamp(count), url: url)
+                              stamp: stamp(count), url: townPage ?? url)
             } else {
                 // Under "You're in <town>" the header names the town's one line; the nearest things are in the list below it.
                 // Elsewhere (the Forest between places) it names the nearest place, as before.
                 let subtitle = inTownHeader(town, toForest: toForest) ? town?.tagline.flatMap { $0.isEmpty ? nil : $0 } : headline.map(away)
-                head = header(icon, title, subtitle, asOf: asOf, chevron: true, url: url)
+                head = header(icon, title, subtitle, asOf: asOf, chevron: true, url: townPage ?? url)
             }
             for pick in picks {
                 let line = self.line(pick, canVerify: canVerify)

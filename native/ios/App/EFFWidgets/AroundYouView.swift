@@ -222,7 +222,7 @@ struct SmallView: View {
                 } else if small.coin {
                     CoinChip()
                 } else if let wallet = wallet {
-                    WalletLabel(wallet: wallet, levelSize: 48, stacked: true)
+                    WalletLabel(wallet: wallet, levelSize: 48, stacked: true, withCount: false)
                 }
             }
             Spacer(minLength: Space.s1)
@@ -244,6 +244,7 @@ struct SmallView: View {
                     if small.walker { Walker() }
                 }
             }
+            if let wallet = wallet { WalletCount(wallet: wallet) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(Space.s4)
