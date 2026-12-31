@@ -188,6 +188,8 @@ struct WalletLabel: View {
     var stacked = false
     /// Shows the level's name under its coin (the town badge row).
     var named = false
+    /// The coin count sits under the level in the stacked corner; the small widget puts it on its bottom row instead.
+    var withCount = true
 
     var body: some View {
         let count = HStack(spacing: Space.s1) {
@@ -201,30 +203,50 @@ struct WalletLabel: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .frame(maxWidth: 88)
-        Group {
-            if stacked {
-                VStack(alignment: .trailing, spacing: Space.s1) {
-                    level
-                    count
-                }
-            } else if named {
-                HStack(alignment: .center, spacing: Space.s2) {
-                    count
-                    VStack(spacing: 0) {
+        // Tapping the level or the coins opens the community screen.
+        Link(destination: link(AroundYou.url("/community"))) {
+            Group {
+                if stacked {
+                    VStack(alignment: .trailing, spacing: Space.s1) {
                         level
-                        levelName
+                        if withCount { count }
+                    }
+                } else if named {
+                    HStack(alignment: .center, spacing: Space.s2) {
+                        count
+                        VStack(spacing: 0) {
+                            level
+                            levelName
+                        }
+                    }
+                } else {
+                    HStack(spacing: Space.s2) {
+                        count
+                        level
                     }
                 }
-            } else {
-                HStack(spacing: Space.s2) {
-                    count
-                    level
-                }
             }
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(wallet.level), \(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
         }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(wallet.level), \(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
+    }
+}
+
+/// The coin count on its own, for the small widget's bottom row. Tapping it opens the community screen.
+struct WalletCount: View {
+    let wallet: AroundYouModel.Wallet
+
+    var body: some View {
+        Link(destination: link(AroundYou.url("/community"))) {
+            HStack(spacing: Space.s1) {
+                Picture(path: "icons/coin.png").frame(width: 16, height: 16)
+                Text("\(wallet.coins)").font(Fonts.strong).foregroundStyle(Theme.forestInk)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(wallet.coins) \(wallet.coins == 1 ? "coin" : "coins")")
+        }
     }
 }
 
