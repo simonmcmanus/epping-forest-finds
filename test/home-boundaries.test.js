@@ -19,7 +19,7 @@ test("marketing assets are kept in a cache of their own, never the app's", async
       location: new URL("https://example.test/sw.js"),
       addEventListener: (name, handler) => { handlers[name] = handler; },
     },
-    caches: { open: async (name) => { opened.add(name); return cache; } },
+    caches: { keys: async () => ["forest-finds-home"], open: async (name) => { opened.add(name); return cache; } },
   });
   context.importScripts = (...scripts) => {
     for (const script of scripts) {

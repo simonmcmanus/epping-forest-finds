@@ -2487,9 +2487,10 @@ also show.
 ### 3D navigation
 
 A switch in Settings, under "3D view" (`js/nav-3d.js`, key `ff-3d-nav-v1`), labelled "3D navigation" and **on for everyone**
-unless switched off (only a stored `0` keeps it off). It is there only where the 3D map can be drawn (`placesMapSupported`: a
-connection that is not slow or saving data, enough memory, WebGL2); elsewhere it is hidden and the flat map is used, with nothing
-said. With 3D view off it is hidden too. With the switch off navigation is on the flat map.
+unless switched off (only a stored `0` keeps it off). The switch is there where the device could draw the 3D map once it is
+saved, whatever its connection is now (`placesMapCouldSave`: enough memory, WebGL2); elsewhere it is hidden. Where the 3D map
+cannot be drawn now (`placesMapSupported`: also a connection that is slow or saving data, with no saved map) the flat map is
+used, with nothing said on the map. With 3D view off the switch is hidden too. With the switch off navigation is on the flat map.
 
 - **What can be navigated to.** A place, tree or real cow on a town's land, or the unreached walk stop that is open, while the
   reader is given directions (`canGuideToPlaces`).

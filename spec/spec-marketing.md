@@ -1128,11 +1128,16 @@ background fetched for its stop.
 - **The homepage with no signal.** After one visit `/` opens offline. The
   root-scoped service worker (`sw.js`) keeps the homepage's own files (`/`,
   `/assets/home/**` and `/cookie-consent.js`) in a cache of their own,
-  `forest-finds-home`, never the app's, and serves them cache first, fetching
-  behind for the next load (network first locally and on deploy previews). A
-  marketing release therefore needs no app cache bump: a returning visitor sees
-  it from their second load after it. Only a real file is kept, never an error, a
-  redirect or a sign-in page.
+  `forest-finds-home`, never the app's, and serves them cache first (network
+  first locally and on deploy previews). Opening the homepage asks behind for
+  every saved file again, and the new set is kept aside and taken up whole the
+  next time the homepage is opened: where any one file fails to come, the saved
+  homepage stays as it was, so a page never pairs one release's HTML with
+  another's scripts. A file that the site no longer has is dropped with the set
+  (never one of the shell's). A file asked for by another page is refreshed by
+  itself. A marketing release therefore needs no app cache bump: a returning
+  visitor sees it from their second load after it. Only a real file is kept,
+  never an error, a redirect or a sign-in page.
   - As a worker installs it saves the homepage's shell (`HOME_SHELL`); a file
     that does not come does not fail the app's install.
   - `assets/home/home.js` registers the worker once the page has loaded and is
