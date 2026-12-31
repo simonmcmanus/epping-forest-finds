@@ -2541,6 +2541,35 @@ test.describe("the homepage with no signal", () => {
     assert.equal(await body((await sw.request("/assets/home/story.js")).response), "v2 /assets/home/story.js");
   });
 
+  test("a file that the next release adds comes with the rest, or the homepage stays as it was", async () => {
+    const sw = await visited();
+    const next = (url) => (new URL(url).pathname === "/"
+      ? new Response('<h1>Your guide v2</h1><link rel="stylesheet" href="assets/home/new.css"><script src="assets/home/new.js"></script><script src="assets/home/story.js"></script>', { headers: { "content-type": "text/html" } })
+      : site("v2")(url));
+    const open = async () => body((await sw.request("/", { mode: "navigate" })).response);
+    sw.setNetwork((url) => (url.endsWith("/assets/home/new.js") ? offline() : next(url)));
+    await open();
+    await sw.settle();
+    assert.match(await open(), /v1/);
+    await sw.settle();
+    sw.setNetwork(next);
+    await open();
+    await sw.settle();
+    sw.setNetwork(offline);
+    assert.match(await open(), /v2/);
+    for (const file of ["/assets/home/new.css", "/assets/home/new.js"]) assert.equal(await body((await sw.request(file)).response), `v2 ${file}`);
+  });
+
+  test("a file of the homepage's list that was not saved yet is fetched with the next set", async () => {
+    const sw = await visited({ network: (url) => (url.endsWith("/assets/home/home.js") ? offline() : site("v1")(url)) });
+    sw.setNetwork(site("v2"));
+    await sw.request("/", { mode: "navigate" });
+    await sw.settle();
+    await sw.request("/", { mode: "navigate" });
+    sw.setNetwork(offline);
+    assert.equal(await body((await sw.request("/assets/home/home.js")).response), "v2 /assets/home/home.js");
+  });
+
   test("the saved homepage outlives the next worker taking over", async () => {
     const sw = await visited();
     await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).put("./marker", new Response("kept"));
