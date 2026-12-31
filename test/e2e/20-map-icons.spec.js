@@ -117,14 +117,39 @@ test.describe("Map pins", () => {
           if (cream && !inWindow) upperWindows++;
           inWindow = cream;
         }
-        samples[slug] = { red, upperWindows, windscreenRed: ctx.getImageData(110, 105, 1, 1).data[0], badgeAlpha: ctx.getImageData(195, 65, 1, 1).data[3] };
+        // Check the visible window band, rather than one exact pixel that can
+        // sit on a highlight as the illustration or image resampling changes.
+        // A transparent patch is not a dark window; require opaque pixels, and
+        // compare the window band against the cream body below it.
+        const region = (x, y, width, height) => {
+          let redSum = 0;
+          let opaque = 0;
+          const rgba = ctx.getImageData(x, y, width, height).data;
+          for (let i = 0; i < rgba.length; i += 4) {
+            if (rgba[i + 3] > 200) {
+              opaque++;
+              redSum += rgba[i];
+            }
+          }
+          return { red: opaque ? redSum / opaque : 255, coverage: opaque / (width * height) };
+        };
+        samples[slug] = {
+          red, upperWindows,
+          windows: region(90, 88, 65, 20),
+          body: region(100, 123, 30, 11),
+          badgeAlpha: ctx.getImageData(195, 65, 1, 1).data[3],
+        };
       }
       return samples;
     });
 
     expect(artwork.bus.red, "the double-decker has a visible heritage-red body").toBeGreaterThan(1000);
     expect(artwork.bus.upperWindows, "the side profile exposes the upper-deck windows").toBeGreaterThanOrEqual(3);
-    expect(artwork["landmark-parking"].windscreenRed, "the cream side-profile car retains its dark window").toBeLessThan(100);
+    const car = artwork["landmark-parking"];
+    expect(car.windows.coverage, "the window band is visibly painted").toBeGreaterThan(0.9);
+    expect(car.windows.red, "the cream side-profile car retains its dark windows").toBeLessThan(100);
+    expect(car.body.coverage, "the car body is visibly painted").toBeGreaterThan(0.9);
+    expect(car.body.red - car.windows.red, "the dark windows contrast with the cream body").toBeGreaterThan(100);
     expect(artwork["landmark-parking"].badgeAlpha, "the car has no separate parking badge").toBe(0);
     expect(artwork["landmark-bicycle-parking"].badgeAlpha, "the bicycle has no separate parking badge").toBe(0);
   });
