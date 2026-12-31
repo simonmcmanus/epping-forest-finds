@@ -329,7 +329,7 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       for (const q of tags) show(q, false);
     },
     /* `town` stands raised by itself and is at rest or in the reader's hand */
-    update(town, dark) {
+    update(town, dark, steady) {
       if (town !== from) {
         clear();
         make(town);
@@ -369,7 +369,7 @@ export function nextMarkers({ stage, towns, stations, into, height, tops, depth,
       tags.sort((p, q) => p.rank - q.rank);
       const placed = [];
       for (const q of tags) {
-        const on = finder.seat(q, hard, placed, covered);
+        const on = (steady && q.there) || finder.seat(q, hard, placed, covered);
         if (on) {
           placed.push(q);
           /* out of view the arrow points from the button to the way there */

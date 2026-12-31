@@ -12177,6 +12177,26 @@ test.describe("The 3D Places map's way on to the next town", () => {
     await settled(page, "/places/loughton/");
   });
 
+  test("a neighbour's name stays where it is while the reader moves the map about @desktop", async ({ page, isMobile }) => {
+    await openReal(page, "/places/loughton/");
+    await page.locator('#inspectorBody a[data-town-chip="trees"]').evaluate((link) => link.click());
+    await expect(markers(page).first()).toBeVisible();
+    await page.waitForTimeout(3000);
+    const where = () => markers(page).evaluateAll((all) => Object.fromEntries(all.map((el) => [el.dataset.town, el.style.transform])));
+    const touch = isMobile ? await page.context().newCDPSession(page) : null;
+    const [x, y] = isMobile ? [200, 200] : [500, 400];
+    const to = (type, dx, dy) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: [{ x: x + dx, y: y + dy, id: 0 }] });
+    const was = await where();
+    if (touch) await to("touchStart", 0, 0);
+    else { await page.mouse.move(x, y); await page.mouse.down(); }
+    for (let i = 1; i <= 20; i += 1) {
+      if (touch) await to("touchMove", -5 * i, 3 * i);
+      else await page.mouse.move(x - 5 * i, y + 3 * i);
+      await waitForFrames(page, 1);
+      expect(await where(), `after ${i} moves`).toEqual(was);
+    }
+  });
+
   test("a drag with the mouse that begins at the edge of a neighbour's name moves the map and goes nowhere @desktop", async ({ page, isMobile }) => {
     test.skip(isMobile, "the mouse");
     await openReal(page, "/places/loughton/");

@@ -154,10 +154,11 @@ test.describe("3D navigation", () => {
     await expect(flat(page)).toBeVisible();
   });
 
-  test("on a connection that saves data there is no switch and no 3D, and the map stays flat", async ({ page }) => {
+  test("on a connection that saves data there is no 3D and the map stays flat, with the switch there to save it for later", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true, effectiveType: "4g" } }));
     await open(page, "/settings", { on: null });
-    await expect(toggle(page)).toHaveCount(0);
+    await expect(toggle(page)).toBeChecked();
+    await expect(page.getByRole("button", { name: "Save now" })).toBeVisible();
     await goTo(page, PUB.page);
     await routed(page);
     await expect(offer(page)).toHaveCount(0);
@@ -746,10 +747,27 @@ test.describe("what 3D navigation costs, and the trees round the walker", () => 
     await wheel(200, ({ thin }) => thin === 0);
   });
 
-  test("the forest's trees are all gone while the way is shown in 3D, and back once it ends", async ({ page }) => {
+  // Which paintings of the ground close to were made while the way was shown, with the trees left off them.
+  const led = async (page) => (await trees(page)).grounds.filter(Boolean).length;
+  test("the forest's trees are all gone while the way is shown in 3D, and back once it ends, on the ground too", async ({ page }) => {
     await openPub(page, { engine: "real" });
     await offer(page).click();
     await rested(page);
+    await expect.poll(async () => (await trees(page)).thin, { timeout: 30_000 }).toBe(1);
+    await expect.poll(() => led(page), { timeout: 30_000, message: "the ground is painted without them" }).toBeGreaterThan(0);
+    // From the place to its town, raised as it was.
+    await page.evaluate(() => handleOpenPath(`/places/${placesMapSlug(placesMap3d.mode)}/`));
+    await expect(stage(page)).toHaveAttribute("data-mode", "town", { timeout: 30_000 });
+    await expect.poll(async () => (await trees(page)).thin, { timeout: 30_000 }).toBe(0);
+    await expect.poll(() => led(page), { timeout: 30_000, message: "and is painted with them again" }).toBe(0);
+  });
+
+  test("the trees are all gone too while the way is shown from another town", async ({ page, context }) => {
+    await context.setGeolocation(at(51.6335, 0.0095));
+    await openPub(page, { engine: "real" });
+    await offer(page).click();
+    await rested(page);
+    await expect.poll(() => page.evaluate(() => placesMap3d.map.state.up), { timeout: 30_000 }).toBeNull();
     await expect.poll(async () => (await trees(page)).thin, { timeout: 30_000 }).toBe(1);
   });
 

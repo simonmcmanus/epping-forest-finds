@@ -2509,6 +2509,36 @@ test.describe("the homepage with no signal", () => {
     assert.equal(await body((await sw.request("/assets/home/story.js")).response), "v2 /assets/home/story.js");
   });
 
+  test("a release that only partly comes leaves the whole saved homepage as it was, and then changes all of it at once", async () => {
+    const sw = await visited();
+    const open = async () => [await body((await sw.request("/", { mode: "navigate" })).response), await body((await sw.request("/assets/home/story.js")).response)];
+    sw.setNetwork((url) => (url.endsWith("/assets/home/story.js") ? offline() : site("v2")(url)));
+    await open();
+    await sw.settle();
+    const [page, script] = await open();
+    assert.match(page, /v1/);
+    assert.equal(script, "v1 /assets/home/story.js");
+    await sw.settle();
+
+    sw.setNetwork(site("v2"));
+    const during = await open();
+    await sw.settle();
+    assert.equal(await body((await sw.request("/assets/home/home.css")).response), "v1 /assets/home/home.css", "a page still loading keeps its release");
+    assert.match(during[0], /v1/);
+    const [next, nextScript] = await open();
+    assert.match(next, /v2/);
+    assert.equal(nextScript, "v2 /assets/home/story.js");
+  });
+
+  test("the saved homepage outlives the next worker taking over", async () => {
+    const sw = await visited();
+    await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).put("./marker", new Response("kept"));
+    await sw.dispatchLifecycle("activate");
+    sw.setNetwork(offline);
+    assert.match(await body((await sw.request("/", { mode: "navigate" })).response), /Your guide/);
+    assert.equal(await body(await (await sw.cacheStorage.open(sw.constant("HOME_CACHE_NAME"))).match("./marker")), "kept");
+  });
+
   test("a sign-in page that answers for the homepage is not kept in its place", async () => {
     const sw = await visited();
     const portal = () => new Response("<h1>Hotel wifi</h1>", { headers: { "content-type": "text/html" } });
@@ -2546,4 +2576,44 @@ test.describe("the homepage with no signal", () => {
     await assert.rejects(sw.dispatchLifecycle("install"));
     assert.deepEqual(sw.requested.map(({ url }) => url), [`${ORIGIN}/app.html`]);
   });
+});
+
+test.describe("one download for the page and the data sync", () => {
+  for (const file of ["local-paths.geojson", "local-roads.geojson", "local-environment.geojson", "local-environment-buildings.geojson"]) {
+    const gated = () => {
+      let open;
+      const gate = new Promise((resolve) => { open = resolve; });
+      const sw = loadServiceWorker({ network: async (url) => {
+        if (url.endsWith(`/data/${file}`)) await gate;
+        return new Response(`{"from":"${url.split("/").pop()}"}`, { headers: { "content-type": "application/json" } });
+      } });
+      const asks = () => sw.requested.filter(({ url }) => url === `${ORIGIN}/data/${file}`).length;
+      return { sw, open, asks };
+    };
+
+    test(`a page asking for ${file} while the sync downloads it gets that download`, async () => {
+      const { sw, open, asks } = gated();
+      const synced = sw.message({ type: "SYNC_DATA" });
+      await until(() => asks() === 1);
+      const page = sw.request(`/data/${file}`);
+      await sw.settle();
+      open();
+      assert.equal(await body((await page).response), `{"from":"${file}"}`);
+      await synced;
+      assert.equal(asks(), 1);
+    });
+
+    test(`the sync does not download ${file} again while a page is downloading it`, async () => {
+      const { sw, open, asks } = gated();
+      const page = sw.request(`/data/${file}`);
+      await until(() => asks() === 1);
+      const synced = sw.message({ type: "SYNC_DATA" });
+      await sw.settle();
+      await sw.settle();
+      open();
+      assert.equal(await body((await page).response), `{"from":"${file}"}`);
+      await synced;
+      assert.equal(asks(), 1);
+    });
+  }
 });

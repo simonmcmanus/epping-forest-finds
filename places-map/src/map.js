@@ -695,6 +695,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* on to the next town from the raised one (next.js), made with the names */
   let nextOn = null;
   let nextSeen = '';
+  let pinsNow = '';
   /* the clear part of the map for them: above the sheet where that is pulled up over the land too */
   function nextClear() {
     const a = area();
@@ -717,6 +718,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* what they are never over: the way-back pill, the robin and the app's controls. With what each costs to be over: "You" and the town's buildings */
   /* the least that a finger can be sure of, in pixels */
   const SMALLEST_TAP = 24;
+  const PIN_ROOM = 56;
   function takenNow() {
     const boxes = [];
     for (const o of [host.pill?.(), host.robin?.()]) if (o) boxes.push([o.x, o.y, o.w, o.h]);
@@ -734,6 +736,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       const [bw, bh] = [Math.max(SMALLEST_TAP, (tall * m.W) / m.H), Math.max(SMALLEST_TAP, tall)];
       boxes.push([foot[0] - bw / 2, foot[1] - tall / 2 - bh / 2, bw, bh, 5000]);
     }
+    /* nor over a pin or a group of them, which is tapped too and may stand for thousands, with a finger's room round its face */
+    for (const [x, y, bw, bh] of host.pinBoxes?.() || []) {
+      const [wide, tall] = [Math.max(PIN_ROOM, bw), Math.max(PIN_ROOM, bh)];
+      boxes.push([x + bw / 2 - wide / 2, y + bh / 2 - tall / 2, wide, tall, 10000]);
+    }
     return boxes;
   }
   /* they are there for a town that stands by itself, at rest or in the reader's hand: not on the way to or from anything */
@@ -750,12 +757,14 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* and as its buildings come up, or grow: one placed before them would be left over one */
     let built = 0;
     for (const m of every) if (m.town === up && m.mesh?.visible) built += Math.round(m.H * m.size * 100) + 1;
-    const seen = `${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()}`;
+    /* while a hand or its push has the map they stay where they are on the screen, and are placed again when it is still */
+    const steady = grip.busy || gliding;
+    const seen = `${steady},${built},${up.slug},${eye},${w},${h},${night1},${heightOf(up)},${tilted},${host.foot?.()},${!!host.pins?.()},${host.pinKey?.()}`;
     if (seen === nextSeen) return;
     nextSeen = seen;
     /* no room at all under a sheet at its tallest */
     if (closeTo() || nextClear().h < 44) nextOn.hide();
-    else nextOn.update(up, night1);
+    else nextOn.update(up, night1, steady);
   }
   /* everything there is of these in the scene is drawn once, one pixel wide and never shown, piece by piece */
   /* One shader does for everything of a kind, so each is asked for once. The graphics card can make them by itself meanwhile */
@@ -983,10 +992,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
   /* how much of the trees of the woods are gone in a painting for this many pixels of the page to a map unit */
-  const bareAt = (at) => (woodsWay && up && at < 1e8 ? nearer(at / restPpu(up)) : 0);
-  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim, wrap, room } = {}) => {
+  /* `led`: without the directions' own part, for a town's painting, which is kept long after they end */
+  const bareAt = (at, led = true) => (woodsWay && at < 1e8 ? Math.max(led ? guiding : 0, up ? givenWay(at / restPpu(up)) : 0) : 0);
+  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim, wrap, room, led } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu), bare: bareAt(ppu), low: woodsWay?.way === 'low' }, put), { turn: on, wrap, room });
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu), bare: bareAt(ppu, led), low: woodsWay?.way === 'low' }, put), { turn: on, wrap, room });
   };
   /* `at`: from the bottom left of the texture */
   function upload(t, strip, at) {
@@ -1193,7 +1203,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         await on(whole);
         resumed = performance.now();
       };
-      const full = await paint([a, b, c, d], grain, { on: timed, ppu: clamp(grain / size().dpr, far, ppu), only: t.plan && t, deepest: up === t && !flight && !staging ? undefined : 120 });
+      const full = await paint([a, b, c, d], grain, { on: timed, ppu: clamp(grain / size().dpr, far, ppu), only: t.plan && t, deepest: up === t && !flight && !staging ? undefined : 120, led: false });
       slow = (spent + performance.now() - resumed) / (((c - a) * (d - b) * grain * grain) / 1e6) > TARDY;
       t.own.grain = grain;
       const again = !!t.own.full;
@@ -1254,7 +1264,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* it will do for what is in view now */
   const serves = (o, at, scale) => will(o, scale) && within(at, o.at) && o.plans === plans(o.at);
   /* the towns on this ground whose streets are known */
-  const plans = ([a, b, c, d]) => W.towns.filter((t) => t.fine && t.box[0] - 1 < c && t.box[2] + 1 > a && t.box[1] - 1 < d && t.box[3] + 1 > b).map((t) => t.i).join();
+  const plans = ([a, b, c, d]) => W.towns.filter((t) => t.fine && t.box[0] - 1 < c && t.box[2] + 1 > a && t.box[1] - 1 < d && t.box[3] + 1 > b).map((t) => t.i).join() + (guiding ? (guiding < 1 ? '|leading' : '|led') : '');
   const looking = () => shown === 1 && !dive.on && !!kit && !host.unseen?.();
   /* a hand or a move has the view */
   const moved = () => grip.busy || gliding || !!flight;
@@ -2968,7 +2978,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function giveWay() {
     if (!woodsWay) return;
     const ppuHere = ppuNow();
-    woodsWay.thin.value.set(up && !dive.on ? nearer(ppuHere / restPpu(up)) : 0, view.x, view.z, Math.max(0.5, Math.hypot(size().w, size().h) / 2 / ppuHere));
+    woodsWay.thin.value.set(dive.on ? 0 : up ? nearer(ppuHere / restPpu(up)) : guiding, view.x, view.z, Math.max(0.5, Math.hypot(size().w, size().h) / 2 / ppuHere));
+    /* what is not drawn at all with its trees gone follows at once: this frame may be the last for a while */
+    close1.sift();
   }
   /* how much of a wood's tree at [x, z] is left, for what stands before "You" and what is tapped */
   const woodLeft = (x, z, wild = 1) => (woodsWay ? thinned(x, z, wild, woodsWay.thin.value.toArray(), woodsWay.way) : 1);
@@ -5069,6 +5081,12 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     /* the app has painted its map. True when this one shows another place, so that it moves with it in the same frame */
     painted() {
       dive.painted();
+      /* the pins of a raised town may be grouped afresh with nothing of the map moving: the neighbours' buttons are placed again */
+      const pins = up && !dive.on ? `${host.pinKey?.()}` : '';
+      if (pins !== pinsNow) {
+        pinsNow = pins;
+        changed();
+      }
       if (shown) checkHerds();
       if (!dive.on || !(shown || fade)) return false;
       const at = dive.above(host.viewport());
@@ -5274,7 +5292,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         led: !!told && !visit.free,
         guide: told ? leader.state : null,
         /* how much the forest's trees have given way (wayside.js), by which way, and pixels to a map unit against the town at rest */
-        trees: woodsWay ? { thin: woodsWay.thin.value.x, way: woodsWay.way, times: up ? ppuNow() / restPpu(up) : null } : null,
+        trees: woodsWay ? { thin: woodsWay.thin.value.x, way: woodsWay.way, times: up ? ppuNow() / restPpu(up) : null, grounds: [near, fore].filter((o) => o.at).map((o) => o.plans.split('|')[1] || '') } : null,
         /* "You": its foot, its bubble's box and its cone on the screen */
         you: api.you(),
         /* the signs of the herds that the homepage's search has found: { text, box } (story/story.js) */
