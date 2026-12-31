@@ -75,32 +75,121 @@ export function makeLocalCab(){
     mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
   }
   const box=(p,m,w,h,d,x,y,z,r=.05)=>part(p,m,new RoundedBoxGeometry(w,h,d,2,r),x,y,z);
-  // Tall rear passenger compartment and the recognisable short rounded bonnet.
-  box(group,'black',4.66,.71,1.83,0,.67,0,.19);
-  box(group,'black',2.86,1.06,1.73,-.47,1.27,0,.18);
-  box(group,'black',1.25,.34,1.70,1.55,.98,0,.11);
-  box(group,'black',2.67,.16,1.69,-.47,1.85,0,.075);
-  for(const z of [-.876,.876]){
-    box(group,'glass',.82,.51,.04,.43,1.42,z,.02);
-    box(group,'glass',.86,.51,.04,-.52,1.42,z,.02);
-    box(group,'glass',.55,.51,.04,-1.35,1.42,z,.02);
-    box(group,'chrome',.24,.025,.025,-.50,1.05,z,.008);
-    for(const x of [-1.46,1.38]){
-      part(group,'tyre',new T.CylinderGeometry(.37,.37,.19,14).rotateX(Math.PI/2),x,.37,z);
-      part(group,'chrome',new T.CylinderGeometry(.18,.18,.02,12).rotateX(Math.PI/2),x,.37,z+Math.sign(z)*.102);
+  /* LEVC TX-inspired silhouette, sculpted from its upright chrome grille,
+     round LED lamps, swept bonnet, broad glazing and gently curved cabin.
+     Reference: https://www.levc.com/new-models/tx-taxi-overview/
+     Original geometry, no downloaded imagery or vehicle livery. */
+  const surface=(points,faces)=>{
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(new Array(points.length*2).fill(0),2));
+    g.setIndex(faces.flat());g.computeVertexNormals();return g;
+  };
+  // Transverse sections produce a continuous shell rather than stacked boxes.
+  function loft(sections,ring){
+    const points=sections.flatMap(([x,w,low,top])=>ring(w,low,top).map(([y,z])=>[x,y,z]));
+    const n=points.length/sections.length,faces=[];
+    for(let i=0;i<sections.length-1;i++) for(let j=0;j<n;j++){
+      const a=i*n+j,b=i*n+(j+1)%n,c=(i+1)*n+(j+1)%n,d=(i+1)*n+j;
+      faces.push([a,b,c],[a,c,d]);
+    }
+    const last=(sections.length-1)*n;
+    for(let j=1;j<n-1;j++)faces.push([0,j+1,j],[last,last+j,last+j+1]);
+    return surface(points,faces);
+  }
+  const lower=[
+    [-2.43,.61,.35,.85],[-2.35,.81,.32,.99],[-2.10,.93,.31,1.04],
+    [-1.45,.935,.31,1.045],[.50,.935,.31,1.045],[1.45,.935,.32,1.085],
+    [2.10,.925,.33,1.045],[2.32,.83,.30,1.03],[2.43,.70,.28,1.005],
+  ];
+  const bodyRing=(w,l,h)=>[[l,-w*.73],[l+.06,-w*.93],[h-.20,-w],[h-.065,-w*.96],[h,-w*.74],[h,w*.74],[h-.065,w*.96],[h-.20,w],[l+.06,w*.93],[l,w*.73]];
+  part(group,'black',loft(lower,bodyRing),0,0,0);
+  const upper=[
+    [-2.29,.77,.98,1.19],[-2.17,.82,.98,1.61],[-1.98,.86,.98,1.81],
+    [-1.73,.87,.98,1.88],[-.85,.88,.98,1.89],[.43,.87,.98,1.87],
+    [.73,.85,.98,1.82],[1.23,.87,.98,1.07],
+  ];
+  const topRing=(w,l,h)=>[[l,-w],[lerp(l,h,.30),-w*.995],[lerp(l,h,.84),-w*.905],[h-.018,-w*.68],[h,-w*.47],[h,w*.47],[h-.018,w*.68],[lerp(l,h,.84),w*.905],[lerp(l,h,.30),w*.995],[l,w]];
+  part(group,'black',loft(upper,topRing),0,0,0);
+  const sideAt=(x,y)=>{
+    let i=1;
+    while(i<upper.length-1&&upper[i][0]<x)i++;
+    const [a,b]=[upper[i-1],upper[i]],f=(x-a[0])/(b[0]-a[0]),w=lerp(a[1],b[1],f),l=lerp(a[2],b[2],f),h=lerp(a[3],b[3],f);
+    const v=Math.max(0,Math.min(.84,(y-l)/(h-l)));
+    return w*(v<.30?lerp(1,.995,v/.30):lerp(.995,.905,(v-.30)/.54))+.052;
+  };
+  const windowPanel=(outline,side)=>{
+    // Subdivide the glazing over the curved shell, so it does not disappear
+    // into the round pillars when a view is turned or seen from above.
+    const xs=[...new Set(outline.map(q=>q[0]))].sort((a,b)=>a-b),stations=[];
+    for(let i=1;i<xs.length;i++){
+      const n=Math.max(1,Math.ceil((xs[i]-xs[i-1])/.12));
+      for(let k=0;k<n;k++)stations.push(lerp(xs[i-1],xs[i],k/n));
+    }
+    stations.push(xs.at(-1));
+    const points=[],faces=[],rows=6;
+    for(const x of stations){
+      const ys=[];
+      for(let j=0;j<outline.length;j++){
+        const [a,b]=[outline[j],outline[(j+1)%outline.length]];
+        if(x<Math.min(a[0],b[0])-1e-6||x>Math.max(a[0],b[0])+1e-6)continue;
+        if(Math.abs(a[0]-b[0])<1e-6){ys.push(a[1],b[1]);continue;}
+        ys.push(lerp(a[1],b[1],(x-a[0])/(b[0]-a[0])));
+      }
+      for(let j=0;j<=rows;j++){
+        const y=lerp(Math.min(...ys),Math.max(...ys),j/rows);
+        points.push([x,y,side*sideAt(x,y)]);
+      }
+    }
+    for(let i=1;i<stations.length;i++) for(let j=0;j<rows;j++){
+      const a=(i-1)*(rows+1)+j,b=a+1,c=i*(rows+1)+j,d=c+1;
+      faces.push(side>0?[a,c,d]:[a,d,c],side>0?[a,d,b]:[a,b,d]);
+    }
+    part(group,'glass',surface(points,faces),0,0,0);
+  };
+  for(const side of [-1,1]){
+    // The long side window ribbon, upright pillars and rear quarter glazing.
+    for(const outline of [
+      [[-2.13,1.08],[-2.07,1.55],[-1.92,1.73],[-1.43,1.75],[-1.43,1.08]],
+      [[-1.35,1.08],[-1.35,1.75],[-.35,1.75],[-.35,1.08]],
+      [[-.27,1.08],[-.27,1.75],[.65,1.72],[1.09,1.08]],
+    ]) windowPanel(outline,side);
+    const z=side*.912;
+    box(group,'chrome',3.23,.045,.035,-.51,1.045,z,.012);
+    box(group,'chrome',.30,.037,.04,-.49,.925,z,.012);
+    box(group,'chrome',.26,.037,.04,-.82,.925,z,.012);
+    box(group,'chrome',3.35,.055,.04,-.25,.38,z,.012);
+    box(group,'black',.26,.16,.20,.94,1.19,side*.99,.07);
+    // Modern steel wheels and their bright centre discs.
+    for(const x of [-1.46,1.49]){
+      part(group,'tyre',new T.CylinderGeometry(.376,.376,.21,16).rotateX(Math.PI/2),x,.376,side*.852);
+      part(group,'chrome',new T.CylinderGeometry(.245,.245,.023,16).rotateX(Math.PI/2),x,.376,side*.966);
+      part(group,'tyre',new T.CylinderGeometry(.155,.155,.026,12).rotateX(Math.PI/2),x,.376,side*.984);
+      part(group,'chrome',new T.CylinderGeometry(.095,.095,.026,12).rotateX(Math.PI/2),x,.376,side*1.00);
     }
   }
-  box(group,'glass',.035,.51,1.37,.97,1.43,0,.015);
-  box(group,'glass',.035,.52,1.28,-1.9,1.43,0,.015);
-  box(group,'chrome',.05,.30,.61,2.33,.78,0,.02);
-  box(group,'chrome',.08,.08,1.55,2.30,.41,0,.025);
-  box(group,'white',.03,.10,.42,2.36,.44,0,.015);
-  box(group,'amber',.03,.10,.42,-2.34,.46,0,.015);
-  for(const z of [-.63,.63]){
-    part(group,'white',new T.SphereGeometry(.13,10,8).scale(.36,1,1),2.25,.82,z);
-    box(group,'red',.04,.19,.19,-2.30,.78,z,.025);
+  mat.glass.side=T.DoubleSide;
+  // Swept broad screen with a slim chrome lower edge; the glass is on the
+  // actual slope of the passenger shell, not a vertical block.
+  part(group,'glass',surface([[1.27,1.09,-.76],[1.27,1.09,.76],[.855,1.765,.71],[.855,1.765,-.71]],[[0,1,2],[0,2,3]]),0,0,0);
+  box(group,'chrome',.045,.025,1.52,1.272,1.09,0,.009);
+  part(group,'glass',surface([[-2.34,1.22,-.65],[-2.34,1.22,.65],[-2.13,1.73,.67],[-2.13,1.73,-.67]],[[0,2,1],[0,3,2]]),0,0,0);
+  // The tall shield-like grille and round LED running lights are the most
+  // characteristic TX cues at miniature scale.
+  box(group,'chrome',.078,.60,.81,2.431,.72,0,.033);
+  box(group,'tyre',.04,.52,.72,2.478,.72,0,.02);
+  for(let i=-4;i<=4;i++) box(group,'chrome',.018,.46,.018,2.503,.72,i*.074,.007);
+  for(const z of [-.655,.655]){
+    part(group,'glass',new T.SphereGeometry(.175,14,10).scale(.30,.93,1.14),2.325,.86,z);
+    part(group,'white',new T.TorusGeometry(.112,.021,6,16).rotateY(Math.PI/2),2.416,.86,z);
+    part(group,'chrome',new T.SphereGeometry(.06,10,8).scale(.30,1,1),2.418,.86,z);
+    box(group,'chrome',.045,.052,.37,2.365,.47,z*.92,.02);
+    box(group,'red',.065,.34,.13,-2.365,.83,z,.03);
   }
-  box(group,'amber',.51,.17,.29,.16,1.98,0,.04);
+  box(group,'white',.028,.125,.47,2.486,.36,0,.01);
+  box(group,'amber',.028,.125,.47,-2.43,.52,0,.01);
+  box(group,'black',.29,.14,.61,.47,1.93,0,.065);
+  box(group,'amber',.17,.09,.49,.61,1.945,0,.04);
   // A generic bald miniature, seen only during the cleaning pause.
   const person=new T.Group();person.position.set(-.31,0,-1.33);group.add(person);person.visible=false;
   for(const x of [-.11,.11]){

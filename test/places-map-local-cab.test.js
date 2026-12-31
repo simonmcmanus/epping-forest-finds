@@ -39,6 +39,10 @@ test('the miniature cleaner only appears parked, and the cab hides for distant o
   cab.pose(cabPose(CAB_START+13));
   assert.equal(cab.person.visible,false);
   assert.ok(cab.group.children.length<12, "material-batched cab body");
+  const outside=cab.group.children.filter(o=>o.isMesh).map(o=>{o.geometry.computeBoundingBox();return o.geometry.boundingBox;});
+  const [front,back]=[Math.max(...outside.map(b=>b.max.x)),Math.min(...outside.map(b=>b.min.x))];
+  assert.ok(front-back>4.7&&front-back<5.1,"modern taxi length");
+  assert.ok(Math.max(...outside.map(b=>b.max.y))>1.86&&Math.max(...outside.map(b=>b.max.y))<2.15,"tall taxi profile");
   for(const mesh of cab.group.children.filter(o=>o.isMesh))assert.ok(mesh.geometry.attributes.position.count>0);
   assert.equal(cabVisible(95,1,false,true),true);
   assert.equal(cabVisible(10,1,false,true),false);
