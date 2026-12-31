@@ -1238,7 +1238,7 @@ const CALLED = ["A royal hunting forest", "Loughton pub trail", "Turpin's trail"
    A sign waits for its badge and its letters in real time, which the clock would run past: they are there before it goes on */
 const toTheNames = async (page) => {
   await page.evaluate(async () => {
-    await Promise.all([Object.assign(new Image(), { src: "/assets/home/story/walk-badges.webp" }).decode(), document.fonts.load('700 40px "Roboto Slab"')]);
+    await Promise.all([Object.assign(new Image(), { src: "/assets/home/story/walk-badges.webp" }).decode(), ...[...document.fonts].filter(({ family }) => /Roboto Slab"?$/.test(family)).map((face) => face.load())]);
   });
   const seen = new Set();
   await windUntil(page, async () => {
