@@ -306,7 +306,7 @@ struct Builder {
 
         let title = placeTitle(town: town, toForest: toForest, checked: checked != nil)
         let icon = headerIcon(town: town, toForest: toForest, checked: checked != nil)
-        let asOf = "as of \(Format.clock(fix.timestamp, calendar))"
+        let asOf = "Last updated \(Format.clock(fix.timestamp, calendar))"
         let count = checked.map { visits[$0.item.key]?.count ?? 0 } ?? 0
         // The small and lock screen sizes have no list: with no place to name they say the closest thing in the filters.
         let named = headline ?? picks.first { !matched($0.item, filters).isEmpty }
@@ -542,7 +542,7 @@ struct Builder {
         let central = near.prefix { $0.metres <= AroundYou.directLineRadius }
             .contains { $0.item.station == true && $0.item.line?.contains("Central") == true }
         let direct = central ? "Direct on the Central line" : nil
-        let time = "as of \(Format.clock(fix.timestamp, calendar))"
+        let time = "Last updated \(Format.clock(fix.timestamp, calendar))"
         let head = header(Icon.tree, "Epping Forest is \(distance) away", direct, asOf: time)
 
         var rows: [Model.Row] = []
@@ -569,7 +569,7 @@ struct Builder {
     }
 
     private func far(_ fix: LocationFix, near: [Near]) -> AroundYouModel {
-        let head = header(Icon.tree, "Epping Forest", "Over 50 km away", asOf: "as of \(Format.clock(fix.timestamp, calendar))")
+        let head = header(Icon.tree, "Epping Forest", "Over 50 km away", asOf: "Last updated \(Format.clock(fix.timestamp, calendar))")
         var rows: [Model.Row] = []
         let stories = data.items.filter { $0.story?.isEmpty == false && !matched($0, filters).isEmpty }.sorted { $0.key < $1.key }
         if !stories.isEmpty {
@@ -616,7 +616,7 @@ struct Builder {
         let seen = Format.seen(fix.timestamp, now: now, calendar)
         let count = place.map { visits[$0.item.key]?.count ?? 0 } ?? 0
         let icon = town?.badge ?? Icon.tree
-        let head = header(icon, title, place.map { Format.name($0.item) }, asOf: "\(seen) · opening the app refreshes it", stamp: stamp(count))
+        let head = header(icon, title, place.map { Format.name($0.item) }, asOf: "Last updated \(seen.replacingOccurrences(of: "as of ", with: "")) · opening the app refreshes it", stamp: stamp(count))
 
         var rows: [Model.Row] = []
         if toForest <= AroundYou.nearForest || town != nil {
