@@ -16,15 +16,15 @@ export const CENTRE = PADDOCK.reduce((p, q) => p.map((v, i) => v + q[i] / PADDOC
 const between = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
 const inside = (along, across) => between(between(PADDOCK[0], PADDOCK[1], along), between(PADDOCK[3], PADDOCK[2], along), across);
 export const SHEEP = [
-  { at: inside(0.31, 0.43), turn: -0.6, grazing: true },
-  { at: inside(0.66, 0.63), turn: 2.1, grazing: false },
+  { at: inside(0.34, 0.24), turn: -0.6, grazing: true },
+  { at: inside(0.69, 0.28), turn: 2.1, grazing: false },
 ];
-/* Only synthetic trees in the outlined grass are suppressed. Surveyed trees,
-   road-side rows, houses, paths and everything outside the fence are intact. */
+/* The marked field is open in the supplied aerial view. Only its 3D tree models
+   make way; tree records, paths, houses, rows and scenery outside are intact. */
 export function paddockTrees(slug, plan) {
   if (slug !== 'loughton' || !plan?.trees) return plan;
   const t = plan.trees;
-  const kept = Array.from({ length: t.n }, (_, i) => i).filter(i => t.own?.[i] || t.row?.[i] || !inPoly(t.x[i], t.y[i], PADDOCK));
+  const kept = Array.from({ length: t.n }, (_, i) => i).filter(i => t.row?.[i] || !inPoly(t.x[i], t.y[i], PADDOCK));
   const trees = Object.fromEntries(Object.entries(t).map(([key, value]) => [key, value?.length === t.n ? (ArrayBuffer.isView(value) ? value.constructor.from(kept, i => value[i]) : kept.map(i => value[i])) : value]));
   trees.n = kept.length;
   trees.near = kept.filter(i => i < (t.near ?? t.n)).length;
@@ -84,7 +84,7 @@ export function makePaddock() {
   }
   for (const [index, sheep] of SHEEP.entries()) {
     const [tx,tz]=local(sheep.at);
-    const put=(kind,g)=>add(kind,g.rotateY(sheep.turn).translate(tx,0,tz));
+    const put=(kind,g)=>add(kind,g.scale(1.65,1.65,1.65).rotateY(sheep.turn).translate(tx,0,tz));
     const oval=(kind,x,y,z,a,b,c)=>put(kind,new T.SphereGeometry(1,12,8).scale(a,b,c).translate(x,y,z));
     put('fleece',fleece(index));
     // A narrow shaggy rump and four dark lower legs, with a light woolly top.

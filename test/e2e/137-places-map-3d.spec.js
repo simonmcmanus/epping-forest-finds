@@ -1385,6 +1385,26 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(() => page.evaluate(() => !placesMap3d.map.state.moving && !placesMap3d.map.state.paddock)).toBe(true);
   });
 
+  test("the local cab drives on a close Loughton view, and respects reduced motion", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    expect(await page.evaluate(() => placesMap3d.map.state.localCab)).toBeNull();
+    const centre = [0.06313, 51.6573];
+    for (let i=0;i<8;i++){
+      if(await page.evaluate(()=>!!placesMap3d.map.state.localCab)) break;
+      await page.evaluate(at=>placesMap3d.map.nearer([at]),centre);
+      await expect.poll(()=>page.evaluate(()=>placesMap3d.map.state.moving)).toBe(false);
+    }
+    await expect.poll(()=>page.evaluate(()=>!!placesMap3d.map.state.localCab)).toBe(true);
+    const initial=await page.evaluate(()=>placesMap3d.map.state.localCab.at);
+    await waitForFrames(page,6);
+    expect(await page.evaluate(()=>placesMap3d.map.state.localCab.at)).toEqual(initial);
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.mouse.move(30,30);
+    await expect.poll(()=>page.evaluate(at=>Math.hypot(...placesMap3d.map.state.localCab.at.map((v,i)=>v-at[i])),initial)).toBeGreaterThan(.001);
+    await expect.poll(()=>page.evaluate(()=>Boolean(placesMap3d.map.state.localCab?.cleaning)), {timeout:20000}).toBe(true);
+    expect(await page.evaluate(()=>placesMap3d.map.spots().some(s=>/local-black-cab/.test(s.id)))).toBe(false);
+  });
+
   test("Loughton station stands as its shape over the whole forest without any town's shapes being asked for", async ({ page }) => {
     const asked = [];
     page.on("request", (request) => { if (request.url().includes("/places-map/shapes/")) asked.push(new URL(request.url()).pathname); });

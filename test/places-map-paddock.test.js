@@ -29,16 +29,17 @@ test('the outlined Loughton paddock has two modest horned sheep and a complete t
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
 
-test('only synthetic interior trees make way for the paddock; mapped trees, homes and roads survive', async () => {
+test('only interior scenery trees make way for the paddock; the source plan, homes and roads survive', async () => {
   const {CENTRE,paddockTrees}=await engine('paddock.js');
   const [x,y]=CENTRE;
   const plan={trees:{n:5,x:Float32Array.from([x,x,x,x+1,x+1]),y:Float32Array.from([y,y,y,y+1,y+1]),own:Float32Array.from([0,1,0,0,0]),row:Uint8Array.from([0,0,1,0,0]),first:4,near:5},homes:{n:1},ways:[{}],shapes:[{}]};
   const result=paddockTrees('loughton',plan);
-  assert.equal(result.trees.n,4);
-  assert.equal(result.trees.first,3);
-  assert.equal(result.trees.near,4);
-  assert.deepEqual([...result.trees.own],[1,0,0,0]);
-  assert.deepEqual([...result.trees.row],[0,1,0,0]);
+  assert.equal(result.trees.n,3);
+  assert.equal(result.trees.first,2);
+  assert.equal(result.trees.near,3);
+  assert.deepEqual([...result.trees.own],[0,0,0]);
+  assert.deepEqual([...plan.trees.own],[0,1,0,0,0]);
+  assert.deepEqual([...result.trees.row],[1,0,0]);
   assert.equal(result.homes,plan.homes);
   assert.equal(result.ways,plan.ways);
   assert.equal(result.shapes,plan.shapes);

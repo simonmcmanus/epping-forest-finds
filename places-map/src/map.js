@@ -13,6 +13,7 @@ import { adjust, facing, seat } from './buildings.js';
 import { herdKey, herds } from './cows.js';
 import { meadows } from './meadows.js';
 import { CENTRE as PADDOCK_CENTRE, makePaddock, paddockVisible } from './paddock.js';
+import { CAB_START, cabPose, cabVisible, makeLocalCab } from './local-cab.js';
 import { brushes, cliffPaint, ground } from './ground.js';
 import { ENTIRE } from './landmark-detail.js';
 import { mainShapeWanted, standsOverForest } from './monuments.js';
@@ -304,7 +305,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   let life = 1;
   const rouse = () => (lastSeen = performance.now());
   const watching = () => !!kit?.buses.picked && document.visibilityState === 'visible';
-  const asleep = () => !watching() && !grip.busy && performance.now() - lastSeen > (told ? HALTED : tale.on ? STORY_AWAKE : AWAKE);
+  const asleep = () => !watching() && !grip.busy && performance.now() - lastSeen > (told ? HALTED : tale.on ? STORY_AWAKE : localCab?.group.visible && !calm() ? 45000 : AWAKE);
   /* the clock of the waves, which stands still while the scenery sleeps */
   let beat = 0;
   const changed = () => {
@@ -321,6 +322,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   const probe = cam.clone();
   const groups = W.towns.map(() => new T.Group());
   let paddock = null;
+  let localCab = null, cabTime = CAB_START, cabState = null;
   scene.add(...groups);
   const blind = behindPanel(scene);
   /* the last picture left out what the panel hides, and how many shadows at the feet of buildings it drew */
@@ -3521,7 +3523,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
      the town, which leaves less room for the forest, would make its trees shrink before it has sprung up */
   let held = 0;
   /* what stands on the land, with the app's map under it or not */
-  function settle(dt, k) {
+  function settle(dt, k, living) {
     held = !held || calm() ? far : up ? held : lerp(held, far, 1 - Math.exp(-6 * dt));
     const { on, slug, clear } = dive;
     const there = on ? 1 - dive.gone : 1;
@@ -3563,6 +3565,20 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
           groups[t.i].add(paddock);
         }
         if (paddock) show(paddock, visible);
+        const closeCab = ppu >= 95 && there1 > 0.9 && !dive.on && !tale.on && !plain && !clear;
+        if (closeCab) {
+          if (!calm() && !halted && document.visibilityState === 'visible') cabTime += living;
+          cabState = cabPose(cabTime);
+          const seen = Boolean(sees(cabState.at[0], heightOf(t), cabState.at[1], -0.12));
+          if (cabVisible(ppu, there1, dive.on, seen) && !localCab) {
+            localCab = makeLocalCab();
+            groups[t.i].add(localCab.group);
+          }
+          if (localCab) {
+            show(localCab.group, seen);
+            if (seen) localCab.pose(cabState);
+          }
+        } else if (localCab) show(localCab.group, false);
       }
       if (t.grazed) t.grazed.near.value = t.near;
       u.grow.value = (near || grown) * coarse * lerp(stature.crowns(ppu, far), 1, near ? dive.settled : 0);
@@ -3775,7 +3791,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
     const whole = !dive.clear;
     if (whole) lifting(dt);
     sizing(dt);
-    settle(dt, k);
+    settle(dt, k, living);
     growing(dt, k);
     unblock(dt);
     if (!grip.busy && (flight || dive.on || !led || (!led.m.hop && led.way === led.m.way))) led = undefined;
@@ -5337,6 +5353,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         sharp: up ? up.own?.share.value || 0 : land.sharp.share.value,
         herds: W.herds.filter((h) => !h.going).map((h) => h.serials.length),
         paddock: Boolean(paddock?.visible && paddock.parent?.visible),
+        localCab: localCab?.group.visible && localCab.group.parent?.visible ? { at: cabState.at, cleaning: cabState.cleaning } : null,
       };
     },
     destroy() {
