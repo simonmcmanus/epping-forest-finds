@@ -1,12 +1,12 @@
 {
  "engine": {
-  "js/places-map-3d.js": 1679827
+  "js/places-map-3d.js": 1680078
  },
  "files": {
   "data/places-map/abbey-gateway.webp": 45862,
   "data/places-map/ancient-house.webp": 62470,
   "data/places-map/arabin-house.webp": 10132,
-  "data/places-map/buildings.json": 71407,
+  "data/places-map/buildings.json": 71636,
   "data/places-map/bushes.webp": 55286,
   "data/places-map/butlers-retreat.webp": 12908,
   "data/places-map/church-all-saints.webp": 37958,
@@ -893,12 +893,12 @@
   "data/places-map/shapes/woodford.json": 407111,
   "data/places-map/snaresbrook-crown-court.webp": 11368,
   "data/places-map/station-loughton.webp": 63558,
-  "data/places-map/still/forest-phone-dark.webp": 67210,
-  "data/places-map/still/forest-phone-light.webp": 89324,
-  "data/places-map/still/forest-tall-dark.webp": 78310,
-  "data/places-map/still/forest-tall-light.webp": 82114,
-  "data/places-map/still/forest-wide-dark.webp": 44402,
-  "data/places-map/still/forest-wide-light.webp": 74232,
+  "data/places-map/still/forest-phone-dark.webp": 67146,
+  "data/places-map/still/forest-phone-light.webp": 86822,
+  "data/places-map/still/forest-tall-dark.webp": 88178,
+  "data/places-map/still/forest-tall-light.webp": 86528,
+  "data/places-map/still/forest-wide-dark.webp": 44472,
+  "data/places-map/still/forest-wide-light.webp": 74342,
   "data/places-map/still/land-phone-dark.webp": 50554,
   "data/places-map/still/land-phone-light.webp": 82942,
   "data/places-map/still/land-tall-dark.webp": 66438,

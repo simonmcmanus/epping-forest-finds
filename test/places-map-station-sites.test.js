@@ -97,3 +97,23 @@ test('platforms keep the same clearance from the trains, however little of each 
   }
   assert.ok(near && far);
 });
+
+
+test('Loughton station has a restrained forest-wide silhouette but its town and measured size are unchanged', async()=>{
+  const [W, stature, {parse}] = await Promise.all([world(),engine('stature.js'),engine('buildings.js')]);
+  const m=W.marks.find(x=>x.id==='station-loughton');
+  const [far,town]=[2,8.5];
+  const usual=stature.sized(m,far,far,town);
+  const distant=stature.overviewSize(m,usual,far,far,town);
+  assert.ok(distant>=usual*.45 && distant<=usual*.55, 'the whole-forest footprint is roughly halved');
+  const midway=stature.overviewSize(m,usual,4,far,town);
+  assert.ok(midway>distant && midway<usual, 'the building returns gradually to ordinary scale');
+  assert.equal(stature.overviewSize(m,usual,town,far,town),usual);
+  assert.equal(stature.overviewSize(m,usual,200,far,town),usual);
+  for(const other of W.marks.filter(x=>x!==m)){
+    assert.equal(stature.overviewSize(other,usual,far,far,town),usual,other.id+' unaffected');
+  }
+  for(const bad of [null,0,-1,'half']){
+    assert.equal(parse({buildings:[{id:m.id,overviewScale:bad}]}).get(m.id).overviewScale,1);
+  }
+});

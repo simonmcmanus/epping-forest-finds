@@ -12,6 +12,13 @@ function share(ppu, far, town, at, by, least, whole = 1) {
   if (ppu >= town) return Math.max(least, at * Math.pow(town / ppu, by));
   return whole * Math.pow(at / whole, Math.max(0, Math.log(ppu / far)) / Math.log(Math.max(1.5, town / far)));
 }
+/* The full-forest landmark silhouette can be smaller without changing its raised-town or real footprint.
+   Ease back to the ordinary size before town framing, with a continuous change through the zoom. */
+export function overviewSize(m, usual, ppu, far, town) {
+  const scale = m.overviewScale ?? 1;
+  if (scale === 1 || ppu >= town) return usual;
+  return usual * lerp(scale, 1, smooth(0, 1, Math.log(Math.max(1, ppu / far)) / Math.log(Math.max(1.5, town / far))));
+}
 /* a landmark goes on growing on the screen as it is come nearer to, only much more slowly than the land does */
 /* `life`: how much larger than the others one is from near that has less room than it needs with all of the forest or its town in view */
 /* `small`: how much of that size one keeps with its town in view (monuments.js) */

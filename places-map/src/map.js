@@ -3334,7 +3334,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
       if (raised && up && now - upAt <= m.order * 70) stir = Math.max(stir, 1);
       const small = tale.on ? usual : stature.sized(m, ppu, far, framed);
       const large = usual * stature.fullSize(m, ppu, Math.max(framed, ppuOf(rests)));
-      const normal = lerp(small, tale.on ? large : stature.measuredSize(m, large, ppu), m.full);
+      const normal = lerp(stature.overviewSize(m, small, ppu, far, framed), tale.on ? large : stature.measuredSize(m, large, ppu), m.full);
       m.lift = m === one || (visit && visit.m === m) ? lerp(usual / small, 1, m.full) : 1;
       /* A station is not shown while its exaggerated railway is over its
          place. A nearby landmark can explicitly opt into the same clearance

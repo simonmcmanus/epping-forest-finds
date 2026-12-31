@@ -1411,6 +1411,19 @@ test.describe("The 3D Places map, real engine", () => {
     await openReal(page, "/places/");
     await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
     expect(asked).toEqual([]);
+    const width = () => page.evaluate(() => {
+      const box = placesMap3d.map.spots().find((spot) => spot.id === "station-loughton").shape.box;
+      return box[2] - box[0];
+    });
+    const distant = await width();
+    const owner = require("../../data/places-map/buildings.json");
+    await page.route("**/places-map/buildings.json", (route) => route.fulfill({ json: {
+      ...owner, buildings: owner.buildings.map((row) => row.id === "station-loughton" ? { ...row, overviewScale: 1 } : row),
+    } }));
+    await openReal(page, "/places/");
+    await expect.poll(() => page.evaluate(() => Boolean(placesMap3d.map.spots().find((spot) => spot.id === "station-loughton")?.shape))).toBe(true);
+    expect(distant / await width()).toBeGreaterThan(0.4);
+    expect(distant / await width()).toBeLessThan(0.65);
   });
 
   test("on a place's own page its building keeps the size it has among the others, and the camera comes nearer, so that it does not spread over the road", async ({ page }) => {
