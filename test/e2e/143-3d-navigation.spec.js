@@ -700,7 +700,11 @@ test.describe("3D navigation screens", () => {
     await expect(page).toHaveScreenshot("3d-nav-place.png");
   });
   test("snapshot: navigating in 3D, moved away from the route", async ({ page, isMobile }) => {
-    await drawnPlace(page);
+    // Nothing is put on the screen until the hand takes the map: what is looked at is where it is left.
+    await openPub(page, { engine: "real", drawn: true, unseen: true, early: true });
+    await offer(page).click();
+    await painted(page);
+    await look(page);
     await drag(page, isMobile);
     await expect(page.getByRole("button", { name: "Back to route" })).toBeVisible();
     // A map that a hand has moved is no longer led.
