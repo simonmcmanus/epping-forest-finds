@@ -1,0 +1,302 @@
+{
+  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration. History was subsequently approved as the archive-photographs alternative (H3). Pond category was subsequently approved as the naturalistic side-profile mallard on water. On 31 December the approved richer colour study updated parking (petrol blue), cafe (terracotta), restaurant (cobalt rim) and shop (teal/gold), preserving the fitted silhouettes and motion.",
+  "tool": "built-in image generation",
+  "assets": [
+    {
+      "asset": "stories",
+      "concept_board": 1,
+      "row": 1,
+      "column": 1,
+      "sha256": "3c7356053740ab7c58ff647a5ad17226f1ad6979c4ff4927a1e67fbc78c57346"
+    },
+    {
+      "asset": "ghost",
+      "concept_board": 1,
+      "row": 1,
+      "column": 2,
+      "sha256": "74a25b2fc3815b9e86949ca6e2184d0d9a6e9ce7cae5ee7d91d6373d9c716a1e"
+    },
+    {
+      "asset": "blue-plaques",
+      "concept_board": 1,
+      "row": 1,
+      "column": 4,
+      "sha256": "55f2f30997597ee880c2db6e71115363f7c8f54f11f08abf20c5f29b686b0c09"
+    },
+    {
+      "asset": "landmark-parking",
+      "concept_board": 7,
+      "row": 1,
+      "column": 1,
+      "sha256": "8552eb4d7c9169e07a5c8e832b1d238bb7af481c0d0a9f590b0496cf5048e644"
+    },
+    {
+      "asset": "walking-detail",
+      "concept_board": 1,
+      "row": 2,
+      "column": 2,
+      "sha256": "f95ff3107352f4272e854b2c990510b4137557f7f38f961572ff40412ddff7a0"
+    },
+    {
+      "asset": "event",
+      "concept_board": 1,
+      "row": 2,
+      "column": 3,
+      "sha256": "069cdad9724e919137c6b5d2a32adf82e674da2fe779735c19ab4f9015db6b0b"
+    },
+    {
+      "asset": "landmark-museum",
+      "concept_board": 1,
+      "row": 2,
+      "column": 4,
+      "sha256": "3b7c7c3184c143439facf454a565a6a9ddd156d422ad6b8a1e56b7489c4fd35c"
+    },
+    {
+      "asset": "gate",
+      "concept_board": 1,
+      "row": 3,
+      "column": 1,
+      "sha256": "42db3cbd4bdaf8ccc7596d2fed0ac3baee6b406cdf950afd889b8f5aa8e70d4e"
+    },
+    {
+      "asset": "landmark-drinking-water",
+      "concept_board": 1,
+      "row": 3,
+      "column": 2,
+      "sha256": "ba4edec8d4f76359bfe9735502cf517ef1b4d6063e4a588cbd53a12df1aecc75"
+    },
+    {
+      "asset": "nearby",
+      "concept_board": 1,
+      "row": 3,
+      "column": 3,
+      "sha256": "373a9b14758f4fbbc5a1435002b6c0a17e5b25835d1c7c4d448eb2a0d20ecf18"
+    },
+    {
+      "asset": "tick",
+      "concept_board": 1,
+      "row": 3,
+      "column": 4,
+      "sha256": "d7994e09757965a70991233603ea759461b5ace653fa04da5e29c3f2e2890f28"
+    },
+    {
+      "asset": "pin",
+      "concept_board": 2,
+      "row": 1,
+      "column": 2,
+      "sha256": "c898e1e848df2311cb846fc8514cf7c49f1f58c3eb287226ce675491d35d9eb3"
+    },
+    {
+      "asset": "wwII",
+      "concept_board": 2,
+      "row": 1,
+      "column": 3,
+      "sha256": "076cf34f5ebe500cf5d5a1d1f4bdbef5612cb0ab9076aba293e4fa70eff9904f"
+    },
+    {
+      "asset": "trees/beach",
+      "concept_board": 2,
+      "row": 1,
+      "column": 4,
+      "sha256": "f16c98a651984ed1c4bf25c0f1594ab3d499cd702e86089cf810b50112c2d2a3"
+    },
+    {
+      "asset": "trees/hornbeam",
+      "concept_board": 2,
+      "row": 2,
+      "column": 1,
+      "sha256": "c3aa434feb924454de45947b9ab2f96c41b4cd6a4d5c521fcd07294d61d0a763"
+    },
+    {
+      "asset": "landmark-bicycle-parking",
+      "concept_board": 2,
+      "row": 2,
+      "column": 2,
+      "sha256": "c3799e8410e188a1a9f916c3ec4d13093ac34909536041e76c49ea0869ea6cef"
+    },
+    {
+      "asset": "waymarked",
+      "concept_board": 2,
+      "row": 2,
+      "column": 3,
+      "sha256": "1b91911e472adaa25a29a06fa4f2fac18bc739a282a4b8ee7ca2ef34e7130c01"
+    },
+    {
+      "asset": "medicine",
+      "concept_board": 2,
+      "row": 2,
+      "column": 4,
+      "sha256": "4b560a72ac210591ae1ab4cebf82b21bd20ebc1bca463d5aafd55af62fb96914"
+    },
+    {
+      "asset": "art",
+      "concept_board": 2,
+      "row": 3,
+      "column": 1,
+      "sha256": "0df0064a92424d0d8f298611522aaff80627e22e1b38a1026ad4c5d164d242b6"
+    },
+    {
+      "asset": "science",
+      "concept_board": 2,
+      "row": 3,
+      "column": 2,
+      "sha256": "9fcb78c4054e2e32a1647c8db5e190b61572d2ec47d167bd179dd024ffb96968"
+    },
+    {
+      "asset": "landmark-archaeological",
+      "concept_board": 2,
+      "row": 3,
+      "column": 3,
+      "sha256": "c40d21dd4fa454bbf8ae32f7e27e67c75da1fbb91d0ffd11164a8cf7f8c506df"
+    },
+    {
+      "asset": "literature",
+      "concept_board": 2,
+      "row": 3,
+      "column": 4,
+      "sha256": "daf74250a8328bf5e5b21392f318728cb54cdd926226735790b324ce0c2c7f3f"
+    },
+    {
+      "asset": "history",
+      "concept_board": 5,
+      "row": 1,
+      "column": 3,
+      "sha256": "ce5205f479d31339483a43d27180ed50296af83419bc53c3d4c1084f336fc678"
+    },
+    {
+      "asset": "social-history",
+      "concept_board": 3,
+      "row": 1,
+      "column": 2,
+      "sha256": "3ab5c7d51e5aa9ac898550df198efa439c7a55c9b525afaadbdbd9c93a487aa1"
+    },
+    {
+      "asset": "theatre",
+      "concept_board": 3,
+      "row": 1,
+      "column": 3,
+      "sha256": "d314e98fd61117e45b5bbace83d40c4b2dc243525a6c4f3b2908d622880a6b90"
+    },
+    {
+      "asset": "landmark-bench",
+      "concept_board": 3,
+      "row": 1,
+      "column": 4,
+      "sha256": "5b3003655936e9b40498df9bb92ad8e13540da13970cfee7b1aea7b1ee2180e8"
+    },
+    {
+      "asset": "landmark-picnic",
+      "concept_board": 3,
+      "row": 2,
+      "column": 1,
+      "sha256": "c889f60375d39a087403b7be416b3550c681cc17269878cc155af16fa4a66fd8"
+    },
+    {
+      "asset": "landmark-toilets",
+      "concept_board": 3,
+      "row": 2,
+      "column": 2,
+      "sha256": "69294fcd66389186389fa47b8c784391ffc6afdd271251400dd5dd9f01a6cdae"
+    },
+    {
+      "asset": "shop",
+      "concept_board": 7,
+      "row": 2,
+      "column": 2,
+      "sha256": "d75e5e4dd32bb989332c7dd4171ed3d67d28895c6959c342c01e2550b46a56b6"
+    },
+    {
+      "asset": "crown",
+      "concept_board": 3,
+      "row": 3,
+      "column": 1,
+      "sha256": "c3af7b45d7bc6a665df8e404cc3c0a818c9cd4e77be6836b72b2165b6733bce5"
+    },
+    {
+      "asset": "education",
+      "concept_board": 3,
+      "row": 3,
+      "column": 2,
+      "sha256": "2f5c2b65874205d212ff186536cb412de92d0bd99111e78e58b84a2cc493f273"
+    },
+    {
+      "asset": "beer",
+      "concept_board": 3,
+      "row": 3,
+      "column": 3,
+      "sha256": "99992dcb733264e2629d68450c69e6f6cf567ef896e83d35a76b0b01c7741428"
+    },
+    {
+      "asset": "loading",
+      "concept_board": 3,
+      "row": 3,
+      "column": 4,
+      "sha256": "aa5c379468a0663ab99ee75f45a2a8902929c9f74aba58d255a392b97f0ebe1b"
+    },
+    {
+      "asset": "ponds",
+      "concept_board": 6,
+      "row": 1,
+      "column": 1,
+      "sha256": "fc7117e4f5b8a88b76309949db178848d92574fe1f5f32612ea217e3fab4d6e0"
+    },
+    {
+      "asset": "church",
+      "concept_board": 4,
+      "row": 1,
+      "column": 2,
+      "sha256": "cc027a09f4e21b9657a5ebdb192a1d080dad2575f426034ed4d0062fa96053d9"
+    },
+    {
+      "asset": "cafe",
+      "concept_board": 7,
+      "row": 1,
+      "column": 2,
+      "sha256": "971f6d0eee23c59c3d51070eca6aece0647a4fe036c5fa14f71c58954d99874b"
+    },
+    {
+      "asset": "landmark-monument",
+      "concept_board": 4,
+      "row": 1,
+      "column": 4,
+      "sha256": "738a4ccce5a692f46d22bca17b0e926b3ca358a87353de95974384a2dabeeceb"
+    },
+    {
+      "asset": "landmark-memorial",
+      "concept_board": 4,
+      "row": 2,
+      "column": 1,
+      "sha256": "b1f35272bbebe7c5c965653e9e5ca4471daff464f6aac5231b8f4757d2d536ab"
+    },
+    {
+      "asset": "restaurant",
+      "concept_board": 7,
+      "row": 2,
+      "column": 1,
+      "sha256": "d2eecf0928e0316e72a666c580fb2a78e38895caa8364a7e17f7e84eed8c4d33"
+    },
+    {
+      "asset": "historic",
+      "concept_board": 4,
+      "row": 2,
+      "column": 3,
+      "sha256": "961a53cc37c6ee23b5332660811b9aaf90f440d508d5fd6e5deeb661e131a8ea"
+    }
+  ],
+  "local_reference_artwork": {
+    "branch": "claude/project-thread-o040dj",
+    "commit": "075543558cc356a7d7f50c9e249dc1973660fc8e",
+    "files": [
+      "data/places-map/church-loughton.webp",
+      "data/places-map/church-theydon-bois.webp",
+      "data/places-map/church-high-beach.webp",
+      "data/icons/places/cafe-original-tea-hut.webp",
+      "data/places-map/butlers-retreat.webp",
+      "data/icons/places/restaurant-robin-hood.webp",
+      "data/icons/places/historic-loughton-war-memorial.webp",
+      "assets/towns/landmarks/historic-pole-hill-obelisk.png",
+      "data/icons/walk-badges/lodge-and-connaught-water.png",
+      "data/icons/walk-badges/forest-edge-ponds.png"
+    ]
+  }
+}

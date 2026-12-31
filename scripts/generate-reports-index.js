@@ -249,7 +249,7 @@ function buildIndexHtml(files) {
     ${body}
   </section>
   <aside class="note">
-    <p>The map is free for everyone. Sign up to get the weekly Ledger by email.</p>
+    <p>The map is free for everyone. Want the weekly Ledger by email? Tick the box when you sign up below.</p>
     <a class="app-cta" href="${SITE_ORIGIN}/#signup">Get updates →</a>
   </aside>
 </main>

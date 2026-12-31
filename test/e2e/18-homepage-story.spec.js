@@ -199,7 +199,7 @@ test.describe("the homepage story", () => {
       await expect(page.locator(".stop h2, .stop h1")).toHaveText([
         "Your guide to Epping Forest.No Signal Necessary.", "Looking for a bit of nature?", "Looking for something to eat?",
         "Looking for a bit of history?", "21 minutes from London", "Real buses and trains", "Woodford", "Want to find the cows?",
-        "Verify a tree to earn a coin", "How about a walk?", "Meet the veteran trees", "What are you here for?", "Be one of the first in", "You’re on the waiting list", "No need to wait for the map",
+        "Verify a tree to earn a coin", "How about a walk?", "Meet the veteran trees", "What are you here for?", "Join the beta waiting list", "You’re signed up", "No need to wait for the map",
       ]);
       await expect(stop(page, "nature").getByRole("link", { name: /veteran trees/ })).toHaveAttribute("href", "/nearby/trees/");
       await expect(stop(page, "filters").getByRole("link", { name: /Food/ })).toHaveAttribute("href", "/nearby/food/");
@@ -4690,11 +4690,11 @@ test.describe("the homepage story", () => {
       await stop(page, "walks").getByRole("link", { name: "Join the beta to walk them" }).focus();
       await page.keyboard.press("Enter");
       await expectOn(page, "news");
-      for (const next of ["See a sample", "Email address"]) {
+      for (const [role, name] of [["textbox", "Email address"], ["button", "Join the waiting list"], ["checkbox", "I’d also like to receive weekly ledger updates about the forest"]]) {
         await page.keyboard.press("Tab");
-        await expect(page.locator("#signup").getByRole(next === "Email address" ? "textbox" : "link", { name: next })).toBeFocused();
+        await expect(page.locator("#signup").getByRole(/** @type {any} */ (role), { name })).toBeFocused();
         await expectOn(page, "news");
-        await expect(page.getByRole("heading", { name: "Be one of the first in" })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole("heading", { name: "Join the beta waiting list" })).toBeInViewport({ ratio: 1 });
         await expect(page.getByLabel("Email address")).toBeInViewport({ ratio: 1 });
       }
     });

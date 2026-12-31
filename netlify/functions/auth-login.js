@@ -45,6 +45,12 @@ exports.handler = async (event) => {
   }
   // ?switch=1 is the beta page's "Switch account": the provider asks who is signing in even though it still
   // has a session. Nobody is signed out first; the callback replaces the session cookie. Ordinary sign-in only.
+  // ?beta=1 is the invite page's ticked "sign up for the beta as well" box: only then is the email address asked for, and
+  // the callback adds it to the beta waiting list. A link from anywhere else must not sign someone up, so a browser
+  // that says the navigation did not come from this site is not listened to.
+  const fetchSite = Object.entries(event.headers || {}).find(([name]) => name.toLowerCase() === "sec-fetch-site")?.[1];
+  const betaList = query.beta === "1" && !admin && query.merge === undefined && !native && returnTo.startsWith("/beta/")
+    && (!fetchSite || fetchSite === "same-origin");
   const switching = query.switch === "1" && !admin && query.merge === undefined && !native;
   // A merge asks too: the provider's remembered session must not choose the second login, which deleting the account
   // later removes at Auth0 (on a shared browser it can be someone else's).
@@ -54,7 +60,7 @@ exports.handler = async (event) => {
     response_type: "code",
     client_id: config.clientId,
     redirect_uri: `${auth.baseUrl(event)}/api/auth/callback`,
-    scope: "openid profile",
+    scope: betaList ? "openid profile email" : "openid profile",
     state,
     ...(admin ? { prompt: "login", max_age: "0" } : {}),
     // The app's sign-in sheet shares the phone browser's session, so it shows the sign-in screen again and the person
@@ -64,7 +70,7 @@ exports.handler = async (event) => {
   return {
     statusCode: 302,
     headers: { Location: url.toString(), "Cache-Control": "no-store" },
-    multiValueHeaders: { "Set-Cookie": [auth.stateCookie({ state, ret: returnTo, ...(native || {}), ...(admin ? { admin: true } : {}), ...(merge ? { merge } : {}) }, config.secret, auth.isSecureRequest(event))] },
+    multiValueHeaders: { "Set-Cookie": [auth.stateCookie({ state, ret: returnTo, ...(native || {}), ...(admin ? { admin: true } : {}), ...(merge ? { merge } : {}), ...(betaList ? { betaList: true } : {}) }, config.secret, auth.isSecureRequest(event))] },
     body: "",
   };
 };

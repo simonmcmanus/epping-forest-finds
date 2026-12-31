@@ -1032,8 +1032,6 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .perks { display: grid; gap: var(--space-2); margin: var(--space-4) 0 var(--space-5); padding: 0; list-style: none; font-weight: 600; text-align: left; }
 .perks li { position: relative; padding-left: calc(2 * var(--space-4)); line-height: 1.45; }
 .perks li::before { position: absolute; top: .25em; left: 4px; width: 15px; height: 8px; border: solid var(--join-gold); border-width: 0 0 3px 3px; content: ""; transform: rotate(-45deg); }
-/* as tall as a finger needs, in a line no higher than the others */
-.perks a { display: inline-flex; align-items: center; min-height: var(--press); margin: calc((1.45em - var(--press)) / 2) 0 calc((1.45em - var(--press)) / 2) var(--space-2); white-space: nowrap; }
 .join .signup-form { align-items: stretch; margin-top: 0; text-align: left; }
 .join .field-label { color: var(--join-ink); }
 .join .signup-row { flex-direction: row; gap: var(--space-2); max-width: none; }
@@ -1043,7 +1041,12 @@ html:not(.js) .walk-badge, .seen .walk-badge { background-image: url("story/walk
 .story .join :focus-visible { outline-color: var(--join-gold); }
 .join .form-msg { color: var(--join-ink); font-weight: 700; }
 .join .form-msg.is-error { color: var(--join-error); }
-.join .signup-intro, .join .form-small { max-width: none; margin: 0; color: var(--join-fine); font-size: .8rem; line-height: 1.45; }
+.join .form-small { max-width: none; margin: 0; color: var(--join-fine); font-size: .8rem; line-height: 1.45; }
+/* the box for the Ledger: its whole row is the label, with the tick on it, and the link under that has a finger's room too */
+.join .signup-ledger { column-gap: var(--space-3); max-width: none; margin-bottom: calc(-1 * var(--space-2)); color: var(--join-ink); }
+.join .signup-ledger input { z-index: 1; grid-area: 1 / 1; width: var(--space-5); height: var(--space-5); accent-color: var(--join-gold); cursor: pointer; }
+.join .signup-ledger label { grid-area: 1 / 1 / auto / -1; min-height: var(--press); padding-left: calc(var(--space-5) + var(--space-3)); line-height: 1.35; cursor: pointer; }
+.join .signup-ledger a { display: inline-flex; align-items: center; min-height: var(--press); }
 .join .signup-confirmation:not([hidden]) { flex-direction: column; align-items: center; }
 .join .inbox-copy h2 { margin: 0 0 var(--space-3); color: var(--join-ink); font-size: 1.75rem; }
 .join .inbox-copy > p { color: var(--join-soft); }

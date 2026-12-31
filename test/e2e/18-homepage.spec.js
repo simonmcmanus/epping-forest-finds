@@ -213,6 +213,8 @@ test.describe("the marketing homepage", () => {
     await expect(preview.locator(".ledger-latest-date")).toHaveText("24 October 2026");
     await expect(preview.getByRole("link", { name: "The Test Arms" })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html#businesses");
     await expect(page.locator("#latestLedgerLink")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html");
+    await expect(page.getByRole("link", { name: "See an example Ledger", exact: true }))
+      .toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-24.html");
   });
 
   test("fills the Ledger card with three items in a week without an event or road works", async ({ page }) => {
@@ -266,7 +268,8 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of ${trees} veteran trees, forest paths, pubs and grazing cattle, from Epping in the north to Leyton in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#faq-tags")).toContainText("Each tag identifies a tree in the Veteran Tree Register.");
-    await expect(page.locator(".signup-intro")).toContainText("agree to receive emails from us: news about the app");
+    await expect(page.locator("#signup")).not.toContainText("Want in early?");
+    await expect(page.locator("#ledgerExampleLink")).toHaveAttribute("href", "/reports/");
     await expect(page.locator('.join-stop').getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
 
     await context.close();
@@ -393,15 +396,69 @@ test.describe("the marketing homepage", () => {
     await expect(page).toHaveScreenshot("homepage-hero-access-links.png");
   });
 
-  test("offers the weekly Ledger by email at the end of the story", async ({ page }) => {
+  test("the privacy page says what Google is used for, including the watch relay and map links", async ({ page }) => {
+    await page.goto("/terms.html");
+    const google = page.locator("#recipient-list li").filter({ has: page.getByText("Google", { exact: true }) });
+    await expect(google).toContainText("Google Analytics");
+    await expect(google).toContainText("Wear OS watch");
+    await expect(google).toContainText("Google Maps");
+  });
+
+  test("offers the beta waiting list, and the weekly Ledger by email for whoever ticks its box", async ({ page }) => {
     await page.goto("/#signup");
     await expect(page.locator("#signupForm")).toBeInViewport();
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
-    await expect(page.locator(".signup-intro")).toContainText("the weekly Epping Forest Ledger");
+    await expect(page.locator("#signup").getByRole("heading", { level: 2, name: "Join the beta waiting list" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Join the waiting list" })).toBeVisible();
-    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Join the waiting list”, you join the Epping Forest Finds beta waiting list and agree to receive emails from us: news about the app, and the weekly Epping Forest Ledger.");
-    await expect(page.locator("#signup input[type=checkbox]")).toHaveCount(0);
+    await expect(page.locator("#signupConsent")).toHaveText("We’ll email you about the beta. Unsubscribe from any email.");
+    // Only the box brings the Ledger: nothing before it in the card promises it.
+    await expect(page.locator("#signup .perks li")).toHaveText([/^\d+ walks to explore$/, "Coins for verifying trees"]);
+    const ledger = page.getByRole("checkbox", { name: "I’d also like to receive weekly ledger updates about the forest", exact: true });
+    await expect(ledger).not.toBeChecked();
+    // The label is the whole ask: no help text, and the box sits under the email field and button.
+    await expect(page.locator("#signup")).not.toContainText("Tick to also get");
+    const bottom = await page.locator("#signupForm .signup-row").evaluate((el) => el.getBoundingClientRect().bottom);
+    expect((await ledger.boundingBox()).y).toBeGreaterThanOrEqual(bottom);
+    await page.getByText("I’d also like to receive weekly ledger updates about the forest").click();
+    await expect(ledger).toBeChecked();
+    // An example to read sits under the box's label, and opens in the same tab.
+    const example = page.locator("#signup").getByRole("link", { name: "See an example Ledger", exact: true });
+    await expect(example).toBeVisible();
+    await expect(example).toHaveAttribute("href", /^\/reports\//);
+    await expect(example).not.toHaveAttribute("target", /.*/);
+    const label = await page.locator('label[for="ledger"]').boundingBox();
+    expect((await example.boundingBox()).y).toBeGreaterThanOrEqual(label.y + label.height - 1);
   });
+
+  for (const width of [320, 360, 390, 1280]) {
+    test(`at ${width}px the box for the Ledger and the link to an example each have room for a finger, inside the card`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/#signup");
+      await page.evaluate(() => document.fonts.ready);
+      const seen = await page.locator("#signup").evaluate((card) => {
+        const box = (selector) => card.querySelector(selector).getBoundingClientRect();
+        const [tick, label, example, consent, field] = ["#ledger", 'label[for="ledger"]', "#ledgerExampleLink", "#signupConsent", "#email"].map(box);
+        const line = (selector) => { const range = document.createRange(); range.selectNodeContents(card.querySelector(selector)); return range.getBoundingClientRect(); };
+        const at = (x, y) => document.elementFromPoint(x, y)?.closest("label, input, a")?.id || document.elementFromPoint(x, y)?.closest("label")?.htmlFor;
+        const words = line('label[for="ledger"]');
+        return {
+          high: [label.height, example.height],
+          // the row is pressed at its left end too, beside the box
+          pressed: [at(tick.left + tick.width / 2, label.top + 3), at(label.right - 3, label.top + 3), at(example.left + 3, example.top + 3)],
+          lines: [tick.left, consent.left, line("#signupConsent").left, field.left].map(Math.round),
+          under: [Math.round(words.left), Math.round(line("#ledgerExampleLink").left)],
+          clear: line("#ledgerExampleLink").top - words.bottom,
+          inside: label.right <= field.right + 1 && document.documentElement.scrollWidth <= innerWidth,
+        };
+      });
+      for (const px of seen.high) expect(px, JSON.stringify(seen)).toBeGreaterThanOrEqual(44);
+      expect(seen.pressed).toEqual(["ledger", "ledger", "ledgerExampleLink"]);
+      expect(new Set(seen.lines).size, JSON.stringify(seen.lines)).toBe(1);
+      expect(seen.under[0]).toBe(seen.under[1]);
+      expect(seen.clear, "the label and the link do not run into each other").toBeGreaterThanOrEqual(0);
+      expect(seen.inside).toBe(true);
+    });
+  }
 
   test("the page below the story is four cards like the story's own, in line with them, on the story's ground", async ({ page }) => {
     await page.goto("/");
@@ -670,14 +727,14 @@ test.describe("the marketing homepage", () => {
     await expect(preview).not.toContainText("A family day out.");
     await expect(page.locator("#latestLedgerLink")).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     await expect(page.locator(".ledger-archive-link")).toHaveAttribute("href", "/reports/");
-    await expect(page.getByRole("link", { name: "See a sample" })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
+    await expect(page.getByRole("link", { name: "See an example Ledger", exact: true })).toHaveAttribute("href", "/reports/epping-forest-ledger-2026-10-11.html");
     for (const [title, section] of [["The Belgian Brewer", "businesses"], ["Water mains replacement", "road"], ["Apple Day", "event"]]) {
       await expect(preview.getByRole("link", { name: title })).toHaveAttribute("href", `/reports/epping-forest-ledger-2026-10-11.html#${section}`);
     }
     expect(requests).toHaveLength(2);
   });
 
-  test("snapshot: homepage sign-up, \"You\u2019re on the waitlist\" confirmation", async ({ page }) => {
+  test("snapshot: homepage sign-up, beta waiting list confirmation", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
     await page.goto("/");
@@ -685,11 +742,39 @@ test.describe("the marketing homepage", () => {
     await page.getByRole("button", { name: "Join the waiting list" }).click();
     const heading = page.locator("#confirmationHeading");
     await expect(heading).toBeVisible();
-    await expect(heading).toHaveText("You\u2019re on the waiting list");
+    await expect(heading).toHaveText("You\u2019re signed up");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
     await picturesIn(page.locator("#signup"));
+    await expect(page.locator("#signupConfirmation")).toContainText("We’ll be in touch soon.");
+    await expect(page.locator("#signupConfirmation")).not.toContainText("Ledger", { useInnerText: true });
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
+  });
+
+  test("snapshot: homepage sign-up, Ledger updates ticked", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("checkbox", { name: "I’d also like to receive weekly ledger updates about the forest" }).check();
+    await expect(page.getByRole("checkbox", { name: "I’d also like to receive weekly ledger updates about the forest" })).toBeChecked();
+    await page.locator("#signup").scrollIntoViewIfNeeded();
+    await signupMessageShot(page, "homepage-signup-ledger-ticked.png");
+  });
+
+  test("snapshot: homepage sign-up, confirmation with Ledger updates", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    let payload;
+    await page.route("**/api/subscribe", route => {
+      payload = route.request().postDataJSON();
+      return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+    });
+    await page.goto("/");
+    await page.fill("#email", "walker@example.com");
+    await page.getByRole("checkbox", { name: "I’d also like to receive weekly ledger updates about the forest" }).check();
+    await page.getByRole("button", { name: "Join the waiting list" }).click();
+    const confirmation = page.locator("#signupConfirmation");
+    await expect(confirmation).toContainText("You’re on the list, and you’ll get the weekly Epping Forest Ledger too.");
+    await expect(confirmation).not.toContainText("We’ll be in touch soon.", { useInnerText: true });
+    expect(payload).toEqual({ email: "walker@example.com", consent: true, website: "", ledger: true });
+    await signupMessageShot(page, "homepage-signup-confirmation-ledger.png");
   });
 
   // The message under the sign-up button for each answer the form can give before the confirmation. The
@@ -755,7 +840,7 @@ test.describe("the marketing homepage", () => {
   });
 
   for (const reducedMotion of ["reduce", "no-preference"]) {
-    test(`replaces the signup form with a focused "You’re on the waiting list" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
+    test(`replaces the signup form with a focused "You’re signed up" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       let payload;
       await page.route("**/api/subscribe", route => {
@@ -771,9 +856,8 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#signupEntry")).toBeHidden();
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
-      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the waiting list");
-      await expect(confirmation).toContainText("Thanks. We’ll email you when there’s a place in the beta. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app. You can unsubscribe from any email.");
-      await expect(confirmation).toContainText("unsubscribe from any email");
+      await expect(page.locator("#confirmationHeading")).toHaveText("You’re signed up");
+      await expect(confirmation).toContainText("You’re on the list. We’ll be in touch soon.");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
       await expect(confirmation.locator("a")).toHaveCount(0);
@@ -974,7 +1058,7 @@ for (const [state, status, answer, colorScheme] of [
       await page.goto("/");
       await page.fill("#email", status === 200 ? "walker@example.com" : "not-an-email");
       await page.getByRole("button", { name: "Join the waiting list" }).click();
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re on the waiting list" : "Be one of the first in");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re signed up" : "Join the beta waiting list");
       if (answer.error) await expect(page.getByRole("alert")).toHaveText(answer.error);
       await expect(page.getByRole("link", { name: "Back to the homepage" })).toBeVisible();
       await expect(page).toHaveScreenshot(`homepage-signup-nojs-${state.replace(" ", "-")}${dark ? "-dark" : ""}.png`, { fullPage: true });
