@@ -181,12 +181,15 @@ struct MediumView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// The town and time on one line, then the rows.
+    /// The town or arrival picture and name, with the time, then the rows.
     private func list(time: String, rows: Int) -> some View {
         VStack(spacing: Space.s1) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
                 Link(destination: link(medium.header.url)) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
+                    HStack(alignment: .center, spacing: Space.s1) {
+                        if medium.label != nil {
+                            Picture(path: medium.header.icon).frame(width: 24, height: 24)
+                        }
                         Text(medium.header.title)
                             .font(Fonts.heading(16))
                             .foregroundStyle(Theme.ink)
@@ -211,14 +214,32 @@ struct SmallView: View {
     var wallet: AroundYouModel.Wallet? = nil
 
     var body: some View {
+        Group {
+            if small.stamp != nil {
+                // Let the visit stamp lead, but keep the full place name on smaller phones or with larger text.
+                ViewThatFits {
+                    layout(pictureSize: 48, stampSize: 64)
+                    layout(pictureSize: 40, stampSize: 56)
+                    layout(pictureSize: 36, stampSize: 48)
+                }
+            } else {
+                layout(pictureSize: small.caption == nil ? 72 : small.caption == "You're at" ? 48 : 36, stampSize: 64)
+            }
+        }
+        .padding(Space.s4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func layout(pictureSize: CGFloat, stampSize: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: Space.s1) {
                 Picture(path: small.icon)
-                    .frame(width: small.caption == nil ? 72 : 36, height: small.caption == nil ? 72 : 36, alignment: .topLeading)
+                    .frame(width: pictureSize, height: pictureSize, alignment: .topLeading)
                 Spacer(minLength: 0)
                 // A visit stamp or coin chip takes this corner; the wallet is shown where neither is (the width is 138 pt).
                 if let stamp = small.stamp {
-                    VisitStamp(stamp: stamp, diameter: 48)
+                    VisitStamp(stamp: stamp, diameter: stampSize)
                 } else if small.coin {
                     CoinChip()
                 } else if let wallet = wallet {
@@ -247,8 +268,6 @@ struct SmallView: View {
             if let wallet = wallet { WalletCount(wallet: wallet) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(Space.s4)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -259,14 +278,19 @@ struct LockScreenView: View {
     var body: some View {
         ZStack {
             AccessoryWidgetBackground().clipShape(RoundedRectangle(cornerRadius: Space.s3))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(lock.caption).font(.caption2).lineLimit(1)
-                Text(lock.headline)
-                    .font(.headline)
-                    .widgetAccentable()
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                if let detail = lock.detail { Text(detail).font(.caption2).lineLimit(1) }
+            HStack(spacing: Space.s1) {
+                if let icon = lock.icon {
+                    Picture(path: icon).frame(width: 24, height: 24)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(lock.caption).font(.caption2).lineLimit(1)
+                    Text(lock.headline)
+                        .font(.headline)
+                        .widgetAccentable()
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    if let detail = lock.detail { Text(detail).font(.caption2).lineLimit(1) }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, Space.s2)
