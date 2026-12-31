@@ -1,5 +1,5 @@
 {
-  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration. History was subsequently approved as the archive-photographs alternative (H3). Pond category was subsequently approved as the naturalistic side-profile mallard on water.",
+  "description": "Approved field-guide artwork, 30 December 2026. Assets extracted from the three approved concept sheets with transparent edge matting; the earlier natural walker is only used for large surfaces. The original compact walking icons remain unchanged. The follow-up local-landmark concept sheet added six categories and replaced historic sites, using local artwork from the 3D map branch as inspiration. History was subsequently approved as the archive-photographs alternative (H3). Pond category was subsequently approved as the naturalistic side-profile mallard on water. On 31 December the approved richer colour study updated parking (petrol blue), cafe (terracotta), restaurant (cobalt rim) and shop (teal/gold), preserving the fitted silhouettes and motion.",
   "tool": "built-in image generation",
   "assets": [
     {
@@ -25,10 +25,10 @@
     },
     {
       "asset": "landmark-parking",
-      "concept_board": 1,
-      "row": 2,
+      "concept_board": 7,
+      "row": 1,
       "column": 1,
-      "sha256": "501e267a5814c47d823716989d7ebd94b7029532833bf386e4241249696c3836"
+      "sha256": "8552eb4d7c9169e07a5c8e832b1d238bb7af481c0d0a9f590b0496cf5048e644"
     },
     {
       "asset": "walking-detail",
@@ -200,10 +200,10 @@
     },
     {
       "asset": "shop",
-      "concept_board": 3,
+      "concept_board": 7,
       "row": 2,
-      "column": 4,
-      "sha256": "899523abec4fdf9bd759c04beb2b1b6c22922905f12bab9c3c1460bdbb38466f"
+      "column": 2,
+      "sha256": "d75e5e4dd32bb989332c7dd4171ed3d67d28895c6959c342c01e2550b46a56b6"
     },
     {
       "asset": "crown",
@@ -249,10 +249,10 @@
     },
     {
       "asset": "cafe",
-      "concept_board": 4,
+      "concept_board": 7,
       "row": 1,
-      "column": 3,
-      "sha256": "9b10528293659a9c8ff22a3405cdf51c10b318640bc738213c11bd27ab7cd757"
+      "column": 2,
+      "sha256": "971f6d0eee23c59c3d51070eca6aece0647a4fe036c5fa14f71c58954d99874b"
     },
     {
       "asset": "landmark-monument",
@@ -270,10 +270,10 @@
     },
     {
       "asset": "restaurant",
-      "concept_board": 4,
+      "concept_board": 7,
       "row": 2,
-      "column": 2,
-      "sha256": "4c117f795c7544b75f60dbf08aaed14afe3e3e2da82707b181893cc5269f827e"
+      "column": 1,
+      "sha256": "d2eecf0928e0316e72a666c580fb2a78e38895caa8364a7e17f7e84eed8c4d33"
     },
     {
       "asset": "historic",
