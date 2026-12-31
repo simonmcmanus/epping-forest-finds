@@ -569,6 +569,7 @@ globalThis.__forestFindsTest = {
   searchResultKey,
   openSearchScreen,
   openSearchResult,
+  renderSearchResults,
   normalizeCowApiData,
   applyCowData,
   setSearchQuery,
@@ -10612,6 +10613,62 @@ test("opening Search is a screen of its own, and leaving it hands the map back t
   app.goToInitialView();
   assert.equal(app.state.searchScreenOpen, false);
   assert.equal(app.isOverviewScreenActive(), true);
+});
+
+// Runs `check` with a search that takes more than one piece: a clock that moves a whole slice on at every reading, and the
+// timers that carry the search on held for `check` to run.
+function withSlicedSearch(app, check) {
+  const realNow = app.performance.now;
+  let clock = 0;
+  app.performance.now = () => (clock += 30);
+  const timers = new Map();
+  let nextId = 0;
+  const realSet = app.swapGlobalFunction("setTimeout", (fn) => { timers.set(nextId += 1, fn); return nextId; });
+  const realClear = app.swapGlobalFunction("clearTimeout", (id) => { timers.delete(id); });
+  const runTimers = () => {
+    for (const [id, fn] of timers) { timers.delete(id); fn(); }
+  };
+  try {
+    check(app.documentStub.getElementById("mapSearchResults"), runTimers);
+  } finally {
+    app.swapGlobalFunction("setTimeout", realSet);
+    app.swapGlobalFunction("clearTimeout", realClear);
+    app.performance.now = realNow;
+  }
+}
+
+test("a search dropped for a newer query never puts its results up, whatever is still to run", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.openSearchScreen();
+  withSlicedSearch(app, (results, runTimers) => {
+    results.innerHTML = "shown before";
+    app.state.searchQuery = "village stores";
+    app.renderSearchResults();
+    assert.equal(results.innerHTML, "shown before", "the results already shown stay up while the search is under way");
+    app.state.searchQuery = "v";
+    app.renderSearchResults();
+    runTimers();
+    assert.match(results.innerHTML, /Keep typing/);
+    assert.doesNotMatch(results.innerHTML, /Village Stores/);
+  });
+});
+
+test("a tab chosen while its search is under way still gets the focus when arriving data renders it again", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  app.openSearchScreen();
+  withSlicedSearch(app, (results, runTimers) => {
+    let focused = 0;
+    app.state.searchQuery = "village stores";
+    app.renderSearchResults(() => { focused += 1; });
+    app.renderSearchResults();
+    runTimers();
+    assert.match(results.innerHTML, /Village Stores/);
+    assert.equal(focused, 1);
+  });
 });
 
 test("choosing a search result opens the location the same way a map tap does", () => {

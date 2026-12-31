@@ -2084,6 +2084,8 @@ function setupSearchAndNavHandlers() {
     // one the list is already sorted to put under the user's thumb.
     event.preventDefault();
     input.blur();
+    // The rows on screen may still be the last query's.
+    finishPendingSearch();
     const first = els.inspectorBody.querySelector("[data-search-type][data-search-key]");
     if (first) openSearchResult(first.dataset.searchType, first.dataset.searchKey);
   });

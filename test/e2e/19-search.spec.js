@@ -796,6 +796,28 @@ test.describe("Search field visibility", () => {
   });
 });
 
+// A long search is made in pieces (renderSearchResults), with the last query's rows left up meanwhile: Enter must open the
+// typed query's first result, not the row that happens to be on screen.
+for (const [when, frames] of [["before its search has started", 0], ["while its search is under way", 1]]) {
+  test(`Enter pressed ${when} opens the typed query's first result`, async ({ page }) => {
+    await setup(page);
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toContainText("Turpin");
+    await page.evaluate(async (frames) => {
+      // Every reading of the clock moves a whole slice on, so the search takes pieces however fast the machine is.
+      let now = performance.now();
+      performance.now = () => (now += 30);
+      const input = document.getElementById("mapSearchInput");
+      input.value = "Lidl";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      for (let i = 0; i < frames; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }, frames);
+    await expect(page.locator("#inspectorTitle")).toContainText("Lidl");
+  });
+}
+
 // Far from the forest, a search for a common word matches thousands of trees and places. Ordering those by name used to rebuild
 // the names on every comparison, so each keystroke froze the page (about 0.3 s on a desktop, more on a phone).
 test.describe("Searching the map far from the forest", () => {

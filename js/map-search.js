@@ -622,7 +622,8 @@ function setSearchResultsTab(tab) {
   searchResultsTab = tab;
   renderSearchResults(() => {
     const chosen = document.querySelector(`#mapSearchResults [data-search-tab="${tab}"]`);
-    if (chosen) chosen.focus();
+    // Not from under a reader who has gone back to typing while the results were being found.
+    if (chosen && document.activeElement?.id !== "mapSearchInput") chosen.focus();
   });
 }
 // The two tabs above the results, in the shared strip's look (css/inspector.css .town-tab). Walks shows how many match.
@@ -691,16 +692,22 @@ function searchScreenHtml() {
 // Re-renders only #mapSearchResults, never the field above it: replacing the whole body on
 // every keystroke would take the focus and the caret with it.
 // A search of a great many entries is made in pieces, with the results already shown left up until it lands; a later
-// call drops it. `then` runs once the results are on screen.
+// call drops it. `then` runs once the results are on screen, from the call that replaces this one if it is dropped.
+// `whole` searches in one go, for a caller that needs the results now.
 let _searchSliceTimer = null;
-function renderSearchResults(then) {
+let _searchThen = null;
+function renderSearchResults(then, { whole = false } = {}) {
   clearTimeout(_searchSliceTimer);
   _searchSliceTimer = null;
-  if (!document.getElementById("mapSearchResults")) return;
+  if (then) _searchThen = then;
+  if (!document.getElementById("mapSearchResults")) {
+    _searchThen = null;
+    return;
+  }
   const query = state.searchQuery;
   const scans = searchResultsTab !== "walks" && !state.searchSpecies && normalizeSearchText(query).length >= SEARCH_MIN_QUERY_LENGTH;
-  if (!scans) {
-    paintSearchResults(query, undefined, then);
+  if (!scans || whole) {
+    paintSearchResults(query);
     return;
   }
   const steps = searchMapFeatureSteps(query);
@@ -710,12 +717,20 @@ function renderSearchResults(then) {
     let step = steps.next();
     while (!step.done && performance.now() - since < SEARCH_SLICE_MS) step = steps.next();
     if (!step.done) _searchSliceTimer = setTimeout(slice, 0);
-    else if (state.searchQuery === query) paintSearchResults(query, step.value, then);
+    else if (state.searchQuery === query) paintSearchResults(query, step.value);
   };
   slice();
 }
 
-function paintSearchResults(query, found, then) {
+// Puts the typed query's results on screen now, where its frame or its pieces are still to come (Enter in the field).
+function finishPendingSearch() {
+  if (_searchRenderFrame == null && _searchSliceTimer == null) return;
+  if (_searchRenderFrame != null) cancelAnimationFrame(_searchRenderFrame);
+  _searchRenderFrame = null;
+  renderSearchResults(null, { whole: true });
+}
+
+function paintSearchResults(query, found) {
   const container = document.getElementById("mapSearchResults");
   if (!container) return;
   container.innerHTML = searchResultsHtml(query, found);
@@ -731,7 +746,9 @@ function paintSearchResults(query, found, then) {
   // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
   const summary = container.querySelector(".nearby-heading strong, .empty-state-hint, p.empty") || container.querySelector(".town-notice p");
   announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
-  if (typeof then === "function") then();
+  const then = _searchThen;
+  _searchThen = null;
+  if (then) then();
 }
 
 // `keepTab`: the address has brought the reader here, as Back does, so the results keep the tab they were on.
