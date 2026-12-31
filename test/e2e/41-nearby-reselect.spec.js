@@ -16,6 +16,15 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOp
 const nearbyButton = (page) => page.locator("#nearbyToggle");
 const listed = (page) => page.locator("#inspectorBody .nearest-item");
 
+// On a phone the Nearby button is Explore, which leaves the panel folded to its title and tabs: the reader opens it again
+// to read what is in it.
+async function openFoldedPanel(page) {
+  await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+  await page.locator("#inspectorDragHandle").click();
+  await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+}
+const isPhone = (page) => (page.viewportSize()?.width ?? 0) <= 760;
+
 /** Counts the sheet's own shake from now on. The shake lasts well under half a second, so polling for it while it runs can
  * miss it on a slow machine; the count is recorded as it starts instead. Call before the tap. */
 async function watchForSheetShake(page) {
@@ -91,7 +100,24 @@ async function watchForPanelSlide(page) {
 }
 
 test.describe("Nearby re-tap", () => {
-  test("re-tapping Nearby on the Nearby screen shakes the sheet in place without a slide", async ({ page }) => {
+  test("re-tapping Nearby on a phone folds the sheet to its tabs, with no slide or shake", async ({ page }) => {
+    test.skip(!isPhone(page), "only a phone's sheet folds");
+    await setup(page, "/nearby");
+    await expect(listed(page).first()).toBeVisible();
+    await watchForPanelSlide(page);
+    await watchForSheetShake(page);
+
+    await nearbyButton(page).click();
+
+    await expect(page.locator("#inspector")).toHaveClass(/minimized/);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => [window.__slides, window.__shakes])).toEqual([0, 0]);
+    await openFoldedPanel(page);
+    await expect(listed(page).first()).toBeVisible();
+  });
+
+  test("re-tapping Nearby beside the map shakes the panel in place without a slide @desktop", async ({ page }) => {
+    test.skip(isPhone(page), "a phone's sheet folds instead");
     await setup(page, "/nearby");
     await expect(listed(page).first()).toBeVisible();
     await watchForPanelSlide(page);
@@ -135,6 +161,7 @@ test.describe("Nearby re-tap", () => {
     await nearbyButton(page).click();
 
     // One tap is enough: the panel shows the Nearby list for the moved origin.
+    if (isPhone(page)) await openFoldedPanel(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(listed(page).first()).toBeVisible();
     await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
@@ -253,7 +280,10 @@ async function readNearbyRingFit(page) {
   // start after the camera first looked still. Take the reference only once the sheet has settled and two reads agree.
   let previous = null;
   await expect.poll(async () => {
-    const settled = await page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height);
+    // A folded phone sheet has come to rest once its height has stopped easing.
+    const settled = await page.evaluate(() => els.inspector.classList.contains("minimized")
+      ? els.inspector.getAnimations().length === 0
+      : settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height);
     const camera = await readCamera(page);
     const same = previous !== null && ["scale", "tx", "ty"].every((key) => Math.abs(camera[key] - previous[key]) < 0.5);
     previous = camera;
@@ -444,6 +474,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     expect(await page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(ownRadius);
     expect(await page.evaluate(() => ({ latitude: state.nearbyAnchor?.latitude, longitude: state.nearbyAnchor?.longitude }))).toEqual(anchorBefore);
+    if (isPhone(page)) await openFoldedPanel(page);
     await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
   });
 
