@@ -558,6 +558,9 @@ async function openNearby(page, { headingUp = false } = {}) {
       state.compassHeadingTarget = 90;
       state.compassLastEventAt = performance.now();
       alignHeadingUpNavigationViewport({ force: true });
+      // As the compass loop does with a reading: the list goes into the heading's order now. Left to chance, it
+      // stays nearest first until late map data redraws it, or until the middle of the test.
+      refreshNearbyListForHeading();
     });
     await waitForFrames(page, 3);
   }
