@@ -165,7 +165,7 @@ test.describe("Bottom nav bar labels on the narrowest phones", () => {
           const box = tab.getBoundingClientRect();
           return { id: tab.id, overLeft: box.left - label.left, overRight: label.right - box.right };
         }));
-      expect(fits.length).toBe(4);
+      expect(fits.length).toBe(5);
       for (const fit of fits) {
         expect(fit.overLeft, `${fit.id} label left overflow`).toBeLessThanOrEqual(0.5);
         expect(fit.overRight, `${fit.id} label right overflow`).toBeLessThanOrEqual(0.5);
