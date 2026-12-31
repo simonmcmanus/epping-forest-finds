@@ -137,11 +137,12 @@ public struct AroundYouModel: Codable, Equatable {
         /// Above the title: what the widget is doing, and the time of the distance.
         public var caption: String? = nil
     }
-    /// The lock screen rectangle: a caption, a bold line, a last line.
+    /// The lock screen rectangle: a caption, a bold line, a last line and an optional arrival picture.
     public struct LockScreen: Codable, Equatable {
         public var caption: String
         public var headline: String
         public var detail: String?
+        public var icon: String? = nil
     }
 
     public var kind: Kind

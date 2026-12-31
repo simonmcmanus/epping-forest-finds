@@ -71,6 +71,12 @@ The PR template has a **Specialist review** table. For each specialist the lead 
 not selected with a reason, or not run), the head SHA it reviewed, and its verdict or comment link. A
 push that changes the head makes earlier rows stale: rerun the affected specialists, then update the SHA.
 
+The lead chooses the standalone `design-system-reviewer` for shared token/component reuse, changes
+touching shared UI, catalogue parity, shared variants or icon/asset contracts. The visual
+`design-reviewer` remains a separate lens for hierarchy, appearance and brand presentation. Select
+each only for its applicable concrete risk; the mandatory general review is unchanged. The new
+specialist can also be requested on a ready PR with `@claude review design-system-reviewer`.
+
 `.github/workflows/claude-specialist.yml` runs one read-only specialist on demand. A repository writer
 (OWNER, MEMBER or COLLABORATOR) comments `@claude review <specialist-name>` on an open, non-draft PR.
 The name must be one of the read-only reviewers on the workflow's allow-list (each defined in
