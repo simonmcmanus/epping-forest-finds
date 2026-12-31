@@ -130,7 +130,7 @@ function worn(g, p, wide, here) {
   }
 }
 /* `g` is in map units already. `strew(woods)` lays what is on the ground from close to, and then the paths are worn into it. `on(a, b)`: is anything between these heights on this strip? `sides`: its west and east */
-export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, bare = 0, low, strew, water }) {
+export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apart: spaced, bare = 0, strew, water }) {
   const { homes: h, trees: w, shapes, ways, areas } = plan;
   const seen = (b, pad = 0) => on(b[1] - pad, b[3] + pad) && b[2] > sides[0] - pad && b[0] < sides[1] + pad;
   const ring = (p) => {
@@ -278,19 +278,6 @@ export async function town(g, W, t, plan, { on, sides, ppu, px, slim, turn, apar
     g.fill();
   }
   if (strew) await strew(woods);
-  /* the crowns that lie flat as the trees give way, under every path and pond */
-  if (low && bare) {
-    g.fillStyle = `rgba(52,92,44,${0.5 * bare})`;
-    g.beginPath();
-    for (let i = 0; i < w.n; i++) {
-      if (!w.wood[i] || w.own?.[i] || !on(w.y[i] - 1, w.y[i] + 1) || w.x[i] < sides[0] - 1 || w.x[i] > sides[1] + 1) continue;
-      const r = w.gap[i] * (0.34 + 0.14 * rnd(w.x[i], w.y[i]));
-      g.moveTo(w.x[i] + r, w.y[i]);
-      g.ellipse(w.x[i], w.y[i], r, r * 0.85, 0, 0, 7);
-    }
-    g.fill();
-    await turn();
-  }
   for (const o of areas)
     if (!UNDER.includes(o.kind) && o.kind !== WOOD) {
       paint(o);

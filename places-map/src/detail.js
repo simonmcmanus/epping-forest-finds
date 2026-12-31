@@ -610,7 +610,6 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
     const cut = (list) => cutouts(art.texture('trees'), list, { sway: S.sway, night, grazed: t.grazed, sprouts: t.sprouts, stood: stood(t), open, thin, bed: sharing(t).bed });
     const near = w.near ?? w.n;
     const trees = cut(items.slice(0, near));
-    trees.userData.way = thin?.way;
     trees.renderOrder = 2;
     /* the wind and a shove go through them as through the trees round its landmarks */
     for (const k of ['time', 'kick', 'amp', 'from', 'dim']) trees.material.uniforms[k] = t.uniforms[0][k];

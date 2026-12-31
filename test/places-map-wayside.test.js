@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const load = () => import("../places-map/src/wayside.js");
-const thin = (much) => [much, 0, 0, 10];
+const thin = (much) => [much, 0, 0, 1];
 
 test("the woods' trees are as they were until the view is 1.5 times nearer than the town at rest, and all gone where paths are read", async () => {
   const { nearness, FROM, GONE_BY } = await load();
@@ -19,16 +19,14 @@ test("the woods' trees are as they were until the view is 1.5 times nearer than 
   }
 });
 
-test("by each of the three ways every wood tree goes, a recorded tree stays and a street's tree is only a little smaller", async () => {
-  const { thinned, WAYS, TOWN, WAY } = await load();
-  assert.ok(WAYS.includes(WAY));
-  for (const way of WAYS) for (const [x, z] of [[0, 0], [3, 4], [40, 9]]) {
-    assert.equal(thinned(x, z, 1, thin(0), way), 1, way);
-    assert.equal(thinned(x, z, 1, thin(1), way), 0, way);
-    assert.equal(thinned(x, z, 0, thin(1), way), 1, way);
-    assert.ok(thinned(x, z, TOWN, thin(1), way) >= 0.6, way);
+test("every wood tree goes, a recorded tree stays and a street's tree is only a little smaller", async () => {
+  const { thinned, TOWN } = await load();
+  for (const [x, z] of [[0, 0], [3, 4], [40, 9]]) {
+    assert.equal(thinned(x, z, 1, thin(0)), 1);
+    assert.equal(thinned(x, z, 1, thin(1)), 0);
+    assert.equal(thinned(x, z, 0, thin(1)), 1);
+    assert.ok(thinned(x, z, TOWN, thin(1)) >= 0.6);
   }
-  assert.ok(thinned(0, 0, 1, thin(0.5), "sink") < thinned(9, 0, 1, thin(0.5), "sink"), "sinking goes from the middle outwards");
 });
 
 test("a still phone's and a still fix's small wanderings are no reason to draw, a step or a turn is", async () => {
