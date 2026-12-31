@@ -2829,10 +2829,22 @@ function inspectorRectAtRest() {
   return { left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y, x: rect.x - x, y: rect.y - y, width: rect.width, height: rect.height };
 }
 
-// The box the sheet settles at once it is open and its height transition has finished, read from a
-// hidden, transition-free shallow copy so the live sheet (and any animation running on it) is not touched.
-// The sheet's height is explicit (the default or the reader's dragged height), so the copy needs no content.
 function settledExpandedInspectorRect() {
+  return settledInspectorRect();
+}
+
+// A folded sheet with section tabs is as tall as --folded-h (css/map-ui.css), whatever it holds, and gets there over a
+// height transition. One with no tabs is as tall as its title, so only its live box says how tall.
+function inspectorFoldedToSetHeight() {
+  return Boolean(els.inspector.classList?.contains("minimized") && els.inspector.querySelector?.(".town-tabs")
+    // Only while it is still moving: at rest its live box is the settled one.
+    && els.inspector.getAnimations?.().length);
+}
+
+// The box the sheet settles at once it is open (or, with `folded`, folded) and its height transition has finished, read
+// from a hidden, transition-free shallow copy so the live sheet (and any animation running on it) is not touched.
+// The height is explicit (the default, the reader's dragged height or the folded one), so the copy needs no content.
+function settledInspectorRect({ folded = false } = {}) {
   const live = els.inspector;
   if (!live.parentNode || typeof live.cloneNode !== "function") {
     // No copy to measure: read the live box with the minimised class lifted, as it would be once open.
@@ -2846,7 +2858,7 @@ function settledExpandedInspectorRect() {
   probe.removeAttribute("id");
   probe.classList.remove("sheet-shake", "is-dragging");
   // Places' own sheet rests at its peek until its reader opens it: that is where it settles (js/places-map.js).
-  if (!live.classList.contains("places-sheet")) probe.classList.remove("minimized");
+  if (!folded && !live.classList.contains("places-sheet")) probe.classList.remove("minimized");
   probe.style.transition = "none";
   probe.style.animation = "none";
   probe.style.visibility = "hidden";
@@ -2874,7 +2886,10 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   // right now: a sheet that is expanding (or springing back from a dragged height) is mid-transition
   // and its live box is neither the start nor the end. settledExpandedInspectorRect reads the end state
   // without disturbing the running transition, so a camera move can be aimed at it from the first frame.
-  const settledInspector = assumeInspectorOpen && inspectorVisible ? settledExpandedInspectorRect() : null;
+  // A folded sheet is likewise measured where it comes to rest: a refit made as it folds, or queued behind another
+  // camera move, would otherwise frame the map round whatever height the transition had reached.
+  const folded = !assumeInspectorOpen && inspectorVisible && inspectorFoldedToSetHeight();
+  const settledInspector = inspectorVisible && (assumeInspectorOpen || folded) ? settledInspectorRect({ folded }) : null;
 
   // The canvas sits at its stage's origin, so a stage-relative offset is already a bitmap offset.
   const canvasRect = (els.mapStage || els.canvas).getBoundingClientRect();
@@ -11614,7 +11629,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       force: Boolean(options.force),
       exact: Boolean(options.exact),
       stagePanThenZoom: Boolean(options.stagePanThenZoom),
-      assumeInspectorOpen: true,
+      // Opened just above, unless the reader folded it.
+      assumeInspectorOpen: !state.panelFolded,
     });
     return;
   }

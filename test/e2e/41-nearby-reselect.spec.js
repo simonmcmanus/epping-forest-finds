@@ -632,7 +632,15 @@ test.describe("An Explore tap on the folded sheet", () => {
     // Out from the group to the ring again, framed in the room that the folded sheet leaves.
     const refitted = await readCamera(page);
     expect(refitted.scale).toBeLessThan(clusterCamera.scale);
-    // (the ring is as wide as the map either way, to within a rounding)
-    expect(refitted.scale / ringCamera.scale).toBeCloseTo(1, 3);
+    // The folded panel leaves a taller map than the open one did, so the ring now fills most of its width, and no more.
+    const share = await page.evaluate(() => {
+      const user = state.userLocation;
+      const north = projectLonLat(user.longitude, user.latitude + walkingDistanceToMetres(state.walkingDistanceMinutes) / 111320);
+      const ring = 2 * Math.hypot(worldToScreen(north).x - worldToScreen(user.point).x, worldToScreen(north).y - worldToScreen(user.point).y);
+      return ring / bestVisibleCanvasRect().width;
+    });
+    expect(share).toBeGreaterThan(0.85);
+    expect(share).toBeLessThanOrEqual(1);
+    expect(refitted.scale).toBeGreaterThan(ringCamera.scale);
   });
 });
