@@ -4593,9 +4593,11 @@ test.describe("The 3D Places map with a place open", () => {
     return { at, top, there };
   }
 
-  test("a pub tapped on the 3D town has its page with the camera down at it in its street, and Back is the town as it was with its pins @desktop", async ({ page, isMobile }) => {
+  test("a pub tapped on the 3D town has its page with the camera down at it in its street, and Back shows all of the town with its pins @desktop", async ({ page, isMobile }) => {
     const errors = await openMoving(page, "/places/loughton/pubs/");
     await settle(page);
+    const whole = await look(page);
+    const pins = await pinsOf(page);
     // The pub is moved out from under the way back to the whole town, in the corner.
     const part = await page.evaluate(clearPart);
     const [x, y] = [(part[0] + part[2]) / 2, (part[1] + part[3]) / 2];
@@ -4611,8 +4613,6 @@ test.describe("The 3D Places map with a place open", () => {
     await page.mouse.move(2, 2);
     await second(page);
     await settle(page);
-    const pins = await pinsOf(page);
-    const town = await look(page);
     const pub = await building(page, PUB.page);
     await press(page, isMobile, middle(pub.at, pub.top));
     const down = await film(page, atPlace("loughton"));
@@ -4637,7 +4637,7 @@ test.describe("The 3D Places map with a place open", () => {
     await back(page);
     expectAlways3d(await film(page, raised("loughton")), ["town", "place"]);
     await settle(page);
-    expect(eye(await look(page))).toEqual(eye(town));
+    expect(eye(await look(page))).toEqual(eye(whole));
     await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
     const again = await pinsOf(page);
     expectOnTheirPlaces(again);
@@ -4646,14 +4646,18 @@ test.describe("The 3D Places map with a place open", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a pub opened from the list is gone down to from wherever the reader has got to, and Back is that very view @desktop", async ({ page }) => {
+  test("a pub opened from the list is gone down to from wherever the reader has got to, and Back shows all of the town again @desktop", async ({ page }) => {
     await openMoving(page, "/places/loughton/pubs/");
+    await film(page, (at) => !at.moving);
+    const whole = await look(page);
+    // With a filter on, the fit for the chosen places may be nearer than all of the town, and then it offers the way out to that.
+    const offered = await pill(page).isVisible();
     const { x, y } = onTheMap(page);
     await page.mouse.move(x, y + 40);
     await page.mouse.wheel(0, -260);
     await film(page, (at) => !at.moving);
     await expect(pill(page)).toHaveText("Back to Loughton");
-    const mine = await look(page);
+    expect((await look(page)).dist).toBeLessThan(whole.dist * 0.9);
     await page.locator("#inspectorBody").getByText(PUB.name, { exact: true }).first().click();
     expectAlways3d(await film(page, atPlace("loughton")), ["town", "place"]);
     await settle(page);
@@ -4669,8 +4673,9 @@ test.describe("The 3D Places map with a place open", () => {
     expect(apart((await open3d(page)).at, there.at)).toBeLessThan(1);
     await back(page);
     await film(page, raised("loughton"));
-    expect(eye(await look(page))).toEqual(eye(mine));
-    await expect(pill(page)).toHaveText("Back to Loughton");
+    await film(page, (at) => !at.moving);
+    expect(eye(await look(page))).toEqual(eye(whole));
+    await expect(pill(page)).toBeVisible({ visible: offered });
   });
 
   test("a painted building is its own marker: all of it is seen, it hops when it is reached, and there is no pin @desktop", async ({ page, isMobile }) => {
@@ -5507,7 +5512,7 @@ test.describe("The 3D Places map with a town's trees", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a tap on a group of trees goes a good way in until it parts, down to single trees; one of those has its page on the flat map, and Back is that very view @desktop", async ({ page, isMobile }) => {
+  test("a tap on a group of trees goes a good way in until it parts, down to single trees; one of those has its page on the flat map, and Back shows all of the town @desktop", async ({ page, isMobile }) => {
     test.slow(); // down into the wood, to a tree and back, frame by frame
     const errors = await openMoving(page, "/places/loughton/");
     await openTrees(page);
@@ -5535,7 +5540,7 @@ test.describe("The 3D Places map with a town's trees", () => {
       expectOnTheirPlaces(pins);
       expect(await covered(page)).toBe(0);
     }
-    const town = await look(page);
+    expect((await look(page)).dist).toBeLessThan(whole.dist * 0.5);
     const tree = pins.find(lone);
     await press(page, isMobile, tree.face);
     await film(page, gone);
@@ -5544,7 +5549,7 @@ test.describe("The 3D Places map with a town's trees", () => {
     await back(page);
     await film(page, raised("loughton"));
     await settle(page);
-    expect(eye(await look(page))).toEqual(eye(town));
+    expect(eye(await look(page))).toEqual(eye(whole));
     expect(await sameMap(page)).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -11690,7 +11695,7 @@ test.describe("Buildings that overlap on a raised town", () => {
     const tall = chapel.at[1] - chapel.top[1];
     // The church has grown under the pointer: a place where the chapel still shows beside it.
     const beside = await page.evaluate(([x, y, high, link]) => {
-      for (const up of [0.3, 0.2, 0.5, 0.1, 0.7, 0.9]) for (const side of [0.6, 0.4, 0.8, 0.2, 1]) {
+      for (const up of [0.3, 0.2, 0.5, 0.1, 0.7, 0.9]) for (const side of [-0.6, -0.4, -0.8, 0.6, 0.4, 0.8, 0.2, 1]) {
         const at = [x + side * high, y - up * high];
         if (placesMap3d.map.hit(...at)?.link === link) return at;
       }
