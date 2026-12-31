@@ -983,10 +983,11 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* ---------- the ground's painting ---------- */
   /* painted a strip at a time straight into the graphics card's memory. `where`: west, north, east and south */
   /* how much of the trees of the woods are gone in a painting for this many pixels of the page to a map unit */
-  const bareAt = (at) => (woodsWay && up && at < 1e8 ? nearer(at / restPpu(up)) : 0);
-  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim, wrap, room } = {}) => {
+  /* `led`: without the directions' own part, for a town's painting, which is kept long after they end */
+  const bareAt = (at, led = true) => (woodsWay && at < 1e8 ? Math.max(led ? guiding : 0, up ? givenWay(at / restPpu(up)) : 0) : 0);
+  const paint = (where, scale, { on = turn, ppu = ppuNow(), only, deepest, rim, wrap, room, led } = {}) => {
     const tall = Math.max(where[2] - where[0], where[3] - where[1]);
-    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu), bare: bareAt(ppu), low: woodsWay?.way === 'low' }, put), { turn: on, wrap, room });
+    return laid((put) => ground(W, { area: where, scale: Math.min(scale, R.capabilities.maxTextureSize / tall), brush, turn: on, ppu, only, deepest, rim, slim: slimOf(ppu), bare: bareAt(ppu, led), low: woodsWay?.way === 'low' }, put), { turn: on, wrap, room });
   };
   /* `at`: from the bottom left of the texture */
   function upload(t, strip, at) {
@@ -1193,7 +1194,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         await on(whole);
         resumed = performance.now();
       };
-      const full = await paint([a, b, c, d], grain, { on: timed, ppu: clamp(grain / size().dpr, far, ppu), only: t.plan && t, deepest: up === t && !flight && !staging ? undefined : 120 });
+      const full = await paint([a, b, c, d], grain, { on: timed, ppu: clamp(grain / size().dpr, far, ppu), only: t.plan && t, deepest: up === t && !flight && !staging ? undefined : 120, led: false });
       slow = (spent + performance.now() - resumed) / (((c - a) * (d - b) * grain * grain) / 1e6) > TARDY;
       t.own.grain = grain;
       const again = !!t.own.full;
@@ -1254,7 +1255,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   /* it will do for what is in view now */
   const serves = (o, at, scale) => will(o, scale) && within(at, o.at) && o.plans === plans(o.at);
   /* the towns on this ground whose streets are known */
-  const plans = ([a, b, c, d]) => W.towns.filter((t) => t.fine && t.box[0] - 1 < c && t.box[2] + 1 > a && t.box[1] - 1 < d && t.box[3] + 1 > b).map((t) => t.i).join();
+  const plans = ([a, b, c, d]) => W.towns.filter((t) => t.fine && t.box[0] - 1 < c && t.box[2] + 1 > a && t.box[1] - 1 < d && t.box[3] + 1 > b).map((t) => t.i).join() + (guiding ? (guiding < 1 ? '|leading' : '|led') : '');
   const looking = () => shown === 1 && !dive.on && !!kit && !host.unseen?.();
   /* a hand or a move has the view */
   const moved = () => grip.busy || gliding || !!flight;
@@ -2968,7 +2969,9 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
   function giveWay() {
     if (!woodsWay) return;
     const ppuHere = ppuNow();
-    woodsWay.thin.value.set(up && !dive.on ? nearer(ppuHere / restPpu(up)) : 0, view.x, view.z, Math.max(0.5, Math.hypot(size().w, size().h) / 2 / ppuHere));
+    woodsWay.thin.value.set(dive.on ? 0 : up ? nearer(ppuHere / restPpu(up)) : guiding, view.x, view.z, Math.max(0.5, Math.hypot(size().w, size().h) / 2 / ppuHere));
+    /* what is not drawn at all with its trees gone follows at once: this frame may be the last for a while */
+    close1.sift();
   }
   /* how much of a wood's tree at [x, z] is left, for what stands before "You" and what is tapped */
   const woodLeft = (x, z, wild = 1) => (woodsWay ? thinned(x, z, wild, woodsWay.thin.value.toArray(), woodsWay.way) : 1);
@@ -5274,7 +5277,7 @@ export function start({ host, R, canvas, over, art, size, turn, wake, adjusted =
         led: !!told && !visit.free,
         guide: told ? leader.state : null,
         /* how much the forest's trees have given way (wayside.js), by which way, and pixels to a map unit against the town at rest */
-        trees: woodsWay ? { thin: woodsWay.thin.value.x, way: woodsWay.way, times: up ? ppuNow() / restPpu(up) : null } : null,
+        trees: woodsWay ? { thin: woodsWay.thin.value.x, way: woodsWay.way, times: up ? ppuNow() / restPpu(up) : null, grounds: [near, fore].filter((o) => o.at).map((o) => o.plans.split('|')[1] || '') } : null,
         /* "You": its foot, its bubble's box and its cone on the screen */
         you: api.you(),
         /* the signs of the herds that the homepage's search has found: { text, box } (story/story.js) */

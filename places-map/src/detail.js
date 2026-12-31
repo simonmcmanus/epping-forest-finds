@@ -505,6 +505,8 @@ const RETRY = 10000;
 export function details({ art, groups, locals = [], routes, base, night, dusk, turn, changed, wet, yard, thin }) {
   const fronts = { fronts: { value: art.texture(SHEET) }, close: { value: 0 } };
   let [sent, since] = [false, 0];
+  /* the parts of the towns' woods that are not drawn once their trees are gone */
+  const wilds = new Set();
   function comeCloser(px, breeze) {
     /* without signal they are asked for again the next time that it is come near */
     if (px < ASKED * 0.8 && !since) sent = false;
@@ -709,6 +711,9 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
   return {
     load,
     open,
+    sift() {
+      for (const part of wilds) part.visible = part.userData.near && !(thin?.thin.value.x >= 1);
+    },
     /* A pub or church is `home` of the way from where it stands with the town in view to where it is from near (0 to 1), at `at` if it
        is at either, and drawn `size` times its own (0 where it is not): how large it is at its spot, against its size at rest, and so
        what makes way for it. On its way between two that are side by side it is at both */
@@ -809,7 +814,11 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       u.apart.value = apart;
       u.close.value = fine ? closeness(ppu) * there : 0;
       /* those that are all of a wood are not drawn once all of those are gone */
-      if (fine) for (const part of f.trees.children) part.visible = u.close.value > 0 && !(part.userData.wild && thin?.thin.value.x >= 1);
+      if (fine) for (const part of f.trees.children) {
+        part.userData.near = u.close.value > 0;
+        if (part.userData.wild) wilds.add(part);
+        part.visible = part.userData.near && !(part.userData.wild && thin?.thin.value.x >= 1);
+      }
       u.bulk.value = treeSize(apart);
       /* those that are only there from close to are the last of them */
       if (fine) f.trees.geometry.instanceCount = apart < 0.25 ? t.plan.trees.near : t.plan.trees.first;
@@ -874,7 +883,10 @@ export function details({ art, groups, locals = [], routes, base, night, dusk, t
       if (!t.fine) return;
       for (const o of [t.fine.homes, t.fine.large, t.fine.trees, t.fine.lit]) {
         groups[t.i].remove(o);
-        for (const part of o.children) part.geometry.dispose();
+        for (const part of o.children) {
+          wilds.delete(part);
+          part.geometry.dispose();
+        }
         o.geometry.dispose();
         o.material.dispose();
       }
